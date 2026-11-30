@@ -32,6 +32,17 @@ describe("ensureAgentSpecsSource", () => {
     expect(roleSources[0]).toMatchObject({ id: first, name: AGENT_SPECS_SOURCE_NAME, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "AGENT_SPECS" });
   });
 
+  it("creates exactly one Source under concurrent first calls", async () => {
+    const { owner, workspaceId } = await seedMySpace(pool);
+    const caller = callerFromIdentity(owner);
+    const [a, b] = await Promise.all([
+      ensureAgentSpecsSource(uow(), caller, workspaceId),
+      ensureAgentSpecsSource(uow(), caller, workspaceId),
+    ]);
+    expect(a).toBe(b);
+    expect((await listAll(workspaceId)).filter((s) => s.sourceRole === "AGENT_SPECS")).toHaveLength(1);
+  });
+
   it("still finds it after a rename (role, not name)", async () => {
     const { owner, workspaceId } = await seedMySpace(pool);
     const caller = callerFromIdentity(owner);

@@ -1,4 +1,5 @@
 import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
+import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { uuidv7 } from "@/shared/ids/uuidv7";
@@ -26,33 +27,41 @@ export function findAgentSpecsSource(
 }
 
 /**
- * Same two-transaction shape as `ensureDefaultHubSource`: look under the shared lock,
- * and only when the Source is missing take the Workspace exclusively, re-check and
- * insert. An archived Source is returned as is; the caller decides what that means.
+ * Only the shared `content-write` lock is taken, never the exclusive one: the unique
+ * key `uq_sources_workspace_role` makes a concurrent double insert fail instead of
+ * duplicating, so no Workspace-wide serialization is needed. The loser of that race
+ * re-reads and returns the winner's Source. An archived Source is returned as is; the
+ * caller decides what that means.
  */
 export async function ensureAgentSpecsSource(
   unitOfWork: SourceUnitOfWork,
   caller: CallerContext,
   workspaceId: string,
 ): Promise<string> {
-  const existing = await unitOfWork.run(async (repositories) => {
-    await syncCallerIdentity(repositories.users, caller);
-    await lockWorkspaceForMutation(repositories, caller, workspaceId, "content-write");
-    return pickAgentSpecs(await repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }));
-  });
-  if (existing) return existing.id;
-
-  return unitOfWork.run(async (repositories) => {
-    await lockWorkspaceForMutation(repositories, caller, workspaceId, "content-write", { exclusive: true });
-    const created = pickAgentSpecs(await repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }));
-    if (created) return created.id;
-    const now = new Date();
-    const id = uuidv7();
-    await repositories.sources.insert({
-      id, name: AGENT_SPECS_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "AGENT_SPECS",
-      status: "ACTIVE", syncVersion: 0, createdBy: caller.identity.id, updatedBy: caller.identity.id,
-      archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
+  const lookup = (repositories: Parameters<Parameters<SourceUnitOfWork["run"]>[0]>[0]) =>
+    repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }).then(pickAgentSpecs);
+  try {
+    return await unitOfWork.run(async (repositories) => {
+      await syncCallerIdentity(repositories.users, caller);
+      await lockWorkspaceForMutation(repositories, caller, workspaceId, "content-write");
+      const existing = await lookup(repositories);
+      if (existing) return existing.id;
+      const now = new Date();
+      const id = uuidv7();
+      await repositories.sources.insert({
+        id, name: AGENT_SPECS_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "AGENT_SPECS",
+        status: "ACTIVE", syncVersion: 0, createdBy: caller.identity.id, updatedBy: caller.identity.id,
+        archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
+      });
+      return id;
     });
-    return id;
-  });
+  } catch (error) {
+    if (!(error instanceof IntegrityViolationError)) throw error;
+    const winner = await unitOfWork.run(async (repositories) => {
+      await lockWorkspaceForMutation(repositories, caller, workspaceId, "content-write");
+      return lookup(repositories);
+    });
+    if (!winner) throw error;
+    return winner.id;
+  }
 }
