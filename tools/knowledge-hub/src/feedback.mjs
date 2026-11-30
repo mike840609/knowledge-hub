@@ -12,7 +12,7 @@ export async function runFeedback(flags, documentId) {
       return EXIT.ACTION;
     }
     if (status === 413) {
-      console.error("There are too many discussions to return: resolve threads that are done in Knowledge Hub, then run the command again.");
+      console.error(`There are too many discussions to return: resolve threads that are done in Knowledge Hub${flags.all ? " or run it without --all" : ""}, then run the command again.`);
       return EXIT.ACTION;
     }
     if (status !== 200) return failure(project, status, body, flags.profile);

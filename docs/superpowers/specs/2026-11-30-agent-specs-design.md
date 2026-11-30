@@ -148,7 +148,7 @@ three read routes do:
 | Method | Route | Body / query | Answer |
 | --- | --- | --- | --- |
 | `POST` | `/api/agent/specs` | `{ filename, title?, markdown, agent?, newDocument? }` | `201 { documentId, sourceId, revisionId, revisionNo: 1, url }` |
-| `PATCH` | `/api/agent/specs` | `{ documentId, expectedCurrentRevisionId, filename, title?, markdown, agent? }` | `200 { documentId, revisionId, revisionNo, changed, url }` |
+| `PATCH` | `/api/agent/specs` | `{ documentId, expectedCurrentRevisionId, filename, title?, markdown, agent? }` | `200 { documentId, sourceId, revisionId, revisionNo, changed, url }` |
 | `GET` | `/api/agent/specs?id=<documentId>[&all=1]` | feedback | `200 { documentId, revisionId, threads }` |
 | `GET` | `/api/agent/specs?id=<documentId>&file=1` | the current revision as a file | `200 { documentId, revisionId, revisionNo, file }` |
 | `GET` | `/api/agent/specs?list=1` | list `Agent Specs` documents | `200 { documents, hasMore }` |

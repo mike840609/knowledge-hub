@@ -154,6 +154,12 @@ describe("POST /api/agent/specs", () => {
     expect((await post({ filename: "a.md", markdown: "x" })).status).toBe(413);
   });
 
+  it("refuses a .kh-recovery.md filename as INVALID_REQUEST 422", async () => {
+    const response = await post({ filename: "a.kh-recovery.md", markdown: "x" });
+    expect(response.status).toBe(422);
+    expect(await code(response)).toBe("INVALID_REQUEST");
+  });
+
   it("maps DuplicateSpecTitleError to 409 with its candidates", async () => {
     const candidates = [{ documentId: DOC, title: "Login", revisionId: REV }];
     injected.spec.create.mockRejectedValueOnce(new DuplicateSpecTitleError(candidates));

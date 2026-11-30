@@ -273,7 +273,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
         {title:"Let the agent search, read and write specs in My Space",items:[
           "The same token also reads your own My Space: /hub-search searches active documents or Task Results, and /hub-read reads one document's current Markdown or one Task Result. Each runs only when you ask.",
-          "It can create and update specs in Agent Specs (/hub-spec) and nothing else: it cannot change any other document, and it cannot reach a Team workspace, a share link or an earlier revision.",
+          "It can create and update specs in Agent Specs (/hub-spec) and changes no other document, and it cannot reach a Team workspace, a share link or an earlier revision.",
           "The spec loop: /hub-spec uploads a local Markdown file, you share it with named people in the Hub, they discuss passages, and /hub-feedback reads the visible discussions so the agent can revise the file and /hub-spec can update it. Recipients discuss, owner edits.",
           "Reviewer comments need the Hub's review writes turned on (KM_REVIEW_WRITES_ENABLED); without them the loop is read-only, though uploads and updates still work.",
           "After upgrading, reinstall the CLI and run knowledge-hub install-agent again to get /hub-spec and /hub-feedback; existing tokens need no action.",

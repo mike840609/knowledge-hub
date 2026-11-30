@@ -268,7 +268,7 @@ describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
 
   it("accepts a CRLF body whose newline-normalized spec file fits", async () => {
     const s = await setup();
-    // "\r\n" is 2 bytes in the body and 6 in JSON; normalized it is 1 and 2. Fits only when measured normalized.
+    // "\r\n" is 2 bytes in the body and 4 in JSON; normalized it is 1 and 2. Fits only when measured normalized.
     const markdown = "\r\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100);
     expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
     expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);

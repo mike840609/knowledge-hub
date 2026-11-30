@@ -157,8 +157,10 @@ describe("DocumentReviewService.queryForAgent", () => {
       await connection.query("SET FOREIGN_KEY_CHECKS = 0");
       await connection.query("UPDATE knowledge_tree_nodes SET source_id = ? WHERE document_id = ?", [notes, f.documentId]);
       await connection.query("UPDATE knowledge_documents SET source_id = ? WHERE id = ?", [notes, f.documentId]);
+    } finally {
       await connection.query("SET FOREIGN_KEY_CHECKS = 1");
-    } finally { await connection.release(); }
+      await connection.release();
+    }
     await expect(f.service.queryForAgent(f.caller, f.documentId, { all: true })).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
     await expect(f.service.fileForAgent(f.caller, f.documentId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });

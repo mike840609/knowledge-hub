@@ -40,6 +40,8 @@ Success: one command from a configured project yields a new Task Result, visible
 
 **Amendment 5 (2026-11-10): the credential also reads.** The same export token now also reads the binding's My Space through `GET /api/agent/search`, `/api/agent/documents` and `/api/agent/tasks`: the current revision of ACTIVE documents and the owner's Task Results, in that My Space only. It still writes nothing beyond `task-result:create`, and it cannot change a document. The read side is the [Agent Read Access design](2026-11-10-agent-read-access-design.md) (§2, §7); this document's §3, §6 and §10 are corrected below.
 
+**Amendment 6 (2026-11-30): bounded Agent Specs writes.** The same credential also creates and updates documents in the binding owner's `AGENT_SPECS` Source, as that owner and nowhere else. See the [Agent Specs design](2026-11-30-agent-specs-design.md); this document's §3 item 3 is corrected above.
+
 ## 3. Existing system boundaries
 
 The existing `sources` module owns folder snapshots, SourceEntry mappings, and revisions. Keep Folder Sync's immutable snapshot/Preview/Confirm/Apply contract and SOURCE_MANAGED read-only policy unchanged. The existing My Space has an owner and lifecycle; the existing graph supports DOCUMENT and UNRESOLVED nodes, not Task nodes. Use MariaDB and Next.js; no GPU, LLM service, embeddings, Graph DB or CodeGraph required.
@@ -50,7 +52,7 @@ The feature is wired in `src/server/composition.ts`, the only composition root, 
 
 1. **Module:** the feature lives in a fifth module, `src/modules/task-knowledge/`, not inside `knowledge`. It is held to the same boundary as `knowledge`: no `next`, `react`, `mariadb`, `infrastructure` or `server` imports, and no import of `@/modules/sources/**`. It reaches Workspace, Source, SourceEntry and Document data only through its own ports, which the infrastructure adapter implements. Path normalization that must match Folder Sync is done in that adapter, which may use the `sources` domain; the adapter converts any `sources` error into a task-knowledge outcome.
 2. **A write without a caller.** `CLAUDE.md` requires a caller for every write. `IngestTaskResultService.ingest` is the one task-knowledge entry that writes without a `CallerContext`: its authority is the export credential, which names exactly one binding and one permitted act (`task-result:create`). It is reached only from `POST /api/task-results/ingest`. Every other public method of a task-knowledge service takes a caller. A test enforces both facts, in the style of `tests/unit/share-link-single-exception.test.ts`.
-3. **Phase 7:** for writes the export credential is a non-human, credential-scoped principal, and it is not a delegation of a human's identity. Since Amendment 5 it also reads one My Space as its binding's owner (agent read access design §2, §7); that narrow read delegation still does not decide the Phase 7 Agent-identity model (§10).
+3. **Phase 7:** for writes the export credential is a non-human, credential-scoped principal, and it is not a delegation of a human's identity, except the bounded Agent Specs create/update (Amendment 6), which writes as the binding's owner. Since Amendment 5 it also reads one My Space as its binding's owner (agent read access design §2, §7); that narrow read delegation still does not decide the Phase 7 Agent-identity model (§10).
 
 ## 4. User flow
 

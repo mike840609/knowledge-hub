@@ -15,6 +15,6 @@ export function applyAgentSpecsRules(input: RevisionContentInput): RevisionConte
   // Measured on what the Hub stores and serializes back: trimmed title, "\n" newlines (spec §4.1).
   const normalized = normalizeRevisionContent(input);
   const result = { ...normalized, metadata: { ...normalized.metadata, title: normalized.title } };
-  if (markdownBytes(JSON.stringify(specMarkdownFile(result))) > MAX_SPEC_FILE_JSON_BYTES) throw new ContentTooLargeError();
+  if (markdownBytes(JSON.stringify(specMarkdownFile(result))) > MAX_SPEC_FILE_JSON_BYTES) throw new ContentTooLargeError("The spec file is over the 4 MiB limit once encoded as JSON. Nothing was saved; shorten the spec and try again.");
   return result;
 }

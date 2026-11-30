@@ -206,6 +206,83 @@ describe("spec new", () => {
   });
 });
 
+describe("spec write failures", () => {
+  it("prints the code on the first line of each 409 and exits 4", async () => {
+    put("spec.md");
+    hub.replies.push(error(409, "DUPLICATE_TITLE", { candidates: [] }));
+    const dup = await run(["spec", "new", "--file", "spec.md"]);
+    expect(dup.code).toBe(4);
+    expect(dup.out.split("\n")[0]).toContain("(409 DUPLICATE_TITLE)");
+    hub.replies.push(error(409, "SOURCE_ARCHIVED"));
+    const source = await run(["spec", "new", "--file", "spec.md"]);
+    expect(source.code).toBe(4);
+    expect(source.out).toContain("The Agent Specs Source is archived (409 SOURCE_ARCHIVED). Restore it in Knowledge Hub (My Space → Agent Specs), then run the command again.");
+    expect(recorded()).toEqual([]);
+  });
+
+  it("update: SOURCE_ARCHIVED, DOCUMENT_ARCHIVED and an unknown 409 each name their own cause", async () => {
+    put("spec.md");
+    await run(["spec", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"]);
+    hub.replies.push(error(409, "SOURCE_ARCHIVED"));
+    const source = await run(["spec", "update", "--file", "spec.md"]);
+    expect(source.code).toBe(4);
+    expect(source.out).toContain("Agent Specs Source is archived");
+    expect(source.out).not.toContain("document is archived");
+    hub.replies.push(error(409, "DOCUMENT_ARCHIVED"));
+    const doc = await run(["spec", "update", "--file", "spec.md"]);
+    expect(doc.code).toBe(4);
+    expect(doc.out).toContain("This spec's document is archived (409 DOCUMENT_ARCHIVED).");
+    hub.replies.push(error(409, "SOMETHING_ELSE"));
+    const other = await run(["spec", "update", "--file", "spec.md"]);
+    expect(other.code).toBe(4);
+    expect(other.out).toContain("409 SOMETHING_ELSE: SOMETHING_ELSE message");
+    expect(other.out).not.toContain("archived");
+  });
+
+  it("a write 413 exits 2", async () => {
+    put("spec.md");
+    hub.replies.push(error(413, "CONTENT_TOO_LARGE"));
+    const result = await run(["spec", "new", "--file", "spec.md"]);
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("413");
+  });
+
+  it("a 422 prints its code and message and exits 2", async () => {
+    put("spec.md");
+    hub.replies.push(error(422, "INVALID_REQUEST"));
+    const result = await run(["spec", "new", "--file", "spec.md"]);
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("422 INVALID_REQUEST: INVALID_REQUEST message");
+  });
+
+  it("refuses a file that is not valid UTF-8 before any request", async () => {
+    const file = path.join(project, "bad.md");
+    writeFileSync(file, Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]));
+    const result = await run(["spec", "new", "--file", "bad.md"]);
+    expect(result.code).toBe(2);
+    expect(result.out).toContain("not valid UTF-8");
+    expect(hub.received).toHaveLength(0);
+  });
+
+  it("an accepted write whose record cannot be saved prints the ids and the attach command, exit 4", async () => {
+    put("first.md");
+    put("spec.md");
+    hub.replies.push(created(R1, D2));
+    await run(["spec", "new", "--file", "first.md"]);
+    // A file where the records folder belongs makes the save fail even for root.
+    const [record] = specRecords();
+    const dest = path.dirname(record);
+    rmSync(dest, { recursive: true });
+    writeFileSync(dest, "");
+    hub.replies.push(created());
+    const result = await run(["spec", "new", "--file", "spec.md"]);
+    expect(result.code).toBe(4);
+    expect(result.out).toContain(D1);
+    expect(result.out).toContain(R1);
+    expect(result.out).toContain(`knowledge-hub spec attach --doc ${D1} --base ${R1} --file <path>`);
+  });
+});
+
 describe("project boundary", () => {
   it("refuses files outside the project, symlinks out, and pull --out outside, with no request", async () => {
     writeFileSync(path.join(base, "outside.md"), "# Out\n");
@@ -262,6 +339,10 @@ describe("attach and update", () => {
     expect((await run(["spec", "attach", "--doc", D1, "--base", "nope", "--file", "spec.md"])).code).toBe(2);
     expect((await run(["spec", "attach", "--doc", D1, "--base", R1])).code).toBe(2);
     expect((await run(["spec", "attach", "--doc", D1, "--base", R1, "--file", "missing.md"])).code).toBe(2);
+    put("notes.txt");
+    expect((await run(["spec", "attach", "--doc", D1, "--base", R1, "--file", "notes.txt"])).code).toBe(2);
+    writeFileSync(path.join(base, "outside.md"), "# Out\n");
+    expect((await run(["spec", "attach", "--doc", D1, "--base", R1, "--file", "../outside.md"])).code).toBe(2);
     expect((await run(["spec", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"])).code).toBe(0);
     const other = await run(["spec", "attach", "--doc", D2, "--base", R2, "--file", "spec.md"]);
     expect(other.code).toBe(2);
@@ -451,6 +532,10 @@ describe("pull, list, feedback", () => {
     hub.replies.push(error(413, "TOO_LARGE"));
     const large = await run(["feedback", D1]);
     expect(large.out).toContain("resolve threads that are done");
+    expect(large.out).not.toContain("without --all");
+    hub.replies.push(error(413, "TOO_LARGE"));
+    const largeAll = await run(["feedback", D1, "--all"]);
+    expect(largeAll.out).toContain("or run it without --all");
     expect((await run(["feedback"])).code).toBe(2);
   });
 

@@ -36,7 +36,7 @@ export async function readAgentSpecBody(request: Request): Promise<unknown> {
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
       await reader.cancel();
-      throw new ContentTooLargeError();
+      throw new ContentTooLargeError("The request body is over the transfer limit. Nothing was saved; shorten the spec and try again.");
     }
     chunks.push(value);
   }
@@ -53,6 +53,7 @@ function checkKeys(record: Record<string, unknown>, allowed: readonly string[]):
 
 function readFilename(record: Record<string, unknown>): string {
   const filename = readString(record, "filename");
+  if (filename.endsWith(".kh-recovery.md")) invalid("Provide the spec's own file; a recovery copy (.kh-recovery.md) is not a spec.");
   if (!filename.endsWith(".md") || filename.length <= 3 || /[/\\]/.test(filename)) invalid("Provide filename as a base name ending in .md.");
   return filename;
 }
@@ -68,7 +69,7 @@ function readAgent(record: Record<string, unknown>): string | undefined {
 function parseFile(filename: string, markdown: string) {
   try {
     const parsed = parseGenericMarkdownText({ sourcePath: filename, text: markdown, sourceFileHash: sourceFileHash(new TextEncoder().encode(markdown)) });
-    if (markdownBytes(parsed.markdown) > MAX_MARKDOWN_BYTES) throw new ContentTooLargeError();
+    if (markdownBytes(parsed.markdown) > MAX_MARKDOWN_BYTES) throw new ContentTooLargeError("The spec Markdown is over the size limit. Nothing was saved; shorten the spec and try again.");
     return parsed;
   } catch (error) {
     if (error instanceof SourceImportError) return invalid(error.message);

@@ -34,7 +34,8 @@ end in `.md`.
 - `REVISION_CONFLICT` (exit 4): the document changed in the Hub since the file's base. Run `knowledge-hub spec pull <documentId> --out <a new path in the project>`, show the user the difference at a summary level, and ask whether to bring the local file up to date. After the user has reconciled it, run `spec update` again with `--base <revisionId>` set to the one that pull printed. Delete the pulled copy afterwards. Never force-write and never discard the user's changes.
 - `DUPLICATE_TITLE` (exit 4): the Hub already has a spec with this title. Show the user the candidates and ask. If the user names one as this spec, attach it (section 4). Rerun `spec new` with `--new-document` only when the user says it is a different spec; never add it on your own. Tell the user the check matches titles only, so a spec renamed in the Hub is not found by it.
 - Exit 3 on `spec new`: it may have been saved. Run `spec new` once more, without `--new-document`. If the first one was saved, the answer is `DUPLICATE_TITLE` naming it; handle it as above.
-- Exit 4 on a write because `Agent Specs` is archived: report the restore step the command printed and stop. Never create a Source by another name.
+- `SOURCE_ARCHIVED` (exit 4): `Agent Specs` is archived. Report the restore step the command printed and stop. Never create a Source by another name.
+- `DOCUMENT_ARCHIVED` (exit 4): this spec's document is archived. Report the restore step the command printed and stop; never create a second document for it.
 
 ## 4. Attach an existing document to the file
 
@@ -43,6 +44,7 @@ Do this on a new machine, after a lost record, or for a duplicate-title candidat
 1. `knowledge-hub spec pull <documentId> --out <a new path in the project>`
 2. Compare it with the local file and reconcile any Hub edits (title and frontmatter included) into the file with the user.
 3. `knowledge-hub spec attach --doc <documentId> --base <revisionId> --file <path>`, with the revision ID that pull printed.
+4. Delete the pulled copy.
 
 Attaching writes nothing to the Hub; it only records the file, so a later `spec update --file <path>` works. Add `--replace` only when the user says the file belonged to the wrong document. Never attach by running `spec update`, and never take the base from `knowledge-hub read`.
 

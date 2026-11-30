@@ -30,8 +30,8 @@ export class WorkspaceBusyError extends DomainError {
 export class ContentTooLargeError extends DomainError {
   // No size in the message: what fits depends on escaping, metadata and how many copies a row keeps,
   // so the packet limit would mislead the writer about how small to make it.
-  constructor() {
-    super("CONTENT_TOO_LARGE", "This is larger than the database accepts at once. Nothing was saved; make it smaller and try again.");
+  constructor(message = "This is larger than the database accepts at once. Nothing was saved; make it smaller and try again.") {
+    super("CONTENT_TOO_LARGE", message);
     this.name = "ContentTooLargeError";
   }
 }

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { decodeExportProfile, EXIT, printable, profileOption, Refusal } from "./export.mjs";
 import { context, failure, request, untrusted } from "./read.mjs";
@@ -43,7 +43,6 @@ function insideFile(file) {
   return resolved;
 }
 
-export const specPath = (file) => realpathSync(path.resolve(file));
 export const specDest = (project) => sha256(`${project.hubUrl}\n${project.bindingId}`);
 
 function requireFile(flags, command) {
@@ -60,7 +59,12 @@ function agentOf(flags) {
 /** The file's text, held to the local pre-checks: `.md`, size, secrets. */
 function readSpecFile(project, resolved, shown) {
   if (path.extname(resolved).toLowerCase() !== ".md") throw new Refusal(`${printable(shown)} is not a .md file.`);
-  const text = readFileSync(resolved, "utf8");
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(resolved));
+  } catch {
+    throw new Refusal(`${printable(shown)} is not valid UTF-8 text. Fix its encoding and run again.`);
+  }
   if (Buffer.byteLength(JSON.stringify(text)) > MAX_SPEC_FILE_JSON_BYTES) {
     throw new Refusal(`${printable(shown)} is larger than the ${MAX_SPEC_FILE_JSON_BYTES} byte limit once encoded as JSON. Shorten it and run again.`);
   }
@@ -83,26 +87,34 @@ function specFailure(project, status, body, ctx) {
   }
   if (status === 409 && code === "DUPLICATE_TITLE") {
     const candidates = Array.isArray(body?.error?.candidates) ? body.error.candidates.filter((c) => isObject(c) && isString(c.documentId)) : [];
-    console.error("Knowledge Hub already has a spec with this title.");
+    console.error("Knowledge Hub already has a spec with this title (409 DUPLICATE_TITLE).");
     for (const c of candidates) console.error(`${printable(c.documentId)}\t${printable(c.title ?? "")}`);
     console.error(`If one of these is this file's spec, run \`knowledge-hub spec pull <id> --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then \`knowledge-hub spec attach --doc <id> --base <revisionId> --file <path>${profileOption(profile)}\`. If it is a different spec, rerun with \`--new-document\`.`);
     return EXIT.ACTION;
   }
   if (status === 409 && code === "REVISION_CONFLICT") {
-    console.error("The document changed in Knowledge Hub since this file's base revision.");
+    console.error("The document changed in Knowledge Hub since this file's base revision (409 REVISION_CONFLICT).");
     console.error(`Run \`knowledge-hub spec pull ${documentId ? printable(documentId) : "<id>"} --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then rerun with \`--base\` set to the \`revisionId\` it printed.`);
     return EXIT.ACTION;
   }
+  if (status === 409 && code === "SOURCE_ARCHIVED") {
+    console.error("The Agent Specs Source is archived (409 SOURCE_ARCHIVED). Restore it in Knowledge Hub (My Space → Agent Specs), then run the command again.");
+    return EXIT.ACTION;
+  }
+  if (status === 409 && code === "DOCUMENT_ARCHIVED") {
+    console.error("This spec's document is archived (409 DOCUMENT_ARCHIVED). Restore it in Knowledge Hub, then run the command again.");
+    return EXIT.ACTION;
+  }
   if (status === 409) {
-    console.error("This spec's document is archived. Restore it in Knowledge Hub, then run the command again.");
+    console.error(`409 ${printable(code || "UNKNOWN")}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}`);
     return EXIT.ACTION;
   }
   if (status === 413) {
     console.error("Knowledge Hub refused the file as too large (413). Shorten it and run again.");
     return EXIT.REFUSED;
   }
-  if (status === 400) {
-    console.error(`Knowledge Hub refused the request (400${code ? ` ${printable(code)}` : ""}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}).`);
+  if (status === 422) {
+    console.error(`Knowledge Hub refused the request (422${code ? ` ${printable(code)}` : ""}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}).`);
     return EXIT.REFUSED;
   }
   const exit = failure(project, status, body, profile);
@@ -117,6 +129,17 @@ const writeAnswer = (body, withChanged) => isObject(body)
   && isString(body.documentId) && isString(body.sourceId) && isString(body.revisionId)
   && typeof body.revisionNo === "number" && isString(body.url) && body.url.startsWith("/")
   && (!withChanged || typeof body.changed === "boolean");
+
+/** The write was accepted; saving the local record may still fail, and the user must be told how to restore it. */
+function recordOrReport(dest, record, profile) {
+  try {
+    writeSpecRecord(dest, record);
+    return EXIT.OK;
+  } catch {
+    console.error(`The write was accepted, but the local record could not be saved. Run \`knowledge-hub spec attach --doc ${printable(record.documentId)} --base ${printable(record.revisionId)} --file <path>${profileOption(profile)}\`.`);
+    return EXIT.ACTION;
+  }
+}
 
 /** Runs one subcommand body; local problems and unreadable records exit 2 with their message. */
 async function guarded(flags, body) {
@@ -157,12 +180,11 @@ export const runSpecNew = (flags) => guarded(flags, async (flags, project) => {
     console.error("Run `spec new` again: if the first one was created it answers with that document as a candidate.");
     return exit;
   }
-  writeSpecRecord(dest, { file: resolved, documentId: body.documentId, revisionId: body.revisionId });
   console.log(`Saved to Knowledge Hub: ${project.hubUrl}${printable(body.url)}`);
   console.log(`Document ID: ${printable(body.documentId)}`);
   console.log(`Source ID: ${printable(body.sourceId)}`);
   console.log(`Revision ID: ${printable(body.revisionId)}`);
-  return EXIT.OK;
+  return recordOrReport(dest, { file: resolved, documentId: body.documentId, revisionId: body.revisionId }, flags.profile);
 });
 
 export const runSpecUpdate = (flags) => guarded(flags, async (flags, project) => {
@@ -185,22 +207,22 @@ export const runSpecUpdate = (flags) => guarded(flags, async (flags, project) =>
   const { status, body } = await request(project, "PATCH", "/api/agent/specs", payload);
   if (status !== 200) return specFailure(project, status, body, { profile: flags.profile, command: "update", documentId: record.documentId });
   if (!writeAnswer(body, true)) return untrusted();
-  writeSpecRecord(dest, { file: resolved, documentId: record.documentId, revisionId: body.revisionId });
   console.log(`Document: ${project.hubUrl}${printable(body.url)}`);
+  console.log(`Document ID: ${printable(body.documentId)}`);
   console.log(`Revision ID: ${printable(body.revisionId)}`);
   console.log(`Revision number: ${body.revisionNo}`);
   if (!body.changed) console.log("No change.");
-  return EXIT.OK;
+  return recordOrReport(dest, { file: resolved, documentId: record.documentId, revisionId: body.revisionId }, flags.profile);
 });
 
 export const runSpecAttach = (flags) => guarded(flags, async (flags, project) => {
   if (!isString(flags.doc) || !ID.test(flags.doc)) throw new Refusal("--doc must be a document ID.");
   if (!isString(flags.base) || !ID.test(flags.base)) throw new Refusal("--base must be a revision ID.");
   const shown = requireFile(flags, "attach");
-  let file;
+  const file = insideFile(shown);
+  if (path.extname(file).toLowerCase() !== ".md") throw new Refusal(`${printable(shown)} is not a .md file.`);
   try {
-    file = specPath(shown);
-    readFileSync(file);
+    accessSync(file, constants.R_OK);
   } catch {
     throw new Refusal(`Cannot read ${printable(shown)}.`);
   }

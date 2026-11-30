@@ -10,7 +10,7 @@ describe("user guide: agent read access", () => {
       expect(text).toContain("Team");
       expect(text).toContain("Revoke");
       for (const command of ["/hub-spec", "/hub-feedback"]) expect(text).toContain(command);
-      expect(text).toContain(locale === "en" ? "create and update specs in Agent Specs (/hub-spec) and nothing else" : "只能在 My Space 的 Agent Specs 中建立與更新規格");
+      expect(text).toContain(locale === "en" ? "create and update specs in Agent Specs (/hub-spec) and changes no other document" : "只能在 My Space 的 Agent Specs 中建立與更新規格");
       expect(text).toContain(locale === "en" ? "Recipients discuss, owner edits." : "收件者討論，只有你能編輯");
       expect(text).toContain("KM_REVIEW_WRITES_ENABLED");
       expect(text).not.toContain(locale === "en" ? "only reads" : "只能讀");
