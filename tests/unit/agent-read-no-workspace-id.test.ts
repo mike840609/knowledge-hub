@@ -31,10 +31,11 @@ const sources = filesUnder(ROUTES).map((file) => ({
 }));
 
 describe("no agent route names a Workspace ID", () => {
-  it("scans the three route files", () => {
+  it("scans the four route files", () => {
     expect(sources.map(({ file }) => file).sort()).toEqual([
       "src/app/api/agent/documents/route.ts",
       "src/app/api/agent/search/route.ts",
+      "src/app/api/agent/specs/route.ts",
       "src/app/api/agent/tasks/route.ts",
     ]);
   });
@@ -44,8 +45,8 @@ describe("no agent route names a Workspace ID", () => {
     expect(violations.map(({ file }) => file)).toEqual([]);
   });
 
-  it("reads only q, kind, ref and id from the query string", () => {
-    const allowed = new Set(["q", "kind", "ref", "id"]);
+  it("reads only q, kind, ref, id, list, all and file from the query string", () => {
+    const allowed = new Set(["q", "kind", "ref", "id", "list", "all", "file"]);
     const violations = sources.flatMap(({ file, source }) => {
       // `searchParams` itself and any local alias of it, such as the search route's `params`.
       const readers = new Set(["searchParams"]);

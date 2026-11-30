@@ -15,12 +15,12 @@ function invalid(message: string): never {
   throw new DomainError("INVALID_REQUEST", message);
 }
 
-function readObject(body: unknown): Record<string, unknown> {
+export function readObject(body: unknown): Record<string, unknown> {
   if (!body || typeof body !== "object" || Array.isArray(body)) invalid("Provide a JSON object.");
   return body as Record<string, unknown>;
 }
 
-function readString(record: Record<string, unknown>, field: string): string {
+export function readString(record: Record<string, unknown>, field: string): string {
   const value = record[field];
   if (typeof value !== "string") invalid(`Provide ${field} as a string.`);
   return value;
@@ -32,7 +32,7 @@ function readMarkdown(record: Record<string, unknown>): string {
   return markdown;
 }
 
-function checkedTitle(raw: string): string {
+export function checkedTitle(raw: string): string {
   const title = raw.trim();
   if (!title) invalid("Provide a non-empty title.");
   if (title.length > MAX_TITLE_LENGTH) invalid("Title is too long.");
@@ -53,7 +53,7 @@ export function parseSeedTitle(value: string | string[] | undefined): string | n
 }
 
 /** An ID that names a row. Anything else would reach the database as a malformed UUID and come back as a 500. */
-function readId(record: Record<string, unknown>, field: string): string {
+export function readId(record: Record<string, unknown>, field: string): string {
   const value = readString(record, field);
   if (!isUuid(value)) invalid(`Provide ${field} as an ID.`);
   return value;
