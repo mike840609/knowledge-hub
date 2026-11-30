@@ -147,8 +147,8 @@ test("capture user guide screenshots",async({page,request})=>{
     // The one-time line carries the token and must never reach a committed image.
     await expect(page.getByText("Copy the setup line now.")).toHaveCount(0);
     await capture(page,"tasks-setup",content,[
-      page.locator("form").first(),
-      page.getByRole("button",{name:"Rotate token"}),
+      page.getByRole("list",{name:"Bindings"}),
+      page.getByRole("heading",{name:"Skills",exact:true}),
     ],{markSide:"right"});
 
     if(wanted("inbox")) {
