@@ -215,7 +215,7 @@ Expected: FAIL because the module does not exist.
 
 Mirror `ensureDefaultHubSource`:
 - `findAgentSpecsSource` uses `unitOfWork.read`, `workspaceAccess.requireWorkspaceRead(caller, workspaceId)`, and `sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true })`, selecting `sourceRole === "AGENT_SPECS"`.
-- `ensureAgentSpecsSource` first runs a shared-lock `unitOfWork.run` with `lockWorkspaceForMutation(..., "content-write")` and the same lookup; if found return it. Otherwise a second `unitOfWork.run` takes the exclusive workspace lock, re-checks, and inserts (the unique key is the backstop, not the mechanism) with `name: AGENT_SPECS_SOURCE_NAME`, `sourceType: "HUB"`, `ownership: "HUB_MANAGED"`, `sourceRole: "AGENT_SPECS"`, `status: "ACTIVE"`, `syncVersion: 0`.
+- `ensureAgentSpecsSource` first runs a shared-lock `unitOfWork.run` with `lockWorkspaceForMutation(..., "content-write")` and the same lookup; if found return it. Otherwise it inserts in that same shared-lock transaction (never `{ exclusive: true }`: `tests/unit/workspace-lock-modes.test.ts` allows that only without a unique key); a unique-key failure from a concurrent insert re-reads by role and returns that Source. The insert uses `name: AGENT_SPECS_SOURCE_NAME`, `sourceType: "HUB"`, `ownership: "HUB_MANAGED"`, `sourceRole: "AGENT_SPECS"`, `status: "ACTIVE"`, `syncVersion: 0`.
 - In `ensure-default-hub-source.ts`, `findDefaultHub` also requires `(source.sourceRole ?? null) === null` (its parameter type gains `sourceRole`), so a role Source renamed to `Notes` is never the default (spec §3.1).
 
 - [ ] **Step 4: Run the test to verify it passes**

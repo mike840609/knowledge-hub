@@ -69,8 +69,8 @@ The Source carries a stable marker, not its display name. A new nullable
 `knowledge_sources.source_role` column accepts `'AGENT_SPECS'` (NULL for every existing
 Source). The migration adds the column, a CHECK, and `UNIQUE (workspace_id, source_role)`;
 it rewrites no row. A unique key lets NULLs repeat, so existing Sources are untouched, and a
-second `AGENT_SPECS` Source in one workspace is impossible rather than merely avoided by the
-lock below.
+second `AGENT_SPECS` Source in one workspace is impossible; the provisioning below relies on
+that key instead of an exclusive lock.
 
 `ensureAgentSpecsSource(unitOfWork, caller, workspaceId)` follows
 `ensureDefaultHubSource` (`src/modules/sources/application/ensure-default-hub-source.ts`),
@@ -79,9 +79,14 @@ with one difference: the lookup is by role, and it includes ARCHIVED rows.
 - Look under the shared workspace lock for a Source in that workspace with
   `source_role = 'AGENT_SPECS'`, whether ACTIVE or ARCHIVED.
 - If found, return it as-is; the caller decides whether its status permits the write.
-- If absent, take the workspace lock exclusively, re-check, and insert a Source with
+- If absent, insert, in the same shared-lock transaction, a Source with
   `name = "Agent Specs"`, `sourceType = "HUB"`, `ownership = "HUB_MANAGED"`,
-  `sourceRole = "AGENT_SPECS"`, `status = "ACTIVE"`.
+  `sourceRole = "AGENT_SPECS"`, `status = "ACTIVE"`. A concurrent writer that inserted first
+  makes this insert fail on `UNIQUE (workspace_id, source_role)`; the function then re-reads
+  by role and returns that Source. It never takes the workspace lock exclusively: the repo
+  allows that only where a check-then-insert has no unique key
+  (`tests/unit/workspace-lock-modes.test.ts`), which is `ensureDefaultHubSource`'s case, not
+  this one. (Deviation from this spec's first draft, recorded during implementation.)
 
 The Source is created lazily on the first upload. It is visible in My Space like any other
 Source, can be shared as a Source or folder, and can be archived. Because the marker is the
