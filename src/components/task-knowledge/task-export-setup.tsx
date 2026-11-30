@@ -1,7 +1,9 @@
 "use client";
 import { useRouter } from "next/navigation";
+import { MoreHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 import { CopyCodeButton } from "@/components/knowledge/copy-code-button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -63,9 +65,10 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 /**
  * The Agents page body (2026-11-27-agents-destination-design.md). With no binding yet it is the three steps in order,
  * each holding its own control; once there is one it is a management page, with the binding form behind "Add a machine".
- * `diagram` and `skills` are server-rendered and placed by this layout.
+ * `diagram`, `skills` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
+ * (results left; bindings and skills right) that follow the page's own width.
  */
-export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode }) {
+export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; recent: ReactNode }) {
   const router = useRouter();
   const base = `/api/workspaces/${workspaceId}/task-export-bindings`;
   const [label, setLabel] = useState("");
@@ -113,18 +116,18 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { wo
     </form>
   );
 
+  const sectionHead = "flex min-h-8 items-center justify-between gap-3";
   const bindingList = (
     <section className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
+      <div className={sectionHead}>
         <h2 className="text-body font-medium text-kh-text">Bindings</h2>
-        {!adding ? <Button variant="secondary" onClick={() => setAdding(true)}>Add a machine</Button> : null}
+        {!adding ? <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a machine</Button> : null}
       </div>
-      <p className="text-caption text-kh-text-muted">Bind each machine once. After that, type a skill in any project; bind again only if you rotate the token or revoke the binding.</p>
       {adding ? <div className="rounded-md border border-kh-border p-4">{form}</div> : null}
-      <ul className="divide-y divide-kh-border border-y border-kh-border">
+      <ul aria-label="Bindings" className="divide-y divide-kh-border border-y border-kh-border">
         {bindings.map((binding) => (
-          <li key={binding.bindingId} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
-            <div className="min-w-0 basis-full sm:basis-0 sm:flex-1">
+          <li key={binding.bindingId} className="flex items-center justify-between gap-2 py-2.5">
+            <div className="min-w-0 flex-1">
               <p className="truncate text-body font-medium text-kh-text">{binding.label}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
                 <Status kind={binding.status === "ACTIVE" ? "active" : "danger"}>{binding.status === "ACTIVE" ? "Active" : "Revoked"}</Status>
@@ -133,23 +136,25 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { wo
               </p>
             </div>
             {binding.status === "ACTIVE" ? (
-              <div className="flex gap-2">
-                <Button
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => void act(async () => {
-                    const { token } = (await send(`${base}/${binding.bindingId}/credentials`, "POST")) as { token: string };
-                    setIssued({ bindingId: binding.bindingId, token });
-                  })}
-                >
-                  Rotate token
-                </Button>
-                <Button variant="ghost" disabled={busy} onClick={() => setRevoking(binding)}>Revoke</Button>
-              </div>
+              <MenuRoot>
+                <MenuTrigger aria-label={`Actions for ${binding.label}`} disabled={busy} className={buttonClasses({ variant: "ghost", icon: true })}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
+                <MenuContent align="end" className="w-44">
+                  <MenuItem
+                    onClick={() => void act(async () => {
+                      const { token } = (await send(`${base}/${binding.bindingId}/credentials`, "POST")) as { token: string };
+                      setIssued({ bindingId: binding.bindingId, token });
+                    })}
+                  >
+                    Rotate token
+                  </MenuItem>
+                  <MenuItem onClick={() => setRevoking(binding)}>Revoke</MenuItem>
+                </MenuContent>
+              </MenuRoot>
             ) : null}
           </li>
         ))}
       </ul>
+      <p className="text-caption text-kh-text-muted">Bind each machine once. After that, type a skill in any project; bind again only if you rotate the token or revoke the binding.</p>
       <details className="pt-1">
         <summary className="kh-focus-ring rounded-md text-caption text-kh-text-muted">Binding IDs</summary>
         <dl className="mt-2 space-y-1 text-caption">
@@ -165,7 +170,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { wo
   );
 
   return (
-    <div className="max-w-panel space-y-6">
+    <div className={stepped ? "max-w-panel space-y-6" : "space-y-6"}>
       {error ? <p className="text-body text-kh-danger" role="alert">{error}</p> : null}
       {stepped ? (
         <>
@@ -190,8 +195,13 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { wo
       ) : (
         <>
           {issued ? <Commands {...issued} /> : null}
-          {bindingList}
-          <section className="space-y-2"><h2 className="text-body font-medium text-kh-text">Skills</h2>{skills}</section>
+          <div className="kh-agents-grid grid items-start gap-6">
+            <div className="min-w-0">{recent}</div>
+            <div className="min-w-0 space-y-6">
+              {bindingList}
+              <section className="space-y-2"><h2 className={`${sectionHead} text-body font-medium text-kh-text`}>Skills</h2>{skills}</section>
+            </div>
+          </div>
           {diagram}
           <details className="border-t border-kh-border pt-3">
             <summary className="kh-focus-ring rounded-md text-body text-kh-text-muted">How to connect another machine</summary>

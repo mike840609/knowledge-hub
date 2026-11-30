@@ -50,7 +50,7 @@ const content = (title: string, summary = "Stopped the guide page from redirecti
   references: [{ type: "WIKI", path: "flow-guide.md" }],
 });
 
-const bindingRow = (page: Page, label: string) => page.getByRole("listitem").filter({ hasText: label });
+const bindingRow = (page: Page, label: string) => page.getByRole("list", { name: "Bindings" }).getByRole("listitem").filter({ hasText: label });
 
 test("manual task export from the CLI, through timeout, revisions, archive, rotation and revocation", async ({ page, request, baseURL }) => {
   test.setTimeout(120_000);
@@ -98,7 +98,7 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     await expect(page.getByRole("link", { name: /Fix guide redirect/ })).toHaveCount(1);
     await page.goto(taskPath);
     await expect(page.getByRole("heading", { name: "Fix guide redirect" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Flow guide" })).toBeVisible();
+    await expect(page.locator("#kh-workspace-main").getByRole("link", { name: "Flow guide" })).toBeVisible();
 
     // --task adds revision 2.
     expect((await run(["export", "--task", taskId], content("Fix guide redirect (rev 2)"))).code).toBe(0);
@@ -117,7 +117,8 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
 
     // Rotation invalidates the old token; configure --rotate picks up the new one.
     await page.goto(`/w/${ws}/tasks/setup`);
-    await bindingRow(page, label).getByRole("button", { name: "Rotate token" }).click();
+    await bindingRow(page, label).getByRole("button", { name: `Actions for ${label}` }).click();
+    await page.getByRole("menuitem", { name: "Rotate token" }).click();
     const rotated = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
     expect(rotated).not.toBe(token);
     const stale = await run(["export", "--task", taskId], content("Fix guide redirect (rev 4)"));
@@ -127,7 +128,8 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     expect((await run(["export", "--retry", taskId])).code).toBe(0);
 
     // Revocation refuses new ingestion; the task stays readable.
-    await bindingRow(page, label).getByRole("button", { name: "Revoke" }).click();
+    await bindingRow(page, label).getByRole("button", { name: `Actions for ${label}` }).click();
+    await page.getByRole("menuitem", { name: "Revoke" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
     await expect(bindingRow(page, label)).toContainText("Revoked");
     expect((await run(["export", "--task", taskId], content("Fix guide redirect (rev 5)"))).code).toBe(4);

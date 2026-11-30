@@ -19,15 +19,23 @@ Agents will be able to do more later, such as creating documents. So the place i
   Agents. This amends [the page switch](2026-11-23-knowledge-destination-icons-design.md)
   ("Which items", "Unchanged").
 - **Width.** Five items leave the current page's label too little room at `px-2`, so each switch item's side padding is `px-1.5`. `zz-explorer-collapse.spec.ts` checks that each of Graph, Sources, Shares and Agents fits when it is the current page, in both densities.
-- **`/w/<ws>/agents`** has two layouts, chosen by whether a binding exists. A header action,
-  **Task results**, links to `/tasks`.
+- **`/w/<ws>/agents`** has two layouts, chosen by whether a binding exists. In the no-binding layout a header
+  action, **Task results**, links to `/tasks`.
   - **No binding yet** (and while the first binding's setup line is still on screen): the
     diagram, then three numbered steps, each holding its own control. ① Create a binding
     (the form). ② Run the setup line on that machine (a muted preview until the binding
     exists, then the one-time line). ③ Type a skill in your agent (the skills list).
-  - **Bindings exist:** Bindings first (the list, with Rotate token and Revoke, and the
-    form behind **Add a machine**), then Skills, then the diagram, then a collapsed "How to
-    connect another machine". A freshly issued setup line shows above the list.
+  - **Bindings exist (amended 2026-11-30):** two columns that follow the page's own width
+    (a container query on the page box, `kh-agents`, from 50rem of content; below that they
+    stack, results first). Left: **Recent task results**, the latest five with their agent,
+    binding and time, "View all" to `/tasks`, and a teaching line when there are none. Right:
+    **Bindings** (name, status, date; Rotate token and Revoke in a "⋯" menu; the form behind
+    **Add a machine**; the once-per-machine note under the list) and **Skills** (command and
+    Read/Write on one line, the summary below). Both columns open with a 32px heading row,
+    so their headings and first hairlines line up. Below, full width: the diagram, then a
+    collapsed "How to connect another machine". A freshly issued setup line shows above the
+    columns. The header's **Task results** action is only for the no-binding layout, since
+    the results now have their own place.
 - **The diagram** carries the explanation; one caption line is its footnote. Two dashed
   frames: *On your machine* holds the AI agent (Claude Code, OpenCode) and the
   `knowledge-hub` command with its binding token; *Knowledge Hub* holds My Space, with

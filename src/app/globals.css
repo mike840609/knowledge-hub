@@ -553,6 +553,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply mx-auto w-full max-w-wide px-6;
   }
 
+  /* The Agents page's two columns follow the page's own width, not the window's, so a collapsed sidebar can make room
+     for the second column (2026-11-27-agents-destination-design.md). */
+  .kh-agents { container: kh-agents / inline-size; }
+  @container kh-agents (min-width: 50rem) {
+    .kh-agents-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  }
+
   /* Keep route and panel tabs accessible on narrow screens without widening the page.
      The tab's `-mb-px` overlap has to stay inside the clip: with `overflow-y: hidden`
      the bottom row of the 2px active underline and the inset focus ring would be cut. */

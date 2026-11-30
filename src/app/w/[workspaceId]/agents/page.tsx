@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
+import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
 import { AGENT_SKILLS } from "@/components/task-knowledge/agent-skills";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
 import { buttonClasses } from "@/components/ui/button";
@@ -13,10 +14,12 @@ function Skills() {
     <div className="space-y-1.5">
       <ul className="divide-y divide-kh-border">
         {AGENT_SKILLS.map((skill) => (
-          <li key={skill.name} className="flex items-baseline gap-3 py-2">
-            <code className="w-28 shrink-0 rounded-md border border-kh-border px-2 text-center font-mono text-body-sm text-kh-text">/{skill.name}</code>
-            <span className="min-w-0 flex-1 text-body text-kh-text-secondary">{skill.summary}</span>
-            <span className="shrink-0 text-caption text-kh-text-muted">{skill.access}</span>
+          <li key={skill.name} className="py-2">
+            <div className="flex items-center justify-between gap-3">
+              <code className="rounded-md border border-kh-border px-2 font-mono text-body-sm text-kh-text">/{skill.name}</code>
+              <span className="text-caption text-kh-text-muted">{skill.access}</span>
+            </div>
+            <p className="mt-1 text-caption text-kh-text-secondary">{skill.summary}</p>
           </li>
         ))}
       </ul>
@@ -39,14 +42,19 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
     if (error instanceof DomainError && error.code === "WORKSPACE_NOT_FOUND") notFound();
     throw error;
   }
+  // Results are only worth a column once something can have produced them.
+  let recent: Awaited<ReturnType<typeof services.taskResults.list>>["items"] = [];
+  if (bindings.length > 0) {
+    recent = (await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null })).items.slice(0, 5);
+  }
   return (
-    <main className="kh-page pb-6">
+    <main className="kh-page kh-agents pb-6">
       <PageHeader
         location="My Space"
         locationHref={`/w/${workspaceId}/home`}
         title="Agents"
         description="Let your AI agent search and read My Space, and save finished tasks to it."
-        actions={<Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/tasks`}>Task results</Link>}
+        actions={bindings.length === 0 ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/tasks`}>Task results</Link> : undefined}
       />
       <div className="mt-6">
         <TaskExportSetup
@@ -54,6 +62,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
           bindings={bindings.map((binding) => ({ ...binding, createdAt: binding.createdAt.toISOString(), revokedAt: binding.revokedAt?.toISOString() ?? null }))}
           diagram={<AgentDiagram />}
           skills={<Skills />}
+          recent={<RecentTaskResults workspaceId={workspaceId} items={recent} />}
         />
       </div>
     </main>
