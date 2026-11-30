@@ -22,14 +22,15 @@ afterEach(() => {
 
 const binding = { bindingId: "b1", label: "work laptop", status: "ACTIVE" as const, hasActiveCredential: true, createdAt: "2026-11-05T00:00:00Z" };
 
-const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }) };
+const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }), recent: createElement("section", { "data-slot": "recent" }) };
 const render = (bindings: typeof binding[]) => act(() => root.render(createElement(TaskExportSetup, { workspaceId: "w1", bindings, ...slots })));
 
 async function issueToken() {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId: "b1", token: "khx_secret" }), { status: 201 })));
-  render([binding]);
-  const rotate = [...container.querySelectorAll("button")].find((b) => b.textContent === "Rotate token")!;
-  await act(async () => { rotate.click(); });
+  render([]);
+  const input = container.querySelector("input")!;
+  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "work laptop"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
 
 describe("the Task export setup page", () => {
@@ -84,6 +85,8 @@ describe("the Task export setup page", () => {
     expect(container.textContent).not.toContain("Add a machine");
     expect(container.textContent).toContain("Once per machine");
     expect(container.textContent).toContain("No need to bind again");
+    expect(container.querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("installed for Claude Code and OpenCode"); // only on hover
   });
 
   it("is a management page once there is a binding: the list first, the form behind Add a machine", async () => {
@@ -91,6 +94,13 @@ describe("the Task export setup page", () => {
     expect(container.querySelector("ol > li h2")).toBeNull();
     expect(container.querySelector("form")).toBeNull();
     expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Bindings", "Skills"]);
+    const grid = container.querySelector(".kh-agents-grid")!;
+    expect(grid.children[0].querySelector('[data-slot="recent"]')).not.toBeNull();
+    expect(grid.children[1].querySelector('ul[aria-label="Bindings"]')).not.toBeNull();
+    expect(grid.children[1].querySelector('[data-slot="skills"]')).not.toBeNull();
+    expect(container.querySelector('button[aria-label="Actions for work laptop"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("Rotate token");
+    expect(grid.children[1].querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
     expect(container.textContent).toContain("Bind each machine once");
     const add = [...container.querySelectorAll("button")].find((b) => b.textContent === "Add a machine")!;
     await act(async () => { add.click(); });

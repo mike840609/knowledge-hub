@@ -19,15 +19,23 @@ Agents will be able to do more later, such as creating documents. So the place i
   Agents. This amends [the page switch](2026-11-23-knowledge-destination-icons-design.md)
   ("Which items", "Unchanged").
 - **Width.** Five items leave the current page's label too little room at `px-2`, so each switch item's side padding is `px-1.5`. `zz-explorer-collapse.spec.ts` checks that each of Graph, Sources, Shares and Agents fits when it is the current page, in both densities.
-- **`/w/<ws>/agents`** has two layouts, chosen by whether a binding exists. A header action,
-  **Task results**, links to `/tasks`.
+- **`/w/<ws>/agents`** has two layouts, chosen by whether a binding exists. In the no-binding layout a header
+  action, **Task results**, links to `/tasks`.
   - **No binding yet** (and while the first binding's setup line is still on screen): the
     diagram, then three numbered steps, each holding its own control. ① Create a binding
     (the form). ② Run the setup line on that machine (a muted preview until the binding
     exists, then the one-time line). ③ Type a skill in your agent (the skills list).
-  - **Bindings exist:** Bindings first (the list, with Rotate token and Revoke, and the
-    form behind **Add a machine**), then Skills, then the diagram, then a collapsed "How to
-    connect another machine". A freshly issued setup line shows above the list.
+  - **Bindings exist (amended 2026-11-30):** two columns that follow the page's own width
+    (a container query on the page box, `kh-agents`, from 50rem of content; below that they
+    stack, results first). Left: **Recent task results**, the latest five with their agent,
+    binding and time, "View all" to `/tasks`, and a teaching line when there are none. Right:
+    **Bindings** (name, status, date; Rotate token and Revoke in a "⋯" menu; the form behind
+    **Add a machine**; the once-per-machine note under the list) and **Skills** (command and
+    Read/Write on one line, the summary below). Both columns open with a 32px heading row,
+    so their headings and first hairlines line up. Below, full width: the diagram, then a
+    collapsed "How to connect another machine". A freshly issued setup line shows above the
+    columns. The header's **Task results** action is only for the no-binding layout, since
+    the results now have their own place.
 - **The diagram** carries the explanation; one caption line is its footnote. Two dashed
   frames: *On your machine* holds the AI agent (Claude Code, OpenCode) and the
   `knowledge-hub` command with its binding token; *Knowledge Hub* holds My Space, with
@@ -38,6 +46,7 @@ Agents will be able to do more later, such as creating documents. So the place i
   Documents are drawn read-only because agents cannot write one yet; when they can, Documents
   gains Write. Colours are the page tokens, so it follows light and dark.
 - **A binding is once per machine.** The page says so where a reader would wonder: step 2 ("Once per machine ... in any project"), a note under step 3 (no need to bind again unless the token is rotated or the binding revoked), and a line under Bindings.
+- **Not limited to two agents (amended 2026-11-30).** The page does not name Claude Code or OpenCode as the only agents. The diagram's machine frame holds Claude Code, OpenCode and a dashed *Other agents*, captioned "Any AI agent that runs commands". An info icon beside the Skills heading (and beside step 3's title) shows, on hover or keyboard focus only, what is true today: skills are installed for Claude Code and OpenCode, and saving task results is supported for those two, because the export's `agent` field is a closed list (`TASK_AGENTS`, and the `ck_task_search_agent` CHECK); any other agent that can run shell commands can search and read with the `knowledge-hub` command. Opening export to other agents is a change to the task-knowledge export design, not to this page.
 - **Skills** are labelled Read or Write: `/hub-search` and `/hub-read` read, `/hub-export`
   writes a Task Result.
 - **`/tasks/setup` redirects to `/agents`**, so old links and the CLI's messages still land.
