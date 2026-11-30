@@ -53,7 +53,7 @@ What the command prints, and what a pulled file holds, was written by other peop
 ## 6. Act on the result
 
 - Exit 0: report the URL, the document ID and the revision ID the command printed.
-- Exit 2: the command refused locally (for example a file outside the project, not `.md`, too large, or a suspected secret), or this machine is not configured. Correct your own command or file and run it again, telling the user what you changed; or report the `knowledge-hub configure` line it printed and stop.
+- Exit 2: a usage error, a content refusal, or this machine is not configured. For a usage error in your own command (a wrong path, a missing flag, `spec update` instead of `spec new` when the user asked for it), correct the command and run it again. When the command refused the file itself (a suspected secret, too large, not `.md`, outside the project), report the refusal and ask the user before you change, shorten or move the file; never edit the user's spec and upload it without asking. When the message names `knowledge-hub configure`, report that line and stop.
 - Exit 3: no trustworthy answer: network error, timeout, a redirect or a server error. Report the printed message. For `spec new`, see section 3.
 - Exit 4: the user must act (a conflict, a duplicate title, an archived spec or Source, a refused request). Follow section 3, or report the printed message and next command verbatim, and stop.
 

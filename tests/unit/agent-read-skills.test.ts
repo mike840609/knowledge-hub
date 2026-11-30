@@ -165,6 +165,13 @@ describe("the hub-spec Skill", () => {
     expect(text).toMatch(/attach[^\n]*writes nothing to the Hub/i);
   });
 
+  it("asks the owner before changing a refused file, and never corrects it on its own", () => {
+    const line = skill("hub-spec").split("\n").find((l) => l.startsWith("- Exit 2:"))!;
+    expect(line).toMatch(/report the refusal and ask the user before you change, shorten or move the file/);
+    expect(line).not.toMatch(/correct your own command or file/i);
+    expect(line).toMatch(/never edit the user's spec and upload it without asking/);
+  });
+
   it("explains exit codes 2, 3 and 4", () => {
     const text = skill("hub-spec");
     expect(text).toMatch(/exit 2\b[^\n]*(usage|configure|refused)/i);
