@@ -28,7 +28,7 @@ export function AgentDiagram() {
           <text x="177" y="74" fontWeight="500">knowledge-hub</text>
           <text x="394" y="90">Documents</text><text x="394" y="141">Task results</text>
         </g>
-        <text x="16" y="156" fontSize="11">Any AI agent that runs commands</text>
+        <text x="16" y="174" fontSize="11">Any AI agent that runs commands</text>
         <text x="177" y="92" fontSize="11">command</text>
         <text x="187" y="125" fontSize="11" className="fill-kh-text-secondary">binding token</text>
         <text x="382" y="60">My Space</text>
