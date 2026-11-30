@@ -158,7 +158,7 @@ Rules, matching the read routes:
   `Allow: GET, POST, PATCH`. That includes `HEAD` and `OPTIONS`, which the route exports
   explicitly: Next would otherwise answer `HEAD` by running `GET` and `OPTIONS` with a 204, as
   the three read routes already guard against. The route is `force-dynamic`, as they are.
-- The body is read with a byte limit (sized for JSON-escaped `MAX_MARKDOWN_BYTES`), never
+- The body is read with a byte limit (sized for JSON-escaped `MAX_SPEC_FILE_BYTES`, §4.1), never
   trusting `Content-Length`, as the ingest route's `readLimited` does. An over-limit body
   answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`. On Vercel the
   platform's 4.5 MB request limit is the effective ceiling, below that cap; the Web editor
@@ -248,8 +248,17 @@ them, and no route constructs a service or a database connection.
   frontmatter parse, and this route strips frontmatter either way.
 - Metadata is always the file's parsed frontmatter with `title` set to the revision title, on
   create and on update; no frontmatter means `{ title }`. The identity keys the parser reserves for folder sync
-  (`splitMarkdownSourceIdentity`) are dropped, as on upload. The body is capped by the
-  existing `MAX_MARKDOWN_BYTES` (`src/lib/markdown-limits.ts`). The title is capped by the Web
+  (`splitMarkdownSourceIdentity`) are dropped, as on upload.
+- **Sizes, one rule for upload and pull.** Two limits, both in `src/lib/markdown-limits.ts`:
+  the parsed body (frontmatter stripped) is capped by the existing `MAX_MARKDOWN_BYTES`
+  (3.5 MiB), and the whole file by a new `MAX_SPEC_FILE_BYTES = MAX_MARKDOWN_BYTES + 64 KiB`
+  (room for frontmatter). The service also refuses (`413 CONTENT_TOO_LARGE`), before writing,
+  a revision whose spec file (§4.4's `specMarkdownFile` of its title, metadata and body) would
+  exceed `MAX_SPEC_FILE_BYTES`. So every stored revision pulls back as a file that uploads
+  again: a body of exactly `MAX_MARKDOWN_BYTES` with no frontmatter is accepted, pulls back
+  with its `title` frontmatter, and that file is accepted with `changed: false`. The CLI
+  checks the whole file against `MAX_SPEC_FILE_BYTES`, never the body limit, and leaves the
+  body limit to the server. The title is capped by the Web
   editor's `MAX_TITLE_LENGTH` (`src/server/authoring-input.ts`, 512), not the Task Result
   one. Metadata is passed through `canonicalizeJsonObject`.
 - `agent` is optional and, when present, must be a short slug (`^[a-z0-9-]{1,32}$`, for
@@ -341,9 +350,13 @@ duplicate guard: that is the server's `DUPLICATE_TITLE` check (§4).
 ### 4.4 File output
 
 `GET /api/agent/specs?id=<id>&file=1` returns the current revision as the file the agent would
-upload: `{ documentId, revisionId, revisionNo, file }`, where `file` is the existing Web export
-format (`exportMarkdown`, `src/lib/markdown-export.ts`): the revision's metadata (including
-`title`) as YAML frontmatter, then the body. It is the recovery source for a conflict and for
+upload: `{ documentId, revisionId, revisionNo, file }`, where `file` is
+`specMarkdownFile(revision)`, a new function beside `exportMarkdown` in
+`src/lib/markdown-export.ts`: `---\n` + the metadata (including `title`) as YAML + `---\n` +
+the body, with **exactly one** newline after the closing fence. It is not `exportMarkdown`,
+which writes a blank line after the fence for readers: `parseGenericMarkdownText` consumes
+only the first newline, so `# Spec` would come back as `\n# Spec` and every unedited
+pull-then-update would write a revision. The Web export keeps its format. It is the recovery source for a conflict and for
 attaching a file (§5), because `knowledge-hub read` cannot be: it goes through
 `AgentContextFormatter`, capped at 256 KiB while an upload may be 3.5 MiB, and it prints only
 the title, the body and provenance, never the frontmatter that the next update replaces.
@@ -352,9 +365,10 @@ the title, the body and provenance, never the frontmatter that the next update r
   ACTIVE document and Source; anything else `404`.
 - `revisionId`, `revisionNo` and `file` come from **one** `findCurrent`, so they always
   describe the same revision.
-- No 256 KiB cap: the CLI writes `file` to disk and never into the agent's context. Its size
-  is bounded by `MAX_MARKDOWN_BYTES` plus the metadata.
-- Uploading `file` unchanged with that `revisionId` as the base answers `changed: false`.
+- No 256 KiB cap: the CLI writes `file` to disk and never into the agent's context. It is
+  at most `MAX_SPEC_FILE_BYTES`, because the write path refused anything larger (§4.1).
+- Uploading `file` unchanged with that `revisionId` as the base answers `changed: false`,
+  byte for byte, whether the body starts with a blank line or not.
 
 ## 5. CLI
 
@@ -382,7 +396,9 @@ knowledge-hub feedback <documentId> [--all]
   directory that contains `.git` (a directory, or a file as in a worktree), else the working
   directory. `spec new`, `spec update` and `spec pull --out` resolve the path with `realpath`
   (following symlinks; for `--out`, its parent directory) and refuse (exit 2) before any
-  request when `path.relative(realpath(root), resolved)` leaves the root. A file outside the
+  request when `rel = path.relative(realpath(root), resolved)` leaves the root: `rel` is
+  `..`, starts with `..` + `path.sep`, or is absolute. A name that merely starts with two dots
+  (`..notes/spec.md`) is inside. A file outside the
   project, or a symlink inside it pointing out, is never read or sent.
 - **`spec pull <id> --out <path>`** fetches §4.4 and writes `file` to `--out`, refusing (exit
   2) if that path exists, so it never overwrites the owner's file. It prints `revisionId` and
@@ -399,9 +415,11 @@ knowledge-hub feedback <documentId> [--all]
     an ordinary 409.
   - **Records belong to a destination.** They are kept per Hub URL and binding, as the
     export's `recordedBindingRefusal` guards its own state. After `configure` points a
-    profile at another Hub or binding, the old records are not seen: `spec update` asks for
-    an attach and `spec new` meets the server's duplicate check. An old file's content and
-    document ID are never sent to the new destination.
+    profile at another Hub or binding, the old records are not seen, so `spec update` stops
+    locally and asks for an attach: **an old document ID and base are never sent to the new
+    destination, and `update` sends no content there.** Running `spec new` on the file after
+    the switch is an explicit upload to the new destination: the new Hub receives the whole
+    file, and only then can its duplicate check answer, even when it answers 409.
   - `spec new --file <path>` refuses (exit 2) when that path already has a record, naming
     the document and `spec update --file <path>`: the same file never becomes two documents.
   - `spec update --file <path>` takes the document and base from the file's record;
@@ -598,7 +616,7 @@ because they either touch notifications or grant the token comment-write.
   not call the outer `HubKnowledgeCommandService` methods, whose unit of work cannot nest.
   A no-op update (`changed: false`) writes no revision and no audit event.
   The binding ID is the provenance the Web UI does not yet show.
-- Markdown is capped by `MAX_MARKDOWN_BYTES`; the title by `MAX_TITLE_LENGTH`; the body is
+- The body is capped by `MAX_MARKDOWN_BYTES` and the whole file by `MAX_SPEC_FILE_BYTES` (§4.1); the title by `MAX_TITLE_LENGTH`; the body is
   UTF-8 Markdown only. Binary files and attachments are refused.
 - The CLI secret scan runs before upload. The server does not re-scan in this slice; the
   credential is the owner's, and the content is reviewable in the document and its history.
@@ -702,8 +720,11 @@ because they either touch notifications or grant the token comment-write.
 - `spec new`, `spec update` and `spec pull --out` with a file outside the project root, or a
   symlink inside it pointing out, exit 2 and the Hub receives no request.
 - `GET ?id=&file=1` for a 300 KiB spec returns the full body with its frontmatter, and its
-  `revisionId`; uploading that `file` with that base answers `changed: false`. `spec pull`
-  refuses an existing `--out`.
+  `revisionId`; uploading that `file` with that base answers `changed: false` and writes no
+  revision, for a body with and without a leading blank line. A body of exactly
+  `MAX_MARKDOWN_BYTES` with no frontmatter uploads, pulls back larger than the body limit, and
+  re-uploads with `changed: false`. `spec pull` refuses an existing `--out`.
+- `..notes/spec.md` inside the project is accepted; `../spec.md` is refused.
 - The `Agent Specs` Source renamed to `Notes` (with no other `Notes`) is not the default
   Source: the Web editor's next document lands in a new `Notes`, not in `Agent Specs`.
 - Feedback whose `{ revisionId, threads }` fits 256 KiB but whose complete body with
