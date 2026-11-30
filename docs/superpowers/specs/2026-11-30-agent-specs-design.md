@@ -89,6 +89,13 @@ role, renaming it does not break writes, and an archived Source is found instead
 silently duplicated; writes to it answer `SOURCE_ARCHIVED` until the owner restores it. A
 second `Agent Specs`-named Source is never created while the role exists.
 
+The role also works the other way: **the default `Notes` lookup skips any Source with a
+role.** `ensureDefaultHubSource`'s `findDefaultHub` today matches `HUB`, `ACTIVE` and the name
+`Notes` only; if the owner renamed `Agent Specs` to `Notes` before any ordinary `Notes`
+existed, the Web editor's "New document" would land in the Source the token can write.
+`findDefaultHub` therefore also requires `sourceRole === null`, and `listByWorkspaceId`
+carries the role. In that case the Web editor creates a real `Notes` beside it.
+
 ### 3.2 Authorization path
 
 The route keeps the existing two-step shape:
@@ -138,6 +145,7 @@ three read routes do:
 | `POST` | `/api/agent/specs` | `{ filename, title?, markdown, agent?, newDocument? }` | `201 { documentId, sourceId, revisionId, revisionNo: 1, url }` |
 | `PATCH` | `/api/agent/specs` | `{ documentId, expectedCurrentRevisionId, filename, title?, markdown, agent? }` | `200 { documentId, revisionId, revisionNo, changed, url }` |
 | `GET` | `/api/agent/specs?id=<documentId>[&all=1]` | feedback | `200 { documentId, revisionId, threads }` |
+| `GET` | `/api/agent/specs?id=<documentId>&file=1` | the current revision as a file | `200 { documentId, revisionId, revisionNo, file }` |
 | `GET` | `/api/agent/specs?list=1` | list `Agent Specs` documents | `200 { documents, hasMore }` |
 
 Rules, matching the read routes:
@@ -177,7 +185,8 @@ Rules, matching the read routes:
 - **A create never silently duplicates a spec.** Under the `Agent Specs` Source's row lock
   (`sourcePolicy.lockById`, which `createDocumentInTransaction` takes anyway), the service
   looks for ACTIVE documents in that Source whose current revision title equals the title it
-  resolved (§4.1, exact match after `checkedTitle`). If there is one, it answers
+  resolved, from `tree.listBySource`'s projection alone (it already carries `title`,
+  `documentStatus` and `currentRevisionId`; no revision body is loaded under the lock) (§4.1, exact match after `checkedTitle`). If there is one, it answers
   `409 DUPLICATE_TITLE` with `{ candidates: [{ documentId, title, revisionId }] }` (all
   matches, no cap) and writes nothing, unless the body carries `newDocument: true`. The lock
   serializes two creates in the same Source, so both cannot pass the check. Every caller goes
@@ -283,9 +292,12 @@ them, and no route constructs a service or a database connection.
   the caller must be its owner. In the same read, `queryForAgent` also requires the
   document's Source to carry the `AGENT_SPECS` role, its workspace to be the caller's pinned
   My Space, and the document and Source to be ACTIVE; otherwise `404`. The check and the
-  threads share one `uow.read`. The session is READ COMMITTED, so they are not one snapshot:
-  the returned `revisionId` is the current revision when the check ran, and a revision written
-  between two statements only makes the agent's next update a conflict, which is safe.
+  threads share one `uow.read`, but the session is READ COMMITTED, so statements are not one
+  snapshot. The current revision is therefore read **once**, and that one revision both
+  relocates the anchors and is returned as `revisionId` (`views()` gains an optional
+  preloaded revision instead of calling `findCurrent` itself). A revision saved between two
+  statements can never make the answer name R1 while its `MATCHED` / `MOVED` / `OUTDATED`
+  were computed against R2.
 - Only `VISIBLE` threads.
 - Only `VISIBLE`, non-deleted comments. Hidden bodies are never included, not even as
   "hidden by owner"; the thread's presence and status are enough.
@@ -300,8 +312,9 @@ them, and no route constructs a service or a database connection.
   document title in the answer; the Skill has the title from `spec list` or its own upload.
 - Only `OPEN` threads by default; `?id=<id>&all=1` adds `RESOLVED` ones, with their status.
   The server filters, not the CLI, so resolving a thread really shrinks the answer.
-- The answer is capped at the agent read cap, `CONTEXT_MAX_BYTES` (256 KiB). Beyond it the
-  route answers `413` and returns nothing truncated; the CLI says to resolve threads that are
+- The answer is capped at the agent read cap, `CONTEXT_MAX_BYTES` (256 KiB), measured on the
+  complete response body `{ documentId, revisionId, threads }`, which the service builds and
+  the route sends unchanged. Beyond it the route answers `413` and returns nothing truncated; the CLI says to resolve threads that are
   done (or, with `--all`, to read without it). One open thread at its limits (100 replies of
   3,000 characters) can pass the cap alone; that thread must then be resolved in the Hub
   before the agent can read the rest.
@@ -325,12 +338,31 @@ The list is what resolves a title to a document ID for `hub-feedback` and for at
 file to an existing document; it never returns another Source's documents. It is not the
 duplicate guard: that is the server's `DUPLICATE_TITLE` check (§4).
 
+### 4.4 File output
+
+`GET /api/agent/specs?id=<id>&file=1` returns the current revision as the file the agent would
+upload: `{ documentId, revisionId, revisionNo, file }`, where `file` is the existing Web export
+format (`exportMarkdown`, `src/lib/markdown-export.ts`): the revision's metadata (including
+`title`) as YAML frontmatter, then the body. It is the recovery source for a conflict and for
+attaching a file (§5), because `knowledge-hub read` cannot be: it goes through
+`AgentContextFormatter`, capped at 256 KiB while an upload may be 3.5 MiB, and it prints only
+the title, the body and provenance, never the frontmatter that the next update replaces.
+
+- The same checks as feedback: `ownerScope`, the `AGENT_SPECS` role, the pinned My Space, and
+  ACTIVE document and Source; anything else `404`.
+- `revisionId`, `revisionNo` and `file` come from **one** `findCurrent`, so they always
+  describe the same revision.
+- No 256 KiB cap: the CLI writes `file` to disk and never into the agent's context. Its size
+  is bounded by `MAX_MARKDOWN_BYTES` plus the metadata.
+- Uploading `file` unchanged with that `revisionId` as the base answers `changed: false`.
+
 ## 5. CLI
 
 ```text
 knowledge-hub spec new [--title <title>] --file <path> [--agent <name>] [--new-document]
 knowledge-hub spec update [--base <revisionId>] [--title <title>] --file <path> [--agent <name>]
-knowledge-hub spec attach --doc <documentId> --base <revisionId> --file <path>
+knowledge-hub spec attach --doc <documentId> --base <revisionId> --file <path> [--replace]
+knowledge-hub spec pull <documentId> --out <path>
 knowledge-hub spec list
 knowledge-hub feedback <documentId> [--all]
 ```
@@ -342,41 +374,60 @@ knowledge-hub feedback <documentId> [--all]
   source ID and revision ID on success.
 - On `409 DUPLICATE_TITLE`, `spec new` exits 4, records nothing and prints the candidates
   (document ID, title) and the next step: *If one of these is this file's spec, run
-  `knowledge-hub read <id>`, bring the file up to date with it, then
+  `knowledge-hub spec pull <id> --out <other path>`, bring the file up to date with it, then
   `knowledge-hub spec attach --doc <id> --base <revisionId> --file <path>`. If it is a
   different spec, rerun with `--new-document`.* `--new-document` sends `newDocument: true`
   and is never added by the CLI on its own.
+- **Files stay inside the project.** The project root is the nearest ancestor of the working
+  directory that contains `.git` (a directory, or a file as in a worktree), else the working
+  directory. `spec new`, `spec update` and `spec pull --out` resolve the path with `realpath`
+  (following symlinks; for `--out`, its parent directory) and refuse (exit 2) before any
+  request when `path.relative(realpath(root), resolved)` leaves the root. A file outside the
+  project, or a symlink inside it pointing out, is never read or sent.
+- **`spec pull <id> --out <path>`** fetches §4.4 and writes `file` to `--out`, refusing (exit
+  2) if that path exists, so it never overwrites the owner's file. It prints `revisionId` and
+  `revisionNo`. It is how the agent gets the Hub's version, full-size and with frontmatter,
+  to reconcile against; `knowledge-hub read` is not used for that.
 - **The CLI records the file, the document and the base.** After every successful
   `spec new` or `spec update`, and on `spec attach`, it writes
-  `{ file, documentId, revisionId }` (`file` is the resolved absolute path) under `<state>/specs/`, in the `state.mjs` state directory and with
-  its private file permissions, keyed by the config key the export uses (`default` or
-  `profile=<name>`) and the document ID. An unreadable record is a `StateError` (exit 2)
-  naming the file to repair, never guessed around.
+  `{ file, documentId, revisionId }` (`file` is the `realpath`), in the `state.mjs` state
+  directory and with its private file permissions, at
+  `specs/<sha256(hubUrl + "\n" + bindingId)>/<sha256(file)>.json`. An unreadable record is a
+  `StateError` (exit 2) naming the file to repair, never guessed around.
+  - **One record per file.** Two files (two worktrees' `spec.md`) may be attached to the same
+    document, each with its own base; one's update makes the other's base stale, which is
+    an ordinary 409.
+  - **Records belong to a destination.** They are kept per Hub URL and binding, as the
+    export's `recordedBindingRefusal` guards its own state. After `configure` points a
+    profile at another Hub or binding, the old records are not seen: `spec update` asks for
+    an attach and `spec new` meets the server's duplicate check. An old file's content and
+    document ID are never sent to the new destination.
   - `spec new --file <path>` refuses (exit 2) when that path already has a record, naming
     the document and `spec update --file <path>`: the same file never becomes two documents.
   - `spec update --file <path>` takes the document and base from the file's record;
     `--base` overrides the base (the conflict rerun below). There is no `--doc`: a document
     is bound to a file only by `spec new` or `spec attach`.
   - With no record, it refuses (exit 2): *No document is recorded on this machine for this
-    file. Find it with `knowledge-hub spec list`, run `knowledge-hub read <id>`, bring the
-    file up to date with it (title included), then
+    file. Find it with `knowledge-hub spec list`, run `knowledge-hub spec pull <id> --out
+    <other path>`, bring the file up to date with it, then
     `knowledge-hub spec attach --doc <id> --base <revisionId> --file <path>`.* The message
     carries `--profile` when one was given.
   - **`spec attach` is local only.** It sends no request and writes no revision: it checks
     that `--doc` and `--base` are UUIDs and the file is readable, then records
     `{ file, documentId: --doc, revisionId: --base }`. It refuses (exit 2) when the file
-    already has a record for a different document, naming it. A wrong attach costs nothing
+    already has a record for a different document, naming it, unless `--replace` is given:
+    rebinding a file is always explicit. A wrong attach costs nothing
     on the server: the next `spec update` answers 404 for a document outside `Agent Specs`
     and `409 REVISION_CONFLICT` for a base that is not the document's current revision.
     What it cannot catch is another spec attached with its own current revision; that is
-    why the base comes only from a `read` of that document, reconciled with the owner.
+    why the base comes only from a `spec pull` of that document, reconciled with the owner.
   - A revision ID from `spec list` or from `feedback` is never used as the base without that
-    read: both are the current revision, so either would silently overwrite a Hub edit.
+    pull: both are the current revision, so either would silently overwrite a Hub edit.
 - `spec update` prints the new revision ID and number, or `No change.` when the content is
   identical; either way it records the revision as the new base.
 - On `409 REVISION_CONFLICT` it keeps the old record and prints the next step: *Run
-  `knowledge-hub read <id>`, bring the file up to date with it, then rerun with `--base` set
-  to the `revisionId` in its Provenance line.* The rerun records the new base, so the loop
+  `knowledge-hub spec pull <id> --out <other path>`, bring the file up to date with it, then
+  rerun with `--base` set to the `revisionId` it printed.* The rerun records the new base, so the loop
   ends.
 - **After any exit 3 from `spec new`**, the CLI cannot know whether the document was created.
   It prints the file path and *Run `spec new` again: if the first one was created it answers
@@ -408,7 +459,7 @@ Exit codes keep the export/read meanings:
 | Code | Meaning |
 | --- | --- |
 | 0 | Done; `No change.` and `No discussions.` are 0 |
-| 2 | Local usage error, not configured, unreadable file, secret-scan hit, over-limit file |
+| 2 | Local usage error, not configured, unreadable file, file outside the project, existing `--out`, secret-scan hit, over-limit file |
 | 3 | No trustworthy answer: network, timeout, 5xx, redirect |
 | 4 | The owner must act: token refused, `Agent Specs` archived (on a write), document not found in `Agent Specs`, revision conflict, duplicate title, document archived |
 
@@ -435,9 +486,11 @@ Rules:
   owner says it is a different spec; never add it on your own. Tell the owner the check
   matches titles only, so a spec renamed in the Hub is not found by it.
 - **Attaching an existing document to the file** (a new machine, a lost record, or a
-  duplicate-title candidate): run `knowledge-hub read <id>`, compare it with the local file
-  and reconcile any Hub edits (title included) into the file with the owner, then run
-  `knowledge-hub spec attach --doc <id> --base <revisionId from that read> --file <path>`.
+  duplicate-title candidate): run `knowledge-hub spec pull <id> --out <a new path in the
+  project>`, compare it with the local file and reconcile any Hub edits (title and
+  frontmatter included) into the file with the owner, then run
+  `knowledge-hub spec attach --doc <id> --base <revisionId from that pull> --file <path>`.
+  Use `--replace` only when the owner says the file belonged to the wrong document.
   Attaching writes nothing to the Hub; it only records the file, so later
   `spec update --file <path>` works. Never attach by running `spec update`.
 - If `spec update` finds no document for the file: run `knowledge-hub spec list`, match the
@@ -445,10 +498,11 @@ Rules:
   back to `spec new` without the owner's say. Never take the base from `spec list` or
   `feedback`. Pass `--agent` with the host tool's name (for example `claude-code` in Claude
   Code, `opencode` in OpenCode).
-- On exit 4 `REVISION_CONFLICT`: the skill uses `knowledge-hub read <documentId>` to fetch
-  the latest revision, shows the owner the difference at a summary level, and asks whether to
-  rebase the local file. Once the owner has, it reruns `spec update` with `--base` set to the
-  `revisionId` from that read, which the CLI then records. It never force-writes or discards
+- On exit 4 `REVISION_CONFLICT`: the skill runs `knowledge-hub spec pull <documentId> --out
+  <a new path>` to fetch the latest revision in full, shows the owner the difference at a
+  summary level, and asks whether to rebase the local file. Once the owner has, it reruns
+  `spec update` with `--base` set to the `revisionId` from that pull, which the CLI then
+  records. It deletes the pulled copy afterwards. It never force-writes or discards
   the owner's changes.
 - After any exit 3 on `spec new` (it may have committed): run `spec new` once more without
   `--new-document`. If the first one committed, the answer is `DUPLICATE_TITLE` naming it;
@@ -498,7 +552,10 @@ command, since `agent` is an open slug (§4.1). The diagram's Documents line gai
 `Write (Agent Specs)`, and its caption's "Agents cannot edit documents" becomes "Agents write
 documents only in Agent Specs". The setup guide and the
 in-app help gain the two commands and the upgrade note: existing installations must
-reinstall the CLI tarball to get `spec` and `feedback`.
+reinstall the CLI tarball to get `spec` and `feedback`, **then run
+`knowledge-hub install-agent` again** to copy `/hub-spec` and `/hub-feedback` into Claude Code
+and OpenCode. The tarball has no install hook that copies Skills, so without the second step
+the commands work in a terminal but the Skills are missing.
 
 ## 7. The collaboration loop
 
@@ -553,7 +610,7 @@ because they either touch notifications or grant the token comment-write.
   reads.
 - A create timeout may have committed. Retrying `spec new` without `--new-document` is safe:
   a committed first attempt answers `409 DUPLICATE_TITLE` naming it, and the skill attaches
-  it with `read` then `spec attach` (§6.1). An update timeout needs no such care:
+  it with `spec pull` then `spec attach` (§6.1). An update timeout needs no such care:
   retrying with the same base and content is either a new revision or `changed: false`. A
   later amendment may add a client request ID for strict idempotency.
 
@@ -586,11 +643,12 @@ because they either touch notifications or grant the token comment-write.
   can, Documents gains Write" comes true for `Agent Specs` only); the diagram caption changes;
   the Skills list gains two rows; the Skills info tooltip adds spec writing for any agent.
   The agent-neutral page description is unchanged.
-- **CLI package:** new `src/spec.mjs` (new/update/list), `src/feedback.mjs`,
+- **CLI package:** new `src/spec.mjs` (new/update/attach/pull/list, the project-root check), `src/feedback.mjs`,
   `bin/knowledge-hub.mjs` registration, `install-agent.mjs` `SKILLS`, and the OpenCode
   adapters.
 - **Setup docs** (`docs/task-export-setup.md`, `.zh-TW.md`): the two commands, the bounded
-  write, the upgrade note (reinstall the CLI; existing tokens already carry the write), and
+  write, the upgrade note (reinstall the CLI, then rerun `knowledge-hub install-agent`;
+  existing tokens already carry the write), and
   the owner-only editing rule. The opening "it cannot change a document" / 它不能改變文件 is
   rewritten, not left beside the new text.
 - **Agents page:** the setup-line note in `task-export-setup.tsx` ("…and add task results; it
@@ -635,8 +693,22 @@ because they either touch notifications or grant the token comment-write.
 - `spec new` refuses a file that already has a record; `spec update --file` finds the
   document and base from it; after a 409 and a rerun with `--base`, the new base is recorded.
 - `spec attach --doc <id> --base <rev> --file <path>` sends no request and records the file;
-  it refuses a file recorded for another document; a following `spec update --file` sends
-  that document and base, and a wrong base answers 409 with nothing written.
+  it refuses a file recorded for another document unless `--replace`; a following
+  `spec update --file` sends that document and base, and a wrong base answers 409 with
+  nothing written. Two files attached to one document keep separate bases.
+- After `configure` points the profile at another Hub URL or binding, `spec update` on a
+  recorded file sends nothing and asks for an attach, and `spec new` is not blocked by the
+  old record.
+- `spec new`, `spec update` and `spec pull --out` with a file outside the project root, or a
+  symlink inside it pointing out, exit 2 and the Hub receives no request.
+- `GET ?id=&file=1` for a 300 KiB spec returns the full body with its frontmatter, and its
+  `revisionId`; uploading that `file` with that base answers `changed: false`. `spec pull`
+  refuses an existing `--out`.
+- The `Agent Specs` Source renamed to `Notes` (with no other `Notes`) is not the default
+  Source: the Web editor's next document lands in a new `Notes`, not in `Agent Specs`.
+- Feedback whose `{ revisionId, threads }` fits 256 KiB but whose complete body with
+  `documentId` does not answers 413. A revision saved between the scope check and the
+  anchor relocation still yields a `revisionId` that matches the anchors.
 - A non-string `title`, `filename` or `markdown`, or a non-UUID `documentId`, is 422, not 500.
 - `metadata.title` always equals the revision title: with `--title` and a different
   frontmatter title, both are the explicit one; with `--title`, no frontmatter and an opening
