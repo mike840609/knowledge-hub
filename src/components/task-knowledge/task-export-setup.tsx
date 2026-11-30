@@ -9,6 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Status } from "@/components/ui/status";
+import { SkillsInfo } from "./skills-info";
 import { Timestamp } from "@/components/ui/timestamp";
 
 type BindingView = {
@@ -50,12 +51,12 @@ function Commands({ bindingId, token }: Issued) {
   );
 }
 
-function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
+function Step({ n, title, aside, children }: { n: number; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
     <li className="flex gap-3">
       <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-kh-border text-caption text-kh-text-secondary">{n}</span>
       <div className="min-w-0 flex-1 space-y-2">
-        <h2 className="text-body font-medium text-kh-text">{title}</h2>
+        <div className="flex items-center gap-1"><h2 className="text-body font-medium text-kh-text">{title}</h2>{aside}</div>
         {children}
       </div>
     </li>
@@ -188,7 +189,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
                 </>
               )}
             </Step>
-            <Step n={3} title="Type a skill in your agent">{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
+            <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
           </ol>
           {bindings.length > 0 ? bindingList : null}
         </>
@@ -199,7 +200,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
             <div className="min-w-0">{recent}</div>
             <div className="min-w-0 space-y-6">
               {bindingList}
-              <section className="space-y-2"><h2 className={`${sectionHead} text-body font-medium text-kh-text`}>Skills</h2>{skills}</section>
+              <section className="space-y-2"><div className={sectionHead}><h2 className="text-body font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
             </div>
           </div>
           {diagram}

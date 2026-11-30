@@ -85,6 +85,8 @@ describe("the Task export setup page", () => {
     expect(container.textContent).not.toContain("Add a machine");
     expect(container.textContent).toContain("Once per machine");
     expect(container.textContent).toContain("No need to bind again");
+    expect(container.querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
+    expect(container.textContent).not.toContain("installed for Claude Code and OpenCode"); // only on hover
   });
 
   it("is a management page once there is a binding: the list first, the form behind Add a machine", async () => {
@@ -98,6 +100,7 @@ describe("the Task export setup page", () => {
     expect(grid.children[1].querySelector('[data-slot="skills"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Actions for work laptop"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Rotate token");
+    expect(grid.children[1].querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
     expect(container.textContent).toContain("Bind each machine once");
     const add = [...container.querySelectorAll("button")].find((b) => b.textContent === "Add a machine")!;
     await act(async () => { add.click(); });

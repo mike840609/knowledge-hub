@@ -23,9 +23,6 @@ function Skills() {
           </li>
         ))}
       </ul>
-      <p className="text-caption text-kh-text-muted">
-        Skills are installed for Claude Code and OpenCode, and saving task results is supported for those two. Any other agent that can run shell commands can search and read My Space with the <code className="font-mono">knowledge-hub</code> command.
-      </p>
     </div>
   );
 }
