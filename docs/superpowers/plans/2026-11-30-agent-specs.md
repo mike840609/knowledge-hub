@@ -24,7 +24,7 @@
 - `agent` is an open, audit-only slug (`^[a-z0-9-]{1,32}$`). Do not reuse or copy `TASK_AGENTS`; that list is closed only because `ck_task_search_agent` stores it.
 - The Agents page stays agent-neutral (#396): no copy names Claude Code or OpenCode as the only agents.
 - Commit only when the owner asks. The commit steps below are for that case.
-- Verification commands (`CLAUDE.md`): `npx vitest run --config vitest.config.ts <file>`, `make verify`, `make test-integration`, `make test-e2e`.
+- Verification commands: unit `npx vitest run --config vitest.config.ts tests/unit/<file>`; integration `make db-up` once, then `npm run test:integration -- tests/integration/<file>` (`vitest.config.ts` includes only `tests/unit/**`, and `scripts/test/integration.ts` migrates the test database); full gates `make verify`, `make test-integration`, `make test-e2e`.
 
 ## Review Focus
 
@@ -36,6 +36,8 @@ These are the conditions most likely to make the feature unsafe or surprising. E
 4. A stale `expectedCurrentRevisionId` must return 409 and leave the current revision untouched.
 5. A `spec new` timeout must not cause a second document; `spec list` plus explicit confirmation is the recovery.
 6. Frontmatter must be stripped from R2's body; it must never appear as visible `---` text. R2's metadata is the file's frontmatter (`{}` without one).
+7. An update must never silently overwrite a Hub edit: the base is the revision the file was last uploaded as (recorded by the CLI), never the current one from `spec list`.
+8. Every "cannot change a document" sentence (export and read specs, `CLAUDE.md`, the setup line, the user guide, the setup docs) is rewritten to the bounded write, not left beside it.
 
 ---
 
@@ -67,6 +69,7 @@ These are the conditions most likely to make the feature unsafe or surprising. E
 - Create `tools/knowledge-hub/src/spec.mjs`
 - Create `tools/knowledge-hub/src/feedback.mjs`
 - Modify `tools/knowledge-hub/src/read.mjs` (export `context`, `request`, `failure`, `untrusted`)
+- Modify `tools/knowledge-hub/src/state.mjs` (the recorded base revision)
 - Modify `tools/knowledge-hub/bin/knowledge-hub.mjs`
 
 **Skills and surfaces**
@@ -78,6 +81,8 @@ These are the conditions most likely to make the feature unsafe or surprising. E
 - Modify `src/components/task-knowledge/agent-skills.ts`
 - Modify `src/components/task-knowledge/agent-diagram.tsx`
 - Modify `src/components/task-knowledge/skills-info.tsx`
+- Modify `src/components/task-knowledge/task-export-setup.tsx` (the setup-line note)
+- Modify `src/modules/task-knowledge/application/ingest-task-result.ts` (comment only)
 - Modify `docs/task-export-setup.md`, `docs/task-export-setup.zh-TW.md`
 - Modify `docs/development/maintainers.md`, `docs/development/maintainers.zh-TW.md`
 - Modify `src/components/help/user-guide-content.ts` (both languages)
@@ -86,12 +91,16 @@ These are the conditions most likely to make the feature unsafe or surprising. E
 - Modify `CLAUDE.md` (both credential sentences and the exemption list)
 - Modify `docs/superpowers/specs/2026-11-10-agent-read-access-design.md` (§5 amendment)
 - Modify `docs/superpowers/specs/2026-11-27-agents-destination-design.md` (amendment)
+- Modify `docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md` (amendment)
 
 **Tests**
 - Create `tests/integration/source-role.test.ts`
 - Create `tests/integration/ensure-agent-specs-source.test.ts`
 - Create `tests/integration/agent-spec-service.test.ts`
 - Create `tests/integration/agent-review-projection.test.ts`
+- Modify `tests/unit/document-review-domain.test.ts`
+- Modify `tests/unit/auth-paths.test.ts`, `tests/unit/site-password.test.ts`
+- Modify `tests/unit/user-guide-agent-access.test.ts`
 - Create `tests/unit/agent-spec-routes.test.ts`
 - Create `tests/unit/agent-spec-cli.test.ts`
 - Create `tests/unit/fake-hub.ts`
@@ -130,7 +139,7 @@ Use the existing `seedMySpace` fixture for a workspace and actor.
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/source-role.test.ts`
+Run: `npm run test:integration -- tests/integration/source-role.test.ts`
 Expected: FAIL because `sourceRole` is not a column/type yet.
 
 - [ ] **Step 3: Add the migration and types**
@@ -159,7 +168,7 @@ Add `sourceRole?: SourceRole | null` to `SourcePolicy` and `KnowledgeSource`. In
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/source-role.test.ts tests/unit/migration-versions.test.ts`
+Run: `npm run test:integration -- tests/integration/source-role.test.ts` and `npx vitest run --config vitest.config.ts tests/unit/migration-versions.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit (only if the owner asked)**
@@ -197,7 +206,7 @@ Cover:
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/ensure-agent-specs-source.test.ts`
+Run: `npm run test:integration -- tests/integration/ensure-agent-specs-source.test.ts`
 Expected: FAIL because the module does not exist.
 
 - [ ] **Step 3: Implement the two functions**
@@ -208,7 +217,7 @@ Mirror `ensureDefaultHubSource`:
 
 - [ ] **Step 4: Run the test to verify it passes**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/ensure-agent-specs-source.test.ts`
+Run: `npm run test:integration -- tests/integration/ensure-agent-specs-source.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit (only if the owner asked)**
@@ -269,7 +278,7 @@ Use `seedMySpace` plus a helper that inserts a HUB Source with `sourceRole: "AGE
 
 - [ ] **Step 2: Run it to verify it fails**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-spec-service.test.ts`
+Run: `npm run test:integration -- tests/integration/agent-spec-service.test.ts`
 Expected: FAIL because `AgentSpecService` does not exist.
 
 - [ ] **Step 3: Add the domain types**
@@ -279,7 +288,7 @@ In `src/modules/knowledge/domain/agent-spec.ts` define `AGENT_NAME` and the resu
 - [ ] **Step 4: Implement create**
 
 In one `unitOfWork.run`:
-1. Read the Source with `r.sourcePolicy.findById(sourceId)`; require `sourceRole === "AGENT_SPECS"`, `ownership === "HUB_MANAGED"`, `workspaceId === caller.personalWorkspaceOnly`. A mismatch throws `SourceNotFoundError`; `status !== "ACTIVE"` throws `SourceArchivedError`.
+1. Read the Source with `r.sourcePolicy.findById(sourceId)`; require `sourceRole === "AGENT_SPECS"`, `sourceType === "HUB"`, `ownership === "HUB_MANAGED"`, `workspaceId === caller.personalWorkspaceOnly`. A mismatch throws `SourceNotFoundError`; `status !== "ACTIVE"` throws `SourceArchivedError`.
 2. Call `createDocumentInTransaction(r, caller, { sourceId, parentId: null, title, markdown, metadata })`.
 3. Append `AGENT_SPEC_CREATED` with `actorKind: "USER"`, `actorUserId: caller.identity.id`, `targetType: "KNOWLEDGE_DOCUMENT"`, `targetId: documentId`, payload `{ bindingId, ...(agent ? { agent } : {}), revisionId, sourceId }`.
 4. Return `{ documentId, sourceId, revisionId, revisionNo: 1 }`.
@@ -298,7 +307,7 @@ In one `unitOfWork.run`:
 
 - [ ] **Step 6: Run the test to verify it passes**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-spec-service.test.ts`
+Run: `npm run test:integration -- tests/integration/agent-spec-service.test.ts`
 Expected: PASS.
 
 - [ ] **Step 7: Commit (only if the owner asked)**
@@ -333,20 +342,20 @@ In `agent-spec-service.test.ts` add:
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-spec-service.test.ts`
+Run: `npm run test:integration -- tests/integration/agent-spec-service.test.ts`
 Expected: FAIL because `list` is missing.
 
 - [ ] **Step 3: Implement list**
 
 In one `unitOfWork.read`:
-1. `r.sourcePolicy.findById(sourceId)`; require the role and pinned workspace; `status !== "ACTIVE"` throws `SourceNotFoundError`.
+1. `r.sourcePolicy.findById(sourceId)`, then `r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId)` (the application service re-verifies policy); require the role and pinned workspace; `status !== "ACTIVE"` throws `SourceNotFoundError`.
 2. `const nodes = await r.tree.listBySource(sourceId)`; keep `nodeType === "DOCUMENT" && status === "ACTIVE"`.
 3. For each node, `r.revisions.findCurrent(node.documentId)`; skip missing; map `{ documentId, title, revisionId, revisionNo, updatedAt: revision.createdAt }`.
 4. Sort by `updatedAt` descending, slice 100, set `hasMore = rows.length > 100`.
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-spec-service.test.ts`
+Run: `npm run test:integration -- tests/integration/agent-spec-service.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit (only if the owner asked)**
@@ -363,16 +372,17 @@ git commit -m "feat: list agent specs"
 **Files:**
 - Modify: `src/modules/knowledge/domain/document-review.ts`
 - Modify: `src/modules/knowledge/application/document-review-service.ts`
+- Test: `tests/unit/document-review-domain.test.ts`
 - Test: `tests/integration/agent-review-projection.test.ts`
 
 **Interfaces:**
-- Produces: `projectAgentThreads(threads: ReviewThreadView[]): ReviewThreadView[]` (pure, in `document-review.ts`).
+- Produces: `projectSpecFeedbackThreads(threads: ReviewThreadView[]): ReviewThreadView[]` (pure, in `document-review.ts`; not `projectAgentDiscussion`, which shapes Copy for Agent from the owner view).
 - Produces: `DocumentReviewService.queryForAgent(caller: CallerContext, documentId: string): Promise<{ revisionId: string; threads: ReviewThreadView[] }>`.
 - `ReviewThreadView` is reused; every comment carries `authorName`, keeps `own`, and has no `mentions`, `mentionsMe` or user ID.
 
 - [ ] **Step 1: Write the failing tests**
 
-Unit, in `tests/unit/document-review-domain.test.ts`: `projectAgentThreads` drops a comment with `visibility: "HIDDEN"` and one with `deleted: true`, drops a thread left with no comment (one whose only visible-looking comment was hidden), deletes `mentions` and `mentionsMe`, and keeps `own` and `status`.
+Unit, in `tests/unit/document-review-domain.test.ts`: `projectSpecFeedbackThreads` drops a comment with `visibility: "HIDDEN"` and one with `deleted: true`, drops a thread left with no comment (one whose only visible-looking comment was hidden), deletes `mentions` and `mentionsMe`, and keeps `own` and `status`.
 
 Integration, in `tests/integration/agent-review-projection.test.ts`, using the fixture pattern in `tests/integration/document-review-service.test.ts`. Put one document in an `AGENT_SPECS` Source and give it:
 - a visible thread with a visible comment;
@@ -392,18 +402,18 @@ Call `queryForAgent` with the owner caller. Expect:
 - the serialized `threads` contain no `empId`, `mentions`, `authorUserId`, document ID, source ID, workspace ID or email;
 - `revisionId` is the current revision.
 
-Also expect `404`-class rejections (no threads) for: the same document moved into `Notes`; an archived document; an archived `Agent Specs` Source; a caller pinned to another workspace.
+Also expect a `ContextTooLargeError` (no partial threads) when the serialized answer passes `CONTEXT_MAX_BYTES`, and `404`-class rejections (no threads) for: the same document placed in `Notes` (cross-Source moves are refused by the services, so update `knowledge_documents.source_id` with direct SQL in the fixture); an archived document; an archived `Agent Specs` Source; a caller pinned to another workspace.
 
 - [ ] **Step 2: Run to verify it fails**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-review-projection.test.ts`
+Run: `npx vitest run --config vitest.config.ts tests/unit/document-review-domain.test.ts` and `npm run test:integration -- tests/integration/agent-review-projection.test.ts`
 Expected: FAIL because `queryForAgent` is missing.
 
 - [ ] **Step 3: Implement the projection**
 
-In `document-review.ts` add `projectAgentThreads(threads)`: for each thread keep comments with `visibility === "VISIBLE" && !deleted`, delete `mentions` and `mentionsMe` from each, and drop the thread when none remain. It takes the reviewer view, never the owner view.
+In `document-review.ts` add `projectSpecFeedbackThreads(threads)`: for each thread keep comments with `visibility === "VISIBLE" && !deleted`, delete `mentions` and `mentionsMe` from each, and drop the thread when none remain. It takes the reviewer view, never the owner view.
 
-In `document-review-service.ts` add one read that does the Source check and the projection together, so the check and the threads see the same revision:
+In `document-review-service.ts` add one read that does the Source check and the projection together (READ COMMITTED, so not one snapshot: a revision written in between only makes the next update a conflict):
 
 ```ts
 async queryForAgent(caller: CallerContext, documentId: string) {
@@ -412,7 +422,10 @@ async queryForAgent(caller: CallerContext, documentId: string) {
     if (s.source.sourceRole !== "AGENT_SPECS" || s.source.workspaceId !== caller.personalWorkspaceOnly
       || s.source.status !== "ACTIVE" || s.document.status !== "ACTIVE") throw new DocumentNotFoundError();
     const threads = await this.views(r, documentId, false, caller.identity.id) as ReviewThreadView[];
-    return { revisionId: s.document.currentRevisionId, threads: projectAgentThreads(threads) };
+    const result = { revisionId: s.document.currentRevisionId, threads: projectSpecFeedbackThreads(threads) };
+    // The agent read cap: refuse rather than truncate.
+    if (new TextEncoder().encode(JSON.stringify(result)).byteLength > CONTEXT_MAX_BYTES) throw new ContextTooLargeError("Discussion exceeds 256 KiB. Resolve or hide older threads; nothing was truncated.");
+    return result;
   });
 }
 ```
@@ -421,13 +434,13 @@ async queryForAgent(caller: CallerContext, documentId: string) {
 
 - [ ] **Step 4: Run to verify it passes**
 
-Run: `npx vitest run --config vitest.config.ts tests/integration/agent-review-projection.test.ts`
+Run: `npx vitest run --config vitest.config.ts tests/unit/document-review-domain.test.ts` and `npm run test:integration -- tests/integration/agent-review-projection.test.ts`
 Expected: PASS.
 
 - [ ] **Step 5: Commit (only if the owner asked)**
 
 ```bash
-git add src/modules/knowledge/domain/document-review.ts src/modules/knowledge/application/document-review-service.ts tests/integration/agent-review-projection.test.ts
+git add src/modules/knowledge/domain/document-review.ts src/modules/knowledge/application/document-review-service.ts tests/unit/document-review-domain.test.ts tests/integration/agent-review-projection.test.ts
 git commit -m "feat: expose visible discussions to the agent"
 ```
 
@@ -439,14 +452,15 @@ git commit -m "feat: expose visible discussions to the agent"
 - Create: `src/server/agent-spec-input.ts`
 - Create: `src/app/api/agent/specs/route.ts`
 - Modify: `src/server/agent-read.ts`
+- Modify: `src/server/authoring-input.ts` (export `checkedTitle`)
 - Modify: `src/server/composition.ts`
 - Modify: `src/lib/auth-paths.ts`, `src/lib/site-password.ts`
 - Test: `tests/unit/agent-spec-routes.test.ts`
-- Modify: `tests/unit/agent-read-no-workspace-id.test.ts`
+- Modify: `tests/unit/agent-read-no-workspace-id.test.ts`, `tests/unit/auth-paths.test.ts`, `tests/unit/site-password.test.ts`
 
 **Interfaces:**
 - Consumes: `AgentSpecService` (Tasks 3/4), `DocumentReviewService.queryForAgent` (Task 5), `ensureAgentSpecsSource`/`findAgentSpecsSource` (Task 2).
-- Produces: `agentSpecServices()` and `agentSpecHttp(request, method, work)`.
+- Produces: `agentSpecServices()`, `agentSpecScope(services, token): Promise<{ caller; space; bindingId }>`, `agentSpecHttp(request, status, work)` and `agentSpecMethodNotAllowed()`.
 
 - [ ] **Step 1: Write the failing route unit test**
 
@@ -462,14 +476,16 @@ Mock `@/server/composition` with:
   applicationServices: () => { throw new Error("agent routes must not build browser services"); },
 }
 ```
+and `vi.mock("@/modules/sources/application/ensure-agent-specs-source")` so `ensureAgentSpecsSource` and `findAgentSpecsSource` return fixed values (the route calls them with `services.sources`).
 
 Cover:
-- `POST /api/agent/specs` with `{ title, markdown }` returns 201 and calls `create` with the authorized caller, the source from `ensureAgentSpecsSource`, and `{ bindingId, agent? }`; response has `documentId`, `sourceId`, `revisionId`, `revisionNo: 1`, `url`.
-- `PATCH` returns 200 with `changed`; a `REVISION_CONFLICT` maps to 409; a non-`AGENT_SPECS` document maps to 404.
-- `GET ?id=` calls only `queryForAgent` (one read does the Source check and the threads); a `SHARE_LINK_NOT_FOUND` from it maps to 404. `GET ?list=1` calls `list` and does not create a Source; with no Source yet it answers `{ documents: [], hasMore: false }`.
+- `POST /api/agent/specs` with `{ filename: "login.md", title, markdown }` returns 201 and calls `create` with the authorized caller, the source from `ensureAgentSpecsSource`, and `{ bindingId, agent? }`; the response has `documentId`, `sourceId`, `revisionId`, `revisionNo: 1` and a relative `url` `/w/<space>/knowledge/<sourceId>/<documentId>`.
+- `POST` without `title` takes the frontmatter title, then the first H1, then the file name (`login.md` → `login`). A 513-character frontmatter title is 422.
+- `PATCH` returns 200 with `changed`; `REVISION_CONFLICT`, `SOURCE_ARCHIVED`, `DOCUMENT_ARCHIVED` and `SOURCE_MANAGED_READ_ONLY` (all `ValidationError` subclasses) map to 409, not 422; a non-`AGENT_SPECS` document maps to 404; `WORKSPACE_BUSY` maps to 503.
+- `GET ?id=` calls only `queryForAgent`; `SHARE_LINK_NOT_FOUND` maps to 404 and `ContextTooLargeError` to 413. `GET ?list=1` calls `list` and never `ensureAgentSpecsSource`; with `findAgentSpecsSource` returning null it answers `{ documents: [], hasMore: false }`.
+- `GET` with both `id` and `list`, or neither, is 422.
 - Missing token 401; wrong method 405 with `Allow: GET, POST, PATCH`; every response `Cache-Control: private, no-store`.
-- `sourceId`, `workspaceId` and `metadata` in a body are 422; a malformed `agent` (`Claude Code`, 33 characters) is 422 and `codex` is accepted.
-- `POST` without `title` takes the frontmatter title, then the first H1; neither is 422.
+- `sourceId`, `workspaceId`, `parentId` and `metadata` in a body are 422; a `filename` with a `/` or without `.md` is 422; a malformed `agent` (`Claude Code`, 33 characters) is 422 and `codex` is accepted.
 - The token never appears in the response or logged output.
 
 - [ ] **Step 2: Run to verify it fails**
@@ -485,74 +501,75 @@ export type AgentSpecUpdateBody = { documentId: string; expectedCurrentRevisionI
 export type AgentSpecGet = { kind: "feedback"; documentId: string } | { kind: "list" };
 export function parseAgentSpecCreate(body: unknown): AgentSpecCreateBody;
 export function parseAgentSpecUpdate(body: unknown): AgentSpecUpdateBody;
-export function parseAgentSpecGet(url: URL): AgentSpecGet;
+export function parseAgentSpecGet(id: string | null, list: string | null): AgentSpecGet;
 ```
 
 Rules:
-- Allow only `title`, `markdown`, `agent` on create; `documentId`, `expectedCurrentRevisionId`, `title`, `markdown`, `agent` on update. Reject any other key with `INVALID_REQUEST`.
+- Allow only `filename`, `title`, `markdown`, `agent` on create; `documentId`, `expectedCurrentRevisionId`, `filename`, `title`, `markdown`, `agent` on update. Reject any other key with `INVALID_REQUEST`.
+- `filename`: a base name ending in `.md`, no `/` or `\`.
 - `agent`, when present, must match `AGENT_NAME`.
-- Parse frontmatter with `parseGenericMarkdownText({ sourcePath: "spec.md", text: markdown, sourceFileHash: sourceFileHash(Buffer.from(markdown, "utf8")) })`.
-- Create title: explicit `title.trim()` or `parsed.resolvedTitle`; empty is `INVALID_TITLE`; enforce `MAX_TITLE_LENGTH` from `src/server/authoring-input.ts`. If no explicit title was given and `parsed.titleSource === "FILENAME"`, reject with `INVALID_TITLE` rather than titling the document from the synthetic `spec.md` path.
+- Parse frontmatter with `parseGenericMarkdownText({ sourcePath: filename, text: markdown, sourceFileHash: sourceFileHash(new TextEncoder().encode(markdown)) })`, as `parseCreateDocumentInput` does. Do not call `parseCreateDocumentInput` itself: with an explicit title it skips the frontmatter parse.
+- Create title: `checkedTitle(title ?? parsed.resolvedTitle)`. `checkedTitle` (exported from `authoring-input.ts` for this) trims, refuses empty and enforces the 512 `MAX_TITLE_LENGTH`.
+- Update title: `checkedTitle(title)` when present; otherwise `checkedTitle(parsed.metadata.title)` as `frontmatterTitle` when that is a string; otherwise `undefined` (the service falls back to the current title).
 - Metadata, on create and update: `parsed.metadata` (`{}` without frontmatter).
-- Update title: explicit `title` when present; otherwise `frontmatterTitle` when `parsed.metadata.title` is a string; otherwise `undefined`.
 - `markdown` capped by `MAX_MARKDOWN_BYTES`.
-- `parseAgentSpecGet`: exactly one of `id` (UUID) or `list=1`; `list` means list; anything else `INVALID_REQUEST`.
+- `parseAgentSpecGet`: exactly one of `id` (UUID) or `list === "1"`; anything else `INVALID_REQUEST`.
 
-Map `SourceImportError` from the parser to a `DomainError("INVALID_REQUEST", ...)` so the route answers 422.
+Map `SourceImportError` from the parser to `INVALID_REQUEST` so the route answers 422.
 
-- [ ] **Step 4: Implement the HTTP wrapper and route**
+- [ ] **Step 4: Implement the HTTP helpers and route**
 
 In `src/server/agent-read.ts` add:
-- `agentSpecFailure(error)`:
-  - `REVISION_CONFLICT` → 409
-  - `SOURCE_ARCHIVED` / `DOCUMENT_ARCHIVED` / `SOURCE_READ_ONLY` → 409
-  - `INVALID_REQUEST` / `INVALID_TITLE` / `INVALID_METADATA` → 422
-  - `DOCUMENT_NOT_FOUND` / `SOURCE_NOT_FOUND` / `SHARE_LINK_NOT_FOUND` / `REVIEW_NOT_FOUND` / `WORKSPACE_*` → 404
-  - `CREDENTIAL_INVALID` → 401, `SCOPE_DENIED` → 403, 503 codes preserved
+- `agentSpecScope(services, token)`: `authorize(token)` and return `{ caller, space: workspaceId, bindingId }`. The existing `agentScope` is typed to `agentReadServices` and drops `bindingId`; route files may not spell the workspace ID, so this is the only way the route gets `space`.
+- `agentSpecFailure(error)`, an explicit table checked **before** any `ValidationError` fallback (the 409 errors below all extend `ValidationError`):
+  - `REVISION_CONFLICT` / `SOURCE_ARCHIVED` / `DOCUMENT_ARCHIVED` / `SOURCE_MANAGED_READ_ONLY` → 409
+  - `DOCUMENT_NOT_FOUND` / `SOURCE_NOT_FOUND` / `WORKSPACE_NOT_FOUND` / `WORKSPACE_ACCESS_DENIED` / `SHARE_LINK_NOT_FOUND` / `REVIEW_NOT_FOUND` → 404 (`{ code: "NOT_FOUND" }`, as the read routes)
+  - `ContextTooLargeError` → 413 `CONTENT_TOO_LARGE`
+  - `CREDENTIAL_INVALID` → 401, `SCOPE_DENIED` → 403, `WORKSPACE_BUSY` → 503 (the read routes' `STATUS` table)
+  - any other `ValidationError` → 422
   - unknown → 500, logging the class name only.
-- `agentSpecHttp(request, method, work)` reads `AGENT_TOKEN_HEADER`, runs `work`, returns JSON with `private, no-store` and the given status.
-- `agentSpecMethodNotAllowed` with `Allow: GET, POST, PATCH`.
+- `agentSpecHttp(request, status, work)`: reads `AGENT_TOKEN_HEADER` (401 before any service when missing), runs `work(services, token)`, and answers JSON with `private, no-store` and `status` (201 for POST, 200 otherwise).
+- `agentSpecMethodNotAllowed()` with `Allow: GET, POST, PATCH`.
 
 In `src/server/composition.ts` add:
 ```ts
 export function agentSpecServices() {
   const unitOfWork = new MariaDbUnitOfWork(getDatabasePool());
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(getDatabasePool());
-  const reviews = new DocumentReviewService(unitOfWork);
   return {
     access: new AgentReadAccessService(taskUnitOfWork),
     spec: new AgentSpecService(unitOfWork),
-    reviews,
+    reviews: new DocumentReviewService(unitOfWork),
     sources: unitOfWork,
   };
 }
 ```
+Construct `DocumentReviewService` exactly as `applicationServices()` does (same writes flag and clock arguments, if any).
 
-In `src/app/api/agent/specs/route.ts`:
-- `POST`: authorize, parse, `ensureAgentSpecsSource(services.sources, caller, space)`, `spec.create`, return 201 with `url: /w/${space}/knowledge/${sourceId}/${documentId}`.
-- `PATCH`: authorize, parse, `spec.update`, return 200 with the URL built from `result.sourceId`.
-- `GET`: authorize, parse; feedback: `reviews.queryForAgent`, return `{ documentId, revisionId, threads }`; list: `findAgentSpecsSource`; if null return `{ documents: [], hasMore: false }`, else `spec.list`.
-- Export `POST`, `PATCH`, `GET`; every other method calls `agentSpecMethodNotAllowed`.
-- No `workspaceId`/`sourceId` request field; use `space`.
+In `src/app/api/agent/specs/route.ts` (it reads the query itself, so the no-workspace test's `searchParams` rule holds, and never reads a header):
+- `POST`: `agentSpecScope`, `parseAgentSpecCreate(await request.json())`, `ensureAgentSpecsSource(services.sources, caller, space)`, `spec.create`; 201 with `url: /w/${space}/knowledge/${sourceId}/${documentId}`.
+- `PATCH`: `agentSpecScope`, `parseAgentSpecUpdate`, `spec.update`; 200 with the URL built from `result.sourceId`.
+- `GET`: `const { searchParams } = new URL(request.url)`; `parseAgentSpecGet(searchParams.get("id"), searchParams.get("list"))`; feedback: `reviews.queryForAgent`, answer `{ documentId, revisionId, threads }`; list: `findAgentSpecsSource`, `{ documents: [], hasMore: false }` when null, else `spec.list`.
+- Export `POST`, `PATCH`, `GET`; `PUT` and `DELETE` call `agentSpecMethodNotAllowed`.
 
-Add `/api/agent/specs` to both exact-match exemption sets.
+Add `/api/agent/specs` to both exact-match exemption sets, and a case to `tests/unit/auth-paths.test.ts` and `tests/unit/site-password.test.ts` that it is exempt while `/api/agent/specs/x` is not.
 
 - [ ] **Step 5: Update the no-workspace test**
 
 In `tests/unit/agent-read-no-workspace-id.test.ts`:
 - Expected files add `src/app/api/agent/specs/route.ts`.
 - Allowed query keys add `list`.
-- The test still asserts every route reads `searchParams` and no route reads a header.
+- The existing assertions stay: every route reads `searchParams`, no route reads a header, no route spells a workspace ID.
 
 - [ ] **Step 6: Run the unit tests**
 
-Run: `npx vitest run --config vitest.config.ts tests/unit/agent-spec-routes.test.ts tests/unit/agent-read-no-workspace-id.test.ts`
+Run: `npx vitest run --config vitest.config.ts tests/unit/agent-spec-routes.test.ts tests/unit/agent-read-no-workspace-id.test.ts tests/unit/auth-paths.test.ts tests/unit/site-password.test.ts tests/unit/share-link-single-exception.test.ts tests/unit/task-export-single-exception.test.ts`
 Expected: PASS.
 
 - [ ] **Step 7: Commit (only if the owner asked)**
 
 ```bash
-git add src/server/agent-spec-input.ts src/app/api/agent/specs/route.ts src/server/agent-read.ts src/server/composition.ts src/lib/auth-paths.ts src/lib/site-password.ts tests/unit/agent-spec-routes.test.ts tests/unit/agent-read-no-workspace-id.test.ts
+git add src/server/agent-spec-input.ts src/server/authoring-input.ts src/app/api/agent/specs/route.ts src/server/agent-read.ts src/server/composition.ts src/lib/auth-paths.ts src/lib/site-password.ts tests/unit/agent-spec-routes.test.ts tests/unit/agent-read-no-workspace-id.test.ts tests/unit/auth-paths.test.ts tests/unit/site-password.test.ts
 git commit -m "feat: add the agent specs route"
 ```
 
@@ -564,13 +581,14 @@ git commit -m "feat: add the agent specs route"
 - Create: `tools/knowledge-hub/src/spec.mjs`
 - Create: `tools/knowledge-hub/src/feedback.mjs`
 - Modify: `tools/knowledge-hub/src/read.mjs`
+- Modify: `tools/knowledge-hub/src/state.mjs`
 - Modify: `tools/knowledge-hub/bin/knowledge-hub.mjs`
 - Create: `tests/unit/fake-hub.ts`
 - Modify: `tests/unit/agent-read-cli.test.ts`
 - Create: `tests/unit/agent-spec-cli.test.ts`
 
 **Interfaces:**
-- Consumes: CLI config/credential (`project-config.mjs`), `EXIT`/`Refusal`/`printable`/`decodeExportProfile`/`timeoutMs` (`export.mjs`), `secretRule` (`secret-scan.mjs`).
+- Consumes: CLI config/credential (`project-config.mjs`), `EXIT`/`Refusal`/`printable`/`decodeExportProfile`/`timeoutMs` (`export.mjs`), `secretRule` (`secret-scan.mjs`), `userDirs`/`writePrivate` and the `state.mjs` key layout.
 - Produces: `knowledge-hub spec new|update|list`, `knowledge-hub feedback`.
 
 - [ ] **Step 1: Extract the test FakeHub**
@@ -580,11 +598,14 @@ Move the `FakeHub` class and the `Reply`/`Received` types from `tests/unit/agent
 - [ ] **Step 2: Write the failing CLI test**
 
 Create `tests/unit/agent-spec-cli.test.ts` with a `FakeHub`, a temp home/project, `configure`, and `run` helpers. Cover:
-- `spec new --title "Login redirect spec" --file spec.md` sends `POST /api/agent/specs` with `{ title, markdown }`, includes the token header, prints the URL/document ID/revision ID, and exits 0.
+- `spec new --title "Login redirect spec" --file spec.md` sends `POST /api/agent/specs` with `{ filename: "spec.md", title, markdown }`, includes the token header, prints the full URL (`hubUrl` + the relative `url`), document ID and revision ID, records the base, and exits 0.
 - `spec new --file spec.md` (no `--title`) sends no `title` key; a 422 from the server prints its message and exits 2.
+- `spec new` with the FakeHub never answering (timeout) exits 3, prints the file path and "Run `knowledge-hub spec list` and check for this file before running `spec new` again.", and records no base.
 - `--agent "Claude Code"` exits 2 with no request; `--agent codex` is sent.
-- A secret in the file (`AKIA...`) exits 2 with no request.
-- `spec update --doc <id> --base <rev> --file spec.md` sends `PATCH`; a 409 prints the `knowledge-hub read <doc>` next step and exits 4.
+- A secret in the file (`AKIA...`) exits 2 with no request, naming the rule and not the matched text.
+- `spec update --doc <id> --file spec.md` after a `spec new` sends `PATCH` with the recorded revision as `expectedCurrentRevisionId`, and records the new one; `--base <rev>` overrides it.
+- `spec update --doc <other-id> --file spec.md` with nothing recorded exits 2 with no request and prints the `knowledge-hub read <id>` / `--base` next step.
+- A 409 `REVISION_CONFLICT` prints the `knowledge-hub read <doc>` next step, exits 4 and keeps the old recorded base.
 - `spec list` prints `{ documents, hasMore }` and `No specs.` on empty.
 - `feedback <id>` prints JSON, filters out `RESOLVED` threads by default, `--all` keeps them, and `No discussions.` exits 0.
 - A 401 prints `knowledge-hub configure --rotate <bindingId>` and exits 4.
@@ -602,21 +623,22 @@ Export `context`, rename `get` to a general `request(project, method, path, body
 - [ ] **Step 5: Implement `spec.mjs` and `feedback.mjs`**
 
 `spec.mjs`:
-- `runSpecNew(flags)`: require `--file`; `--title` is optional and omitted from the body when absent (the server titles from frontmatter or H1); read the file; reject a non-`.md` path and a file over `MAX_SPEC_BYTES = 3.5 * 1024 * 1024` (a local constant with a comment pointing at `src/lib/markdown-limits.ts`); run `secretRule(text, readCredential(project.bindingId))`; `POST /api/agent/specs` with `{ title, markdown, ...(agent ? { agent } : {}) }`; print `url`, `documentId`, `sourceId`, `revisionId`.
-- `runSpecUpdate(flags)`: require `--doc`, `--base`, `--file`; read/scan; `PATCH` with `documentId`, `expectedCurrentRevisionId`, `title` when provided, `markdown`, `agent`; print revision and `No change.` when `changed === false`.
+- `runSpecNew(flags)`: require `--file`; `--title` is optional and omitted from the body when absent (the server titles from frontmatter, H1, then file name); read the file; reject a non-`.md` path and a file over `MAX_SPEC_BYTES = 3.5 * 1024 * 1024` (a local constant with a comment pointing at `src/lib/markdown-limits.ts`); run `secretRule(text, readCredential(project.bindingId))` and on a hit print the rule name only; `POST /api/agent/specs` with `{ filename: path.basename(file), markdown, ...(title ? { title } : {}), ...(agent ? { agent } : {}) }`; print `${project.hubUrl}${url}`, `documentId`, `sourceId`, `revisionId`; record the base. On a timeout or network failure print the file path and the `spec list` next step, exit 3, record nothing.
+- Base records: `<state>/<sha256(bindingId)>/specs/<documentId>.json` holding `{ revisionId }`, written with `writePrivate` (the `state.mjs` directory and permissions the export uses). Add `readSpecBase(bindingId, documentId)` and `writeSpecBase(bindingId, documentId, revisionId)` to `state.mjs`.
+- `runSpecUpdate(flags)`: require `--doc`, `--file`; `--base` or the recorded base, else exit 2 with: "No base revision is recorded on this machine for this document. Run `knowledge-hub read <id>`, bring the file up to date with it, then pass `--base` with the `revisionId` in its Provenance line."; read/scan; `PATCH` with `documentId`, `expectedCurrentRevisionId`, `filename`, `title` when provided, `markdown`, `agent`; print revision and `No change.` when `changed === false`; record the answer's `revisionId` either way.
 - `runSpecList`: `GET /api/agent/specs?list=1`; print pretty JSON; `No specs.` on an empty list.
 - `specFailure`: 401/403 rotate; 404 not found ("Check the document ID with `knowledge-hub spec list`."); 409 `REVISION_CONFLICT` prints `knowledge-hub read <doc>`; 409 archived prints restore; 413/422 exit 2; 0/3xx/5xx retry. There is no "Source missing" message: create makes it.
 - Use `--agent` only if provided, checked against `/^[a-z0-9-]{1,32}$/` locally; never infer.
 
 `feedback.mjs`:
 - `runFeedback(flags, documentId)`: `GET /api/agent/specs?id=<id>`; validate `{ documentId, revisionId, threads }`; filter `status === "OPEN"` unless `--all`; print pretty JSON; `No discussions.` on empty.
-- A 404 says "Not found. Check the document ID with `knowledge-hub spec list`."; other statuses reuse `failure` (409 is not expected here).
+- A 404 says "Not found. Check the document ID with `knowledge-hub spec list`."; a 413 says to resolve or hide older threads in the Hub; other statuses reuse `failure` (409 is not expected here).
 
 - [ ] **Step 6: Register the CLI commands**
 
 In `bin/knowledge-hub.mjs`:
 - Add `feedback: new Set(["all"])` to `BOOLEAN_BY_COMMAND`.
-- `spec` dispatches `new`/`update`/`list` with `parse(rest, "spec")`; `feedback` takes one positional and `parse(rest, "feedback", refs)`.
+- `spec`: take the subcommand off first (`const [sub, ...flags] = rest`), refuse anything but `new`/`update`/`list` with exit 2, then `parse(flags, "spec")` (`parse` refuses positionals for commands without `refs`). `feedback` takes one positional and `parse(rest, "feedback", refs)`.
 - Update `HELP`.
 - Keep the existing `search`/`read`/`export`/`status`/`install-agent` behavior unchanged.
 
@@ -628,7 +650,7 @@ Expected: PASS.
 - [ ] **Step 8: Commit (only if the owner asked)**
 
 ```bash
-git add tools/knowledge-hub/src/spec.mjs tools/knowledge-hub/src/feedback.mjs tools/knowledge-hub/src/read.mjs tools/knowledge-hub/bin/knowledge-hub.mjs tests/unit/fake-hub.ts tests/unit/agent-read-cli.test.ts tests/unit/agent-spec-cli.test.ts
+git add tools/knowledge-hub/src/spec.mjs tools/knowledge-hub/src/feedback.mjs tools/knowledge-hub/src/read.mjs tools/knowledge-hub/src/state.mjs tools/knowledge-hub/bin/knowledge-hub.mjs tests/unit/fake-hub.ts tests/unit/agent-read-cli.test.ts tests/unit/agent-spec-cli.test.ts
 git commit -m "feat: add spec and feedback CLI commands"
 ```
 
@@ -645,12 +667,14 @@ git commit -m "feat: add spec and feedback CLI commands"
 - Modify: `src/components/task-knowledge/agent-skills.ts`
 - Modify: `src/components/task-knowledge/agent-diagram.tsx`
 - Modify: `src/components/task-knowledge/skills-info.tsx`
+- Modify: `src/components/task-knowledge/task-export-setup.tsx`
+- Modify: `src/modules/task-knowledge/application/ingest-task-result.ts` (comment)
 - Modify: `CLAUDE.md`
-- Modify: `docs/superpowers/specs/2026-11-10-agent-read-access-design.md`, `docs/superpowers/specs/2026-11-27-agents-destination-design.md`
+- Modify: `docs/superpowers/specs/2026-11-10-agent-read-access-design.md`, `docs/superpowers/specs/2026-11-27-agents-destination-design.md`, `docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md`
 - Modify: `docs/task-export-setup.md`, `docs/task-export-setup.zh-TW.md`
 - Modify: `docs/development/maintainers.md`, `docs/development/maintainers.zh-TW.md`
 - Modify: `src/components/help/user-guide-content.ts`
-- Test: `tests/unit/agent-read-skills.test.ts`, `tests/unit/task-export-agent-instructions.test.ts`, `tests/unit/agent-skills-list.test.ts`, `tests/unit/task-export-setup-page.test.tsx`
+- Test: `tests/unit/agent-read-skills.test.ts`, `tests/unit/task-export-agent-instructions.test.ts`, `tests/unit/agent-skills-list.test.ts`, `tests/unit/task-export-setup-page.test.tsx`, `tests/unit/user-guide-agent-access.test.ts`
 
 **Interfaces:**
 - Consumes: the CLI commands from Task 7.
@@ -682,6 +706,7 @@ Use the existing `hub-read`/`hub-export` voice. `hub-spec` must say:
 - upload the exact file the owner names; show title/summary and confirm the first upload;
 - never send the conversation, a transcript or tool logs;
 - pass `--agent` with the host tool's name (for example `claude-code`, `opencode`);
+- `spec update --doc <id>` uses the recorded base; with none recorded, read the document, reconcile with the owner, then pass `--base` from that read's Provenance; never take the base from `spec list`;
 - on 409 read the latest revision and ask; never force-write;
 - on a create timeout run `spec list` and confirm before retrying;
 - on an archived `Agent Specs` (exit 4 on a write), report the restore step and stop;
@@ -714,33 +739,37 @@ The page stays agent-neutral (#396); its description (`Let your AI agent search 
 - Diagram caption: `Runs only when you type a skill. Agents write documents only in Agent Specs, and reach only this My Space.`
 - `skills-info.tsx`: the last sentence becomes "Any other agent that can run shell commands can search and read My Space, and write specs in Agent Specs, with the `knowledge-hub` command." Saving task results stays limited to Claude Code and OpenCode.
 - Keep the existing `Task results` Read · Write labels.
-- `task-export-setup-page.test.tsx`: assert the new tooltip and caption text, and that no page copy says agents cannot edit documents.
+- `task-export-setup.tsx`'s setup-line note: "…The token can read every document and task result in your My Space, add task results, and create and update specs in Agent Specs; it cannot change any other document."
+- `task-export-setup-page.test.tsx`: replace the assertion on the old note ("…; it cannot change a document.") with the new one, assert the tooltip and caption text, and assert no page copy contains "cannot change a document" or "cannot edit documents".
 
 - [ ] **Step 6: Update docs and help**
 
 `docs/task-export-setup.md` and `.zh-TW.md`:
-- New "Specs" section with `spec new|update|list`, `feedback`, the owner-only edit rule, and the Agent Specs boundary.
-- Upgrade note: reinstall the CLI tarball to get the new commands.
-- The existing "token can read the whole My Space" note stays; add "and can create/update specs in Agent Specs only."
+- Rewrite the opening "it cannot change a document" / 它不能改變文件 to the bounded write (create and update specs in Agent Specs; no other document), rather than adding a sentence beside it.
+- New "Specs" section with `spec new|update|list`, `feedback`, the recorded base and what to do without one, the owner-only edit rule, and the Agent Specs boundary.
+- Upgrade note: reinstall the CLI tarball to get the new commands; existing tokens already carry the bounded write, with no action.
 
 `docs/development/maintainers.md` / `.zh-TW.md`: add an "Agent specs" row with the design/plan links.
 
-`src/components/help/user-guide-content.ts`: add the same two sentences in English and Traditional Chinese, near the Agents/Tasks content.
+`src/components/help/user-guide-content.ts`: rewrite "It only reads. It cannot change a document, …" and its zh "只能讀、不能修改文件，…" to the bounded write, and add the spec loop and "recipients discuss, owner edits" in both languages. Update `tests/unit/user-guide-agent-access.test.ts`'s "only reads" / "只能讀" assertion to the new sentence.
+
+`src/modules/task-knowledge/application/ingest-task-result.ts`: narrow the comment "`task-result:create` is the only write it permits" to the ingest route.
 
 Contracts (the spec §9; `CLAUDE.md` requires deviations to be recorded, not made silently):
 - `CLAUDE.md`: in the `task-knowledge` import rule ("for reads only, stands for its binding's owner") and the share-link invariant ("for reads it also stands for the binding's owner ... through the three `/api/agent/*` routes, and nowhere else"), add the bounded create/update in the `AGENT_SPECS` Source and the fourth route; add `/api/agent/specs` to the exempt pathnames.
-- `2026-11-10-agent-read-access-design.md` §5: an amendment that `GET /api/agent/specs?id=` returns the visible discussion of an `Agent Specs` document; `/hub-read` still returns no discussion.
-- `2026-11-27-agents-destination-design.md`: an amendment for the bounded Documents Write, the caption, the tooltip and the two Skills rows; the agent-neutral rule stands.
+- `2026-11-10-agent-read-access-design.md`: an amendment covering §4 ("`GET` only" → except `/api/agent/specs`), §5's "Does not write" (gains the bounded create/update), and that `GET /api/agent/specs?id=` returns the visible discussion of an `Agent Specs` document while `/hub-read` still returns none.
+- `2026-11-04-task-knowledge-export-design.md`: an amendment covering Amendment 5 ("writes nothing beyond `task-result:create`, and it cannot change a document"), §3 ("Credentials cannot confer generic `document.write`") and the Phase 7 paragraph ("it still cannot write a document"): each gains the `AGENT_SPECS` exception; the generic rule stands.
+- `2026-11-27-agents-destination-design.md`: an amendment for the bounded Documents Write, the caption, the tooltip, the setup-line note and the two Skills rows; the agent-neutral rule stands.
 
 - [ ] **Step 7: Run the skill/docs tests**
 
-Run: `npx vitest run --config vitest.config.ts tests/unit/agent-read-skills.test.ts tests/unit/task-export-agent-instructions.test.ts tests/unit/agent-skills-list.test.ts tests/unit/task-export-setup-page.test.tsx`
+Run: `npx vitest run --config vitest.config.ts tests/unit/agent-read-skills.test.ts tests/unit/task-export-agent-instructions.test.ts tests/unit/agent-skills-list.test.ts tests/unit/task-export-setup-page.test.tsx tests/unit/user-guide-agent-access.test.ts`
 Expected: PASS.
 
 - [ ] **Step 8: Commit (only if the owner asked)**
 
 ```bash
-git add CLAUDE.md docs/superpowers/specs/2026-11-10-agent-read-access-design.md docs/superpowers/specs/2026-11-27-agents-destination-design.md tools/knowledge-hub/agent tools/knowledge-hub/src/install-agent.mjs src/components/task-knowledge/agent-skills.ts src/components/task-knowledge/agent-diagram.tsx src/components/task-knowledge/skills-info.tsx tests/unit/task-export-setup-page.test.tsx docs/task-export-setup.md docs/task-export-setup.zh-TW.md docs/development/maintainers.md docs/development/maintainers.zh-TW.md src/components/help/user-guide-content.ts tests/unit/agent-read-skills.test.ts tests/unit/task-export-agent-instructions.test.ts
+git add CLAUDE.md docs/superpowers/specs/2026-11-10-agent-read-access-design.md docs/superpowers/specs/2026-11-27-agents-destination-design.md tools/knowledge-hub/agent tools/knowledge-hub/src/install-agent.mjs src/components/task-knowledge/agent-skills.ts src/components/task-knowledge/agent-diagram.tsx src/components/task-knowledge/skills-info.tsx src/components/task-knowledge/task-export-setup.tsx src/modules/task-knowledge/application/ingest-task-result.ts docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md tests/unit/task-export-setup-page.test.tsx tests/unit/user-guide-agent-access.test.ts docs/task-export-setup.md docs/task-export-setup.zh-TW.md docs/development/maintainers.md docs/development/maintainers.zh-TW.md src/components/help/user-guide-content.ts tests/unit/agent-read-skills.test.ts tests/unit/task-export-agent-instructions.test.ts
 git commit -m "feat: add hub-spec and hub-feedback skills"
 ```
 
@@ -798,6 +827,6 @@ git commit -m "test: cover the agent specs loop"
 ## Self-Review Notes
 
 - **Spec coverage:** every section of the design maps to a task: §3.1 → 1/2, §3.2 → 6, §3.3 → 3/6, §4 → 6, §4.1/4.2 → 3/6, §4.3 → 4/5, §5 → 7, §6 → 8, §7 → 9, §8 → 3, §9 → 1/8, §10 → each task's tests.
-- **Type consistency:** `AgentSpecService.create` returns `sourceId`; `PATCH` needs it for the URL. `queryForAgent` returns `ReviewThreadView[]` after `projectAgentThreads`; the CLI filters `status`. `findAgentSpecsSource` returns `{ id, status }`; `list` uses `status` to answer 404 on reads. `agent` is `string` everywhere, checked by `AGENT_NAME`.
-- **Review Focus:** six conditions, each owned by a task test (Task 3 for 1/4, Tasks 1/2 for 2, Task 5 for 3, Task 7 for 5, Task 3/6 for 6).
+- **Type consistency:** `AgentSpecService.create` returns `sourceId`; `PATCH` needs it for the URL. `queryForAgent` returns `ReviewThreadView[]` after `projectSpecFeedbackThreads`; the CLI filters `status`. `findAgentSpecsSource` returns `{ id, status }`; `list` uses `status` to answer 404 on reads. `agent` is `string` everywhere, checked by `AGENT_NAME`.
+- **Review Focus:** eight conditions, each owned by a task test (Task 3 for 1/4, Tasks 1/2 for 2, Task 5 for 3, Task 7 for 5 and 7, Task 3/6 for 6, Task 8 for 8).
 - **Proportion:** the plan names interfaces and tests; it does not transcribe service bodies.
