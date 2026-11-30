@@ -158,11 +158,11 @@ Rules, matching the read routes:
   `Allow: GET, POST, PATCH`. That includes `HEAD` and `OPTIONS`, which the route exports
   explicitly: Next would otherwise answer `HEAD` by running `GET` and `OPTIONS` with a 204, as
   the three read routes already guard against. The route is `force-dynamic`, as they are.
-- The body is read with a byte limit (sized for JSON-escaped `MAX_SPEC_FILE_BYTES`, §4.1), never
+- The body is read with a byte limit (`MAX_SPEC_FILE_JSON_BYTES` + 64 KiB, §4.1), never
   trusting `Content-Length`, as the ingest route's `readLimited` does. An over-limit body
-  answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`. On Vercel the
-  platform's 4.5 MB request limit is the effective ceiling, below that cap; the Web editor
-  already lives with the same one, so the Markdown cap is not lowered here.
+  answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`. Because the spec file
+  is measured JSON-encoded at 4 MiB, every request and pull response this route accepts fits
+  under Vercel's 4.5 MB platform limit, with the envelope's fields in the remaining ~300 KB.
 - Every body field is type-checked before it is used (`readString`-style: a string, a UUID
   where one is required); a wrong type (`title: 123`, `filename: null`) is
   `422 INVALID_REQUEST`, never a `TypeError` and a 500.
@@ -243,22 +243,26 @@ them, and no route constructs a service or a database connection.
   (explicit, frontmatter, H1, file name or the current title). The Web editor's next save
   then keeps that title; without it, a file with no frontmatter, an opening H1 and a
   different `--title` would be renamed to the H1. This is what the Web editor's rename
-  already does (`updateMetadataTitle`).
+  already does (`updateMetadataTitle`). The rule is enforced for **every** write to an
+  `AGENT_SPECS` Source, not only this route (§4.5): a `PATCH /api/documents/:id` that renames
+  without `updateMetadataTitle` still stores `metadata.title` equal to the new title, so an
+  unedited pull-then-update afterwards is `changed: false`.
   `parseCreateDocumentInput` is not reused as a whole: with an explicit title it skips the
   frontmatter parse, and this route strips frontmatter either way.
 - Metadata is always the file's parsed frontmatter with `title` set to the revision title, on
   create and on update; no frontmatter means `{ title }`. The identity keys the parser reserves for folder sync
   (`splitMarkdownSourceIdentity`) are dropped, as on upload.
-- **Sizes, one rule for upload and pull.** Two limits, both in `src/lib/markdown-limits.ts`:
-  the parsed body (frontmatter stripped) is capped by the existing `MAX_MARKDOWN_BYTES`
-  (3.5 MiB), and the whole file by a new `MAX_SPEC_FILE_BYTES = MAX_MARKDOWN_BYTES + 64 KiB`
-  (room for frontmatter). The service also refuses (`413 CONTENT_TOO_LARGE`), before writing,
-  a revision whose spec file (§4.4's `specMarkdownFile` of its title, metadata and body) would
-  exceed `MAX_SPEC_FILE_BYTES`. So every stored revision pulls back as a file that uploads
-  again: a body of exactly `MAX_MARKDOWN_BYTES` with no frontmatter is accepted, pulls back
-  with its `title` frontmatter, and that file is accepted with `changed: false`. The CLI
-  checks the whole file against `MAX_SPEC_FILE_BYTES`, never the body limit, and leaves the
-  body limit to the server. The title is capped by the Web
+- **Sizes, one rule for upload and pull, measured as sent.** The parsed body (frontmatter
+  stripped) is capped by the existing `MAX_MARKDOWN_BYTES` (3.5 MiB). The spec file is capped
+  by its **transport size**: the UTF-8 bytes of `JSON.stringify(specMarkdownFile(revision))`,
+  at most a new `MAX_SPEC_FILE_JSON_BYTES = 4 MiB` (`src/lib/markdown-limits.ts`). It is
+  measured on the file as the Hub would serialize it back, not as the client sent it: YAML
+  re-serialization and JSON escaping can both grow it, so a file whose first POST fits but
+  whose re-encoded form would not is refused at that first write (`413 CONTENT_TOO_LARGE`),
+  never stored. Every stored revision therefore pulls back in a response, and re-uploads in a
+  request, under Vercel's 4.5 MB. Both caps apply to every write path (§4.5). The CLI
+  pre-checks `JSON.stringify` of the file against the same cap before sending (a fast local
+  refusal; the server decides). The title is capped by the Web
   editor's `MAX_TITLE_LENGTH` (`src/server/authoring-input.ts`, 512), not the Task Result
   one. Metadata is passed through `canonicalizeJsonObject`.
 - `agent` is optional and, when present, must be a short slug (`^[a-z0-9-]{1,32}$`, for
@@ -365,10 +369,32 @@ the title, the body and provenance, never the frontmatter that the next update r
   ACTIVE document and Source; anything else `404`.
 - `revisionId`, `revisionNo` and `file` come from **one** `findCurrent`, so they always
   describe the same revision.
-- No 256 KiB cap: the CLI writes `file` to disk and never into the agent's context. It is
-  at most `MAX_SPEC_FILE_BYTES`, because the write path refused anything larger (§4.1).
+- No 256 KiB cap: the CLI writes `file` to disk and never into the agent's context. Its
+  JSON-encoded size is at most `MAX_SPEC_FILE_JSON_BYTES`, because every write path refused
+  anything larger (§4.1, §4.5).
 - Uploading `file` unchanged with that `revisionId` as the base answers `changed: false`,
   byte for byte, whether the body starts with a blank line or not.
+
+### 4.5 Every write to `Agent Specs`
+
+The two rules a pull relies on, `metadata.title` equal to the revision title (§4.1) and the
+transport-size cap (§4.1), are not the agent route's alone. The owner can also write in
+`Agent Specs`: Web edits and renames, Web uploads and creates, `PATCH /api/documents/:id`. If
+only `AgentSpecService` enforced them, a Web edit could store a revision that no longer pulls
+or re-uploads, or a rename that makes an unedited pull-then-update a new revision.
+
+So both rules live in the shared internals every revision write goes through,
+`createDocumentInTransaction` and `createRevisionInTransaction`. Each already locks the Source
+row; when that Source carries `sourceRole = 'AGENT_SPECS'`, it sets `metadata.title` to the
+revision title, then refuses with `ContentTooLargeError` (413) when the spec file's transport
+size exceeds `MAX_SPEC_FILE_JSON_BYTES`. Both run before the no-op comparison and before
+the insert. Other Sources are untouched: a Web document in `Notes` keeps today's behaviour.
+The Web editor shows the 413 as it shows any too-large save.
+
+A unit test in the style of `link-index-write-points.test.ts` lists every file that inserts a
+revision and requires each one either to be one of those two internals or to be unable to
+write a `HUB_MANAGED` Source (the folder-sync projection writes `SOURCE_MANAGED` only), so a
+new writer cannot skip the rules unnoticed.
 
 ## 5. CLI
 
@@ -616,7 +642,7 @@ because they either touch notifications or grant the token comment-write.
   not call the outer `HubKnowledgeCommandService` methods, whose unit of work cannot nest.
   A no-op update (`changed: false`) writes no revision and no audit event.
   The binding ID is the provenance the Web UI does not yet show.
-- The body is capped by `MAX_MARKDOWN_BYTES` and the whole file by `MAX_SPEC_FILE_BYTES` (§4.1); the title by `MAX_TITLE_LENGTH`; the body is
+- The body is capped by `MAX_MARKDOWN_BYTES` and the spec file's JSON-encoded size by `MAX_SPEC_FILE_JSON_BYTES`, on every write path (§4.1, §4.5); the title by `MAX_TITLE_LENGTH`; the body is
   UTF-8 Markdown only. Binary files and attachments are refused.
 - The CLI secret scan runs before upload. The server does not re-scan in this slice; the
   credential is the owner's, and the content is reviewable in the document and its history.
@@ -675,6 +701,9 @@ because they either touch notifications or grant the token comment-write.
 - **Help guide** (`user-guide-content.ts`): the Agents section's "It only reads. It cannot
   change a document" and its zh "只能讀、不能修改文件" are rewritten to the bounded write, and
   the section gains the spec loop and the "recipients discuss, owner edits" sentence.
+- **Knowledge write internals:** `createDocumentInTransaction` and `createRevisionInTransaction`
+  apply the two `AGENT_SPECS` rules (§4.5) for that Source only; `src/lib/markdown-limits.ts`
+  gains `MAX_SPEC_FILE_JSON_BYTES` and `src/lib/markdown-export.ts` gains `specMarkdownFile`.
 - **Code comment:** `ingest-task-result.ts`'s "`task-result:create` is the only write it
   permits" is narrowed to the ingest route.
 - **Tests:** `agent-read-no-workspace-id` (new route and allowed fields),
@@ -725,6 +754,13 @@ because they either touch notifications or grant the token comment-write.
   `MAX_MARKDOWN_BYTES` with no frontmatter uploads, pulls back larger than the body limit, and
   re-uploads with `changed: false`. `spec pull` refuses an existing `--out`.
 - `..notes/spec.md` inside the project is accepted; `../spec.md` is refused.
+- Every write path (§4.5): an agent creates a spec, the owner grows its body in the Web editor
+  until the spec file's JSON-encoded size passes 4 MiB, and that save answers 413 with
+  nothing written; below it, the save succeeds and pull/update round-trips with
+  `changed: false`. A first POST whose JSON fits but whose re-serialized spec file would not
+  answers 413 and stores nothing. The owner renames through `PATCH /api/documents/:id`
+  without `updateMetadataTitle`; the stored `metadata.title` is the new title, and an unedited
+  pull-then-update is `changed: false`. A `Notes` document gets none of these rules.
 - The `Agent Specs` Source renamed to `Notes` (with no other `Notes`) is not the default
   Source: the Web editor's next document lands in a new `Notes`, not in `Agent Specs`.
 - Feedback whose `{ revisionId, threads }` fits 256 KiB but whose complete body with
