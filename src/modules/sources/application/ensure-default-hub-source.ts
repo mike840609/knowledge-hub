@@ -19,8 +19,8 @@ export const DEFAULT_HUB_SOURCE_NAME = "Notes";
  * Authorized as "content-write" (document.write), not "source-import": the user
  * action is authoring, and Source creation is only incidental (spec §5.4).
  */
-function findDefaultHub(sources: readonly { id: string; sourceType: string; status: string; name: string }[]): string | null {
-  return sources.find((source) => source.sourceType === "HUB" && source.status === "ACTIVE" && source.name === DEFAULT_HUB_SOURCE_NAME)?.id ?? null;
+function findDefaultHub(sources: readonly { id: string; sourceType: string; status: string; name: string; sourceRole?: string | null }[]): string | null {
+  return sources.find((source) => source.sourceType === "HUB" && source.status === "ACTIVE" && source.name === DEFAULT_HUB_SOURCE_NAME && (source.sourceRole ?? null) === null)?.id ?? null;
 }
 
 /**
