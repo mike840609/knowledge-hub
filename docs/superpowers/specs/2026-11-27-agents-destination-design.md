@@ -38,6 +38,7 @@ Agents will be able to do more later, such as creating documents. So the place i
   Documents are drawn read-only because agents cannot write one yet; when they can, Documents
   gains Write. Colours are the page tokens, so it follows light and dark.
 - **A binding is once per machine.** The page says so where a reader would wonder: step 2 ("Once per machine ... in any project"), a note under step 3 (no need to bind again unless the token is rotated or the binding revoked), and a line under Bindings.
+- **Not limited to two agents (amended 2026-11-30).** The page does not name Claude Code or OpenCode as the only agents. The diagram's machine frame holds Claude Code, OpenCode and a dashed *Other agents*, captioned "Any AI agent that runs commands". Under Skills, one line says what is true today: skills are installed for Claude Code and OpenCode, and saving task results is supported for those two, because the export's `agent` field is a closed list (`TASK_AGENTS`, and the `ck_task_search_agent` CHECK); any other agent that can run shell commands can search and read with the `knowledge-hub` command. Opening export to other agents is a change to the task-knowledge export design, not to this page.
 - **Skills** are labelled Read or Write: `/hub-search` and `/hub-read` read, `/hub-export`
   writes a Task Result.
 - **`/tasks/setup` redirects to `/agents`**, so old links and the CLI's messages still land.

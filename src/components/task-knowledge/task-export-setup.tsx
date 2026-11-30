@@ -198,7 +198,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills }: { wo
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-body text-kh-text-secondary">
               <li>Add a machine to create a binding.</li>
               <li>Run the setup line it shows, once, on that machine.</li>
-              <li>Type a skill in Claude Code or OpenCode.</li>
+              <li>Type a skill in your agent.</li>
             </ol>
           </details>
         </>

@@ -20,6 +20,9 @@ function Skills() {
           </li>
         ))}
       </ul>
+      <p className="text-caption text-kh-text-muted">
+        Skills are installed for Claude Code and OpenCode, and saving task results is supported for those two. Any other agent that can run shell commands can search and read My Space with the <code className="font-mono">knowledge-hub</code> command.
+      </p>
     </div>
   );
 }
@@ -42,7 +45,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
         location="My Space"
         locationHref={`/w/${workspaceId}/home`}
         title="Agents"
-        description="Let Claude Code or OpenCode search, read and save tasks to My Space."
+        description="Let your AI agent search and read My Space, and save finished tasks to it."
         actions={<Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/tasks`}>Task results</Link>}
       />
       <div className="mt-6">
