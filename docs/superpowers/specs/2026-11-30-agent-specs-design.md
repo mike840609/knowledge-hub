@@ -152,7 +152,12 @@ Rules, matching the read routes:
   the three read routes already guard against. The route is `force-dynamic`, as they are.
 - The body is read with a byte limit (sized for JSON-escaped `MAX_MARKDOWN_BYTES`), never
   trusting `Content-Length`, as the ingest route's `readLimited` does. An over-limit body
-  answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`.
+  answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`. On Vercel the
+  platform's 4.5 MB request limit is the effective ceiling, below that cap; the Web editor
+  already lives with the same one, so the Markdown cap is not lowered here.
+- Every body field is type-checked before it is used (`readString`-style: a string, a UUID
+  where one is required); a wrong type (`title: 123`, `filename: null`) is
+  `422 INVALID_REQUEST`, never a `TypeError` and a 500.
 - No route takes a workspace ID, a source ID or a binding ID. The source is resolved from
   the binding's workspace; the document is checked against it.
 - A malformed `documentId`, a missing `expectedCurrentRevisionId`, a non-Markdown body, an
@@ -211,6 +216,11 @@ them, and no route constructs a service or a database connection.
   H1, then the file name (`login-redirect.md` → `login-redirect`). Every title, explicit or
   derived, on create and on update, goes through the Web editor's `checkedTitle` (trim, not
   empty, at most `MAX_TITLE_LENGTH`). The CLI's `--title` is therefore optional.
+- **The revision title and `metadata.title` never disagree.** The Web editor treats
+  `metadata.title` as the authored title (`resolveAuthoredTitle`, `editable-document.tsx`),
+  so when an explicit `title` differs from the frontmatter title, the server writes the
+  explicit one into `metadata.title` too, as the Web editor's rename does
+  (`updateMetadataTitle`). Without a frontmatter title, `metadata.title` is not added.
   `parseCreateDocumentInput` is not reused as a whole: with an explicit title it skips the
   frontmatter parse, and this route strips frontmatter either way.
 - Metadata is always the file's parsed frontmatter, on create and on update; no frontmatter
@@ -341,7 +351,12 @@ knowledge-hub feedback <documentId> [--all]
 - **After any exit 3 from `spec new`**, the CLI cannot know whether the document was created,
   and may not know its title (the server derives it). It prints the file path and *Run
   `knowledge-hub spec list` and look for the document this file would create (its frontmatter
-  title, first H1, or file name) before running `spec new` again.* It records nothing.
+  title, first H1, or file name). If it is there, run `knowledge-hub read <id>`, then
+  `knowledge-hub spec update --doc <id> --base <revisionId> --file <path>` to record it;
+  otherwise run `spec new` again.* It records nothing itself.
+- The record is per machine: it stops the same file becoming two documents on one machine,
+  not across machines or after a crash between the server's answer and the record write.
+  The Skill closes that gap by checking `spec list` before every `spec new` (§6.1).
 - `spec list` prints JSON: `{ documents: [{ documentId, title, revisionId, revisionNo,
   updatedAt }], hasMore }`. It lists only the `Agent Specs` Source. `No specs.` is a normal
   answer and exits 0.
@@ -386,6 +401,19 @@ Rules:
 - `spec new` for a new spec; `spec update --file <path>` for an iteration, letting the CLI
   find the document and base it recorded. Never create a second document for the same spec
   when the owner says "update"; `spec new` also refuses a file it has already uploaded.
+- **Before any `spec new`, run `knowledge-hub spec list`.** The CLI's record is per machine,
+  and a crash between the server's answer and the record write leaves none, so the record
+  alone cannot prevent a duplicate. If a document has the title the file would get
+  (explicit, frontmatter, first H1, or file name), ask the owner whether it is this spec; if
+  it is, attach it (below) instead of creating. Run `spec new` only when nothing matches or
+  the owner says it is a different spec.
+- **Attaching an existing document to the file** (a new machine, a lost record, or a
+  committed create after a timeout): run `knowledge-hub read <id>`, compare it with the local
+  file and reconcile any Hub edits with the owner, then run
+  `spec update --doc <id> --base <revisionId from that read> --file <path>`. If the file
+  matches the current revision the answer is `changed: false` and no revision is written;
+  either way the CLI records `{ file, documentId, revisionId }`, so later
+  `spec update --file <path>` works. No separate attach command is needed.
 - If `spec update` finds no document for the file: run `knowledge-hub spec list`, match the
   exact title, and confirm the document with the owner before passing `--doc`. Never fall
   back to `spec new` without the owner's say.
@@ -399,9 +427,10 @@ Rules:
   rebase the local file. Once the owner has, it reruns `spec update` with `--base` set to the
   `revisionId` from that read, which the CLI then records. It never force-writes or discards
   the owner's changes.
-- After any exit 3 on `spec new` (it may have committed): run `knowledge-hub spec
-  list`, look for the title the file would get (frontmatter, first H1, or file name), and ask the owner whether that is the document just
-  uploaded. Never run `spec new` a second time for the same file without that confirmation.
+- After any exit 3 on `spec new` (it may have committed): run `knowledge-hub spec list`,
+  look for the title the file would get (explicit, frontmatter, first H1, or file name), and
+  ask the owner whether that is the document just uploaded. If it is, attach it as above;
+  never run `spec new` a second time for the same file without that confirmation.
 - On `Agent Specs` archived (exit 4 on a write): report the Source page's restore
   instruction and stop; never create a Source by another name. A missing Source is not a
   case: `spec new` creates it, and an update without it is a document not found.
@@ -451,6 +480,11 @@ reinstall the CLI tarball to get `spec` and `feedback`.
 
 ## 7. The collaboration loop
 
+The loop needs review writes on: `KM_REVIEW_WRITES_ENABLED=true` (`src/server/config.ts`,
+`false` in `.env.example`). With it off, recipients can read a NAMED link but cannot comment,
+so `/hub-feedback` only ever finds existing threads. Uploading and updating specs work either
+way. The setup guide and the help copy state the dependency.
+
 1. The owner finishes a spec discussion with an agent and saves `spec.md` locally.
 2. `/hub-spec` uploads it to `Agent Specs`; the owner gets a URL and document ID.
 3. The owner opens the document and creates a **NAMED** share for PM / users / developers.
@@ -497,7 +531,8 @@ because they either touch notifications or grant the token comment-write.
   reads.
 - A create timeout may have committed. The CLI prints the file path and the next step (§5);
   the skill runs `spec list`, looks for the title it expected (explicit, frontmatter, H1 or
-  file name) and asks before retrying `spec new`. An update timeout needs no such care:
+  file name), asks the owner, and attaches the document it finds with `read` then
+  `spec update --doc --base --file` (§6.1) rather than retrying `spec new`. An update timeout needs no such care:
   retrying with the same base and content is either a new revision or `changed: false`. A
   later amendment may add a client request ID for strict idempotency.
 
@@ -573,6 +608,11 @@ because they either touch notifications or grant the token comment-write.
   413, never 500; an over-long title is 422 whether it is explicit or from frontmatter.
 - `spec new` refuses a file that already has a record; `spec update --file` finds the
   document and base from it; after a 409 and a rerun with `--base`, the new base is recorded.
+- Attaching: `spec update --doc <id> --base <current> --file <path>` with the file matching
+  the current revision answers `changed: false`, writes no revision and records the file.
+- A non-string `title`, `filename` or `markdown`, or a non-UUID `documentId`, is 422, not 500.
+- With `--title` different from the frontmatter title, R1's title and `metadata.title` are
+  both the explicit one; without a frontmatter title, `metadata.title` is absent.
 - A create in `Notes` (or any non-`AGENT_SPECS` Source) is refused; an update to a `Notes`
   document is refused as not found.
 - A renamed `AGENT_SPECS` Source still resolves; an archived one returns 409 and is not
@@ -604,7 +644,8 @@ because they either touch notifications or grant the token comment-write.
 **E2E**
 
 - Upload a spec, share it with a named reviewer, comment on a passage, read feedback, update
-  the spec, and confirm the reviewer sees revision 2 and the old revision remains.
+  the spec, and confirm the reviewer's link shows revision 2 (a NAMED link grants the current
+  document only, no history) and revision 1 remains in the owner's revision history.
 - The Agents page lists five skills and states the bounded write.
 
 ## 11. What is left to the builder
