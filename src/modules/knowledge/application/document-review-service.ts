@@ -3,7 +3,11 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
 import { isActiveShareLink, isShareToken, MAX_NAMED_SHARE_RECIPIENTS, ShareLinkNotFoundError } from "../domain/document-share-link";
-import { REVIEW_LIMITS, isRetractedThread, projectOwnerThread, projectReviewerThread, projectReviewComment, validateReviewBody, validateReviewIdempotencyKey, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
+import { DocumentNotFoundError } from "../domain/errors";
+import { CONTEXT_MAX_BYTES, ContextTooLargeError } from "../domain/agent-context";
+import { specMarkdownFile } from "@/lib/markdown-export";
+import type { KnowledgeRevision } from "../domain/revision";
+import { REVIEW_LIMITS, isRetractedThread, projectSpecFeedbackThreads, projectOwnerThread, projectReviewerThread, projectReviewComment, validateReviewBody, validateReviewIdempotencyKey, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
 import { MENTION_LIMIT, MENTION_PREFIX, normalizeMentions, splitMentions, type MentionedPerson, type ReviewMention } from "../domain/review-mention";
 import { followForMention } from "./follow-for-mention";
 import { addNamedRecipients } from "./named-recipients";
@@ -52,6 +56,38 @@ export class DocumentReviewService {
    */
   async queryForLink(caller:CallerContext | null,token:string,documentId?:string) {
     return this.uow.run(async r => { const s=await this.linkScope(r,token,false,documentId,caller?.identity.id ?? null); return {threads:await this.withFollowing(r,s,caller,await this.views(r,s.document.id,false,caller?.identity.id)),revisionId:s.document.currentRevisionId,writesEnabled:!!caller && this.writesEnabled(),callerUserId:caller?.identity.id ?? null}; });
+  }
+  /** The `AGENT_SPECS` document the credential's owner may read: the Source role, pinned My Space and ACTIVE checks (spec §4.3, §4.4). */
+  private async agentSpecScope(r:KnowledgeRepositories,caller:CallerContext,documentId:string) {
+    const s=await this.ownerScope(r,caller,documentId,false);
+    if(s.source.sourceRole!=="AGENT_SPECS" || !caller.personalWorkspaceOnly || s.source.workspaceId!==caller.personalWorkspaceOnly
+      || s.source.status!=="ACTIVE" || s.document.status!=="ACTIVE") throw new DocumentNotFoundError();
+    const revision=await r.revisions.findCurrent(documentId);
+    if(!revision) throw new DocumentNotFoundError();
+    return revision;
+  }
+  /**
+   * The visible discussion of one Agent Specs document, for the agent (spec §4.3). READ COMMITTED, so the current revision
+   * is read once and handed to `views`: `revisionId` is the revision the anchors were relocated against.
+   */
+  async queryForAgent(caller:CallerContext,documentId:string,{all}:{all:boolean}):Promise<{documentId:string;revisionId:string;threads:ReviewThreadView[]}> {
+    return this.uow.read(async r=>{
+      const revision=await this.agentSpecScope(r,caller,documentId);
+      const threads=await this.views(r,documentId,false,caller.identity.id,revision);
+      // Open only unless asked: resolving a thread must shrink the answer.
+      const shown=projectSpecFeedbackThreads(threads).filter(t=>all||t.status==="OPEN");
+      // The complete response body, which the route sends unchanged. Refuse rather than truncate.
+      const result={documentId,revisionId:revision.id,threads:shown};
+      if(new TextEncoder().encode(JSON.stringify(result)).byteLength>CONTEXT_MAX_BYTES) throw new ContextTooLargeError("Discussion exceeds 256 KiB. Resolve threads that are done; nothing was truncated.");
+      return result;
+    });
+  }
+  /** The current revision as the file the agent would upload (spec §4.4). One `findCurrent`; no size cap, the CLI writes it to disk. */
+  async fileForAgent(caller:CallerContext,documentId:string):Promise<{documentId:string;revisionId:string;revisionNo:number;file:string}> {
+    return this.uow.read(async r=>{
+      const revision=await this.agentSpecScope(r,caller,documentId);
+      return {documentId,revisionId:revision.id,revisionNo:revision.revisionNo,file:specMarkdownFile(revision)};
+    });
   }
   async queryForOwner(caller:CallerContext,documentId:string) {
     return this.uow.run(async r => { const s=await this.ownerScope(r,caller,documentId,false); return {threads:await this.views(r,documentId,true,caller.identity.id),revisionId:s.document.currentRevisionId,writesEnabled:this.writesEnabled(),callerUserId:caller.identity.id}; });
@@ -796,10 +832,10 @@ export class DocumentReviewService {
       if(me && occurring.has(me)) view.mentionsMe=true;
     }
   }
-  private views(r:KnowledgeRepositories,documentId:string,owner:true,callerUserId?:string):Promise<OwnerReviewThreadView[]>;
-  private views(r:KnowledgeRepositories,documentId:string,owner:false,callerUserId?:string):Promise<ReviewThreadView[]>;
-  private async views(r:KnowledgeRepositories,documentId:string,owner:boolean,callerUserId?:string):Promise<ReviewThreadView[]|OwnerReviewThreadView[]> {
-    const revision=await r.revisions.findCurrent(documentId);
+  private views(r:KnowledgeRepositories,documentId:string,owner:true,callerUserId?:string,preloaded?:KnowledgeRevision):Promise<OwnerReviewThreadView[]>;
+  private views(r:KnowledgeRepositories,documentId:string,owner:false,callerUserId?:string,preloaded?:KnowledgeRevision):Promise<ReviewThreadView[]>;
+  private async views(r:KnowledgeRepositories,documentId:string,owner:boolean,callerUserId?:string,preloaded?:KnowledgeRevision):Promise<ReviewThreadView[]|OwnerReviewThreadView[]> {
+    const revision=preloaded ?? await r.revisions.findCurrent(documentId);
     if(!revision) fail("REVIEW_NOT_FOUND","Document discussion was not found.");
     const relocateAnchor=createReviewAnchorRelocator(revision.markdown);
     const results=[];
