@@ -202,3 +202,11 @@ Automatic Hook/Plugin, persistent retry Outbox, MCP, complete conversation histo
 **Phase 9 relation.** The roadmap's Phase 9 places Agent Memory outside canonical Knowledge. Task Results sit close to that line: they are written by an Agent's summary, not by a human author. They stay on the Knowledge side here because a human triggers each export, owns it in My Space, and reads it as a reviewable record, and because no MCP and no automatic retrieval read them back into an Agent. Since Amendment 5 an Agent can read them on the owner's request through `/api/agent/*`; they stay on the Knowledge side on the reasons the agent read access design gives (its §2 and §7). If a later phase lets Agents read Task Results as memory without the owner asking, that phase decides whether they move to the Agent Memory side. Starting this narrow slice before Phase 7–9 is the separate decision the roadmap asks for when later-phase work starts out of order; Task 10 records it there.
 
 Later work must be designed separately and aligned with the existing Phase 7–9 Roadmap.
+
+## Amendment 6 (2026-11-30): bounded spec writes
+
+[Agent Specs](2026-11-30-agent-specs-design.md) lets the export credential create and update documents in the `AGENT_SPECS` Source of its binding's My Space, through `/api/agent/specs` only. The generic rule stands; each statement below gains that one exception.
+
+- **Amendment 5**, "It still writes nothing beyond `task-result:create`, and it cannot change a document": it writes nothing beyond `task-result:create` and the bounded create and update in `Agent Specs`, and it cannot change any other document.
+- **§3**, "Credentials cannot confer generic `document.write`": still true. The spec write is not `document.write`; it is a fixed create and update in one Source, with the title, size and base-revision rules the Agent Specs design sets.
+- **Phase 7 paragraph**, "it still cannot write a document": it still cannot write a document anywhere but `Agent Specs`. This does not decide the Phase 7 Agent-identity model.

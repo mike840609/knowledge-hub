@@ -85,8 +85,9 @@ These boundaries are enforced by `no-restricted-imports` in
   Workspace, Source, SourceEntry and Document data only through its own
   lookup ports (`ports/lookups.ts`). Path normalization that must match Folder
   Sync happens in the infrastructure adapter, which may use the `sources`
-  domain. Its export credential adds Task Results (`task-result:create`) and,
-  for reads only, stands for its binding's owner inside that one My Space; it
+  domain. Its export credential adds Task Results (`task-result:create`), the bounded
+  create and update of documents in the `AGENT_SPECS` Source, and, for reads,
+  stands for its binding's owner inside that one My Space; it
   does not decide the Phase 7 Agent-identity model (design §3, §10; agent read
   access design §2, §7).
 - `src/components/**` and `src/app/**` may not import `infrastructure/` or
@@ -189,15 +190,18 @@ pass.
   reached only from `src/app/api/agent/**` via `src/server/agent-read.ts`. Their authority is a Task Knowledge
   export credential, which names one binding (the owner's My Space) and permits
   `task-result:create`; for reads it also stands for the binding's owner inside
-  that one My Space, through the three `/api/agent/*` routes, and nowhere else.
+  that one My Space, through the `/api/agent/*` routes, and nowhere else; the one
+  write besides task results is a bounded create and update of documents in the
+  `AGENT_SPECS` Source, through the fourth route, `/api/agent/specs`
+  (`docs/superpowers/specs/2026-11-30-agent-specs-design.md` §9).
   Every other task-knowledge entry takes a caller, and caller-less helpers under
   `application/internal/` are imported only from `application/`
   (`tests/unit/task-export-single-exception.test.ts`,
   `tests/unit/agent-read-no-workspace-id.test.ts`;
   `docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md` §3,
   `docs/superpowers/specs/2026-11-10-agent-read-access-design.md` §3).
-  `POST /api/task-results/ingest`, the three paths `/api/agent/search`,
-  `/api/agent/documents` and `/api/agent/tasks`, and `GET /cli/knowledge-hub.tgz`
+  `POST /api/task-results/ingest`, the four paths `/api/agent/search`,
+  `/api/agent/documents`, `/api/agent/tasks` and `/api/agent/specs`, and `GET /cli/knowledge-hub.tgz`
   are exempt from the site password and Google sign-in, each by exact pathname
   only (`src/lib/auth-paths.ts`, `src/lib/site-password.ts`). The agent paths
   authenticate by the export credential (agent read access design §4). The

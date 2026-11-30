@@ -5,5 +5,7 @@
 export const AGENT_SKILLS = [
   { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space." },
   { name: "hub-read", access: "Read", summary: "Reads one document's current Markdown or one task result." },
+  { name: "hub-feedback", access: "Read", summary: "Reads the visible discussions on one spec." },
   { name: "hub-export", access: "Write", summary: "Saves the task you just finished as a task result in My Space." },
+  { name: "hub-spec", access: "Write", summary: "Creates or updates a spec in Agent Specs." },
 ] as const;

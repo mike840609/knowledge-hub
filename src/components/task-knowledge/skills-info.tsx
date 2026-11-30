@@ -11,7 +11,7 @@ export function SkillsInfo() {
       side="top"
       label={
         <span className="block max-w-[18rem] whitespace-normal">
-          Skills are installed for Claude Code and OpenCode, and saving task results is supported for those two. Any other agent that can run shell commands can search and read My Space with the <code className="font-mono">knowledge-hub</code> command.
+          Skills are installed for Claude Code and OpenCode, and saving task results is supported for those two. Any other agent that can run shell commands can search and read My Space, and write specs in Agent Specs, with the <code className="font-mono">knowledge-hub</code> command.
         </span>
       }
     >

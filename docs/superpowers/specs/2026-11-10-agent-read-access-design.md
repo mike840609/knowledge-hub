@@ -164,3 +164,13 @@ No e2e: there is no new browser interaction, and `task-export-setup-page.test.ts
 ## 10. Deferred
 
 `/hub-context` (search and read without being asked; it would also undo §7's ground). Reading linked documents in one call. MCP. A switch or a separate token for reading. Team Workspace and saved-share reads. Earlier revisions. Discussions. Rate limiting: the Hub has none on any route, ingest included; these routes rely on the search's SQL time and row limits, the bundle limit, and one document per request, and a limiter is a Hub-wide change.
+
+## Amendment (2026-11-30): bounded spec writes
+
+[Agent Specs](2026-11-30-agent-specs-design.md) gives the same credential one bounded write. This amendment corrects the statements above that it overtakes; the read side is unchanged.
+
+- **§1 scope line.** "Not in scope: an agent writing or updating wiki documents" now has one exception: the credential may create and update documents in the `AGENT_SPECS` Source of the binding's My Space (`POST` and `PATCH /api/agent/specs`). Every other document stays out of scope for writing.
+- **§2.** "`document.write` stays forbidden to the credential" stands as the general rule. The exception is the narrow create and update in `AGENT_SPECS`, enforced by the two `AGENT_SPECS` rules in the knowledge write path, not by a grant of `document.write`. In the cost paragraph, "cannot write a document" reads "cannot write a document outside `Agent Specs`".
+- **§4.** "`GET` only; every other method answers 405" holds for `/api/agent/search`, `/api/agent/documents` and `/api/agent/tasks`. `/api/agent/specs` is a fourth route that also answers `POST` and `PATCH`; it joins the exact-match exemptions of `src/lib/site-password.ts` and `src/lib/auth-paths.ts`, and its credential is its only authentication.
+- **§5, "Does not write".** "Anything beyond `task-result:create`" becomes "anything beyond `task-result:create` and the bounded create and update of documents in `Agent Specs`".
+- **Discussions.** §5 says the token reads no discussions, and `/hub-read` still returns none. The one exception is `GET /api/agent/specs?id=<documentId>`, which returns the visible discussion of an `Agent Specs` document to `/hub-feedback`; hidden and retracted content is never returned.
