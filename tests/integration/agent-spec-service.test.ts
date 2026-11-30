@@ -292,3 +292,47 @@ describe("duplicate check and the trimmed title", () => {
     await expect(create(s, { title: "  Login redirect " })).rejects.toMatchObject({ code: "DUPLICATE_TITLE" });
   });
 });
+
+describe("AgentSpecService.list", () => {
+  const stamp = (revisionId: string, at: Date) => pool.query("UPDATE knowledge_revisions SET created_at = ? WHERE id = ?", [at, revisionId]);
+
+  it("lists ACTIVE specs newest-updated first with their current revision, never Notes or archived documents", async () => {
+    const s = await setup(true);
+    const a = await create(s, { title: "A" });
+    const b = await create(s, { title: "B" });
+    const c = await create(s, { title: "C" });
+    await new HubKnowledgeCommandServiceImpl(uow()).createDocument(s.caller, { sourceId: s.notesId, parentId: null, title: "Note", markdown: "x", metadata: {} });
+    await new HubKnowledgeCommandServiceImpl(uow()).archiveDocument(s.caller, c.documentId);
+    const a2 = await s.service.update(s.caller, { documentId: a.documentId, expectedCurrentRevisionId: a.revisionId, markdown: "changed", metadata: {} }, audit);
+    await stamp(b.revisionId, new Date("2026-01-01T00:00:00Z"));
+    await stamp(a2.revisionId, new Date("2026-02-01T00:00:00Z"));
+    const { documents, hasMore } = await s.service.list(s.caller, s.sourceId);
+    expect(hasMore).toBe(false);
+    expect(documents).toEqual([
+      { documentId: a.documentId, title: "A", revisionId: a2.revisionId, revisionNo: 2, updatedAt: new Date("2026-02-01T00:00:00Z") },
+      { documentId: b.documentId, title: "B", revisionId: b.revisionId, revisionNo: 1, updatedAt: new Date("2026-01-01T00:00:00Z") },
+    ]);
+  });
+
+  it("caps at 100 and reports hasMore, keeping the newest", async () => {
+    const s = await setup();
+    const ids: string[] = [];
+    for (let i = 0; i < 101; i += 1) ids.push((await create(s, { title: `T${i}`, newDocument: true })).revisionId);
+    await Promise.all(ids.map((id, i) => stamp(id, new Date(Date.UTC(2026, 0, 1, 0, 0, i)))));
+    const { documents, hasMore } = await s.service.list(s.caller, s.sourceId);
+    expect(documents).toHaveLength(100);
+    expect(hasMore).toBe(true);
+    expect(documents[0].title).toBe("T100");
+    expect(documents.map((d) => d.title)).not.toContain("T0");
+  }, 60_000);
+
+  it("answers an archived, a non-Agent-Specs and another workspace's Source as not found", async () => {
+    const s = await setup(true);
+    const other = await setup();
+    await expect(s.service.list(s.caller, s.notesId)).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });
+    // Not a member there: the workspace read gate answers first, also a 404-class error.
+    await expect(s.service.list(s.caller, other.sourceId)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+    await uow().run((r) => r.sources.updateStatus(s.sourceId, "ARCHIVED", s.owner.id));
+    await expect(s.service.list(s.caller, s.sourceId)).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });
+  });
+});

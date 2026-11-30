@@ -27,6 +27,9 @@ export class DuplicateSpecTitleError extends DomainError {
   }
 }
 
+export type AgentSpecSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
+const LIST_CAP = 100;
+
 export type AgentSpecCreateResult = { documentId: string; sourceId: string; revisionId: string; revisionNo: 1 };
 export type AgentSpecUpdateInput = {
   documentId: string;
@@ -46,6 +49,12 @@ function requireAgentSpecsSource(source: SourcePolicy | null, caller: CallerCont
   ) throw new SourceNotFoundError();
   if (source.status !== "ACTIVE") throw new SourceArchivedError();
   return source;
+}
+
+/** The ACTIVE documents of a Source, from its tree. */
+async function activeSpecNodes(r: KnowledgeRepositories, sourceId: string) {
+  return (await r.tree.listBySource(sourceId))
+    .filter((n) => n.nodeType === "DOCUMENT" && n.status === "ACTIVE" && n.documentStatus === "ACTIVE" && n.documentId && n.currentRevisionId);
 }
 
 async function appendAudit(
@@ -82,8 +91,8 @@ export class AgentSpecService {
       await lockWorkspaceForMutation(r, caller, source.workspaceId, "content-write");
       if (!input.newDocument) {
         // ponytail: one tree query per create; add a title-indexed query if Agent Specs grows large.
-        const matches = (await r.tree.listBySource(sourceId))
-          .filter((n) => n.nodeType === "DOCUMENT" && n.status === "ACTIVE" && n.documentStatus === "ACTIVE" && n.title === input.title.trim() && n.documentId && n.currentRevisionId)
+        const matches = (await activeSpecNodes(r, sourceId))
+          .filter((n) => n.title === input.title.trim())
           .map((n) => ({ documentId: n.documentId!, title: n.title!, revisionId: n.currentRevisionId! }));
         if (matches.length) throw new DuplicateSpecTitleError(matches);
       }
@@ -93,6 +102,26 @@ export class AgentSpecService {
       });
       await appendAudit(r, caller, "AGENT_SPEC_CREATED", source, documentId, revisionId, audit, now);
       return { documentId, sourceId, revisionId, revisionNo: 1 as const };
+    });
+  }
+
+  /** Newest-updated first, at most 100; read semantics, so an archived Source answers as not found. */
+  list(caller: CallerContext, sourceId: string): Promise<{ documents: AgentSpecSummary[]; hasMore: boolean }> {
+    return this.unitOfWork.read(async (r) => {
+      const source = await r.sourcePolicy.findById(sourceId);
+      if (source) await r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId);
+      if (
+        !source || source.sourceRole !== "AGENT_SPECS" || source.sourceType !== "HUB" || source.ownership !== "HUB_MANAGED" ||
+        source.workspaceId !== caller.personalWorkspaceOnly || source.status !== "ACTIVE"
+      ) throw new SourceNotFoundError();
+      // ponytail: reads every revision, sorts in memory, keeps 100; push the sort and limit into SQL past ~1000 specs.
+      const rows: AgentSpecSummary[] = [];
+      for (const n of await activeSpecNodes(r, sourceId)) {
+        const rev = await r.revisions.findCurrent(n.documentId!);
+        if (rev) rows.push({ documentId: n.documentId!, title: rev.title, revisionId: rev.id, revisionNo: rev.revisionNo, updatedAt: rev.createdAt });
+      }
+      rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || a.documentId.localeCompare(b.documentId));
+      return { documents: rows.slice(0, LIST_CAP), hasMore: rows.length > LIST_CAP };
     });
   }
 
