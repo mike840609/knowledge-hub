@@ -67,7 +67,10 @@ not-found answer. The source is the blast radius.
 
 The Source carries a stable marker, not its display name. A new nullable
 `knowledge_sources.source_role` column accepts `'AGENT_SPECS'` (NULL for every existing
-Source). The migration adds the column and a CHECK; it rewrites no row.
+Source). The migration adds the column, a CHECK, and `UNIQUE (workspace_id, source_role)`;
+it rewrites no row. A unique key lets NULLs repeat, so existing Sources are untouched, and a
+second `AGENT_SPECS` Source in one workspace is impossible rather than merely avoided by the
+lock below.
 
 `ensureAgentSpecsSource(unitOfWork, caller, workspaceId)` follows
 `ensureDefaultHubSource` (`src/modules/sources/application/ensure-default-hub-source.ts`),
@@ -145,12 +148,16 @@ Rules, matching the read routes:
 - No route takes a workspace ID, a source ID or a binding ID. The source is resolved from
   the binding's workspace; the document is checked against it.
 - A malformed `documentId`, a missing `expectedCurrentRevisionId`, a non-Markdown body, an
-  over-limit body, an empty title and an unknown `agent` value are caller-correctable `4xx`,
+  over-limit body, an empty title and a malformed `agent` value are caller-correctable `4xx`,
   never database errors.
 - A document outside `Agent Specs`, a document in another workspace, and a missing document
   answer `404 Not found` for every method.
 - **Reads** (`GET` feedback or list) answer `404` for an archived document or an archived
-  Source, consistent with every agent read.
+  Source, consistent with every agent read. A read therefore cannot tell "archived" from
+  "not found"; only a write reports the archived Source.
+- **No Source yet** is not an error. Create makes it (§3.1); list answers
+  `{ documents: [], hasMore: false }`; feedback and update answer `404`, because no
+  document can be in a Source that does not exist.
 - **Writes** answer `409 SOURCE_ARCHIVED` when the `Agent Specs` Source is archived, and
   `409 DOCUMENT_ARCHIVED` when an update targets an archived document. This matches
   `createRevision` and the Web editor; the Source is found by role, never re-created.
@@ -160,8 +167,10 @@ Rules, matching the read routes:
 The route is composed in `src/server/agent-read.ts` (renamed in the plan if the builder
 prefers a shared `agent-http.ts`): a small `agentSpecHttp` wrapper reuses the existing
 failure mapping and adds `REVISION_CONFLICT` → 409, `SOURCE_ARCHIVED` /
-`DOCUMENT_ARCHIVED` / `SOURCE_READ_ONLY` → 409 on writes, and `INVALID_REQUEST` /
-`INVALID_TITLE` → 422. The read branch keeps the read spec's 404 for archived content. `201`
+`DOCUMENT_ARCHIVED` / `SOURCE_READ_ONLY` → 409 on writes, `INVALID_REQUEST` /
+`INVALID_TITLE` → 422, and the review service's `SHARE_LINK_NOT_FOUND` / `REVIEW_NOT_FOUND`
+→ 404 (its owner check answers with those codes). The read branch keeps the read spec's 404
+for archived content. `201`
 is used for creation. The agent composition root (`src/server/composition.ts`) gains the
 sources unit of work, the knowledge command/query services and the review service; the route
 composes them, and no route constructs a service or a database connection.
@@ -173,14 +182,21 @@ composes them, and no route constructs a service or a database connection.
 - The server parses YAML frontmatter with the existing upload adapter
   (`parseGenericMarkdownText`) so the CLI needs no YAML dependency. The frontmatter block is
   stripped from the Markdown body on both create and update. An explicit `title` wins over
-  the frontmatter title; the frontmatter title wins over the first H1; an empty result is a
-  `422`.
-- On create, parsed frontmatter becomes metadata; no frontmatter means `{}`. The body is
-  capped by the existing `MAX_MARKDOWN_BYTES`. The title is capped by the existing
-  `MAX_TITLE_LENGTH`. Metadata is passed through `canonicalizeJsonObject`.
-- `agent` is optional and, when present, must be `claude-code` or `opencode`; it is recorded
-  in the audit event only and never becomes document content. The Skill passes it because
-  the CLI cannot infer the host tool; omitting it is valid.
+  the frontmatter title; the frontmatter title wins over the first H1; a file with none of
+  the three is a `422` (the parser's file-name fallback is refused, because the server only
+  ever sees a synthetic name). The CLI's `--title` is therefore optional.
+- Metadata is always the file's parsed frontmatter, on create and on update; no frontmatter
+  means `{}`. The identity keys the parser reserves for folder sync
+  (`splitMarkdownSourceIdentity`) are dropped, as on upload. The body is capped by the
+  existing `MAX_MARKDOWN_BYTES` (`src/lib/markdown-limits.ts`). The title is capped by the Web
+  editor's `MAX_TITLE_LENGTH` (`src/server/authoring-input.ts`, 512), not the Task Result
+  one. Metadata is passed through `canonicalizeJsonObject`.
+- `agent` is optional and, when present, must be a short slug (`^[a-z0-9-]{1,32}$`, for
+  example `claude-code`, `opencode` or `codex`). It is recorded in the audit event only and
+  never becomes document content. The list is open, unlike Task Results' `TASK_AGENTS`: that
+  list is closed because `ck_task_search_agent` stores and filters it, and nothing stores or
+  filters this one. The Skill passes it because the CLI cannot infer the host tool; omitting
+  it is valid.
 - The document is created at the Source root (`parentId: null`). The owner may move it into
   a folder inside `Agent Specs` afterwards; updates follow the document ID, so a move does
   not break the next revision.
@@ -192,12 +208,12 @@ composes them, and no route constructs a service or a database connection.
   then the current revision's title. This keeps the file authoritative without letting a
   body-only edit rename the document. A title is normalized exactly as the Web editor's is.
 - `markdown` is required and capped like create. Frontmatter is parsed and stripped on update
-  too, so revision 2 never shows a `---` block as body text. If the file has frontmatter, the
-  parsed keys **replace** the metadata (the file is the source of truth for an agent-managed
-  spec); if it has none, the current revision's metadata is carried forward. This differs
-  from the Web editor, which always carries metadata forward because its form cannot edit it.
+  too, so revision 2 never shows a `---` block as body text. The parsed metadata **replaces**
+  the current revision's, and a file without frontmatter clears it to `{}`: the file is the
+  source of truth for an agent-managed spec. Nothing written in the Hub is lost, because the
+  Web editor cannot edit metadata (it carries metadata forward unchanged).
 - The service reads the current revision (including archived, so the lifecycle error is
-  `createRevision`'s 409 rather than a short-circuit 404), applies the metadata rule, then
+  `createRevision`'s 409 rather than a short-circuit 404) for the title fallback, then
   calls `createRevision` with the caller's expected base. The existing `REVISION_CONFLICT`
   and no-op (`changed: false`) semantics are reused unchanged.
 - `agent` is optional and validated exactly as on create; it is audit-only.
@@ -208,20 +224,29 @@ composes them, and no route constructs a service or a database connection.
 `DocumentReviewService.queryForAgent(caller, documentId)`:
 
 - Same `ownerScope` as `queryForOwner`, so the document must be in the caller's My Space and
-  the caller must be its owner. `AgentSpecService` additionally requires the document's
-  Source to carry the `AGENT_SPECS` role.
-- Only `VISIBLE` threads. A thread whose comments are all retracted is omitted.
+  the caller must be its owner. In the same read, `queryForAgent` also requires the
+  document's Source to carry the `AGENT_SPECS` role, its workspace to be the caller's pinned
+  My Space, and the document and Source to be ACTIVE; otherwise `404`. One read answers both
+  the check and the threads, so the returned `revisionId` is the one the threads were
+  anchored against.
+- Only `VISIBLE` threads.
 - Only `VISIBLE`, non-deleted comments. Hidden bodies are never included, not even as
   "hidden by owner"; the thread's presence and status are enough.
-- Author display name only; no user ID, employee ID or email.
+- A thread left with no comment after that filter is omitted, whether its comments were
+  retracted, hidden, or both.
+- Author display name only; no user ID, employee ID or email. The `mentions` and
+  `mentionsMe` fields are dropped (they carry employee IDs; the body already says `@Name`).
+  `own` is kept: it tells the agent which replies are the owner's, and names no one.
 - Each thread carries its status, `createdAt`, `updatedAt`, the current anchor projection
   (`MATCHED`, `MOVED`, `OUTDATED`), the quoted text and section heading, and its comments.
 - Resolved threads are included with `status: "RESOLVED"`; the CLI defaults to open threads
   and offers `--all`.
 
-The projection is a new function next to `projectReviewerThread`, not a reuse of
-`projectOwnerThread`: the owner view intentionally carries hidden bodies and author IDs for
-moderation, and the agent must not receive them.
+The projection filters the reviewer view (the service's existing `views(..., owner: false)`,
+which already drops hidden threads and fully retracted ones, relocates anchors and names
+authors) through a pure `projectAgentThreads` next to `projectReviewerThread`. It never
+starts from `projectOwnerThread`: the owner view intentionally carries hidden bodies and
+author IDs for moderation, and the agent must not receive them.
 
 `GET /api/agent/specs?list=1` returns the ACTIVE documents in the `Agent Specs` Source,
 newest-updated first, capped at 100 with `hasMore`:
@@ -236,14 +261,15 @@ timeout recovery safe; it never returns another Source's documents.
 ## 5. CLI
 
 ```text
-knowledge-hub spec new --title <title> --file <path> [--agent claude-code|opencode]
-knowledge-hub spec update --doc <documentId> --base <revisionId> [--title <title>] --file <path> [--agent claude-code|opencode]
+knowledge-hub spec new [--title <title>] --file <path> [--agent <name>]
+knowledge-hub spec update --doc <documentId> --base <revisionId> [--title <title>] --file <path> [--agent <name>]
 knowledge-hub spec list
 knowledge-hub feedback <documentId> [--all]
 ```
 
-- `spec new` reads exactly one local `.md` file, UTF-8, and sends its bytes. It prints the
-  document URL, document ID, source ID and revision ID on success.
+- `spec new` reads exactly one local `.md` file, UTF-8, and sends its bytes. `--title` is
+  optional; without it the server takes the frontmatter title, then the first H1 (§4.1). It
+  prints the document URL, document ID, source ID and revision ID on success.
 - `spec update` requires the document ID and the base revision ID. It prints the new
   revision ID and number, or `No change.` when the content is identical.
 - `spec list` prints JSON: `{ documents: [{ documentId, title, revisionId, revisionNo,
@@ -251,8 +277,8 @@ knowledge-hub feedback <documentId> [--all]
   answer and exits 0.
 - `feedback` prints JSON: `{ documentId, revisionId, threads: [...] }`. Open threads by
   default; `--all` includes resolved ones. `No discussions.` is a normal answer and exits 0.
-- `--agent` is optional; it is recorded in the audit event only. The Skill passes the host
-  tool's name; the CLI never guesses.
+- `--agent` is optional; it is recorded in the audit event only. The CLI checks the slug
+  shape locally (§4.1). The Skill passes the host tool's name; the CLI never guesses.
 - Every command accepts `--profile <name>` like the existing commands.
 - The CLI runs the existing secret scan (`tools/knowledge-hub/src/secret-scan.mjs`) over the
   Markdown before sending. A hit is a local refusal (exit 2) naming the line, never an
@@ -266,8 +292,8 @@ Exit codes keep the export/read meanings:
 | --- | --- |
 | 0 | Done; `No change.` and `No discussions.` are 0 |
 | 2 | Local usage error, not configured, unreadable file, secret-scan hit, over-limit file |
-| 3 | No trustworthy answer: network, timeout, 5xx, redirect, task search disabled where relevant |
-| 4 | The owner must act: token refused, `Agent Specs` archived or missing, document not in `Agent Specs`, revision conflict, document archived |
+| 3 | No trustworthy answer: network, timeout, 5xx, redirect |
+| 4 | The owner must act: token refused, `Agent Specs` archived (on a write), document not found in `Agent Specs`, revision conflict, document archived |
 
 ## 6. Skills
 
@@ -285,17 +311,17 @@ Rules:
   confirmation before the first upload.
 - Never send the conversation, a transcript or tool logs. The file is the artifact.
 - `spec new` for a new spec; `spec update --doc --base` for an iteration. Never create a
-  second document for the same spec when the owner says "update". Pass `--agent claude-code`
-  in Claude Code and `--agent opencode` in OpenCode.
+  second document for the same spec when the owner says "update". Pass `--agent` with the
+  host tool's name (for example `claude-code` in Claude Code, `opencode` in OpenCode).
 - On exit 4 `REVISION_CONFLICT`: the skill uses `knowledge-hub read <documentId>` to fetch
   the latest revision, shows the owner the difference at a summary level, and asks whether to
   rebase the local file. It never force-writes or discards the owner's changes.
 - After exit 3 on `spec new` (a timeout that may have committed): run `knowledge-hub spec
   list`, look for an exact title match, and ask the owner whether that is the document just
   uploaded. Never run `spec new` a second time for the same file without that confirmation.
-- On `Agent Specs` archived: report the Source page's restore instruction and stop. On a
-  missing Source: report the setup page's instruction and stop; never create a Source by
-  another name.
+- On `Agent Specs` archived (exit 4 on a write): report the Source page's restore
+  instruction and stop; never create a Source by another name. A missing Source is not a
+  case: `spec new` creates it, and an update without it is a document not found.
 - Report the URL, document ID and revision ID on success.
 
 ### 6.2 `hub-feedback` (Read)
@@ -330,7 +356,12 @@ Both Skills ship under `tools/knowledge-hub/agent/`, with OpenCode adapters unde
 
 The Agents page says what the token can now do: it can create and update documents **in
 `Agent Specs` only**; every other document stays read-only, and revoking the binding stops
-it. The diagram's Documents frame gains `Write (Agent Specs)`. The setup guide and the
+it. The page keeps its agent-neutral wording ([Agents destination](2026-11-27-agents-destination-design.md),
+"Not limited to two agents"): its description names no agent, and the Skills info tooltip
+adds that any agent that runs commands can also write specs with the `knowledge-hub`
+command, since `agent` is an open slug (§4.1). The diagram's Documents line gains
+`Write (Agent Specs)`, and its caption's "Agents cannot edit documents" becomes "Agents write
+documents only in Agent Specs". The setup guide and the
 in-app help gain the two commands and the upgrade note: existing installations must
 reinstall the CLI tarball to get `spec` and `feedback`.
 
@@ -380,16 +411,20 @@ because they either touch notifications or grant the token comment-write.
 ## 9. Changes to existing documents and code
 
 - **Migration:** add nullable `knowledge_sources.source_role` with a CHECK allowing NULL or
-  `'AGENT_SPECS'`; thread it through the `sources` domain/repository and the
+  `'AGENT_SPECS'` and `UNIQUE (workspace_id, source_role)`; thread it through the `sources` domain/repository and the
   `knowledge` `SourcePolicy` port. No existing row is rewritten.
-- **`CLAUDE.md`:** the agent credential invariant gains the bounded `Agent Specs` write; the
-  exemption pathnames gain `/api/agent/specs`; the "cannot write a document" sentence is
-  narrowed to "cannot write outside `Agent Specs`".
+- **`CLAUDE.md`:** both places that describe the credential (the `task-knowledge` import
+  rule, "for reads only, stands for its binding's owner", and the share-link invariant, "for
+  reads it also stands for the binding's owner ... through the three `/api/agent/*` routes, and
+  nowhere else") gain the bounded `Agent Specs` create/update and the fourth route; the
+  exemption pathnames gain `/api/agent/specs`.
 - **Agent read access spec §5:** add an amendment: the token still does not read discussions
   through `/hub-read`, but `GET /api/agent/specs?id=` returns the visible discussion of an
   `Agent Specs` document. Hidden and retracted content stays excluded.
-- **Agents destination spec:** Documents gains the bounded Write; the Skills list gains two
-  rows; the setup page copy changes.
+- **Agents destination spec:** an amendment: Documents gains the bounded Write ("when they
+  can, Documents gains Write" comes true for `Agent Specs` only); the diagram caption changes;
+  the Skills list gains two rows; the Skills info tooltip adds spec writing for any agent.
+  The agent-neutral page description is unchanged.
 - **CLI package:** new `src/spec.mjs` (new/update/list), `src/feedback.mjs`,
   `bin/knowledge-hub.mjs` registration, `install-agent.mjs` `SKILLS`, and the OpenCode
   adapters.
@@ -398,6 +433,7 @@ because they either touch notifications or grant the token comment-write.
 - **Help guide:** the Tasks/Agents section gains the spec loop and the "recipients discuss,
   owner edits" sentence.
 - **Tests:** `agent-read-no-workspace-id` (new route and allowed fields),
+  `task-export-setup-page` (tooltip and caption text),
   `agent-skills-list` (five skills), `task-export-agent-instructions` (five Skills and
   adapters), `agent-read-skills` (new Skill text), plus new unit, integration and e2e specs.
 
@@ -405,19 +441,24 @@ because they either touch notifications or grant the token comment-write.
 
 **Unit**
 
-- `spec new` rejects a missing file, a non-Markdown file, an empty title, an over-limit body
-  and a secret-scan hit before any HTTP request.
+- `spec new` rejects a missing file, a non-Markdown file, a malformed `--agent`, an
+  over-limit body and a secret-scan hit before any HTTP request.
 - The route accepts only `title` / `markdown` / optional `agent`; `sourceId`,
-  `workspaceId`, `parentId` and `metadata` are refused. An unknown `agent` is 422.
+  `workspaceId`, `parentId` and `metadata` are refused. A malformed `agent` is 422;
+  `codex` is accepted.
+- Create without `title` takes the frontmatter title, then the first H1; a file with neither
+  is 422.
 - A create in `Notes` (or any non-`AGENT_SPECS` Source) is refused; an update to a `Notes`
   document is refused as not found.
 - A renamed `AGENT_SPECS` Source still resolves; an archived one returns 409 and is not
-  duplicated; `spec list` excludes archived documents.
-- Frontmatter is stripped on create and update; R1 and R2 have no `---` body block; present
-  frontmatter replaces metadata, absent frontmatter carries the current metadata forward.
+  duplicated; `spec list` excludes archived documents. A second `AGENT_SPECS` insert in the
+  same workspace fails on the unique key.
+- Frontmatter is stripped on create and update; R1 and R2 have no `---` body block; R2's
+  metadata is the file's frontmatter, and a file without frontmatter clears it to `{}`.
 - A stale `expectedCurrentRevisionId` returns 409 and writes no revision.
-- Feedback omits hidden threads, hidden comments and retracted comments; it keeps resolved
-  threads with their status.
+- Feedback omits hidden threads, hidden comments and retracted comments, and a thread whose
+  remaining comments are all hidden; it keeps resolved threads with their status; it carries
+  no `mentions`, user ID or employee ID.
 - The audit event carries the binding ID and optional agent, and an audit failure rolls back
   the create/update transaction.
 
@@ -444,8 +485,6 @@ because they either touch notifications or grant the token comment-write.
 
 - Whether to use one route file with `GET`/`POST`/`PATCH` or three fixed-path route files;
   the contract above is what matters.
-- Whether `queryForAgent` lives on `DocumentReviewService` or a small `AgentSpecFeedback`
-  service; do not reuse `projectOwnerThread`.
 - Whether create idempotency is strengthened with a client request ID in this slice or left
   as the title-based retry described in §8.
 - Whether `spec list` caps at 100 or paginates; the CLI's `hasMore` output is the only
