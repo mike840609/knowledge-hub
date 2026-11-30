@@ -513,7 +513,7 @@ export function parseAgentSpecGet(id: string | null, list: string | null): Agent
 ```
 
 Rules:
-- Type-check every field before using it, with `authoring-input.ts`'s `readString` and its UUID reader (lines 23 and 55; export them): `filename`, `markdown` strings; `title`, `agent` strings when present; `documentId`, `expectedCurrentRevisionId` UUIDs. A wrong type is `INVALID_REQUEST`, before `checkedTitle`, `path`-style checks or the parser run.
+- Type-check every field before using it, with `authoring-input.ts`'s `readString` and `readId` (export them): `filename`, `markdown` strings; `title`, `agent` strings when present; `documentId`, `expectedCurrentRevisionId` UUIDs. A wrong type is `INVALID_REQUEST`, before `checkedTitle`, `path`-style checks or the parser run.
 - Allow only `filename`, `title`, `markdown`, `agent` on create; `documentId`, `expectedCurrentRevisionId`, `filename`, `title`, `markdown`, `agent` on update. Reject any other key with `INVALID_REQUEST`.
 - `filename`: a base name ending in `.md`, no `/` or `\`.
 - `agent`, when present, must match `AGENT_NAME`.
