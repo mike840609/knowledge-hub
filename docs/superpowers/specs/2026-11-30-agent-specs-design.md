@@ -137,7 +137,7 @@ three read routes do:
 | --- | --- | --- | --- |
 | `POST` | `/api/agent/specs` | `{ filename, title?, markdown, agent? }` | `201 { documentId, sourceId, revisionId, revisionNo: 1, url }` |
 | `PATCH` | `/api/agent/specs` | `{ documentId, expectedCurrentRevisionId, filename, title?, markdown, agent? }` | `200 { documentId, revisionId, revisionNo, changed, url }` |
-| `GET` | `/api/agent/specs?id=<documentId>` | feedback | `200 { documentId, revisionId, threads }` |
+| `GET` | `/api/agent/specs?id=<documentId>[&all=1]` | feedback | `200 { documentId, revisionId, threads }` |
 | `GET` | `/api/agent/specs?list=1` | list `Agent Specs` documents | `200 { documents, hasMore }` |
 
 Rules, matching the read routes:
@@ -147,7 +147,12 @@ Rules, matching the read routes:
   `src/lib/site-password.ts`.
 - Every answer carries `Cache-Control: private, no-store`.
 - The three methods above are the only ones; every other method answers `405` with
-  `Allow: GET, POST, PATCH`.
+  `Allow: GET, POST, PATCH`. That includes `HEAD` and `OPTIONS`, which the route exports
+  explicitly: Next would otherwise answer `HEAD` by running `GET` and `OPTIONS` with a 204, as
+  the three read routes already guard against. The route is `force-dynamic`, as they are.
+- The body is read with a byte limit (sized for JSON-escaped `MAX_MARKDOWN_BYTES`), never
+  trusting `Content-Length`, as the ingest route's `readLimited` does. An over-limit body
+  answers `413`; a body that is not JSON answers `422 INVALID_REQUEST`.
 - No route takes a workspace ID, a source ID or a binding ID. The source is resolved from
   the binding's workspace; the document is checked against it.
 - A malformed `documentId`, a missing `expectedCurrentRevisionId`, a non-Markdown body, an
@@ -164,7 +169,9 @@ Rules, matching the read routes:
 - **Writes** answer `409 SOURCE_ARCHIVED` when the `Agent Specs` Source is archived, and
   `409 DOCUMENT_ARCHIVED` when an update targets an archived document. This matches
   `createRevision` and the Web editor; the Source is found by role, never re-created.
-- A stale `expectedCurrentRevisionId` answers `409 REVISION_CONFLICT`.
+- A stale `expectedCurrentRevisionId` with different content answers `409 REVISION_CONFLICT`.
+  With the same content as the current revision it answers `changed: false`, as
+  `createRevision` already does.
 - The server logs an error's class name only, never the token, the title or the content.
 
 The route is composed in `src/server/agent-read.ts`: an `agentSpecScope` helper returns
@@ -178,9 +185,10 @@ fallback, because `SourceArchivedError`, `DocumentArchivedError`, `RevisionConfl
 | --- | --- |
 | `REVISION_CONFLICT`, `SOURCE_ARCHIVED`, `DOCUMENT_ARCHIVED`, `SOURCE_MANAGED_READ_ONLY` | 409 |
 | `DOCUMENT_NOT_FOUND`, `SOURCE_NOT_FOUND`, `WORKSPACE_NOT_FOUND`, `WORKSPACE_ACCESS_DENIED`, `SHARE_LINK_NOT_FOUND`, `REVIEW_NOT_FOUND` | 404 |
-| `CONTENT_TOO_LARGE` (`ContextTooLargeError`) | 413 |
+| `instanceof ContextTooLargeError` (its code is `VALIDATION_ERROR`); `CONTENT_TOO_LARGE` (the shared `ContentTooLargeError`, MariaDB refusing a statement over its packet limit) | 413 |
 | `CREDENTIAL_INVALID` 401, `SCOPE_DENIED` 403, `WORKSPACE_BUSY` 503 | as the read routes |
-| any other `ValidationError` (`INVALID_REQUEST`, `INVALID_TITLE`, `INVALID_METADATA`, ...) | 422 |
+| `INVALID_REQUEST` (a plain `DomainError`, thrown by `authoring-input.ts`'s `invalid` and so by `checkedTitle`) | 422 |
+| any other `ValidationError` (`INVALID_TITLE`, `INVALID_METADATA`, ...) | 422 |
 | anything else | 500, class name logged |
 
 `WORKSPACE_BUSY` stays a 503 so the CLI says "retry" (exit 3), never "not found". The review
@@ -266,11 +274,13 @@ them, and no route constructs a service or a database connection.
   (`MATCHED`, `MOVED`, `OUTDATED`, as `ReviewThreadView.currentAnchor` already has it: an
   `OUTDATED` thread carries no quote), and its comments. There is no section heading and no
   document title in the answer; the Skill has the title from `spec list` or its own upload.
+- Only `OPEN` threads by default; `?id=<id>&all=1` adds `RESOLVED` ones, with their status.
+  The server filters, not the CLI, so resolving a thread really shrinks the answer.
 - The answer is capped at the agent read cap, `CONTEXT_MAX_BYTES` (256 KiB). Beyond it the
-  route answers `413 CONTENT_TOO_LARGE` and returns nothing truncated; the CLI says to resolve
-  or hide older threads in the Hub.
-- Resolved threads are included with `status: "RESOLVED"`; the CLI defaults to open threads
-  and offers `--all`.
+  route answers `413` and returns nothing truncated; the CLI says to resolve threads that are
+  done (or, with `--all`, to read without it). One open thread at its limits (100 replies of
+  3,000 characters) can pass the cap alone; that thread must then be resolved in the Hub
+  before the agent can read the rest.
 
 The projection filters the reviewer view (the service's existing `views(..., owner: false)`,
 which already drops hidden threads and fully retracted ones, relocates anchors and names
@@ -294,7 +304,7 @@ timeout recovery safe; it never returns another Source's documents.
 
 ```text
 knowledge-hub spec new [--title <title>] --file <path> [--agent <name>]
-knowledge-hub spec update --doc <documentId> [--base <revisionId>] [--title <title>] --file <path> [--agent <name>]
+knowledge-hub spec update [--doc <documentId>] [--base <revisionId>] [--title <title>] --file <path> [--agent <name>]
 knowledge-hub spec list
 knowledge-hub feedback <documentId> [--all]
 ```
@@ -304,25 +314,42 @@ knowledge-hub feedback <documentId> [--all]
   name (§4.1). It sends the file's base name as `filename`. It prints the full document URL
   (the server's relative `/w/...` path prefixed with the profile's Hub URL), document ID,
   source ID and revision ID on success.
-- **The CLI records the base.** After every successful `spec new` or `spec update` it writes
-  `{ documentId, revisionId }` to its state directory (the `state.mjs` layout the export
-  uses), keyed by the binding and the document ID. `spec update --doc <id>` sends that
-  recorded revision as `expectedCurrentRevisionId` when `--base` is omitted. With neither, it
-  refuses locally (exit 2): *No base revision is recorded on this machine for this document.
-  Run `knowledge-hub read <id>`, bring the file up to date with it, then pass `--base` with
-  the `revisionId` in its Provenance line.* A revision ID from `spec list` is never used as the base
-  without that read: it is the current revision, so it would silently overwrite a Hub edit.
+- **The CLI records the file, the document and the base.** After every successful
+  `spec new` or `spec update` it writes `{ file, documentId, revisionId }` (`file` is the
+  resolved absolute path) under `<state>/specs/`, in the `state.mjs` state directory and with
+  its private file permissions, keyed by the config key the export uses (`default` or
+  `profile=<name>`) and the document ID. An unreadable record is a `StateError` (exit 2)
+  naming the file to repair, never guessed around.
+  - `spec new --file <path>` refuses (exit 2) when that path already has a record, naming
+    the document and `spec update --file <path>`: the same file never becomes two documents.
+  - `spec update --file <path>` takes the document and base from the file's record.
+    `--doc` overrides the document (and then the record for that document supplies the base);
+    `--base` overrides the base.
+  - With no record and no `--doc`, it refuses (exit 2): *No document is recorded on this
+    machine for this file. Find it with `knowledge-hub spec list`.* With a `--doc` but no
+    base, it refuses: *No base revision is recorded on this machine for this document. Run
+    `knowledge-hub read <id>`, bring the file up to date with it, then pass `--base` with the
+    `revisionId` in its Provenance line.* Both messages carry `--profile` when one was given.
+  - A revision ID from `spec list` or from `feedback` is never used as the base without that
+    read: both are the current revision, so either would silently overwrite a Hub edit.
 - `spec update` prints the new revision ID and number, or `No change.` when the content is
   identical; either way it records the revision as the new base.
-- **After a `spec new` timeout** (exit 3), the CLI cannot know whether the document was
-  created, and may not know its title (the server derives it). It prints the file path and
-  *Run `knowledge-hub spec list` and check for this file before running `spec new` again.*
-  It records no base.
+- On `409 REVISION_CONFLICT` it keeps the old record and prints the next step: *Run
+  `knowledge-hub read <id>`, bring the file up to date with it, then rerun with `--base` set
+  to the `revisionId` in its Provenance line.* The rerun records the new base, so the loop
+  ends.
+- **After any exit 3 from `spec new`**, the CLI cannot know whether the document was created,
+  and may not know its title (the server derives it). It prints the file path and *Run
+  `knowledge-hub spec list` and look for the document this file would create (its frontmatter
+  title, first H1, or file name) before running `spec new` again.* It records nothing.
 - `spec list` prints JSON: `{ documents: [{ documentId, title, revisionId, revisionNo,
   updatedAt }], hasMore }`. It lists only the `Agent Specs` Source. `No specs.` is a normal
   answer and exits 0.
 - `feedback` prints JSON: `{ documentId, revisionId, threads: [...] }`. Open threads by
-  default; `--all` includes resolved ones. `No discussions.` is a normal answer and exits 0.
+  default; `--all` sends `all=1`. `No discussions.` is a normal answer and exits 0. Its
+  `revisionId` is the current revision, not a base.
+- `spec list`'s 404 (an archived `Agent Specs`) says the Source is archived or unavailable
+  and to check it in the Hub; it never points back at `spec list`.
 - `--agent` is optional; it is recorded in the audit event only. The CLI checks the slug
   shape locally (§4.1). The Skill passes the host tool's name; the CLI never guesses.
 - Every command accepts `--profile <name>` like the existing commands.
@@ -356,19 +383,24 @@ Rules:
   candidate exists, ask; never guess. Show the title and a short summary, and ask for
   confirmation before the first upload.
 - Never send the conversation, a transcript or tool logs. The file is the artifact.
-- `spec new` for a new spec; `spec update --doc <id>` for an iteration, letting the CLI
-  send the base it recorded. Never create a second document for the same spec when the owner
-  says "update".
-- If `spec update` refuses for want of a recorded base (a new machine, or a document created
-  elsewhere): run `knowledge-hub read <id>`, compare it with the local file, show the owner
-  any Hub edits the file lacks, and only after the owner has reconciled them pass `--base`
-  with the `revisionId` from that read. Never take the base from `spec list`. Pass `--agent` with the
+- `spec new` for a new spec; `spec update --file <path>` for an iteration, letting the CLI
+  find the document and base it recorded. Never create a second document for the same spec
+  when the owner says "update"; `spec new` also refuses a file it has already uploaded.
+- If `spec update` finds no document for the file: run `knowledge-hub spec list`, match the
+  exact title, and confirm the document with the owner before passing `--doc`. Never fall
+  back to `spec new` without the owner's say.
+- If it finds no base (a new machine, or a document created elsewhere): run
+  `knowledge-hub read <id>`, compare it with the local file, show the owner any Hub edits the
+  file lacks, and only after the owner has reconciled them pass `--base` with the
+  `revisionId` from that read. Never take the base from `spec list` or `feedback`. Pass `--agent` with the
   host tool's name (for example `claude-code` in Claude Code, `opencode` in OpenCode).
 - On exit 4 `REVISION_CONFLICT`: the skill uses `knowledge-hub read <documentId>` to fetch
   the latest revision, shows the owner the difference at a summary level, and asks whether to
-  rebase the local file. It never force-writes or discards the owner's changes.
-- After exit 3 on `spec new` (a timeout that may have committed): run `knowledge-hub spec
-  list`, look for an exact title match, and ask the owner whether that is the document just
+  rebase the local file. Once the owner has, it reruns `spec update` with `--base` set to the
+  `revisionId` from that read, which the CLI then records. It never force-writes or discards
+  the owner's changes.
+- After any exit 3 on `spec new` (it may have committed): run `knowledge-hub spec
+  list`, look for the title the file would get (frontmatter, first H1, or file name), and ask the owner whether that is the document just
   uploaded. Never run `spec new` a second time for the same file without that confirmation.
 - On `Agent Specs` archived (exit 4 on a write): report the Source page's restore
   instruction and stop; never create a Source by another name. A missing Source is not a
@@ -428,7 +460,7 @@ reinstall the CLI tarball to get `spec` and `feedback`.
    existing review paths.
 5. The owner runs `/hub-feedback <documentId>`; the agent reads the visible threads and
    revises the local file.
-6. `/hub-spec update --doc <id>` saves a new immutable revision against the base the CLI
+6. `/hub-spec update --file spec.md` saves a new immutable revision against the base the CLI
    recorded at the last upload. The old
    revision remains readable; the new one becomes current.
 7. Repeat. The owner may revoke the share at any time; comments and revisions remain.
@@ -457,6 +489,12 @@ because they either touch notifications or grant the token comment-write.
   UTF-8 Markdown only. Binary files and attachments are refused.
 - The CLI secret scan runs before upload. The server does not re-scan in this slice; the
   credential is the owner's, and the content is reviewable in the document and its history.
+- **What a leaked token now costs.** Before, it read My Space and added Task Results. Now it
+  can also create documents and revisions in `Agent Specs` under the owner's name, including
+  documents the owner has shared with reviewers. Every such write is an audit event with the
+  binding ID, revisions are immutable, and revoking the binding stops it on the next request;
+  the setup line's "treat this as a secret" warning covers it, as the read spec's did for
+  reads.
 - A create timeout may have committed. The CLI prints the file path and the next step (§5);
   the skill runs `spec list`, looks for the title it expected (explicit, frontmatter, H1 or
   file name) and asks before retrying `spec new`. An update timeout needs no such care:
@@ -473,9 +511,11 @@ because they either touch notifications or grant the token comment-write.
   reads it also stands for the binding's owner ... through the three `/api/agent/*` routes, and
   nowhere else") gain the bounded `Agent Specs` create/update and the fourth route; the
   exemption pathnames gain `/api/agent/specs`.
-- **Agent read access spec:** an amendment. §4's "`GET` only" becomes "`GET` only, except
-  `/api/agent/specs`"; §5's "Does not write: anything beyond `task-result:create`" gains the
-  bounded create/update; and the token still does not read discussions through `/hub-read`,
+- **Agent read access spec:** an amendment. Its scope line ("an agent writing or updating
+  wiki documents" is out of scope), §2's "`document.write` stays forbidden to the credential"
+  and "cannot write a document" in its cost paragraph, §4's "`GET` only" (except
+  `/api/agent/specs`) and §5's "Does not write: anything beyond `task-result:create`" each gain
+  the bounded create/update in `Agent Specs`; and the token still does not read discussions through `/hub-read`,
   but `GET /api/agent/specs?id=` returns the visible discussion of an `Agent Specs` document.
   Hidden and retracted content stays excluded.
 - **Task knowledge export spec:** an amendment. Amendment 5 ("writes nothing beyond
@@ -527,7 +567,12 @@ because they either touch notifications or grant the token comment-write.
 - `spec update` without `--base` sends the recorded base; with no recorded base it exits 2
   without a request. A `spec new` timeout exits 3, prints the file path and the `spec list`
   next step, and records nothing.
-- Feedback over 256 KiB answers 413 with nothing truncated.
+- Feedback over 256 KiB answers 413 with nothing truncated; feedback returns open threads only
+  unless `all=1`.
+- `HEAD`, `OPTIONS`, `PUT` and `DELETE` answer 405; a non-JSON or over-limit body answers 422 or
+  413, never 500; an over-long title is 422 whether it is explicit or from frontmatter.
+- `spec new` refuses a file that already has a record; `spec update --file` finds the
+  document and base from it; after a 409 and a rerun with `--base`, the new base is recorded.
 - A create in `Notes` (or any non-`AGENT_SPECS` Source) is refused; an update to a `Notes`
   document is refused as not found.
 - A renamed `AGENT_SPECS` Source still resolves; an archived one returns 409 and is not
