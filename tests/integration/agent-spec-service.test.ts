@@ -1,0 +1,267 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Pool } from "mariadb";
+import { databaseConfig } from "@/infrastructure/database/mariadb/config";
+import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
+import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
+import { specMarkdownFile } from "@/lib/markdown-export";
+import { MAX_MARKDOWN_BYTES, MAX_SPEC_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
+import { AgentSpecService, DuplicateSpecTitleError } from "@/modules/knowledge/application/agent-spec-service";
+import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
+import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
+import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
+import { uuidv7 } from "@/shared/ids/uuidv7";
+import { seedMySpace } from "./task-knowledge-fixtures";
+
+let pool: Pool;
+beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
+afterAll(async () => { await pool.end(); });
+
+const uow = () => new MariaDbUnitOfWork(pool);
+const audit = { bindingId: uuidv7(), agent: "claude-code" };
+
+async function insertSource(workspaceId: string, actorId: string, options: { role?: "AGENT_SPECS"; name?: string; status?: "ACTIVE" | "ARCHIVED" } = {}) {
+  const id = uuidv7();
+  const now = new Date();
+  const status = options.status ?? "ACTIVE";
+  await uow().run((r) => r.sources.insert({
+    id, name: options.name ?? "Agent Specs", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
+    ...(options.role ? { sourceRole: options.role } : {}),
+    status, syncVersion: 0, createdBy: actorId, updatedBy: actorId,
+    archivedBy: status === "ARCHIVED" ? actorId : null, archivedAt: status === "ARCHIVED" ? now : null, createdAt: now, updatedAt: now,
+  }));
+  return id;
+}
+
+async function setup(withNotes = false) {
+  const { owner, workspaceId } = await seedMySpace(pool);
+  const caller = { ...callerFromIdentity(owner), personalWorkspaceOnly: workspaceId };
+  const sourceId = await insertSource(workspaceId, owner.id, { role: "AGENT_SPECS" });
+  const notesId = withNotes ? await insertSource(workspaceId, owner.id, { name: "Notes" }) : "";
+  return { owner, workspaceId, caller, sourceId, notesId, service: new AgentSpecService(uow()) };
+}
+
+const create = (s: Awaited<ReturnType<typeof setup>>, over: Partial<{ title: string; markdown: string; metadata: Record<string, never>; newDocument: boolean }> = {}) =>
+  s.service.create(s.caller, s.sourceId, { title: "Login redirect", markdown: "# Login redirect\nbody", metadata: {}, newDocument: false, ...over }, audit);
+const count = async (sql: string, params: unknown[]) => Number((await pool.query(sql, params))[0].n);
+const docCount = (sourceId: string) => count("SELECT COUNT(*) AS n FROM knowledge_documents WHERE source_id = ?", [sourceId]);
+const auditRows = (workspaceId: string, type?: string) =>
+  pool.query(`SELECT * FROM workspace_audit_events WHERE workspace_id = ? ${type ? "AND event_type = ?" : "AND event_type LIKE 'AGENT_SPEC_%'"}`, type ? [workspaceId, type] : [workspaceId]);
+const current = (documentId: string) => uow().read((r) => r.revisions.findCurrent(documentId));
+const revCount = (documentId: string) => count("SELECT COUNT(*) AS n FROM knowledge_revisions WHERE document_id = ?", [documentId]);
+
+/** Repositories whose audit append fails, to prove the write rolls back with it. */
+function failingAudit(): KnowledgeUnitOfWork {
+  const real = uow();
+  const wrap = <T>(work: (r: Parameters<Parameters<KnowledgeUnitOfWork["run"]>[0]>[0]) => Promise<T>) => (r: Parameters<Parameters<KnowledgeUnitOfWork["run"]>[0]>[0]) =>
+    work({ ...r, auditEvents: { ...r.auditEvents, append: () => Promise.reject(new Error("audit down")) } });
+  return { run: (work) => real.run(wrap(work)), read: (work) => real.read(wrap(work)) };
+}
+
+describe("AgentSpecService.create", () => {
+  it("creates R1 and a same-transaction audit event", async () => {
+    const s = await setup();
+    const result = await create(s);
+    expect(result).toMatchObject({ sourceId: s.sourceId, revisionNo: 1 });
+    const rev = await current(result.documentId);
+    expect(rev?.id).toBe(result.revisionId);
+    const rows = await auditRows(s.workspaceId, "AGENT_SPEC_CREATED");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor_user_id: s.owner.id, target_type: "KNOWLEDGE_DOCUMENT", target_id: result.documentId });
+    const payload = typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload;
+    expect(payload).toEqual({ bindingId: audit.bindingId, agent: "claude-code", revisionId: result.revisionId, sourceId: s.sourceId });
+  });
+
+  it("omits agent from the audit payload when none is sent", async () => {
+    const s = await setup();
+    await s.service.create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, { bindingId: audit.bindingId });
+    const payload = (await auditRows(s.workspaceId))[0].payload;
+    expect(Object.keys(typeof payload === "string" ? JSON.parse(payload) : payload).sort()).toEqual(["bindingId", "revisionId", "sourceId"]);
+  });
+
+  it("rejects a duplicate title naming every match, writes nothing, and allows newDocument", async () => {
+    const s = await setup(true);
+    const a = await create(s);
+    const b = await create(s, { newDocument: true });
+    const before = await docCount(s.sourceId);
+    const events = (await auditRows(s.workspaceId)).length;
+    const error = await create(s).catch((e) => e);
+    expect(error).toBeInstanceOf(DuplicateSpecTitleError);
+    expect(error.code).toBe("DUPLICATE_TITLE");
+    expect(error.candidates).toHaveLength(2);
+    expect(error.candidates).toEqual(expect.arrayContaining([
+      { documentId: a.documentId, title: "Login redirect", revisionId: a.revisionId },
+      { documentId: b.documentId, title: "Login redirect", revisionId: b.revisionId },
+    ]));
+    expect(await docCount(s.sourceId)).toBe(before);
+    expect((await auditRows(s.workspaceId)).length).toBe(events);
+  });
+
+  it("does not count archived documents or other Sources' documents as candidates", async () => {
+    const s = await setup(true);
+    const first = await create(s);
+    await new HubKnowledgeCommandServiceImpl(uow()).archiveDocument(s.caller, first.documentId);
+    await new HubKnowledgeCommandServiceImpl(uow()).createDocument(s.caller, { sourceId: s.notesId, parentId: null, title: "Other title", markdown: "x", metadata: {} });
+    await expect(create(s)).resolves.toBeTruthy();
+    await expect(create(s, { title: "Other title" })).resolves.toBeTruthy();
+  });
+
+  it("lets exactly one of two concurrent creates of one title commit", async () => {
+    const s = await setup();
+    const results = await Promise.allSettled([create(s), create(s)]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toMatchObject({ code: "DUPLICATE_TITLE" });
+    expect(await docCount(s.sourceId)).toBe(1);
+  });
+
+  it("stores metadata.title equal to the title, whatever else the metadata holds", async () => {
+    const s = await setup();
+    const r = await s.service.create(s.caller, s.sourceId, { title: "Real", markdown: "# Other H1\nx", metadata: { title: "Stale", tags: ["a"] } as never, newDocument: false }, audit);
+    expect((await current(r.documentId))?.metadata).toEqual({ title: "Real", tags: ["a"] });
+  });
+
+  it("rejects a Source without the role and writes nothing", async () => {
+    const s = await setup(true);
+    await expect(s.service.create(s.caller, s.notesId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });
+    expect(await docCount(s.notesId)).toBe(0);
+    expect(await auditRows(s.workspaceId)).toHaveLength(0);
+  });
+
+  it("rejects an archived Source", async () => {
+    const s = await setup();
+    await uow().run((r) => r.sources.updateStatus(s.sourceId, "ARCHIVED", s.owner.id));
+    await expect(create(s)).rejects.toMatchObject({ code: "SOURCE_ARCHIVED" });
+  });
+
+  it("rolls back the document when the audit append throws", async () => {
+    const s = await setup();
+    await expect(new AgentSpecService(failingAudit()).create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toThrow();
+    expect(await docCount(s.sourceId)).toBe(0);
+    expect(await count("SELECT COUNT(*) AS n FROM knowledge_revisions r JOIN knowledge_documents d ON d.id = r.document_id WHERE d.source_id = ?", [s.sourceId])).toBe(0);
+  });
+
+  it("refuses a file that fits as sent but whose re-serialized spec file exceeds the cap, storing nothing", async () => {
+    const s = await setup();
+    // Each quote is one byte in the body and two in the JSON-encoded file.
+    const markdown = '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10);
+    expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);
+    expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
+    await expect(create(s, { title: "T", markdown })).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
+    expect(await docCount(s.sourceId)).toBe(0);
+  });
+});
+
+describe("AgentSpecService.update", () => {
+  const update = (s: Awaited<ReturnType<typeof setup>>, r1: { documentId: string; revisionId: string }, over: Record<string, unknown> = {}) =>
+    s.service.update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "# Login redirect\nchanged", metadata: {}, ...over }, audit);
+
+  it("creates R2 on the current base, keeps R1, applies title precedence and audits", async () => {
+    const s = await setup();
+    const r1 = await create(s, { metadata: { owner: "a" } as never });
+    const r2 = await update(s, r1, { metadata: {} });
+    expect(r2).toMatchObject({ documentId: r1.documentId, sourceId: s.sourceId, revisionNo: 2, changed: true });
+    expect(await revCount(r1.documentId)).toBe(2);
+    const cur = await current(r1.documentId);
+    expect(cur).toMatchObject({ id: r2.revisionId, title: "Login redirect", metadata: { title: "Login redirect" } });
+    const rows = await auditRows(s.workspaceId, "AGENT_SPEC_REVISED");
+    expect(rows).toHaveLength(1);
+    const payload = typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload;
+    expect(payload).toEqual({ bindingId: audit.bindingId, agent: "claude-code", revisionId: r2.revisionId, sourceId: s.sourceId });
+
+    const r3 = await update(s, { documentId: r1.documentId, revisionId: r2.revisionId }, { frontmatterTitle: "From file", markdown: "x" });
+    expect((await current(r1.documentId))).toMatchObject({ id: r3.revisionId, title: "From file", metadata: { title: "From file" } });
+    const r4 = await update(s, { documentId: r1.documentId, revisionId: r3.revisionId }, { frontmatterTitle: "From file", title: "Explicit", markdown: "y" });
+    expect((await current(r1.documentId))).toMatchObject({ id: r4.revisionId, title: "Explicit", metadata: { title: "Explicit" } });
+    const r5 = await update(s, { documentId: r1.documentId, revisionId: r4.revisionId }, { markdown: "z" });
+    expect((await current(r1.documentId))).toMatchObject({ id: r5.revisionId, title: "Explicit", metadata: { title: "Explicit" } });
+  });
+
+  it("treats identical content as changed:false with no audit event", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const events = (await auditRows(s.workspaceId)).length;
+    const again = await update(s, r1, { markdown: "# Login redirect\nbody" });
+    expect(again).toMatchObject({ changed: false, revisionId: r1.revisionId, revisionNo: 1 });
+    expect((await auditRows(s.workspaceId)).length).toBe(events);
+    expect(await revCount(r1.documentId)).toBe(1);
+  });
+
+  it("rejects a stale base with changed content and writes nothing", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const r2 = await update(s, r1);
+    const events = (await auditRows(s.workspaceId)).length;
+    await expect(update(s, r1, { markdown: "third" })).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
+    expect((await current(r1.documentId))?.id).toBe(r2.revisionId);
+    expect((await auditRows(s.workspaceId)).length).toBe(events);
+  });
+
+  it("answers 404 for another user's My Space and writes nothing", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const other = await setup();
+    await expect(other.service.update(other.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "x", metadata: {} }, audit)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    expect(await revCount(r1.documentId)).toBe(1);
+  });
+
+  it("answers 404 for a document in a Source without the role", async () => {
+    const s = await setup(true);
+    const doc = await new HubKnowledgeCommandServiceImpl(uow()).createDocument(s.caller, { sourceId: s.notesId, parentId: null, title: "N", markdown: "x", metadata: {} });
+    await expect(update(s, doc)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    expect(await revCount(doc.documentId)).toBe(1);
+  });
+
+  it("rejects an archived Source and an archived document", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const r2 = await create(s, { title: "Second" });
+    await new HubKnowledgeCommandServiceImpl(uow()).archiveDocument(s.caller, r2.documentId);
+    await expect(update(s, r2)).rejects.toMatchObject({ code: "DOCUMENT_ARCHIVED" });
+    await uow().run((r) => r.sources.updateStatus(s.sourceId, "ARCHIVED", s.owner.id));
+    await expect(update(s, r1)).rejects.toMatchObject({ code: "SOURCE_ARCHIVED" });
+  });
+
+  it("rolls back R2 when the audit append throws", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    await expect(new AgentSpecService(failingAudit()).update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "new", metadata: {} }, audit)).rejects.toThrow();
+    expect(await revCount(r1.documentId)).toBe(1);
+    expect((await current(r1.documentId))?.id).toBe(r1.revisionId);
+  });
+});
+
+describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
+  it("refuses a Web save whose spec file exceeds the cap, writing nothing", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const hub = new HubKnowledgeCommandServiceImpl(uow());
+    const markdown = '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10);
+    await expect(hub.createRevision(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, title: "Login redirect", markdown, metadata: {} })).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
+    expect(await revCount(r1.documentId)).toBe(1);
+  });
+
+  it("stores metadata.title on a rename without updateMetadataTitle, so the pulled file re-uploads unchanged", async () => {
+    const s = await setup();
+    const r1 = await create(s, { metadata: {} });
+    const hub = new HubKnowledgeCommandServiceImpl(uow());
+    // The PATCH route leaves metadata alone when it holds no title; here it holds none.
+    const renamed = await hub.createRevision(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, title: "Renamed", markdown: "# Login redirect\nbody", metadata: {} });
+    const cur = (await current(r1.documentId))!;
+    expect(cur.id).toBe(renamed.revisionId);
+    expect(cur.metadata).toEqual({ title: "Renamed" });
+    const again = await s.service.update(s.caller, {
+      documentId: r1.documentId, expectedCurrentRevisionId: cur.id, markdown: cur.markdown, metadata: cur.metadata as never, title: cur.title,
+    }, audit);
+    expect(again.changed).toBe(false);
+    expect(specMarkdownFile(cur)).toContain("title: Renamed");
+  });
+
+  it("leaves a Notes document untouched by both rules", async () => {
+    const s = await setup(true);
+    const hub = new HubKnowledgeCommandServiceImpl(uow());
+    const doc = await hub.createDocument(s.caller, { sourceId: s.notesId, parentId: null, title: "N", markdown: "x", metadata: {} });
+    const rev = await hub.createRevision(s.caller, { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "Renamed", markdown: '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10), metadata: {} });
+    expect((await current(doc.documentId))).toMatchObject({ id: rev.revisionId, metadata: {} });
+  });
+});

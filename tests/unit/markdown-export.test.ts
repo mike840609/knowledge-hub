@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { exportMarkdown, exportName, exportZip } from "@/lib/markdown-export";
+import { exportMarkdown, exportName, exportZip, specMarkdownFile } from "@/lib/markdown-export";
+import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
+import { isRevisionContentUnchanged } from "@/modules/knowledge/domain/revision";
 describe("portable Markdown export", () => {
   it("preserves metadata and emits the current title and unchanged body", () => {
     const text = exportMarkdown({ title: "中文: note", markdown: "# Body\n\n[[Link]]", metadata: { title: "old", tags: ["工作"], nested: { x: 1 } } });
@@ -26,5 +28,25 @@ describe("portable Markdown export", () => {
     expect(zip.readUInt32LE(central)).toBe(0x02014b50);
     expect(zip.readUInt32LE(central + 16)).toBe(zip.readUInt32LE(14));
     expect(zip.readUInt32LE(central + 42)).toBe(0);
+  });
+});
+
+describe("specMarkdownFile", () => {
+  const parseSpec = (text: string) => parseGenericMarkdownText({ sourcePath: "spec.md", text, sourceFileHash: "h" });
+
+  it.each(["# Spec\nbody", "\n# Spec\nbody"])("round-trips a body byte for byte (%j)", (markdown) => {
+    const input = { title: "Spec", markdown, metadata: { tags: ["a"], title: "Other" } };
+    const file = specMarkdownFile(input);
+    const parsed = parseSpec(file);
+    expect(parsed.markdown).toBe(markdown);
+    expect(parsed.metadata).toEqual({ tags: ["a"], title: "Spec" });
+    expect(isRevisionContentUnchanged(
+      { id: "r", documentId: "d", revisionNo: 1, title: "Spec", markdown, metadata: { tags: ["a"], title: "Spec" }, contentHash: "x", createdBy: "u", createdAt: new Date() },
+      { title: parsed.resolvedTitle, markdown: parsed.markdown, metadata: parsed.metadata },
+    )).toBe(true);
+  });
+
+  it("writes exactly one newline after the closing fence", () => {
+    expect(specMarkdownFile({ title: "T", markdown: "# T", metadata: {} })).toBe("---\ntitle: T\n---\n# T");
   });
 });
