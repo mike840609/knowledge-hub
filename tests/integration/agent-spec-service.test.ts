@@ -10,6 +10,7 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { uuidv7 } from "@/shared/ids/uuidv7";
+import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { seedMySpace } from "./task-knowledge-fixtures";
 
 let pool: Pool;
@@ -49,12 +50,14 @@ const auditRows = (workspaceId: string, type?: string) =>
 const current = (documentId: string) => uow().read((r) => r.revisions.findCurrent(documentId));
 const revCount = (documentId: string) => count("SELECT COUNT(*) AS n FROM knowledge_revisions WHERE document_id = ?", [documentId]);
 
-/** Repositories whose audit append fails, to prove the write rolls back with it. */
-function failingAudit(): KnowledgeUnitOfWork {
+/** Repositories whose audit append fails (and counts its calls), to prove the write rolls back with it. */
+function failingAudit() {
   const real = uow();
-  const wrap = <T>(work: (r: Parameters<Parameters<KnowledgeUnitOfWork["run"]>[0]>[0]) => Promise<T>) => (r: Parameters<Parameters<KnowledgeUnitOfWork["run"]>[0]>[0]) =>
-    work({ ...r, auditEvents: { ...r.auditEvents, append: () => Promise.reject(new Error("audit down")) } });
-  return { run: (work) => real.run(wrap(work)), read: (work) => real.read(wrap(work)) };
+  const counter = { appends: 0 };
+  type Repos = Parameters<Parameters<KnowledgeUnitOfWork["run"]>[0]>[0];
+  const wrap = (r: Repos): Repos => ({ ...r, auditEvents: { ...r.auditEvents, append: () => { counter.appends += 1; return Promise.reject(new Error("audit down")); } } });
+  const unitOfWork: KnowledgeUnitOfWork = { run: (work) => real.run((r) => work(wrap(r))), read: (work) => real.read((r) => work(wrap(r))) };
+  return { counter, unitOfWork };
 }
 
 describe("AgentSpecService.create", () => {
@@ -136,15 +139,17 @@ describe("AgentSpecService.create", () => {
 
   it("rolls back the document when the audit append throws", async () => {
     const s = await setup();
-    await expect(new AgentSpecService(failingAudit()).create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toThrow();
+    const failing = failingAudit();
+    await expect(new AgentSpecService(failing.unitOfWork).create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toThrow();
+    expect(failing.counter.appends).toBe(1);
     expect(await docCount(s.sourceId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM knowledge_revisions r JOIN knowledge_documents d ON d.id = r.document_id WHERE d.source_id = ?", [s.sourceId])).toBe(0);
   });
 
-  it("refuses a file that fits as sent but whose re-serialized spec file exceeds the cap, storing nothing", async () => {
+  it("refuses a body under MAX_MARKDOWN_BYTES whose spec file exceeds the JSON cap, storing nothing", async () => {
     const s = await setup();
     // Each quote is one byte in the body and two in the JSON-encoded file.
-    const markdown = '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10);
+    const markdown = '"'.repeat(MAX_MARKDOWN_BYTES - 10);
     expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);
     expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
     await expect(create(s, { title: "T", markdown })).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
@@ -225,7 +230,9 @@ describe("AgentSpecService.update", () => {
   it("rolls back R2 when the audit append throws", async () => {
     const s = await setup();
     const r1 = await create(s);
-    await expect(new AgentSpecService(failingAudit()).update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "new", metadata: {} }, audit)).rejects.toThrow();
+    const failing = failingAudit();
+    await expect(new AgentSpecService(failing.unitOfWork).update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "new", metadata: {} }, audit)).rejects.toThrow();
+    expect(failing.counter.appends).toBe(1);
     expect(await revCount(r1.documentId)).toBe(1);
     expect((await current(r1.documentId))?.id).toBe(r1.revisionId);
   });
@@ -236,32 +243,52 @@ describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
     const s = await setup();
     const r1 = await create(s);
     const hub = new HubKnowledgeCommandServiceImpl(uow());
-    const markdown = '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10);
+    const markdown = '"'.repeat(MAX_MARKDOWN_BYTES - 10);
     await expect(hub.createRevision(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, title: "Login redirect", markdown, metadata: {} })).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
     expect(await revCount(r1.documentId)).toBe(1);
   });
 
   it("stores metadata.title on a rename without updateMetadataTitle, so the pulled file re-uploads unchanged", async () => {
     const s = await setup();
-    const r1 = await create(s, { metadata: {} });
+    const r1 = await create(s, { metadata: { title: "Login redirect" } as never });
     const hub = new HubKnowledgeCommandServiceImpl(uow());
-    // The PATCH route leaves metadata alone when it holds no title; here it holds none.
-    const renamed = await hub.createRevision(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, title: "Renamed", markdown: "# Login redirect\nbody", metadata: {} });
+    const cur1 = (await current(r1.documentId))!;
+    // What PATCH /api/documents/:id carries forward without updateMetadataTitle: the current metadata, stale title included.
+    const renamed = await hub.createRevision(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, title: "Renamed", markdown: cur1.markdown, metadata: cur1.metadata as never });
     const cur = (await current(r1.documentId))!;
     expect(cur.id).toBe(renamed.revisionId);
     expect(cur.metadata).toEqual({ title: "Renamed" });
+    // The real round trip: pull the file, parse it as the route does, upload it back.
+    const parsed = parseGenericMarkdownText({ sourcePath: "spec.md", text: specMarkdownFile(cur), sourceFileHash: "h" });
     const again = await s.service.update(s.caller, {
-      documentId: r1.documentId, expectedCurrentRevisionId: cur.id, markdown: cur.markdown, metadata: cur.metadata as never, title: cur.title,
+      documentId: r1.documentId, expectedCurrentRevisionId: cur.id, markdown: parsed.markdown, metadata: parsed.metadata, frontmatterTitle: parsed.resolvedTitle,
     }, audit);
-    expect(again.changed).toBe(false);
-    expect(specMarkdownFile(cur)).toContain("title: Renamed");
+    expect(again).toMatchObject({ changed: false, revisionId: cur.id });
+  });
+
+  it("accepts a CRLF body whose newline-normalized spec file fits", async () => {
+    const s = await setup();
+    // "\r\n" is 2 bytes in the body and 6 in JSON; normalized it is 1 and 2. Fits only when measured normalized.
+    const markdown = "\r\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100);
+    expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
+    expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);
+    const r = await create(s, { title: "T", markdown });
+    expect((await current(r.documentId))?.markdown).toBe("\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100));
   });
 
   it("leaves a Notes document untouched by both rules", async () => {
     const s = await setup(true);
     const hub = new HubKnowledgeCommandServiceImpl(uow());
     const doc = await hub.createDocument(s.caller, { sourceId: s.notesId, parentId: null, title: "N", markdown: "x", metadata: {} });
-    const rev = await hub.createRevision(s.caller, { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "Renamed", markdown: '"'.repeat(Math.floor(MAX_MARKDOWN_BYTES) - 10), metadata: {} });
+    const rev = await hub.createRevision(s.caller, { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "Renamed", markdown: '"'.repeat(MAX_MARKDOWN_BYTES - 10), metadata: {} });
     expect((await current(doc.documentId))).toMatchObject({ id: rev.revisionId, metadata: {} });
+  });
+});
+
+describe("duplicate check and the trimmed title", () => {
+  it("compares the trimmed title the revision will store", async () => {
+    const s = await setup();
+    await create(s);
+    await expect(create(s, { title: "  Login redirect " })).rejects.toMatchObject({ code: "DUPLICATE_TITLE" });
   });
 });

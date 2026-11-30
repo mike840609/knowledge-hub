@@ -83,7 +83,7 @@ export class AgentSpecService {
       if (!input.newDocument) {
         // ponytail: one tree query per create; add a title-indexed query if Agent Specs grows large.
         const matches = (await r.tree.listBySource(sourceId))
-          .filter((n) => n.nodeType === "DOCUMENT" && n.status === "ACTIVE" && n.documentStatus === "ACTIVE" && n.title === input.title && n.documentId && n.currentRevisionId)
+          .filter((n) => n.nodeType === "DOCUMENT" && n.status === "ACTIVE" && n.documentStatus === "ACTIVE" && n.title === input.title.trim() && n.documentId && n.currentRevisionId)
           .map((n) => ({ documentId: n.documentId!, title: n.title!, revisionId: n.currentRevisionId! }));
         if (matches.length) throw new DuplicateSpecTitleError(matches);
       }
