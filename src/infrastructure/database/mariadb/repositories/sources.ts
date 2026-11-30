@@ -1,5 +1,5 @@
 import { IntegrityViolationError, SourceNotFoundError } from "@/modules/knowledge/domain/errors";
-import type { SourceOwnership, SourceType } from "@/modules/knowledge/domain/source-policy";
+import type { SourceOwnership, SourceRole, SourceType } from "@/modules/knowledge/domain/source-policy";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SourceRepository } from "@/modules/sources/ports/source-repository";
 import type { QueryConnection, DbRow } from "./shared";
@@ -9,6 +9,7 @@ function mapSource(row: DbRow): KnowledgeSource {
   return {
     id: String(row.id), name: String(row.name), workspaceId: String(row.workspace_id),
     sourceType: String(row.source_type) as SourceType, ownership: String(row.ownership) as SourceOwnership,
+    sourceRole: row.source_role == null ? null : String(row.source_role) as SourceRole,
     status: String(row.status) as "ACTIVE" | "ARCHIVED", syncVersion: Number(row.sync_version),
     excludedPaths: row.excluded_paths == null ? null : (typeof row.excluded_paths === "string" ? JSON.parse(row.excluded_paths) : row.excluded_paths) as string[],
     createdBy: String(row.created_by), updatedBy: asRequiredString(row.updated_by, "source updated_by"),
@@ -44,9 +45,9 @@ export class MariaDbSourceRepository implements SourceRepository {
 
   async insert(source: KnowledgeSource): Promise<void> {
     await this.connection.query(
-      `INSERT INTO knowledge_sources (id, name, workspace_id, source_type, ownership, status, sync_version, created_by, updated_by, archived_by, archived_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [source.id, source.name, source.workspaceId, source.sourceType, source.ownership, source.status, source.syncVersion, source.createdBy, source.updatedBy, source.archivedBy, source.archivedAt, source.createdAt, source.updatedAt],
+      `INSERT INTO knowledge_sources (id, name, workspace_id, source_type, ownership, source_role, status, sync_version, created_by, updated_by, archived_by, archived_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [source.id, source.name, source.workspaceId, source.sourceType, source.ownership, source.sourceRole ?? null, source.status, source.syncVersion, source.createdBy, source.updatedBy, source.archivedBy, source.archivedAt, source.createdAt, source.updatedAt],
     );
   }
 

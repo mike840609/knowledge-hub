@@ -12,6 +12,7 @@ import { taskKnowledgeExportMigration } from "./033-task-knowledge-export";
 import { taskResultSearchMigration } from "./034-task-result-search";
 import { sourceShareLinksMigration } from "./035-source-share-links";
 import { searchAndUnreadIndexesMigration } from "./036-search-and-unread-indexes";
+import { agentSpecsSourceRoleMigration } from "./037-agent-specs-source-role";
 import { shareCommentEventsMigration } from "./022-share-comment-events";
 import { reviewCommentEditDeleteMigration } from "./021-review-comment-edit-delete";
 import { feedbackReportsMigration } from "./020-feedback-reports";
@@ -72,4 +73,5 @@ export const migrations = [
   taskResultSearchMigration,
   sourceShareLinksMigration,
   searchAndUnreadIndexesMigration,
+  agentSpecsSourceRoleMigration,
 ] as const;
