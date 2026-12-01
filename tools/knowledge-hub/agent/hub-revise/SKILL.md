@@ -20,7 +20,8 @@ Pull the full document with `knowledge-hub doc pull <documentId> --out <new-path
 using a fresh temporary directory inside the project. Compare the Revision ID
 printed by pull with the feedback's revisionId and check its documentId.
 If the snapshots disagree, reread both once with a fresh output path.
-If they still disagree or a command fails, report the problem before editing.
+If any CLI command fails or the snapshots still disagree after the retry,
+report the problem, clean up your temporary files, and stop without editing the local file.
 Clean up only the temporary files and directory you created, on every exit.
 
 ## Apply the feedback locally

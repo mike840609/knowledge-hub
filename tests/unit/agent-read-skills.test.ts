@@ -184,6 +184,13 @@ describe("the hub-push Skill", () => {
   });
 });
 
+describe("the hub-revise Skill", () => {
+  it("stops before editing on a CLI failure or a repeated snapshot mismatch", () => {
+    const readStep = skill("hub-revise").split("## Apply the feedback locally")[0];
+    expect(readStep).toMatch(/if any CLI command fails or the snapshots still disagree after the retry,[\s\S]*?stop without editing the local file/i);
+  });
+});
+
 describe("the hub-feedback Skill", () => {
   it("reads visible discussions only and cites the document and passage", () => {
     const text = skill("hub-feedback");
