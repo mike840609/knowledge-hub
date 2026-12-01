@@ -119,6 +119,10 @@ describe.each(["hub-search", "hub-read"])("the OpenCode %s adapter", (name) => {
 
 const SPEC_SKILLS = [
   {
+    name: "hub-revise",
+    description: "Revise a local Markdown file using open discussions on a Knowledge Hub document. Use only when the user asks for it (for example by typing /hub-revise); never on your own.",
+  },
+  {
     name: "hub-push",
     description: "Add a local Markdown document to Agent Documents in My Space, or update the version uploaded earlier. Use only when the user asks for it (for example by typing /hub-push); never on your own.",
   },
@@ -190,7 +194,7 @@ describe("the hub-feedback Skill", () => {
   });
 });
 
-describe.each(["hub-push", "hub-feedback"])("the OpenCode %s adapter", (name) => {
+describe.each(["hub-push", "hub-feedback", "hub-revise"])("the OpenCode %s adapter", (name) => {
   it("delegates to the installed Skill and has no workflow of its own", () => {
     const text = adapter(name);
     expect(text).toContain("{{SKILL_PATH}}");

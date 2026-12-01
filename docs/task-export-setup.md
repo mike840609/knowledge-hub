@@ -11,7 +11,7 @@ change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 
 ## Upgrade note
 
-To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the setup page shows), then run `knowledge-hub install-agent` again to install `/hub-push` and `/hub-feedback`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the two Skills are missing. Existing tokens already carry the bounded write; they need no action.
+To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the setup page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
 From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the setup page. To stop a token reading altogether, revoke it on the setup page; revoking also ends export.
 
@@ -35,7 +35,7 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 - `install-agent` installs a Claude Code Skill at
   `~/.claude/skills/hub-export/SKILL.md` and an OpenCode command at
   `~/.config/opencode/commands/hub-export.md` that points at the same Skill; it
-  installs `hub-search`, `hub-read`, `hub-push` and `hub-feedback` the same way. It
+  installs `hub-search`, `hub-read`, `hub-push`, `hub-feedback` and `hub-revise` the same way. It
   never overwrites a file you edited; `--force` replaces it. `--claude` installs
   the Claude Code Skill only.
 - `configure` stores the Hub URL, the binding and the secret in your user config
@@ -133,6 +133,8 @@ in the `Agent Documents` Source of your My Space (the Hub creates the Source the
 time), `/hub-feedback` reads what reviewers said about it, and `/hub-push` of the same
 file again saves your changes. Both run only when you type them. The token can create and update documents in `Agent Documents` and
 nowhere else; every other document stays read-only to it.
+
+Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the local file. Review the diff and any deferred discussions, then request `/hub-push` when ready.
 
 - `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` uploads
   a new document and prints its URL, document ID and revision ID. The Agent passes

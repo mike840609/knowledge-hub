@@ -7,7 +7,7 @@
 
 ## 升級須知
 
-要取得文件指令，請分兩步升級：先重新安裝 CLI（用設定頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push` 與 `/hub-feedback`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這兩個 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
+要取得文件指令，請分兩步升級：先重新安裝 CLI（用設定頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
 從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到設定頁輪替它。若要完全停止某把 token 的讀取，請到設定頁撤銷它；撤銷也會一併停止匯出。
 
@@ -26,7 +26,7 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 
 - `npm install -g` 安裝 Hub 自己提供的 `knowledge-hub` 指令，版本一定和伺服器一致。
 - `install-agent` 在 `~/.claude/skills/hub-export/SKILL.md` 安裝 Claude Code Skill，並在
-  `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-push`、`hub-feedback` 也以同樣方式安裝。
+  `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-push`、`hub-feedback`、`hub-revise` 也以同樣方式安裝。
   它不會覆寫你改過的檔案；加 `--force` 才會取代。加 `--claude` 只裝 Claude Code。
 - `configure` 把 Hub URL、binding 與密鑰存在你的使用者設定目錄，只有你能讀取。它不會印出密鑰，也不會把密鑰寫進專案。不加 `--token` 時，會改在隱藏輸入提示詢問密鑰。
 
@@ -101,6 +101,8 @@ knowledge-hub status
 ## 5. 文件
 
 文件在這裡指你放在專案裡的一個 Markdown 檔，例如 RFC、提案、設計文件或 runbook。`/hub-push docs/rfc-login.md` 把它存成 My Space「Agent Documents」來源中的一篇文件（第一次使用時由 Hub 建立該來源），`/hub-feedback` 讀取審閱者對它的留言，再次 `/hub-push` 同一個檔案則儲存你的修改。兩者都只在你輸入時執行。token 只能在「Agent Documents」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
+
+輸入 `/hub-revise docs/rfc-login.md <documentId>`，讓 Agent 依未結案的留言修訂本機檔案。看過差異與待確認的討論後，再用 `/hub-push` 上傳。
 
 - `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
 - `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <新路徑>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
