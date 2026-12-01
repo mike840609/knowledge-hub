@@ -179,6 +179,20 @@ describe("POST /api/agent/agent-documents", () => {
     expect(await code(recovery)).toBe("INVALID_REQUEST");
   });
 
+  it("refuses an explicit empty or blank title on create and update as INVALID_REQUEST 422", async () => {
+    for (const title of ["", "   "]) {
+      for (const response of [
+        await post({ filename: "a.md", title, markdown: "# From file" }),
+        await patch({ documentId: DOC, expectedCurrentRevisionId: REV, filename: "a.md", title, markdown: "# From file" }),
+      ]) {
+        expect(response.status).toBe(422);
+        expect(await code(response)).toBe("INVALID_REQUEST");
+      }
+    }
+    expect(injected.agentDocuments.create).not.toHaveBeenCalled();
+    expect(injected.agentDocuments.update).not.toHaveBeenCalled();
+  });
+
   it("passes the update's document and base revision IDs on in lower case", async () => {
     expect((await patch({ documentId: DOC.toUpperCase(), expectedCurrentRevisionId: REV.toUpperCase(), filename: "a.md", markdown: "x" })).status).toBe(200);
     expect(injected.agentDocuments.update).toHaveBeenCalledWith(caller, expect.objectContaining({ documentId: DOC, expectedCurrentRevisionId: REV }), expect.anything());

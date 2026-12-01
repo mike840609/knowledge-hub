@@ -195,7 +195,8 @@ export const runDocNew = (flags) => guarded(flags, async (flags, project) => {
   const payload = {
     filename: path.basename(resolved),
     markdown,
-    ...(flags.title ? { title: flags.title } : {}),
+    // An empty --title is sent, so the server refuses it rather than fall back to the file's title.
+    ...(flags.title !== undefined ? { title: flags.title } : {}),
     ...(agent ? { agent } : {}),
     ...(flags["new-document"] ? { newDocument: true } : {}),
   };
@@ -227,7 +228,7 @@ export const runDocUpdate = (flags) => guarded(flags, async (flags, project) => 
     documentId: record.documentId,
     expectedCurrentRevisionId: flags.base ?? record.revisionId,
     filename: path.basename(resolved),
-    ...(flags.title ? { title: flags.title } : {}),
+    ...(flags.title !== undefined ? { title: flags.title } : {}),
     markdown,
     ...(agent ? { agent } : {}),
   };
@@ -253,13 +254,16 @@ export const runDocAttach = (flags) => guarded(flags, async (flags, project) => 
   } catch {
     throw new Refusal(`Cannot read ${printable(shown)}.`);
   }
+  // One UUID in any case is one document: compare and record in lower case.
+  const documentId = flags.doc.toLowerCase();
+  const revisionId = flags.base.toLowerCase();
   const dest = docDest(project);
   const existing = readDocRecord(dest, file);
-  if (existing && existing.documentId !== flags.doc && !flags.replace) {
-    throw new Refusal(`${printable(shown)} is already attached to document ${existing.documentId}. Add --replace to attach it to ${flags.doc} instead.`);
+  if (existing && existing.documentId.toLowerCase() !== documentId && !flags.replace) {
+    throw new Refusal(`${printable(shown)} is already attached to document ${existing.documentId}. Add --replace to attach it to ${documentId} instead.`);
   }
-  writeDocRecord(dest, { file, documentId: flags.doc, revisionId: flags.base });
-  console.log(`Attached ${file} to document ${flags.doc} at revision ${flags.base}. Nothing was sent.`);
+  writeDocRecord(dest, { file, documentId, revisionId });
+  console.log(`Attached ${file} to document ${documentId} at revision ${revisionId}. Nothing was sent.`);
   return EXIT.OK;
 });
 

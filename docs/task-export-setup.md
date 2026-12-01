@@ -145,7 +145,8 @@ nowhere else; every other document stays read-only to it.
   revision, you reconcile it into the file, and you rerun `doc update` with
   `--base <revisionId>` from that pull.
 - **No record for the file** (a new machine, a lost record): `doc update` says so
-  and writes nothing. `knowledge-hub doc list` finds the document by title; `doc pull`
+  and writes nothing. `knowledge-hub doc list` finds the document by title (or, past
+  100 documents, take the ID from its URL); `doc pull`
   it to a new path, reconcile the Hub's version (title and frontmatter included) into
   your file, then `knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>`.
   Attaching writes nothing to the Hub; it only records the file. Add `--replace` only
@@ -159,7 +160,9 @@ nowhere else; every other document stays read-only to it.
   one answers with `DUPLICATE_TITLE` naming it.
 - `knowledge-hub feedback <documentId> [--all]` prints the visible discussions on a document:
   the open threads, or with `--all` the resolved ones too. Hidden and retracted
-  comments never appear. Use `doc list` to find the ID from a title.
+  comments never appear. Use `doc list` to find the ID from a title. It lists the 100
+  most recently updated documents; when it says `"hasMore": true`, take the ID from the
+  document's URL instead, since an older document may share the title.
 - `--profile <name>` works on every one of them, as for the other commands.
 
 **Who edits.** Recipients of a share link discuss; the owner edits. Sharing a document

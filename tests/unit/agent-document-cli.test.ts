@@ -126,6 +126,21 @@ describe("doc new", () => {
     expect(recorded()).toEqual([]);
   });
 
+  it("sends an empty --title on new and update, so the server refuses it instead of using the file's title", async () => {
+    const file = put("spec.md");
+    hub.replies.push(error(422, "INVALID_REQUEST"));
+    const created = await run(["doc", "new", "--file", "spec.md", "--title", ""]);
+    expect(created.code).toBe(2);
+    expect(body(0)).toHaveProperty("title", "");
+    expect(recorded()).toEqual([]);
+    expect((await run(["doc", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"])).code).toBe(0);
+    hub.replies.push(error(422, "INVALID_REQUEST"));
+    const updated = await run(["doc", "update", "--file", "spec.md", "--title", ""]);
+    expect(updated.code).toBe(2);
+    expect(body(1)).toHaveProperty("title", "");
+    expect(recorded()).toEqual([{ file, documentId: D1, revisionId: R1 }]);
+  });
+
   it("accepts a name that merely starts with two dots", async () => {
     put("..notes/spec.md");
     hub.replies.push(created());
@@ -365,6 +380,19 @@ describe("attach and update", () => {
     expect(other.out).toContain(D1);
     expect((await run(["doc", "attach", "--doc", D2, "--base", R2, "--file", "spec.md", "--replace"])).code).toBe(0);
     expect(recorded()[0].documentId).toBe(D2);
+    expect(hub.received).toHaveLength(0);
+  });
+
+  it("attach treats one document ID in any case as the same document, and records it in lower case", async () => {
+    const file = put("spec.md");
+    expect((await run(["doc", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"])).code).toBe(0);
+    expect((await run(["doc", "attach", "--doc", D1.toUpperCase(), "--base", R2.toUpperCase(), "--file", "spec.md"])).code).toBe(0);
+    expect(recorded()).toEqual([{ file, documentId: D1, revisionId: R2 }]);
+    // A record written in upper case before this rule is still the same document.
+    const [record] = docRecords();
+    writeFileSync(record, JSON.stringify({ file, documentId: D1.toUpperCase(), revisionId: R2.toUpperCase() }));
+    expect((await run(["doc", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"])).code).toBe(0);
+    expect(recorded()).toEqual([{ file, documentId: D1, revisionId: R1 }]);
     expect(hub.received).toHaveLength(0);
   });
 

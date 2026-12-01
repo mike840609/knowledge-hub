@@ -17,6 +17,7 @@ Use the document ID the user gave you: `knowledge-hub feedback <documentId>`.
 
 If the user gave a title instead, run `knowledge-hub doc list`, match the exact
 title, and let the user choose if more than one matches. Never read every hit.
+`doc list` shows only the 100 most recently updated documents; when it prints `"hasMore": true`, a single match is not proof, since an older document may share the title, so ask the user for the document's URL or ID instead. The ID is the last part of the document's URL.
 
 ## 2. Read the discussions
 
