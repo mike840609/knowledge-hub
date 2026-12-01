@@ -3,6 +3,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
+import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractDocumentLinks } from "../../domain/document-links";
 import { SourceArchivedError, SourceNotFoundError, SourceReadOnlyError } from "../../domain/errors";
 import { normalizeTreePosition } from "../../domain/tree-rules";
@@ -43,7 +44,7 @@ export async function createDocumentInTransaction(
   if (input.parentId !== null) await assertActiveFolderAncestry(repositories, source.id, input.parentId);
   const siblings = (await repositories.tree.listBySource(source.id)).filter((node) => node.parentId === input.parentId);
   const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
-  const { normalized: content, contentHash } = fingerprintRevisionContent(input);
+  const { normalized: content, contentHash } = fingerprintRevisionContent(source.sourceRole === "AGENT_DOCUMENTS" ? applyAgentDocumentsRules(input) : input);
   const now = new Date();
   const documentId = uuidv7();
   const revisionId = uuidv7();

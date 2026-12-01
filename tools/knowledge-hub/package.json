@@ -1,7 +1,7 @@
 {
   "name": "knowledge-hub",
   "version": "0.1.0",
-  "description": "Export a finished Claude Code or OpenCode task to Knowledge Hub My Space.",
+  "description": "Export finished tasks to, search and read, and save documents in Knowledge Hub My Space, from Claude Code, OpenCode or any agent that runs commands.",
   "type": "module",
   "bin": { "knowledge-hub": "bin/knowledge-hub.mjs" },
   "files": ["bin/", "src/", "agent/"],

@@ -1,58 +1,14 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { Socket } from "node:net";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { FakeHub } from "./fake-hub";
 
 const CLI = path.join(process.cwd(), "tools/knowledge-hub/bin/knowledge-hub.mjs");
 const B1 = "0192f0a4-1b2c-7d3e-8f40-0000000000b1";
 const TOKEN = "khx_TEST-token-value-that-must-never-leak-0001";
-
-type Reply = { status: number; body?: unknown; raw?: string; location?: string } | "timeout";
-type Received = { method: string | undefined; url: URL; token: string | undefined; body: Buffer };
-
-/** A stand-in Knowledge Hub: answers reads from a queue and records every request. */
-class FakeHub {
-  private server!: Server;
-  private sockets = new Set<Socket>();
-  replies: Reply[] = [];
-  received: Received[] = [];
-  url = "";
-
-  async start() {
-    this.server = createServer((request, response) => void this.handle(request, response));
-    this.server.on("connection", (socket) => { this.sockets.add(socket); socket.on("close", () => this.sockets.delete(socket)); });
-    await new Promise<void>((resolve) => this.server.listen(0, "127.0.0.1", resolve));
-    const address = this.server.address();
-    this.url = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
-  }
-
-  async stop() {
-    for (const socket of this.sockets) socket.destroy();
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
-  }
-
-  private async handle(request: IncomingMessage, response: ServerResponse) {
-    const chunks: Buffer[] = [];
-    for await (const chunk of request) chunks.push(chunk as Buffer);
-    const body = Buffer.concat(chunks);
-    this.received.push({
-      method: request.method,
-      url: new URL(request.url ?? "/", "http://hub.invalid"),
-      token: request.headers["x-knowledge-hub-export-token"] as string | undefined,
-      body,
-    });
-    const reply = this.replies.shift() ?? { status: 500, raw: "unexpected request" };
-    if (reply === "timeout") return;
-    response.writeHead(reply.status, {
-      "content-type": reply.raw === undefined ? "application/json" : "text/html",
-      ...(reply.location ? { location: reply.location } : {}),
-    });
-    response.end(reply.raw ?? JSON.stringify(reply.body ?? {}));
-  }
-}
 
 const hits = (items: Record<string, unknown>[], hasMore = false) => ({ status: 200, body: { kind: "documents", hits: items, hasMore } });
 const error = (status: number, code: string, extra: Record<string, unknown> = {}) => ({ status, body: { error: { code, message: `${code} message`, ...extra } } });

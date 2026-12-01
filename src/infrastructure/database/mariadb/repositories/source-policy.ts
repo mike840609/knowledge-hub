@@ -9,7 +9,7 @@ export class MariaDbSourcePolicyRepository implements SourcePolicyPort {
     if (!source) return null;
     return {
       id: source.id, workspaceId: source.workspaceId, name: source.name, sourceType: source.sourceType as SourceType,
-      ownership: source.ownership as SourceOwnership, status: source.status, syncVersion: source.syncVersion,
+      ownership: source.ownership as SourceOwnership, sourceRole: source.sourceRole ?? null, status: source.status, syncVersion: source.syncVersion,
     };
   }
 

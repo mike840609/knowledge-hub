@@ -61,3 +61,15 @@ Agents will be able to do more later, such as creating documents. So the place i
 
 Not now: an activity log of what agents read or wrote, and moving `/tasks` under `/agents`.
 Both wait until there is a second kind of agent output.
+
+## Amendment (2026-11-30): bounded Documents Write
+
+[Agent Documents](2026-11-30-agent-documents-design.md) lets agents write documents in `Agent Documents`, so the page changes in these places and no others:
+
+- **Diagram.** The Documents line reads `Read · Write (Agent Documents)`; "Documents are drawn read-only because agents cannot write one yet" no longer holds. Its `aria-label` says agents write task results and, in Agent Documents only, documents.
+- **Caption.** "Runs only when you type a skill. Agents write documents only in Agent Documents, and reach only this My Space."
+- **Skills tooltip.** Its last sentence: "Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the `knowledge-hub` command." Saving task results stays limited to Claude Code and OpenCode.
+- **Setup-line note.** "The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document."
+- **Skills list.** Two rows: `/hub-feedback` (Read, "Reads the visible discussions on one document.") and `/hub-push` (Write, "Creates or updates a document in Agent Documents.").
+
+The agent-neutral rule stands: the page description names no agent.

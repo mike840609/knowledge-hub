@@ -140,12 +140,12 @@ describe("knowledge-hub install-agent", () => {
 
   const install = (...args: string[]) =>
     spawnSync(process.execPath, [CLI, "install-agent", ...args], { env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "" }, encoding: "utf8" });
-  const names = ["hub-export", "hub-search", "hub-read"];
+  const names = ["hub-export", "hub-search", "hub-read", "hub-push", "hub-feedback"];
   const skillPath = (name = "hub-export") => path.join(home, `.claude/skills/${name}/SKILL.md`);
   const adapterPath = (name = "hub-export") => path.join(home, `.config/opencode/commands/${name}.md`);
   const source = (file: string) => readFileSync(path.join(AGENT, file), "utf8");
 
-  it("writes the three Skills and their three adapters", () => {
+  it("writes the five Skills and their five adapters", () => {
     expect(install().status).toBe(0);
     for (const name of names) {
       expect(existsSync(skillPath(name))).toBe(true);

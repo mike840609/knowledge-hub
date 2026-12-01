@@ -6,31 +6,34 @@ const isString = (value) => typeof value === "string";
 /** C0 and C1 controls except tab, newline and carriage return; Markdown keeps those byte for byte. */
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
 
-function context(flags) {
+export function context(flags) {
   const project = readConfig(configKey(flags.profile));
   if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`knowledge-hub configure\` command from the Knowledge Hub setup page first.`);
   return project;
 }
 
-/** One credential-authenticated read; a redirect is never followed, so the token reaches no other host. */
-async function get(project, path) {
+/** One credential-authenticated call; a redirect is never followed, so the token reaches no other host. */
+export async function request(project, method, path, body) {
   const token = readCredential(project.bindingId);
   if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`knowledge-hub configure --rotate ${project.bindingId}\`.`);
   const problem = checkHubUrl(project.hubUrl, project.allowInsecureLocalhost);
   if (problem) throw new Refusal(problem);
   try {
     const response = await fetch(`${project.hubUrl}${path}`, {
-      method: "GET",
-      headers: { "x-knowledge-hub-export-token": token },
+      method,
+      headers: { "x-knowledge-hub-export-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs()),
     });
-    const body = await response.json().catch(() => null);
-    return { status: response.status, body };
+    const answer = await response.json().catch(() => null);
+    return { status: response.status, body: answer };
   } catch {
     return { status: 0, body: null };
   }
 }
+
+const get = (project, path) => request(project, "GET", path);
 
 /** The fields search prints; anything else is not Knowledge Hub's answer. */
 function searchAnswer(body) {
@@ -53,13 +56,13 @@ function taskAnswer(body) {
     && Array.isArray(body.references);
 }
 
-function untrusted() {
+export function untrusted() {
   console.error("The answer (200) did not come from Knowledge Hub's read API.");
   return EXIT.RETRYABLE;
 }
 
 /** Status to exit code, with the exact next step where the owner must act. */
-function failure(project, status, body, profile) {
+export function failure(project, status, body, profile) {
   const code = isString(body?.error?.code) ? body.error.code : "";
   const message = isString(body?.error?.message) ? body.error.message : "";
   const detail = `${status}${code ? ` ${printable(code)}` : ""}${message ? `: ${printable(message)}` : ""}`;

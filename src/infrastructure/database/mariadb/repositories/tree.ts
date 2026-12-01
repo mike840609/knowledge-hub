@@ -1,7 +1,7 @@
 import type { TreeChainNode } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
-import type { DocumentSummary, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { CurrentRevisionSummary, DocumentSummary, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
 import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, valueRows } from "./shared";
 
@@ -142,6 +142,23 @@ export class MariaDbTreeRepository implements TreeRepository {
       [sourceId],
     );
     return rows.map((row) => ({ ...mapNode(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
+  }
+
+  async listCurrentRevisionSummaries(sourceId: string, limit: number): Promise<CurrentRevisionSummary[]> {
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT d.id AS document_id, r.id AS revision_id, r.title, r.revision_no, r.created_at
+       FROM knowledge_tree_nodes n
+       JOIN knowledge_documents d ON d.id = n.document_id AND d.source_id = n.source_id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       WHERE n.source_id = ? AND n.node_type = 'DOCUMENT' AND n.status = 'ACTIVE' AND d.status = 'ACTIVE'
+       ORDER BY r.created_at DESC, d.id
+       LIMIT ?`,
+      [sourceId, limit],
+    );
+    return rows.map((row) => ({
+      documentId: String(row.document_id), title: String(row.title), revisionId: String(row.revision_id),
+      revisionNo: asNumber(row.revision_no, "revision number"), updatedAt: asDate(row.created_at),
+    }));
   }
 
   async listSubtree(sourceId: string, folderNodeId: string): Promise<TreeViewNode[]> {

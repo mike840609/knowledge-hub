@@ -1,4 +1,4 @@
-import type { SourceOwnership, SourceType } from "@/modules/knowledge/domain/source-policy";
+import type { SourceOwnership, SourceRole, SourceType } from "@/modules/knowledge/domain/source-policy";
 
 export type KnowledgeSource = {
   id: string;
@@ -6,6 +6,7 @@ export type KnowledgeSource = {
   workspaceId: string;
   sourceType: SourceType;
   ownership: SourceOwnership;
+  sourceRole?: SourceRole | null;
   status: "ACTIVE" | "ARCHIVED";
   syncVersion: number;
   /** Null/undefined means no source-level settings have been applied yet. */

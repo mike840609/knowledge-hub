@@ -125,9 +125,12 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
           "撤銷 binding 不會刪除已保存的 Task Results。",
           "Task Results 只會出現在自己的 My Space，不會進到 Team 工作區。",
         ]},
-        {title:"讓代理搜尋與讀取 My Space",items:[
+        {title:"讓代理搜尋、讀取 My Space 並寫文件",items:[
           "同一把 token 也能讀你自己的 My Space：/hub-search 搜尋使用中的文件或 Task Result，/hub-read 讀取單一文件的目前 Markdown 或單一 Task Result。只在你要求時執行。",
-          "只能讀、不能修改文件，也讀不到 Team 工作區、分享連結或舊版本。",
+          "它只能在 My Space 的 Agent Documents 中建立與更新文件（/hub-push），其他文件一律不能修改，也讀不到 Team 工作區、分享連結或舊版本。",
+          "文件的協作流程：/hub-push 上傳本機 Markdown，你在 Hub 建立指定對象的分享，審閱者留言討論，你再用 /hub-feedback 讀取可見的討論並修改檔案，最後 /hub-push 更新。收件者討論，只有你能編輯。",
+          "審閱者留言需要 Hub 開啟審閱寫入（KM_REVIEW_WRITES_ENABLED）；未開啟時，流程是唯讀的，上傳與更新仍可使用。",
+          "升級後請重新安裝 CLI，再執行一次 knowledge-hub install-agent，才會裝上 /hub-push 與 /hub-feedback；既有 token 不需任何動作。",
           "這個版本之前發出的 token 升級後也具備讀取能力；若某把 token 可能外洩，請 Rotate token。要完全停止讀取，請 Revoke（匯出也會一併停止）。",
         ]},
         ...(taskSearch?[{title:"搜尋與篩選",items:[
@@ -268,9 +271,12 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
           "Revoking a binding does not delete Task Results already saved.",
           "Task Results are visible only in your own My Space, not in a Team workspace.",
         ]},
-        {title:"Let the agent search and read My Space",items:[
+        {title:"Let the agent search, read and write documents in My Space",items:[
           "The same token also reads your own My Space: /hub-search searches active documents or Task Results, and /hub-read reads one document's current Markdown or one Task Result. Each runs only when you ask.",
-          "It only reads. It cannot change a document, and it cannot reach a Team workspace, a share link or an earlier revision.",
+          "It can create and update documents in Agent Documents (/hub-push) and changes no other document, and it cannot reach a Team workspace, a share link or an earlier revision.",
+          "The document loop: /hub-push uploads a local Markdown file, you share it with named people in the Hub, they discuss passages, and /hub-feedback reads the visible discussions so the agent can revise the file and /hub-push can update it. Recipients discuss, owner edits.",
+          "Reviewer comments need the Hub's review writes turned on (KM_REVIEW_WRITES_ENABLED); without them the loop is read-only, though uploads and updates still work.",
+          "After upgrading, reinstall the CLI and run knowledge-hub install-agent again to get /hub-push and /hub-feedback; existing tokens need no action.",
           "Tokens issued before this release gain reading too; if a token may have been exposed, use Rotate token. To stop reading altogether, Revoke it, which also ends export.",
         ]},
         ...(taskSearch?[{title:"Search and filters",items:[

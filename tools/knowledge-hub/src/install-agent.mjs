@@ -7,7 +7,7 @@ import { userDirs, writePrivate } from "./project-config.mjs";
 import { sha256 } from "./state.mjs";
 
 const AGENT = fileURLToPath(new URL("../agent/", import.meta.url));
-const SKILLS = ["hub-export", "hub-search", "hub-read"];
+const SKILLS = ["hub-export", "hub-search", "hub-read", "hub-push", "hub-feedback"];
 
 // Installed-file hashes, so a later install overwrites only what it wrote itself.
 const recordFile = () => path.join(userDirs().config, "installed-agent.json");

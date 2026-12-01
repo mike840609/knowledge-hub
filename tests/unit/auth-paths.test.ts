@@ -114,8 +114,8 @@ describe("the task export ingest exemption", () => {
 });
 
 describe("the agent read exemptions", () => {
-  const exempt = ["/api/agent/search", "/api/agent/documents", "/api/agent/tasks"];
-  const nonExempt = ["/api/agent/searchx", "/api/agent", "/api/agent/", "/api/agent/tasks/x"];
+  const exempt = ["/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"];
+  const nonExempt = ["/api/agent/searchx", "/api/agent", "/api/agent/", "/api/agent/tasks/x", "/api/agent/agent-documents/x", "/api/agent/agent-documents/"];
 
   it("is a Google public path only by its exact pathname", () => {
     for (const path of exempt) expect(isGooglePublicPath(path)).toBe(true);

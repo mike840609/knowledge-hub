@@ -3,13 +3,13 @@ const WRITE = "var(--kh-primary)";
 
 /**
  * What an AI agent can reach, drawn: the agent and the `knowledge-hub` command, with the binding token, on the
- * reader's machine; My Space inside Knowledge Hub. Read and Write say what crosses between them. Agents cannot
- * edit documents, so Documents reads only. Colours are the page's own tokens, so it follows light and dark.
+ * reader's machine; My Space inside Knowledge Hub. Read and Write say what crosses between them. Documents is read-only
+ * except Agent Documents, where an agent may create and update documents. Colours are the page's own tokens, so it follows light and dark.
  */
 export function AgentDiagram() {
   return (
     <figure className="rounded-lg border border-kh-border bg-kh-bg-subtle p-3">
-      <svg viewBox="0 0 640 190" width="100%" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results." className="block fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
+      <svg viewBox="0 0 640 190" width="100%" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results and, in Agent Documents only, documents." className="block fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
         <defs>
           <marker id="agent-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M0 0L8 4L0 8z" fill="context-stroke" />
@@ -33,7 +33,7 @@ export function AgentDiagram() {
         <text x="187" y="125" fontSize="11" className="fill-kh-text-secondary">binding token</text>
         <text x="382" y="60">My Space</text>
         <g fontSize="11" fontWeight="500">
-          <text x="394" y="107" fill={READ}>Read</text>
+          <text x="394" y="107" fill={READ}>Read</text><text x="426" y="107">·</text><text x="436" y="107" fill={WRITE}>Write (Agent Documents)</text>
           <text x="394" y="158" fill={READ}>Read</text><text x="426" y="158">·</text><text x="436" y="158" fill={WRITE}>Write</text>
           <text x="300" y="86" fill={READ}>Read</text><text x="300" y="133" fill={WRITE}>Write</text>
         </g>
@@ -43,7 +43,7 @@ export function AgentDiagram() {
         <line x1="370" y1="93" x2="288" y2="93" stroke={READ} markerEnd="url(#agent-arrow)" />
         <line x1="288" y1="140" x2="368" y2="140" stroke={WRITE} markerEnd="url(#agent-arrow)" />
       </svg>
-      <figcaption className="mt-1.5 text-caption text-kh-text-muted">Runs only when you type a skill. Agents cannot edit documents, and reach only this My Space.</figcaption>
+      <figcaption className="mt-1.5 text-caption text-kh-text-muted">Runs only when you type a skill. Agents write documents only in Agent Documents, and reach only this My Space.</figcaption>
     </figure>
   );
 }

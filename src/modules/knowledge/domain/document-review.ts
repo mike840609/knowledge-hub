@@ -52,3 +52,15 @@ export function projectReviewerThread(thread:ReviewThread,comments:ReviewComment
 export function projectOwnerThread(thread:ReviewThread,comments:ReviewComment[],currentAnchor:CurrentAnchorProjection,callerUserId?:string|null):OwnerReviewThreadView {
   return {...baseThread(thread,currentAnchor),documentId:thread.documentId,createdBy:thread.createdBy,visibility:thread.visibility,hiddenBy:thread.hiddenBy,hiddenAt:thread.hiddenAt,hiddenReason:thread.hiddenReason, originalAnchor:copyReviewAnchor(thread.anchor),resolvedBy:thread.resolvedBy,resolvedAt:thread.resolvedAt,comments:comments.map(c=>({...projectReviewComment(c,callerUserId),authorUserId:c.authorUserId,body:c.deletedAt?"":c.body,hiddenBy:c.hiddenBy,hiddenAt:c.hiddenAt,hiddenReason:c.hiddenReason}))};
 }
+/**
+ * What the agent reads of a reviewer view (agent documents spec §4.3): visible, non-deleted comments only, and no
+ * mention fields (they carry employee IDs). A thread left with no comment is dropped. `own` and `status` stay.
+ */
+export function projectAgentFeedbackThreads(threads:ReviewThreadView[]):ReviewThreadView[] {
+  const shown:ReviewThreadView[]=[];
+  for(const thread of threads) {
+    const comments=thread.comments.filter(c=>c.visibility==="VISIBLE"&&!c.deleted).map(c=>{const copy={...c};delete copy.mentions;delete copy.mentionsMe;return copy;});
+    if(comments.length) shown.push({...thread,comments});
+  }
+  return shown;
+}

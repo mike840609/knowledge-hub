@@ -2,10 +2,14 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+// The tooltip's popup mounts only when open; a test that reads its copy turns `tip.show` on to render the label.
+const tip = vi.hoisted(() => ({ show: false }));
+vi.mock("@/components/ui/tooltip", () => ({ Tooltip: ({ label, children }: { label: unknown; children: unknown }) => (tip.show ? createElement("span", null, children as never, createElement("span", { "data-tooltip": "" }, label as never)) : (children as never)) }));
 
 let root: Root;
 let container: HTMLElement;
@@ -18,6 +22,7 @@ afterEach(() => {
   act(() => root.unmount());
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+  tip.show = false;
 });
 
 const binding = { bindingId: "b1", label: "work laptop", status: "ACTIVE" as const, hasActiveCredential: true, createdAt: "2026-11-05T00:00:00Z" };
@@ -53,7 +58,28 @@ describe("the Task export setup page", () => {
 
   it("says the token also reads every document and task result in My Space", async () => {
     await issueToken();
-    expect(container.textContent).toContain("The token can read every document and task result in your My Space, and add task results; it cannot change a document.");
+    expect(container.textContent).toContain("The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.");
+  });
+
+  it("says in the tooltip that any agent can write documents, and keeps task results to two agents", () => {
+    tip.show = true;
+    render([binding]);
+    const tooltip = container.querySelector("[data-tooltip]")!.textContent!;
+    expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the knowledge-hub command.");
+    expect(tooltip).toContain("saving task results is supported for those two");
+  });
+
+  it("draws Documents as writable in Agent Documents only, and says it in the caption", () => {
+    act(() => root.render(createElement(AgentDiagram)));
+    expect(container.querySelector("svg")!.textContent).toContain("Write (Agent Documents)");
+    expect(container.querySelector("figcaption")!.textContent).toBe("Runs only when you type a skill. Agents write documents only in Agent Documents, and reach only this My Space.");
+  });
+
+  it("never says an agent cannot change or edit documents outright", () => {
+    tip.show = true;
+    act(() => root.render(createElement("div", null, createElement(TaskExportSetup, { workspaceId: "w1", bindings: [binding], ...slots }), createElement(AgentDiagram))));
+    expect(container.textContent).not.toContain("cannot change a document");
+    expect(container.textContent).not.toContain("cannot edit documents");
   });
 
   it("copies exactly the setup line from the code block's own button", async () => {
