@@ -234,6 +234,10 @@ them, and no route constructs a service or a database connection.
   `metadata`, `sourceId`, `parentId`, `documentId` and `workspaceId` are refused if present.
   `filename` is the local file's base name (`.md`, no directory part): the CLI sends it so the
   server can apply the upload path's title fallback. No path beyond the base name is sent.
+  A recovery copy's name (`isRecoveryFilename`: `.kh-recovery.md` in any case, with or without a
+  browser's ` (1)`) is refused (422) on create and update, since the parser would read its recovery
+  marker. The body must be valid UTF-8; a fatal decoder answers 422 `INVALID_REQUEST` rather than
+  store U+FFFD in place of the bytes sent.
 - The server parses YAML frontmatter with the existing upload adapter
   (`parseGenericMarkdownText`) so the CLI needs no YAML dependency. The frontmatter block is
   stripped from the Markdown body on both create and update. An explicit `title` wins;
@@ -267,7 +271,9 @@ them, and no route constructs a service or a database connection.
   never stored. Every stored revision therefore pulls back in a response, and re-uploads in a
   request, under Vercel's 4.5 MB. Both caps apply to every write path (§4.5). The CLI
   pre-checks `JSON.stringify` of the file against the same cap before sending (a fast local
-  refusal; the server decides). The title is capped by the Web
+  refusal; the server decides). It first checks the opened descriptor: a regular file (opened
+  non-blocking, so a FIFO is refused at once) whose size is within the cap, and reads at most
+  cap + 1 bytes, so an oversized file is refused without being buffered. The title is capped by the Web
   editor's `MAX_TITLE_LENGTH` (`src/server/authoring-input.ts`, 512), not the Task Result
   one. Metadata is passed through `canonicalizeJsonObject`.
 - `agent` is optional and, when present, must be a short slug (`^[a-z0-9-]{1,32}$`, for
@@ -346,7 +352,8 @@ starts from `projectOwnerThread`: the owner view intentionally carries hidden bo
 author IDs for moderation, and the agent must not receive them.
 
 `GET /api/agent/specs?list=1` returns the ACTIVE documents in the `Agent Specs` Source,
-newest-updated first, capped at 100 with `hasMore`:
+newest-updated first, capped at 100 with `hasMore`. It is one summary query (no body or
+metadata), ordered by the current revision's time and then document ID, reading 101 rows:
 
 ```json
 { "documents": [{ "documentId": "...", "title": "Login redirect spec", "revisionId": "...", "revisionNo": 3, "updatedAt": "..." }], "hasMore": false }
@@ -382,17 +389,19 @@ the title, the body and provenance, never the frontmatter that the next update r
 
 ### 4.5 Every write to `Agent Specs`
 
-The two rules a pull relies on, `metadata.title` equal to the revision title (§4.1) and the
-transport-size cap (§4.1), are not the agent route's alone. The owner can also write in
+The rules a pull relies on, `metadata.title` equal to the revision title (§4.1), the body cap
+and the transport-size cap (§4.1), are not the agent route's alone. The owner can also write in
 `Agent Specs`: Web edits and renames, Web uploads and creates, `PATCH /api/documents/:id`. If
 only `AgentSpecService` enforced them, a Web edit could store a revision that no longer pulls
 or re-uploads, or a rename that makes an unedited pull-then-update a new revision.
 
-So both rules live in the shared internals every revision write goes through,
+So all three live in the shared internals every revision write goes through,
 `createDocumentInTransaction` and `createRevisionInTransaction`. Each already locks the Source
 row; when that Source carries `sourceRole = 'AGENT_SPECS'`, it sets `metadata.title` to the
-revision title, then refuses with `ContentTooLargeError` (413) when the spec file's transport
-size exceeds `MAX_SPEC_FILE_JSON_BYTES`. Both run before the no-op comparison and before
+revision title, then refuses with `ContentTooLargeError` (413) when the normalized body exceeds
+`MAX_MARKDOWN_BYTES` or the spec file's transport size exceeds `MAX_SPEC_FILE_JSON_BYTES`. The body
+cap matters for writers that build the body themselves: Duplicate adds ` copy` to the H1, so a
+body at the limit would otherwise store a revision whose pulled file no upload accepts. All run before the no-op comparison and before
 the insert. Other Sources are untouched: a Web document in `Notes` keeps today's behaviour.
 The Web editor shows the 413 as it shows any too-large save.
 

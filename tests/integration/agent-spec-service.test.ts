@@ -276,6 +276,17 @@ describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
     expect((await current(r.documentId))?.markdown).toBe("\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100));
   });
 
+  it("refuses a Duplicate whose \" copy\" H1 pushes the body over MAX_MARKDOWN_BYTES, writing nothing", async () => {
+    const s = await setup();
+    const head = "# Login redirect\n";
+    const markdown = head + "a".repeat(MAX_MARKDOWN_BYTES - head.length);
+    expect(markdownBytes(markdown)).toBe(MAX_MARKDOWN_BYTES);
+    const r1 = await create(s, { markdown });
+    const hub = new HubKnowledgeCommandServiceImpl(uow());
+    await expect(hub.duplicateDocument(s.caller, r1.documentId)).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
+    expect(await docCount(s.sourceId)).toBe(1);
+  });
+
   it("leaves a Notes document untouched by both rules", async () => {
     const s = await setup(true);
     const hub = new HubKnowledgeCommandServiceImpl(uow());
@@ -325,6 +336,26 @@ describe("AgentSpecService.list", () => {
     expect(documents[0].title).toBe("T100");
     expect(documents.map((d) => d.title)).not.toContain("T0");
   }, 60_000);
+
+  it("reads one summary query: no revision body, at most 101 rows", async () => {
+    const s = await setup();
+    await create(s, { title: "A" });
+    await create(s, { title: "B" });
+    const real = uow();
+    type Repos = Parameters<Parameters<KnowledgeUnitOfWork["read"]>[0]>[0];
+    const limits: number[] = [];
+    const noBody = () => Promise.reject(new Error("list must not load a revision body"));
+    const wrap = (r: Repos): Repos => ({
+      ...r,
+      revisions: { ...r.revisions, findCurrent: noBody, findById: noBody, findByIds: noBody },
+      tree: { ...r.tree, listCurrentRevisionSummaries: (id, limit) => { limits.push(limit); return r.tree.listCurrentRevisionSummaries(id, limit); } },
+    });
+    const service = new AgentSpecService({ run: (work) => real.run((r) => work(wrap(r))), read: (work) => real.read((r) => work(wrap(r))) });
+    const { documents, hasMore } = await service.list(s.caller, s.sourceId);
+    expect(documents.map((d) => d.title).sort()).toEqual(["A", "B"]);
+    expect(hasMore).toBe(false);
+    expect(limits).toEqual([101]);
+  });
 
   it("answers an archived, a non-Agent-Specs and another workspace's Source as not found", async () => {
     const s = await setup(true);

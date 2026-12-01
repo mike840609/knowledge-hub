@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, truncateSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -148,6 +148,22 @@ describe("spec new", () => {
     const over = await run(["spec", "new", "--file", "over.md"]);
     expect(over.code).toBe(2);
     expect(hub.received).toHaveLength(1);
+  });
+
+  it("refuses a file larger than the limit from its size, before reading it, and a FIFO without waiting", async () => {
+    // Sparse: 64 MiB on paper, nothing on disk; the size alone refuses it.
+    const big = path.join(project, "big.md");
+    closeSync(openSync(big, "w"));
+    truncateSync(big, 64 * 1024 * 1024);
+    const large = await run(["spec", "new", "--file", "big.md"]);
+    expect(large.code).toBe(2);
+    expect(large.out).toContain("byte limit");
+    // A FIFO named like a spec: nothing ever writes to it, so a blocking read would hang the run.
+    execFileSync("mkfifo", [path.join(project, "pipe.md")]);
+    const fifo = await run(["spec", "new", "--file", "pipe.md"]);
+    expect(fifo.code).toBe(2);
+    expect(fifo.out).toContain("not a regular file");
+    expect(hub.received).toHaveLength(0);
   });
 
   it("validates --agent locally", async () => {

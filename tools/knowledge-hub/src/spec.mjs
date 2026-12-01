@@ -1,4 +1,4 @@
-import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { decodeExportProfile, EXIT, printable, profileOption, Refusal } from "./export.mjs";
 import { context, failure, request, untrusted } from "./read.mjs";
@@ -56,18 +56,45 @@ function agentOf(flags) {
   return flags.agent;
 }
 
-/** The file's text, held to the local pre-checks: `.md`, size, secrets. */
+/**
+ * The file's bytes, checked on the open descriptor before anything is buffered: a regular file
+ * (non-blocking open, so a FIFO answers at once instead of waiting for a writer) whose size cannot
+ * exceed the cap, since the JSON encoding is never smaller than the bytes. Reads at most cap + 1.
+ */
+function readBounded(resolved, shown, tooLarge) {
+  let fd;
+  try {
+    fd = openSync(resolved, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  } catch {
+    throw new Refusal(`Cannot read ${printable(shown)}.`);
+  }
+  try {
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new Refusal(`${printable(shown)} is not a regular file.`);
+    if (stat.size > MAX_SPEC_FILE_JSON_BYTES) throw tooLarge();
+    const buffer = Buffer.alloc(MAX_SPEC_FILE_JSON_BYTES + 1);
+    let length = 0;
+    for (let n; length < buffer.length && (n = readSync(fd, buffer, length, buffer.length - length, null)) > 0;) length += n;
+    // The file grew after fstat.
+    if (length > MAX_SPEC_FILE_JSON_BYTES) throw tooLarge();
+    return buffer.subarray(0, length);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** The file's text, held to the local pre-checks: `.md`, regular file, size, secrets. */
 function readSpecFile(project, resolved, shown) {
   if (path.extname(resolved).toLowerCase() !== ".md") throw new Refusal(`${printable(shown)} is not a .md file.`);
+  const tooLarge = () => new Refusal(`${printable(shown)} is larger than the ${MAX_SPEC_FILE_JSON_BYTES} byte limit once encoded as JSON. Shorten it and run again.`);
+  const bytes = readBounded(resolved, shown, tooLarge);
   let text;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(readFileSync(resolved));
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     throw new Refusal(`${printable(shown)} is not valid UTF-8 text. Fix its encoding and run again.`);
   }
-  if (Buffer.byteLength(JSON.stringify(text)) > MAX_SPEC_FILE_JSON_BYTES) {
-    throw new Refusal(`${printable(shown)} is larger than the ${MAX_SPEC_FILE_JSON_BYTES} byte limit once encoded as JSON. Shorten it and run again.`);
-  }
+  if (Buffer.byteLength(JSON.stringify(text)) > MAX_SPEC_FILE_JSON_BYTES) throw tooLarge();
   const rule = secretRule(text, readCredential(project.bindingId));
   if (rule) throw new Refusal(`${printable(shown)} was refused because it looks like it contains a secret (rule: ${rule}). Remove it and run again.`);
   return text;

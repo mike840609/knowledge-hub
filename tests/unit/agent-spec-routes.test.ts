@@ -154,10 +154,28 @@ describe("POST /api/agent/specs", () => {
     expect((await post({ filename: "a.md", markdown: "x" })).status).toBe(413);
   });
 
-  it("refuses a .kh-recovery.md filename as INVALID_REQUEST 422", async () => {
-    const response = await post({ filename: "a.kh-recovery.md", markdown: "x" });
+  it("refuses every recovery-copy filename the parser recognises, on create and update, as INVALID_REQUEST 422", async () => {
+    for (const filename of ["a.kh-recovery.md", "draft.kh-recovery (1).md", "draft.KH-RECOVERY.md"]) {
+      for (const response of [
+        await post({ filename, markdown: "x" }),
+        await patch({ documentId: DOC, expectedCurrentRevisionId: REV, filename, markdown: "x" }),
+      ]) {
+        expect(response.status).toBe(422);
+        expect(await code(response)).toBe("INVALID_REQUEST");
+      }
+    }
+    expect(injected.spec.create).not.toHaveBeenCalled();
+    expect(injected.spec.update).not.toHaveBeenCalled();
+  });
+
+  it("refuses a body that is not valid UTF-8 as INVALID_REQUEST 422 instead of storing U+FFFD", async () => {
+    const json = new TextEncoder().encode('{"filename":"a.md","markdown":"abc');
+    const tail = new TextEncoder().encode('def"}');
+    const body = new Uint8Array([...json, 0xff, ...tail]);
+    const response = await route.POST(new Request(`${BASE}/api/agent/specs`, { method: "POST", headers: HEADERS, body }));
     expect(response.status).toBe(422);
     expect(await code(response)).toBe("INVALID_REQUEST");
+    expect(injected.spec.create).not.toHaveBeenCalled();
   });
 
   it("maps DuplicateSpecTitleError to 409 with its candidates", async () => {

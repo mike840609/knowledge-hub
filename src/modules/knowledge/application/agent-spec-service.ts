@@ -114,13 +114,8 @@ export class AgentSpecService {
         !source || source.sourceRole !== "AGENT_SPECS" || source.sourceType !== "HUB" || source.ownership !== "HUB_MANAGED" ||
         source.workspaceId !== caller.personalWorkspaceOnly || source.status !== "ACTIVE"
       ) throw new SourceNotFoundError();
-      // ponytail: reads every revision, sorts in memory, keeps 100; push the sort and limit into SQL past ~1000 specs.
-      const rows: AgentSpecSummary[] = [];
-      for (const n of await activeSpecNodes(r, sourceId)) {
-        const rev = await r.revisions.findCurrent(n.documentId!);
-        if (rev) rows.push({ documentId: n.documentId!, title: rev.title, revisionId: rev.id, revisionNo: rev.revisionNo, updatedAt: rev.createdAt });
-      }
-      rows.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || a.documentId.localeCompare(b.documentId));
+      // One summary query; the extra row only answers hasMore.
+      const rows = await r.tree.listCurrentRevisionSummaries(sourceId, LIST_CAP + 1);
       return { documents: rows.slice(0, LIST_CAP), hasMore: rows.length > LIST_CAP };
     });
   }

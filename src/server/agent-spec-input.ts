@@ -1,4 +1,5 @@
 import { MAX_SPEC_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
+import { isRecoveryFilename } from "@/lib/recovered-title";
 import { AGENT_NAME } from "@/modules/knowledge/domain/agent-spec";
 import type { KnowledgeMetadata } from "@/modules/knowledge/domain/content";
 import { parseGenericMarkdownText, sourceFileHash } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
@@ -40,8 +41,15 @@ export async function readAgentSpecBody(request: Request): Promise<unknown> {
     }
     chunks.push(value);
   }
+  let text: string;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    // Fatal: a lenient decode would store U+FFFD in place of the bytes the caller sent.
+    text = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    return invalid("The body is not valid UTF-8.");
+  }
+  try {
+    return JSON.parse(text);
   } catch {
     return invalid("The body is not valid JSON.");
   }
@@ -53,7 +61,7 @@ function checkKeys(record: Record<string, unknown>, allowed: readonly string[]):
 
 function readFilename(record: Record<string, unknown>): string {
   const filename = readString(record, "filename");
-  if (filename.endsWith(".kh-recovery.md")) invalid("Provide the spec's own file; a recovery copy (.kh-recovery.md) is not a spec.");
+  if (isRecoveryFilename(filename)) invalid("Provide the spec's own file; a recovery copy (.kh-recovery.md) is not a spec.");
   if (!filename.endsWith(".md") || filename.length <= 3 || /[/\\]/.test(filename)) invalid("Provide filename as a base name ending in .md.");
   return filename;
 }

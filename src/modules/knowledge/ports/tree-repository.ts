@@ -10,6 +10,9 @@ export type DocumentSummary = {
   pageIcon?: string | null;
 };
 
+/** A document's current revision, without its body or metadata. */
+export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
+
 export interface TreeRepository {
   /** Current metadata only; never loads document bodies. */
   listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors?: boolean): Promise<DocumentSummary[]>;
@@ -22,6 +25,11 @@ export interface TreeRepository {
   findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null>;
   lockById(id: string): Promise<KnowledgeTreeNode | null>;
   listBySource(sourceId: string): Promise<TreeViewNode[]>;
+  /**
+   * The ACTIVE documents placed by ACTIVE nodes of one Source, newest current revision first
+   * (ties by document id), at most `limit`. One query; never loads a body or metadata.
+   */
+  listCurrentRevisionSummaries(sourceId: string, limit: number): Promise<CurrentRevisionSummary[]>;
   /** The ACTIVE descendants of one folder, in `listBySource`'s projection and sibling order; the folder itself is not included. */
   listSubtree(sourceId: string, folderNodeId: string): Promise<TreeViewNode[]>;
   updateParent(nodeId: string, parentId: string | null, actorId: string): Promise<void>;
