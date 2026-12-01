@@ -119,12 +119,12 @@ describe.each(["hub-search", "hub-read"])("the OpenCode %s adapter", (name) => {
 
 const SPEC_SKILLS = [
   {
-    name: "hub-spec",
-    description: "Create or update a spec in the user's Knowledge Hub My Space from a local Markdown file. Use only when the user asks for it (for example by typing /hub-spec); never on your own.",
+    name: "hub-push",
+    description: "Add a local Markdown document to Agent Documents in My Space, or update the version uploaded earlier. Use only when the user asks for it (for example by typing /hub-push); never on your own.",
   },
   {
     name: "hub-feedback",
-    description: "Read the visible discussions on one Knowledge Hub spec. Use only when the user asks for it (for example by typing /hub-feedback); never on your own.",
+    description: "Read the visible discussions on one Knowledge Hub document. Use only when the user asks for it (for example by typing /hub-feedback); never on your own.",
   },
 ];
 
@@ -148,32 +148,32 @@ describe.each(SPEC_SKILLS)("the $name Skill", ({ name, description }) => {
   });
 });
 
-describe("the hub-spec Skill", () => {
+describe("the hub-push Skill", () => {
   it("never sends the conversation and names every command and code", () => {
-    const text = skill("hub-spec");
+    const text = skill("hub-push");
     for (const needle of [
-      "Never send the conversation", "spec new", "spec update --file", "spec attach", "spec pull", "--base", "spec list",
+      "Never send the conversation", "doc new", "doc update --file", "doc attach", "doc pull", "--base", "doc list",
       "REVISION_CONFLICT", "DUPLICATE_TITLE", "--new-document", "--agent", "--replace", "--out",
     ]) expect(text).toContain(needle);
   });
 
-  it("never takes the base from spec list, feedback or read, and never attaches by updating", () => {
-    const text = skill("hub-spec");
-    expect(text).toMatch(/never take the base from `spec list` or `feedback`/i);
+  it("never takes the base from doc list, feedback or read, and never attaches by updating", () => {
+    const text = skill("hub-push");
+    expect(text).toMatch(/never take the base from `doc list` or `feedback`/i);
     expect(text).toMatch(/never take the base from `knowledge-hub read`/i);
-    expect(text).toMatch(/never attach by running `spec update`/i);
+    expect(text).toMatch(/never attach by running `doc update`/i);
     expect(text).toMatch(/attach[^\n]*writes nothing to the Hub/i);
   });
 
   it("asks the owner before changing a refused file, and never corrects it on its own", () => {
-    const line = skill("hub-spec").split("\n").find((l) => l.startsWith("- Exit 2:"))!;
+    const line = skill("hub-push").split("\n").find((l) => l.startsWith("- Exit 2:"))!;
     expect(line).toMatch(/report the refusal and ask the user before you change, shorten or move the file/);
     expect(line).not.toMatch(/correct your own command or file/i);
-    expect(line).toMatch(/never edit the user's spec and upload it without asking/);
+    expect(line).toMatch(/never edit the user's document and upload it without asking/);
   });
 
   it("explains exit codes 2, 3 and 4", () => {
-    const text = skill("hub-spec");
+    const text = skill("hub-push");
     expect(text).toMatch(/exit 2\b[^\n]*(usage|configure|refused)/i);
     expect(text).toMatch(/exit 3\b[^\n]*(network|timeout|no trustworthy answer)/i);
     expect(text).toMatch(/exit 4\b[^\n]*(owner|user|conflict|archived)/i);
@@ -190,7 +190,7 @@ describe("the hub-feedback Skill", () => {
   });
 });
 
-describe.each(["hub-spec", "hub-feedback"])("the OpenCode %s adapter", (name) => {
+describe.each(["hub-push", "hub-feedback"])("the OpenCode %s adapter", (name) => {
   it("delegates to the installed Skill and has no workflow of its own", () => {
     const text = adapter(name);
     expect(text).toContain("{{SKILL_PATH}}");

@@ -15,6 +15,6 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// An Agent Specs file travels as JSON in both directions (pull response, upload request), under Vercel's 4.5 MB.
-// Measured as the UTF-8 bytes of JSON.stringify(specMarkdownFile(revision)); YAML and JSON escaping can both grow it.
-export const MAX_SPEC_FILE_JSON_BYTES = 4 * 1024 * 1024;
+// An Agent Documents file travels as JSON in both directions (pull response, upload request), under Vercel's 4.5 MB.
+// Measured as the UTF-8 bytes of JSON.stringify(documentMarkdownFile(revision)); YAML and JSON escaping can both grow it.
+export const MAX_DOCUMENT_FILE_JSON_BYTES = 4 * 1024 * 1024;

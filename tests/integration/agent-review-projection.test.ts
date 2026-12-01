@@ -6,7 +6,7 @@ import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-token-issuer";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
-import { AgentSpecService } from "@/modules/knowledge/application/agent-spec-service";
+import { AgentDocumentService } from "@/modules/knowledge/application/agent-document-service";
 import { DocumentReviewService } from "@/modules/knowledge/application/document-review-service";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
@@ -14,9 +14,9 @@ import { CONTEXT_MAX_BYTES, ContextTooLargeError } from "@/modules/knowledge/dom
 import type { ReviewAnchor, ReviewComment } from "@/modules/knowledge/domain/document-review";
 import { projectReviewBlocks } from "@/modules/knowledge/domain/review-anchor";
 import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
-import { ensureAgentSpecsSource } from "@/modules/sources/application/ensure-agent-specs-source";
+import { ensureAgentDocumentsSource } from "@/modules/sources/application/ensure-agent-documents-source";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
-import { specMarkdownFile } from "@/lib/markdown-export";
+import { documentMarkdownFile } from "@/lib/markdown-export";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { newIdentity, seedMySpace } from "./task-knowledge-fixtures";
 
@@ -36,16 +36,16 @@ async function fixture(markdown = MARKDOWN) {
   // The agent credential's caller: the owner's identity pinned to their My Space.
   const caller = { ...callerFromIdentity(owner), personalWorkspaceOnly: workspaceId };
   const viewer = callerFromIdentity(reviewer);
-  const sourceId = await ensureAgentSpecsSource(uow, caller, workspaceId);
-  const specs = new AgentSpecService(uow);
-  const created = await specs.create(caller, sourceId, { title: "Spec", markdown, metadata: {}, newDocument: false }, audit);
+  const sourceId = await ensureAgentDocumentsSource(uow, caller, workspaceId);
+  const agentDocuments = new AgentDocumentService(uow);
+  const created = await agentDocuments.create(caller, sourceId, { title: "Spec", markdown, metadata: {}, newDocument: false }, audit);
   const token = (await new DocumentShareService(uow, new RandomShareTokenIssuer()).create(caller, { documentId: created.documentId })).path.slice(3);
   const service = new DocumentReviewService(uow, undefined, () => true);
   const block = projectReviewBlocks(markdown)[0];
   const anchor: ReviewAnchor = { schemaVersion: 1, blockPath: block.path, blockKind: block.kind, startUtf16: 2, endUtf16: 16, exact: "secret passage", prefix: "A ", suffix: " here." };
   const start = (body: string, mentions?: string[]) => service.createForLink(viewer, { token, expectedRevisionId: created.revisionId, anchor, body, idempotencyKey: randomUUID(), ...(mentions ? { mentions } : {}) });
   const reply = (threadId: string, body: string) => service.replyForLink(viewer, { token, threadId, body, idempotencyKey: randomUUID() });
-  return { uow, owner, workspaceId, reviewer, second, caller, viewer, specs, service, token, start, reply, ...created };
+  return { uow, owner, workspaceId, reviewer, second, caller, viewer, agentDocuments, service, token, start, reply, ...created };
 }
 
 /** Direct SQL lifecycle change that satisfies the provenance check (the services have no path that archives and restores for a test). */
@@ -124,7 +124,7 @@ describe("DocumentReviewService.queryForAgent", () => {
     expect(later.threads[0].currentAnchor.match).toBe("OUTDATED");
   });
 
-  it("refuses a document outside the caller's Agent Specs Source as not found, with no threads", async () => {
+  it("refuses a document outside the caller's Agent Documents Source as not found, with no threads", async () => {
     const f = await fixture();
     await f.start("SECRET-THREAD");
     const gone = (promise: Promise<unknown>) => expect(promise).rejects.toSatisfy((e) => ["DOCUMENT_NOT_FOUND", "SHARE_LINK_NOT_FOUND"].includes((e as { code?: string }).code ?? ""));
@@ -202,7 +202,7 @@ describe("DocumentReviewService.queryForAgent", () => {
 
 describe("DocumentReviewService.fileForAgent", () => {
   it("returns the whole file of a 300 KiB body, and uploading it back changes nothing", async () => {
-    const body = "# Spec\n" + "line of a large spec body\n".repeat(12000);
+    const body = "# Spec\n" + "line of a large document body\n".repeat(12000);
     expect(body.length).toBeGreaterThan(300 * 1024);
     const f = await fixture(body);
     const hub = new HubKnowledgeCommandServiceImpl(f.uow);
@@ -214,10 +214,10 @@ describe("DocumentReviewService.fileForAgent", () => {
     expect(out.file).toContain("owner: platform");
     expect(out.file).toContain("---\n# Spec\n");
     const cur = (await f.uow.read((r) => r.revisions.findCurrent(f.documentId)))!;
-    expect(out.file).toBe(specMarkdownFile(cur));
+    expect(out.file).toBe(documentMarkdownFile(cur));
 
     const parsed = parseGenericMarkdownText({ sourcePath: "spec.md", text: out.file, sourceFileHash: "h" });
-    const again = await f.specs.update(f.caller, {
+    const again = await f.agentDocuments.update(f.caller, {
       documentId: f.documentId, expectedCurrentRevisionId: out.revisionId, markdown: parsed.markdown, metadata: parsed.metadata, frontmatterTitle: parsed.resolvedTitle,
     }, audit);
     expect(again).toMatchObject({ changed: false, revisionId: out.revisionId });

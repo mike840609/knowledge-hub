@@ -58,22 +58,22 @@ export function knownLatest(meta) {
   return Math.max(0, meta.knownLatestRevisionNo ?? 0, ...confirmed);
 }
 
-// <state>/specs/<dest>/<sha256(file)>.json holds { file, documentId, revisionId }:
-// the one document and base a spec file is bound to, per Hub URL and binding.
-const specFile = (dest, file) => path.join(userDirs().state, "specs", dest, `${sha256(file)}.json`);
+// <state>/docs/<dest>/<sha256(file)>.json holds { file, documentId, revisionId }:
+// the one document and base a document file is bound to, per Hub URL and binding.
+const docFile = (dest, file) => path.join(userDirs().state, "docs", dest, `${sha256(file)}.json`);
 
-export function readSpecRecord(dest, file) {
-  const record = specFile(dest, file);
+export function readDocRecord(dest, file) {
+  const record = docFile(dest, file);
   if (!existsSync(record)) return null;
   try {
     const value = JSON.parse(readFileSync(record, "utf8"));
     if (typeof value?.documentId !== "string" || typeof value?.revisionId !== "string") throw new Error("shape");
     return value;
   } catch {
-    throw new StateError(`The saved spec record is unreadable: ${record}. Move that file aside, then run the command again.`);
+    throw new StateError(`The saved document record is unreadable: ${record}. Move that file aside, then run the command again.`);
   }
 }
 
-export function writeSpecRecord(dest, record) {
-  writePrivate(specFile(dest, record.file), `${JSON.stringify(record, null, 2)}\n`);
+export function writeDocRecord(dest, record) {
+  writePrivate(docFile(dest, record.file), `${JSON.stringify(record, null, 2)}\n`);
 }

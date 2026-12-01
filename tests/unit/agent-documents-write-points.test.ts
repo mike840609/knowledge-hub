@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Agent Specs spec §4.5: the rules a pull relies on live in the shared revision writers. A new writer
+ * Agent Documents spec §4.5: the rules a pull relies on live in the shared revision writers. A new writer
  * that could reach a HUB_MANAGED Source without them would store a revision that no longer pulls or re-uploads.
  */
 function filesUnder(root: string): string[] {
@@ -14,7 +14,7 @@ function filesUnder(root: string): string[] {
   });
 }
 
-describe("revision writers and the Agent Specs rules", () => {
+describe("revision writers and the Agent Documents rules", () => {
   const writers = filesUnder("src")
     .filter((file) => !file.includes(`${path.sep}infrastructure${path.sep}`))
     .filter((file) => /\.revisions\.insert(Many)?\(/.test(readFileSync(file, "utf8")));
@@ -31,10 +31,10 @@ describe("revision writers and the Agent Specs rules", () => {
     for (const file of writers) {
       const source = readFileSync(file, "utf8");
       if (path.basename(file) === "source-knowledge-projection-service.ts") {
-        expect(source, file).not.toContain("applyAgentSpecsRules");
+        expect(source, file).not.toContain("applyAgentDocumentsRules");
         continue;
       }
-      expect(source, file).toMatch(/sourceRole === "AGENT_SPECS"[^\n]*applyAgentSpecsRules\(/);
+      expect(source, file).toMatch(/sourceRole === "AGENT_DOCUMENTS"[^\n]*applyAgentDocumentsRules\(/);
     }
   });
 });

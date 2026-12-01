@@ -4,12 +4,12 @@ import { runExport } from "../src/export.mjs";
 import { runFeedback } from "../src/feedback.mjs";
 import { installAgent } from "../src/install-agent.mjs";
 import { runRead, runSearch } from "../src/read.mjs";
-import { runSpecAttach, runSpecList, runSpecNew, runSpecPull, runSpecUpdate } from "../src/spec.mjs";
+import { runDocAttach, runDocList, runDocNew, runDocPull, runDocUpdate } from "../src/doc.mjs";
 
 const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "force"]);
 // `--task` is a value flag on export and a boolean on read.
 const BOOLEAN_BY_COMMAND = { search: new Set(["tasks"]), read: new Set(["task"]),
-  feedback: new Set(["all"]), spec: new Set(["new-document", "replace"]) };
+  feedback: new Set(["all"]), doc: new Set(["new-document", "replace"]) };
 
 /** `--name value` and `--flag`; positional words only where a command takes them. */
 function parse(args, command, positionals) {
@@ -41,11 +41,11 @@ const HELP = `knowledge-hub <command>
   export --new | --retry <taskId> | --task <taskId> | --discard <taskId>  [--profile <name> | --profile-b64 <encoded>]
   search <words> [--tasks] [--profile <name>]
   read <path | documentId | taskResultId> [--task] [--profile <name>]
-  spec new --file <path> [--title <title>] [--agent <name>] [--new-document] [--profile <name>]
-  spec update --file <path> [--base <revisionId>] [--title <title>] [--agent <name>] [--profile <name>]
-  spec attach --doc <documentId> --base <revisionId> --file <path> [--replace] [--profile <name>]
-  spec pull <documentId> --out <path> [--profile <name>]
-  spec list [--profile <name>]
+  doc new --file <path> [--title <title>] [--agent <name>] [--new-document] [--profile <name>]
+  doc update --file <path> [--base <revisionId>] [--title <title>] [--agent <name>] [--profile <name>]
+  doc attach --doc <documentId> --base <revisionId> --file <path> [--replace] [--profile <name>]
+  doc pull <documentId> --out <path> [--profile <name>]
+  doc list [--profile <name>]
   feedback <documentId> [--all] [--profile <name>]
   status [--profile <name>]
   install-agent [--claude] [--opencode] [--force]`;
@@ -67,24 +67,24 @@ async function main() {
       if (refs.length !== 1) throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--profile <name>]");
       return await runRead(flags, refs[0]);
     }
-    if (command === "spec") {
+    if (command === "doc") {
       const [sub, ...flags] = rest;
-      if (!["new", "update", "attach", "pull", "list"].includes(sub)) throw new UsageError("Use: knowledge-hub spec new|update|attach|pull|list");
+      if (!["new", "update", "attach", "pull", "list"].includes(sub)) throw new UsageError("Use: knowledge-hub doc new|update|attach|pull|list");
       if (sub === "pull") {
         const refs = [];
         const parsed = parse(flags, command, refs);
         for (const name of Object.keys(parsed)) {
-          if (!["out", "profile", "profile-b64"].includes(name)) throw new UsageError(`spec pull does not take --${name}.`);
+          if (!["out", "profile", "profile-b64"].includes(name)) throw new UsageError(`doc pull does not take --${name}.`);
         }
-        if (refs.length !== 1) throw new UsageError("Use: knowledge-hub spec pull <documentId> --out <path> [--profile <name>]");
-        return await runSpecPull(parsed, refs[0]);
+        if (refs.length !== 1) throw new UsageError("Use: knowledge-hub doc pull <documentId> --out <path> [--profile <name>]");
+        return await runDocPull(parsed, refs[0]);
       }
       const parsed = parse(flags, command);
       const allowed = { new: ["file", "title", "agent", "new-document"], update: ["file", "base", "title", "agent"], attach: ["doc", "base", "file", "replace"], list: [] }[sub];
       for (const name of Object.keys(parsed)) {
-        if (!allowed.includes(name) && name !== "profile" && name !== "profile-b64") throw new UsageError(`spec ${sub} does not take --${name}.`);
+        if (!allowed.includes(name) && name !== "profile" && name !== "profile-b64") throw new UsageError(`doc ${sub} does not take --${name}.`);
       }
-      return await { new: runSpecNew, update: runSpecUpdate, attach: runSpecAttach, list: runSpecList }[sub](parsed);
+      return await { new: runDocNew, update: runDocUpdate, attach: runDocAttach, list: runDocList }[sub](parsed);
     }
     if (command === "feedback") {
       const refs = [];

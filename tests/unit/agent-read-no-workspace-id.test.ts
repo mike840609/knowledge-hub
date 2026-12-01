@@ -33,9 +33,9 @@ const sources = filesUnder(ROUTES).map((file) => ({
 describe("no agent route names a Workspace ID", () => {
   it("scans the four route files", () => {
     expect(sources.map(({ file }) => file).sort()).toEqual([
+      "src/app/api/agent/agent-documents/route.ts",
       "src/app/api/agent/documents/route.ts",
       "src/app/api/agent/search/route.ts",
-      "src/app/api/agent/specs/route.ts",
       "src/app/api/agent/tasks/route.ts",
     ]);
   });

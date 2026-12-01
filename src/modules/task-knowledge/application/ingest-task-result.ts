@@ -24,8 +24,8 @@ export type IngestResult = {
  * The one task-knowledge write without a CallerContext (design §3, deviation
  * 2): its authority is the export credential, which names one binding, and
  * `task-result:create` is the only write this ingest route permits; reads are
- * `AgentReadAccessService`'s, and the bounded spec writes in `Agent Specs` go
- * through `/api/agent/specs` (agent specs design §9). Reached only from the ingest route.
+ * `AgentReadAccessService`'s, and the bounded document writes in `Agent Documents` go
+ * through `/api/agent/agent-documents` (agent documents design §9). Reached only from the ingest route.
  */
 export class IngestTaskResultService {
   constructor(private readonly unitOfWork: TaskKnowledgeUnitOfWork) {}

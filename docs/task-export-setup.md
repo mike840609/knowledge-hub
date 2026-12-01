@@ -3,15 +3,15 @@
 Save a task you finished with Claude Code or OpenCode as a task result in your
 Knowledge Hub My Space. The export goes through one restricted binding: it can
 add task results to, read the active documents and task results of, and create
-and update specs in the `Agent Specs` Source of, only your own My Space; it cannot
+and update documents in the `Agent Documents` Source of, only your own My Space; it cannot
 change any other document. Nothing is sent unless you ask for it (`/hub-export`,
-`/hub-spec`).
+`/hub-push`).
 
 [繁體中文](task-export-setup.zh-TW.md)
 
 ## Upgrade note
 
-To get the spec commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the setup page shows), then run `knowledge-hub install-agent` again to install `/hub-spec` and `/hub-feedback`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the two Skills are missing. Existing tokens already carry the bounded write; they need no action.
+To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the setup page shows), then run `knowledge-hub install-agent` again to install `/hub-push` and `/hub-feedback`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the two Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
 From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the setup page. To stop a token reading altogether, revoke it on the setup page; revoking also ends export.
 
@@ -35,7 +35,7 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 - `install-agent` installs a Claude Code Skill at
   `~/.claude/skills/hub-export/SKILL.md` and an OpenCode command at
   `~/.config/opencode/commands/hub-export.md` that points at the same Skill; it
-  installs `hub-search`, `hub-read`, `hub-spec` and `hub-feedback` the same way. It
+  installs `hub-search`, `hub-read`, `hub-push` and `hub-feedback` the same way. It
   never overwrites a file you edited; `--force` replaces it. `--claude` installs
   the Claude Code Skill only.
 - `configure` stores the Hub URL, the binding and the secret in your user config
@@ -92,7 +92,7 @@ The content the Agent writes looks like this; the command adds the completion ti
 
 The same token also reads your My Space: every active document and task result
 in it. The Agent uses these commands when you ask it to (`/hub-search` and
-`/hub-read`). They only read; they never change a document. Writing specs is the next section.
+`/hub-read`). They only read; they never change a document. Writing documents is the next section.
 
 - `knowledge-hub search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
@@ -125,53 +125,54 @@ an export:
 | 3 | No trustworthy answer (network, timeout, redirect, server error, task search unavailable) | Ask for the same search or read again |
 | 4 | You must act (token refused, path matches several documents, content too large, not found) | Follow the printed next step |
 
-## 5. Specs
+## 5. Documents
 
-A spec is a Markdown file you keep in a project. `/hub-spec` saves it as a document
-in the `Agent Specs` Source of your My Space (the Hub creates the Source the first
-time), and `/hub-feedback` reads what reviewers said about it. Both run only when
-you type them. The token can create and update documents in `Agent Specs` and
+A document here is a Markdown file you keep in a project: an RFC, a proposal, a design
+document or a runbook. `/hub-push docs/rfc-login.md` saves it as a document
+in the `Agent Documents` Source of your My Space (the Hub creates the Source the first
+time), `/hub-feedback` reads what reviewers said about it, and `/hub-push` of the same
+file again saves your changes. Both run only when you type them. The token can create and update documents in `Agent Documents` and
 nowhere else; every other document stays read-only to it.
 
-- `knowledge-hub spec new --file <path> [--title <title>] [--agent <name>]` uploads
-  a new spec and prints its URL, document ID and revision ID. The Agent passes
+- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` uploads
+  a new document and prints its URL, document ID and revision ID. The Agent passes
   `--agent` with its own name (`claude-code`, `opencode`, or another).
-- `knowledge-hub spec update --file <path>` saves a new revision of a spec you
+- `knowledge-hub doc update --file <path>` saves a new revision of a document you
   uploaded before. The command records the document and the revision it last saw,
   per file and per binding, and sends that revision as the base. If the Hub moved
   on since, the update is refused (`REVISION_CONFLICT`, exit 4) rather than
-  overwritten: `knowledge-hub spec pull <id> --out <new path>` fetches the latest
-  revision, you reconcile it into the file, and you rerun `spec update` with
+  overwritten: `knowledge-hub doc pull <id> --out <new path>` fetches the latest
+  revision, you reconcile it into the file, and you rerun `doc update` with
   `--base <revisionId>` from that pull.
-- **No record for the file** (a new machine, a lost record): `spec update` says so
-  and writes nothing. `knowledge-hub spec list` finds the document by title; `spec pull`
+- **No record for the file** (a new machine, a lost record): `doc update` says so
+  and writes nothing. `knowledge-hub doc list` finds the document by title; `doc pull`
   it to a new path, reconcile the Hub's version (title and frontmatter included) into
-  your file, then `knowledge-hub spec attach --doc <id> --base <revisionId> --file <path>`.
+  your file, then `knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>`.
   Attaching writes nothing to the Hub; it only records the file. Add `--replace` only
   if the file was recorded against the wrong document. Never take the base from
-  `spec list`, `feedback` or `read`.
-- **Duplicate title:** `spec new` refuses a title that already exists in `Agent Specs`
-  (`DUPLICATE_TITLE`, exit 4) and lists the candidates. If one is this spec, attach it as
-  above. If it is a different spec, rerun with `--new-document`. The check matches titles
-  only, so a spec renamed in the Hub is not found by it. If `spec new` got no answer
+  `doc list`, `feedback` or `read`.
+- **Duplicate title:** `doc new` refuses a title that already exists in `Agent Documents`
+  (`DUPLICATE_TITLE`, exit 4) and lists the candidates. If one is this document, attach it as
+  above. If it is a different document, rerun with `--new-document`. The check matches titles
+  only, so a document renamed in the Hub is not found by it. If `doc new` got no answer
   (exit 3) it may have been saved: run it once more without `--new-document`, and a saved
   one answers with `DUPLICATE_TITLE` naming it.
-- `knowledge-hub feedback <documentId> [--all]` prints the visible discussions on a spec:
+- `knowledge-hub feedback <documentId> [--all]` prints the visible discussions on a document:
   the open threads, or with `--all` the resolved ones too. Hidden and retracted
-  comments never appear. Use `spec list` to find the ID from a title.
+  comments never appear. Use `doc list` to find the ID from a title.
 - `--profile <name>` works on every one of them, as for the other commands.
 
-**Who edits.** Recipients of a share link discuss; the owner edits. Sharing a spec
+**Who edits.** Recipients of a share link discuss; the owner edits. Sharing a document
 stays a human action in the Hub: you create a share for the people you want, they
 comment on passages, and you ask the Agent to read the feedback and update the file.
-The token cannot share, comment, or change any document outside `Agent Specs`. A new
+The token cannot share, comment, or change any document outside `Agent Documents`. A new
 revision does not notify reviewers; tell them.
 
 **Reviewer comments need review writes on the Hub:** set `KM_REVIEW_WRITES_ENABLED=true`
 on the server. Without it recipients can read a share but not comment, so `/hub-feedback`
-finds only existing discussions. Uploading and updating specs work either way.
+finds only existing discussions. Uploading and updating documents work either way.
 
-If `Agent Specs` has been archived, writes are refused (exit 4); restore the Source in
+If `Agent Documents` has been archived, writes are refused (exit 4); restore the Source in
 Knowledge Hub and run the command again.
 
 ## When an export does not go through

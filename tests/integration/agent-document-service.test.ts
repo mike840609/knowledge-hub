@@ -3,16 +3,16 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
-import { specMarkdownFile } from "@/lib/markdown-export";
-import { MAX_MARKDOWN_BYTES, MAX_SPEC_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
-import { AgentSpecService, DuplicateSpecTitleError } from "@/modules/knowledge/application/agent-spec-service";
+import { documentMarkdownFile } from "@/lib/markdown-export";
+import { MAX_MARKDOWN_BYTES, MAX_DOCUMENT_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
+import { AgentDocumentService, DuplicateDocumentTitleError } from "@/modules/knowledge/application/agent-document-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { seedMySpace } from "./task-knowledge-fixtures";
-import { parseAgentSpecUpdate } from "@/server/agent-spec-input";
+import { parseAgentDocumentUpdate } from "@/server/agent-document-input";
 
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -21,12 +21,12 @@ afterAll(async () => { await pool.end(); });
 const uow = () => new MariaDbUnitOfWork(pool);
 const audit = { bindingId: uuidv7(), agent: "claude-code" };
 
-async function insertSource(workspaceId: string, actorId: string, options: { role?: "AGENT_SPECS"; name?: string; status?: "ACTIVE" | "ARCHIVED" } = {}) {
+async function insertSource(workspaceId: string, actorId: string, options: { role?: "AGENT_DOCUMENTS"; name?: string; status?: "ACTIVE" | "ARCHIVED" } = {}) {
   const id = uuidv7();
   const now = new Date();
   const status = options.status ?? "ACTIVE";
   await uow().run((r) => r.sources.insert({
-    id, name: options.name ?? "Agent Specs", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
+    id, name: options.name ?? "Agent Documents", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
     ...(options.role ? { sourceRole: options.role } : {}),
     status, syncVersion: 0, createdBy: actorId, updatedBy: actorId,
     archivedBy: status === "ARCHIVED" ? actorId : null, archivedAt: status === "ARCHIVED" ? now : null, createdAt: now, updatedAt: now,
@@ -37,9 +37,9 @@ async function insertSource(workspaceId: string, actorId: string, options: { rol
 async function setup(withNotes = false) {
   const { owner, workspaceId } = await seedMySpace(pool);
   const caller = { ...callerFromIdentity(owner), personalWorkspaceOnly: workspaceId };
-  const sourceId = await insertSource(workspaceId, owner.id, { role: "AGENT_SPECS" });
+  const sourceId = await insertSource(workspaceId, owner.id, { role: "AGENT_DOCUMENTS" });
   const notesId = withNotes ? await insertSource(workspaceId, owner.id, { name: "Notes" }) : "";
-  return { owner, workspaceId, caller, sourceId, notesId, service: new AgentSpecService(uow()) };
+  return { owner, workspaceId, caller, sourceId, notesId, service: new AgentDocumentService(uow()) };
 }
 
 const create = (s: Awaited<ReturnType<typeof setup>>, over: Partial<{ title: string; markdown: string; metadata: Record<string, never>; newDocument: boolean }> = {}) =>
@@ -47,7 +47,7 @@ const create = (s: Awaited<ReturnType<typeof setup>>, over: Partial<{ title: str
 const count = async (sql: string, params: unknown[]) => Number((await pool.query(sql, params))[0].n);
 const docCount = (sourceId: string) => count("SELECT COUNT(*) AS n FROM knowledge_documents WHERE source_id = ?", [sourceId]);
 const auditRows = (workspaceId: string, type?: string) =>
-  pool.query(`SELECT * FROM workspace_audit_events WHERE workspace_id = ? ${type ? "AND event_type = ?" : "AND event_type LIKE 'AGENT_SPEC_%'"}`, type ? [workspaceId, type] : [workspaceId]);
+  pool.query(`SELECT * FROM workspace_audit_events WHERE workspace_id = ? ${type ? "AND event_type = ?" : "AND event_type LIKE 'AGENT_DOCUMENT_%'"}`, type ? [workspaceId, type] : [workspaceId]);
 const current = (documentId: string) => uow().read((r) => r.revisions.findCurrent(documentId));
 const revCount = (documentId: string) => count("SELECT COUNT(*) AS n FROM knowledge_revisions WHERE document_id = ?", [documentId]);
 
@@ -61,14 +61,14 @@ function failingAudit() {
   return { counter, unitOfWork };
 }
 
-describe("AgentSpecService.create", () => {
+describe("AgentDocumentService.create", () => {
   it("creates R1 and a same-transaction audit event", async () => {
     const s = await setup();
     const result = await create(s);
     expect(result).toMatchObject({ sourceId: s.sourceId, revisionNo: 1 });
     const rev = await current(result.documentId);
     expect(rev?.id).toBe(result.revisionId);
-    const rows = await auditRows(s.workspaceId, "AGENT_SPEC_CREATED");
+    const rows = await auditRows(s.workspaceId, "AGENT_DOCUMENT_CREATED");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ actor_user_id: s.owner.id, target_type: "KNOWLEDGE_DOCUMENT", target_id: result.documentId });
     const payload = typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload;
@@ -89,7 +89,7 @@ describe("AgentSpecService.create", () => {
     const before = await docCount(s.sourceId);
     const events = (await auditRows(s.workspaceId)).length;
     const error = await create(s).catch((e) => e);
-    expect(error).toBeInstanceOf(DuplicateSpecTitleError);
+    expect(error).toBeInstanceOf(DuplicateDocumentTitleError);
     expect(error.code).toBe("DUPLICATE_TITLE");
     expect(error.candidates).toHaveLength(2);
     expect(error.candidates).toEqual(expect.arrayContaining([
@@ -141,24 +141,24 @@ describe("AgentSpecService.create", () => {
   it("rolls back the document when the audit append throws", async () => {
     const s = await setup();
     const failing = failingAudit();
-    await expect(new AgentSpecService(failing.unitOfWork).create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toThrow();
+    await expect(new AgentDocumentService(failing.unitOfWork).create(s.caller, s.sourceId, { title: "T", markdown: "x", metadata: {}, newDocument: false }, audit)).rejects.toThrow();
     expect(failing.counter.appends).toBe(1);
     expect(await docCount(s.sourceId)).toBe(0);
     expect(await count("SELECT COUNT(*) AS n FROM knowledge_revisions r JOIN knowledge_documents d ON d.id = r.document_id WHERE d.source_id = ?", [s.sourceId])).toBe(0);
   });
 
-  it("refuses a body under MAX_MARKDOWN_BYTES whose spec file exceeds the JSON cap, storing nothing", async () => {
+  it("refuses a body under MAX_MARKDOWN_BYTES whose document file exceeds the JSON cap, storing nothing", async () => {
     const s = await setup();
     // Each quote is one byte in the body and two in the JSON-encoded file.
     const markdown = '"'.repeat(MAX_MARKDOWN_BYTES - 10);
     expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);
-    expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
+    expect(markdownBytes(JSON.stringify(documentMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_DOCUMENT_FILE_JSON_BYTES);
     await expect(create(s, { title: "T", markdown })).rejects.toMatchObject({ code: "CONTENT_TOO_LARGE" });
     expect(await docCount(s.sourceId)).toBe(0);
   });
 });
 
-describe("AgentSpecService.update", () => {
+describe("AgentDocumentService.update", () => {
   const update = (s: Awaited<ReturnType<typeof setup>>, r1: { documentId: string; revisionId: string }, over: Record<string, unknown> = {}) =>
     s.service.update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "# Login redirect\nchanged", metadata: {}, ...over }, audit);
 
@@ -170,7 +170,7 @@ describe("AgentSpecService.update", () => {
     expect(await revCount(r1.documentId)).toBe(2);
     const cur = await current(r1.documentId);
     expect(cur).toMatchObject({ id: r2.revisionId, title: "Login redirect", metadata: { title: "Login redirect" } });
-    const rows = await auditRows(s.workspaceId, "AGENT_SPEC_REVISED");
+    const rows = await auditRows(s.workspaceId, "AGENT_DOCUMENT_REVISED");
     expect(rows).toHaveLength(1);
     const payload = typeof rows[0].payload === "string" ? JSON.parse(rows[0].payload) : rows[0].payload;
     expect(payload).toEqual({ bindingId: audit.bindingId, agent: "claude-code", revisionId: r2.revisionId, sourceId: s.sourceId });
@@ -207,7 +207,7 @@ describe("AgentSpecService.update", () => {
     const s = await setup();
     const r1 = await create(s);
     const body = (revisionId: string, markdown: string) =>
-      parseAgentSpecUpdate({ documentId: r1.documentId.toUpperCase(), expectedCurrentRevisionId: revisionId.toUpperCase(), filename: "login.md", markdown });
+      parseAgentDocumentUpdate({ documentId: r1.documentId.toUpperCase(), expectedCurrentRevisionId: revisionId.toUpperCase(), filename: "login.md", markdown });
     const r2 = await s.service.update(s.caller, body(r1.revisionId, "# Login redirect\nchanged"), audit);
     expect(r2).toMatchObject({ documentId: r1.documentId, revisionNo: 2, changed: true });
     await expect(s.service.update(s.caller, body(r1.revisionId, "# Login redirect\nthird"), audit)).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
@@ -243,15 +243,15 @@ describe("AgentSpecService.update", () => {
     const s = await setup();
     const r1 = await create(s);
     const failing = failingAudit();
-    await expect(new AgentSpecService(failing.unitOfWork).update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "new", metadata: {} }, audit)).rejects.toThrow();
+    await expect(new AgentDocumentService(failing.unitOfWork).update(s.caller, { documentId: r1.documentId, expectedCurrentRevisionId: r1.revisionId, markdown: "new", metadata: {} }, audit)).rejects.toThrow();
     expect(failing.counter.appends).toBe(1);
     expect(await revCount(r1.documentId)).toBe(1);
     expect((await current(r1.documentId))?.id).toBe(r1.revisionId);
   });
 });
 
-describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
-  it("refuses a Web save whose spec file exceeds the cap, writing nothing", async () => {
+describe("the Agent Documents rules on the Web path (spec §4.5)", () => {
+  it("refuses a Web save whose document file exceeds the cap, writing nothing", async () => {
     const s = await setup();
     const r1 = await create(s);
     const hub = new HubKnowledgeCommandServiceImpl(uow());
@@ -271,21 +271,21 @@ describe("the Agent Specs rules on the Web path (spec §4.5)", () => {
     expect(cur.id).toBe(renamed.revisionId);
     expect(cur.metadata).toEqual({ title: "Renamed" });
     // The real round trip: pull the file, parse it as the route does, upload it back.
-    const parsed = parseGenericMarkdownText({ sourcePath: "spec.md", text: specMarkdownFile(cur), sourceFileHash: "h" });
+    const parsed = parseGenericMarkdownText({ sourcePath: "spec.md", text: documentMarkdownFile(cur), sourceFileHash: "h" });
     const again = await s.service.update(s.caller, {
       documentId: r1.documentId, expectedCurrentRevisionId: cur.id, markdown: parsed.markdown, metadata: parsed.metadata, frontmatterTitle: parsed.resolvedTitle,
     }, audit);
     expect(again).toMatchObject({ changed: false, revisionId: cur.id });
   });
 
-  it("accepts a CRLF body whose newline-normalized spec file fits", async () => {
+  it("accepts a CRLF body whose newline-normalized document file fits", async () => {
     const s = await setup();
     // "\r\n" is 2 bytes in the body and 4 in JSON; normalized it is 1 and 2. Fits only when measured normalized.
-    const markdown = "\r\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100);
-    expect(markdownBytes(JSON.stringify(specMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_SPEC_FILE_JSON_BYTES);
+    const markdown = "\r\n".repeat(Math.floor(MAX_DOCUMENT_FILE_JSON_BYTES / 3) - 100);
+    expect(markdownBytes(JSON.stringify(documentMarkdownFile({ title: "T", markdown, metadata: {} })))).toBeGreaterThan(MAX_DOCUMENT_FILE_JSON_BYTES);
     expect(markdownBytes(markdown)).toBeLessThan(MAX_MARKDOWN_BYTES);
     const r = await create(s, { title: "T", markdown });
-    expect((await current(r.documentId))?.markdown).toBe("\n".repeat(Math.floor(MAX_SPEC_FILE_JSON_BYTES / 3) - 100));
+    expect((await current(r.documentId))?.markdown).toBe("\n".repeat(Math.floor(MAX_DOCUMENT_FILE_JSON_BYTES / 3) - 100));
   });
 
   it("refuses a Duplicate whose \" copy\" H1 pushes the body over MAX_MARKDOWN_BYTES, writing nothing", async () => {
@@ -316,10 +316,10 @@ describe("duplicate check and the trimmed title", () => {
   });
 });
 
-describe("AgentSpecService.list", () => {
+describe("AgentDocumentService.list", () => {
   const stamp = (revisionId: string, at: Date) => pool.query("UPDATE knowledge_revisions SET created_at = ? WHERE id = ?", [at, revisionId]);
 
-  it("lists ACTIVE specs newest-updated first with their current revision, never Notes or archived documents", async () => {
+  it("lists ACTIVE documents newest-updated first with their current revision, never Notes or archived documents", async () => {
     const s = await setup(true);
     const a = await create(s, { title: "A" });
     const b = await create(s, { title: "B" });
@@ -362,14 +362,14 @@ describe("AgentSpecService.list", () => {
       revisions: { ...r.revisions, findCurrent: noBody, findById: noBody, findByIds: noBody },
       tree: { ...r.tree, listCurrentRevisionSummaries: (id, limit) => { limits.push(limit); return r.tree.listCurrentRevisionSummaries(id, limit); } },
     });
-    const service = new AgentSpecService({ run: (work) => real.run((r) => work(wrap(r))), read: (work) => real.read((r) => work(wrap(r))) });
+    const service = new AgentDocumentService({ run: (work) => real.run((r) => work(wrap(r))), read: (work) => real.read((r) => work(wrap(r))) });
     const { documents, hasMore } = await service.list(s.caller, s.sourceId);
     expect(documents.map((d) => d.title).sort()).toEqual(["A", "B"]);
     expect(hasMore).toBe(false);
     expect(limits).toEqual([101]);
   });
 
-  it("answers an archived, a non-Agent-Specs and another workspace's Source as not found", async () => {
+  it("answers an archived, a non-Agent-Documents and another workspace's Source as not found", async () => {
     const s = await setup(true);
     const other = await setup();
     await expect(s.service.list(s.caller, s.notesId)).rejects.toMatchObject({ code: "SOURCE_NOT_FOUND" });

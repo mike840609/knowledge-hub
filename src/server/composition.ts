@@ -3,7 +3,7 @@ import { FeedbackReportService } from "@/modules/personal/application/feedback-r
 import { FeedbackReportQueryService } from "@/modules/personal/application/feedback-report-query-service";
 import { MariaDbFeedbackReportStore } from "@/infrastructure/database/mariadb/repositories/feedback-reports";
 import { cache } from "react";
-import { AgentSpecService } from "@/modules/knowledge/application/agent-spec-service";
+import { AgentDocumentService } from "@/modules/knowledge/application/agent-document-service";
 import { DocumentReviewService } from "@/modules/knowledge/application/document-review-service";
 import { AuthUnavailableError } from "@/modules/identity/domain/identity-session-errors";
 import { DomainError } from "@/shared/domain/errors";
@@ -213,15 +213,15 @@ export function agentReadServices(): {
 }
 
 /**
- * `/api/agent/specs` (agent specs design §4). Like agentReadServices it bypasses
+ * `/api/agent/agent-documents` (agent documents design §4). Like agentReadServices it bypasses
  * applicationServices(): the caller is an export credential, not a browser identity.
  */
-export function agentSpecServices() {
+export function agentDocumentServices() {
   const unitOfWork = new MariaDbUnitOfWork(getDatabasePool());
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(getDatabasePool());
   return {
     access: new AgentReadAccessService(taskUnitOfWork),
-    spec: new AgentSpecService(unitOfWork),
+    agentDocuments: new AgentDocumentService(unitOfWork),
     reviews: new DocumentReviewService(unitOfWork, undefined, reviewWritesEnabled),
     sources: unitOfWork,
   };

@@ -4,7 +4,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
-import { applyAgentSpecsRules } from "../../domain/agent-spec";
+import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractDocumentLinks } from "../../domain/document-links";
 import { isRevisionContentUnchanged } from "../../domain/revision";
 import {
@@ -52,8 +52,8 @@ export async function createRevisionInTransaction(
   if (source.status !== "ACTIVE") throw new SourceArchivedError();
   if (source.ownership !== "HUB_MANAGED") throw new SourceReadOnlyError();
   await lockWorkspaceForMutation(repositories, caller, source.workspaceId, "content-write");
-  // Agent Specs rules (spec §4.5): before the no-op comparison and the insert.
-  if (source.sourceRole === "AGENT_SPECS") input = { ...input, ...applyAgentSpecsRules(input) };
+  // Agent Documents rules (spec §4.5): before the no-op comparison and the insert.
+  if (source.sourceRole === "AGENT_DOCUMENTS") input = { ...input, ...applyAgentDocumentsRules(input) };
   const document = await repositories.documents.lockById(input.documentId);
   if (!document) throw new DocumentNotFoundError();
   if (document.status !== "ACTIVE") throw new DocumentArchivedError();

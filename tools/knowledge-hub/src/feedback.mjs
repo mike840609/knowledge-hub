@@ -6,9 +6,9 @@ export async function runFeedback(flags, documentId) {
     flags = decodeExportProfile(flags);
     const project = context(flags);
     const query = new URLSearchParams({ id: documentId, ...(flags.all ? { all: "1" } : {}) });
-    const { status, body } = await request(project, "GET", `/api/agent/specs?${query}`);
+    const { status, body } = await request(project, "GET", `/api/agent/agent-documents?${query}`);
     if (status === 404) {
-      console.error(`Not found. Check the document ID with \`knowledge-hub spec list${profileOption(flags.profile)}\`.`);
+      console.error(`Not found. Check the document ID with \`knowledge-hub doc list${profileOption(flags.profile)}\`.`);
       return EXIT.ACTION;
     }
     if (status === 413) {

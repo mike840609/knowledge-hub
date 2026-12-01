@@ -27,10 +27,10 @@ async function insertHubSource(workspaceId: string, actorId: string, sourceRole?
 const policyOf = (id: string) => new MariaDbUnitOfWork(pool).run((r) => r.sourcePolicy.findById(id));
 
 describe("source role", () => {
-  it("round-trips AGENT_SPECS through the source policy", async () => {
+  it("round-trips AGENT_DOCUMENTS through the source policy", async () => {
     const { owner, workspaceId } = await seedMySpace(pool);
-    const id = await insertHubSource(workspaceId, owner.id, "AGENT_SPECS");
-    expect((await policyOf(id))?.sourceRole).toBe("AGENT_SPECS");
+    const id = await insertHubSource(workspaceId, owner.id, "AGENT_DOCUMENTS");
+    expect((await policyOf(id))?.sourceRole).toBe("AGENT_DOCUMENTS");
   });
 
   it("leaves unmarked sources null and allows many", async () => {
@@ -41,9 +41,9 @@ describe("source role", () => {
     expect((await policyOf(b))?.sourceRole).toBeNull();
   });
 
-  it("rejects a second AGENT_SPECS source in one workspace", async () => {
+  it("rejects a second AGENT_DOCUMENTS source in one workspace", async () => {
     const { owner, workspaceId } = await seedMySpace(pool);
-    await insertHubSource(workspaceId, owner.id, "AGENT_SPECS");
-    await expect(insertHubSource(workspaceId, owner.id, "AGENT_SPECS")).rejects.toThrow();
+    await insertHubSource(workspaceId, owner.id, "AGENT_DOCUMENTS");
+    await expect(insertHubSource(workspaceId, owner.id, "AGENT_DOCUMENTS")).rejects.toThrow();
   });
 });

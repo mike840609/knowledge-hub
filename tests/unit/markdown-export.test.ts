@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { exportMarkdown, exportName, exportZip, specMarkdownFile } from "@/lib/markdown-export";
+import { exportMarkdown, exportName, exportZip, documentMarkdownFile } from "@/lib/markdown-export";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { isRevisionContentUnchanged } from "@/modules/knowledge/domain/revision";
 describe("portable Markdown export", () => {
@@ -31,12 +31,12 @@ describe("portable Markdown export", () => {
   });
 });
 
-describe("specMarkdownFile", () => {
+describe("documentMarkdownFile", () => {
   const parseSpec = (text: string) => parseGenericMarkdownText({ sourcePath: "spec.md", text, sourceFileHash: "h" });
 
   it.each(["# Spec\nbody", "\n# Spec\nbody"])("round-trips a body byte for byte (%j)", (markdown) => {
     const input = { title: "Spec", markdown, metadata: { tags: ["a"], title: "Other" } };
-    const file = specMarkdownFile(input);
+    const file = documentMarkdownFile(input);
     const parsed = parseSpec(file);
     expect(parsed.markdown).toBe(markdown);
     expect(parsed.metadata).toEqual({ tags: ["a"], title: "Spec" });
@@ -47,6 +47,6 @@ describe("specMarkdownFile", () => {
   });
 
   it("writes exactly one newline after the closing fence", () => {
-    expect(specMarkdownFile({ title: "T", markdown: "# T", metadata: {} })).toBe("---\ntitle: T\n---\n# T");
+    expect(documentMarkdownFile({ title: "T", markdown: "# T", metadata: {} })).toBe("---\ntitle: T\n---\n# T");
   });
 });

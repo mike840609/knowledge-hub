@@ -1,14 +1,14 @@
-import { MAX_SPEC_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
+import { MAX_DOCUMENT_FILE_JSON_BYTES, markdownBytes } from "@/lib/markdown-limits";
 import { isRecoveryFilename } from "@/lib/recovered-title";
-import { AGENT_NAME } from "@/modules/knowledge/domain/agent-spec";
+import { AGENT_NAME } from "@/modules/knowledge/domain/agent-document";
 import type { KnowledgeMetadata } from "@/modules/knowledge/domain/content";
 import { parseGenericMarkdownText, sourceFileHash } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { SourceImportError } from "@/modules/sources/domain/import-errors";
 import { ContentTooLargeError, DomainError } from "@/shared/domain/errors";
 import { MAX_MARKDOWN_BYTES, checkedTitle, readId, readObject, readString } from "./authoring-input";
 
-export type AgentSpecCreateBody = { title: string; markdown: string; metadata: KnowledgeMetadata; newDocument: boolean; agent?: string };
-export type AgentSpecUpdateBody = {
+export type AgentDocumentCreateBody = { title: string; markdown: string; metadata: KnowledgeMetadata; newDocument: boolean; agent?: string };
+export type AgentDocumentUpdateBody = {
   documentId: string;
   expectedCurrentRevisionId: string;
   title?: string;
@@ -17,17 +17,17 @@ export type AgentSpecUpdateBody = {
   metadata: KnowledgeMetadata;
   agent?: string;
 };
-export type AgentSpecGet = { kind: "feedback"; documentId: string } | { kind: "file"; documentId: string } | { kind: "list" };
+export type AgentDocumentGet = { kind: "feedback"; documentId: string } | { kind: "file"; documentId: string } | { kind: "list" };
 
 /** The file is already measured JSON-encoded, so no escaping multiplier; stays under Vercel's 4.5 MB. */
-const MAX_BODY_BYTES = MAX_SPEC_FILE_JSON_BYTES + 64 * 1024;
+const MAX_BODY_BYTES = MAX_DOCUMENT_FILE_JSON_BYTES + 64 * 1024;
 
 const invalid = (message: string): never => {
   throw new DomainError("INVALID_REQUEST", message);
 };
 
 /** Counts the bytes actually read and stops past the cap; `Content-Length` is never trusted. */
-export async function readAgentSpecBody(request: Request): Promise<unknown> {
+export async function readAgentDocumentBody(request: Request): Promise<unknown> {
   const reader = request.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -37,7 +37,7 @@ export async function readAgentSpecBody(request: Request): Promise<unknown> {
     size += value.byteLength;
     if (size > MAX_BODY_BYTES) {
       await reader.cancel();
-      throw new ContentTooLargeError("The request body is over the transfer limit. Nothing was saved; shorten the spec and try again.");
+      throw new ContentTooLargeError("The request body is over the transfer limit. Nothing was saved; shorten the document and try again.");
     }
     chunks.push(value);
   }
@@ -61,7 +61,7 @@ function checkKeys(record: Record<string, unknown>, allowed: readonly string[]):
 
 function readFilename(record: Record<string, unknown>): string {
   const filename = readString(record, "filename");
-  if (isRecoveryFilename(filename)) invalid("Provide the spec's own file; a recovery copy (.kh-recovery.md) is not a spec.");
+  if (isRecoveryFilename(filename)) invalid("Provide the document's own file; a recovery copy (.kh-recovery.md) is not a document.");
   if (!filename.toLowerCase().endsWith(".md") || filename.length <= 3 || /[/\\]/.test(filename)) invalid("Provide filename as a base name ending in .md.");
   return filename;
 }
@@ -77,7 +77,7 @@ function readAgent(record: Record<string, unknown>): string | undefined {
 function parseFile(filename: string, markdown: string) {
   try {
     const parsed = parseGenericMarkdownText({ sourcePath: filename, text: markdown, sourceFileHash: sourceFileHash(new TextEncoder().encode(markdown)) });
-    if (markdownBytes(parsed.markdown) > MAX_MARKDOWN_BYTES) throw new ContentTooLargeError("The spec Markdown is over the size limit. Nothing was saved; shorten the spec and try again.");
+    if (markdownBytes(parsed.markdown) > MAX_MARKDOWN_BYTES) throw new ContentTooLargeError("The document Markdown is over the size limit. Nothing was saved; shorten the document and try again.");
     return parsed;
   } catch (error) {
     if (error instanceof SourceImportError) return invalid(error.message);
@@ -85,7 +85,7 @@ function parseFile(filename: string, markdown: string) {
   }
 }
 
-export function parseAgentSpecCreate(body: unknown): AgentSpecCreateBody {
+export function parseAgentDocumentCreate(body: unknown): AgentDocumentCreateBody {
   const record = readObject(body);
   checkKeys(record, ["filename", "title", "markdown", "agent", "newDocument"]);
   const filename = readFilename(record);
@@ -103,7 +103,7 @@ export function parseAgentSpecCreate(body: unknown): AgentSpecCreateBody {
   };
 }
 
-export function parseAgentSpecUpdate(body: unknown): AgentSpecUpdateBody {
+export function parseAgentDocumentUpdate(body: unknown): AgentDocumentUpdateBody {
   const record = readObject(body);
   checkKeys(record, ["documentId", "expectedCurrentRevisionId", "filename", "title", "markdown", "agent"]);
   // The base is compared as a string, so the same UUID in upper case must not read as a conflict.
@@ -126,7 +126,7 @@ export function parseAgentSpecUpdate(body: unknown): AgentSpecUpdateBody {
   };
 }
 
-export function parseAgentSpecGet(id: string | null, list: string | null, file: string | null): AgentSpecGet {
+export function parseAgentDocumentGet(id: string | null, list: string | null, file: string | null): AgentDocumentGet {
   if (file !== null && file !== "1") invalid("Provide file as 1.");
   if (list !== null) {
     if (list !== "1" || id !== null || file !== null) invalid("Provide either id or list=1.");

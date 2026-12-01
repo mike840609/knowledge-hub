@@ -1,4 +1,4 @@
-const EXEMPT_EXACT = new Set(["/s", "/api/share-review", "/api/health", "/api/task-results/ingest", "/cli/knowledge-hub.tgz", "/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/specs"]);
+const EXEMPT_EXACT = new Set(["/s", "/api/share-review", "/api/health", "/api/task-results/ingest", "/cli/knowledge-hub.tgz", "/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
 const EXEMPT_PREFIXES = ["/s/", "/api/share-review/", "/sample-wiki/"];
 
 /**

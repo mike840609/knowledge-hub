@@ -58,21 +58,21 @@ describe("the Task export setup page", () => {
 
   it("says the token also reads every document and task result in My Space", async () => {
     await issueToken();
-    expect(container.textContent).toContain("The token can read every document and task result in your My Space, add task results, and create and update specs in Agent Specs; it cannot change any other document.");
+    expect(container.textContent).toContain("The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.");
   });
 
-  it("says in the tooltip that any agent can write specs, and keeps task results to two agents", () => {
+  it("says in the tooltip that any agent can write documents, and keeps task results to two agents", () => {
     tip.show = true;
     render([binding]);
     const tooltip = container.querySelector("[data-tooltip]")!.textContent!;
-    expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write specs in Agent Specs, with the knowledge-hub command.");
+    expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the knowledge-hub command.");
     expect(tooltip).toContain("saving task results is supported for those two");
   });
 
-  it("draws Documents as writable in Agent Specs only, and says it in the caption", () => {
+  it("draws Documents as writable in Agent Documents only, and says it in the caption", () => {
     act(() => root.render(createElement(AgentDiagram)));
-    expect(container.querySelector("svg")!.textContent).toContain("Write (Agent Specs)");
-    expect(container.querySelector("figcaption")!.textContent).toBe("Runs only when you type a skill. Agents write documents only in Agent Specs, and reach only this My Space.");
+    expect(container.querySelector("svg")!.textContent).toContain("Write (Agent Documents)");
+    expect(container.querySelector("figcaption")!.textContent).toBe("Runs only when you type a skill. Agents write documents only in Agent Documents, and reach only this My Space.");
   });
 
   it("never says an agent cannot change or edit documents outright", () => {

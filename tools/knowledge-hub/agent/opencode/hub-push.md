@@ -1,5 +1,5 @@
 ---
-description: Create or update a spec in the user's Knowledge Hub My Space from a local Markdown file
+description: Add a local Markdown document to Agent Documents in My Space, or update the version uploaded earlier
 ---
 
 Read the file {{SKILL_PATH}} and follow it exactly. It is the only source of these

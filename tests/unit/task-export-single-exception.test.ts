@@ -165,8 +165,8 @@ describe("the one caller-less task-knowledge write", () => {
     // composition.ts defines agentReadServices.
     expect(outside(/\bagentScope\(/, ["server/agent-read.ts"])).toEqual([]);
     expect(outside(/\bagentReadServices\(/, ["server/agent-read.ts", "server/composition.ts"])).toEqual([]);
-    expect(outside(/\bagentSpecScope\(/, ["server/agent-read.ts"])).toEqual([]);
-    expect(outside(/\bagentSpecServices\(/, ["server/agent-read.ts", "server/composition.ts"])).toEqual([]);
+    expect(outside(/\bagentDocumentScope\(/, ["server/agent-read.ts"])).toEqual([]);
+    expect(outside(/\bagentDocumentServices\(/, ["server/agent-read.ts", "server/composition.ts"])).toEqual([]);
   });
 
   it("keeps internal helpers reachable only from application/", () => {

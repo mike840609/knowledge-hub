@@ -1,13 +1,13 @@
 # 任務匯出設定
 
 把用 Claude Code 或 OpenCode 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
-匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Specs」來源中建立與更新規格，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-spec`）才會送出。
+匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Documents」來源中建立與更新文件，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-push`）才會送出。
 
 [English](task-export-setup.md)
 
 ## 升級須知
 
-要取得規格指令，請分兩步升級：先重新安裝 CLI（用設定頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-spec` 與 `/hub-feedback`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這兩個 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
+要取得文件指令，請分兩步升級：先重新安裝 CLI（用設定頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push` 與 `/hub-feedback`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這兩個 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
 從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到設定頁輪替它。若要完全停止某把 token 的讀取，請到設定頁撤銷它；撤銷也會一併停止匯出。
 
@@ -26,7 +26,7 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 
 - `npm install -g` 安裝 Hub 自己提供的 `knowledge-hub` 指令，版本一定和伺服器一致。
 - `install-agent` 在 `~/.claude/skills/hub-export/SKILL.md` 安裝 Claude Code Skill，並在
-  `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-spec`、`hub-feedback` 也以同樣方式安裝。
+  `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-push`、`hub-feedback` 也以同樣方式安裝。
   它不會覆寫你改過的檔案；加 `--force` 才會取代。加 `--claude` 只裝 Claude Code。
 - `configure` 把 Hub URL、binding 與密鑰存在你的使用者設定目錄，只有你能讀取。它不會印出密鑰，也不會把密鑰寫進專案。不加 `--token` 時，會改在隱藏輸入提示詢問密鑰。
 
@@ -69,7 +69,7 @@ Agent 寫出的內容長這樣，完成時間由指令補上：
 ## 4. 搜尋與讀取 My Space
 
 同一把 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。當你要求時，
-Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，不會改變文件。寫入規格見下一節。
+Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，不會改變文件。寫入文件見下一節。
 
 - `knowledge-hub search <words>` 搜尋使用中的文件。加上 `--tasks` 則改為搜尋你的任務結果。
   每筆結果會印出 ID、路徑（沒有路徑時為 `-`）、標題，以及縮排的摘要；`No results.`
@@ -98,22 +98,22 @@ knowledge-hub status
 | 3 | 沒有可信的回應（網路、逾時、轉址、伺服器錯誤、任務搜尋未啟用） | 稍後再要求同樣的搜尋或讀取 |
 | 4 | 需要你的動作（token 被拒、路徑對到多篇文件、內容過大、找不到） | 照印出的下一步做 |
 
-## 5. 規格
+## 5. 文件
 
-規格是你放在專案裡的一個 Markdown 檔。`/hub-spec` 把它存成 My Space「Agent Specs」來源中的一篇文件（第一次使用時由 Hub 建立該來源），`/hub-feedback` 讀取審閱者對它的留言。兩者都只在你輸入時執行。token 只能在「Agent Specs」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
+文件在這裡指你放在專案裡的一個 Markdown 檔，例如 RFC、提案、設計文件或 runbook。`/hub-push docs/rfc-login.md` 把它存成 My Space「Agent Documents」來源中的一篇文件（第一次使用時由 Hub 建立該來源），`/hub-feedback` 讀取審閱者對它的留言，再次 `/hub-push` 同一個檔案則儲存你的修改。兩者都只在你輸入時執行。token 只能在「Agent Documents」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
 
-- `knowledge-hub spec new --file <path> [--title <title>] [--agent <name>]` 上傳新規格，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
-- `knowledge-hub spec update --file <path>` 為先前上傳過的規格儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub spec pull <id> --out <新路徑>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `spec update`。
-- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`spec update` 會說明並且不寫入任何東西。用 `knowledge-hub spec list` 依標題找到文件，`spec pull` 到新路徑，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub spec attach --doc <id> --base <revisionId> --file <path>`。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `spec list`、`feedback` 或 `read`。
-- **標題重複：** `spec new` 會拒絕「Agent Specs」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份規格，照上面的方式 attach；若是另一份規格，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Hub 改過名的規格不會被找到。若 `spec new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。
-- `knowledge-hub feedback <documentId> [--all]` 印出規格上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `spec list` 找出 ID。
+- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
+- `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <新路徑>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
+- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `knowledge-hub doc list` 依標題找到文件，`doc pull` 到新路徑，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>`。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
+- **標題重複：** `doc new` 會拒絕「Agent Documents」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份文件，照上面的方式 attach；若是另一份文件，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Hub 改過名的文件不會被找到。若 `doc new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。
+- `knowledge-hub feedback <documentId> [--all]` 印出文件上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `doc list` 找出 ID。
 - 每個指令都能加 `--profile <name>`，和其他指令相同。
 
-**誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享規格仍是在 Hub 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Specs」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
+**誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享文件仍是在 Hub 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Documents」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
 
-**審閱者留言需要 Hub 開啟審閱寫入：** 在伺服器設定 `KM_REVIEW_WRITES_ENABLED=true`。未開啟時，收件者可以讀取分享但不能留言，`/hub-feedback` 只會找到既有的討論。上傳與更新規格不受影響。
+**審閱者留言需要 Hub 開啟審閱寫入：** 在伺服器設定 `KM_REVIEW_WRITES_ENABLED=true`。未開啟時，收件者可以讀取分享但不能留言，`/hub-feedback` 只會找到既有的討論。上傳與更新文件不受影響。
 
-如果「Agent Specs」已被封存，寫入會被拒絕（結束碼 4）；請在 Knowledge Hub 還原該來源後再執行一次。
+如果「Agent Documents」已被封存，寫入會被拒絕（結束碼 4）；請在 Knowledge Hub 還原該來源後再執行一次。
 
 ## 匯出沒有成功時
 

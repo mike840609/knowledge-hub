@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateReviewBody, validateReviewIdempotencyKey, projectReviewerThread, projectSpecFeedbackThreads, type ReviewCommentView, type ReviewThreadView } from "@/modules/knowledge/domain/document-review";
+import { validateReviewBody, validateReviewIdempotencyKey, projectReviewerThread, projectAgentFeedbackThreads, type ReviewCommentView, type ReviewThreadView } from "@/modules/knowledge/domain/document-review";
 describe("review validation", () => {
   it("counts Unicode codepoints and rejects blank bodies", () => {
     expect(validateReviewBody("😀".repeat(3000))).toHaveLength(6000);
@@ -85,14 +85,14 @@ describe("a comment its author edited or deleted",()=>{
  });
 });
 
-describe("projectSpecFeedbackThreads", () => {
+describe("projectAgentFeedbackThreads", () => {
   const view = (id: string, comments: Partial<ReviewCommentView>[], over: Partial<ReviewThreadView> = {}): ReviewThreadView => ({
     id, status: "OPEN", createdAt: new Date(0), updatedAt: new Date(0), currentAnchor: { match: "OUTDATED" },
     comments: comments.map((c, i) => ({ id: `${id}-${i}`, threadId: id, authorName: "Rae", body: "text", visibility: "VISIBLE", createdAt: new Date(0), editedAt: null, deleted: false, own: false, ...c })),
     ...over,
   });
   it("keeps only visible, non-deleted comments, drops emptied threads and strips mention fields", () => {
-    const out = projectSpecFeedbackThreads([
+    const out = projectAgentFeedbackThreads([
       view("a", [{ visibility: "HIDDEN", body: "Comment hidden by document owner" }, { own: true, mentions: [{ name: "M", nameEn: null, empId: "E1" }], mentionsMe: true }], { status: "RESOLVED" }),
       view("b", [{ visibility: "HIDDEN" }]),
       view("c", [{ deleted: true, body: "" }]),

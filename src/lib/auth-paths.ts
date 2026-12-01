@@ -5,7 +5,7 @@ const SHARED_READ = /^\/s\/[A-Za-z0-9_-]{1,128}$/;
 const SHARED_RETURN = new RegExp(`^/s/[A-Za-z0-9_-]{1,128}(?:/open)?(?:\\?d=${SHARED_DOCUMENT_ID})?$`);
 const WORKSPACE_RETURN = /^\/w\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9._~/-]*)?$/;
 /** The agent read routes, exempt by these exact pathnames only (agent read access design §4). */
-const AGENT_READ_PATHS = new Set(["/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/specs"]);
+const AGENT_READ_PATHS = new Set(["/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
 
 export function isGooglePublicPath(pathname: string): boolean {
   if (pathname === "/login" || pathname === "/api/health" || pathname === "/s") return true;

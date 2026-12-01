@@ -5,24 +5,24 @@ import { lockWorkspaceForMutation } from "@/modules/workspaces/application/works
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import type { SourceUnitOfWork } from "../ports/unit-of-work";
 
-export const AGENT_SPECS_SOURCE_NAME = "Agent Specs";
+export const AGENT_DOCUMENTS_SOURCE_NAME = "Agent Documents";
 
 type RoleSource = { id: string; status: "ACTIVE" | "ARCHIVED"; sourceRole?: string | null };
 
 /** The Source is found by its role, never its name: a rename must not lose it (spec §3.1). */
-function pickAgentSpecs(sources: readonly RoleSource[]): { id: string; status: "ACTIVE" | "ARCHIVED" } | null {
-  const found = sources.find((source) => source.sourceRole === "AGENT_SPECS");
+function pickAgentDocuments(sources: readonly RoleSource[]): { id: string; status: "ACTIVE" | "ARCHIVED" } | null {
+  const found = sources.find((source) => source.sourceRole === "AGENT_DOCUMENTS");
   return found ? { id: found.id, status: found.status } : null;
 }
 
-export function findAgentSpecsSource(
+export function findAgentDocumentsSource(
   unitOfWork: SourceUnitOfWork,
   caller: CallerContext,
   workspaceId: string,
 ): Promise<{ id: string; status: "ACTIVE" | "ARCHIVED" } | null> {
   return unitOfWork.read(async (r) => {
     await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
-    return pickAgentSpecs(await r.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }));
+    return pickAgentDocuments(await r.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }));
   });
 }
 
@@ -33,13 +33,13 @@ export function findAgentSpecsSource(
  * re-reads and returns the winner's Source. An archived Source is returned as is; the
  * caller decides what that means.
  */
-export async function ensureAgentSpecsSource(
+export async function ensureAgentDocumentsSource(
   unitOfWork: SourceUnitOfWork,
   caller: CallerContext,
   workspaceId: string,
 ): Promise<string> {
   const lookup = (repositories: Parameters<Parameters<SourceUnitOfWork["run"]>[0]>[0]) =>
-    repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }).then(pickAgentSpecs);
+    repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true }).then(pickAgentDocuments);
   try {
     return await unitOfWork.run(async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
@@ -49,7 +49,7 @@ export async function ensureAgentSpecsSource(
       const now = new Date();
       const id = uuidv7();
       await repositories.sources.insert({
-        id, name: AGENT_SPECS_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "AGENT_SPECS",
+        id, name: AGENT_DOCUMENTS_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "AGENT_DOCUMENTS",
         status: "ACTIVE", syncVersion: 0, createdBy: caller.identity.id, updatedBy: caller.identity.id,
         archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
       });
