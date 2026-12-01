@@ -62,7 +62,7 @@ function checkKeys(record: Record<string, unknown>, allowed: readonly string[]):
 function readFilename(record: Record<string, unknown>): string {
   const filename = readString(record, "filename");
   if (isRecoveryFilename(filename)) invalid("Provide the spec's own file; a recovery copy (.kh-recovery.md) is not a spec.");
-  if (!filename.endsWith(".md") || filename.length <= 3 || /[/\\]/.test(filename)) invalid("Provide filename as a base name ending in .md.");
+  if (!filename.toLowerCase().endsWith(".md") || filename.length <= 3 || /[/\\]/.test(filename)) invalid("Provide filename as a base name ending in .md.");
   return filename;
 }
 
@@ -106,8 +106,9 @@ export function parseAgentSpecCreate(body: unknown): AgentSpecCreateBody {
 export function parseAgentSpecUpdate(body: unknown): AgentSpecUpdateBody {
   const record = readObject(body);
   checkKeys(record, ["documentId", "expectedCurrentRevisionId", "filename", "title", "markdown", "agent"]);
-  const documentId = readId(record, "documentId");
-  const expectedCurrentRevisionId = readId(record, "expectedCurrentRevisionId");
+  // The base is compared as a string, so the same UUID in upper case must not read as a conflict.
+  const documentId = readId(record, "documentId").toLowerCase();
+  const expectedCurrentRevisionId = readId(record, "expectedCurrentRevisionId").toLowerCase();
   const filename = readFilename(record);
   const markdown = readString(record, "markdown");
   const title = record.title === undefined ? undefined : readString(record, "title");

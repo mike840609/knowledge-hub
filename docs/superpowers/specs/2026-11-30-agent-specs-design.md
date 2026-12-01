@@ -232,7 +232,7 @@ them, and no route constructs a service or a database connection.
 - The route accepts `filename`, `markdown`, optional `title`, optional `agent` and optional
   `newDocument` (a boolean, §4) only;
   `metadata`, `sourceId`, `parentId`, `documentId` and `workspaceId` are refused if present.
-  `filename` is the local file's base name (`.md`, no directory part): the CLI sends it so the
+  `filename` is the local file's base name (`.md` in any case, as the CLI checks it; no directory part): the CLI sends it so the
   server can apply the upload path's title fallback. No path beyond the base name is sent.
   A recovery copy's name (`isRecoveryFilename`: `.kh-recovery.md` in any case, with or without a
   browser's ` (1)`) is refused (422) on create and update, since the parser would read its recovery
@@ -288,7 +288,8 @@ them, and no route constructs a service or a database connection.
 
 ### 4.2 Update input
 
-- `documentId` and `expectedCurrentRevisionId` are required UUIDs.
+- `documentId` and `expectedCurrentRevisionId` are required UUIDs, in any case. The route lowercases
+  both, so the base check (a string comparison) does not read an upper-case base as a conflict.
 - `title` is optional. Precedence is explicit `--title`, then the file's frontmatter title,
   then the current revision's title. This keeps the file authoritative without letting a
   body-only edit rename the document. A title is normalized exactly as the Web editor's is.

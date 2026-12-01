@@ -168,6 +168,22 @@ describe("POST /api/agent/specs", () => {
     expect(injected.spec.update).not.toHaveBeenCalled();
   });
 
+  it("accepts a .md extension in any case, as the CLI does, and still refuses a recovery copy in upper case", async () => {
+    for (const filename of ["README.MD", "notes.Md"]) {
+      expect((await post({ filename, markdown: "x" })).status).toBe(201);
+      expect((await patch({ documentId: DOC, expectedCurrentRevisionId: REV, filename, markdown: "x" })).status).toBe(200);
+    }
+    expect(injected.spec.create).toHaveBeenLastCalledWith(caller, SOURCE, expect.objectContaining({ title: "notes" }), expect.anything());
+    const recovery = await post({ filename: "spec.kh-recovery.MD", markdown: "x" });
+    expect(recovery.status).toBe(422);
+    expect(await code(recovery)).toBe("INVALID_REQUEST");
+  });
+
+  it("passes the update's document and base revision IDs on in lower case", async () => {
+    expect((await patch({ documentId: DOC.toUpperCase(), expectedCurrentRevisionId: REV.toUpperCase(), filename: "a.md", markdown: "x" })).status).toBe(200);
+    expect(injected.spec.update).toHaveBeenCalledWith(caller, expect.objectContaining({ documentId: DOC, expectedCurrentRevisionId: REV }), expect.anything());
+  });
+
   it("refuses a body that is not valid UTF-8 as INVALID_REQUEST 422 instead of storing U+FFFD", async () => {
     const json = new TextEncoder().encode('{"filename":"a.md","markdown":"abc');
     const tail = new TextEncoder().encode('def"}');

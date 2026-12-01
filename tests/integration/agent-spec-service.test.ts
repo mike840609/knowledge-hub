@@ -12,6 +12,7 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { seedMySpace } from "./task-knowledge-fixtures";
+import { parseAgentSpecUpdate } from "@/server/agent-spec-input";
 
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -200,6 +201,17 @@ describe("AgentSpecService.update", () => {
     await expect(update(s, r1, { markdown: "third" })).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
     expect((await current(r1.documentId))?.id).toBe(r2.revisionId);
     expect((await auditRows(s.workspaceId)).length).toBe(events);
+  });
+
+  it("accepts the current base written in upper case through the route parser, and still refuses a stale one", async () => {
+    const s = await setup();
+    const r1 = await create(s);
+    const body = (revisionId: string, markdown: string) =>
+      parseAgentSpecUpdate({ documentId: r1.documentId.toUpperCase(), expectedCurrentRevisionId: revisionId.toUpperCase(), filename: "login.md", markdown });
+    const r2 = await s.service.update(s.caller, body(r1.revisionId, "# Login redirect\nchanged"), audit);
+    expect(r2).toMatchObject({ documentId: r1.documentId, revisionNo: 2, changed: true });
+    await expect(s.service.update(s.caller, body(r1.revisionId, "# Login redirect\nthird"), audit)).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
+    expect((await current(r1.documentId))?.id).toBe(r2.revisionId);
   });
 
   it("answers 404 for another user's My Space and writes nothing", async () => {
