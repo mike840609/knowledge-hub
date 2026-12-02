@@ -220,7 +220,7 @@ test('touch tree controls stay visible, usable and separated in both themes', as
     await mobile.screenshot({ path: info.outputPath('mobile-menu-light.png') });
     await mobile.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
     await expect(row).toHaveAttribute('aria-current', 'page');
-    await expect(row).toHaveCSS('background-color', 'rgb(35, 37, 61)');
+    await expect(row).toHaveCSS('background-color', 'rgb(40, 42, 66)');
     await mobile.screenshot({ path: info.outputPath('mobile-menu-dark.png') });
   } finally { await context.close(); }
 });
