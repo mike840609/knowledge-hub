@@ -141,7 +141,8 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   // 9. The Agents page lists the revision skill, says writes are bounded, and its description names no agent.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible(ROUND_TRIP);
-  await expect(page.locator("section").filter({ has: page.getByRole("heading", { name: "Skills", exact: true }) }).locator("code").filter({ hasText: /^\/hub-revise$/ })).toBeVisible();
+  const skillCommands = page.locator("section").filter({ has: page.getByRole("heading", { name: "Skills", exact: true }) }).getByRole("listitem").locator("code");
+  await expect(skillCommands).toHaveText(["/hub-search", "/hub-read", "/hub-feedback", "/hub-revise", "/hub-export", "/hub-push"]);
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
   const description = page.getByText("Let your AI agent search and read My Space, and save finished tasks to it.");
   await expect(description).toBeVisible();

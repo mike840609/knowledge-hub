@@ -185,6 +185,21 @@ describe("the hub-push Skill", () => {
 });
 
 describe("the hub-revise Skill", () => {
+  it("checks document identity and revision using the values the CLI exposes", () => {
+    const text = skill("hub-revise").replace(/\s+/g, " ");
+    expect(text).toContain("documentId with the requested document ID");
+    expect(text).toContain("revisionId with the Revision ID printed by pull");
+    expect(text).toContain("reread both once with a fresh output path");
+  });
+
+  it("preserves local edits, shows the diff, and requires a separate upload request", () => {
+    const text = skill("hub-revise").replace(/\s+/g, " ");
+    expect(text).toContain("Snapshot the current local file, including any uncommitted edits");
+    expect(text).toContain("Check the local file still matches the snapshot before writing");
+    expect(text).toContain("Show the before/after diff against the local snapshot");
+    expect(text).toContain("Uploading requires a separate request from the owner via `/hub-push`");
+  });
+
   it("stops before editing on a CLI failure or a repeated snapshot mismatch", () => {
     const readStep = skill("hub-revise").split("## Apply the feedback locally")[0];
     expect(readStep).toMatch(/if any CLI command fails or the snapshots still disagree after the retry,[\s\S]*?stop without editing the local file/i);

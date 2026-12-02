@@ -3,7 +3,7 @@
 Renamed from Agent Specs (2026-12-01, PR review): the same flow serves RFCs, proposals, design documents and runbooks.
 
 **Status:** Proposed, 2026-11-30.
-**Scope:** Two agent commands, `/hub-push` and `/hub-feedback`; one CLI command family,
+**Scope:** Three agent skills, `/hub-push`, `/hub-feedback` and `/hub-revise`; one CLI command family,
 `knowledge-hub doc` and `knowledge-hub feedback`; one dedicated HUB_MANAGED Source in the
 owner's My Space; one credential-authenticated write/feedback route family. The owner remains
 the only editor. PM, users and developers discuss through the existing NAMED share links.
@@ -593,10 +593,16 @@ Rules:
   the document title as `doc list` or the upload gave it.
 - Never infer a person's identity beyond the display name in the output.
 
+### Local revision with `hub-revise`
+
+On request, compare open feedback with the pulled revision and apply supported
+changes to the owner's local Markdown file. Preserve existing local edits, show
+the diff and account for each thread. Uploading requires a separate owner request.
+
 ### 6.3 Installation and the Agents page
 
-Both Skills ship under `tools/knowledge-hub/agent/`, with OpenCode adapters under
-`agent/opencode/`. `install-agent` installs five Skills, and
+All three document Skills ship under `tools/knowledge-hub/agent/`, with OpenCode adapters under
+`agent/opencode/`. `install-agent` installs six Skills, and
 `src/components/task-knowledge/agent-skills.ts` lists them:
 
 | Skill | Access | Summary |
@@ -604,6 +610,7 @@ Both Skills ship under `tools/knowledge-hub/agent/`, with OpenCode adapters unde
 | `hub-search` | Read | unchanged |
 | `hub-read` | Read | unchanged |
 | `hub-feedback` | Read | Reads the visible discussions on one document. |
+| `hub-revise` | Local edit | Revises a local Markdown file from open discussions and shows the diff. |
 | `hub-export` | Write | unchanged |
 | `hub-push` | Write | Creates or updates a document in `Agent Documents`. |
 
@@ -615,9 +622,9 @@ adds that any agent that runs commands can also write documents with the `knowle
 command, since `agent` is an open slug (§4.1). The diagram's Documents line gains
 `Write (Agent Documents)`, and its caption's "Agents cannot edit documents" becomes "Agents write
 documents only in Agent Documents". The setup guide and the
-in-app help gain the two commands and the upgrade note: existing installations must
+in-app help gain the three Skills and the upgrade note: existing installations must
 reinstall the CLI tarball to get `doc` and `feedback`, **then run
-`knowledge-hub install-agent` again** to copy `/hub-push` and `/hub-feedback` into Claude Code
+`knowledge-hub install-agent` again** to copy `/hub-push`, `/hub-feedback` and `/hub-revise` into Claude Code
 and OpenCode. The tarball has no install hook that copies Skills, so without the second step
 the commands work in a terminal but the Skills are missing.
 
@@ -705,7 +712,7 @@ because they either touch notifications or grant the token comment-write.
   machine earlier is told rather than surprised.
 - **Agents destination spec:** an amendment: Documents gains the bounded Write ("when they
   can, Documents gains Write" comes true for `Agent Documents` only); the diagram caption changes;
-  the Skills list gains two rows; the Skills info tooltip adds document writing for any agent.
+  the Skills list gains three rows; the Skills info tooltip adds document writing for any agent.
   The agent-neutral page description is unchanged.
 - **CLI package:** new `src/doc.mjs` (new/update/attach/pull/list, the project-root check), `src/feedback.mjs`,
   `bin/knowledge-hub.mjs` registration, `install-agent.mjs` `SKILLS`, and the OpenCode
@@ -730,7 +737,7 @@ because they either touch notifications or grant the token comment-write.
   `task-export-setup-page` (tooltip, caption and setup-line note), `user-guide-agent-access`
   (the rewritten "only reads" sentence), `auth-paths` and `site-password` (the new exempt
   pathname),
-  `agent-skills-list` (five skills), `task-export-agent-instructions` (five Skills and
+  `agent-skills-list` (six skills), `task-export-agent-instructions` (six Skills and
   adapters), `agent-read-skills` (new Skill text), plus new unit, integration and e2e specs.
 
 ## 10. Verification
@@ -826,7 +833,7 @@ because they either touch notifications or grant the token comment-write.
 - Upload a document, share it with a named reviewer, comment on a passage, read feedback, update
   the document, and confirm the reviewer's link shows revision 2 (a NAMED link grants the current
   document only, no history) and revision 1 remains in the owner's revision history.
-- The Agents page lists five skills and states the bounded write.
+- The Agents page lists six skills and states the bounded write.
 
 ## 11. What is left to the builder
 

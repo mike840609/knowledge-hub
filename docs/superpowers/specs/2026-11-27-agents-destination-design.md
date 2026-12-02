@@ -70,6 +70,6 @@ Both wait until there is a second kind of agent output.
 - **Caption.** "Runs only when you type a skill. Agents write documents only in Agent Documents, and reach only this My Space."
 - **Skills tooltip.** Its last sentence: "Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the `knowledge-hub` command." Saving task results stays limited to Claude Code and OpenCode.
 - **Setup-line note.** "The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document."
-- **Skills list.** Two rows: `/hub-feedback` (Read, "Reads the visible discussions on one document.") and `/hub-push` (Write, "Creates or updates a document in Agent Documents.").
+- **Skills list.** Three document skills: `/hub-revise` (Local edit, revises a local Markdown file from open discussions and shows the diff), `/hub-feedback` (Read, "Reads the visible discussions on one document.") and `/hub-push` (Write, "Creates or updates a document in Agent Documents.").
 
 The agent-neutral rule stands: the page description names no agent.

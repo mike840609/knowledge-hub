@@ -5,6 +5,13 @@ description: Revise a local Markdown file using open discussions on a Knowledge 
 
 # Revise a local document from feedback
 
+Use only the Knowledge Hub CLI. You never contact Knowledge Hub any other way: no MCP and no HTTP of your own.
+Use the same profile for every CLI call, including title lookup. If the owner
+selected a profile, reuse the CLI's profile option: `--profile <name>` for
+names matching `^[A-Za-z0-9_.-]+$`, or `--profile-b64 <encoded>` with the
+unpadded base64url encoding of the UTF-8 name for other names. Otherwise omit
+the profile option.
+
 Use the existing local Markdown file and Hub document ID the owner identifies,
 for example `/hub-revise docs/rfc-login.md <documentId>`. Confirm the pair if
 either is unclear. The file must resolve inside the project. If given a title,
@@ -13,16 +20,24 @@ list. If the list is truncated or ambiguous, ask for the ID.
 
 ## Read one consistent revision
 
-Use only the Knowledge Hub CLI for Hub access. Carry the owner's selected
-`--profile <name>` through every call. Read `knowledge-hub feedback <documentId>`
+Read `knowledge-hub feedback <documentId>`
 for the open, visible threads. On `No discussions.`, report that and finish.
 Pull the full document with `knowledge-hub doc pull <documentId> --out <new-path>`,
-using a fresh temporary directory inside the project. Compare the Revision ID
-printed by pull with the feedback's revisionId and check its documentId.
+using a fresh private temporary directory inside the project. In a Git worktree,
+put a `.gitignore` containing `*` in that directory and verify the intended output
+path with `git check-ignore -q -- <path>` before pulling. Stop if the path is
+not ignored. Keep any on-disk snapshots there too. Never stage or upload these copies.
+Compare the feedback JSON's documentId with the requested document ID and its
+revisionId with the Revision ID printed by pull.
 If the snapshots disagree, reread both once with a fresh output path.
 If any CLI command fails or the snapshots still disagree after the retry,
 report the problem, clean up your temporary files, and stop without editing the local file.
 Clean up only the temporary files and directory you created, on every exit.
+
+When reporting a CLI failure, include the next step that applies:
+- Exit 2: report the usage or file error. For missing configuration, relay the printed `knowledge-hub configure` instruction.
+- Exit 3: report the network, timeout, redirect or server error.
+- Exit 4: for a refused credential, relay the printed `knowledge-hub configure --rotate <bindingId>` command. For too many discussions, ask the owner to resolve completed threads in the Hub. For a missing document, ask the owner to confirm its ID. Otherwise relay the CLI's message.
 
 ## Apply the feedback locally
 
