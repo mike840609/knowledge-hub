@@ -1,5 +1,6 @@
 const READ = "var(--kh-success)";
-const WRITE = "var(--kh-primary)";
+// Accent as text is `link`: `primary` is a fill behind white text and too dark to read as text in dark.
+const WRITE = "var(--kh-link)";
 
 /**
  * What an AI agent can reach, drawn: the agent and the `knowledge-hub` command, with the binding token, on the

@@ -71,23 +71,23 @@
    theme section. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --kh-bg: #131417;
-  --kh-bg-raised: #191a1e;
-  --kh-bg-sunken: #0a0b0e;
-  --kh-bg-subtle: #1d1f24;
-  --kh-bg-explorer: #0e0f12;
-  --kh-bg-hover: #24262c;
-  --kh-bg-hover-strong: #2b2e35;
-  --kh-switch-track: #1d1f24;
-  --kh-switch-thumb: #33363e;
-  --kh-bg-selected: #23253d;
-  --kh-border: #1e2127;
-  --kh-border-strong: #70737a;
-  --kh-table-border: #303239;
+  --kh-bg: #18191c;
+  --kh-bg-raised: #1e1f23;
+  --kh-bg-sunken: #0f1013;
+  --kh-bg-subtle: #222429;
+  --kh-bg-explorer: #131417;
+  --kh-bg-hover: #292b31;
+  --kh-bg-hover-strong: #30333a;
+  --kh-switch-track: #222429;
+  --kh-switch-thumb: #383b43;
+  --kh-bg-selected: #282a42;
+  --kh-border: #23262c;
+  --kh-border-strong: #75787f;
+  --kh-table-border: #35373e;
   --kh-text: #e7e8ec;
   --kh-text-secondary: #bfc5d1;
   --kh-text-muted: #9ba2b0;
-  --kh-text-faint: #747b89;
+  --kh-text-faint: #7b8290;
   --kh-primary: #5e6ad2;
   --kh-primary-hover: #5662c4;
   --kh-on-primary: #ffffff;
