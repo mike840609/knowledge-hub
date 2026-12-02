@@ -33,6 +33,8 @@ end in `.md`.
 
 ## 2. Send it
 
+- When the user asks which documents are already in `Agent Documents`: run `knowledge-hub doc list` and show each title, document ID and last update. When it prints `"hasMore": true`, say the list shows only the 100 most recently updated documents. Listing writes nothing; send nothing unless the user then asks.
+
 - A new document: `knowledge-hub doc new --file <path> --agent <name>`. Add `--title <title>` only when the user gave a title that differs from the file's own.
 - A new revision of a document you uploaded before: `knowledge-hub doc update --file <path> --agent <name>`. The command uses the document and the base revision it recorded at the last upload. When the user says "update", never create a second document with `doc new`.
 - If `doc update` says no document is recorded for the file: run `knowledge-hub doc list`, match the exact title, confirm the document with the user, and attach it (section 4). `doc list` shows only the 100 most recently updated documents; when it prints `"hasMore": true`, a single match is not proof, since an older document may share the title, so ask the user for the document's URL or ID instead. Never fall back to `doc new` unless the user says so. Never take the base from `doc list` or `feedback`.

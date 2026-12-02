@@ -586,6 +586,9 @@ Rules:
   instruction and stop; never create a Source by another name. A missing Source is not a
   case: `doc new` creates it, and an update without it is a document not found.
 - Report the URL, document ID and revision ID on success.
+- When the owner asks what is already in `Agent Documents`, run `knowledge-hub doc list` and
+  show each title, document ID and last update, saying when `hasMore: true` cuts the list at
+  100. Listing writes nothing.
 
 ### 6.2 `hub-feedback` (Read)
 
@@ -596,6 +599,8 @@ Rules:
 
 - Only when the owner asks. A feedback read is not a search and is never run at the start of
   a task.
+- With no document named, run `knowledge-hub doc list`, show the titles and let the owner
+  choose; with `hasMore: true`, say the list holds only the 100 most recently updated.
 - Read one document the owner names, by ID. If the owner gives a title instead, run
   `knowledge-hub doc list`, match the exact title, and let them choose if more than one
   matches; never read every hit. When `doc list` answers `hasMore: true`, it asks for the
@@ -604,6 +609,8 @@ Rules:
 - Cite the quoted passage when using a comment (an `OUTDATED` thread has none: say so), and
   the document title as `doc list` or the upload gave it.
 - Never infer a person's identity beyond the display name in the output.
+- Point to `/hub-revise` for revising the local file from the discussions and to `/hub-push`
+  for uploading it; it starts neither on its own.
 
 ### Local revision with `hub-revise`
 

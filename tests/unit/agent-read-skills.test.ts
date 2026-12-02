@@ -266,3 +266,20 @@ describe("the hub-push Skill's pulled copies", () => {
     expect(flat(skill("hub-push"))).toContain("into the local file with the user, as for `REVISION_CONFLICT` in section 3.");
   });
 });
+
+describe("finding and handing off documents", () => {
+  it("hub-feedback points to /hub-revise and /hub-push and starts neither", () => {
+    const text = flat(skill("hub-feedback"));
+    expect(text).toContain("To revise the local file from these discussions, the user asks for `/hub-revise`; uploading the result is `/hub-push`.");
+    expect(text).toContain("never start either on your own.");
+  });
+
+  it("hub-feedback lists documents when none is named, and hub-push answers what is already uploaded", () => {
+    const feedback = flat(skill("hub-feedback"));
+    expect(feedback).toContain("If the user named no document, run `knowledge-hub doc list`, show the titles, and let the user choose one.");
+    const push = flat(skill("hub-push"));
+    expect(push).toContain("When the user asks which documents are already in `Agent Documents`: run `knowledge-hub doc list`");
+    expect(push).toContain("Listing writes nothing; send nothing unless the user then asks.");
+    for (const text of [feedback, push]) expect(text).toContain("say the list shows only the 100 most recently updated documents.");
+  });
+});
