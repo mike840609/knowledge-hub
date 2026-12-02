@@ -119,6 +119,10 @@ describe.each(["hub-search", "hub-read"])("the OpenCode %s adapter", (name) => {
 
 const SPEC_SKILLS = [
   {
+    name: "hub-revise",
+    description: "Revise a local Markdown file using open discussions on a Knowledge Hub document. Use only when the user asks for it (for example by typing /hub-revise); never on your own.",
+  },
+  {
     name: "hub-push",
     description: "Add a local Markdown document to Agent Documents in My Space, or update the version uploaded earlier. Use only when the user asks for it (for example by typing /hub-push); never on your own.",
   },
@@ -180,6 +184,28 @@ describe("the hub-push Skill", () => {
   });
 });
 
+describe("the hub-revise Skill", () => {
+  it("checks document identity and revision using the values the CLI exposes", () => {
+    const text = skill("hub-revise").replace(/\s+/g, " ");
+    expect(text).toContain("documentId with the requested document ID");
+    expect(text).toContain("revisionId with the Revision ID printed by pull");
+    expect(text).toContain("reread both once with a fresh output path");
+  });
+
+  it("preserves local edits, shows the diff, and requires a separate upload request", () => {
+    const text = skill("hub-revise").replace(/\s+/g, " ");
+    expect(text).toContain("Snapshot the current local file, including any uncommitted edits");
+    expect(text).toContain("Check the local file still matches the snapshot before writing");
+    expect(text).toContain("Show the before/after diff against the local snapshot");
+    expect(text).toContain("Uploading requires a separate request from the owner via `/hub-push`");
+  });
+
+  it("stops before editing on a CLI failure or a repeated snapshot mismatch", () => {
+    const readStep = skill("hub-revise").split("## Apply the feedback locally")[0];
+    expect(readStep).toMatch(/if any CLI command fails or the snapshots still disagree after the retry,[\s\S]*?stop without editing the local file/i);
+  });
+});
+
 describe("the hub-feedback Skill", () => {
   it("reads visible discussions only and cites the document and passage", () => {
     const text = skill("hub-feedback");
@@ -190,7 +216,7 @@ describe("the hub-feedback Skill", () => {
   });
 });
 
-describe.each(["hub-push", "hub-feedback"])("the OpenCode %s adapter", (name) => {
+describe.each(["hub-push", "hub-feedback", "hub-revise"])("the OpenCode %s adapter", (name) => {
   it("delegates to the installed Skill and has no workflow of its own", () => {
     const text = adapter(name);
     expect(text).toContain("{{SKILL_PATH}}");
