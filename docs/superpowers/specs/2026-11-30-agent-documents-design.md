@@ -550,13 +550,15 @@ Rules:
   owner says it is a different document; never add it on your own. Tell the owner the check
   matches titles only, so a document renamed in the Hub is not found by it.
 - **Attaching an existing document to the file** (a new machine, a lost record, or a
-  duplicate-title candidate): run `knowledge-hub doc pull <id> --out <path>` into a
+  duplicate-title candidate): run `knowledge-hub doc pull <id> --out <pulled copy>` into a
   temporary directory (pulled copies, below), reconcile any Hub edits (title and
-  frontmatter included) into the file with the owner as for `REVISION_CONFLICT`, then run
-  `knowledge-hub doc attach --doc <id> --base <revisionId from that pull> --file <path>`.
+  frontmatter included) into the local file with the owner by `REVISION_CONFLICT`'s
+  reconciliation steps (without its `doc update`), then run
+  `knowledge-hub doc attach --doc <id> --base <revisionId from that pull> --file <local file>`.
+  `--file` is always the owner's own file, never the pulled copy.
   Use `--replace` only when the owner says the file belonged to the wrong document.
   Attaching writes nothing to the Hub; it only records the file, so later
-  `doc update --file <path>` works. Never attach by running `doc update`.
+  `doc update --file <local file>` works. Never attach by running `doc update`.
 - If `doc update` finds no document for the file: run `knowledge-hub doc list`, match the
   exact title, confirm the document with the owner, and attach it as above. When `doc list`
   answers `hasMore: true`, a single match is not proof (an older document may share the
@@ -565,20 +567,25 @@ Rules:
   `feedback`. Pass `--agent` with the host tool's name (for example `claude-code` in Claude
   Code, `opencode` in OpenCode).
 - On exit 4 `REVISION_CONFLICT`: the skill runs `knowledge-hub doc pull <documentId> --out
-  <path>` into a temporary directory to fetch the latest revision in full. It snapshots the
-  local file (uncommitted edits included), shows the owner each Hub change at a summary
+  <pulled copy>` into a temporary directory to fetch the latest revision in full. It snapshots
+  the local file (uncommitted edits included), shows the owner each Hub change at a summary
   level, and brings a change in only when the owner agrees, keeping local edits and
-  unrelated changes and asking when both sides touch one passage. It checks the local file
-  still matches the snapshot before writing, and shows the before/after diff. Once the owner
+  unrelated local changes and asking when both sides touch one passage. It checks the local
+  file still matches the snapshot before writing, and shows the before/after diff of the
+  local file and the diff from the pulled copy to it, so the owner sees every Hub change the
+  upload would undo. Once the owner
   agrees with it, it reruns `doc update` with `--base` set to the `revisionId` from that
   pull, which the CLI then records. It never force-writes or discards the owner's changes.
   These are the same merge rules `/hub-revise` follows.
 - **Pulled copies.** `doc pull` writes the whole Hub document into the project, so the
   skill pulls only into a fresh temporary directory there. In a Git worktree that directory
   holds a `.gitignore` containing `*`, and `git check-ignore` must confirm the output path
-  before the pull; otherwise the skill stops. A pulled copy is never staged, committed or
-  uploaded, and the skill deletes the temporary files it made on every exit, so a step cut
-  short leaves nothing a later `git add` or `/hub-push` could pick up.
+  before the pull; otherwise the skill stops. Any on-disk snapshot is kept there too. A
+  pulled copy is never the owner's file: it is never staged, committed or uploaded, and no
+  `doc new`, `doc update` or `doc attach` runs on it. When the request ends (after `doc
+  update` or `doc attach`, or when the owner stops or a step fails) the skill deletes the
+  temporary files it made, so a step cut short leaves nothing a later `git add` or
+  `/hub-push` could pick up.
 - After any exit 3 on `doc new` (it may have committed): run `doc new` once more without
   `--new-document`. If the first one committed, the answer is `DUPLICATE_TITLE` naming it;
   confirm with the owner and attach it as above.
@@ -599,8 +606,9 @@ Rules:
 
 - Only when the owner asks. A feedback read is not a search and is never run at the start of
   a task.
-- With no document named, run `knowledge-hub doc list`, show the titles and let the owner
-  choose; with `hasMore: true`, say the list holds only the 100 most recently updated.
+- With no document named, run `knowledge-hub doc list`, show each title, document ID and
+  last update and let the owner choose; with `hasMore: true`, say the list holds only the
+  100 most recently updated and ask for the URL or ID of an older one.
 - Read one document the owner names, by ID. If the owner gives a title instead, run
   `knowledge-hub doc list`, match the exact title, and let them choose if more than one
   matches; never read every hit. When `doc list` answers `hasMore: true`, it asks for the

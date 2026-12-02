@@ -22,8 +22,10 @@ user did not name. A next command the CLI prints already carries the option.
 
 Use the document ID the user gave you: `knowledge-hub feedback <documentId>`.
 
-If the user named no document, run `knowledge-hub doc list`, show the titles,
-and let the user choose one. When it prints `"hasMore": true`, say the list shows only the 100 most recently updated documents.
+If the user named no document, run `knowledge-hub doc list`, show each title,
+document ID and last update, and let the user choose one. When it prints
+`"hasMore": true`, say the list shows only the 100 most recently updated documents,
+and ask for the URL or ID of an older one.
 
 If the user gave a title instead, run `knowledge-hub doc list`, match the exact
 title, and let the user choose if more than one matches. Never read every hit.

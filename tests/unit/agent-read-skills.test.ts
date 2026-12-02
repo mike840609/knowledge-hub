@@ -241,29 +241,51 @@ describe("every Skill", () => {
   });
 });
 
+// Text between two headings or markers, failing by name when either is missing.
+function between(text: string, from: string, to: string): string {
+  const at = text.indexOf(from);
+  if (at < 0) throw new Error(`missing marker: ${from}`);
+  const rest = text.slice(at + from.length);
+  const end = rest.indexOf(to);
+  if (end < 0) throw new Error(`missing marker: ${to}`);
+  return flat(rest.slice(0, end));
+}
+
 describe("the hub-push Skill's pulled copies", () => {
-  it("pulls only into an ignored temporary directory and never stages, uploads or keeps the copy", () => {
-    const section = flat(skill("hub-push").split("## 5. Pulled copies")[1].split("## 6.")[0]);
+  it("pulls only into an ignored temporary directory and never stages, uploads, attaches or keeps the copy", () => {
+    const section = between(skill("hub-push"), "## 5. Pulled copies", "## 6.");
     expect(section).toContain("`.gitignore` containing `*`");
-    expect(section).toContain("`git check-ignore -q -- <path>` before pulling; stop if the path is not ignored.");
-    expect(section).toContain("Never stage, commit or upload a pulled copy, and never run `doc new` or `doc update` on it.");
-    expect(section).toContain("on every exit, whether the step succeeded or not.");
+    expect(section).toContain("`git check-ignore -q -- <pulled copy>` before pulling; stop if it is not ignored.");
+    expect(section).toContain("Never stage, commit or upload a pulled copy, and never run `doc new`, `doc update` or `doc attach` on it.");
+    expect(section).toContain("When this request ends (after `doc update` or `doc attach`, or when the user stops or a step fails), delete only the temporary files and directory you created.");
   });
 
-  it("sends both pulls through that rule", () => {
+  it("names the pulled copy and the user's file apart, and sends only the user's file", () => {
     const text = flat(skill("hub-push"));
-    expect(text).toContain("`knowledge-hub doc pull <documentId> --out <path>` (section 5)");
-    expect(text).toContain("`knowledge-hub doc pull <documentId> --out <path>`, into a temporary directory (section 5).");
-    expect(text).not.toContain("a new path in the project");
+    expect(text).not.toContain("<path>");
+    expect(text).toContain("`knowledge-hub doc pull <documentId> --out <pulled copy>` (section 5)");
+    expect(text).toContain("`knowledge-hub doc attach --doc <documentId> --base <revisionId> --file <local file>`");
+    expect(text).toContain("`--file` is always the user's own file, never the pulled copy.");
+    expect(text).not.toMatch(/--file <pulled copy>/);
   });
 
-  it("reconciles a conflict without losing local edits, and attaches the same way", () => {
-    const conflict = flat(skill("hub-push").split("- `REVISION_CONFLICT` (exit 4)")[1].split("- `DUPLICATE_TITLE`")[0]);
-    expect(conflict).toContain("Snapshot the local file, including uncommitted edits.");
-    expect(conflict).toContain("Keep the user's local edits and every unrelated change");
+  it("reconciles a conflict without losing local edits, and attaches the same way without updating", () => {
+    const conflict = between(skill("hub-push"), "- `REVISION_CONFLICT` (exit 4)", "- `DUPLICATE_TITLE`");
+    expect(conflict).toContain("Snapshot the local file, including uncommitted edits;");
+    expect(conflict).toContain("Keep the user's local edits and their unrelated local changes;");
     expect(conflict).toContain("Check the local file still matches the snapshot before writing.");
-    expect(conflict).toContain("Show the before/after diff of the local file.");
-    expect(flat(skill("hub-push"))).toContain("into the local file with the user, as for `REVISION_CONFLICT` in section 3.");
+    expect(conflict).toContain("the diff from the pulled copy to the local file, so the user sees every Hub change the upload would undo.");
+    const attach = between(skill("hub-push"), "## 4. Attach", "## 5.");
+    expect(attach).toContain("by the reconciliation steps of `REVISION_CONFLICT` in section 3. Do not run `doc update` here.");
+  });
+});
+
+describe("the Skills' profile rule", () => {
+  it("states the same simple-name pattern the CLI uses", () => {
+    const cli = readFileSync(path.join(process.cwd(), "tools/knowledge-hub/src/export.mjs"), "utf8");
+    const pattern = /const SIMPLE_PROFILE = \/(.+)\/;/.exec(cli)?.[1];
+    expect(pattern).toBeDefined();
+    expect(flat(skill("hub-push"))).toContain(`names matching \`${pattern}\``);
   });
 });
 
@@ -276,10 +298,11 @@ describe("finding and handing off documents", () => {
 
   it("hub-feedback lists documents when none is named, and hub-push answers what is already uploaded", () => {
     const feedback = flat(skill("hub-feedback"));
-    expect(feedback).toContain("If the user named no document, run `knowledge-hub doc list`, show the titles, and let the user choose one.");
+    expect(feedback).toContain("If the user named no document, run `knowledge-hub doc list`, show each title, document ID and last update, and let the user choose one.");
+    expect(feedback).toContain("ask for the URL or ID of an older one.");
     const push = flat(skill("hub-push"));
     expect(push).toContain("When the user asks which documents are already in `Agent Documents`: run `knowledge-hub doc list`");
     expect(push).toContain("Listing writes nothing; send nothing unless the user then asks.");
-    for (const text of [feedback, push]) expect(text).toContain("say the list shows only the 100 most recently updated documents.");
+    for (const text of [feedback, push]) expect(text).toContain("say the list shows only the 100 most recently updated documents");
   });
 });
