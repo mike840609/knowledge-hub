@@ -147,6 +147,7 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   const shareStep = page.getByRole("list", { name: "Work on a document" }).getByRole("listitem").nth(1);
   await expect(shareStep).toContainText("Share it in the Hub");
   await expect(shareStep).toContainText("You");
+  await expect(page.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
   await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
   const description = page.getByText("Let your AI agent search and read My Space, and save finished tasks to it.");

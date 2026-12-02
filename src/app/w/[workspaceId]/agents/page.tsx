@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
+import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
 import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
 import { AGENT_SKILLS, SKILL_FLOWS, type SkillName } from "@/components/task-knowledge/agent-skills";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
@@ -38,6 +39,7 @@ function Skills() {
         return (
         <div key={flow.title} className="space-y-1">
           <h3 id={`skill-flow-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
+          {flow.cycle && <div className="py-1.5"><SkillCycleDiagram /></div>}
           <List aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
             {flow.steps.map((step, at) => (
               <li key={typeof step === "string" ? step : step.hub} className="flex gap-2.5 py-2">
