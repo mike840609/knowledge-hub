@@ -50,7 +50,7 @@ end in `.md`.
   - Check the local file still matches the snapshot before writing. If it changed, re-read it and reassess against the new contents.
   - Show the before/after diff of the local file, and the diff from the pulled copy to the local file, so the user sees every Hub change the upload would undo.
 
-  Once the user agrees, run `knowledge-hub doc update --file <local file> --base <revisionId>` with the revision ID that pull printed.
+  Once the user agrees, run `knowledge-hub doc update --file <local file> --base <revisionId> --agent <name>` with the revision ID that pull printed.
 - `DUPLICATE_TITLE` (exit 4): the Hub already has a document with this title. Show the user the candidates and ask. If the user names one as this document, attach it (section 4). Rerun `doc new` with `--new-document` only when the user says it is a different document; never add it on your own. Tell the user the check matches titles only, so a document renamed in the Hub is not found by it.
 - Exit 3 on `doc new`: it may have been saved. Run `doc new` once more, without `--new-document`. If the first one was saved, the answer is `DUPLICATE_TITLE` naming it; handle it as above.
 - `SOURCE_ARCHIVED` (exit 4): `Agent Documents` is archived. Report the restore step the command printed and stop. Never create a Source by another name.

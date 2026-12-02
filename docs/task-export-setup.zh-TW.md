@@ -116,7 +116,7 @@ knowledge-hub status
 ```mermaid
 flowchart LR
   subgraph lookup ["查找"]
-    S["/hub-search"] --> R["/hub-read"]
+    S["/hub-search"] ~~~ R["/hub-read"]
   end
   subgraph save ["儲存任務"]
     E["/hub-export"]

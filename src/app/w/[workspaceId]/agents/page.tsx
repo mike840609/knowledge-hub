@@ -32,20 +32,24 @@ function pick(name: SkillName) {
 function Skills() {
   return (
     <div className="space-y-4">
-      {SKILL_FLOWS.map((flow) => (
+      {SKILL_FLOWS.map((flow, index) => {
+        // Only the cycle has an order; /hub-read needs no search first.
+        const List = flow.cycle ? "ol" : "ul";
+        return (
         <div key={flow.title} className="space-y-1">
-          <h3 className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
-          <ol aria-label={flow.title} className="divide-y divide-kh-border">
-            {flow.steps.map((step, index) => (
+          <h3 id={`skill-flow-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
+          <List aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
+            {flow.steps.map((step, at) => (
               <li key={typeof step === "string" ? step : step.hub} className="flex gap-2.5 py-2">
-                {flow.cycle && <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-kh-border text-caption text-kh-text-secondary">{index + 1}</span>}
+                {flow.cycle && <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-right font-mono text-caption text-kh-text-muted">{at + 1}.</span>}
                 <SkillStep step={step} />
               </li>
             ))}
-          </ol>
+          </List>
           {flow.cycle && <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />{flow.cycle}</p>}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

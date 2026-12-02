@@ -176,7 +176,7 @@ Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the l
 ```mermaid
 flowchart LR
   subgraph lookup ["Look up"]
-    S["/hub-search"] --> R["/hub-read"]
+    S["/hub-search"] ~~~ R["/hub-read"]
   end
   subgraph save ["Save a task"]
     E["/hub-export"]
