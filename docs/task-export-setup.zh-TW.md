@@ -105,11 +105,26 @@ knowledge-hub status
 輸入 `/hub-revise docs/rfc-login.md <documentId>`，讓 Agent 依未結案的留言修訂本機檔案。看過差異與待確認的討論後，再用 `/hub-push` 上傳。
 
 - `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
-- `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <新路徑>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
-- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `knowledge-hub doc list` 依標題找到文件（超過 100 份時改從文件網址取得 ID），`doc pull` 到新路徑，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>`。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
+- `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <拉取副本>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
+- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `knowledge-hub doc list` 依標題找到文件（超過 100 份時改從文件網址取得 ID），`doc pull` 成一份拉取副本，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub doc attach --doc <id> --base <revisionId> --file <你的檔案>`。拉取副本請放在 git 會忽略的暫存目錄（目錄裡放一個內容為 `*` 的 `.gitignore`），不要提交、上傳或 attach 它，用完就刪除。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
 - **標題重複：** `doc new` 會拒絕「Agent Documents」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份文件，照上面的方式 attach；若是另一份文件，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Hub 改過名的文件不會被找到。若 `doc new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。
 - `knowledge-hub feedback <documentId> [--all]` 印出文件上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `doc list` 找出 ID。它只列出最近更新的 100 份；若顯示 `"hasMore": true`，舊文件可能同名，請改從文件網址取得 ID。
-- 每個指令都能加 `--profile <name>`，和其他指令相同。
+- 每個指令都能加 `--profile <name>`，和其他指令相同；名稱不是單純的 slug 時改用 `--profile-b64 <encoded>`。Skill 只有在你於要求中指定 profile 時才使用第二個 binding，否則使用預設的那一個。
+
+**Skill 的使用流程。** Agents 頁面也用同樣的方式分組：
+
+```mermaid
+flowchart LR
+  subgraph lookup ["查找"]
+    S["/hub-search"] ~~~ R["/hub-read"]
+  end
+  subgraph save ["儲存任務"]
+    E["/hub-export"]
+  end
+  subgraph cycle ["文件循環"]
+    P["/hub-push"] --> H["在 Hub 分享（你）"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+  end
+```
 
 **誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享文件仍是在 Hub 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Documents」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
 

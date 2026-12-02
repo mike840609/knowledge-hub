@@ -171,6 +171,8 @@ A small Task Results list/detail view within My Space, reached from a `Tasks` ro
 
 **Skill rule for a refused `--new`.** When `export --new` exits 2 because earlier exports are unconfirmed, the Agent runs each printed `--retry` command. If a `--retry` fails, it reports the CLI's message and next step to the user and stops. After the retries succeed, the Agent judges whether one of the listed tasks describes the same work as the task it was asked to export. It judges by meaning (what was done, in which area, with what outcome), not by equal titles or times, which differ between two summaries of one task. If it is the same work, it reports the retried URL and stops; it does not run `--new` again. Only for clearly different work does it run `--new` with the new content. When unsure, it asks the user.
 
+**Skill rule for profiles.** Every CLI call in one export carries the profile the user named (`--profile <name>`, or `--profile-b64 <encoded>` for a name not matching `^[A-Za-z0-9_.-]+$`); with none named, no profile option, and the Skill never picks one. Amended 2026-12-02 by the agent documents spec §5.
+
 **Skill rule for `--discard`.** The Agent runs `--discard` only when the user explicitly asks to drop that export. It never discards to unblock `--new` on its own; it reports the CLI's printed options to the user instead.
 
 ## 9. Failures and tests

@@ -143,14 +143,16 @@ Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the l
   uploaded before. The command records the document and the revision it last saw,
   per file and per binding, and sends that revision as the base. If the Hub moved
   on since, the update is refused (`REVISION_CONFLICT`, exit 4) rather than
-  overwritten: `knowledge-hub doc pull <id> --out <new path>` fetches the latest
+  overwritten: `knowledge-hub doc pull <id> --out <pulled copy>` fetches the latest
   revision, you reconcile it into the file, and you rerun `doc update` with
   `--base <revisionId>` from that pull.
 - **No record for the file** (a new machine, a lost record): `doc update` says so
   and writes nothing. `knowledge-hub doc list` finds the document by title (or, past
   100 documents, take the ID from its URL); `doc pull`
-  it to a new path, reconcile the Hub's version (title and frontmatter included) into
-  your file, then `knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>`.
+  it to a pulled copy, reconcile the Hub's version (title and frontmatter included) into
+  your file, then `knowledge-hub doc attach --doc <id> --base <revisionId> --file <your file>`.
+  Put a pulled copy in a temporary directory that git ignores (a `.gitignore` of `*`
+  inside it), never commit or upload it, never attach it, and delete it when you are done.
   Attaching writes nothing to the Hub; it only records the file. Add `--replace` only
   if the file was recorded against the wrong document. Never take the base from
   `doc list`, `feedback` or `read`.
@@ -165,7 +167,24 @@ Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the l
   comments never appear. Use `doc list` to find the ID from a title. It lists the 100
   most recently updated documents; when it says `"hasMore": true`, take the ID from the
   document's URL instead, since an older document may share the title.
-- `--profile <name>` works on every one of them, as for the other commands.
+- `--profile <name>` works on every one of them, as for the other commands; a name that
+  is not a plain slug goes as `--profile-b64 <encoded>`. The Skills use a second binding
+  only when you name its profile in the request; otherwise they use the default one.
+
+**How the skills fit together.** The Agents page groups the skills the same way:
+
+```mermaid
+flowchart LR
+  subgraph lookup ["Look up"]
+    S["/hub-search"] ~~~ R["/hub-read"]
+  end
+  subgraph save ["Save a task"]
+    E["/hub-export"]
+  end
+  subgraph cycle ["Document cycle"]
+    P["/hub-push"] --> H["Share in the Hub (you)"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+  end
+```
 
 **Who edits.** Recipients of a share link discuss; the owner edits. Sharing a document
 stays a human action in the Hub: you create a share for the people you want, they

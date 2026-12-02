@@ -11,6 +11,13 @@ Knowledge Hub My Space. You write a small JSON description of the task; the
 contact Knowledge Hub any other way: no MCP, no HTTP of your own,
 and no Stop or Idle hook — an export happens only because the user asked for this one.
 
+Use the same profile for every CLI call in this request, lookups included. If
+the user named a profile, pass the CLI's profile option on each call:
+`--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or
+`--profile-b64 <encoded>` with the unpadded base64url encoding of the UTF-8 name
+for other names. Otherwise omit the profile option; never pick a profile the
+user did not name. A next command the CLI prints already carries the option.
+
 ## 1. Identify the task
 
 Find the task you just completed in this conversation. If there is no completed
