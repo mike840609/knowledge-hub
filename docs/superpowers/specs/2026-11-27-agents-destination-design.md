@@ -73,3 +73,13 @@ Both wait until there is a second kind of agent output.
 - **Skills list.** Three document skills: `/hub-revise` (Local edit, revises a local Markdown file from open discussions and shows the diff), `/hub-feedback` (Read, "Reads the visible discussions on one document.") and `/hub-push` (Write, "Creates or updates a document in Agent Documents.").
 
 The agent-neutral rule stands: the page description names no agent.
+
+## Amendment (2026-12-02): skills grouped by flow
+
+Six skills in one flat list did not say which to type first or what follows. The Skills list (step 3, and the Skills column once a binding exists) now groups them by how they are used, from `SKILL_FLOWS` in `src/components/task-knowledge/agent-skills.ts`:
+
+- **Look things up:** `/hub-search`, `/hub-read`.
+- **Save a finished task:** `/hub-export`.
+- **Work on a document**, a numbered cycle: 1 `/hub-push`, 2 *Share it in the Hub* (labelled You: the owner shares, reviewers comment; no skill does this), 3 `/hub-feedback`, 4 `/hub-revise`, then a line with Lucide `Repeat`: "Then /hub-push again to save the revision, and repeat."
+
+Each group is an `<ol>` named by its heading; rows keep the command, access label and summary they had. `tests/unit/agent-skills-list.test.ts` fails unless every shipped skill sits in exactly one flow. Nothing else on the page changes.

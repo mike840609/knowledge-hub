@@ -171,6 +171,21 @@ Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the l
   is not a plain slug goes as `--profile-b64 <encoded>`. The Skills use a second binding
   only when you name its profile in the request; otherwise they use the default one.
 
+**How the skills fit together.** The Agents page groups the skills the same way:
+
+```mermaid
+flowchart LR
+  subgraph lookup ["Look up"]
+    S["/hub-search"] --> R["/hub-read"]
+  end
+  subgraph save ["Save a task"]
+    E["/hub-export"]
+  end
+  subgraph cycle ["Document cycle"]
+    P["/hub-push"] --> H["Share in the Hub (you)"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+  end
+```
+
 **Who edits.** Recipients of a share link discuss; the owner edits. Sharing a document
 stays a human action in the Hub: you create a share for the people you want, they
 comment on passages, and you ask the Agent to read the feedback and update the file.

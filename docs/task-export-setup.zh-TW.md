@@ -111,6 +111,21 @@ knowledge-hub status
 - `knowledge-hub feedback <documentId> [--all]` 印出文件上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `doc list` 找出 ID。它只列出最近更新的 100 份；若顯示 `"hasMore": true`，舊文件可能同名，請改從文件網址取得 ID。
 - 每個指令都能加 `--profile <name>`，和其他指令相同；名稱不是單純的 slug 時改用 `--profile-b64 <encoded>`。Skill 只有在你於要求中指定 profile 時才使用第二個 binding，否則使用預設的那一個。
 
+**Skill 的使用流程。** Agents 頁面也用同樣的方式分組：
+
+```mermaid
+flowchart LR
+  subgraph lookup ["查找"]
+    S["/hub-search"] --> R["/hub-read"]
+  end
+  subgraph save ["儲存任務"]
+    E["/hub-export"]
+  end
+  subgraph cycle ["文件循環"]
+    P["/hub-push"] --> H["在 Hub 分享（你）"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+  end
+```
+
 **誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享文件仍是在 Hub 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Documents」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
 
 **審閱者留言需要 Hub 開啟審閱寫入：** 在伺服器設定 `KM_REVIEW_WRITES_ENABLED=true`。未開啟時，收件者可以讀取分享但不能留言，`/hub-feedback` 只會找到既有的討論。上傳與更新文件不受影響。
