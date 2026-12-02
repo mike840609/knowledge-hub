@@ -201,7 +201,7 @@ tree. Primary navigation selection uses a neutral hover fill. The selected
 document keeps the accent fill, so location within a folder is the stronger cue.
 
 `bg-explorer` aliases `bg-subtle` in light mode. In dark mode the shared folder
-tree uses `#0e0f12`, between `bg-sunken` (`#0a0b0e`) and the canvas (`#131417`).
+tree uses `#131417`, between `bg-sunken` (`#0f1013`) and the canvas (`#18191c`).
 
 
 ### Navigation colour scheme
@@ -210,9 +210,9 @@ The workspace sidebar and reading canvas are separated by a 1px border.
 
 | Region | Token | Light | Dark |
 | --- | --- | --- | --- |
-| Workspace sidebar | `bg-sunken` | `#f1f2f5` | `#0a0b0e` |
-| Shared folder tree | `bg-explorer` | `#f6f7f9` (alias of `bg-subtle`) | `#0e0f12` |
-| Reading canvas | `bg` | `#ffffff` | `#131417` |
+| Workspace sidebar | `bg-sunken` | `#f1f2f5` | `#0f1013` |
+| Shared folder tree | `bg-explorer` | `#f6f7f9` (alias of `bg-subtle`) | `#131417` |
+| Reading canvas | `bg` | `#ffffff` | `#18191c` |
 
 The primary navigation's current item uses `bg-hover` with `text`, so it
 remains neutral. The selected document uses `bg-selected` with
@@ -221,13 +221,13 @@ Hover and focus states retain their existing tokens and focus rings.
 
 The darker `bg-sunken` value also applies to other surfaces already using
 that token, including the outer application background. Inset content
-continues to use `bg-subtle`; its dark value (`#1d1f24`) is deliberately not
+continues to use `bg-subtle`; its dark value (`#222429`) is deliberately not
 the explorer background.
 
 A document is content, so it sits on `bg` like every other page. The
 document pane had been painted `bg-raised` whole, header and body alike,
 which put documents on a lighter surface than every other page in dark
-(#191a1e against #131417) and left the share page with a raised band over a
+(#191a1e against #131417, before 2026-12-02) and left the share page with a raised band over a
 canvas body. Neither was a choice anyone recorded.
 
 Names say what a surface is, not where it was first used. The previous names
@@ -341,9 +341,14 @@ here because the earlier wording, "four steps of one cool neutral hue", read as
 though the tint were the rule being followed rather than a departure from it.
 Either is defensible; claiming the wrong provenance is not.
 
-Its dark ramp also sits lower: canvas at L\* 2.4 against this one's 6.3, with
+Its dark ramp also sits lower: canvas at L\* 2.4 against this one's 8.8, with
 tighter steps. A near-black canvas and a soft dark one are a matter of taste,
-not correctness.
+not correctness. On 2026-12-02 the whole dark ramp (canvas, raised, sunken, subtle,
+explorer, hover, selected, switch, border, strong border and table border) moved up 5 per RGB channel,
+canvas `#131417` to `#18191c`, because the canvas read as close to black; equal
+steps keep the surfaces' separation. +3 was hard to see and +8 flattened the
+sidebar against the canvas. `border-strong` moved with it (`#70737a` to `#75787f`)
+so a secondary control's edge stays above 3:1 on `bg-hover`.
 
 ## 8. Colour
 
