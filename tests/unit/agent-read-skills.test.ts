@@ -224,3 +224,45 @@ describe.each(["hub-push", "hub-feedback", "hub-revise"])("the OpenCode %s adapt
     expect(text).toMatch(/^---\ndescription: .+\n---\n\nRead the file \{\{SKILL_PATH\}\} and follow it exactly\. It is the only source of these\ninstructions; do not improvise a workflow of your own\.\n$/);
   });
 });
+
+const flat = (text: string) => text.replace(/\s+/g, " ");
+
+describe("every Skill", () => {
+  const ALL = ["hub-search", "hub-read", "hub-export", "hub-feedback", "hub-push", "hub-revise"];
+  const PROFILE = [
+    "Use the same profile for every CLI call in this request, lookups included.",
+    "`--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or `--profile-b64 <encoded>` with the unpadded base64url encoding of the UTF-8 name for other names.",
+    "Otherwise omit the profile option; never pick a profile the user did not name.",
+  ];
+
+  it.each(ALL)("%s carries the user's profile through every call, in the CLI's own encoding", (name) => {
+    const text = flat(skill(name));
+    for (const sentence of PROFILE) expect(text).toContain(sentence);
+  });
+});
+
+describe("the hub-push Skill's pulled copies", () => {
+  it("pulls only into an ignored temporary directory and never stages, uploads or keeps the copy", () => {
+    const section = flat(skill("hub-push").split("## 5. Pulled copies")[1].split("## 6.")[0]);
+    expect(section).toContain("`.gitignore` containing `*`");
+    expect(section).toContain("`git check-ignore -q -- <path>` before pulling; stop if the path is not ignored.");
+    expect(section).toContain("Never stage, commit or upload a pulled copy, and never run `doc new` or `doc update` on it.");
+    expect(section).toContain("on every exit, whether the step succeeded or not.");
+  });
+
+  it("sends both pulls through that rule", () => {
+    const text = flat(skill("hub-push"));
+    expect(text).toContain("`knowledge-hub doc pull <documentId> --out <path>` (section 5)");
+    expect(text).toContain("`knowledge-hub doc pull <documentId> --out <path>`, into a temporary directory (section 5).");
+    expect(text).not.toContain("a new path in the project");
+  });
+
+  it("reconciles a conflict without losing local edits, and attaches the same way", () => {
+    const conflict = flat(skill("hub-push").split("- `REVISION_CONFLICT` (exit 4)")[1].split("- `DUPLICATE_TITLE`")[0]);
+    expect(conflict).toContain("Snapshot the local file, including uncommitted edits.");
+    expect(conflict).toContain("Keep the user's local edits and every unrelated change");
+    expect(conflict).toContain("Check the local file still matches the snapshot before writing.");
+    expect(conflict).toContain("Show the before/after diff of the local file.");
+    expect(flat(skill("hub-push"))).toContain("into the local file with the user, as for `REVISION_CONFLICT` in section 3.");
+  });
+});

@@ -8,6 +8,13 @@ description: Search the user's Knowledge Hub My Space for documents or past task
 The user asked you to search their Knowledge Hub My Space. You run the
 `knowledge-hub` command and report what it found. You never contact Knowledge Hub any other way: no MCP and no HTTP of your own. A search happens only because the user asked for this one; never run one at the start of a task or from a hook.
 
+Use the same profile for every CLI call in this request, lookups included. If
+the user named a profile, pass the CLI's profile option on each call:
+`--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or
+`--profile-b64 <encoded>` with the unpadded base64url encoding of the UTF-8 name
+for other names. Otherwise omit the profile option; never pick a profile the
+user did not name. A next command the CLI prints already carries the option.
+
 ## 1. Search
 
 Run from the project root, using the user's words:

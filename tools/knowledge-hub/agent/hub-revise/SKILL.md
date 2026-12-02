@@ -6,11 +6,12 @@ description: Revise a local Markdown file using open discussions on a Knowledge 
 # Revise a local document from feedback
 
 Use only the Knowledge Hub CLI. You never contact Knowledge Hub any other way: no MCP and no HTTP of your own.
-Use the same profile for every CLI call, including title lookup. If the owner
-selected a profile, reuse the CLI's profile option: `--profile <name>` for
-names matching `^[A-Za-z0-9_.-]+$`, or `--profile-b64 <encoded>` with the
-unpadded base64url encoding of the UTF-8 name for other names. Otherwise omit
-the profile option.
+Use the same profile for every CLI call in this request, lookups included. If
+the user named a profile, pass the CLI's profile option on each call:
+`--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or
+`--profile-b64 <encoded>` with the unpadded base64url encoding of the UTF-8 name
+for other names. Otherwise omit the profile option; never pick a profile the
+user did not name. A next command the CLI prints already carries the option.
 
 Use the existing local Markdown file and Hub document ID the owner identifies,
 for example `/hub-revise docs/rfc-login.md <documentId>`. Confirm the pair if

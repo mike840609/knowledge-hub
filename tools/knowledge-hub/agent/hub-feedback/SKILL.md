@@ -11,6 +11,13 @@ contact Knowledge Hub any other way: no MCP and no HTTP of your own. A feedback
 read happens only because the user asked for it; never read it on your own or at
 the start of a task.
 
+Use the same profile for every CLI call in this request, lookups included. If
+the user named a profile, pass the CLI's profile option on each call:
+`--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or
+`--profile-b64 <encoded>` with the unpadded base64url encoding of the UTF-8 name
+for other names. Otherwise omit the profile option; never pick a profile the
+user did not name. A next command the CLI prints already carries the option.
+
 ## 1. Find the document
 
 Use the document ID the user gave you: `knowledge-hub feedback <documentId>`.

@@ -508,7 +508,10 @@ knowledge-hub feedback <documentId> [--all]
   and to check it in the Hub; it never points back at `doc list`.
 - `--agent` is optional; it is recorded in the audit event only. The CLI checks the slug
   shape locally (§4.1). The Skill passes the host tool's name; the CLI never guesses.
-- Every command accepts `--profile <name>` like the existing commands.
+- Every command accepts `--profile <name>` like the existing commands, and `--profile-b64
+  <encoded>` for a name that is not a plain slug. Every Skill carries the profile the user
+  named through each call, in the CLI's own encoding, and never picks one on its own: the
+  configuration is per user, so a call without it reaches the default binding.
 - The CLI runs the existing secret scan (`tools/knowledge-hub/src/secret-scan.mjs`) over the
   Markdown before sending. A hit is a local refusal (exit 2) naming the rule, never the
   matched text or its line, and never an upload.
@@ -547,9 +550,9 @@ Rules:
   owner says it is a different document; never add it on your own. Tell the owner the check
   matches titles only, so a document renamed in the Hub is not found by it.
 - **Attaching an existing document to the file** (a new machine, a lost record, or a
-  duplicate-title candidate): run `knowledge-hub doc pull <id> --out <a new path in the
-  project>`, compare it with the local file and reconcile any Hub edits (title and
-  frontmatter included) into the file with the owner, then run
+  duplicate-title candidate): run `knowledge-hub doc pull <id> --out <path>` into a
+  temporary directory (pulled copies, below), reconcile any Hub edits (title and
+  frontmatter included) into the file with the owner as for `REVISION_CONFLICT`, then run
   `knowledge-hub doc attach --doc <id> --base <revisionId from that pull> --file <path>`.
   Use `--replace` only when the owner says the file belonged to the wrong document.
   Attaching writes nothing to the Hub; it only records the file, so later
@@ -562,11 +565,20 @@ Rules:
   `feedback`. Pass `--agent` with the host tool's name (for example `claude-code` in Claude
   Code, `opencode` in OpenCode).
 - On exit 4 `REVISION_CONFLICT`: the skill runs `knowledge-hub doc pull <documentId> --out
-  <a new path>` to fetch the latest revision in full, shows the owner the difference at a
-  summary level, and asks whether to rebase the local file. Once the owner has, it reruns
-  `doc update` with `--base` set to the `revisionId` from that pull, which the CLI then
-  records. It deletes the pulled copy afterwards. It never force-writes or discards
-  the owner's changes.
+  <path>` into a temporary directory to fetch the latest revision in full. It snapshots the
+  local file (uncommitted edits included), shows the owner each Hub change at a summary
+  level, and brings a change in only when the owner agrees, keeping local edits and
+  unrelated changes and asking when both sides touch one passage. It checks the local file
+  still matches the snapshot before writing, and shows the before/after diff. Once the owner
+  agrees with it, it reruns `doc update` with `--base` set to the `revisionId` from that
+  pull, which the CLI then records. It never force-writes or discards the owner's changes.
+  These are the same merge rules `/hub-revise` follows.
+- **Pulled copies.** `doc pull` writes the whole Hub document into the project, so the
+  skill pulls only into a fresh temporary directory there. In a Git worktree that directory
+  holds a `.gitignore` containing `*`, and `git check-ignore` must confirm the output path
+  before the pull; otherwise the skill stops. A pulled copy is never staged, committed or
+  uploaded, and the skill deletes the temporary files it made on every exit, so a step cut
+  short leaves nothing a later `git add` or `/hub-push` could pick up.
 - After any exit 3 on `doc new` (it may have committed): run `doc new` once more without
   `--new-document`. If the first one committed, the answer is `DUPLICATE_TITLE` naming it;
   confirm with the owner and attach it as above.
