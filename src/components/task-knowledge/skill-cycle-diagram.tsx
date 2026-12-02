@@ -1,5 +1,6 @@
 const READ = "var(--kh-success)";
-const WRITE = "var(--kh-primary)";
+// Accent as text is `link`: `primary` is a fill behind white text and too dark to read as text in dark.
+const WRITE = "var(--kh-link)";
 
 const NODES = [
   { x: 4, y: 4, n: 1, label: "/hub-push", mono: true, access: "Write", color: WRITE },

@@ -372,7 +372,16 @@ text-faint      hints that are not content — kbd, separators, disabled
 
 `text`, `text-secondary` and `text-muted` all meet 4.5:1 against every surface
 they can sit on and may carry body text. **`text-faint` meets 3:1 and may
-not** — it is for marks a reader can ignore without losing meaning.
+not** — it is for marks a reader can ignore without losing meaning. Dark `text-faint`
+is `#7b8290` (2026-12-02): when the dark surfaces were lifted, `#747b89` fell to
+2.97:1 on `bg-hover-strong`; the new value holds 3:1 on every surface and 4.5:1 on
+the canvas. `tests/unit/button-contrast.test.ts` checks the floor on each surface.
+
+**The accent as text is `link` or `selected-text`, never `primary`.** `primary` is a
+fill behind white text (`on-primary`), so it stays mid-tone; in dark it is 3.7:1 on the
+canvas, too low to read as text. A word in the accent colour (a diagram's Write label,
+the current entry of a list on `bg-selected`) uses `link`, or `selected-text` on
+`bg-selected`. Icons and illustration marks may keep `primary`: they need 3:1.
 
 A group label in a navigation rail (Documents, Favorites, Recent) is
 `caption`, medium, `text-muted`: one style, so a label never reads as another

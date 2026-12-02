@@ -72,7 +72,7 @@ export function UserGuideNavigation({sections,reference,locale}:{sections:NavSec
     setActive(id);
   }
 
-  const list=(items:NavSection[],compact:boolean)=><ul className="space-y-1">{items.map(section=><li key={section.id}><a href={`#${section.id}`} onClick={event=>navigate(event,section.id,compact)} aria-current={active===section.id?"location":undefined} className={`kh-focus-ring block rounded-md px-2 py-2 text-body ${active===section.id?"bg-kh-bg-selected font-medium text-kh-primary":"text-kh-text-secondary hover:bg-kh-bg-subtle hover:text-kh-link"}`}>{labels[locale][section.id]??section.title}</a></li>)}</ul>;
+  const list=(items:NavSection[],compact:boolean)=><ul className="space-y-1">{items.map(section=><li key={section.id}><a href={`#${section.id}`} onClick={event=>navigate(event,section.id,compact)} aria-current={active===section.id?"location":undefined} className={`kh-focus-ring block rounded-md px-2 py-2 text-body ${active===section.id?"bg-kh-bg-selected font-medium text-kh-selected-text":"text-kh-text-secondary hover:bg-kh-bg-subtle hover:text-kh-link"}`}>{labels[locale][section.id]??section.title}</a></li>)}</ul>;
   const links=(compact:boolean)=><>{list(sections,compact)}{reference?<><p className="mb-2 mt-4 border-t border-kh-border px-2 pt-4 text-body-sm font-medium text-kh-text-muted">{reference.label}</p>{list(reference.sections,compact)}</>:null}</>;
   return <>
     <nav aria-label={zh?"手冊章節":"Guide sections"} className="sticky top-6 hidden border-r border-kh-border pr-4 xl:block">

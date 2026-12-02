@@ -19,6 +19,12 @@ for (const [theme, block] of [["light", css.split(":root {")[1].split("}")[0]], 
     it.each(["bg", "bg-hover"])("keeps the secondary control boundary visible on %s", background => {
       expect(contrast(token("border-strong"), token(background))).toBeGreaterThanOrEqual(3);
     });
+    it.each(["bg", "bg-raised", "bg-subtle", "bg-hover", "bg-hover-strong", "bg-selected"])("keeps text-faint at its 3:1 floor on %s", background => {
+      expect(contrast(token("text-faint"), token(background))).toBeGreaterThanOrEqual(3);
+    });
+    it.each(["bg", "bg-selected"])("keeps accent text (link, selected-text) readable on %s", background => {
+      for (const text of ["link", "selected-text"]) expect(contrast(token(text), token(background))).toBeGreaterThanOrEqual(4.5);
+    });
     it("keeps the page switch legible: the current name on its item, the other icons on the track", () => {
       expect(contrast(token("text"), token("switch-thumb"))).toBeGreaterThanOrEqual(4.5);
       expect(contrast(token("text-muted"), token("switch-track"))).toBeGreaterThanOrEqual(3);
