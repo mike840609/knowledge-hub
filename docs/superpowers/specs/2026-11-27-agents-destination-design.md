@@ -85,3 +85,9 @@ Six skills in one flat list did not say which to type first or what follows. The
 The cycle is an `<ol>` with plain muted numbers (not the setup steps' circles, so it does not read as more setup); the other groups are `<ul>`, since `/hub-read` needs no search first. Above the cycle's list, `SkillCycleDiagram` draws the same four steps as a loop (inline SVG at a natural 320px, shrinking with the column, page tokens with Read and Write coloured as in the page diagram, the Hub step dashed as the one no skill does, and an `aria-label` that reads the cycle). Each list is named by its heading through `aria-labelledby`; rows keep the command, access label and summary they had. `tests/unit/agent-skills-list.test.ts` fails unless every shipped skill sits in exactly one flow. Nothing else on the page changes.
 
 ![The Agents page skills grouped by flow](../../images/agents/skills-flow.png)
+
+## Amendment (2026-12-03): the document cycle gets its own section
+
+Inside the Skills list the cycle's diagram, numbers and repeat line read as part of the skill reference. The Skills list is now only that reference: each flow's skills as plain `<ul>` rows (*Work on a document* lists `/hub-push`, `/hub-feedback`, `/hub-revise`; the Hub step, being no skill, is not a row there). The cycle moves to its own section, **How to work on a document** (`DocumentFlow` in the Agents page, passed to `TaskExportSetup` as `documentFlow`): a one-line intro, `SkillCycleDiagram`, the numbered four-step `<ol>` named by the section heading, and the `Repeat` line, all as the 2026-12-02 amendment describes them, at `max-w-panel`. Without a binding it follows the three setup steps; with one it sits in the left column under recent results, beside Skills, so it is in view rather than below the taller right column. Nothing else changes.
+
+![The document cycle in its own section](../../images/agents/document-flow.png)

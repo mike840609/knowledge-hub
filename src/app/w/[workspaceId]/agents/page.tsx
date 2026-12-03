@@ -29,30 +29,43 @@ function pick(name: SkillName) {
   return skill;
 }
 
-/** The skills grouped by how they are used together; the document flow is a numbered cycle back to `/hub-push`. */
+/** The skills grouped by how they are used together: a reference list. The document cycle is taught in `DocumentFlow`. */
 function Skills() {
   return (
     <div className="space-y-4">
-      {SKILL_FLOWS.map((flow, index) => {
-        // Only the cycle has an order; /hub-read needs no search first.
-        const List = flow.cycle ? "ol" : "ul";
-        return (
+      {SKILL_FLOWS.map((flow, index) => (
         <div key={flow.title} className="space-y-1">
           <h3 id={`skill-flow-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
-          {flow.cycle && <div className="py-1.5"><SkillCycleDiagram /></div>}
-          <List aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
-            {flow.steps.map((step, at) => (
-              <li key={typeof step === "string" ? step : step.hub} className="flex gap-2.5 py-2">
-                {flow.cycle && <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-right font-mono text-caption text-kh-text-muted">{at + 1}.</span>}
-                <SkillStep step={step} />
-              </li>
+          <ul aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
+            {flow.steps.filter((step): step is SkillName => typeof step === "string").map((step) => (
+              <li key={step} className="flex py-2"><SkillStep step={step} /></li>
             ))}
-          </List>
-          {flow.cycle && <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />{flow.cycle}</p>}
+          </ul>
         </div>
-        );
-      })}
+      ))}
     </div>
+  );
+}
+
+const CYCLE = SKILL_FLOWS.find((flow) => flow.cycle)!;
+
+/** The document cycle as its own section, apart from the skill reference: diagram, numbered steps, and the repeat line. */
+function DocumentFlow() {
+  return (
+    <section className="max-w-panel space-y-2 border-t border-kh-border pt-5">
+      <h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2>
+      <p className="text-caption text-kh-text-muted">Push a local file, collect reviewers&apos; comments in the Hub, and revise it with your agent.</p>
+      <div className="py-1.5"><SkillCycleDiagram /></div>
+      <ol aria-labelledby="document-flow" className="divide-y divide-kh-border">
+        {CYCLE.steps.map((step, at) => (
+          <li key={typeof step === "string" ? step : step.hub} className="flex gap-2.5 py-2">
+            <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-right font-mono text-caption text-kh-text-muted">{at + 1}.</span>
+            <SkillStep step={step} />
+          </li>
+        ))}
+      </ol>
+      <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />{CYCLE.cycle}</p>
+    </section>
   );
 }
 
@@ -87,7 +100,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
           workspaceId={workspaceId}
           bindings={bindings.map((binding) => ({ ...binding, createdAt: binding.createdAt.toISOString(), revokedAt: binding.revokedAt?.toISOString() ?? null }))}
           diagram={<AgentDiagram />}
-          skills={<Skills />}
+          skills={<Skills />} documentFlow={<DocumentFlow />}
           recent={<RecentTaskResults workspaceId={workspaceId} items={recent} />}
         />
       </div>

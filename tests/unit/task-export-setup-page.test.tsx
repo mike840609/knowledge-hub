@@ -27,7 +27,7 @@ afterEach(() => {
 
 const binding = { bindingId: "b1", label: "work laptop", status: "ACTIVE" as const, hasActiveCredential: true, createdAt: "2026-11-05T00:00:00Z" };
 
-const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }), recent: createElement("section", { "data-slot": "recent" }) };
+const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }), documentFlow: createElement("section", { "data-slot": "document-flow" }), recent: createElement("section", { "data-slot": "recent" }) };
 const render = (bindings: typeof binding[]) => act(() => root.render(createElement(TaskExportSetup, { workspaceId: "w1", bindings, ...slots })));
 
 async function issueToken() {

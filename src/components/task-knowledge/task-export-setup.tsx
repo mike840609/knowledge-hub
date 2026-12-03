@@ -66,10 +66,10 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
 /**
  * The Agents page body (2026-11-27-agents-destination-design.md). With no binding yet it is the three steps in order,
  * each holding its own control; once there is one it is a management page, with the binding form behind "Add a machine".
- * `diagram`, `skills` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
- * (results left; bindings and skills right) that follow the page's own width.
+ * `diagram`, `skills`, `documentFlow` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
+ * (results and the document cycle left; bindings and skills right) that follow the page's own width.
  */
-export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; recent: ReactNode }) {
+export function TaskExportSetup({ workspaceId, bindings, diagram, skills, documentFlow, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; documentFlow: ReactNode; recent: ReactNode }) {
   const router = useRouter();
   const base = `/api/workspaces/${workspaceId}/task-export-bindings`;
   const [label, setLabel] = useState("");
@@ -191,13 +191,14 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
             </Step>
             <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
           </ol>
+          {documentFlow}
           {bindings.length > 0 ? bindingList : null}
         </>
       ) : (
         <>
           {issued ? <Commands {...issued} /> : null}
           <div className="kh-agents-grid grid items-start gap-6">
-            <div className="min-w-0">{recent}</div>
+            <div className="min-w-0 space-y-8">{recent}{documentFlow}</div>
             <div className="min-w-0 space-y-6">
               {bindingList}
               <section className="space-y-2"><div className={sectionHead}><h2 className="text-body font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
