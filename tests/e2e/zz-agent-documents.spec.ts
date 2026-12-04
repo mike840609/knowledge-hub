@@ -95,7 +95,9 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await page.goto(hubShare);
   await expect(page.getByText("agent revision.")).toBeVisible(ROUND_TRIP);
   await page.goto(`${owner}${first.url}`);
-  await expect(page.getByText("agent revision.")).toBeVisible(ROUND_TRIP);
+  // The owner's page hands the server-rendered reader over to the editor, and for a moment both hold the text; the
+  // editor is what stays, so read it there.
+  await expect(page.getByLabel("Content", { exact: true }).getByText("agent revision.")).toBeVisible(ROUND_TRIP);
   await page.locator("main").getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   const history = page.getByRole("tabpanel", { name: "History" });
