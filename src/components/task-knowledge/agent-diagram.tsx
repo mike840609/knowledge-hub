@@ -9,8 +9,8 @@ const WRITE = "var(--kh-link)";
  */
 export function AgentDiagram() {
   return (
-    <figure className="rounded-lg border border-kh-border bg-kh-bg-subtle p-3">
-      <svg viewBox="0 0 640 190" width="100%" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results and, in Agent Documents only, documents." className="block fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
+    <figure className="w-fit max-w-full rounded-md border border-kh-border bg-kh-bg-subtle p-3">
+      <svg viewBox="0 0 640 190" width="640" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results and, in Agent Documents only, documents." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
         <defs>
           <marker id="agent-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M0 0L8 4L0 8z" fill="context-stroke" />
@@ -29,13 +29,13 @@ export function AgentDiagram() {
           <text x="177" y="74" fontWeight="500">knowledge-hub</text>
           <text x="394" y="90">Documents</text><text x="394" y="141">Task results</text>
         </g>
-        <text x="16" y="174" fontSize="11">Any AI agent that runs commands</text>
-        <text x="177" y="92" fontSize="11">command</text>
-        <text x="187" y="125" fontSize="11" className="fill-kh-text-secondary">binding token</text>
+        <text x="16" y="174" fontSize="12">Any AI agent that runs commands</text>
+        <text x="177" y="92" fontSize="12">command</text>
+        <text x="187" y="125" fontSize="12" className="fill-kh-text-secondary">binding token</text>
         <text x="382" y="60">My Space</text>
-        <g fontSize="11" fontWeight="500">
-          <text x="394" y="107" fill={READ}>Read</text><text x="426" y="107">·</text><text x="436" y="107" fill={WRITE}>Write (Agent Documents)</text>
-          <text x="394" y="158" fill={READ}>Read</text><text x="426" y="158">·</text><text x="436" y="158" fill={WRITE}>Write</text>
+        <g fontSize="12" fontWeight="500">
+          <text x="394" y="107" fill={READ}>Read</text><text x="428" y="107">·</text><text x="438" y="107" fill={WRITE}>Write (Agent Documents)</text>
+          <text x="394" y="158" fill={READ}>Read</text><text x="428" y="158">·</text><text x="438" y="158" fill={WRITE}>Write</text>
           <text x="300" y="86" fill={READ}>Read</text><text x="300" y="133" fill={WRITE}>Write</text>
         </g>
         <g className="fill-none stroke-kh-text-muted" strokeWidth="1">

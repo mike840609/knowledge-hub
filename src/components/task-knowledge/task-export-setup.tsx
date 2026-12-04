@@ -56,7 +56,7 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
     <li className="flex gap-3">
       <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-kh-border text-caption text-kh-text-secondary">{n}</span>
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex items-center gap-1"><h2 className="text-body font-medium text-kh-text">{title}</h2>{aside}</div>
+        <div className="flex items-center gap-1"><h2 className="text-title font-medium text-kh-text">{title}</h2>{aside}</div>
         {children}
       </div>
     </li>
@@ -66,10 +66,11 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
 /**
  * The Agents page body (2026-11-27-agents-destination-design.md). With no binding yet it is the three steps in order,
  * each holding its own control; once there is one it is a management page, with the binding form behind "Add a machine".
- * `diagram`, `skills` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
- * (results left; bindings and skills right) that follow the page's own width.
+ * `diagram`, `skills`, `documentFlow` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
+ * (activity left; bindings right), and below them the same two columns hold what it teaches (the document cycle and the
+ * connection diagram left; skills right), all following the page's own width.
  */
-export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; recent: ReactNode }) {
+export function TaskExportSetup({ workspaceId, bindings, diagram, skills, documentFlow, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; documentFlow: ReactNode; recent: ReactNode }) {
   const router = useRouter();
   const base = `/api/workspaces/${workspaceId}/task-export-bindings`;
   const [label, setLabel] = useState("");
@@ -77,6 +78,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [revoking, setRevoking] = useState<BindingView | null>(null);
+  const [rotating, setRotating] = useState<BindingView | null>(null);
   const [adding, setAdding] = useState(false);
   // The first binding's setup line stays in its step until the reader leaves; later ones show above the list.
   const stepped = bindings.length === 0 || (issued !== null && bindings.length === 1);
@@ -121,7 +123,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
   const bindingList = (
     <section className="space-y-2">
       <div className={sectionHead}>
-        <h2 className="text-body font-medium text-kh-text">Bindings</h2>
+        <h2 className="text-title font-medium text-kh-text">Bindings</h2>
         {!adding ? <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a machine</Button> : null}
       </div>
       {adding ? <div className="rounded-md border border-kh-border p-4">{form}</div> : null}
@@ -129,7 +131,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
         {bindings.map((binding) => (
           <li key={binding.bindingId} className="flex items-center justify-between gap-2 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-body font-medium text-kh-text">{binding.label}</p>
+              <p className="truncate text-body text-kh-text">{binding.label}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
                 <Status kind={binding.status === "ACTIVE" ? "active" : "danger"}>{binding.status === "ACTIVE" ? "Active" : "Revoked"}</Status>
                 <span aria-hidden="true">·</span>
@@ -140,14 +142,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
               <MenuRoot>
                 <MenuTrigger aria-label={`Actions for ${binding.label}`} disabled={busy} className={buttonClasses({ variant: "ghost", icon: true })}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
                 <MenuContent align="end" className="w-44">
-                  <MenuItem
-                    onClick={() => void act(async () => {
-                      const { token } = (await send(`${base}/${binding.bindingId}/credentials`, "POST")) as { token: string };
-                      setIssued({ bindingId: binding.bindingId, token });
-                    })}
-                  >
-                    Rotate token
-                  </MenuItem>
+                  <MenuItem onClick={() => setRotating(binding)}>Rotate token</MenuItem>
                   <MenuItem onClick={() => setRevoking(binding)}>Revoke</MenuItem>
                 </MenuContent>
               </MenuRoot>
@@ -191,19 +186,28 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
             </Step>
             <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
           </ol>
+          <div className="border-t border-kh-border pt-4">{documentFlow}</div>
           {bindings.length > 0 ? bindingList : null}
         </>
       ) : (
         <>
           {issued ? <Commands {...issued} /> : null}
           <div className="kh-agents-grid grid items-start gap-6">
-            <div className="min-w-0">{recent}</div>
-            <div className="min-w-0 space-y-6">
-              {bindingList}
-              <section className="space-y-2"><div className={sectionHead}><h2 className="text-body font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
-            </div>
+            <div className="min-w-0 space-y-6">{recent}</div>
+            <div className="min-w-0">{bindingList}</div>
           </div>
-          {diagram}
+          {/* What the page teaches sits under what it reports, on the same columns: a returning reader scans activity
+              first, and the skills sit beside the document cycle that orders them. */}
+          <div className="kh-agents-grid grid items-start gap-6 border-t border-kh-border pt-4">
+            <div className="min-w-0 space-y-6">
+              {documentFlow}
+              <section aria-labelledby="agent-connection" className="space-y-2">
+                <div className={sectionHead}><h2 id="agent-connection" className="text-title font-medium text-kh-text">How your agent connects</h2></div>
+                {diagram}
+              </section>
+            </div>
+            <section className="min-w-0 space-y-2"><div className={sectionHead}><h2 className="text-title font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
+          </div>
           <details className="border-t border-kh-border pt-3">
             <summary className="kh-focus-ring rounded-md text-body text-kh-text-muted">How to connect another machine</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-body text-kh-text-secondary">
@@ -214,6 +218,22 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, recent
           </details>
         </>
       )}
+      {/* Rotating cuts off the machine on the old token as surely as revoking does, so it asks first too. */}
+      <ConfirmDialog
+        open={rotating !== null}
+        onOpenChange={(open) => { if (!open) setRotating(null); }}
+        title={`Rotate the token for ${rotating?.label ?? "this binding"}?`}
+        description="That machine stops working until you run the new setup line on it. Task Results already saved stay in My Space."
+        confirmLabel="Rotate token"
+        onConfirm={() => {
+          const target = rotating;
+          setRotating(null);
+          if (target) void act(async () => {
+            const { token } = (await send(`${base}/${target.bindingId}/credentials`, "POST")) as { token: string };
+            setIssued({ bindingId: target.bindingId, token });
+          });
+        }}
+      />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => { if (!open) setRevoking(null); }}

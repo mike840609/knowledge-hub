@@ -119,6 +119,9 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     await page.goto(`/w/${ws}/tasks/setup`);
     await bindingRow(page, label).getByRole("button", { name: `Actions for ${label}` }).click();
     await page.getByRole("menuitem", { name: "Rotate token" }).click();
+    // Rotating cuts off the machine on the old token, so it asks first.
+    await expect(page.getByRole("alertdialog")).toContainText("stops working until you run the new setup line");
+    await page.getByRole("alertdialog").getByRole("button", { name: "Rotate token" }).click();
     const rotated = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
     expect(rotated).not.toBe(token);
     const stale = await run(["export", "--task", taskId], content("Fix guide redirect (rev 4)"));

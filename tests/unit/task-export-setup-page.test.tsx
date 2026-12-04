@@ -27,7 +27,7 @@ afterEach(() => {
 
 const binding = { bindingId: "b1", label: "work laptop", status: "ACTIVE" as const, hasActiveCredential: true, createdAt: "2026-11-05T00:00:00Z" };
 
-const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }), recent: createElement("section", { "data-slot": "recent" }) };
+const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), skills: createElement("ul", { "data-slot": "skills" }), documentFlow: createElement("section", { "data-slot": "document-flow" }), recent: createElement("section", { "data-slot": "recent" }) };
 const render = (bindings: typeof binding[]) => act(() => root.render(createElement(TaskExportSetup, { workspaceId: "w1", bindings, ...slots })));
 
 async function issueToken() {
@@ -119,14 +119,19 @@ describe("the Task export setup page", () => {
     render([binding]);
     expect(container.querySelector("ol > li h2")).toBeNull();
     expect(container.querySelector("form")).toBeNull();
-    expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Bindings", "Skills"]);
-    const grid = container.querySelector(".kh-agents-grid")!;
+    expect([...container.querySelectorAll("h2")].map((h) => h.textContent)).toEqual(["Bindings", "How your agent connects", "Skills"]);
+    // Two grids on the same columns: what happened above, how it works below.
+    const [grid, reference] = [...container.querySelectorAll(".kh-agents-grid")];
     expect(grid.children[0].querySelector('[data-slot="recent"]')).not.toBeNull();
     expect(grid.children[1].querySelector('ul[aria-label="Bindings"]')).not.toBeNull();
-    expect(grid.children[1].querySelector('[data-slot="skills"]')).not.toBeNull();
+    expect(grid.querySelector('[data-slot="skills"]')).toBeNull();
+    expect(grid.querySelector('[data-slot="document-flow"]')).toBeNull();
+    expect(reference.children[0].querySelector('[data-slot="document-flow"]')).not.toBeNull();
+    expect(reference.children[0].querySelector('[data-slot="diagram"]')).not.toBeNull();
+    expect(reference.children[1].querySelector('[data-slot="skills"]')).not.toBeNull();
     expect(container.querySelector('button[aria-label="Actions for work laptop"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Rotate token");
-    expect(grid.children[1].querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
+    expect(reference.children[1].querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
     expect(container.textContent).toContain("Bind each machine once");
     const add = [...container.querySelectorAll("button")].find((b) => b.textContent === "Add a machine")!;
     await act(async () => { add.click(); });

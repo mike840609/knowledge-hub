@@ -14,21 +14,12 @@ export const AGENT_SKILLS = [
 export type SkillName = (typeof AGENT_SKILLS)[number]["name"];
 
 /**
- * How the skills are used together, as the Agents page groups them. A string step is a skill; an object step is
- * something the person does in the Hub. A `cycle` returns to its first step.
+ * How the skills are used together, as the Agents page's Skills list groups them: the one place each skill's summary
+ * and access are shown. The document cycle's order is drawn by `SkillCycleDiagram`, not listed again.
  * `tests/unit/agent-skills-list.test.ts` fails unless every skill sits in exactly one flow.
  */
-export const SKILL_FLOWS: readonly { title: string; cycle?: string; steps: readonly (SkillName | { hub: string; summary: string })[] }[] = [
+export const SKILL_FLOWS: readonly { title: string; steps: readonly SkillName[] }[] = [
   { title: "Look things up", steps: ["hub-search", "hub-read"] },
   { title: "Save a finished task", steps: ["hub-export"] },
-  {
-    title: "Work on a document",
-    cycle: "Then /hub-push again to save the revision, and repeat.",
-    steps: [
-      "hub-push",
-      { hub: "Share it in the Hub", summary: "Share the document with reviewers; they comment on passages." },
-      "hub-feedback",
-      "hub-revise",
-    ],
-  },
+  { title: "Work on a document", steps: ["hub-push", "hub-feedback", "hub-revise"] },
 ];

@@ -85,3 +85,66 @@ Six skills in one flat list did not say which to type first or what follows. The
 The cycle is an `<ol>` with plain muted numbers (not the setup steps' circles, so it does not read as more setup); the other groups are `<ul>`, since `/hub-read` needs no search first. Above the cycle's list, `SkillCycleDiagram` draws the same four steps as a loop (inline SVG at a natural 320px, shrinking with the column, page tokens with Read and Write coloured as in the page diagram, the Hub step dashed as the one no skill does, and an `aria-label` that reads the cycle). Each list is named by its heading through `aria-labelledby`; rows keep the command, access label and summary they had. `tests/unit/agent-skills-list.test.ts` fails unless every shipped skill sits in exactly one flow. Nothing else on the page changes.
 
 ![The Agents page skills grouped by flow](../../images/agents/skills-flow.png)
+
+## Amendment (2026-12-03): the document cycle gets its own section
+
+Inside the Skills list the cycle's diagram, numbers and repeat line read as part of the skill reference. The Skills list is now only that reference: each flow's skills as plain `<ul>` rows (*Work on a document* lists `/hub-push`, `/hub-feedback`, `/hub-revise`; the Hub step, being no skill, is not a row there). The cycle moves to its own section, **How to work on a document** (`DocumentFlow` in the Agents page, passed to `TaskExportSetup` as `documentFlow`): a one-line intro that also names the one step no skill does (*share it in the Hub so reviewers can comment on passages*), `SkillCycleDiagram`, and the `Repeat` line, at `max-w-panel`. It lists no skill again: the 2026-12-02 numbered `<ol>` is dropped, because it repeated each skill's summary and access from the Skills list and the diagram's order beside it. The Skills list is the one place a skill is described; the diagram, whose `aria-label` reads the cycle, is the one place the order is. `SKILL_FLOWS` is now plain groups of skill names (no Hub step, no `cycle` text). Without a binding it follows the three setup steps; with one it sits in the left column under recent results, beside Skills, so it is in view rather than below the taller right column. Nothing else changes.
+
+Agent documents stay where they live, in the `Agent Documents` Source in the tree (the 2026-11-30 agent documents design §2 placement is unchanged); the Agents page only points there, from a section of its own. Once a binding exists the left column holds **Agent documents** under Recent task results, above the cycle: the five most recently updated (title, revision number, updated time), each opening the document, and **Open Agent Documents →** to the Source page. Before the first `/hub-push`, or with the Source archived, it shows an empty line naming `/hub-push` and no link. The list comes from `AgentDocumentService.listRecent`, a caller-checked read (workspace read, then the Source by its `AGENT_DOCUMENTS` role); the agent route's `list` is not reused, because it is scoped to an export credential's My Space.
+
+![The document cycle in its own section](../../images/agents/document-flow.png)
+
+## Amendment (2026-12-04): activity above, how it works below
+
+A layout review (`PRODUCT.md`: density serves scanning; say it once) moved what the page teaches below what it reports.
+
+- **With a binding**, the two columns are activity and reference only: left, Recent task results then Agent documents; right, Bindings then Skills, both stacks at `space-y-6`. (The left column had `space-y-8`, which the replaced spacing scale does not name, so its sections had no gap at all.) Below the columns, behind one `border-t`, sit **How to work on a document** and **How your agent connects** (the page diagram under its own heading), then *How to connect another machine*. A returning reader scans activity first; on a phone the order is the same, so Bindings and Skills now come before the teaching.
+- **Without a binding** the three steps are unchanged; the document cycle follows them behind a `border-t`.
+- Every section opens with the same heading row (`min-h-8`, heading left, link right); the cycle section no longer draws its own top border.
+- `AgentDiagram` has a natural width of 640px (`max-w-full`, its frame fitted to it) instead of filling the row, where it scaled its 13px labels to about 17px, larger than the page's body text. `SkillCycleDiagram`'s base text goes from 11px to 12px, the page's caption size.
+- The page description now names documents: "Let your AI agent search and read My Space, save finished tasks to it, and push documents for review." It still names no agent.
+
+![The Agents page with activity above and how it works below](../../images/agents/layout-review.png)
+
+## Amendment (2026-12-04, second): critique fixes
+
+A heuristic critique of the bound page at desktop width (26/40; two P1s) led to:
+
+- **Rotate token asks first.** It cuts off the machine on the old token as surely as Revoke does, so it now opens the same `ConfirmDialog` ("Rotate the token for <label>?"; the machine stops working until the new setup line runs on it) before issuing a token. Revoke is unchanged.
+- **Headings and rows are told apart.** Row titles (recent task results, agent documents, binding labels) are regular weight; the section `h2`s are the page's only medium-weight text at body size.
+- **Skills is compact once a machine is bound.** Each skill is one line, command and access, with its summary behind a native `<details>`; before the first binding (the setup steps) the rows keep their summaries open. The Skills column no longer runs twice the height of the activity beside it.
+- **One label for "the whole list".** Both section links read "View all →", named for assistive technology as "View all task results" and "View all agent documents".
+- The connection diagram's frame is `rounded-md`, the panel radius.
+
+Not changed: whether an agent document is shared and how many discussions are open (needs a new read; its own spec), and the page description's length (the shared `PageHeader`).
+
+A second critique (28/40, no P0/P1) added two fixes. Section headings on the page (the setup steps' titles, Recent task results, Agent documents, Bindings, Skills, How to work on a document, How your agent connects) are `text-title` (16px) medium, one step above the 14px regular rows, so heading and row differ in size as well as weight, as `EmptyState` and the audit settings heading already do. The connection diagram's 11px labels are 12px: at its natural width they are no longer scaled up, and 11px sat below the caption size.
+
+## Amendment (2026-12-04, third): skills beside the document cycle
+
+With a binding, the upper half of the page now holds data only and the lower half holds explanation only. Skills moves out of the upper right column, where it sat under Bindings, into the lower half.
+
+- **Upper grid:** Recent task results and Agent documents on the left; Bindings alone on the right.
+- **Lower grid:** It sits behind the same `border-t` and uses the same `kh-agents-grid` columns (2fr / 1fr). How to work on a document and How your agent connects are on the left, where both diagrams have room. Skills is on the right, beside the cycle that puts its document steps in order.
+- **What it costs:** Bindings is usually one or two rows, so the upper right column ends before the activity beside it. That space is left empty rather than filled with explanation.
+- **Narrow screens:** On one column, Skills comes after both diagrams.
+- **Without a binding:** Skills is still step 3 of the setup.
+
+![Agents page: data above, explanation below, with skills beside the document cycle](../../images/agents/skills-beside-cycle.png)
+
+Recent task results and Agent documents now use Home's Recent row. Before, each row took two lines with a divider between rows, about 58px each. Now each row is one line of `min-h-8`:
+
+- **Layout:** an icon (`ListChecks` for results, `FileText` for documents), then the title, then the time on the right in `tabular-nums`. The list is `-mx-3 space-y-0.5`, with no dividers, and uses `kh-interactive-row` for hover and focus.
+- **Task results:** the agent and binding (`Claude Code · work laptop`) follow the title in caption text. On a phone they fold under it, as Home's provenance does.
+- **Agent documents:** `Rev N · time` on the right.
+- **Kept from the page, not Home:**
+  - Row titles stay regular weight, unlike Home's medium, so they do not compete with this page's 16px medium section headings.
+  - The section headings keep this page's style.
+  - Rows carry no context menu or row actions: these lists only link to the item.
+- **Empty states** lose their top border, since the rows no longer have one.
+
+**Recent task results** lists the five most recently completed results, by the time the agent finished (`completedAt`), not the time the result arrived.
+
+- **Task search on:** `taskResults.list` already returns results in completion order.
+- **Task search off:** the list returns the 50 newest-created results first, and the page reorders that page before taking five. A result created before those 50 but completed after them is not shown. That ceiling goes away once the search projection is read everywhere.
+- **The Tasks page itself** keeps its order: newest-created when search is off, by completion when it is on.

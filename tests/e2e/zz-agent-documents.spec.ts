@@ -95,7 +95,9 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await page.goto(hubShare);
   await expect(page.getByText("agent revision.")).toBeVisible(ROUND_TRIP);
   await page.goto(`${owner}${first.url}`);
-  await expect(page.getByText("agent revision.")).toBeVisible(ROUND_TRIP);
+  // The owner's page hands the server-rendered reader over to the editor, and for a moment both hold the text; the
+  // editor is what stays, so read it there.
+  await expect(page.getByLabel("Content", { exact: true }).getByText("agent revision.")).toBeVisible(ROUND_TRIP);
   await page.locator("main").getByRole("button", { name: "Details", exact: true }).click();
   await page.getByRole("tab", { name: "History", exact: true }).click();
   const history = page.getByRole("tabpanel", { name: "History" });
@@ -138,19 +140,24 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   })).status()).toBe(401);
   expect((await request.get(`${owner}/api/agent/agent-documents?id=${first.documentId}`, { headers })).status()).toBe(401);
 
-  // 9. The Agents page lists the skills by flow, the document flow as a cycle, says writes are bounded, and its description names no agent.
+  // 9. The Agents page lists the skills by flow, draws the document cycle in its own section without repeating the skills, says writes are bounded, and its description names no agent.
   await page.reload();
   await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible(ROUND_TRIP);
   const skillCommands = page.locator("section").filter({ has: page.getByRole("heading", { name: "Skills", exact: true }) }).getByRole("listitem").locator("code");
   await expect(skillCommands).toHaveText(["/hub-search", "/hub-read", "/hub-export", "/hub-push", "/hub-feedback", "/hub-revise"]);
-  await expect(page.getByRole("list", { name: "Work on a document" }).getByRole("listitem")).toHaveCount(4);
-  const shareStep = page.getByRole("list", { name: "Work on a document" }).getByRole("listitem").nth(1);
-  await expect(shareStep).toContainText("Share it in the Hub");
-  await expect(shareStep).toContainText("You");
-  await expect(page.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Work on a document", exact: true }).locator("code")).toHaveText(["/hub-push", "/hub-feedback", "/hub-revise"]);
+  // The cycle section draws the order and lists no skill again: summaries and access live in Skills only.
+  const cycle = page.getByRole("region", { name: "How to work on a document" });
+  await expect(cycle.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
+  await expect(cycle.getByRole("listitem")).toHaveCount(0);
+  await expect(cycle).toContainText("share it in the Hub");
   await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
+  // Its own section lists the agent's documents and links to the Source they live in.
+  const agentDocs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Agent documents", exact: true }) });
+  await expect(agentDocs.getByRole("link", { name: "View all agent documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));
+  await expect(agentDocs.getByRole("list", { name: "Agent documents" }).getByRole("link").filter({ hasText: renamed })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/knowledge/${first.sourceId}/${first.documentId}$`));
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
-  const description = page.getByText("Let your AI agent search and read My Space, and save finished tasks to it.");
+  const description = page.getByText("Let your AI agent search and read My Space, save finished tasks to it, and push documents for review.");
   await expect(description).toBeVisible();
   expect(await description.innerText()).not.toMatch(/claude|opencode|codex|gpt|cursor/i);
 });
