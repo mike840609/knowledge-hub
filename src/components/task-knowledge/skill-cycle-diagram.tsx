@@ -12,7 +12,7 @@ const NODES = [
 /**
  * The document cycle on the Agents page, drawn: push, share, read feedback, revise, and back to push. Natural size
  * 320px, shrinking with the column; colours are the page's tokens (Read and Write as in `AgentDiagram`), so it follows
- * light and dark. The numbered list beside it carries the same steps as text.
+ * light and dark. It is the only place the steps are listed in order; its label reads them.
  */
 export function SkillCycleDiagram() {
   return (

@@ -10,6 +10,6 @@ it("lists every skill the CLI installs, and no other", () => {
 });
 
 it("places every skill in exactly one flow", () => {
-  const placed = SKILL_FLOWS.flatMap((flow) => flow.steps.filter((step) => typeof step === "string")).sort();
+  const placed = SKILL_FLOWS.flatMap((flow) => flow.steps).sort();
   expect(placed).toEqual(AGENT_SKILLS.map((skill) => skill.name).sort());
 });

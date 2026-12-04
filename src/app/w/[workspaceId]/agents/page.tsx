@@ -12,14 +12,12 @@ import { buttonClasses } from "@/components/ui/button";
 import { applicationServices } from "@/server/composition";
 import { DomainError } from "@/shared/domain/errors";
 
-function SkillStep({ step }: { step: (typeof SKILL_FLOWS)[number]["steps"][number] }) {
-  const row = typeof step === "string"
-    ? { label: <code className="rounded-md border border-kh-border px-2 font-mono text-body-sm text-kh-text">/{step}</code>, ...pick(step) }
-    : { label: <span className="text-body-sm text-kh-text">{step.hub}</span>, access: "You", summary: step.summary };
+function SkillStep({ name }: { name: SkillName }) {
+  const skill = pick(name);
   return (
     <div className="min-w-0 flex-1">
-      <div className="flex items-center justify-between gap-3">{row.label}<span className="text-caption text-kh-text-muted">{row.access}</span></div>
-      <p className="mt-1 text-caption text-kh-text-secondary">{row.summary}</p>
+      <div className="flex items-center justify-between gap-3"><code className="rounded-md border border-kh-border px-2 font-mono text-body-sm text-kh-text">/{name}</code><span className="text-caption text-kh-text-muted">{skill.access}</span></div>
+      <p className="mt-1 text-caption text-kh-text-secondary">{skill.summary}</p>
     </div>
   );
 }
@@ -38,8 +36,8 @@ function Skills() {
         <div key={flow.title} className="space-y-1">
           <h3 id={`skill-flow-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
           <ul aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
-            {flow.steps.filter((step): step is SkillName => typeof step === "string").map((step) => (
-              <li key={step} className="flex py-2"><SkillStep step={step} /></li>
+            {flow.steps.map((step) => (
+              <li key={step} className="flex py-2"><SkillStep name={step} /></li>
             ))}
           </ul>
         </div>
@@ -48,24 +46,17 @@ function Skills() {
   );
 }
 
-const CYCLE = SKILL_FLOWS.find((flow) => flow.cycle)!;
-
-/** The document cycle as its own section, apart from the skill reference: diagram, numbered steps, and the repeat line. */
+/**
+ * The document cycle's order, apart from the Skills list: what each skill does and needs is said there, once. The
+ * diagram carries the steps (its label reads them); the line above it names the one step no skill does.
+ */
 function DocumentFlow() {
   return (
-    <section className="max-w-panel space-y-2 border-t border-kh-border pt-5">
+    <section aria-labelledby="document-flow" className="max-w-panel space-y-2 border-t border-kh-border pt-5">
       <h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2>
-      <p className="text-caption text-kh-text-muted">Push a local file, collect reviewers&apos; comments in the Hub, and revise it with your agent.</p>
+      <p className="text-caption text-kh-text-muted">Push a local file with your agent, share it in the Hub so reviewers can comment on passages, then read their feedback and revise.</p>
       <div className="py-1.5"><SkillCycleDiagram /></div>
-      <ol aria-labelledby="document-flow" className="divide-y divide-kh-border">
-        {CYCLE.steps.map((step, at) => (
-          <li key={typeof step === "string" ? step : step.hub} className="flex gap-2.5 py-2">
-            <span aria-hidden="true" className="mt-0.5 w-4 shrink-0 text-right font-mono text-caption text-kh-text-muted">{at + 1}.</span>
-            <SkillStep step={step} />
-          </li>
-        ))}
-      </ol>
-      <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />{CYCLE.cycle}</p>
+      <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />Then /hub-push again to save the revision, and repeat.</p>
     </section>
   );
 }
