@@ -105,3 +105,15 @@ A layout review (`PRODUCT.md`: density serves scanning; say it once) moved what 
 - The page description now names documents: "Let your AI agent search and read My Space, save finished tasks to it, and push documents for review." It still names no agent.
 
 ![The Agents page with activity above and how it works below](../../images/agents/layout-review.png)
+
+## Amendment (2026-12-04, second): critique fixes
+
+A heuristic critique of the bound page at desktop width (26/40; two P1s) led to:
+
+- **Rotate token asks first.** It cuts off the machine on the old token as surely as Revoke does, so it now opens the same `ConfirmDialog` ("Rotate the token for <label>?"; the machine stops working until the new setup line runs on it) before issuing a token. Revoke is unchanged.
+- **Headings and rows are told apart.** Row titles (recent task results, agent documents, binding labels) are regular weight; the section `h2`s are the page's only medium-weight text at body size.
+- **Skills is compact once a machine is bound.** Each skill is one line, command and access, with its summary behind a native `<details>`; before the first binding (the setup steps) the rows keep their summaries open. The Skills column no longer runs twice the height of the activity beside it.
+- **One label for "the whole list".** Both section links read "View all →", named for assistive technology as "View all task results" and "View all agent documents".
+- The connection diagram's frame is `rounded-md`, the panel radius.
+
+Not changed: whether an agent document is shared and how many discussions are open (needs a new read; its own spec), and the page description's length (the shared `PageHeader`).

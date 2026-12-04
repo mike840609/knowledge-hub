@@ -11,8 +11,8 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 className="text-body font-medium text-kh-text">Agent documents</h2>
         {view ? (
-          <Link href={`/w/${workspaceId}/sources/${view.sourceId}`} className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
-            Open Agent Documents <ArrowRight size={12} aria-hidden="true" />
+          <Link href={`/w/${workspaceId}/sources/${view.sourceId}`} aria-label="View all agent documents" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
+            View all <ArrowRight size={12} aria-hidden="true" />
           </Link>
         ) : null}
       </div>
@@ -25,7 +25,7 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
           {view.documents.map((document) => (
             <li key={document.documentId}>
               <Link href={`/w/${workspaceId}/knowledge/${view.sourceId}/${document.documentId}`} className="kh-focus-ring block rounded-md py-2.5 transition-colors hover:bg-kh-bg-hover">
-                <span className="block truncate text-body font-medium text-kh-text">{document.title}</span>
+                <span className="block truncate text-body text-kh-text">{document.title}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
                   <span>Revision {document.revisionNo}</span>
                   <span aria-hidden="true">·</span>

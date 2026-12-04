@@ -152,7 +152,7 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
   // Its own section lists the agent's documents and links to the Source they live in.
   const agentDocs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Agent documents", exact: true }) });
-  await expect(agentDocs.getByRole("link", { name: "Open Agent Documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));
+  await expect(agentDocs.getByRole("link", { name: "View all agent documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));
   await expect(agentDocs.getByRole("list", { name: "Agent documents" }).getByRole("link").filter({ hasText: renamed })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/knowledge/${first.sourceId}/${first.documentId}$`));
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
   const description = page.getByText("Let your AI agent search and read My Space, save finished tasks to it, and push documents for review.");

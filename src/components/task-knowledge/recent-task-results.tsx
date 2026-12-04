@@ -11,7 +11,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
     <section className="space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 className="text-body font-medium text-kh-text">Recent task results</h2>
-        <Link href={base} className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
+        <Link href={base} aria-label="View all task results" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
           View all <ArrowRight size={12} aria-hidden="true" />
         </Link>
       </div>
@@ -24,7 +24,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
           {items.map((item) => (
             <li key={item.taskResultId}>
               <Link href={`${base}/${item.taskResultId}`} className="kh-focus-ring block rounded-md py-2.5 transition-colors hover:bg-kh-bg-hover">
-                <span className="block truncate text-body font-medium text-kh-text">{item.title}</span>
+                <span className="block truncate text-body text-kh-text">{item.title}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
                   <span>{agentName(item.agent)}</span>
                   <span aria-hidden="true">·</span>

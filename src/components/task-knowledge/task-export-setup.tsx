@@ -77,6 +77,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
   const [error, setError] = useState<string | null>(null);
   const [issued, setIssued] = useState<Issued | null>(null);
   const [revoking, setRevoking] = useState<BindingView | null>(null);
+  const [rotating, setRotating] = useState<BindingView | null>(null);
   const [adding, setAdding] = useState(false);
   // The first binding's setup line stays in its step until the reader leaves; later ones show above the list.
   const stepped = bindings.length === 0 || (issued !== null && bindings.length === 1);
@@ -129,7 +130,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
         {bindings.map((binding) => (
           <li key={binding.bindingId} className="flex items-center justify-between gap-2 py-2.5">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-body font-medium text-kh-text">{binding.label}</p>
+              <p className="truncate text-body text-kh-text">{binding.label}</p>
               <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
                 <Status kind={binding.status === "ACTIVE" ? "active" : "danger"}>{binding.status === "ACTIVE" ? "Active" : "Revoked"}</Status>
                 <span aria-hidden="true">·</span>
@@ -140,14 +141,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
               <MenuRoot>
                 <MenuTrigger aria-label={`Actions for ${binding.label}`} disabled={busy} className={buttonClasses({ variant: "ghost", icon: true })}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
                 <MenuContent align="end" className="w-44">
-                  <MenuItem
-                    onClick={() => void act(async () => {
-                      const { token } = (await send(`${base}/${binding.bindingId}/credentials`, "POST")) as { token: string };
-                      setIssued({ bindingId: binding.bindingId, token });
-                    })}
-                  >
-                    Rotate token
-                  </MenuItem>
+                  <MenuItem onClick={() => setRotating(binding)}>Rotate token</MenuItem>
                   <MenuItem onClick={() => setRevoking(binding)}>Revoke</MenuItem>
                 </MenuContent>
               </MenuRoot>
@@ -222,6 +216,22 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
           </details>
         </>
       )}
+      {/* Rotating cuts off the machine on the old token as surely as revoking does, so it asks first too. */}
+      <ConfirmDialog
+        open={rotating !== null}
+        onOpenChange={(open) => { if (!open) setRotating(null); }}
+        title={`Rotate the token for ${rotating?.label ?? "this binding"}?`}
+        description="That machine stops working until you run the new setup line on it. Task Results already saved stay in My Space."
+        confirmLabel="Rotate token"
+        onConfirm={() => {
+          const target = rotating;
+          setRotating(null);
+          if (target) void act(async () => {
+            const { token } = (await send(`${base}/${target.bindingId}/credentials`, "POST")) as { token: string };
+            setIssued({ bindingId: target.bindingId, token });
+          });
+        }}
+      />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(open) => { if (!open) setRevoking(null); }}
