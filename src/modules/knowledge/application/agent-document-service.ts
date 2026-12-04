@@ -120,6 +120,20 @@ export class AgentDocumentService {
     });
   }
 
+  /**
+   * The web Agents page's view of a Workspace's `Agent Documents`: its Source id and the newest-updated few, or null
+   * while it has none (or only an archived one). A browser caller has no `personalWorkspaceOnly`, so `list` is not it.
+   */
+  listRecent(caller: CallerContext, workspaceId: string, limit: number): Promise<{ sourceId: string; documents: AgentDocumentSummary[] } | null> {
+    return this.unitOfWork.read(async (r) => {
+      await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
+      const source = (await r.sourcePolicy.listByWorkspaceId(workspaceId)).find((candidate) =>
+        candidate.sourceRole === "AGENT_DOCUMENTS" && candidate.sourceType === "HUB" && candidate.ownership === "HUB_MANAGED" && candidate.status === "ACTIVE");
+      if (!source) return null;
+      return { sourceId: source.id, documents: await r.tree.listCurrentRevisionSummaries(source.id, limit) };
+    });
+  }
+
   update(caller: CallerContext, input: AgentDocumentUpdateInput, audit: AgentDocumentAudit): Promise<AgentDocumentUpdateResult> {
     return this.unitOfWork.run(async (r) => {
       await syncCallerIdentity(r.users, caller);

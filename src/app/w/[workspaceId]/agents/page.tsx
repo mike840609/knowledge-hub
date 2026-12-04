@@ -1,15 +1,14 @@
-import { ArrowRight, Repeat } from "lucide-react";
+import { Repeat } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
 import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
 import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
+import { RecentAgentDocuments, type AgentDocumentsView } from "@/components/task-knowledge/recent-agent-documents";
 import { AGENT_SKILLS, SKILL_FLOWS, type SkillName } from "@/components/task-knowledge/agent-skills";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
 import { buttonClasses } from "@/components/ui/button";
-import { Timestamp } from "@/components/ui/timestamp";
-import { findAgentDocumentsSource } from "@/modules/sources/application/ensure-agent-documents-source";
 import { applicationServices } from "@/server/composition";
 import { DomainError } from "@/shared/domain/errors";
 
@@ -51,23 +50,11 @@ function Skills() {
 
 const CYCLE = SKILL_FLOWS.find((flow) => flow.cycle)!;
 
-type AgentDocuments = { sourceId: string; documents: { documentId: string; title: string; revisionNo: number; updatedAt: Date }[] };
-
-/**
- * The document cycle as its own section, apart from the skill reference: diagram, numbered steps, and the repeat line.
- * Once the Agent Documents Source exists it links there and lists the latest few; the documents live in the tree.
- */
-function DocumentFlow({ workspaceId, agentDocuments }: { workspaceId: string; agentDocuments: AgentDocuments | null }) {
+/** The document cycle as its own section, apart from the skill reference: diagram, numbered steps, and the repeat line. */
+function DocumentFlow() {
   return (
     <section className="max-w-panel space-y-2 border-t border-kh-border pt-5">
-      <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2>
-        {agentDocuments ? (
-          <Link href={`/w/${workspaceId}/sources/${agentDocuments.sourceId}`} className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
-            Open Agent Documents <ArrowRight size={12} aria-hidden="true" />
-          </Link>
-        ) : null}
-      </div>
+      <h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2>
       <p className="text-caption text-kh-text-muted">Push a local file, collect reviewers&apos; comments in the Hub, and revise it with your agent.</p>
       <div className="py-1.5"><SkillCycleDiagram /></div>
       <ol aria-labelledby="document-flow" className="divide-y divide-kh-border">
@@ -79,25 +66,6 @@ function DocumentFlow({ workspaceId, agentDocuments }: { workspaceId: string; ag
         ))}
       </ol>
       <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />{CYCLE.cycle}</p>
-      {agentDocuments && agentDocuments.documents.length > 0 ? (
-        <div className="space-y-1 pt-3">
-          <h3 id="recent-agent-documents" className="text-caption font-medium text-kh-text-secondary">Recent agent documents</h3>
-          <ul aria-labelledby="recent-agent-documents" className="divide-y divide-kh-border border-y border-kh-border">
-            {agentDocuments.documents.map((document) => (
-              <li key={document.documentId}>
-                <Link href={`/w/${workspaceId}/knowledge/${agentDocuments.sourceId}/${document.documentId}`} className="kh-focus-ring flex items-center justify-between gap-3 rounded-md py-2 transition-colors hover:bg-kh-bg-hover">
-                  <span className="min-w-0 truncate text-body text-kh-text">{document.title}</span>
-                  <span className="flex shrink-0 items-center gap-x-2 text-caption text-kh-text-muted">
-                    <span>Revision {document.revisionNo}</span>
-                    <span aria-hidden="true">·</span>
-                    <Timestamp value={document.updatedAt} variant="short" label="Updated" />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </section>
   );
 }
@@ -116,15 +84,12 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
   }
   // Results are only worth a column once something can have produced them.
   let recent: Awaited<ReturnType<typeof services.taskResults.list>>["items"] = [];
+  // Agent documents live in their Source in the tree; the page lists the latest and links there.
+  let agentDocuments: AgentDocumentsView = null;
   if (bindings.length > 0) {
     recent = (await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null })).items.slice(0, 5);
-  }
-  // The Source appears on the first /hub-push; an archived one is not linked.
-  let agentDocuments: AgentDocuments | null = null;
-  const agentSource = await findAgentDocumentsSource(services.unitOfWork, caller, workspaceId);
-  if (agentSource?.status === "ACTIVE") {
-    const { documents } = await services.agentDocuments.list(caller, agentSource.id);
-    agentDocuments = { sourceId: agentSource.id, documents: documents.slice(0, 5) };
+    const found = await services.agentDocuments.listRecent(caller, workspaceId, 5);
+    agentDocuments = found && { sourceId: found.sourceId, documents: found.documents.map((document) => ({ ...document, updatedAt: document.updatedAt.toISOString() })) };
   }
   return (
     <main className="kh-page kh-agents pb-6">
@@ -140,8 +105,8 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
           workspaceId={workspaceId}
           bindings={bindings.map((binding) => ({ ...binding, createdAt: binding.createdAt.toISOString(), revokedAt: binding.revokedAt?.toISOString() ?? null }))}
           diagram={<AgentDiagram />}
-          skills={<Skills />} documentFlow={<DocumentFlow workspaceId={workspaceId} agentDocuments={agentDocuments} />}
-          recent={<RecentTaskResults workspaceId={workspaceId} items={recent} />}
+          skills={<Skills />} documentFlow={<DocumentFlow />}
+          recent={<><RecentTaskResults workspaceId={workspaceId} items={recent} /><RecentAgentDocuments workspaceId={workspaceId} view={agentDocuments} /></>}
         />
       </div>
     </main>
