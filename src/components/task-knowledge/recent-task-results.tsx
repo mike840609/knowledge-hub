@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, ListChecks } from "lucide-react";
 import { Timestamp } from "@/components/ui/timestamp";
 import { agentName } from "./agent-name";
 import type { TaskListItemView } from "./task-list";
@@ -16,22 +16,21 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
         </Link>
       </div>
       {items.length === 0 ? (
-        <p className="border-t border-kh-border py-3 text-body text-kh-text-muted">
+        <p className="py-1 text-body text-kh-text-muted">
           No task results yet. Type <code className="font-mono text-body-sm">/hub-export</code> in your agent after it finishes a task.
         </p>
       ) : (
-        <ul aria-label="Recent task results" className="divide-y divide-kh-border border-y border-kh-border">
+        // Home's row: one line on a wide column (icon, title, who, time), the who folded under the title on a phone.
+        <ul aria-label="Recent task results" className="-mx-3 space-y-0.5">
           {items.map((item) => (
-            <li key={item.taskResultId}>
-              <Link href={`${base}/${item.taskResultId}`} className="kh-focus-ring block rounded-md py-2.5 transition-colors hover:bg-kh-bg-hover">
-                <span className="block truncate text-body text-kh-text">{item.title}</span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
-                  <span>{agentName(item.agent)}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="max-w-[12rem] truncate">via {item.bindingLabel}</span>
-                  <span aria-hidden="true">·</span>
-                  <Timestamp value={item.completedAt} variant="short" label="Completed" />
+            <li key={item.taskResultId} className="kh-interactive-row">
+              <Link href={`${base}/${item.taskResultId}`} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
+                <ListChecks size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted" />
+                <span className="min-w-0 flex-1 py-1 sm:flex sm:items-baseline sm:gap-2">
+                  <span className="block min-w-0 truncate text-body text-kh-text">{item.title}</span>
+                  <span className="block min-w-0 truncate text-caption text-kh-text-muted">{agentName(item.agent)} · {item.bindingLabel}</span>
                 </span>
+                <Timestamp value={item.completedAt} variant="short" label="Completed" className="shrink-0 text-caption tabular-nums text-kh-text-muted" />
               </Link>
             </li>
           ))}

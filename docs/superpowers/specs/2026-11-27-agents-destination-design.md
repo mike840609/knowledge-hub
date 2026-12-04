@@ -131,3 +131,14 @@ With a binding, the upper half of the page now holds data only and the lower hal
 - **Without a binding:** Skills is still step 3 of the setup.
 
 ![Agents page: data above, explanation below, with skills beside the document cycle](../../images/agents/skills-beside-cycle.png)
+
+Recent task results and Agent documents now use Home's Recent row. Before, each row took two lines with a divider between rows, about 58px each. Now each row is one line of `min-h-8`:
+
+- **Layout:** an icon (`ListChecks` for results, `FileText` for documents), then the title, then the time on the right in `tabular-nums`. The list is `-mx-3 space-y-0.5`, with no dividers, and uses `kh-interactive-row` for hover and focus.
+- **Task results:** the agent and binding (`Claude Code · work laptop`) follow the title in caption text. On a phone they fold under it, as Home's provenance does.
+- **Agent documents:** `Rev N · time` on the right.
+- **Kept from the page, not Home:**
+  - Row titles stay regular weight, unlike Home's medium, so they do not compete with this page's 16px medium section headings.
+  - The section headings keep this page's style.
+  - Rows carry no context menu or row actions: these lists only link to the item.
+- **Empty states** lose their top border, since the rows no longer have one.

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileText } from "lucide-react";
 import { Timestamp } from "@/components/ui/timestamp";
 
 export type AgentDocumentsView = { sourceId: string; documents: { documentId: string; title: string; revisionNo: number; updatedAt: string }[] } | null;
@@ -17,19 +17,19 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
         ) : null}
       </div>
       {!view || view.documents.length === 0 ? (
-        <p className="border-t border-kh-border py-3 text-body text-kh-text-muted">
+        <p className="py-1 text-body text-kh-text-muted">
           No agent documents yet. Type <code className="font-mono text-body-sm">/hub-push</code> in your agent to upload a local Markdown file.
         </p>
       ) : (
-        <ul aria-label="Agent documents" className="divide-y divide-kh-border border-y border-kh-border">
+        // Home's row: one line (icon, title, revision and time), as Recent task results above it.
+        <ul aria-label="Agent documents" className="-mx-3 space-y-0.5">
           {view.documents.map((document) => (
-            <li key={document.documentId}>
-              <Link href={`/w/${workspaceId}/knowledge/${view.sourceId}/${document.documentId}`} className="kh-focus-ring block rounded-md py-2.5 transition-colors hover:bg-kh-bg-hover">
-                <span className="block truncate text-body text-kh-text">{document.title}</span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-caption text-kh-text-muted">
-                  <span>Revision {document.revisionNo}</span>
-                  <span aria-hidden="true">·</span>
-                  <Timestamp value={document.updatedAt} variant="short" label="Updated" />
+            <li key={document.documentId} className="kh-interactive-row">
+              <Link href={`/w/${workspaceId}/knowledge/${view.sourceId}/${document.documentId}`} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
+                <FileText size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted" />
+                <span className="min-w-0 flex-1 truncate py-1 text-body text-kh-text">{document.title}</span>
+                <span className="shrink-0 text-caption tabular-nums text-kh-text-muted">
+                  Rev {document.revisionNo} · <Timestamp value={document.updatedAt} variant="short" label="Updated" />
                 </span>
               </Link>
             </li>
