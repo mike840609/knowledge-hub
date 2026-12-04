@@ -4,6 +4,16 @@ import { Timestamp } from "@/components/ui/timestamp";
 import { agentName } from "./agent-name";
 import type { TaskListItemView } from "./task-list";
 
+/**
+ * The newest `n` by completion time, the time the agent finished, not the time the result arrived. With task search on,
+ * the list already comes in this order; without it, it comes newest-created first, and this reorders that page.
+ * ponytail: reorders one page (50), so a result created before those 50 but completed after them is missed; read the
+ * search projection instead once TASK_SEARCH_READ_ENABLED is on everywhere.
+ */
+export function newestCompleted<T extends { completedAt: string }>(items: readonly T[], n: number): T[] {
+  return [...items].sort((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt)).slice(0, n);
+}
+
 /** The Agents page's left column: the latest Task Results, and the way to the rest. */
 export function RecentTaskResults({ workspaceId, items }: { workspaceId: string; items: TaskListItemView[] }) {
   const base = `/w/${workspaceId}/tasks`;
