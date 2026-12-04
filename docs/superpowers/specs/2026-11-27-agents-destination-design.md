@@ -93,3 +93,15 @@ Inside the Skills list the cycle's diagram, numbers and repeat line read as part
 Agent documents stay where they live, in the `Agent Documents` Source in the tree (the 2026-11-30 agent documents design §2 placement is unchanged); the Agents page only points there, from a section of its own. Once a binding exists the left column holds **Agent documents** under Recent task results, above the cycle: the five most recently updated (title, revision number, updated time), each opening the document, and **Open Agent Documents →** to the Source page. Before the first `/hub-push`, or with the Source archived, it shows an empty line naming `/hub-push` and no link. The list comes from `AgentDocumentService.listRecent`, a caller-checked read (workspace read, then the Source by its `AGENT_DOCUMENTS` role); the agent route's `list` is not reused, because it is scoped to an export credential's My Space.
 
 ![The document cycle in its own section](../../images/agents/document-flow.png)
+
+## Amendment (2026-12-04): activity above, how it works below
+
+A layout review (`PRODUCT.md`: density serves scanning; say it once) moved what the page teaches below what it reports.
+
+- **With a binding**, the two columns are activity and reference only: left, Recent task results then Agent documents; right, Bindings then Skills, both stacks at `space-y-6`. (The left column had `space-y-8`, which the replaced spacing scale does not name, so its sections had no gap at all.) Below the columns, behind one `border-t`, sit **How to work on a document** and **How your agent connects** (the page diagram under its own heading), then *How to connect another machine*. A returning reader scans activity first; on a phone the order is the same, so Bindings and Skills now come before the teaching.
+- **Without a binding** the three steps are unchanged; the document cycle follows them behind a `border-t`.
+- Every section opens with the same heading row (`min-h-8`, heading left, link right); the cycle section no longer draws its own top border.
+- `AgentDiagram` has a natural width of 640px (`max-w-full`, its frame fitted to it) instead of filling the row, where it scaled its 13px labels to about 17px, larger than the page's body text. `SkillCycleDiagram`'s base text goes from 11px to 12px, the page's caption size.
+- The page description now names documents: "Let your AI agent search and read My Space, save finished tasks to it, and push documents for review." It still names no agent.
+
+![The Agents page with activity above and how it works below](../../images/agents/layout-review.png)

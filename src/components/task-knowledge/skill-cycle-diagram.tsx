@@ -16,7 +16,7 @@ const NODES = [
  */
 export function SkillCycleDiagram() {
   return (
-    <svg viewBox="0 0 320 150" width="320" role="img" aria-label="The document cycle: 1 /hub-push uploads the file, 2 you share it in the Hub and reviewers comment, 3 /hub-feedback reads the discussions, 4 /hub-revise revises the local file, then back to 1." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="11">
+    <svg viewBox="0 0 320 150" width="320" role="img" aria-label="The document cycle: 1 /hub-push uploads the file, 2 you share it in the Hub and reviewers comment, 3 /hub-feedback reads the discussions, 4 /hub-revise revises the local file, then back to 1." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
       <defs>
         <marker id="skill-cycle-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
           <path d="M0 0L8 4L0 8z" fill="context-stroke" />

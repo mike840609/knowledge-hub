@@ -9,8 +9,8 @@ const WRITE = "var(--kh-link)";
  */
 export function AgentDiagram() {
   return (
-    <figure className="rounded-lg border border-kh-border bg-kh-bg-subtle p-3">
-      <svg viewBox="0 0 640 190" width="100%" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results and, in Agent Documents only, documents." className="block fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
+    <figure className="w-fit max-w-full rounded-lg border border-kh-border bg-kh-bg-subtle p-3">
+      <svg viewBox="0 0 640 190" width="640" role="img" aria-label="On your machine, an AI agent (Claude Code, OpenCode or another) runs the knowledge-hub command, which holds a binding token. Through the binding it reads documents and task results in My Space on Knowledge Hub, and writes task results and, in Agent Documents only, documents." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
         <defs>
           <marker id="agent-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
             <path d="M0 0L8 4L0 8z" fill="context-stroke" />

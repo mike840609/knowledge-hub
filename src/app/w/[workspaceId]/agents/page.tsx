@@ -52,8 +52,8 @@ function Skills() {
  */
 function DocumentFlow() {
   return (
-    <section aria-labelledby="document-flow" className="max-w-panel space-y-2 border-t border-kh-border pt-5">
-      <h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2>
+    <section aria-labelledby="document-flow" className="max-w-panel space-y-2">
+      <div className="flex min-h-8 items-center"><h2 id="document-flow" className="text-body font-medium text-kh-text">How to work on a document</h2></div>
       <p className="text-caption text-kh-text-muted">Push a local file with your agent, share it in the Hub so reviewers can comment on passages, then read their feedback and revise.</p>
       <div className="py-1.5"><SkillCycleDiagram /></div>
       <p className="flex items-start gap-1.5 text-caption text-kh-text-muted"><Repeat size={14} aria-hidden="true" className="mt-0.5 shrink-0" />Then /hub-push again to save the revision, and repeat.</p>
@@ -88,7 +88,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
         location="My Space"
         locationHref={`/w/${workspaceId}/home`}
         title="Agents"
-        description="Let your AI agent search and read My Space, and save finished tasks to it."
+        description="Let your AI agent search and read My Space, save finished tasks to it, and push documents for review."
         actions={bindings.length === 0 ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/tasks`}>Task results</Link> : undefined}
       />
       <div className="mt-6">

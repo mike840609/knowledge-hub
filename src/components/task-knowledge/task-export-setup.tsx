@@ -67,7 +67,7 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
  * The Agents page body (2026-11-27-agents-destination-design.md). With no binding yet it is the three steps in order,
  * each holding its own control; once there is one it is a management page, with the binding form behind "Add a machine".
  * `diagram`, `skills`, `documentFlow` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
- * (results and the document cycle left; bindings and skills right) that follow the page's own width.
+ * (activity left; bindings and skills right), with the document cycle and the connection diagram below them that follow the page's own width.
  */
 export function TaskExportSetup({ workspaceId, bindings, diagram, skills, documentFlow, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; documentFlow: ReactNode; recent: ReactNode }) {
   const router = useRouter();
@@ -191,20 +191,27 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
             </Step>
             <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
           </ol>
-          {documentFlow}
+          <div className="border-t border-kh-border pt-4">{documentFlow}</div>
           {bindings.length > 0 ? bindingList : null}
         </>
       ) : (
         <>
           {issued ? <Commands {...issued} /> : null}
           <div className="kh-agents-grid grid items-start gap-6">
-            <div className="min-w-0 space-y-8">{recent}{documentFlow}</div>
+            <div className="min-w-0 space-y-6">{recent}</div>
             <div className="min-w-0 space-y-6">
               {bindingList}
               <section className="space-y-2"><div className={sectionHead}><h2 className="text-body font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
             </div>
           </div>
-          {diagram}
+          {/* What the page teaches sits under what it reports: a returning reader scans activity first. */}
+          <div className="space-y-6 border-t border-kh-border pt-4">
+            {documentFlow}
+            <section aria-labelledby="agent-connection" className="space-y-2">
+              <div className={sectionHead}><h2 id="agent-connection" className="text-body font-medium text-kh-text">How your agent connects</h2></div>
+              {diagram}
+            </section>
+          </div>
           <details className="border-t border-kh-border pt-3">
             <summary className="kh-focus-ring rounded-md text-body text-kh-text-muted">How to connect another machine</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-body text-kh-text-secondary">

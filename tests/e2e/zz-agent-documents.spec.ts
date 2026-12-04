@@ -155,7 +155,7 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await expect(agentDocs.getByRole("link", { name: "Open Agent Documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));
   await expect(agentDocs.getByRole("list", { name: "Agent documents" }).getByRole("link").filter({ hasText: renamed })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/knowledge/${first.sourceId}/${first.documentId}$`));
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
-  const description = page.getByText("Let your AI agent search and read My Space, and save finished tasks to it.");
+  const description = page.getByText("Let your AI agent search and read My Space, save finished tasks to it, and push documents for review.");
   await expect(description).toBeVisible();
   expect(await description.innerText()).not.toMatch(/claude|opencode|codex|gpt|cursor/i);
 });
