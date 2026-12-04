@@ -9,7 +9,7 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
   return (
     <section className="space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-body font-medium text-kh-text">Agent documents</h2>
+        <h2 className="text-title font-medium text-kh-text">Agent documents</h2>
         {view ? (
           <Link href={`/w/${workspaceId}/sources/${view.sourceId}`} aria-label="View all agent documents" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
             View all <ArrowRight size={12} aria-hidden="true" />

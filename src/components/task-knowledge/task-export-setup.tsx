@@ -56,7 +56,7 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
     <li className="flex gap-3">
       <span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-kh-border text-caption text-kh-text-secondary">{n}</span>
       <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex items-center gap-1"><h2 className="text-body font-medium text-kh-text">{title}</h2>{aside}</div>
+        <div className="flex items-center gap-1"><h2 className="text-title font-medium text-kh-text">{title}</h2>{aside}</div>
         {children}
       </div>
     </li>
@@ -122,7 +122,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
   const bindingList = (
     <section className="space-y-2">
       <div className={sectionHead}>
-        <h2 className="text-body font-medium text-kh-text">Bindings</h2>
+        <h2 className="text-title font-medium text-kh-text">Bindings</h2>
         {!adding ? <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a machine</Button> : null}
       </div>
       {adding ? <div className="rounded-md border border-kh-border p-4">{form}</div> : null}
@@ -195,14 +195,14 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
             <div className="min-w-0 space-y-6">{recent}</div>
             <div className="min-w-0 space-y-6">
               {bindingList}
-              <section className="space-y-2"><div className={sectionHead}><h2 className="text-body font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
+              <section className="space-y-2"><div className={sectionHead}><h2 className="text-title font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
             </div>
           </div>
           {/* What the page teaches sits under what it reports: a returning reader scans activity first. */}
           <div className="space-y-6 border-t border-kh-border pt-4">
             {documentFlow}
             <section aria-labelledby="agent-connection" className="space-y-2">
-              <div className={sectionHead}><h2 id="agent-connection" className="text-body font-medium text-kh-text">How your agent connects</h2></div>
+              <div className={sectionHead}><h2 id="agent-connection" className="text-title font-medium text-kh-text">How your agent connects</h2></div>
               {diagram}
             </section>
           </div>

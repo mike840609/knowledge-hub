@@ -10,7 +10,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
   return (
     <section className="space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
-        <h2 className="text-body font-medium text-kh-text">Recent task results</h2>
+        <h2 className="text-title font-medium text-kh-text">Recent task results</h2>
         <Link href={base} aria-label="View all task results" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
           View all <ArrowRight size={12} aria-hidden="true" />
         </Link>

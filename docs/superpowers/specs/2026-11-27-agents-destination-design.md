@@ -117,3 +117,5 @@ A heuristic critique of the bound page at desktop width (26/40; two P1s) led to:
 - The connection diagram's frame is `rounded-md`, the panel radius.
 
 Not changed: whether an agent document is shared and how many discussions are open (needs a new read; its own spec), and the page description's length (the shared `PageHeader`).
+
+A second critique (28/40, no P0/P1) added two fixes. Section headings on the page (the setup steps' titles, Recent task results, Agent documents, Bindings, Skills, How to work on a document, How your agent connects) are `text-title` (16px) medium, one step above the 14px regular rows, so heading and row differ in size as well as weight, as `EmptyState` and the audit settings heading already do. The connection diagram's 11px labels are 12px: at its natural width they are no longer scaled up, and 11px sat below the caption size.
