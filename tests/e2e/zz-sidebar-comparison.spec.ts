@@ -47,3 +47,37 @@ test("knowledge navigation stays distinct from document content in both themes",
     if (output) await page.screenshot({ path: `${output}/${theme.toLowerCase()}.png`, animations: "disabled" });
   }
 });
+
+test("a note keeps its reading position across hydration in both sidebar modes", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/w/0199f100-0000-7000-8000-000000000001/knowledge/0199f100-0000-7000-8000-000000000101");
+  const sidebar = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await expect(title).toBeVisible();
+
+  for (const collapsed of [true, false]) {
+    await sidebar.getByRole("button", { name: collapsed ? "Collapse navigation" : "Expand navigation", exact: true }).click();
+    const width = collapsed ? 48 : 272;
+    await expect(sidebar).toHaveCSS("width", width + "px");
+
+    // Hold hydration until the server-rendered note and the head script have painted.
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    const chunks = "**/_next/static/**/*.js";
+    await page.route(chunks, async route => { await gate; await route.continue(); });
+    let before: number;
+    try {
+      await page.reload({ waitUntil: "commit" });
+      await expect(title).toBeVisible();
+      await expect(sidebar).toHaveAttribute("data-nav-restoring", "");
+      await expect(sidebar).toHaveCSS("width", width + "px");
+      before = await title.evaluate(el => el.getBoundingClientRect().left);
+    } finally {
+      resume();
+    }
+    await expect(sidebar).not.toHaveAttribute("data-nav-restoring", "");
+    await expect(sidebar).toHaveCSS("width", width + "px");
+    expect(await title.evaluate(el => el.getBoundingClientRect().left)).toBe(before);
+    await page.unroute(chunks);
+  }
+});
