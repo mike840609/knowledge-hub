@@ -151,6 +151,9 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await expect(shareStep).toContainText("You");
   await expect(page.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
   await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
+  // The cycle links to where the documents live, and lists the latest of them.
+  await expect(cycle.getByRole("link", { name: "Open Agent Documents" })).toHaveAttribute("href", /\/sources\/[^/]+$/);
+  await expect(cycle.getByRole("list", { name: "Recent agent documents" }).getByRole("link").first()).toHaveAttribute("href", new RegExp(`/knowledge/[^/]+/${first.documentId}$`));
   await expect(page.getByText("Agents write documents only in Agent Documents, and reach only this My Space.")).toBeVisible();
   const description = page.getByText("Let your AI agent search and read My Space, and save finished tasks to it.");
   await expect(description).toBeVisible();
