@@ -86,7 +86,7 @@ export function AppShell({
   const inboxUnread = personal ? unread : undefined;
   const [documentTopbar, setDocumentTopbar] = useState<DocumentTopbarState | null>(null);
   const [navOpen, setNavOpen] = useState(false);
-  const [navCollapsed, setNavCollapsed] = usePersistedJson("kh:nav-collapsed", false, isBoolean);
+  const [navCollapsed, setNavCollapsed, navReady] = usePersistedJson("kh:nav-collapsed", false, isBoolean);
   const [accessNotice, setAccessNotice] = useState(false);
   const [desktopKnowledgeSlot, setDesktopKnowledgeSlot] = useState<HTMLDivElement | null>(null);
   const [drawerKnowledgeSlot, setDrawerKnowledgeSlot] = useState<HTMLDivElement | null>(null);
@@ -101,6 +101,10 @@ export function AppShell({
   const inboxHref = `/w/${workspaceId}/inbox`;
   const compact = navCollapsed;
   const sidebarWidth = navCollapsed ? "w-12" : "w-[17rem]";
+  // Keep the first-paint width current for a later shell remount in this tab.
+  useEffect(() => {
+    if (navReady) document.documentElement.dataset.navCollapsed = String(navCollapsed);
+  }, [navReady, navCollapsed]);
   const usesDrawer = !desktop;
   const drawerOpen = usesDrawer && navOpen && !authorization.revoked;
 
@@ -243,7 +247,7 @@ export function AppShell({
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
-                <aside aria-label="Workspace navigation" className={`hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
                     {!compact && (
                       <>

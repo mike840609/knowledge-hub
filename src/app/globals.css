@@ -1323,3 +1323,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 }
 
 .kh-tree-drag-source, .kh-tree-drop-into { background-color: var(--kh-bg-selected); }
+
+/* Reserve the stored desktop rail width while React restores the navigation controls. */
+:root[data-nav-collapsed="true"] [data-nav-restoring] {
+  width: theme("spacing.12");
+  overflow: hidden;
+}
