@@ -67,7 +67,8 @@ function Step({ n, title, aside, children }: { n: number; title: string; aside?:
  * The Agents page body (2026-11-27-agents-destination-design.md). With no binding yet it is the three steps in order,
  * each holding its own control; once there is one it is a management page, with the binding form behind "Add a machine".
  * `diagram`, `skills`, `documentFlow` and `recent` are server-rendered and placed by this layout; with bindings, the page is two columns
- * (activity left; bindings and skills right), with the document cycle and the connection diagram below them that follow the page's own width.
+ * (activity left; bindings right), and below them the same two columns hold what it teaches (the document cycle and the
+ * connection diagram left; skills right), all following the page's own width.
  */
 export function TaskExportSetup({ workspaceId, bindings, diagram, skills, documentFlow, recent }: { workspaceId: string; bindings: BindingView[]; diagram: ReactNode; skills: ReactNode; documentFlow: ReactNode; recent: ReactNode }) {
   const router = useRouter();
@@ -193,18 +194,19 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
           {issued ? <Commands {...issued} /> : null}
           <div className="kh-agents-grid grid items-start gap-6">
             <div className="min-w-0 space-y-6">{recent}</div>
-            <div className="min-w-0 space-y-6">
-              {bindingList}
-              <section className="space-y-2"><div className={sectionHead}><h2 className="text-title font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
-            </div>
+            <div className="min-w-0">{bindingList}</div>
           </div>
-          {/* What the page teaches sits under what it reports: a returning reader scans activity first. */}
-          <div className="space-y-6 border-t border-kh-border pt-4">
-            {documentFlow}
-            <section aria-labelledby="agent-connection" className="space-y-2">
-              <div className={sectionHead}><h2 id="agent-connection" className="text-title font-medium text-kh-text">How your agent connects</h2></div>
-              {diagram}
-            </section>
+          {/* What the page teaches sits under what it reports, on the same columns: a returning reader scans activity
+              first, and the skills sit beside the document cycle that orders them. */}
+          <div className="kh-agents-grid grid items-start gap-6 border-t border-kh-border pt-4">
+            <div className="min-w-0 space-y-6">
+              {documentFlow}
+              <section aria-labelledby="agent-connection" className="space-y-2">
+                <div className={sectionHead}><h2 id="agent-connection" className="text-title font-medium text-kh-text">How your agent connects</h2></div>
+                {diagram}
+              </section>
+            </div>
+            <section className="min-w-0 space-y-2"><div className={sectionHead}><h2 className="text-title font-medium text-kh-text">Skills</h2><SkillsInfo /></div>{skills}</section>
           </div>
           <details className="border-t border-kh-border pt-3">
             <summary className="kh-focus-ring rounded-md text-body text-kh-text-muted">How to connect another machine</summary>

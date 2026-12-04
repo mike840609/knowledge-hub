@@ -119,3 +119,15 @@ A heuristic critique of the bound page at desktop width (26/40; two P1s) led to:
 Not changed: whether an agent document is shared and how many discussions are open (needs a new read; its own spec), and the page description's length (the shared `PageHeader`).
 
 A second critique (28/40, no P0/P1) added two fixes. Section headings on the page (the setup steps' titles, Recent task results, Agent documents, Bindings, Skills, How to work on a document, How your agent connects) are `text-title` (16px) medium, one step above the 14px regular rows, so heading and row differ in size as well as weight, as `EmptyState` and the audit settings heading already do. The connection diagram's 11px labels are 12px: at its natural width they are no longer scaled up, and 11px sat below the caption size.
+
+## Amendment (2026-12-04, third): skills beside the document cycle
+
+With a binding, the upper half of the page now holds data only and the lower half holds explanation only. Skills moves out of the upper right column, where it sat under Bindings, into the lower half.
+
+- **Upper grid:** Recent task results and Agent documents on the left; Bindings alone on the right.
+- **Lower grid:** It sits behind the same `border-t` and uses the same `kh-agents-grid` columns (2fr / 1fr). How to work on a document and How your agent connects are on the left, where both diagrams have room. Skills is on the right, beside the cycle that puts its document steps in order.
+- **What it costs:** Bindings is usually one or two rows, so the upper right column ends before the activity beside it. That space is left empty rather than filled with explanation.
+- **Narrow screens:** On one column, Skills comes after both diagrams.
+- **Without a binding:** Skills is still step 3 of the setup.
+
+![Agents page: data above, explanation below, with skills beside the document cycle](../../images/agents/skills-beside-cycle.png)
