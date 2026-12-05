@@ -24,7 +24,12 @@ lost line is recovered the same way.
 
 - **Masked by default.** The `<pre>` shows the line with the token as `khx_` + eight `•` + the token's
   last four characters (`--token khx_••••••••Ab3d`). Everything else in the line is shown as it is.
-  Selecting and copying the text by hand gives only the masked form.
+  Selecting and copying the text by hand gives only the masked form. The line wraps (`whitespace-pre-wrap
+  break-all`) instead of scrolling sideways, so the whole command, masked token included, can be checked
+  before copying; wrapping is display only, and Copy gives one line. The old `pr-12` that was meant to keep
+  text clear of the copy button never compiled (the replaced padding scale stops at `6`, 24px), which a
+  sideways-scrolling line hid; an empty `float-right h-6 w-6` at the start of the `<pre>` now keeps the
+  first line clear instead, and adds nothing to the copied text.
 - **Copy copies the working line.** `CopyCodeButton` takes an optional `text`: when given, the button
   copies it instead of the `<pre>`'s text. Every other caller is unchanged (they pass nothing, and the
   button still reads the code from the page, as before). The Agents page passes the full line.

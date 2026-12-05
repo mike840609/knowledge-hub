@@ -41,6 +41,15 @@ export function maskToken(token: string): string {
 }
 
 /**
+ * Wrapped rather than scrolled, so the whole line, masked token included, is in view to check before copying.
+ * The padding scale stops at 24px, too little for the copy button's corner, so an empty float keeps the first
+ * line (the only one beside the button) clear of it; it holds no text, so what is copied is unchanged.
+ */
+function Code({ id, children }: { id?: string; children: ReactNode }) {
+  return <pre id={id} className="whitespace-pre-wrap break-all rounded-md bg-kh-bg-subtle p-3 text-body-sm"><span aria-hidden="true" className="float-right h-6 w-6" />{children}</pre>;
+}
+
+/**
  * The one-time setup line (2026-12-05-agents-setup-line-design.md). The token is shown masked unless Show token is
  * pressed, so a screenshot or screen share of the page does not carry it; Copy copies the working line from state.
  * Keyed by token where it is used, so every newly issued token starts masked.
@@ -52,13 +61,12 @@ function Commands({ bindingId, token }: Issued) {
   const bare = `npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id ${bindingId}`;
   const withToken = (value: string) => `${bare} --token ${value}${local}`;
   const visible = shown ? token : maskToken(token);
-  const code = "overflow-x-auto rounded-md bg-kh-bg-subtle p-3 pr-12 text-body-sm";
   return (
     <div className="space-y-3 rounded-md border border-kh-border p-4">
       <p className="text-body font-medium" role="status">Copy the setup line now. It is shown only once.</p>
       <p className="text-caption text-kh-text-muted">Run it on the machine you bound. It installs the knowledge-hub command and the skills, and saves the token there.</p>
       <div data-code-block className="relative">
-        <pre id={`setup-line-${bindingId}`} className={code}>{withToken(visible)}</pre>
+        <Code id={`setup-line-${bindingId}`}>{withToken(visible)}</Code>
         <CopyCodeButton text={withToken(token)} label="Copy setup line" />
       </div>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -74,12 +82,12 @@ function Commands({ bindingId, token }: Issued) {
         <div className="mt-2 space-y-2">
           <p className="text-caption text-kh-text-muted">Run the line without the token instead.</p>
           <div data-code-block className="relative">
-            <pre className={code}>{bare}{local}</pre>
+            <Code>{bare}{local}</Code>
             <CopyCodeButton label="Copy line without token" />
           </div>
           <p className="text-caption text-kh-text-muted">Paste the token when configure asks for it; it is not shown as you type.</p>
           <div data-code-block className="relative">
-            <pre className={code}>{visible}</pre>
+            <Code>{visible}</Code>
             <CopyCodeButton text={token} label="Copy token" />
           </div>
         </div>
