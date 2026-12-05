@@ -214,6 +214,7 @@ export function PeekPane({
             workspaceId: peek.workspaceId,
             status: "ACTIVE",
             pageIcon: null,
+            lock: null,
             currentRevision: {
               id: "",
               documentId: peek.documentId,

@@ -270,6 +270,16 @@ describe("document write failures", () => {
     expect(other.out).not.toContain("archived");
   });
 
+  it("update: DOCUMENT_LOCKED says the page is locked and how to unlock it, and is not retried", async () => {
+    put("spec.md");
+    await run(["doc", "attach", "--doc", D1, "--base", R1, "--file", "spec.md"]);
+    hub.replies.push(error(409, "DOCUMENT_LOCKED"));
+    const locked = await run(["doc", "update", "--file", "spec.md"]);
+    expect(locked.code).toBe(4);
+    expect(locked.out).toContain("This document is locked in Knowledge Hub (409 DOCUMENT_LOCKED). Unlock it there");
+    expect(locked.out).not.toContain("archived");
+  });
+
   it("a write 413 exits 2", async () => {
     put("spec.md");
     hub.replies.push(error(413, "CONTENT_TOO_LARGE"));

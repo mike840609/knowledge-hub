@@ -14,6 +14,7 @@ import { sourceShareLinksMigration } from "./035-source-share-links";
 import { searchAndUnreadIndexesMigration } from "./036-search-and-unread-indexes";
 import { agentDocumentsSourceRoleMigration } from "./037-agent-documents-source-role";
 import { taskRevisionCompletedAtMigration } from "./038-task-revision-completed-at";
+import { documentPageLockMigration } from "./039-document-page-lock";
 import { shareCommentEventsMigration } from "./022-share-comment-events";
 import { reviewCommentEditDeleteMigration } from "./021-review-comment-edit-delete";
 import { feedbackReportsMigration } from "./020-feedback-reports";
@@ -76,4 +77,5 @@ export const migrations = [
   searchAndUnreadIndexesMigration,
   agentDocumentsSourceRoleMigration,
   taskRevisionCompletedAtMigration,
+  documentPageLockMigration,
 ] as const;

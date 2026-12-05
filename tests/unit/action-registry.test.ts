@@ -878,3 +878,31 @@ describe("action registry — source.share", () => {
     expect(offered(context({ workspaceType: "PERSONAL", isPersonalOwner: true, confirmed: true, source: source(), ...override }))).toBe(false);
   });
 });
+
+describe("page lock (page lock design)", () => {
+  const lockIds = (overrides: Partial<ActionTarget>, extra: Partial<ActionContext> = {}) =>
+    ids(availableActions(context({ target: target(overrides), ...extra }))).filter((id) => id === "document.lock" || id === "document.unlock");
+
+  it("offers Lock on an unlocked page and Unlock on a locked one, in the menu and the palette", () => {
+    expect(lockIds({ locked: false })).toEqual(["document.lock"]);
+    expect(lockIds({ locked: true })).toEqual(["document.unlock"]);
+    const lock = availableActions(context({ target: target({ locked: false }) })).find((action) => action.id === "document.lock");
+    expect(lock).toMatchObject({ label: "Lock page", icon: "lock", section: "edit", surfaces: ["palette", "row"] });
+    expect(ids(matchActions(availableActions(context({ target: target({ locked: true }) })), "unlock"))).toContain("document.unlock");
+  });
+
+  it("offers neither where the surface does not know the lock (a tree row)", () => {
+    expect(lockIds({})).toEqual([]);
+  });
+
+  it("follows the same three axes as editing, on the current revision only", () => {
+    for (const locked of [false, true]) {
+      expect(lockIds({ locked }, { can: { ...allCapabilities, canWrite: false } })).toEqual([]);
+      expect(lockIds({ locked }, { confirmed: false })).toEqual([]);
+      expect(lockIds({ locked, ownership: "SOURCE_MANAGED" })).toEqual([]);
+      expect(lockIds({ locked, status: "ARCHIVED" })).toEqual([]);
+      expect(lockIds({ locked, sourceStatus: "ARCHIVED", status: "ARCHIVED" })).toEqual([]);
+      expect(lockIds({ locked, revision: "HISTORICAL" })).toEqual([]);
+    }
+  });
+});

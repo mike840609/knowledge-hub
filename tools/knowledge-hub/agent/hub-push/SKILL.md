@@ -55,6 +55,7 @@ end in `.md`.
 - Exit 3 on `doc new`: it may have been saved. Run `doc new` once more, without `--new-document`. If the first one was saved, the answer is `DUPLICATE_TITLE` naming it; handle it as above.
 - `SOURCE_ARCHIVED` (exit 4): `Agent Documents` is archived. Report the restore step the command printed and stop. Never create a Source by another name.
 - `DOCUMENT_ARCHIVED` (exit 4): this document is archived. Report the restore step the command printed and stop; never create a second document for it.
+- `DOCUMENT_LOCKED` (exit 4): someone locked this document in the Hub so it is not changed by accident. Report the unlock step the command printed and stop; never unlock it yourself or create a second document for it.
 
 ## 4. Attach an existing document to the file
 

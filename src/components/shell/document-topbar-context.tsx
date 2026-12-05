@@ -22,6 +22,8 @@ export type DocumentTopbarState = {
     /** The source's own state, apart from the effective `status`: restoring depends on which one archived it. */
     sourceStatus: "ACTIVE" | "ARCHIVED";
     revision: "CURRENT" | "HISTORICAL";
+    /** Whether the page is locked (page lock design); the palette offers Lock or Unlock from it. */
+    locked?: boolean;
   };
 };
 

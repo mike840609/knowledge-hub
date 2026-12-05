@@ -1,4 +1,5 @@
 "use client";
+import { PageLockChip, type PageLock } from "./page-lock-chip";
 import {CopySourcePath} from "./copy-source-path";
 
 
@@ -354,6 +355,7 @@ export function DocumentDetailClient({
   wordCount,
   readOnlyReason,
   pageIcon,
+  lock,
   onInspect,
   onKeepVersion,
 }: {
@@ -386,6 +388,8 @@ export function DocumentDetailClient({
   metaInArticle?: boolean;
   /** The page's chosen emoji, or null for the default file glyph. */
   pageIcon?: string | null;
+  /** Who locked the page and when, or null/absent while it is unlocked (page lock design). */
+  lock?: PageLock | null;
   /** Headings of the revision on screen, from the same parse that gives them their ids. */
   outline: OutlineEntry[];
 }) {
@@ -459,8 +463,10 @@ export function DocumentDetailClient({
       status: status === "ACTIVE" && sourceStatus === "ACTIVE" ? ("ACTIVE" as const) : ("ARCHIVED" as const),
       sourceStatus,
       revision: revisionBanner ? ("HISTORICAL" as const) : ("CURRENT" as const),
+      // Only a Hub page can be locked; elsewhere nothing is said, and Lock is not offered.
+      ...(ownership === "HUB_MANAGED" ? { locked: !!lock } : {}),
     }),
-    [inspectorData.documentId, inspectorData.sourceId, title, ownership, status, sourceStatus, revisionBanner],
+    [inspectorData.documentId, inspectorData.sourceId, title, ownership, status, sourceStatus, revisionBanner, lock],
   );
   // The header asks the registry, like every other surface (action-model
   // spec §4; share-link spec §10.1), rather than re-deriving the rule.
@@ -488,6 +494,9 @@ export function DocumentDetailClient({
     target: { ...target, favorite },
   });
   const canShare = available.some((action) => action.id === "document.share");
+  const canUnlock = available.some((action) => action.id === "document.unlock");
+  // A locked page says so first on the meta line, in place of the generic read-only reason it would otherwise get.
+  const shownReason = lock ? <PageLockChip lock={lock} documentId={inspectorData.documentId} title={title} canUnlock={canUnlock} /> : readOnlyReason;
   const headerActions = available.filter((action) => !headerHidden.has(action.id));
   const canEditPage =
     !readOnly &&
@@ -496,6 +505,7 @@ export function DocumentDetailClient({
     status === "ACTIVE" &&
     sourceStatus === "ACTIVE" &&
     revisionBanner === null &&
+    !lock &&
     access.workspace.lifecycleState !== "ARCHIVED";
   useEffect(() => {
     const header = headerRef.current;
@@ -520,7 +530,7 @@ export function DocumentDetailClient({
   const linkSummary = summariseLinks(inspectorData.links);
   // The one answer to "does the article draw the meta line": the header, the disclosure and the slot all follow it.
   const metaDrawnInArticle = metaInArticle ?? contentOwnsTitle;
-  const metaContext = !metaDrawnInArticle ? null : { meta: { status, updatedAt, readOnly, syncHref, readOnlyReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
+  const metaContext = !metaDrawnInArticle ? null : { meta: { status, updatedAt, readOnly, syncHref, readOnlyReason: shownReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
   return (
     <ReviewEntryProvider>
       <DocumentPane
@@ -534,7 +544,7 @@ export function DocumentDetailClient({
             editorActions={editorActions}
             editHint={editHint}
             wordCount={wordCount}
-            readOnlyReason={readOnlyReason}
+            readOnlyReason={shownReason}
             headerRef={headerRef}
             pinned={scrolledPast}
             breadcrumb={breadcrumb}

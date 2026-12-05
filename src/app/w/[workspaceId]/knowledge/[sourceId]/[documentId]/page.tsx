@@ -80,6 +80,8 @@ export default async function KnowledgeDocumentPage({
     shell?.access.actions.canWrite === true &&
     explorer?.source.ownership === "HUB_MANAGED" &&
     view.status === "ACTIVE" &&
+    // A locked page renders through the read-only path until it is unlocked (page lock design).
+    !view.lock &&
     !isHistorical && revisionNo === undefined && explorer.source.status === "ACTIVE" &&
     shell.access.workspace.lifecycleState !== "ARCHIVED";
   // A new document goes to the workspace's own Notes whatever this one is (a synced source's document
@@ -154,10 +156,11 @@ export default async function KnowledgeDocumentPage({
       ownership={explorer?.source.ownership ?? "SOURCE_MANAGED"}
       contentOwnsTitle={contentOwnsTitle}
       pageIcon={view.pageIcon}
+      lock={view.lock}
       outline={extractOutline(selectedRevision.markdown)}
     >
       <div className="kh-reading-column py-6">
-        {isHistorical && <RevisionRestore documentId={documentId} href={`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && explorer?.source.status === "ACTIVE"} />}
+        {isHistorical && <RevisionRestore documentId={documentId} href={`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}
         {shell?.workspace.type === "PERSONAL" && !isHistorical

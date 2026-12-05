@@ -16,7 +16,7 @@ import { DocumentDetailClient } from "@/components/knowledge/document-inspector"
 const revision = { id: "r1", title: "Title", markdown: "Text", metadata: {}, revisionNo: 1, createdAt: new Date() };
 let source: { ownership: string; status: string; name: string };
 let shell: { access: { actions: { canWrite: boolean }; workspace: { lifecycleState: string } }; workspace: { type: string }; identityId: string };
-let view: { status: string; currentRevision: typeof revision };
+let view: { status: string; currentRevision: typeof revision; lock?: { lockedBy: string; lockedByName: string; lockedAt: Date } | null };
 beforeEach(() => {
   source = { ownership: "HUB_MANAGED", status: "ACTIVE", name: "Notes" };
   shell = { access: { actions: { canWrite: true }, workspace: { lifecycleState: "ACTIVE" } }, workspace: { type: "PERSONAL" }, identityId: "user" };
@@ -28,6 +28,11 @@ beforeEach(() => {
 const open = (revision?: string) => Page({ params: Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" }), searchParams: Promise.resolve({ revision }) });
 it("offers direct editing only on the current writable Hub document", async () => {
   expect((await open()).type).toBe(EditableDocument);
+  // A locked page reads only until it is unlocked (page lock design), and the reader is told who locked it.
+  view.lock = { lockedBy: "u2", lockedByName: "Someone", lockedAt: new Date() };
+  const locked = await open();
+  expect(locked.type).toBe(DocumentDetailClient);
+  expect(locked.props.lock).toEqual(view.lock);
 });
 it.each(["source", "document", "workspace", "permission", "ownership", "revision"])("keeps %s restrictions read-only", async restriction => {
   if (restriction === "source") source.status = "ARCHIVED";

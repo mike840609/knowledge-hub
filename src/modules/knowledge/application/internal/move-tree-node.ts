@@ -10,7 +10,7 @@ import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import type { MoveTreeNodeInput } from "../hub-knowledge-command-service";
 import { assertActiveFolderAncestry } from "../tree-validation";
-import { renumberSiblingPositions, placeNodeAtIndex, requireHubManagedSource, requireLockedSourceNode } from "./tree-transaction";
+import { renumberSiblingPositions, assertNodeDocumentUnlocked, placeNodeAtIndex, requireHubManagedSource, requireLockedSourceNode } from "./tree-transaction";
 
 /**
  * Hub-managed Tree move bound to an already-open canonical transaction.
@@ -34,6 +34,7 @@ export async function moveTreeNodeInTransaction(
   const source = await requireHubManagedSource(repositories, caller, routing.sourceId);
   const node = await requireLockedSourceNode(repositories, source.id, input.nodeId);
   if (node.status !== "ACTIVE") throw new ValidationError("Archived tree nodes cannot be moved.");
+  await assertNodeDocumentUnlocked(repositories, node);
   const previousParentId = node.parentId;
   if (input.newParentId !== null) {
     if (input.newParentId === node.id) throw new TreeCycleError();

@@ -132,6 +132,10 @@ function docFailure(project, status, body, ctx) {
     console.error("This document is archived (409 DOCUMENT_ARCHIVED). Restore it in Knowledge Hub, then run the command again.");
     return EXIT.ACTION;
   }
+  if (status === 409 && code === "DOCUMENT_LOCKED") {
+    console.error("This document is locked in Knowledge Hub (409 DOCUMENT_LOCKED). Unlock it there (the Locked chip under its title), then run the command again.");
+    return EXIT.ACTION;
+  }
   if (status === 409) {
     console.error(`409 ${printable(code || "UNKNOWN")}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}`);
     return EXIT.ACTION;

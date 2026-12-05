@@ -118,7 +118,8 @@ describe("migration 038: completion time on task revisions", () => {
 
   it("is registered once, after the last migration, as a database-derived column the application never writes", () => {
     expect(migration).toMatchObject({ version: 38 });
-    expect(Math.max(...migrations.map((item) => item.version))).toBe(38);
+    // Migration 039 (page lock) follows it; 038 keeps its place in the ledger.
+    expect(migrations.map((item) => item.version).indexOf(38)).toBe(37);
     const sql = migration?.statements.join("\n") ?? "";
     expect(sql).toMatch(/ALTER TABLE task_result_revisions\s+ADD COLUMN completed_at_epoch_ms BIGINT SIGNED AS \(/);
     expect(sql).toContain("JSON_VALUE(artifact_json, '$.completedAt')");

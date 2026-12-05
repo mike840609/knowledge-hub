@@ -20,6 +20,7 @@ import {
 import { requestFolderName } from "@/components/knowledge/folder-name-request";
 import { requestMove } from "@/components/knowledge/move-request";
 import { requestPeek } from "@/components/knowledge/peek-request";
+import { togglePageLock } from "@/components/knowledge/page-lock-request";
 import { requestNavToggle } from "@/components/shell/nav-toggle";
 import { useTreeMutations } from "@/components/knowledge/use-tree-mutations";
 import { shortcutLabel } from "@/lib/shortcut-keys";
@@ -129,6 +130,10 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
               return;
             case "document.restore":
               void mutations.restoreDocument({ documentId: effect.documentId, sourceId: effect.sourceId, title: effect.label ?? "Untitled document" });
+              return;
+            case "document.lock":
+            case "document.unlock":
+              void togglePageLock({ documentId: effect.documentId, title: effect.label ?? "Untitled document", locked: effect.command === "document.lock" }, toast, () => router.refresh());
               return;
           }
           return;
