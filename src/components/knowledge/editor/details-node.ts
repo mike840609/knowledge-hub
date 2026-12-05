@@ -1,7 +1,8 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
 import type { Node as ProseNode } from '@milkdown/kit/prose/model';
-import { Plugin, TextSelection } from '@milkdown/kit/prose/state';
+import { type EditorState, Plugin, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
+import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
 import { escapeSummaryText, toggleTitleDepth } from './details-toggle';
@@ -62,7 +63,10 @@ const headingSummary = $node('details_heading', () => ({
   parseDOM: [{
     tag: 'summary',
     priority: 60,
-    getAttrs: dom => (dom as HTMLElement).querySelector(':scope > h1, :scope > h2, :scope > h3') ? {} : false,
+    // Only when the summary's first element is the heading: an `<h5>` first (pasted HTML) would make
+    // the title level 5, which the level guard refuses, dropping the whole paste. Such a summary is
+    // read as a toggle list's instead, and its headings move to the body (toggle heading spec, Follow-up fixes).
+    getAttrs: dom => /^H[1-3]$/.test((dom as HTMLElement).firstElementChild?.tagName ?? '') ? {} : false,
   }],
   toDOM: () => ['summary', { class: `kh-focus-ring ${TOGGLE_HEADING_CLASS}`, 'data-placeholder': 'Toggle heading' }, 0],
   parseMarkdown: {
@@ -102,13 +106,59 @@ export function toggleHeadingLevelsValid(doc: ProseNode): boolean {
   return valid;
 }
 
+/**
+ * A replace that reaches into a toggle heading's title from outside it (a selection from a paragraph above
+ * into the title, then Backspace) takes the title away, and ProseMirror refills the required title with the
+ * first alternative of `details.content`: an empty toggle-list summary. Put the heading back, at its level,
+ * keeping any text the refill holds, so a toggle heading stays one (toggle heading spec, Follow-up fixes).
+ * The details is followed by its closing token, which such a replace leaves in place.
+ */
+function restoreToggleHeadingTitles(trs: readonly Transaction[], oldDoc: ProseNode, state: EditorState): Transaction | null {
+  if (!trs.some(tr => tr.docChanged)) return null;
+  const mapping = new Mapping();
+  for (const tr of trs) mapping.appendMapping(tr.mapping);
+  const { details_heading, heading } = state.schema.nodes;
+  const repairs: { pos: number; size: number; title: ProseNode }[] = [];
+  oldDoc.descendants((node, pos) => {
+    if (node.type.name !== 'details') return !node.isTextblock;
+    const was = node.firstChild!;
+    if (was.type.name !== 'details_heading') return true;
+    const end = mapping.mapResult(pos + node.nodeSize, -1);
+    const now = end.deletedBefore ? null : state.doc.resolve(end.pos).nodeBefore;
+    const title = now?.type.name === 'details' ? now.firstChild! : null;
+    if (title?.type.name === 'details_summary') {
+      const text = title.textContent ? state.schema.text(title.textContent) : undefined;
+      repairs.push({ pos: end.pos - now!.nodeSize + 1, size: title.nodeSize, title: details_heading.create(null, heading.create(was.firstChild!.attrs, text)) });
+    }
+    return true;
+  });
+  if (!repairs.length) return null;
+  const tr = state.tr;
+  // From the last one back, so each position is still the one found.
+  for (const { pos, size, title } of repairs.sort((a, b) => b.pos - a.pos)) tr.replaceWith(pos, pos + size, title);
+  return tr;
+}
+
 // The native disclosure owns its visual state; reflect the user's click in the document so
 // save/undo agree with it. Clicking summary text edits it; only its chevron toggles.
 const interaction = $prose(() => new Plugin({
   // A toggle heading of level 4–6 would be written as text the reader does not draw (toggle heading spec,
   // decision 4): Milkdown's `Mod-Alt-4` or a typed `####` there is refused rather than saved.
   filterTransaction: tr => !tr.docChanged || toggleHeadingLevelsValid(tr.doc),
+  appendTransaction: (trs, oldState, newState) => restoreToggleHeadingTitles(trs, oldState.doc, newState),
   props: {
+    // Milkdown's `#…␣` heading rule adds the typed hashes to a heading's level. In a toggle heading's
+    // title, a level past 3 is refused by the filter above, but the rule has already claimed the space,
+    // so `### ` would leave `###Title`. Type it as text instead, space included (Follow-up fixes).
+    // This plugin's props run before the input rules, which Milkdown adds after every prose plugin.
+    handleTextInput(view, from, to, text) {
+      const { $from } = view.state.selection;
+      if (!/^\s$/.test(text) || from !== to || from !== $from.pos || $from.parent.type.name !== 'heading' || $from.depth < 2 || $from.node(-1).type.name !== 'details_heading') return false;
+      const hashes = /^#+$/.exec($from.parent.textBetween(0, $from.parentOffset));
+      if (!hashes || TOGGLE_HEADING_DEPTHS.has(Number($from.parent.attrs.level) + hashes[0].length)) return false;
+      view.dispatch(view.state.tr.insertText(text, from, to));
+      return true;
+    },
     handleDOMEvents: {
       mousedown(view, event) {
         const target = event.target as HTMLElement;

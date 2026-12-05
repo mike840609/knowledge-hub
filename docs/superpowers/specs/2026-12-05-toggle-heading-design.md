@@ -139,6 +139,37 @@ body. Nothing is stored but Markdown; no field, table or column is added.
 - The toggle list's rule that a summary is plain text (Notion-gaps decision 5)
   is unchanged; a toggle heading's title is not a summary of that kind.
 
+## Follow-up fixes
+
+Three gaps in decision 4's level guard and in the schema's refill, found after
+the first change. No Markdown changes; each keeps decision 4's rule that the
+editor never holds a title of level 4–6.
+
+1. **Pasted HTML whose summary starts with an `<h4>`–`<h6>`.** The editor read
+   a `<summary>` as a toggle heading's whenever an `<h1>`–`<h3>` was among its
+   children, so `<summary><h5>a</h5><h2>b</h2></summary>` made a level-5 title,
+   the guard refused the transaction, and the whole paste was dropped. Now the
+   summary is a toggle heading's only when its *first element* is the
+   `<h1>`–`<h3>`. Otherwise it is read as a toggle list's: its headings do not
+   fit a plain-text summary, so they go to the body, and nothing is lost.
+2. **Typing `#…␣` at the start of a title.** Milkdown's heading input rule adds
+   the typed hashes to the heading's level. Where that leaves 1–3 (`# ` in an
+   H2 makes it an H3) it still applies. Where it would not (`## `, `### ` in an
+   H2), the guard refused the change, but the rule had already taken the space,
+   leaving `###Title`. Now the editor types the space as text, before the input
+   rules run, so the title reads `### Title` at its level.
+3. **Deleting from outside into the title.** A selection from a paragraph above
+   into the title (`pa|ra` … `Ti|tle`) and Backspace took the title away, and
+   ProseMirror refilled the required title with the first alternative in
+   `details.content`, an empty toggle-list summary, so the toggle heading
+   became a toggle list. Now an appended transaction puts the heading back at
+   its level (empty, as the deleted text left it, showing the placeholder) and
+   keeps whatever text the refill held. The words before and after the
+   selection join as they do for any two blocks (`patle`). It is one undo step
+   with the delete. Swapping the order of the alternatives was weighed and not
+   taken: every refill of a toggle list would then make a level-1 toggle
+   heading.
+
 ## Out of scope, recorded
 
 - Toggle headings of level 4–6 (decision 2).
@@ -165,7 +196,9 @@ body. Nothing is stored but Markdown; no field, table or column is added.
 - `tests/unit/toggle-heading.test.ts`: parse and serialise through the
   rendered editor, open and closed, levels 1–3, a wikilink in the title and the
   body, the outline and anchors, the keys of decision 5, the slash entries,
-  Turn into and the level guard.
+  Turn into and the level guard; the three follow-up fixes (a paste whose
+  summary starts with an `<h5>`, typing `## ` and `### ` in a title, and a
+  selection from a paragraph into the title deleted).
 - `tests/fixtures/link-markdown.ts`: a case with wikilinks in a toggle
   heading's title and body, which the extractor suite and
   `tests/unit/editor-wikilinks.test.ts` both run (the rendered editor keeps
