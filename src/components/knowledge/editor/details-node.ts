@@ -179,10 +179,11 @@ export function closePastedToggles(slice: Slice): Slice {
 
 /**
  * The inline content of the textblocks of `content`, as they read on one line, for a place that holds only
- * inline content (a table cell, a toggle's title): blocks joined by a space, a wikilink kept as its node where
- * `parent` can hold one and as its raw `[[…]]` text where it cannot (a toggle list's title is `text*`), and
- * marks kept where `parent` allows them. Nothing is dropped but markup: a hard break is a space, an image is
- * its alt text.
+ * inline content (a table cell, a toggle's title): blocks joined by a space, a wikilink kept as its node, and
+ * marks kept where `parent` allows them. Nothing is dropped but markup: a line break (a hard break, or a newline
+ * in a code block's text) is a space, since one on a line would be lost or written as a raw newline, and an
+ * image is its alt text. Only a place that holds a wikilink gets one here: a cell's paragraph, a toggle
+ * heading's title (a toggle list's title is given only the text of a block that has none in it).
  */
 function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): ProseNode[] {
   const out: ProseNode[] = [];
@@ -192,9 +193,8 @@ function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): Prose
   textblocks.forEach((block, index) => {
     if (index) out.push(schema.text(' '));
     block.forEach(node => {
-      if (node.isText) add(node);
-      else if (node.type.name === 'wiki_link' && parent.type.contentMatch.matchType(node.type)) add(node);
-      else if (node.type.name === 'wiki_link') add(schema.text(String(node.attrs.raw ?? '')), node.marks);
+      if (node.isText) add(schema.text(node.text!.replace(/[ \t]*\r?\n\s*/g, ' '), node.marks));
+      else if (node.type.name === 'wiki_link') add(node);
       else add(schema.text(node.type.name === 'image' && node.attrs.alt ? String(node.attrs.alt) : ' '), node.marks);
     });
   });
@@ -208,9 +208,35 @@ function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): Prose
 }
 
 /**
+ * `children` as the content of `container` once its first textblock has been taken out: `container` with them
+ * where its schema allows them. A list item left with a nested list and no paragraph does not (`paragraph
+ * block*`), nor does a toggle left with no title, nor a table with no header row, and a node holding what it
+ * does not is invalid in the document (`doc.check()` throws, and the Markdown written from it does not read
+ * back as it was). Each run of children it can hold stays in a copy of it; the rest goes on as blocks in its
+ * place, lifted out of it, and the container above does the same with what it now holds.
+ */
+function refill(container: ProseNode, children: Fragment): ProseNode[] {
+  const { type } = container;
+  if (type.validContent(children)) return [container.copy(children)];
+  const out: ProseNode[] = [];
+  let run: ProseNode[] = [];
+  const flush = () => {
+    if (run.length) out.push(container.copy(Fragment.fromArray(run)));
+    run = [];
+  };
+  children.forEach(child => {
+    if (type.validContent(Fragment.fromArray([...run, child]))) run.push(child);
+    else { flush(); out.push(child); }
+  });
+  flush();
+  return out;
+}
+
+/**
  * The first textblock of a pasted slice's open start, taken out of the blocks that hold it, with what is left
  * (a list loses its first item's paragraph, a quote its first paragraph). What a paste writes into a title is
- * that textblock's inline content, whichever block it came in: a heading, a list, a quote, a code block.
+ * that textblock's inline content, whichever block it came in: a heading, a list, a quote, a code block. What
+ * is left of a block that held it is `refill`ed, so it is never a block its schema does not allow.
  */
 function cutHead(content: Fragment, open: number): { head: ProseNode; rest: Fragment } | null {
   const first = content.firstChild;
@@ -220,30 +246,26 @@ function cutHead(content: Fragment, open: number): { head: ProseNode; rest: Frag
   const inner = cutHead(first.content, open - 1);
   if (!inner) return null;
   const after = content.cut(first.nodeSize);
-  return { head: inner.head, rest: inner.rest.size ? Fragment.from(first.copy(inner.rest)).append(after) : after };
+  return { head: inner.head, rest: inner.rest.size ? Fragment.fromArray(refill(first, inner.rest)).append(after) : after };
 }
 
 /**
- * What a toggle's body can hold of `content`. The context a copy carries (a body, a title with nothing around
- * it) is not a block of its own: its blocks are. If what is left is still not something a body holds (a stray
- * table row), every textblock's text is kept, as a paragraph each.
+ * What a toggle's body can hold of `content`, block by block. What a body holds stays as it is. The context a
+ * copy carries (a toggle without its title, with only its body) is not a block of its own: its blocks are.
+ * Anything else a body does not hold (a stray table row, a title) is lifted out of what holds it: a textblock
+ * as a paragraph of its text, any other node as the blocks it held. Nothing is lost but structure, and a toggle
+ * in `content` stays one.
  */
-function asBodyBlocks(content: Fragment, schema: Schema): Fragment {
+export function asBodyBlocks(content: Fragment, schema: Schema): Fragment {
   const { details_body, paragraph } = schema.nodes;
   const out: ProseNode[] = [];
   content.forEach(node => {
-    const name = node.type.name;
-    if (name === 'details_body') out.push(...asBodyBlocks(node.content, schema).content);
-    else if (name === 'details' && node.firstChild?.type.name === 'details_body') out.push(...asBodyBlocks(node.firstChild.content, schema).content);
-    else if (name === 'details_summary') out.push(paragraph.create(null, node.content));
-    else if (name === 'details_heading') out.push(node.firstChild!);
-    else out.push(node);
+    if (node.type.name === 'details' && node.firstChild?.type.name === 'details_body') out.push(...asBodyBlocks(node.firstChild.content, schema).content);
+    else if (details_body.validContent(Fragment.from(node))) out.push(node);
+    else if (node.isTextblock) out.push(paragraph.create(null, node.content));
+    else out.push(...asBodyBlocks(node.content, schema).content);
   });
-  const blocks = Fragment.fromArray(out);
-  if (details_body.validContent(blocks)) return blocks;
-  const lines: ProseNode[] = [];
-  blocks.descendants(node => { if (node.isTextblock) lines.push(paragraph.create(null, node.content)); return !node.isTextblock; });
-  return Fragment.fromArray(lines);
+  return Fragment.fromArray(out);
 }
 
 /**
@@ -313,7 +335,9 @@ const interaction = $prose(() => new Plugin({
       if (!blocks.size || !containsToggle(blocks)) return false;
       const tr = view.state.tr.deleteSelection();
       const depth = toggleTitleDepth(tr.selection.$from);
-      if (depth === null) return true;
+      // The selection reached out of the title (from its start, through the toggle and past it): deleting it
+      // took the toggle with it, and there is no title to write at. The paste goes on as ProseMirror's own.
+      if (depth === null) return false;
       const line = head ? inlineLine(Fragment.from(head), schema, tr.selection.$from.parent) : [];
       if (line.length) tr.replaceSelection(new Slice(Fragment.from(line), 0, 0));
       const start = tr.selection.$from.before(depth);

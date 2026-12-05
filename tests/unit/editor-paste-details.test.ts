@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
-import type { Node as ProseNode } from "@milkdown/kit/prose/model";
+import { Fragment, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
+import { asBodyBlocks } from "@/components/knowledge/editor/details-node";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
 // Pasting a toggle (toggle list or toggle heading) as HTML, through the rendered editor
@@ -241,6 +242,18 @@ describe.each([
     expect(shape((await open(saved)).view.state.doc)).toEqual([cells]);
   });
 
+  it("after a multi-line code block writes its lines as one line, which reads back the same", async () => {
+    const { editor, view } = await open(table);
+    caretAt(view, endOf(view, "cell"));
+    paste(view, { "text/html": `<pre><code>line1\nline2</code></pre>${data["text/html"]}`, "text/plain": "x" });
+    expect(() => view.state.doc.check()).not.toThrow();
+    expect(shape(view.state.doc)).toEqual([[["a", "b"], ["cellline1 line2 Title Inside", "d"]]]);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toContain("&#xA;");
+    expect(saved.split("\n").filter(line => line.startsWith("|")).length).toBe(3);
+    expect(shape((await open(saved)).view.state.doc)).toEqual([[["a", "b"], ["cellline1 line2 Title Inside", "d"]]]);
+  });
+
   it("in the middle of a cell inserts the text there", async () => {
     const { view } = await open(table);
     caretAt(view, endOf(view, "cell") - 2);
@@ -359,11 +372,22 @@ describe.each([
     ["a table", "<table><tr><th>h</th></tr><tr><td>x</td></tr></table>", ["Outer", "h", "x", "Title", "Inside", "Body"]],
     ["several blocks", "<p>A</p><h2>H</h2><p>C</p>", ["OuterA", "H", "C", "Title", "Inside", "Body"]],
     ["a heading with a wikilink", "<h3>Hd [[Page]]</h3>", linkTexts],
+    // What is left of a list item once its first paragraph is the title is not an item (`paragraph block*`):
+    // the blocks it held go on as blocks, and a list loses nothing it can still hold.
+    ["a nested list", "<ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul>", ["Outera", "b", "Title", "Inside", "Body"]],
+    ["a nested ordered list", "<ol><li><p>a</p><ol><li><p>b</p></li></ol></li></ol>", ["Outera", "b", "Title", "Inside", "Body"]],
+    ["a list with a nested list and a next item", "<ul><li><p>a</p><ul><li><p>b</p></li></ul></li><li><p>c</p></li></ul>", ["Outera", "b", "c", "Title", "Inside", "Body"]],
+    ["a task list with nested items", `<ul><li><input type="checkbox"><p>a</p><ul><li><input type="checkbox" checked><p>b</p></li></ul></li></ul>`, ["Outera", "b", "Title", "Inside", "Body"]],
+    ["a quote holding a nested list", "<blockquote><ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul></blockquote>", ["Outera", "b", "Title", "Inside", "Body"]],
+    ["a quote holding a paragraph then a nested list", "<blockquote><p>q</p><ul><li><p>a</p><ul><li><p>b</p></li></ul></li></ul></blockquote>", ["Outerq", "a", "b", "Title", "Inside", "Body"]],
+    ["a multi-line code block", "<pre><code>line1\nline2</code></pre>", ["Outerline1 line2", "Title", "Inside", "Body"]],
+    ["a paragraph with a line break", "<p>l1<br>l2</p>", ["Outerl1 l2", "Title", "Inside", "Body"]],
   ])("%s first keeps every block, makes no toggle without a title and reads back the same", async (_what, before, texts) => {
     const { editor, view } = await open(outer);
     caretAt(view, endOf(view, "Outer"));
     paste(view, { "text/html": before + toggle, "text/plain": "x" });
     const doc = view.state.doc;
+    expect(() => doc.check()).not.toThrow();
     expect(textblocks(doc)).toEqual(texts);
     expect(doc.childCount).toBe(1);
     expect(emptyTitles(doc)).toBe(0);
@@ -373,7 +397,101 @@ describe.each([
     expect(saved.match(/<details/g)).toHaveLength(2);
     const again = await open(saved);
     expect(again.editor.getMarkdown()).toBe(saved);
+    expect(() => again.view.state.doc.check()).not.toThrow();
     expect(textblocks(again.view.state.doc)).toEqual(texts);
     expect(links(saved)).toEqual(before.includes("[[Page]]") ? PAGE : []);
+  });
+});
+
+/** Selects from `from` (a position) to the end of the first textblock whose text is `to`, and copies it. */
+function copyUpTo(view: EditorView, from: number, to: string) {
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, endOf(view, to))));
+  return copy(view);
+}
+const valid = (view: EditorView) => expect(() => view.state.doc.check()).not.toThrow();
+
+// What the editor copied from several places, pasted into a toggle's title: the slice carries the contexts it was
+// copied from (a toggle's body without its title), and what goes to the body is fitted to it (a toggle stays one).
+describe("pasting what the editor copied from several blocks into a toggle's title", () => {
+  const dest = "<details>\n<summary>Dest</summary>\n\nB\n\n</details>\n";
+
+  it("a body's text then a toggle: the text joins the title and the toggle goes to the body", async () => {
+    const source = "<details open>\n<summary>Src</summary>\n\nFirst\n\n<details open>\n<summary>Inner</summary>\n\nDeep\n\n</details>\n\n</details>\n\n";
+    const { editor, view } = await open(source + dest);
+    const clipboard = copyUpTo(view, endOf(view, "First") - 3, "Deep");
+    caretAt(view, endOf(view, "Dest"));
+    paste(view, clipboard);
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["Src", "First", "Inner", "Deep", "Destrst", "Inner", "Deep", "B"]);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+
+  it("a toggle's end and the whole toggle after it: both go to the body as toggles", async () => {
+    const source = "<details open>\n<summary>One</summary>\n\nOne body\n\n</details>\n\n<details open>\n<summary>Two</summary>\n\nTwo body\n\n</details>\n\n";
+    const { editor, view } = await open(source + dest);
+    const clipboard = copyUpTo(view, endOf(view, "One") - 2, "Two body");
+    caretAt(view, endOf(view, "Dest"));
+    paste(view, clipboard);
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["One", "One body", "Two", "Two body", "Dest", "ne", "One body", "Two", "Two body", "B"]);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+});
+
+// A selection that starts in a title and reaches past its toggle: the paste deletes it first, and where that
+// takes the toggle (the title's whole text, through the end of the next block) there is no title to write at.
+describe("pasting a toggle over a selection that starts in a toggle's title", () => {
+  const outer = "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n\nAfter\n\n";
+
+  it("and stays in it keeps the title's start and puts the pasted toggle at the top of the body", async () => {
+    const { editor, view } = await open(outer);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 4, endOf(view, "After"))));
+    paste(view, TOGGLE_LIST);
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["Ou", "Title", "Inside", ""]);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+
+  it("and takes the toggle with it falls through to the default paste: nothing is swallowed, the document stays valid", async () => {
+    const { view } = await open(outer);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, endOf(view, "After"))));
+    paste(view, TOGGLE_LIST);
+    valid(view);
+    const texts = textblocks(view.state.doc);
+    expect(texts).toEqual(expect.arrayContaining(["Title", "Inside"]));
+    expect(texts).not.toContain("Body");
+    expect(texts).not.toContain("After");
+  });
+});
+
+// What goes to a toggle's body from a slice that is not only blocks: the contexts a copy carries are not blocks
+// (a toggle without its title, a body), and what a body cannot hold is lifted out of what holds it, never kept
+// as an invalid node and never dropped with the toggle next to it.
+describe("the blocks of a toggle's body", () => {
+  it("lifts each context, title and stray row out of what holds it and keeps a toggle whole", async () => {
+    const { view } = await open("x\n");
+    const { schema } = view.state;
+    const { paragraph, details, details_body, details_summary, details_heading, heading, table, table_row, table_header_row, table_cell, table_header } = schema.nodes;
+    const p = (text: string) => paragraph.create(null, schema.text(text));
+    const toggle = details.create({ open: true }, [details_summary.create(null, schema.text("T")), details_body.create(null, p("in"))]);
+    const bodyOnly = details.create(null, details_body.create(null, [p("a"), toggle]));
+    const stray = table_row.create(null, [table_cell.create(null, p("c1")), table_cell.create(null, p("c2"))]);
+    const header = table_header_row.create(null, table_header.create(null, p("h")));
+    const lifted = asBodyBlocks(Fragment.from([
+      bodyOnly,
+      details_body.create(null, p("b")),
+      details_summary.create(null, schema.text("S")),
+      details_heading.create(null, heading.create({ level: 2 }, schema.text("H"))),
+      stray,
+      table.create(null, [header, stray]),
+      toggle,
+    ]), schema);
+    expect(() => details_body.create(null, lifted).check()).not.toThrow();
+    expect(lifted.content.map(node => `${node.type.name}:${node.textContent}`)).toEqual([
+      "paragraph:a", "details:Tin", "paragraph:b", "paragraph:S", "heading:H", "paragraph:c1", "paragraph:c2", "table:hc1c2", "details:Tin",
+    ]);
   });
 });

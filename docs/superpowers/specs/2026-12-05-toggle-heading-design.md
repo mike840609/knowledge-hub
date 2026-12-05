@@ -209,9 +209,22 @@ editor never holds a title of level 4–6.
      and `[[…]]` written as text in `<summary>` is no edge. So a first block
      with a wikilink goes to the body whole, as a paragraph, and the title is
      left as it was (a first block without one is written to the title as
-     plain text). What the body cannot hold (a stray table row) is kept as one
-     paragraph per textblock. The paste never leaves a toggle with an empty
-     title.
+     plain text). The title is one line: a line break (a hard break, or a
+     newline in a code block's text) is a space, since a newline in a toggle
+     list's `<summary>` reads back as nothing and in a table cell is written as
+     `&#xA;`. What is left of the blocks that held the first textblock is
+     fitted to the schema, level by level: a list item left with a nested list
+     and no paragraph (`paragraph block*`) is not an item, so what it held goes
+     on as blocks in its place (the nested list after the title's text, then the
+     list's next items), as does a toggle left with no title or a table with no
+     header row. Otherwise the document would be invalid (`doc.check()` throws)
+     and the Markdown written from it (`- - b`) would not read back as it was.
+     What the body then cannot hold (a stray table row, a title) is lifted out
+     of what holds it, a textblock as a paragraph of its text, any other node as
+     the blocks it held; a toggle among them stays one. The paste never leaves a
+     toggle with an empty title. If deleting the selection takes the toggle with
+     it (the selection started at the title's start and reached past the
+     toggle), there is no title to write at, and the paste is ProseMirror's own.
    - In a table cell or header, a toggle cannot fit, and ProseMirror lifted it
      out and split the table in two, moving the cells after the caret into the
      second table (on `main` the paste threw and was dropped). Now the toggle's
