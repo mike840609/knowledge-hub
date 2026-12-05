@@ -68,7 +68,8 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
   if (await page.getByRole("button", { name: "Add a machine" }).isVisible()) await page.getByRole("button", { name: "Add a machine" }).click();
   await page.getByLabel("Label").fill(label);
   await page.getByRole("button", { name: "Create binding" }).click();
-  const setupLine = await page.locator("pre").innerText();
+  await page.getByRole("button", { name: "Show token" }).click(); // the line is shown masked until then
+  const setupLine = await page.locator("pre").first().innerText();
   const token = /--token (\S+)/.exec(setupLine)![1];
   const bindingId = /--binding-id (\S+)/.exec(setupLine)![1];
 
@@ -122,7 +123,8 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     // Rotating cuts off the machine on the old token, so it asks first.
     await expect(page.getByRole("alertdialog")).toContainText("stops working until you run the new setup line");
     await page.getByRole("alertdialog").getByRole("button", { name: "Rotate token" }).click();
-    const rotated = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
+    await page.getByRole("button", { name: "Show token" }).click(); // the line is shown masked until then
+    const rotated = /--token (\S+)/.exec(await page.locator("pre").first().innerText())![1];
     expect(rotated).not.toBe(token);
     const stale = await run(["export", "--task", taskId], content("Fix guide redirect (rev 4)"));
     expect(stale.code).toBe(4);

@@ -7,14 +7,19 @@
 
 ## 升級須知
 
-要取得文件指令，請分兩步升級：先重新安裝 CLI（用設定頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
+要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
-從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到設定頁輪替它。若要完全停止某把 token 的讀取，請到設定頁撤銷它；撤銷也會一併停止匯出。
+從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。若要完全停止某把 token 的讀取，請到 Agents 頁撤銷它；撤銷也會一併停止匯出。
 
 ## 1. 建立 binding
 
-在 Knowledge Hub 開啟 **My Space → Tasks → Set up export**，替 binding 取個標籤（例如所在的機器），
-然後建立。頁面只會顯示一次這個 binding 專用的設定指令，指令裡包含它的密鑰。請立刻複製，之後不會再顯示。
+在 Knowledge Hub 開啟 My Space 側欄的 **Agents**，替 binding 取個標籤（例如所在的機器），
+然後建立。頁面只會顯示一次這個 binding 專用的設定指令，指令裡包含它的密鑰。請立刻用 **Copy setup line** 按鈕複製，之後不會再顯示。
+如果弄丟了，請在 Agents 頁使用 **Rotate token** 取得新的一行。
+
+頁面上的密鑰會遮蔽顯示（`khx_••••••••` 加上最後四個字元），截圖或分享螢幕時不會帶出密鑰；複製按鈕仍會複製完整、可用的一行。
+按 **Show token** 可看到完整密鑰，再按一次就重新遮蔽。
+請勿手動複製遮蔽後的文字：`knowledge-hub configure` 會拒絕含有 `•` 的密鑰（結束碼 2），並提示改用 **Copy setup line** 或 **Show token**。
 
 ## 2. 每台機器執行一次設定指令
 
@@ -31,14 +36,17 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 - `configure` 把 Hub URL、binding 與密鑰存在你的使用者設定目錄，只有你能讀取。它不會印出密鑰，也不會把密鑰寫進專案。不加 `--token` 時，會改在隱藏輸入提示詢問密鑰。
 
 **請把這行指令當成密鑰。** 它帶著密鑰，所以會留在你的 shell history；執行期間，共用機器上的其他使用者也看得到它出現在行程清單。
-只在你自己的機器上執行；如果這行指令曾顯示或貼到其他地方，請到設定頁輪替密鑰，舊指令就會立刻失效。
+只在你自己的機器上執行；如果這行指令曾顯示或貼到其他地方，請到 Agents 頁輪替密鑰，舊指令就會立刻失效。
+
+若不想讓密鑰留在 shell history，請展開指令下方的 **Keep the token out of shell history**：它提供不含 `--token` 的同一行，以及單獨的 token。
+`configure` 會改在隱藏輸入提示詢問 token，貼在那裡即可。
 
 這樣就完成了：這台機器上的每個專案與 worktree 都能匯出，不必逐一設定專案。
 
-- **另一台機器：** 在設定頁替它另建一個 binding，並在那台機器執行它的設定指令。
+- **另一台機器：** 在 Agents 頁替它另建一個 binding，並在那台機器執行它的設定指令。
   不要為此輪替這個 binding 的密鑰：輪替會讓仍使用舊密鑰的機器停止運作。兩台機器都會匯出到同一個 My Space。
 - **同一台機器上的第二個 binding：** 在 `configure` 與每次 `export` 加上 `--profile <name>`。
-- **輪替密鑰：** 在設定頁輪替，頁面會顯示新的設定指令，執行它就會取代已存的密鑰。
+- **輪替密鑰：** 在 Agents 頁輪替，頁面會顯示新的設定指令，執行它就會取代已存的密鑰。
   （也可以執行 `knowledge-hub configure --rotate <binding-id>`，在提示貼上該指令中 `--token` 後面的值。）
 
 Agent 用路徑寫的 Wiki 引用，只要 My Space 裡恰好有一個已同步資料夾有該路徑，就會連到那一頁。

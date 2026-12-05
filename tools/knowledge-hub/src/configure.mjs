@@ -37,8 +37,12 @@ async function tokenFrom(flags, prompt) {
   return flags.token !== undefined ? flags.token.trim() : readToken(prompt);
 }
 
+/** The page shows the token masked as `khx_••••••••abcd`; a hand-copied masked line is not a token. */
 function storeCredential(bindingId, token) {
   if (!token) throw new UsageError("No token was entered.");
+  if (token.includes("\u2022") || !/^[\x21-\x7e]+$/.test(token)) {
+    throw new UsageError("That is not a usable token: it is the masked token the Agents page shows (it contains \u2022 or other non-ASCII characters). Use \"Copy setup line\" or \"Show token\" on the Agents page to get the working token.");
+  }
   writeCredential(bindingId, token);
   if (IS_WINDOWS) console.log("Warning: on Windows the credential file is protected only by your user profile's access control.");
 }

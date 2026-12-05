@@ -55,7 +55,8 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   if (await page.getByRole("button", { name: "Add a machine" }).isVisible()) await page.getByRole("button", { name: "Add a machine" }).click();
   await page.getByLabel("Label").fill("search e2e laptop " + randomUUID().slice(0, 8));
   await page.getByRole("button", { name: "Create binding" }).click();
-  const token = /--token (\S+)/.exec(await page.locator("pre").innerText())?.[1];
+  await page.getByRole("button", { name: "Show token" }).click(); // the line is shown masked until then
+  const token = /--token (\S+)/.exec(await page.locator("pre").first().innerText())?.[1];
   expect(token).toBeTruthy();
   const name = "Search evidence " + randomUUID().slice(0, 8);
   await seedTask(request, token!, {

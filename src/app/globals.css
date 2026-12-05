@@ -860,8 +860,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   letter-spacing: theme("fontSize.body-sm[1].letterSpacing");
 }
 
+/* The room an absolutely placed copy button takes at a code block's corner: an empty float at the start of the
+   block keeps its first lines clear. It is the button's size, so it follows the coarse-pointer target below. */
+:root { --kh-copy-clearance: 24px; }
+.kh-copy-clearance { float: right; width: var(--kh-copy-clearance); height: var(--kh-copy-clearance); }
+
 /* Dense desktop chrome keeps its ladder; touch gets a usable physical target. */
 @media (pointer: coarse) {
+  :root { --kh-copy-clearance: 40px; }
   .kh-control { min-height: 40px; }
   .kh-icon-control { min-width: 40px; }
   .kh-row-action { opacity: 1; }

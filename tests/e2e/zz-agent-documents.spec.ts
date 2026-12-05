@@ -39,7 +39,8 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   if (await page.getByRole("button", { name: "Add a machine" }).isVisible()) await page.getByRole("button", { name: "Add a machine" }).click();
   await page.getByLabel("Label").fill(label);
   await page.getByRole("button", { name: "Create binding" }).click();
-  const token = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
+  await page.getByRole("button", { name: "Show token" }).click(); // the line is shown masked until then
+  const token = /--token (\S+)/.exec(await page.locator("pre").first().innerText())![1];
   const headers = { [TOKEN_HEADER]: token };
 
   // 2. The agent uploads a document: revision 1, and a relative URL into the owner's My Space.

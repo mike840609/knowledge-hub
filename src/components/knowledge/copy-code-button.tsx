@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 type Outcome = "copied" | "failed" | null;
 
 const OUTCOME_SHOWN_MS = 1500;
+/** A refusal that says what to do instead stays long enough to be read. */
+const FAILURE_HINT_SHOWN_MS = 8000;
 
 /**
  * The code as the author wrote it. A `<pre>` holds the code and the newline Markdown puts after
@@ -26,18 +28,26 @@ export function codeAsWritten(text: string): string {
  * browser refuses (permission, or a page that is not a secure context). Neither throws.
  *
  * `language` is the fence's word as written, shown before it; nothing when the fence names none.
+ *
+ * `text`, when given, is copied instead of what the page shows, and `label` names the button. The
+ * Agents page uses both: its setup line is shown with the token masked, and the secret lives in
+ * client state only, never in the page's text (2026-12-05-agents-setup-line-design.md).
+ *
+ * `failureHint`, when given, follows "Could not copy." and is shown longer: what to do by hand, where
+ * what is on the page is not what the button copies.
  */
-export function CopyCodeButton({ language }: { language?: string }) {
+export function CopyCodeButton({ language, text, label = "Copy code", failureHint }: { language?: string; text?: string; label?: string; failureHint?: string }) {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
     const pre = event.currentTarget.closest("[data-code-block]")?.querySelector("pre");
+    const value = text ?? (pre ? codeAsWritten(pre.textContent ?? "") : undefined);
     let result: Outcome = "failed";
-    if (pre) {
+    if (value !== undefined) {
       try {
-        await navigator.clipboard.writeText(codeAsWritten(pre.textContent ?? ""));
+        await navigator.clipboard.writeText(value);
         result = "copied";
       } catch {
         // Refused, or there is no clipboard here: said below, not thrown.
@@ -45,7 +55,7 @@ export function CopyCodeButton({ language }: { language?: string }) {
     }
     setOutcome(result);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOutcome(null), OUTCOME_SHOWN_MS);
+    timer.current = setTimeout(() => setOutcome(null), result === "failed" && failureHint ? FAILURE_HINT_SHOWN_MS : OUTCOME_SHOWN_MS);
   }
 
   return (
@@ -56,10 +66,10 @@ export function CopyCodeButton({ language }: { language?: string }) {
           {language}
         </span>
       )}
-      <span aria-live="polite" className={`whitespace-nowrap text-caption ${outcome === "failed" ? "text-kh-danger" : "text-kh-text-muted"} ${outcome ? "pl-1.5" : ""}`}>
-        {outcome === "copied" ? "Copied" : outcome === "failed" ? "Could not copy" : ""}
+      <span aria-live="polite" className={`text-caption ${failureHint && outcome === "failed" ? "w-max max-w-[16rem] text-right" : "whitespace-nowrap"} ${outcome === "failed" ? "text-kh-danger" : "text-kh-text-muted"} ${outcome ? "pl-1.5" : ""}`}>
+        {outcome === "copied" ? "Copied" : outcome === "failed" ? (failureHint ? `Could not copy. ${failureHint}` : "Could not copy") : ""}
       </span>
-      <Button variant="ghost" size="sm" icon aria-label="Copy code" onClick={copy}>
+      <Button variant="ghost" size="sm" icon aria-label={label} onClick={copy}>
         {outcome === "copied" ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
       </Button>
     </div>

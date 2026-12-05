@@ -171,6 +171,23 @@ describe("configure", () => {
     expect(credentialFiles()).toEqual([]);
   });
 
+  it("refuses the masked token the Agents page shows, from --token, --rotate, a prompt or stdin, and stores nothing", async () => {
+    const masked = "khx_\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022abcd";
+    const base = ["configure", "--hub-url", hub.url, "--binding-id", B1, "--allow-insecure-localhost"];
+    for (const result of [
+      await run([...base, "--token", masked]),
+      await run(base, { stdin: masked }),
+      await run(["configure", "--rotate", B1, "--token", masked]),
+      await run([...base, "--token", "khx_has space"]),
+    ]) {
+      expect(result.code).toBe(2);
+      expect(result.out).toContain("masked token");
+      expect(result.out).toContain("Copy setup line");
+      expect(result.out).toContain("Show token");
+    }
+    expect(credentialFiles()).toEqual([]);
+  });
+
   it("does not echo a token it refuses to use, whether the Hub URL or the flag spelling is wrong", async () => {
     const url = await run(["configure", "--hub-url", "http://hub.example.com", "--binding-id", B1, "--token", TOKEN]);
     expect(url.code).toBe(2);

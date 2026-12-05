@@ -33,8 +33,27 @@ test("task results in My Space: export, browse, version, archive and restore, al
   
   // One setup line, once per machine, installing the CLI this Hub serves and carrying the token.
   const origin = new URL(page.url()).origin;
-  const setupLine = await page.locator("pre").innerText();
+  // The page shows the token masked, so a screenshot or screen share does not carry it; Copy copies the working line.
+  const shownLine = page.locator("pre").first();
+  const masked = await shownLine.innerText();
+  expect(masked).toMatch(/--token khx_•{8}\S{4} /);
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: "Copy setup line" }).click();
+  await expect(page.getByText("Copied", { exact: true })).toBeVisible();
+  const setupLine = await page.evaluate(() => navigator.clipboard.readText());
   const token = /--token (\S+)/.exec(setupLine)![1];
+  expect(token.startsWith("khx_")).toBe(true);
+  expect(masked).toBe(setupLine.replace(token, `khx_${"•".repeat(8)}${token.slice(-4)}`));
+  // textContent, not innerText: innerText skips the collapsed <details> (which holds the bare token block), textContent does not.
+  expect(await page.locator("body").textContent()).not.toContain(token);
+  expect(await page.content()).not.toContain(token);
+  const reveal = page.getByRole("button", { name: "Show token" });
+  await expect(reveal).toHaveAttribute("aria-pressed", "false");
+  await reveal.click();
+  await expect(reveal).toHaveAttribute("aria-pressed", "true");
+  await expect(shownLine).toHaveText(setupLine);
+  await reveal.click();
+  await expect(shownLine).toHaveText(masked);
   expect(setupLine).toContain(`npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id `);
   expect(setupLine).toContain(`--token ${token}`); // one paste configures (Amendment 4)
   expect(setupLine).toContain("--allow-insecure-localhost");
@@ -104,7 +123,8 @@ test("the Tasks page and the Agents page list task results by completion time, n
   if (await page.getByRole("button", { name: "Add a machine" }).isVisible()) await page.getByRole("button", { name: "Add a machine" }).click();
   await page.getByLabel("Label").fill("order laptop");
   await page.getByRole("button", { name: "Create binding" }).click();
-  const token = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
+  await page.getByRole("button", { name: "Show token" }).click(); // the line is shown masked until then
+  const token = /--token (\S+)/.exec(await page.locator("pre").first().innerText())![1];
 
   // Arrival order A, B, C; completion order B, C (09:00Z), A. Completed in 2099 so they lead any other test's results.
   const tag = `order-${Date.now()}`;

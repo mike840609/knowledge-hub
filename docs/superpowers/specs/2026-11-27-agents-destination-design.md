@@ -147,3 +147,9 @@ Recent task results and Agent documents now use Home's Recent row. Before, each 
 
 - `taskResults.list` returns results in completion order whether task search is on or off, and the page takes the first five.
 - **The Tasks page itself** uses the same order. Before 2026-12-05, with search off, the list came newest-created first, and this page reordered only those 50. See [Tasks page completion order](2026-12-05-tasks-page-completion-order-design.md).
+
+## Amendment (2026-12-05): the setup line, masked
+
+The one-time setup line is shown with its token masked (`khx_••••••••` and the last four characters); **Copy setup line** copies the working line from component state, and a pressed **Show token** toggle reveals it. A collapsed *Keep the token out of shell history* offers the existing hidden prompt of `knowledge-hub configure` (the line without `--token`, and the token alone). The words around the line say what it installs and saves, that it is secret and shown once, and that a lost line comes back through Rotate token. The setup-line note above ("Setup-line note") is unchanged. See [Agents page: a setup line that does not leave the token on screen](2026-12-05-agents-setup-line-design.md).
+
+![Agents page: a freshly issued setup line, token masked](../../images/agents-setup-line/issued-masked.png)
