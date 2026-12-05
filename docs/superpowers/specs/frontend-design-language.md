@@ -1132,6 +1132,23 @@ wikilink rule (`tests/unit/editor-block-actions.test.ts` moves every case in
 `tests/fixtures/link-markdown.ts`; `tests/e2e/zz-editor-blocks.spec.ts` moves a
 linked paragraph, saves, and reads the backlink).
 
+### The formatting bar on a phone (2026-12-05)
+
+Where `(hover: none) and (pointer: coarse)` matches and the rendered editor is
+editable and focused, a toolbar (`Text formatting`, `.kh-format-bar` in
+`globals.css`) is pinned to the bottom of the *visual* viewport, so it rides on
+the on-screen keyboard, and the caret is scrolled clear of it. It is one row
+that scrolls sideways and never wraps: `/`, Bold, Italic, Strikethrough, Inline
+code, the three lists, Outdent, Indent, Undo, Redo, Hide keyboard. Every button
+runs a command the keys, the selection toolbar or the `/` list already run;
+none takes focus from the text (`pointerdown` and `mousedown` are cancelled).
+Marks and lists carry `aria-pressed`, drawn as `bg-kh-bg-selected`. Its
+buttons are **44 × 44px** (`size-11`), the reference's fourth measured button
+height (§1a) and a phone keyboard row's size; that is this surface's alone and
+not a `ControlSize` rung. Surface `bg-kh-bg-raised` with a top border, `z-30`,
+under the lists and menus at 50. It never shows on desktop, read-only, or in
+the Markdown source view (`2026-12-05-mobile-format-bar-design.md`).
+
 ### Table controls (2026-11-21)
 
 In the rendered editor a table's controls sit on the table, never over the text

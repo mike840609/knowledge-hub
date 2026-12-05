@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { blockKind, canTurnInto, dispatchBlockAction, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
 import { isoDate } from "./date-text";
+import { typingCode } from "./typing-code";
 import { keepsAsText } from "./wiki-link";
 
 // `aliases` match by prefix (what a Notion hand types: /h2, /todo, /ul); label and `words` match anywhere.
@@ -121,7 +122,36 @@ function detectInline(state: EditorState): Trigger | null {
 export function openBlockList(view: EditorView): boolean {
   const { $from, empty } = view.state.selection;
   if (!view.editable || !key.get(view.state) || !empty || !line(view.state) || $from.parent.content.size) return false;
-  view.dispatch(view.state.tr.insertText("/").setMeta(OPEN, true));
+  // Plain, whatever marks are stored on the empty line (Bold tapped first on the phone bar): `detect` rejects a "/" that
+  // carries one, so a marked "/" would open no list and be saved as `**/**`.
+  // The bar's typing-code mode (Inline code tapped on this empty line) ends here, or it would store code again for the query.
+  view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.text("/"), false).setMeta(OPEN, true).setMeta(typingCode, false));
+  return true;
+}
+/**
+ * What the phone formatting bar's `/` writes at the caret, or null where a "/" would open no list (2026-12-05 mobile
+ * format bar spec, decision 4): an empty line takes `openBlockList`'s path; after text, a "/" (a space first unless
+ * one is there) is what a typed "/" would be, so `detectInline` opens the list. A selection, a line's start before
+ * text, inline code or a link, and any block where `/` opens nothing (a heading, a code block) give null.
+ */
+function slashAtCaret(state: EditorState): "open" | string | null {
+  const { $from, empty } = state.selection;
+  if (!empty || !line(state)) return null;
+  if (!$from.parent.content.size) return "open";
+  if ($from.parentOffset === 0 || (state.storedMarks ?? $from.marks()).some(keepsAsText)) return null;
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
+  return /[\s\ufffc]$/.test(before) ? "/" : " /";
+}
+/** Whether the bar's `/` can open the list here. */
+export function canOpenBlockListAtCaret(state: EditorState): boolean {
+  return slashAtCaret(state) !== null;
+}
+/** The bar's `/`: opens the block list at the caret as the keyboard's "/" (or `+` on an empty line) would. */
+export function openBlockListAtCaret(view: EditorView): boolean {
+  const text = view.editable && key.get(view.state) ? slashAtCaret(view.state) : null;
+  if (text === null) return false;
+  if (text === "open") return openBlockList(view);
+  view.dispatch(view.state.tr.insertText(text).scrollIntoView());
   return true;
 }
 /** The lone "/" `+` wrote, still alone on its line: [from, to) to take back, or null. */
@@ -164,13 +194,14 @@ export function matchingCommands(query: string): readonly Command[] {
 }
 
 /** Each row's 16px Lucide glyph, drawn once from lucide-react as reader-hints.ts draws a callout's, then cloned. */
-const glyphs = new Map<LucideIcon, SVGElement>();
-function glyph(Icon: LucideIcon): SVGElement {
-  let svg = glyphs.get(Icon);
+const glyphs = new Map<string, SVGElement>();
+export function glyph(Icon: LucideIcon, className = "size-4 shrink-0 text-kh-text-muted"): SVGElement {
+  const cacheKey = `${Icon.displayName ?? ""}|${className}`;
+  let svg = glyphs.get(cacheKey);
   if (!svg) {
-    const markup = renderToStaticMarkup(createElement(Icon, { "aria-hidden": true, className: "size-4 shrink-0 text-kh-text-muted" }));
+    const markup = renderToStaticMarkup(createElement(Icon, { "aria-hidden": true, className }));
     svg = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement as unknown as SVGElement;
-    glyphs.set(Icon, svg);
+    glyphs.set(cacheKey, svg);
   }
   return document.importNode(svg, true);
 }

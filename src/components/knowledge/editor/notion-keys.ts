@@ -165,7 +165,7 @@ const actionBlockPos = (state: EditorState): number | null => {
   return $from.depth >= 1 ? $from.before(1) : null;
 };
 
-function listKindAt(state: EditorState): BlockKind | null {
+export function listKindAt(state: EditorState): BlockKind | null {
   const { $from } = state.selection;
   for (let depth = $from.depth; depth >= 1; depth--) {
     if ($from.node(depth).type.name !== "list_item") continue;
@@ -189,7 +189,7 @@ function listItemDepth(state: EditorState): number | null {
  * in a list of the other kind is cut out of it: the items before and after stay in their list, and the
  * item, with whatever is nested under it, becomes a list of its own.
  */
-function toggleList(target: "ordered" | "bullet" | "task") {
+export function toggleList(target: "ordered" | "bullet" | "task") {
   return (state: EditorState, dispatch?: (tr: Transaction) => void, view?: EditorView) => {
     if (!view?.editable || !(state.selection instanceof TextSelection || state.selection instanceof NodeSelection)) return false;
     // A whole block chosen with Escape (a heading, a list, a quote, a list item) is turned into the list

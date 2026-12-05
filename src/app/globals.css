@@ -1304,6 +1304,27 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 }
 .kh-block-gutter button[draggable] { cursor: grab; }
 .kh-block-gutter button[draggable]:active { cursor: grabbing; }
+/* The formatting bar above a phone's keyboard (2026-12-05 mobile format bar spec). The plugin sets `top` from the visual
+   viewport; one row that scrolls sideways and never wraps, 44px buttons, under the lists and menus drawn at 50. */
+.kh-format-bar {
+  position: fixed; left: 0; right: 0; z-index: 30;
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  padding: 0 4px env(safe-area-inset-bottom);
+  @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
+  animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
+}
+.kh-format-bar::-webkit-scrollbar { display: none; }
+.kh-format-bar[hidden] { display: none; }
+.kh-format-bar-button {
+  @apply flex size-11 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text disabled:opacity-50 kh-focus-ring;
+  touch-action: manipulation;
+}
+.kh-format-bar-button[aria-pressed="true"] { @apply bg-kh-bg-selected text-kh-text; }
+.kh-format-bar-separator { flex: none; width: 1px; height: 1.5rem; margin: 0 2px; background: var(--kh-border); }
+/* While the bar shows, the text can always be scrolled clear of it: a margin as tall as the bar and its edge. */
+.kh-editor[data-format-bar] { margin-bottom: 3rem; }
+@media print { .kh-format-bar { display: none; } }
 .kh-block-move-menu, .kh-slash-menu {
   @apply fixed z-50 rounded-lg border border-kh-border bg-kh-bg-raised p-1 shadow-popover;
 }

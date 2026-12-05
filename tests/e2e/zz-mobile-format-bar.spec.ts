@@ -1,0 +1,137 @@
+import { devices } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
+import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
+
+// Server-bound assertions only; see the note in phase5-authoring.spec.ts.
+const ROUND_TRIP = { timeout: 15_000 };
+
+/**
+ * The formatting bar above a phone's keyboard (docs/superpowers/specs/2026-12-05-mobile-format-bar-design.md), in a
+ * Pixel 7 context (Chromium, touch, no hover), each command read back from the saved Markdown. It writes documents into
+ * the E2E user's My Space, so it sorts last like the other editor specs.
+ */
+
+async function openNote(page: Page, markdown: string) {
+  const workspaceId = await mySpace(page);
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Phone ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, markdown } });
+  expect(response.ok()).toBe(true);
+  const created = (await response.json()) as { sourceId: string; documentId: string };
+  await page.goto(`/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`);
+  const surface = page.locator('main .ProseMirror[aria-label="Content"]');
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  await expect(page.locator(".kh-format-bar")).toBeAttached(ROUND_TRIP);
+  return { surface, documentId: created.documentId };
+}
+
+const exported = async (page: Page, documentId: string) => (await page.request.get(`/api/documents/${documentId}/export`)).text();
+const bar = (page: Page) => page.getByRole("toolbar", { name: "Text formatting" });
+
+/** Taps the line whose text is `text` and puts the caret at its end, settled for ProseMirror. */
+async function caretAtEnd(page: Page, line: Locator, text: string) {
+  await line.tap();
+  await page.keyboard.press("End");
+  await expect.poll(() => page.evaluate((expected) => {
+    const selection = window.getSelection();
+    return !!selection?.isCollapsed && selection.focusNode?.textContent === expected && selection.focusOffset === expected.length;
+  }, text)).toBe(true);
+  await page.evaluate(() => {
+    document.dispatchEvent(new Event("selectionchange"));
+    return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  });
+  await page.waitForTimeout(150);
+}
+
+test.describe("on a phone", () => {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { defaultBrowserType, ...phone } = devices["Pixel 7"];
+  test.use(phone);
+
+  test("shows above the keyboard while the text has focus, and follows the visual viewport", async ({ page }) => {
+    const { surface } = await openNote(page, "Plain line\n");
+    await expect(bar(page)).toBeHidden();
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Plain line$/ }), "Plain line");
+    await expect(bar(page)).toBeVisible();
+    const gap = async () => page.evaluate(() => {
+      const box = document.querySelector(".kh-format-bar")!.getBoundingClientRect();
+      const viewport = window.visualViewport!;
+      return Math.abs(box.bottom - (viewport.offsetTop + viewport.height));
+    });
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+    const barBottom = () => page.evaluate(() => document.querySelector(".kh-format-bar")!.getBoundingClientRect().bottom);
+    // Every button is a 44px target, and the row never wraps.
+    const sizes = await bar(page).getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
+      const box = button.getBoundingClientRect();
+      return { width: box.width, height: box.height, top: Math.round(box.top) };
+    }));
+    for (const size of sizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
+    expect(new Set(sizes.map((size) => size.top)).size).toBe(1);
+    // A keyboard coming up shrinks the visual viewport and leaves the window's innerHeight alone. Emulation has no
+    // keyboard, so stand in a visual viewport that differs from the window and let the window's resize reach the bar:
+    // it must follow that bottom (540), which a bar placed by innerHeight (839) would not.
+    const inner = await page.evaluate(() => window.innerHeight);
+    await page.evaluate(() => {
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: Object.assign(new EventTarget(), { height: 500, offsetTop: 40 }) });
+      window.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(barBottom).toBeCloseTo(540, 0);
+    expect(await page.evaluate(() => window.innerHeight)).toBe(inner);
+    // Hide keyboard puts it away with the focus.
+    await bar(page).getByRole("button", { name: "Hide keyboard" }).tap();
+    await expect(bar(page)).toBeHidden();
+    await expect(surface).not.toBeFocused();
+  });
+
+  test("Inline code at a caret makes every key typed after it code", async ({ page }) => {
+    const { surface, documentId } = await openNote(page, "Call\n");
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Call$/ }), "Call");
+    await page.keyboard.type(" ");
+    const code = bar(page).getByRole("button", { name: "Inline code" });
+    await code.tap();
+    await expect(code).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.type("run()");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toContain("Call `run()`");
+  });
+
+  test("Bold, a list, Indent and / write what the keys write", async ({ page }) => {
+    const { surface, documentId } = await openNote(page, "- one\n- two\n\nPlain\n\nItem\n");
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Plain$/ }), "Plain");
+    const bold = bar(page).getByRole("button", { name: "Bold" });
+    await bold.tap();
+    await expect(bold).toHaveAttribute("aria-pressed", "true");
+    // The tap kept the text focused, so the keyboard stays up.
+    await expect(surface).toBeFocused();
+    await page.keyboard.type(" strong");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toContain("Plain **strong**");
+
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Item$/ }), "Item");
+    await bar(page).getByRole("button", { name: "Bulleted list" }).tap();
+    await expect(bar(page).getByRole("button", { name: "Bulleted list" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toMatch(/^- Item$/m);
+
+    await caretAtEnd(page, surface.locator("li p").filter({ hasText: /^two$/ }), "two");
+    await bar(page).getByRole("button", { name: "Indent" }).tap();
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toMatch(/^- one\n {2}- two$/m);
+
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Plain strong$/ }), " strong");
+    await bar(page).getByRole("button", { name: "Block commands" }).tap();
+    const list = page.getByRole("listbox", { name: "Block commands" });
+    await expect(list).toBeVisible();
+    await page.keyboard.type("h2");
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await page.keyboard.type("Below");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toMatch(/^## Below$/m);
+  });
+});
+
+test.describe("on a desktop", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("never shows", async ({ page }) => {
+    const { surface } = await openNote(page, "Desk line\n");
+    await surface.locator("p").filter({ hasText: /^Desk line$/ }).click();
+    await expect(surface).toBeFocused();
+    await page.waitForTimeout(300);
+    await expect(bar(page)).toBeHidden();
+  });
+});
