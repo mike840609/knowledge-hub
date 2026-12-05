@@ -166,11 +166,11 @@ it.each([
 });
 
 it('matches aliases by prefix only, and label or words anywhere, aliases first', () => {
-  expect(matchingCommands('ol').map(command => command.id)).toEqual(['ordered', 'toggle']);
+  expect(matchingCommands('ol').map(command => command.id)).toEqual(['ordered', 'toggle', 'toggleH1', 'toggleH2', 'toggleH3']);
   expect(matchingCommands('co').map(command => command.id)).toEqual(['code', 'toggle']);
   expect(matchingCommands('CA').map(command => command.id)).toEqual(['callout']);
   expect(matchingCommands('odo').map(command => command.id)).toEqual([]);
-  expect(matchingCommands('').length).toBe(16);
+  expect(matchingCommands('').length).toBe(19);
 });
 
 it('puts an exact alias, then a label prefix, before an alias prefix', () => {
@@ -185,7 +185,7 @@ it('draws a 16px Lucide icon, hidden from assistive technology, at the left of e
   const { view } = await open();
   view.dispatch(view.state.tr.insertText('/'));
   const rows = [...menu().querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(rows).toHaveLength(16);
+  expect(rows).toHaveLength(19);
   for (const row of rows) {
     const icon = row.firstElementChild!;
     expect(icon.tagName.toLowerCase()).toBe('svg');
@@ -220,7 +220,7 @@ it("remembers four distinct slash picks across editors and keeps aliases ranked 
   expect(optionLabels().slice(0, 4)).toEqual([
     "CodeA fenced code block", "To-do listTasks with checkboxes", "Bulleted listUnordered items", "Heading 2Section heading",
   ]);
-  expect(new Set(optionLabels()).size).toBe(16);
+  expect(new Set(optionLabels()).size).toBe(19);
   view.dispatch(view.state.tr.insertText("h2"));
   expect(menu().querySelector('[data-slash-group="Recent"]')).toBeNull();
   expect(optionLabels()).toEqual(["Heading 2Section heading"]);

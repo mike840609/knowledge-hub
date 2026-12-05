@@ -10,7 +10,7 @@ import { $ctx, $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { readerHints } from "./reader-hints";
 import { liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
-import { flipNearestDetails, handleDetailsDeleteKey } from "./details-toggle";
+import { flipNearestDetails, handleDetailsDeleteKey, inToggleTitle } from "./details-toggle";
 import { handleCalloutBackspace } from "./reader-hints";
 import { configureEmptyQuoteStringify } from "./empty-quote";
 import { configureCellBreakStringify, remarkCellBreaks } from "./table-cell-breaks";
@@ -287,7 +287,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
           // Milkdown's Backspace only joins textblocks: a list item holding nested items, and a quote
           // opening the document, would otherwise stay put or leave an empty bullet behind.
           if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && (liftListItemOverNested(view) || liftFirstListItem(view) || liftAtDocumentStart(view))) return true;
-          if (event.key === "Enter" && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && flipNearestDetails(view, view.state.selection.$from.pos, view.state.selection.$from.parent.type.name === "details_summary")) return true;
+          if (event.key === "Enter" && event.altKey && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && flipNearestDetails(view, view.state.selection.$from.pos, inToggleTitle(view.state.selection.$from))) return true;
           if (event.key === "Enter" && event.shiftKey && !event.altKey && !event.isComposing && event.keyCode !== 229 && breakInTable(view)) return true;
           if (
             event.key === "ArrowDown" &&

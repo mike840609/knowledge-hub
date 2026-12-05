@@ -138,6 +138,89 @@ describe("the HTML subset in the rendered document", () => {
     });
   });
 
+  // docs/superpowers/specs/2026-12-05-toggle-heading-design.md, decisions 1–3.
+  describe("a toggle heading", () => {
+    const toggle = (opening: string, title = "## Setup", body = "Body **here**.") => `${opening}\n\n${title}\n\n</summary>\n\n${body}\n\n</details>\n`;
+    const drawn = '<details><summary><h2 id="setup">Setup</h2></summary><div><p>Body <strong>here</strong>.</p></div></details>';
+
+    it("is a disclosure whose summary holds the heading, with its anchor, and whose body is Markdown", () => {
+      expect(shape(toggle("<details>\n<summary>"))).toBe(drawn);
+    });
+
+    it.each([
+      ["with <summary> in a block of its own", "<details>\n\n<summary>"],
+      ["on one line", "<details><summary>"],
+      ["in upper case", "<DETAILS>\n<SUMMARY>"],
+    ])("reads the opening %s", (_name, opening) => {
+      expect(shape(toggle(opening).replace("</summary>", opening === "<DETAILS>\n<SUMMARY>" ? "</SUMMARY>" : "</summary>"))).toBe(drawn);
+    });
+
+    it.each([[1], [2], [3]])("draws a level %i heading as that heading", (level) => {
+      expect(shape(toggle("<details>\n<summary>", `${"#".repeat(level)} Setup`))).toContain(`<summary><h${level} id="setup">Setup</h${level}></summary>`);
+    });
+
+    it("starts open when written <details open>", () => {
+      expect(shape(toggle("<details open>\n<summary>"))).toMatch(/^<details open=""><summary><h2/);
+    });
+
+    it("gives its summary the class that draws it, and the keyboard's focus ring", () => {
+      expect(render(toggle("<details>\n<summary>"))).toMatch(/<summary class="[^"]*\bkh-focus-ring\b[^"]*\bkh-toggle-heading\b/);
+      expect(render("<details>\n<summary>More</summary>\n\nbody\n\n</details>\n")).not.toContain("kh-toggle-heading");
+    });
+
+    it("keeps the heading's Markdown: emphasis, code and a wikilink as text where there are no links", () => {
+      expect(shape(toggle("<details>\n<summary>", "## A *b* `c` [[Page]]"))).toContain('<summary><h2 id="a-b-c-page">A <em>b</em><code>c</code><span>Page</span></h2></summary>');
+    });
+
+    it("is listed in the outline like any heading, with the anchor the page gives it", () => {
+      const markdown = `## Before\n\n${toggle("<details>\n<summary>", "## Setup", "### Inside")}`;
+      expect(extractOutline(markdown).map((entry) => [entry.text, entry.slug])).toEqual([["Before", "before"], ["Setup", "setup"], ["Inside", "inside"]]);
+      const ids = [...render(markdown).matchAll(/<h[23][^>]*\bid="([^"]*)"/g)].map((match) => match[1]);
+      expect(ids).toEqual(["before", "setup", "inside"]);
+    });
+
+    it("nests in a toggle list, a list item and another toggle heading", () => {
+      expect(shape(`<details>\n<summary>Outer</summary>\n\n${toggle("<details>\n<summary>")}\n</details>\n`)).toBe(`<details><summary>Outer</summary><div>${drawn}</div></details>`);
+      expect(shape(toggle("<details>\n<summary>", "## Outer", toggle("<details>\n<summary>", "### Inner", "x")))).toContain('<summary><h3 id="inner">Inner</h3></summary><div><p>x</p></div></details></div></details>');
+      expect(shape("- item\n\n  <details>\n  <summary>\n\n  ## Setup\n\n  </summary>\n\n  body\n\n  </details>\n")).toContain('<details><summary><h2 id="setup">Setup</h2></summary><div><p>body</p></div></details>');
+    });
+
+    it.each([
+      ["whose heading is level 4", toggle("<details>\n<summary>", "#### Setup")],
+      ["whose heading is level 6", toggle("<details>\n<summary>", "###### Setup")],
+      ["whose title is seven hashes, which is no heading", toggle("<details>\n<summary>", "####### Setup")],
+      ["whose title is a paragraph", toggle("<details>\n<summary>", "Setup")],
+      ["whose summary holds a heading and a paragraph", toggle("<details>\n<summary>", "## Setup\n\nmore")],
+      ["whose summary holds two headings", toggle("<details>\n<summary>", "## A\n\n## B")],
+      ["whose summary is empty", "<details>\n<summary>\n\n</summary>\n\nbody\n\n</details>\n"],
+      ["whose summary is never closed", "<details>\n<summary>\n\n## Setup\n\nbody\n\n</details>\n"],
+      ["that is never closed", "<details>\n<summary>\n\n## Setup\n\n</summary>\n\nbody\n"],
+      ["with text after <summary>", toggle("<details>\n<summary>x")],
+      ["with an attribute on <details>", toggle('<details class="x">\n<summary>')],
+      ["with an event handler on <details>", toggle('<details ontoggle="alert(1)">\n<summary>')],
+      ["with an attribute on <summary>", toggle('<details>\n<summary onclick="alert(1)">')],
+      ["with an attribute on </summary>", toggle("<details>\n<summary>").replace("</summary>", '</summary class="x">')],
+      ["with a space in <summary>", toggle("<details>\n<summary >")],
+    ])("leaves one %s as the text it was written as", (_name, markdown) => {
+      const html = render(markdown);
+      expect(tags(html).has("details")).toBe(false);
+      expect(tags(html).has("summary")).toBe(false);
+      expect(html).toContain("&lt;details");
+    });
+
+    it("is no heading when written without blank lines around it: Markdown reads that as one piece of HTML, a plain summary", () => {
+      const html = shape("<details>\n<summary>\n## Setup\n</summary>\n\nbody\n\n</details>\n");
+      expect(html).toBe("<details><summary>## Setup</summary><div><p>body</p></div></details>");
+    });
+
+    it("decides an opening that is not one before pairing, so the toggle around it keeps its closing tag", () => {
+      const html = shape(`<details>\n<summary>Outer</summary>\n\n${toggle("<details>\n<summary>", "#### Deep", "body").replace(/<\/details>\n$/, "")}\n</details>\n`);
+      expect(html).toMatch(/^<details><summary>Outer<\/summary><div>&lt;details&gt;/);
+      expect(html).toContain('<h4 id="deep">Deep</h4>');
+      expect(html.match(/<details>/g)).toHaveLength(1);
+    });
+  });
+
   describe("lets no markup through", () => {
     // Elements the renderer itself makes from this Markdown: a paragraph, the subset, and nothing else.
     const allowed = new Set(["div", "p", "u", "sub", "sup", "kbd", "mark", "details", "summary", "br"]);
@@ -162,11 +245,26 @@ describe("the HTML subset in the rendered document", () => {
       ["<form action=\"https://example.com\"><input name=q></form>"],
       ["<base href=\"https://example.com/\">"],
       ["<u>x</u><!-- --><script>alert(1)</script>"],
+      // Toggle headings (2026-12-05 toggle heading spec): a heading is the one block a summary may hold.
+      ["<details>\n<summary>\n\n## x <script>alert(1)</script>\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n## x <img src=x onerror=alert(1)>\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n<script>alert(1)</script>\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n## x\n\n<script>alert(1)</script>\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details ontoggle=alert(1)>\n<summary>\n\n## x\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary onclick=alert(1)>\n\n## x\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n## x\n\n</summary onclick=alert(1)>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n## x\n\n</summary>\n\n<details>\n<summary>\n\n## y\n\n</summary>\n\nbody"],
+      ["<details>\n<summary>\n\n## x\n\n</summary>\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n####### x\n\n</summary>\n\nbody\n\n</details>"],
+      ["<details>\n<summary>\n\n<h2 onclick=alert(1)>x</h2>\n\n</summary>\n\nbody\n\n</details>"],
     ])("%s", (markdown) => {
       const html = render(`${markdown}\n`);
-      for (const tag of tags(html)) expect(allowed, `<${tag}> in ${html}`).toContain(tag);
-      // The only attributes are the wrapper's and the elements' classes, and `open`.
-      expect(html.replace(/ class="[^"]*"/g, "").replace(/<details open="">/g, "<details>")).not.toMatch(/<[a-z][a-z0-9]*\s[^>]*>/i);
+      // A toggle heading's title is the Markdown heading it was written as; the renderer makes it, not the author.
+      for (const tag of tags(html)) expect([...allowed, "h2", "h3", "h4"], `<${tag}> in ${html}`).toContain(tag);
+      expect(html).not.toMatch(/<(script|img|iframe|svg|a|style|form|input|base)\b/i);
+      // The only attributes are the wrapper's and the elements' classes, `open`, and a heading's anchor (the slug's
+      // alphabet: letters, numbers, `_` and `-`, so nothing an attribute could be smuggled in).
+      expect(html.replace(/ class="[^"]*"/g, "").replace(/<details open="">/g, "<details>").replace(/(<h[1-6]) id="[\p{L}\p{M}\p{N}_-]*"/gu, "$1")).not.toMatch(/<[a-z][a-z0-9]*\s[^>]*>/i);
     });
   });
 

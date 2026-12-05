@@ -8,7 +8,7 @@ import { CalendarDays, Code, Heading1, Heading2, Heading3, Info, Link2, List, Li
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blockKind, canTurnInto, dispatchBlockAction, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
-import { detailsSkeleton, insertDetailsSkeleton } from "./details-toggle";
+import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
 import { isoDate } from "./date-text";
 import { keepsAsText } from "./wiki-link";
 
@@ -26,6 +26,10 @@ const commands = [
   { id: "divider", label: "Divider", hint: "A horizontal rule", words: "hr line 分隔線", aliases: ["hr", "line"], group: "Blocks", Icon: Minus },
   { id: "table", label: "Table", hint: "A simple 2×2 table", words: "table 表格", aliases: ["table"], group: "Blocks", Icon: Table },
   { id: "toggle", label: "Toggle", hint: "A collapsible section", words: "toggle fold collapsible 折疊", aliases: ["toggle"], group: "Blocks", Icon: ListCollapse },
+  // A toggle whose title is a heading (2026-12-05 toggle heading spec, decision 6).
+  { id: "toggleH1", label: "Toggle heading 1", hint: "Collapsible heading", words: "fold 折疊 標題", aliases: ["th1"], group: "Blocks", Icon: ListCollapse },
+  { id: "toggleH2", label: "Toggle heading 2", hint: "Collapsible heading", words: "fold 折疊 標題", aliases: ["th2"], group: "Blocks", Icon: ListCollapse },
+  { id: "toggleH3", label: "Toggle heading 3", hint: "Collapsible heading", words: "fold 折疊 標題", aliases: ["th3"], group: "Blocks", Icon: ListCollapse },
   // The reader's callout glyph for a note (markdown-callout.tsx).
   { id: "callout", label: "Callout", hint: "A highlighted note", words: "callout note 提示 標註", aliases: ["callout"], group: "Blocks", Icon: Info },
   // A fenced `mermaid` block: the reader and the code preview already draw it.
@@ -53,6 +57,7 @@ function rememberCommand(command: Command): void {
 /** The block kind a command turns a block into, where it is one Turn into also offers. */
 export const COMMAND_KIND: Partial<Record<Command["id"], BlockKind>> = {
   text: "paragraph", h1: "h1", h2: "h2", h3: "h3", bullet: "bullet", ordered: "ordered", task: "task", quote: "quote", code: "code", toggle: "toggle", callout: "callout",
+  toggleH1: "toggleH1", toggleH2: "toggleH2", toggleH3: "toggleH3",
 };
 /**
  * `pos`: the paragraph's position; `from`: its "/"; `inline`: the "/" follows text on the line (keys spec, decision 7);
@@ -287,6 +292,11 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
     if (command.id === "toggle") {
       node = detailsSkeleton(view.state.schema);
       caret = 2;
+    }
+    if (command.id === "toggleH1" || command.id === "toggleH2" || command.id === "toggleH3") {
+      // The caret in the empty title, as a toggle made from "/" has it: details, its title, the heading.
+      node = toggleHeadingSkeleton(view.state.schema, Number(command.id.slice(-1)));
+      caret = 3;
     }
     if (command.id === "callout") {
       // The marker must stand alone on the quote's first line (remark-callouts), so the body is its own paragraph.

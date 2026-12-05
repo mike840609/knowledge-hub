@@ -71,6 +71,9 @@ export const TURN_OPTIONS: readonly [BlockKind, string][] = [
   ["quote", "Quote"],
   ["code", "Code"],
   ["toggle", "Toggle"],
+  ["toggleH1", "Toggle heading 1"],
+  ["toggleH2", "Toggle heading 2"],
+  ["toggleH3", "Toggle heading 3"],
   ["callout", "Callout"],
 ];
 
@@ -206,8 +209,16 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         closeMenu();
         if (pos !== null && comment && comment.available(view, pos)) comment.run(view, pos);
       }
+      /** A heading's position: its own, or a toggle heading's title, two positions in (details, details_heading). */
+      function headingPosition(): number | null {
+        const node = activeNode();
+        if (active === null || !node) return null;
+        if (node.type.name === "heading") return active;
+        return node.type.name === "details" && node.firstChild?.type.name === "details_heading" ? active + 2 : null;
+      }
       function runHeadingLink() {
-        const slug = active === null ? null : headingSlugAt(view, active);
+        const at = headingPosition();
+        const slug = at === null ? null : headingSlugAt(view, at);
         closeMenu();
         if (slug !== null) copyLink(window.location.pathname, slug);
       }
@@ -235,7 +246,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const group = groupNow();
         const node = activeNode();
         const actions: BlockAction[] = [{ label: "Duplicate", run: runDuplicate }, { label: "Delete", run: runDelete }];
-        if (!group && node?.type.name === "heading") actions.push({ label: "Copy link to heading", run: runHeadingLink });
+        if (!group && headingPosition() !== null) actions.push({ label: "Copy link to heading", run: runHeadingLink });
         // A read-only copy cannot mint an id, but an id the Markdown already has is still a link to copy.
         else if (!group && node && Object.hasOwn(node.attrs, "blockId") && node.content.size && linkTo?.() && (isBlockId(node.attrs.blockId) || view.editable)) actions.push({ label: "Copy link to block", run: copyBlockLink });
         if (!group && comment && active !== null && comment.available(view, active)) actions.push({ label: "Comment", run: runComment });

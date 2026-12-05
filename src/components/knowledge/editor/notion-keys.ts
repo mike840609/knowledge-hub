@@ -16,7 +16,7 @@ import { blockKind, canTurnInto, deleteBlock, duplicateBlock, isBlockItem, moveB
 import { blockRange, rangeBlocks } from "./block-range";
 import { blockPointer } from "./block-pointer";
 import { blocksTouched, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
-import { flipNearestDetails } from "./details-toggle";
+import { flipNearestDetails, inToggleTitle } from "./details-toggle";
 import { findWikiLinkTrigger } from "./link-suggestions";
 
 /**
@@ -459,7 +459,7 @@ export const tickTodo = (state: EditorState, dispatch?: (tr: Transaction) => voi
  */
 export function flipToggleAtTitle(view: EditorView): boolean {
   const { selection } = view.state;
-  if (!view.editable || !(selection instanceof TextSelection) || selection.$from.parent.type.name !== "details_summary") return false;
+  if (!view.editable || !(selection instanceof TextSelection) || !inToggleTitle(selection.$from)) return false;
   return flipNearestDetails(view, selection.from, true);
 }
 

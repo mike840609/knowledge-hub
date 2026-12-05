@@ -192,7 +192,7 @@ test.describe("typing rules and keys in the rendered editor", () => {
     const field = page.getByRole("combobox", { name: "Search block actions" });
     await expect(field).toBeFocused();
     await page.keyboard.type("heading 1");
-    await expect(page.getByRole("option")).toHaveText(["Turn into Heading 1"]);
+    await expect(page.getByRole("option")).toHaveText(["Turn into Heading 1", "Turn into Toggle heading 1"]);
     await page.keyboard.press("Enter");
     await expect(field).toBeHidden();
     await expect(surface.locator("h1")).toHaveText("Second");

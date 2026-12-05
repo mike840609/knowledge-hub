@@ -99,7 +99,7 @@ test("the toolbar works from the keyboard: select, Tab into it, through Turn int
   // Enter opens Turn into on its first enabled entry; Escape closes it and goes back to the text, selection kept.
   await page.keyboard.press("Enter");
   await expect(toolbar.getByRole("menu", { name: "Turn into" })).toBeVisible();
-  await expect(toolbar.getByRole("menuitemradio", { name: "Heading 1" })).toBeFocused();
+  await expect(toolbar.getByRole("menuitemradio", { name: "Heading 1", exact: true })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(toolbar.getByRole("menu", { name: "Turn into" })).toBeHidden();
   await expect(surface).toBeFocused();

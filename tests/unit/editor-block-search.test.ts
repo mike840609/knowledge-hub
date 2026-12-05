@@ -45,7 +45,7 @@ const caretIn = (view: EditorView, text: string) => {
   expect(found).toBeGreaterThanOrEqual(0);
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, found)));
 };
-const TURN = ["Turn into Heading 1", "Turn into Heading 2", "Turn into Heading 3", "Turn into Bulleted list", "Turn into Numbered list", "Turn into To-do list", "Turn into Quote", "Turn into Code", "Turn into Toggle", "Turn into Callout"];
+const TURN = ["Turn into Heading 1", "Turn into Heading 2", "Turn into Heading 3", "Turn into Bulleted list", "Turn into Numbered list", "Turn into To-do list", "Turn into Quote", "Turn into Code", "Turn into Toggle", "Turn into Toggle heading 1", "Turn into Toggle heading 2", "Turn into Toggle heading 3", "Turn into Callout"];
 
 it("opens for the block under the caret with the key, on either Control or Command", async () => {
   const { view } = await open();
@@ -89,13 +89,13 @@ it("filters by every term, ignoring case, and highlights the first entry", async
   const { view } = await open();
   search(view);
   typeQuery("HEAD");
-  expect(labels()).toEqual(["Turn into Heading 1", "Turn into Heading 2", "Turn into Heading 3"]);
+  expect(labels()).toEqual(["Turn into Heading 1", "Turn into Heading 2", "Turn into Heading 3", "Turn into Toggle heading 1", "Turn into Toggle heading 2", "Turn into Toggle heading 3"]);
   expect(selected().map((option) => option.textContent)).toEqual(["Turn into Heading 1"]);
   expect(field().getAttribute("aria-activedescendant")).toBe(selected()[0].id);
   typeQuery("turn 2");
-  expect(labels()).toEqual(["Turn into Heading 2"]);
+  expect(labels()).toEqual(["Turn into Heading 2", "Turn into Toggle heading 2"]);
   typeQuery("");
-  expect(labels().length).toBe(13);
+  expect(labels().length).toBe(16);
 });
 
 it("moves the highlight with the arrows and wraps at both ends", async () => {
@@ -104,10 +104,12 @@ it("moves the highlight with the arrows and wraps at both ends", async () => {
   typeQuery("head");
   keyInField("ArrowDown");
   expect(selected()[0].textContent).toBe("Turn into Heading 2");
-  keyInField("ArrowDown"); keyInField("ArrowDown");
+  for (let step = 0; step < 4; step++) keyInField("ArrowDown");
+  expect(selected()[0].textContent).toBe("Turn into Toggle heading 3");
+  keyInField("ArrowDown");
   expect(selected()[0].textContent).toBe("Turn into Heading 1");
   keyInField("ArrowUp");
-  expect(selected()[0].textContent).toBe("Turn into Heading 3");
+  expect(selected()[0].textContent).toBe("Turn into Toggle heading 3");
   expect(field().getAttribute("aria-activedescendant")).toBe(selected()[0].id);
 });
 
