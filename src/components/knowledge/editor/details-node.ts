@@ -1,7 +1,7 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
-import type { Node as ProseNode } from '@milkdown/kit/prose/model';
-import { type EditorState, Plugin, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
+import { type Node as ProseNode, Slice } from '@milkdown/kit/prose/model';
+import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
@@ -139,14 +139,86 @@ function restoreToggleHeadingTitles(trs: readonly Transaction[], oldDoc: ProseNo
   return tr;
 }
 
+/**
+ * The depth, from one side of a pasted slice, of the first toggle on that side that holds its title, or
+ * `open` if the slice is not open through one.
+ */
+function toggleDepth(slice: Slice, side: 'start' | 'end'): number {
+  const open = side === 'start' ? slice.openStart : slice.openEnd;
+  let node = side === 'start' ? slice.content.firstChild : slice.content.lastChild;
+  for (let depth = 0; node && depth < open; depth += 1) {
+    const title = node.firstChild?.type.name;
+    if (node.type.name === 'details' && (title === 'details_summary' || title === 'details_heading')) return depth;
+    node = side === 'start' ? node.firstChild : node.lastChild;
+  }
+  return open;
+}
+
+/**
+ * A pasted toggle arrives whole, as a block (toggle heading spec, Follow-up fixes 4). Clipboard HTML from
+ * outside the editor is opened as deep as it goes, through the `<details>` into its `<summary>` and into
+ * the last paragraph of its body. Pasted into a paragraph, the title's text then runs into the paragraph,
+ * which leaves an open toggle without the title its content needs, and ProseMirror throws
+ * (`contentMatchAt on a node with invalid content`), dropping the paste. The end runs the rest of the
+ * paragraph into the toggle's body. The slice is closed at a toggle that holds its title instead, on each
+ * side, as ProseMirror closes one at an isolating node. A toggle copied without its title (text from a
+ * body) is the copy's context, not a toggle, and stays open so its text pastes as text.
+ */
+export function closePastedToggles(slice: Slice): Slice {
+  const start = toggleDepth(slice, 'start');
+  const end = toggleDepth(slice, 'end');
+  return start === slice.openStart && end === slice.openEnd ? slice : new Slice(slice.content, start, end);
+}
+
+/**
+ * A toggle pasted or dropped into a tight list item would be written without blank lines around it and read
+ * back as raw HTML in a paragraph; its item goes loose, as a block put there by a list command makes it
+ * (2026-11-21 list commands spec, "A block put inside a list item makes that item loose").
+ */
+function loosenItemsHoldingToggles(trs: readonly Transaction[], state: EditorState): Transaction | null {
+  if (!trs.some(tr => tr.docChanged && (tr.getMeta('uiEvent') === 'paste' || tr.getMeta('uiEvent') === 'drop'))) return null;
+  const items: number[] = [];
+  state.doc.descendants((node, pos) => {
+    if (node.type.name === 'list_item' && !node.attrs.spread) {
+      let holdsToggle = false;
+      node.forEach(child => { if (child.type.name === 'details') holdsToggle = true; });
+      if (holdsToggle) items.push(pos);
+    }
+    return !node.isTextblock;
+  });
+  if (!items.length) return null;
+  const tr = state.tr;
+  for (const pos of items) tr.setNodeMarkup(pos, undefined, { ...state.doc.nodeAt(pos)!.attrs, spread: true });
+  return tr;
+}
+
 // The native disclosure owns its visual state; reflect the user's click in the document so
 // save/undo agree with it. Clicking summary text edits it; only its chevron toggles.
 const interaction = $prose(() => new Plugin({
   // A toggle heading of level 4–6 would be written as text the reader does not draw (toggle heading spec,
   // decision 4): Milkdown's `Mod-Alt-4` or a typed `####` there is refused rather than saved.
   filterTransaction: tr => !tr.docChanged || toggleHeadingLevelsValid(tr.doc),
-  appendTransaction: (trs, oldState, newState) => restoreToggleHeadingTitles(trs, oldState.doc, newState),
+  appendTransaction: (trs, oldState, newState) => restoreToggleHeadingTitles(trs, oldState.doc, newState) ?? loosenItemsHoldingToggles(trs, newState),
   props: {
+    transformPasted: closePastedToggles,
+    // A toggle pasted in a toggle's title cannot stay in the title. ProseMirror would split the toggle around
+    // it, leaving the body under a new toggle with no title; it goes to the top of the body instead, opened,
+    // as Enter in the title goes there (Follow-up fixes 4).
+    handlePaste(view, _event, slice) {
+      const depth = toggleTitleDepth(view.state.selection.$from);
+      if (!view.editable || depth === null || slice.openStart !== 0) return false;
+      let holdsToggle = false;
+      slice.content.forEach(node => { if (node.type.name === 'details') holdsToggle = true; });
+      if (!holdsToggle) return false;
+      const tr = view.state.tr.deleteSelection();
+      const start = tr.selection.$from.before(depth);
+      const toggle = tr.doc.nodeAt(start)!;
+      const bodyStart = start + 1 + toggle.firstChild!.nodeSize + 1;
+      tr.setNodeMarkup(start, undefined, { ...toggle.attrs, open: true }).insert(bodyStart, slice.content);
+      tr.setSelection(Selection.near(tr.doc.resolve(bodyStart + slice.content.size), -1));
+      view.dispatch(tr.setMeta('uiEvent', 'paste').scrollIntoView());
+      return true;
+    },
     // Milkdown's `#…␣` heading rule adds the typed hashes to a heading's level. In a toggle heading's
     // title, a level past 3 is refused by the filter above, but the rule has already claimed the space,
     // so `### ` would leave `###Title`. Type it as text instead, space included (Follow-up fixes).

@@ -142,7 +142,7 @@ body. Nothing is stored but Markdown; no field, table or column is added.
 ## Follow-up fixes
 
 Three gaps in decision 4's level guard and in the schema's refill, found after
-the first change. No Markdown changes; each keeps decision 4's rule that the
+the first change, and one in pasting a toggle (4). No Markdown changes; each keeps decision 4's rule that the
 editor never holds a title of level 4–6.
 
 1. **Pasted HTML whose summary starts with an `<h4>`–`<h6>`.** The editor read
@@ -169,6 +169,35 @@ editor never holds a title of level 4–6.
    with the delete. Swapping the order of the alternatives was weighed and not
    taken: every refill of a toggle list would then make a level-1 toggle
    heading.
+4. **Pasting a toggle as HTML into a non-empty paragraph.** Found in review;
+   on `main` for toggle lists and toggle headings alike. ProseMirror opens
+   clipboard HTML from outside the editor as deep as it goes: through the
+   `<details>` into its `<summary>`, and into the last paragraph of its body.
+   Pasted into a paragraph with text in it, the title's text ran into that
+   paragraph, which left an open toggle without the title its content needs,
+   and ProseMirror threw (`Called contentMatchAt on a node with invalid
+   content`): the paste was dropped. The editor's own copy of a selection from
+   a title into a body did the same. Now the pasted slice is closed at a toggle
+   that holds its title, on each side, as ProseMirror closes one at an
+   isolating node (`transformPasted`). A toggle copied *without* its title (text
+   copied from inside a body) is only the copy's context, and stays open, so
+   that text still pastes as text. Rulings:
+   - At the end of a non-empty paragraph the toggle lands as a block after it;
+     at its start, before it; in the middle, the paragraph splits around it.
+     Nothing is split into the toggle and no text is lost. In an empty
+     paragraph it takes the paragraph's place. Running the title into the
+     paragraph (ProseMirror's usual open paste) was not taken: the toggle would
+     lose its title, which is the bug.
+   - In a toggle's own title, a pasted toggle cannot stay in the title, and
+     ProseMirror would split the toggle around it, leaving the body under a new
+     toggle with no title. It goes to the top of that toggle's body instead,
+     and the toggle opens, as Enter in a title goes to the body. Only a paste
+     that is whole blocks with a toggle among them takes this path; text, and a
+     paste that starts with open text, paste as before.
+   - In a list item, a toggle pasted or dropped there makes a tight item loose,
+     as a block a list command puts there does (2026-11-21 list commands spec);
+     otherwise it is written without blank lines and reads back as raw HTML.
+   Plain-text and Markdown paste are unchanged.
 
 ## Out of scope, recorded
 
