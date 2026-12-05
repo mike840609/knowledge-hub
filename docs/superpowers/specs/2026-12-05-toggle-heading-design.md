@@ -224,7 +224,15 @@ editor never holds a title of level 4–6.
      the blocks it held; a toggle among them stays one. The paste never leaves a
      toggle with an empty title. If deleting the selection takes the toggle with
      it (the selection started at the title's start and reached past the
-     toggle), there is no title to write at, and the paste is ProseMirror's own.
+     toggle), there is no title to write at, and the paste is ProseMirror's own
+     (see "Out of scope" for what that leaves).
+   - A paste with no toggle is none of this: it goes the way it does on `main`
+     (ProseMirror's own paste, and `markdownPaste` for plain text), whatever
+     it holds and wherever it lands. A paste that holds a toggle takes the path
+     above only for the part after the title's text; a paste open through a
+     block with no text to take (`<ul><li></li>…` followed by a toggle: an item
+     with no paragraph) puts its blocks in the body and drops that empty item,
+     so no invalid item is inserted.
    - A copy that ends in a title (found in re-review). A selection from the
      middle of a paragraph to the middle, the start or the end of the title of a
      toggle below it is copied as `…<details><summary>Ti</summary></details>`
@@ -241,20 +249,14 @@ editor never holds a title of level 4–6.
      ends in a toggle with an empty title and no body: that holds nothing, and is
      the end of the copy as the start of any block is, so it becomes the open
      empty paragraph ProseMirror leaves for such a selection (a line break, no
-     toggle pasted). The mirror, a copy that starts in a title or a body, needs no
+     toggle pasted). A copy cut inside a table's header row ends in a table with
+     no row after it, which the schema requires; closed at a toggle it was pasted
+     as it was (`doc.check()` threw; found by a random run over toggle copies).
+     What a closed toggle holds, and the blocks put in a title's toggle body, are
+     given the children a copy cut off at its end (`fillClosedEnds`: the table's
+     row). The mirror, a copy that starts in a title or a body, needs no
      such fill (it keeps the rest of its toggle, or its body only, which stays
      open as context); the random run below covers both edges.
-   - A paste into a toggle's title that holds no toggle (a list, a quote, a table,
-     two paragraphs, `<ul><li></li><li>b</li></ul>`) took ProseMirror's own path
-     and split the toggle into one with an empty title and one holding the old
-     body, as a pasted toggle did. It now takes the toggle's path above: the
-     first text to the title, the blocks to the top of the body, opened. A paste
-     with no block after its first text still runs into the title as before. A
-     paste open through a block with nothing to take (`<ul><li></li>…`: an item
-     with no paragraph) puts its blocks in the body and drops that empty item,
-     so no invalid item is inserted. When deleting the selection takes the toggle
-     with it, the slice is now pasted on that same transaction at the caret the
-     deletion left, so no toggle with an empty title is left ahead of it.
    - In a table cell or header, a toggle cannot fit, and ProseMirror lifted it
      out and split the table in two, moving the cells after the caret into the
      second table (on `main` the paste threw and was dropped). Now the toggle's
@@ -285,6 +287,26 @@ editor never holds a title of level 4–6.
   per-heading fold on hover): it would need state the Markdown does not have.
 - `>` or `#>` as a typed shortcut for a toggle heading (the toggle list has no
   typed shortcut either; Notion-parity spec, out of scope).
+- A paste with no toggle into a toggle's title that has blocks after its first
+  text (a list, a quote, a table, two paragraphs): *paste with blocks after
+  first text into a toggle title splits the toggle as on main*. ProseMirror
+  leaves the toggle with its title and an empty body, the pasted blocks after
+  it, and the old body in a second toggle with no title. Taking those
+  pastes into the toggle path was tried and withdrawn: it broke a table with
+  only a header row (`doc.check()` threw, 106 of 5000 random cases, none on
+  `main`), stopped plain-text Markdown pasted into a title from being parsed
+  (`- x` + `- y` became `Outer- x` and `\- y`), and reordered text in the
+  case below. A fix needs its own design, scoped to a paste that holds a block
+  after its text, with the Markdown paste kept first.
+- *Selection from the title through its toggle and past it leaves an empty
+  toggle ahead of the pasted one*: a selection that starts at a toggle's title
+  and runs past the toggle, pasted over with a toggle, is ProseMirror's own paste
+  (deleting the selection takes the toggle, so there is no title to write at).
+  The pasted toggle's first text can end up in an empty-titled toggle ahead of
+  it. Pasting the slice on the deletion's transaction was tried and withdrawn:
+  it reordered text (the trailing text pulled into the title ahead of the pasted
+  text) and added an empty-title, empty-body toggle when the copy came from
+  inside a toggle's body.
 - Drawing it in the composer's loading preview (`MarkdownBase` without the
   subset), which shows any `<details>` as text, as it does today.
 
@@ -305,9 +327,10 @@ editor never holds a title of level 4–6.
 - `tests/unit/editor-paste-details.test.ts`: pasting a toggle (HTML and the
   editor's own copy) into a paragraph, list item, quote, table cell, and a
   toggle's body and title; a copy that ends in a title (middle, end, start; both
-  toggle kinds; five destinations) and one that starts in a title or body; blocks
-  with no toggle into a title; and a seeded run of 300 random copy and paste
-  cases over toggle documents asserting `doc.check()` after each (about 2 s).
+  toggle kinds; five destinations), one cut inside a table's header row, and one
+  that starts in a title or body; a paste with no toggle into a title, which
+  stays ProseMirror's own; and a seeded run of 300 random copy and paste cases
+  over toggle documents asserting `doc.check()` after each (about 2 s).
 - `tests/fixtures/link-markdown.ts`: a case with wikilinks in a toggle
   heading's title and body, which the extractor suite and
   `tests/unit/editor-wikilinks.test.ts` both run (the rendered editor keeps

@@ -455,8 +455,8 @@ describe("pasting a toggle over a selection that starts in a toggle's title", ()
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
   });
 
-  it("and takes the toggle with it pastes the toggle where the deletion left the caret: no toggle with an empty title ahead of it", async () => {
-    const { editor, view } = await open(outer);
+  it("and takes the toggle with it falls through to the default paste: nothing is swallowed, the document stays valid", async () => {
+    const { view } = await open(outer);
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2, endOf(view, "After"))));
     paste(view, TOGGLE_LIST);
     valid(view);
@@ -464,9 +464,6 @@ describe("pasting a toggle over a selection that starts in a toggle's title", ()
     expect(texts).toEqual(expect.arrayContaining(["Title", "Inside"]));
     expect(texts).not.toContain("Body");
     expect(texts).not.toContain("After");
-    expect(emptyTitles(view.state.doc)).toBe(0);
-    const saved = editor.getMarkdown();
-    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
   });
 });
 
@@ -610,38 +607,43 @@ describe("pasting a copy that starts in a toggle", () => {
   });
 });
 
-// A paste into a toggle's title that holds no toggle went through ProseMirror's own: any block after the first text
-// (a list, a quote, a table, a second paragraph) split the toggle into one with an empty title and one that held the
-// old body. It takes the same path as a pasted toggle: the first text to the title, the blocks to the top of the body.
+// A copy cut inside a table's header row ends in a table with no row after it, which the schema requires. The slice
+// closes at the toggle that holds it, so the table was pasted as it was (`doc.check()` threw), into a paragraph or a
+// toggle's title alike; `tr.insert` into a title's body does not fill it either.
+describe.each(["list", "heading"] as const)("pasting a copy that ends inside a table's header row, out of a %s toggle", kind => {
+  const source = toggleMarkdown(kind, "Title", "| H1 | H2 |\n|---|---|\n| a | b |", true);
+  it.each(PLACES)("into %s the document stays valid and the table has its row", async (_where, dest, caret) => {
+    const { editor, view } = await open(`${source}${dest}`);
+    const data = copyRange(view, startOf(view, "Title") + 2, endOf(view, "H1") - 1);
+    caretAt(view, caret(view));
+    paste(view, data);
+    valid(view);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+});
+
+// A paste that holds no toggle is not the toggle path's: it goes the way it does on `main` (spec, Out of scope).
+// Plain text is Markdown, parsed by `markdownPaste`; HTML is ProseMirror's own paste.
 describe.each([
   ["a toggle list", "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n"],
   ["a toggle heading", "<details>\n<summary>\n\n## Outer\n\n</summary>\n\nBody\n\n</details>\n"],
-])("pasting blocks with no toggle into %s's title", (_name, outer) => {
-  it.each([
-    ["a list", "<ul><li>a</li><li>b</li></ul>", ["Outera", "b", "Body"]],
-    ["a list whose first item is empty", "<ul><li></li><li>b</li></ul>", ["Outer", "b", "Body"]],
-    ["a quote of two paragraphs", "<blockquote><p>x</p><p>y</p></blockquote>", ["Outerx", "y", "Body"]],
-    ["a heading and a paragraph", "<h2>x</h2><p>y</p>", ["Outerx", "y", "Body"]],
-    // A table is not text to take: it goes to the body whole, and the title is left as it was.
-    ["a table", "<table><tr><th>h</th></tr><tr><td>x</td></tr></table>", ["Outer", "h", "x", "Body"]],
-    ["two paragraphs", "<p>x</p><p>y</p>", ["Outerx", "y", "Body"]],
-  ])("%s makes no toggle with an empty title, and keeps the body in the toggle", async (_what, html, texts) => {
-    const { editor, view } = await open(outer);
+])("pasting with no toggle into %s's title", (_name, outer) => {
+  it("a table with only a header row leaves a valid document", async () => {
+    const { view } = await open(outer);
     caretAt(view, endOf(view, "Outer"));
-    paste(view, { "text/html": html, "text/plain": "x\n\ny" });
-    const doc = view.state.doc;
+    paste(view, { "text/html": "<table><tr><th>h</th></tr></table>", "text/plain": "h" });
     valid(view);
-    expect(doc.childCount).toBe(1);
-    expect(emptyTitles(doc)).toBe(0);
-    expect(doc.firstChild!.attrs.open).toBe(true);
-    // The title takes the first text, the blocks after it are the top of the body, and the old body follows them.
-    expect(textblocks(doc)).toEqual(texts);
-    const saved = editor.getMarkdown();
-    expect(saved).not.toMatch(/<summary><\/summary>|<summary>\n\n##\n\n<\/summary>/);
-    expect(saved.match(/<details/g)).toHaveLength(1);
-    const again = await open(saved);
-    expect(again.editor.getMarkdown()).toBe(saved);
-    expect(textblocks(again.view.state.doc)).toEqual(textblocks(doc));
+  });
+
+  it("plain text that is Markdown is parsed, not written into the title as text", async () => {
+    const { view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "- x\n- y" });
+    valid(view);
+    // The list is a list, as on `main`; the toggle splits around it (spec, Out of scope).
+    expect(view.state.doc.toString()).toContain('bullet_list(list_item(paragraph("x")), list_item(paragraph("y")))');
+    expect(textblocks(view.state.doc).join("|")).not.toContain("- x");
   });
 
   it("a single paragraph still runs into the title", async () => {

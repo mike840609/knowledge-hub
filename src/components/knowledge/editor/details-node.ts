@@ -210,7 +210,10 @@ export function closePastedToggles(slice: Slice): Slice {
   const open = new Slice(content, slice.openStart, openEnd);
   const start = toggleDepth(open, 'start');
   const end = toggleDepth(open, 'end');
-  const complete = completeEdge(completeEdge(content, 'start'), 'end');
+  let complete = completeEdge(completeEdge(content, 'start'), 'end');
+  // What was open below a toggle the slice is now closed at is no longer joined to anything: a table cut after
+  // its header row would be pasted as it is.
+  if (end < openEnd) complete = fillBelowEdge(complete, end);
   return start === slice.openStart && end === slice.openEnd && complete.eq(slice.content) ? slice : new Slice(complete, start, end);
 }
 
@@ -320,6 +323,33 @@ export function asBodyBlocks(content: Fragment, schema: Schema): Fragment {
 }
 
 /**
+ * `content` with the children a copy cut off at its end given back to each node that needs them: a table copied
+ * through its header row is `table(header row)`, and the schema wants a row after it. Inserted as it is, that table
+ * is invalid in the document (`doc.check()` throws); ProseMirror's own paste fills it, `tr.insert` does not.
+ * A node whose content is wrong anywhere but at its end is left as it is.
+ */
+function fillClosedEnds(content: Fragment): Fragment {
+  const out: ProseNode[] = [];
+  content.forEach(node => {
+    if (node.isLeaf) { out.push(node); return; }
+    let inner = fillClosedEnds(node.content);
+    const match = node.type.contentMatch.matchFragment(inner);
+    const fill = match && !match.validEnd ? match.fillBefore(Fragment.empty, true) : null;
+    if (fill) inner = inner.append(fill);
+    out.push(node.copy(inner));
+  });
+  return Fragment.fromArray(out);
+}
+
+/** `content` with `fillClosedEnds` applied to the node `depth` levels down its last children. */
+function fillBelowEdge(content: Fragment, depth: number): Fragment {
+  const index = content.childCount - 1;
+  if (index < 0) return content;
+  const node = content.child(index);
+  return content.replaceChild(index, depth > 0 ? node.copy(fillBelowEdge(node.content, depth - 1)) : fillClosedEnds(Fragment.from(node)).firstChild!);
+}
+
+/**
  * A toggle pasted or dropped into a tight list item would be written without blank lines around it and read
  * back as raw HTML in a paragraph; its item goes loose, as a block put there by a list command makes it
  * (2026-11-21 list commands spec, "A block put inside a list item makes that item loose").
@@ -353,16 +383,16 @@ const interaction = $prose(() => new Plugin({
     // A toggle pasted where it cannot be placed as a block is not pasted as one (Follow-up fixes 4):
     // - In a table cell or header, a toggle cannot fit; ProseMirror would lift it out and split the table
     //   in two. Its text is pasted into the cell instead, on one line, so the table stays whole.
-    // - In a toggle's title, a block cannot stay in the title, and ProseMirror would split the toggle
-    //   around it, leaving the body under a new toggle with no title (a toggle, a list, a quote, a table or a
-    //   second paragraph alike). The blocks go to the top of the body instead, opened, as Enter in the title
-    //   goes there. A paste that starts with open text keeps that text in the title, and the blocks after it
-    //   go to the body.
+    // - In a toggle's title, a toggle cannot stay in the title, and ProseMirror would split the toggle
+    //   around it, leaving the body under a new toggle with no title. It goes to the top of the body
+    //   instead, opened, as Enter in the title goes there. A paste that starts with open text keeps that
+    //   text in the title, and the blocks after it go to the body. A paste with no toggle is none of this
+    //   (Out of scope in the spec): it goes the way it does on `main`, Markdown parsing included.
     handlePaste(view, _event, slice) {
-      if (!view.editable) return false;
+      if (!view.editable || !containsToggle(slice.content)) return false;
       const { selection, schema } = view.state;
       const { $from } = selection;
-      for (let depth = containsToggle(slice.content) ? $from.depth : 0; depth > 0; depth -= 1) {
+      for (let depth = $from.depth; depth > 0; depth -= 1) {
         const name = $from.node(depth).type.name;
         if (name !== 'table_cell' && name !== 'table_header') continue;
         // A cell selection is not a caret to write at: leave the table as it is.
@@ -384,18 +414,14 @@ const interaction = $prose(() => new Plugin({
         rest = Fragment.from(schema.nodes.paragraph.create(null, head.content)).append(rest);
         head = null;
       }
-      const blocks = asBodyBlocks(rest, schema);
-      // Nothing past the title's text (one block, or none): the title takes it, as ProseMirror's own paste does.
-      if (!blocks.size) return false;
+      const blocks = fillClosedEnds(asBodyBlocks(rest, schema));
+      // No toggle past the title's text: ProseMirror's own paste takes it, as it does for any paste with none.
+      if (!blocks.size || !containsToggle(blocks)) return false;
       const tr = view.state.tr.deleteSelection();
       const depth = toggleTitleDepth(tr.selection.$from);
       // The selection reached out of the title (from its start, through the toggle and past it): deleting it
-      // took the toggle with it, and there is no title to write at. The slice is pasted where the deletion left
-      // the caret, on that same transaction, so no toggle with an empty title is left ahead of it.
-      if (depth === null) {
-        view.dispatch(tr.replaceSelection(slice).setMeta('paste', true).setMeta('uiEvent', 'paste').scrollIntoView());
-        return true;
-      }
+      // took the toggle with it, and there is no title to write at. The paste goes on as ProseMirror's own.
+      if (depth === null) return false;
       const line = head ? inlineLine(Fragment.from(head), schema, tr.selection.$from.parent) : [];
       if (line.length) tr.replaceSelection(new Slice(Fragment.from(line), 0, 0));
       const start = tr.selection.$from.before(depth);
