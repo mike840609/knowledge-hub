@@ -55,7 +55,7 @@ body. Nothing is stored but Markdown; no field, table or column is added.
    among the children of one block parent:
 
    - an opening `<details>` or `<details open>` followed by `<summary>` — on its
-     next line, or as the next block — with nothing else in it;
+     next line, on the same line (`<details><summary>`), or as the next block — with nothing else in it;
    - then exactly one heading, of depth 1, 2 or 3;
    - then `</summary>` as a block of its own;
    - then the body, then `</details>` as for any `<details>`.
@@ -111,7 +111,7 @@ body. Nothing is stored but Markdown; no field, table or column is added.
    Toggle, with the toggle glyph (List collapse) and the hint "Collapsible
    heading". They match `/toggle`, `/toggle heading`, the words "fold 折疊 標題",
    and the aliases `th1`, `th2`, `th3`. ("collapsible" stays Toggle's word only,
-   so `/co` and `/ol` keep their two rows.) `/toggle` alone still puts Toggle
+   so `/co` keeps its two rows. `/ol` also lists the three, through "fold", beside Numbered list and Toggle.) `/toggle` alone still puts Toggle
    first: its alias is exact. Chosen, the new toggle
    heading is open, its body one empty paragraph, and the caret is in its empty
    title — as a toggle made from `/` puts the caret in its summary. In a list
