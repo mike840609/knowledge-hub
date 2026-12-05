@@ -126,8 +126,15 @@ test("the toolbar adds a link from an address typed into it", async ({ page }) =
   const url = await createNote(page, unique("Link"), "hello world\n");
   const surface = await openEditor(page, url);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
-  await surface.locator("p").click();
-  await surface.locator("p").selectText();
+  // ProseMirror learns of a click's selection on `selectionchange`, a task later: a selection made before then can be
+  // lost, and no toolbar shows. Wait for the toolbar, and select again if it did not (as zz-editor-notion-keys does).
+  for (let attempt = 0; attempt < 3 && !(await toolbar.isVisible()); attempt++) {
+    await surface.locator("p").click();
+    await page.waitForTimeout(150);
+    await surface.locator("p").selectText();
+    await expect(toolbar).toBeVisible({ timeout: 3_000 }).catch(() => {});
+  }
+  await expect(toolbar).toBeVisible();
   await toolbar.getByRole("button", { name: "Link" }).click();
   const address = toolbar.getByLabel("Link address");
   await expect(address).toBeFocused();
