@@ -42,12 +42,15 @@ shortcut people use today, so the list opens on **Mod-Shift-K** instead (decisio
    reports it as it does for the menu ("Block duplicated", "3 blocks turned into heading 1"). The list closes first
    and the focus returns to the editor, where the action leaves it.
 7. **Both ways in stay in step.** The grip menu and the list build from one set of action functions in
-   `block-gutter.ts`; `tests/unit/editor-block-gutter.test.ts` asserts that every action the grip menu offers for a
+   `block-gutter.ts`; `tests/unit/editor-block-search.test.ts` asserts that every action the grip menu offers for a
    block is a list entry for it, so a new action cannot be added to one and not the other.
 8. **Announcing it.** The editor's `aria-keyshortcuts` becomes `Alt+F10 Meta+Shift+K Control+Shift+K` and its
    `aria-description` "Press Alt+F10 for block actions, or Control+Shift+K to search them." (the second sentence
    names Control on every platform, as the description names no platform elsewhere).
-9. **Not over another list.** The list does not open while the slash list, the `[[` list, the `@` list or the emoji
+9. **The pointer does not steer it.** While the list is open the pointer moving over other blocks, leaving the editor,
+   or a pane resize neither moves the block the entries act on nor closes the list; focus leaving the controls
+   (for example to the quick-search palette) closes it.
+10. **Not over another list.** The list does not open while the slash list, the `[[` list, the `@` list or the emoji
    list is open: they keep their keys, and ⌘⇧K is ignored (not queued). The find bar takes focus out of the
    editor, so the key never reaches it.
 

@@ -331,6 +331,8 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       const blockElement = (pos: number) => view.nodeDOM(pos) as HTMLElement | null;
       const inControls = (node: Node | null) => !!node && (toolbar.contains(node) || menu.contains(node) || !!searchBox?.contains(node));
       const controlsHaveFocus = () => inControls(document.activeElement);
+      /** The block menu or the search list is open: both act on `active`, so the pointer must not move it or hide the controls. */
+      const popupOpen = () => !menu.hidden || (!!searchBox && !searchBox.hidden);
       function closeSearch() { if (searchBox) searchBox.hidden = true; }
       function closeMenu() { menu.hidden = true; grip.setAttribute("aria-expanded", "false"); closeSearch(); }
       function hide() { cancelAnimationFrame(frame); frame = 0; toolbar.hidden = true; closeMenu(); }
@@ -432,6 +434,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         searchList.hidden = searchShown.length === 0;
         searchNote.textContent = searchShown.length === 0 ? "No matching actions" : "";
         searchNote.hidden = searchShown.length > 0;
+        searchField.setAttribute("aria-expanded", String(searchShown.length > 0));
         highlightSearch(0);
         position();
       }
@@ -456,6 +459,8 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         searchNote = document.createElement("div"); searchNote.className = "kh-at-note"; searchNote.setAttribute("aria-live", "polite"); searchNote.hidden = true;
         box.append(searchField, searchList, searchNote);
         searchField.addEventListener("input", renderSearch);
+        // Focus going anywhere outside the controls (the quick-search palette, another field) closes the list.
+        box.addEventListener("focusout", (event) => { if (!(event.relatedTarget instanceof Node && inControls(event.relatedTarget))) closeSearch(); });
         searchField.addEventListener("keydown", (event) => {
           if (event.isComposing || event.keyCode === 229) return;
           if (matchesShortcut(event, SEARCH_KEY) || event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); leaveSearch(); return; }
@@ -526,7 +531,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       const showHoveredBlock = () => {
         frame = 0;
-        if (destroyed || dragging || !menu.hidden || !view.editable || held || typed) return;
+        if (destroyed || dragging || popupOpen() || !view.editable || held || typed) return;
         const rect = dom.getBoundingClientRect();
         // Layout may change after mousemove, before the frame and before ResizeObserver notices.
         if (!inHoverTrigger(lastX, rect)) {
@@ -540,7 +545,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const moved = event.clientX !== lastX || event.clientY !== lastY;
         lastX = event.clientX; lastY = event.clientY;
         if (typed && moved) typed = false;
-        if (dragging || !menu.hidden || !view.editable) return;
+        if (dragging || popupOpen() || !view.editable) return;
         if (held || typed || !inHoverTrigger(lastX, dom.getBoundingClientRect())) {
           if (!controlsHaveFocus()) hide();
           return;
@@ -548,7 +553,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!frame) frame = requestAnimationFrame(showHoveredBlock);
       };
       const keydown = (event: KeyboardEvent) => {
-        if (["Shift", "Control", "Alt", "Meta"].includes(event.key) || !menu.hidden || (searchBox && !searchBox.hidden)) return;
+        if (["Shift", "Control", "Alt", "Meta"].includes(event.key) || popupOpen()) return;
         typed = true;
         if (!toolbar.contains(document.activeElement)) hide();
       };
@@ -557,7 +562,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       const release = () => { held = false; };
       const leave = (event: MouseEvent) => {
         if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
-        if (menu.hidden && !dragging && !toolbar.contains(document.activeElement)) hide();
+        if (!popupOpen() && !dragging && !controlsHaveFocus()) hide();
       };
       const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
       const focus = () => { active = selectedBlock(); if (!restoringClippedFocus && usesTouch()) position(); else hide(); };
@@ -718,7 +723,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (toolbar.hidden) return;
         const changed = positionedAt !== layoutKey(dom.getBoundingClientRect(), pane?.getBoundingClientRect());
         // Clear stale hover controls while keeping the menu and controls reached by keyboard or touch available.
-        if (changed && menu.hidden && !toolbar.contains(document.activeElement) && !(usesTouch() && view.hasFocus())) hide();
+        if (changed && !popupOpen() && !controlsHaveFocus() && !(usesTouch() && view.hasFocus())) hide();
         else position();
       };
       // The inspector can resize the pane without resizing the window or the capped reading column.

@@ -231,3 +231,45 @@ it("tells assistive technology about the key", async () => {
   expect(view.dom.getAttribute("aria-keyshortcuts")).toBe("Alt+F10 Meta+Shift+K Control+Shift+K");
   expect(view.dom.getAttribute("aria-description")).toBe("Press Alt+F10 for block actions, or Control+Shift+K to search them.");
 });
+
+const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+
+it("the pointer neither moves the block it acts on nor closes the list, however it moves", async () => {
+  const { editor, view } = await open();
+  caretIn(view, "First");
+  search(view);
+  view.dom.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 30, clientY: 190 }));
+  await frame();
+  view.dom.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+  expect(popup()!.hidden).toBe(false);
+  expect(document.activeElement).toBe(field());
+  typeQuery("dup");
+  keyInField("Enter");
+  expect(editor.getMarkdown()).toBe("First\n\nFirst\n\nSecond\n\nThird\n");
+});
+
+it("closes when the focus leaves the controls, and not when it moves within them", async () => {
+  const { view } = await open();
+  search(view);
+  const elsewhere = document.body.appendChild(document.createElement("input"));
+  field().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: popup()!.querySelector('[role="listbox"]') }));
+  expect(popup()!.hidden).toBe(false);
+  elsewhere.focus();
+  field().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: elsewhere }));
+  expect(popup()!.hidden).toBe(true);
+});
+
+it("turns a block range into a heading in one undo step", async () => {
+  const { editor, view } = await open("One\n\nTwo\n\nThree");
+  let pos = view.state.doc.child(0).nodeSize;
+  pos += view.state.doc.child(1).nodeSize;
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, pos)));
+  press(view, { key: "ArrowUp", shiftKey: true });
+  search(view);
+  typeQuery("heading 2");
+  keyInField("Enter");
+  expect(editor.getMarkdown()).toBe("One\n\n## Two\n\n## Three\n");
+  const { undo } = await import("@milkdown/kit/prose/history");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe("One\n\nTwo\n\nThree\n");
+});
