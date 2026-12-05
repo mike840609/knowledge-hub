@@ -95,6 +95,9 @@ let searchSequence = 0;
 /** One action of the block menu: the grip's buttons and the search's options are both built from these. */
 type BlockAction = { label: string; run: () => void; disabled?: boolean };
 
+/** A touch device without hover: where the controls follow the caret, and the phone formatting bar shows. */
+export const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
+
 export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined) {
   // The blocks being dragged: one, or every block of the range (2026-11-21 block-unit spec, decision 6).
   const dragKey = new PluginKey<number[] | null>("khDraggedBlock");
@@ -580,7 +583,6 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
         if (!popupOpen() && !dragging && !controlsHaveFocus()) hide();
       };
-      const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
       const focus = () => { active = selectedBlock(); if (!restoringClippedFocus && usesTouch()) position(); else hide(); };
       const blur = (event: FocusEvent) => {
         if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;

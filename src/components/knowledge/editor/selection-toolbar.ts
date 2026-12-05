@@ -27,7 +27,7 @@ import { COMMENT_SHORTCUT, isCommentShortcut } from "../review-shortcut";
 
 const tooltip = tooltipFactory("khSelectionToolbar");
 
-function markActive(view: EditorView, name: string): boolean {
+export function markActive(view: EditorView, name: string): boolean {
   const type = view.state.schema.marks[name];
   if (!type) return false;
   const { from, to, empty, $from } = view.state.selection;

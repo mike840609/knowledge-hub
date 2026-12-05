@@ -124,6 +124,32 @@ export function openBlockList(view: EditorView): boolean {
   view.dispatch(view.state.tr.insertText("/").setMeta(OPEN, true));
   return true;
 }
+/**
+ * What the phone formatting bar's `/` writes at the caret, or null where a "/" would open no list (2026-12-05 mobile
+ * format bar spec, decision 4): an empty line takes `openBlockList`'s path; after text, a "/" (a space first unless
+ * one is there) is what a typed "/" would be, so `detectInline` opens the list. A selection, a line's start before
+ * text, inline code or a link, and any block where `/` opens nothing (a heading, a code block) give null.
+ */
+function slashAtCaret(state: EditorState): "open" | string | null {
+  const { $from, empty } = state.selection;
+  if (!empty || !line(state)) return null;
+  if (!$from.parent.content.size) return "open";
+  if ($from.parentOffset === 0 || (state.storedMarks ?? $from.marks()).some(keepsAsText)) return null;
+  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc");
+  return /[\s\ufffc]$/.test(before) ? "/" : " /";
+}
+/** Whether the bar's `/` can open the list here. */
+export function canOpenBlockListAtCaret(state: EditorState): boolean {
+  return slashAtCaret(state) !== null;
+}
+/** The bar's `/`: opens the block list at the caret as the keyboard's "/" (or `+` on an empty line) would. */
+export function openBlockListAtCaret(view: EditorView): boolean {
+  const text = view.editable && key.get(view.state) ? slashAtCaret(view.state) : null;
+  if (text === null) return false;
+  if (text === "open") return openBlockList(view);
+  view.dispatch(view.state.tr.insertText(text).scrollIntoView());
+  return true;
+}
 /** The lone "/" `+` wrote, still alone on its line: [from, to) to take back, or null. */
 function loneSlash(state: EditorState, pos: number): [number, number] | null {
   const node = pos < state.doc.content.size ? state.doc.nodeAt(pos) : null;
@@ -164,13 +190,14 @@ export function matchingCommands(query: string): readonly Command[] {
 }
 
 /** Each row's 16px Lucide glyph, drawn once from lucide-react as reader-hints.ts draws a callout's, then cloned. */
-const glyphs = new Map<LucideIcon, SVGElement>();
-function glyph(Icon: LucideIcon): SVGElement {
-  let svg = glyphs.get(Icon);
+const glyphs = new Map<string, SVGElement>();
+export function glyph(Icon: LucideIcon, className = "size-4 shrink-0 text-kh-text-muted"): SVGElement {
+  const cacheKey = `${Icon.displayName ?? ""}|${className}`;
+  let svg = glyphs.get(cacheKey);
   if (!svg) {
-    const markup = renderToStaticMarkup(createElement(Icon, { "aria-hidden": true, className: "size-4 shrink-0 text-kh-text-muted" }));
+    const markup = renderToStaticMarkup(createElement(Icon, { "aria-hidden": true, className }));
     svg = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement as unknown as SVGElement;
-    glyphs.set(Icon, svg);
+    glyphs.set(cacheKey, svg);
   }
   return document.importNode(svg, true);
 }
