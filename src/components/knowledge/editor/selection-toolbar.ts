@@ -27,6 +27,16 @@ import { COMMENT_SHORTCUT, isCommentShortcut } from "../review-shortcut";
 
 const tooltip = tooltipFactory("khSelectionToolbar");
 
+/**
+ * What the selection toolbar keeps clear at the bottom of its boundary: the phone formatting bar's height while it shows
+ * (it is fixed at the visual viewport's bottom, z-index 30, above the toolbar's 20), else 0
+ * (2026-12-05 mobile format bar spec, review follow-up). `bar` is that bar's element, or null.
+ */
+export function barInset(bar: Pick<HTMLElement, "hidden" | "offsetHeight"> | null): { bottom: number } {
+  return { bottom: bar && !bar.hidden ? bar.offsetHeight : 0 };
+}
+const formatBarInset = () => barInset(document.querySelector<HTMLElement>(".kh-format-bar"));
+
 export function markActive(view: EditorView, name: string): boolean {
   const type = view.state.schema.marks[name];
   if (!type) return false;
@@ -807,7 +817,8 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           // Above the first line is the document's header ("Updated …"), not free space: flip below a
           // selection with no room above it inside the editor, as well as inside the panes that clip it
           // (Milkdown's default). Derived per placement, since the editor is mounted only after this runs.
-          // The list replaces Milkdown's, so it keeps its offset and shift.
+          // The list replaces Milkdown's, so it keeps its offset and shift. On a phone the formatting bar covers the
+          // bottom of the screen, so both keep the toolbar above it.
           const boundary = () => [editorView.dom, ...getOverflowAncestors(editorView.dom).filter((node): node is Element => node instanceof Element)];
           const provider = new TooltipProvider({
             content: element,
@@ -818,7 +829,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
               if (selection instanceof TextSelection && !doc.textBetween(selection.from, selection.to).length) return false;
               return view.hasFocus() || element.contains(document.activeElement);
             },
-            floatingUIOptions: { middleware: [flip(() => ({ boundary: boundary() })), offset(8), shift()] },
+            floatingUIOptions: { middleware: [flip(() => ({ boundary: boundary(), padding: formatBarInset() })), offset(8), shift(() => ({ padding: formatBarInset() }))] },
           });
           provider.onHide = () => { closeTurnMenu(); showButtons(); };
           // The provider re-evaluates only on ProseMirror updates, and neither a blur nor a focus

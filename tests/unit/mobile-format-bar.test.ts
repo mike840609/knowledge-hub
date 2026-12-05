@@ -5,6 +5,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { caretClearance, formatBarTop, mobileFormatBar } from "@/components/knowledge/editor/mobile-format-bar";
+import { barInset } from "@/components/knowledge/editor/selection-toolbar";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
 const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
@@ -13,7 +14,7 @@ Range.prototype.getBoundingClientRect = () => rect;
 const opened: MarkdownEditor[] = [];
 let touch = true;
 beforeEach(() => { touch = true; vi.stubGlobal("matchMedia", (query: string) => ({ matches: touch && query === "(hover: none) and (pointer: coarse)" })); });
-afterEach(async () => { for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(async () => { Reflect.deleteProperty(document, "scrollingElement"); for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; localStorage.clear(); vi.unstubAllGlobals(); });
 
 async function open(markdown: string, focus = true) {
   const root = document.body.appendChild(document.createElement("div"));
@@ -105,6 +106,45 @@ describe("buttons", () => {
     expect(editor.getMarkdown().trim()).toBe(`${marker}Some${marker} text`);
   });
 
+  it("Inline code at a caret stores the mark, so the next typed text is code, and toggles off again", async () => {
+    const { editor, view } = await open("Some text");
+    caretAfter(view, "Some text");
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    button("Inline code").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("true");
+    // Typed one key at a time, as a keyboard does: code is not an inclusive mark, so the mode has to hold itself.
+    for (const key of "code") type(view, key);
+    expect(editor.getMarkdown().trim()).toBe("Some text`code`");
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("true");
+    button("Inline code").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    for (const key of " plain") type(view, key);
+    expect(editor.getMarkdown().trim()).toBe("Some text`code` plain");
+  });
+
+  it("the code mode ends when the caret moves", async () => {
+    const { editor, view } = await open("Some text\n\nOther");
+    caretAfter(view, "Some text");
+    button("Inline code").click();
+    type(view, "a");
+    caretAfter(view, "Other");
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    type(view, "b");
+    expect(editor.getMarkdown().trim()).toBe("Some text`a`\n\nOtherb");
+  });
+
+  it("Inline code at a caret leaves a stored Bold as it is, and turning it off keeps the Bold", async () => {
+    const { view } = await open("Some text");
+    caretAfter(view, "Some text");
+    button("Bold").click();
+    button("Inline code").click();
+    expect(button("Bold").getAttribute("aria-pressed")).toBe("true");
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("true");
+    button("Inline code").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    expect(button("Bold").getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("lists toggle on and off, and say which one the caret is in", async () => {
     const { editor, view } = await open("Item");
     caretAfter(view, "Item");
@@ -165,6 +205,19 @@ describe("buttons", () => {
     expect(document.querySelector<HTMLElement>(".kh-slash-menu")!.hidden).toBe(false);
   });
 
+  it("/ after Bold on an empty line is a plain /, and the list opens", async () => {
+    const { view } = await open("First\n\n");
+    view.dispatch(view.state.tr.insert(view.state.doc.content.size, view.state.schema.nodes.paragraph.create()));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.content.size - 1)));
+    button("Bold").click();
+    expect(button("Bold").getAttribute("aria-pressed")).toBe("true");
+    button("Block commands").click();
+    const slash = view.state.doc.lastChild!;
+    expect(slash.textContent).toBe("/");
+    expect(slash.firstChild!.marks).toHaveLength(0);
+    expect(document.querySelector<HTMLElement>(".kh-slash-menu")!.hidden).toBe(false);
+  });
+
   it("/ after text writes a spaced / and opens the inline list", async () => {
     const { view } = await open("Words");
     caretAfter(view, "Words");
@@ -191,7 +244,137 @@ describe("buttons", () => {
   });
 });
 
+describe("keyboard", () => {
+  const tabIndexes = () => [...bar().querySelectorAll<HTMLButtonElement>("button")].filter((item) => item.tabIndex === 0);
+  const press = (key: string) => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+
+  it("is one tab stop, on an enabled button", async () => {
+    await open("Some text");
+    const stops = tabIndexes();
+    expect(stops).toHaveLength(1);
+    expect(stops[0].disabled).toBe(false);
+    expect([...bar().querySelectorAll<HTMLButtonElement>("button")].filter((item) => item !== stops[0]).every((item) => item.tabIndex === -1)).toBe(true);
+  });
+
+  it("Left, Right, Home and End move between enabled buttons and carry the tab stop", async () => {
+    const { view } = await open("Some text");
+    caretAfter(view, "Some text");
+    // Plain text: Outdent, Indent, Undo and Redo are disabled; Block commands, the marks, the lists and Hide keyboard are not.
+    const enabled = ["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list", "To-do list", "Hide keyboard"];
+    button("Bold").focus();
+    expect(bar().hidden).toBe(false);
+    press("ArrowRight");
+    expect(document.activeElement).toBe(button("Italic"));
+    expect(tabIndexes()).toEqual([button("Italic")]);
+    press("End");
+    expect(document.activeElement).toBe(button(enabled.at(-1)!));
+    press("ArrowRight");
+    expect(document.activeElement).toBe(button(enabled[0]));
+    press("ArrowLeft");
+    expect(document.activeElement).toBe(button(enabled.at(-1)!));
+    press("Home");
+    expect(document.activeElement).toBe(button(enabled[0]));
+    expect(bar().hidden).toBe(false);
+  });
+
+  it("skips a disabled button, and Escape returns to the text", async () => {
+    const { view } = await open("- one\n- two\n");
+    caretAfter(view, "two");
+    button("To-do list").focus();
+    press("ArrowRight");
+    expect(document.activeElement).toBe(button("Outdent"));
+    caretAfter(view, "one");
+    button("To-do list").focus();
+    press("ArrowRight");
+    expect(document.activeElement).toBe(button("Outdent"));
+    button("Outdent").focus();
+    press("Escape");
+    expect(view.hasFocus()).toBe(true);
+  });
+
+  it("keeps focus on the bar after a keyboard press, and the bar stays", async () => {
+    const { editor, view } = await open("Some text");
+    caretAfter(view, "Some text");
+    button("Italic").focus();
+    button("Italic").click();
+    expect(document.activeElement).toBe(button("Italic"));
+    expect(bar().hidden).toBe(false);
+    expect(editor.getMarkdown()).toBeDefined();
+  });
+
+  it("Hide keyboard from the bar itself puts the bar away", async () => {
+    await open("Some text");
+    button("Hide keyboard").focus();
+    button("Hide keyboard").click();
+    await Promise.resolve();
+    expect(bar().hidden).toBe(true);
+  });
+});
+
+describe("selection toolbar boundary", () => {
+  it("barInset keeps the bar's height clear at the bottom while it shows", () => {
+    expect(barInset({ hidden: false, offsetHeight: 53 })).toEqual({ bottom: 53 });
+    expect(barInset({ hidden: true, offsetHeight: 53 })).toEqual({ bottom: 0 });
+    expect(barInset(null)).toEqual({ bottom: 0 });
+  });
+});
+
 describe("placement", () => {
+  /** A visual viewport that is not the window: shorter and scrolled, as with the keyboard up. */
+  function fakeViewport(height: number, offsetTop: number) {
+    const target = new EventTarget() as EventTarget & { height: number; offsetTop: number };
+    target.height = height;
+    target.offsetTop = offsetTop;
+    vi.stubGlobal("visualViewport", target);
+    return target;
+  }
+  const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  const barHeight = (height: number) => Object.defineProperty(bar(), "offsetHeight", { configurable: true, value: height });
+
+  it("place() follows the visual viewport, not the window's height", async () => {
+    const viewport = fakeViewport(500, 120);
+    expect(window.innerHeight).not.toBe(500);
+    await open("Some text");
+    barHeight(53);
+    viewport.dispatchEvent(new Event("resize"));
+    await frame();
+    expect(bar().style.top).toBe("567px");
+    // The keyboard goes: the visual viewport grows and is no longer scrolled.
+    viewport.height = 700; viewport.offsetTop = 0;
+    viewport.dispatchEvent(new Event("scroll"));
+    await frame();
+    expect(bar().style.top).toBe("647px");
+  });
+
+  it("place() falls back to the window's height without a visual viewport", async () => {
+    vi.stubGlobal("visualViewport", null);
+    await open("Some text");
+    barHeight(53);
+    window.dispatchEvent(new Event("resize"));
+    await frame();
+    expect(bar().style.top).toBe(`${window.innerHeight - 53}px`);
+  });
+
+  it("place() scrolls the caret clear of the bar, by exactly what is hidden", async () => {
+    const viewport = fakeViewport(500, 0);
+    const { view } = await open("Some text");
+    barHeight(53);
+    const scrollBy = vi.fn();
+    // jsdom has no page scroller; the plugin falls back to `document.scrollingElement`.
+    Object.defineProperty(document, "scrollingElement", { configurable: true, value: { scrollBy } });
+    // The bar's top is 447: a caret ending at 480 is under it by 480 + 8 - 447.
+    view.coordsAtPos = () => ({ left: 0, right: 0, top: 460, bottom: 480 });
+    viewport.dispatchEvent(new Event("resize"));
+    await frame();
+    expect(scrollBy).toHaveBeenCalledWith(0, 41);
+    // A caret already clear of the bar scrolls nothing.
+    scrollBy.mockClear();
+    view.coordsAtPos = () => ({ left: 0, right: 0, top: 100, bottom: 120 });
+    viewport.dispatchEvent(new Event("resize"));
+    await frame();
+    expect(scrollBy).not.toHaveBeenCalled();
+  });
+
   it("formatBarTop puts the bar flush with the visual viewport's bottom", () => {
     expect(formatBarTop({ height: 839, offsetTop: 0 }, 53)).toBe(786);
     // The keyboard is up: the visual viewport is shorter, and may be scrolled within the layout viewport.

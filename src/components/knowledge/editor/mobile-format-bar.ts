@@ -43,6 +43,20 @@ type Button = {
 
 // A command's key exists once Milkdown has loaded its plugin, so it is read at the press, not here.
 const call = (command: { key: CmdKey<unknown> }) => (ctx: Ctx) => { ctx.get(commandsCtx).call(command.key); };
+/**
+ * Milkdown's toggle runs `toggleMark`'s command with a range, which does nothing at a caret. At a caret the mark is
+ * stored instead, as Bold and Italic do. Unlike theirs, `inlineCode` is not `inclusive`: a caret at the end of code
+ * text carries no mark, so one stored mark would make only the first typed character code. The plugin's state holds the mode
+ * until the caret is moved or leaves the line, and `appendTransaction` stores the mark again after each edit.
+ */
+const typingCode = new PluginKey<boolean>("khMobileFormatBar");
+function inlineCode(ctx: Ctx, view: EditorView) {
+  const type = view.state.schema.marks.inlineCode;
+  if (!view.state.selection.empty) { call(toggleInlineCodeCommand)(ctx); return; }
+  if (!type) return;
+  const on = markActive(view, "inlineCode");
+  view.dispatch((on ? view.state.tr.removeStoredMark(type) : view.state.tr.addStoredMark(type.create())).setMeta(typingCode, !on));
+}
 const list = (kind: "bullet" | "ordered" | "task"): Pick<Button, "run" | "pressed"> => ({
   run: (_ctx, view) => { toggleList(kind)(view.state, view.dispatch, view); },
   pressed: (view) => listKindAt(view.state) === kind,
@@ -54,7 +68,7 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Bold", Icon: Bold, run: call(toggleStrongCommand), pressed: (view) => markActive(view, "strong") },
   { label: "Italic", Icon: Italic, run: call(toggleEmphasisCommand), pressed: (view) => markActive(view, "emphasis") },
   { label: "Strikethrough", Icon: Strikethrough, run: call(toggleStrikethroughCommand), pressed: (view) => markActive(view, "strike_through") },
-  { label: "Inline code", Icon: Code, run: call(toggleInlineCodeCommand), pressed: (view) => markActive(view, "inlineCode") },
+  { label: "Inline code", Icon: Code, run: inlineCode, pressed: (view) => markActive(view, "inlineCode") },
   "separator",
   { label: "Bulleted list", Icon: List, ...list("bullet") },
   { label: "Numbered list", Icon: ListOrdered, ...list("ordered") },
@@ -65,7 +79,7 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Undo", Icon: Undo2, run: call(undoCommand), disabled: (view) => undoDepth(view.state) === 0 },
   { label: "Redo", Icon: Redo2, run: call(redoCommand), disabled: (view) => redoDepth(view.state) === 0 },
   "separator",
-  { label: "Hide keyboard", Icon: KeyboardOff, run: (_ctx, view) => { (view.dom as HTMLElement).blur(); } },
+  { label: "Hide keyboard", Icon: KeyboardOff, run: () => { (document.activeElement as HTMLElement | null)?.blur(); } },
 ];
 
 /** The nearest ancestor of `element` that scrolls vertically, or the page's scroller. */
@@ -78,7 +92,22 @@ function scroller(element: HTMLElement): Element | null {
 }
 
 export const mobileFormatBar = $prose((ctx) => new Plugin({
-  key: new PluginKey("khMobileFormatBar"),
+  key: typingCode,
+  state: {
+    init: () => false,
+    apply: (tr, on, before, after) => {
+      const meta = tr.getMeta(typingCode) as boolean | undefined;
+      if (meta !== undefined) return meta;
+      if (!on || !after.selection.empty) return false;
+      // Typing keeps the mode; a moved caret, or an edit that leaves the line (Enter), ends it.
+      return tr.docChanged ? before.selection.$from.start() === after.selection.$from.start() : before.selection.eq(after.selection);
+    },
+  },
+  appendTransaction: (transactions, _before, after) => {
+    const type = after.schema.marks.inlineCode;
+    if (!type || !typingCode.getState(after) || !transactions.some((tr) => tr.docChanged) || type.isInSet(after.storedMarks ?? [])) return null;
+    return after.tr.addStoredMark(type.create());
+  },
   view(view) {
     const bar = document.createElement("div");
     bar.className = "kh-format-bar";
@@ -105,12 +134,33 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       button.addEventListener("click", () => {
         if (!view.editable || button.disabled) return;
         item.run(ctx, view);
-        if (item.label !== "Hide keyboard" && !view.hasFocus()) view.focus();
+        if (item.label !== "Hide keyboard" && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
         sync();
       });
       bar.append(button);
       pressers.push({ item, button });
     }
+    // One tab stop (roving tabindex) and Left/Right/Home/End inside it, as a toolbar does; Escape returns to the text.
+    // Disabled buttons cannot be focused, so they are skipped, and the stop moves off one that becomes disabled.
+    const enabled = () => pressers.map(({ button }) => button).filter((button) => !button.disabled);
+    let stop: HTMLButtonElement | undefined;
+    function roving(focus?: HTMLButtonElement) {
+      const buttons = enabled();
+      stop = focus && buttons.includes(focus) ? focus : stop && buttons.includes(stop) ? stop : buttons[0];
+      for (const { button } of pressers) button.tabIndex = button === stop ? 0 : -1;
+    }
+    bar.addEventListener("focusin", (event) => { if (event.target instanceof HTMLButtonElement) roving(event.target); });
+    bar.addEventListener("keydown", (event) => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+      if (event.key === "Escape") { event.preventDefault(); view.focus(); return; }
+      const buttons = enabled();
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      if (at < 0) return;
+      const next = event.key === "ArrowRight" ? (at + 1) % buttons.length : event.key === "ArrowLeft" ? (at - 1 + buttons.length) % buttons.length : event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      buttons[next].focus();
+    });
     // A tap must leave the keyboard up and the selection where it is: nothing on the bar takes focus from the text.
     const keep = (event: Event) => { if (!(event instanceof MouseEvent) || event.button === 0) event.preventDefault(); };
     bar.addEventListener("pointerdown", keep);
@@ -137,8 +187,12 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       if (show) {
         for (const { item, button } of pressers) {
           if (item.pressed) button.setAttribute("aria-pressed", String(item.pressed(view)));
-          button.disabled = item.disabled?.(view) ?? false;
+          const disabled = item.disabled?.(view) ?? false;
+          // A focused button that is about to be disabled hands its focus back to the text, so the bar is not lost with it.
+          if (disabled && button === document.activeElement) view.focus();
+          button.disabled = disabled;
         }
+        roving();
       }
       if (show === !bar.hidden) { if (show) schedule(); return; }
       bar.hidden = !show;

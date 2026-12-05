@@ -57,6 +57,7 @@ test.describe("on a phone", () => {
       return Math.abs(box.bottom - (viewport.offsetTop + viewport.height));
     });
     await expect.poll(gap).toBeLessThanOrEqual(1);
+    const barBottom = () => page.evaluate(() => document.querySelector(".kh-format-bar")!.getBoundingClientRect().bottom);
     // Every button is a 44px target, and the row never wraps.
     const sizes = await bar(page).getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
       const box = button.getBoundingClientRect();
@@ -64,14 +65,31 @@ test.describe("on a phone", () => {
     }));
     for (const size of sizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
     expect(new Set(sizes.map((size) => size.top)).size).toBe(1);
-    // A shorter visual viewport (a keyboard coming up): the bar rides on its new bottom.
-    await page.setViewportSize({ width: 412, height: 500 });
-    await expect.poll(gap).toBeLessThanOrEqual(1);
-    await expect.poll(() => page.evaluate(() => document.querySelector(".kh-format-bar")!.getBoundingClientRect().bottom)).toBeLessThanOrEqual(501);
+    // A keyboard coming up shrinks the visual viewport and leaves the window's innerHeight alone. Emulation has no
+    // keyboard, so stand in a visual viewport that differs from the window and let the window's resize reach the bar:
+    // it must follow that bottom (540), which a bar placed by innerHeight (839) would not.
+    const inner = await page.evaluate(() => window.innerHeight);
+    await page.evaluate(() => {
+      Object.defineProperty(window, "visualViewport", { configurable: true, value: Object.assign(new EventTarget(), { height: 500, offsetTop: 40 }) });
+      window.dispatchEvent(new Event("resize"));
+    });
+    await expect.poll(barBottom).toBeCloseTo(540, 0);
+    expect(await page.evaluate(() => window.innerHeight)).toBe(inner);
     // Hide keyboard puts it away with the focus.
     await bar(page).getByRole("button", { name: "Hide keyboard" }).tap();
     await expect(bar(page)).toBeHidden();
     await expect(surface).not.toBeFocused();
+  });
+
+  test("Inline code at a caret makes every key typed after it code", async ({ page }) => {
+    const { surface, documentId } = await openNote(page, "Call\n");
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Call$/ }), "Call");
+    await page.keyboard.type(" ");
+    const code = bar(page).getByRole("button", { name: "Inline code" });
+    await code.tap();
+    await expect(code).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.type("run()");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toContain("Call `run()`");
   });
 
   test("Bold, a list, Indent and / write what the keys write", async ({ page }) => {

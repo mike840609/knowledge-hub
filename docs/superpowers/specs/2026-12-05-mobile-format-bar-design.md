@@ -51,13 +51,15 @@ bar does not repeat them.
    the viewport moves, the caret's rectangle is compared with the bar's top (`caretClearance`, a pure function: the
    pixels the caret's bottom plus an 8 px gap reaches below the bar's top, else 0) and the editor's nearest scrolling
    ancestor (or the page) is scrolled by that much. While the bar shows, the editor carries `data-format-bar`, and a
-   bottom margin as tall as the bar, so the last line can always be scrolled above it.
+   bottom margin as tall as the bar, so the last line can always be scrolled above it. The selection toolbar (z-index
+   20, under the bar's 30) keeps clear of it too: while the bar shows, its flip and shift middleware carry the bar's
+   height as bottom padding (`barInset` in `selection-toolbar.ts`), so Turn into, Link and Comment are never beneath it.
 4. **The buttons, in order.** Each runs an existing command, and nothing else:
 
    | Button (accessible name) | Runs | Pressed / disabled |
    | --- | --- | --- |
-   | Block commands (`/`) | `openBlockListAtCaret` in `slash-commands.ts`: on an empty line the very `openBlockList` the gutter's `+` runs; after text, writes ` /` (a space first unless one is there) so the inline `/` list opens as when typed (keys spec, decision 7) | disabled with a selection, where `/` opens no list (a heading, a code block, inline code, a link, a line's start before text) |
-   | Bold, Italic, Strikethrough, Inline code | `toggleStrongCommand`, `toggleEmphasisCommand`, `toggleStrikethroughCommand`, `toggleInlineCodeCommand`, as the selection toolbar's buttons | `aria-pressed` from the selection toolbar's own `markActive` (stored marks at a caret) |
+   | Block commands (`/`) | `openBlockListAtCaret` in `slash-commands.ts`: on an empty line the very `openBlockList` the gutter's `+` runs (it writes a plain `/`, whatever marks were stored on the line, as a marked `/` opens no list); after text, writes ` /` (a space first unless one is there) so the inline `/` list opens as when typed (keys spec, decision 7) | disabled with a selection, where `/` opens no list (a heading, a code block, inline code, a link, a line's start before text) |
+   | Bold, Italic, Strikethrough, Inline code | `toggleStrongCommand`, `toggleEmphasisCommand`, `toggleStrikethroughCommand`, `toggleInlineCodeCommand`, as the selection toolbar's buttons. At a caret Inline code stores the `inlineCode` mark itself (Milkdown's command does nothing without a range), and holds that mode while typing continues on the line, since code is not an inclusive mark | `aria-pressed` from the selection toolbar's own `markActive` (stored marks at a caret) |
    | Bulleted list, Numbered list, To-do list | `toggleList` from `notion-keys.ts` (`Mod-Shift-8/7/9`) | `aria-pressed` when the caret's item is that kind (`listKindAt`); pressing again lifts it |
    | Outdent, Indent | Milkdown's `liftListItemCommand` / `sinkListItemCommand` (its Shift-Tab / Tab in a list) | disabled where `liftListItem` / `sinkListItem` would refuse |
    | Undo, Redo | Milkdown's `undoCommand` / `redoCommand` (⌘Z / ⌘⇧Z) | disabled at `undoDepth` / `redoDepth` 0 |
@@ -72,8 +74,14 @@ bar does not repeat them.
    After a command the editor is refocused only if it lost focus.
 6. **Accessibility.** `role="toolbar"`, `aria-label="Text formatting"`; every button has an `aria-label` and a
    `title`, and an icon (`aria-hidden`). Mark and list toggles carry `aria-pressed`. The buttons never take focus from
-   a tap; they stay in the tab order, so a hardware keyboard or switch user on a touch device reaches them by Tab,
-   and the bar stays while focus is on one of its buttons. Each button is 44 × 44 px.
+   a tap. The bar is the toolbar pattern: **one tab stop** (a roving `tabindex`: 0 on one enabled button, -1 on the
+   rest), Left / Right (wrapping), Home and End move between enabled buttons (a disabled one cannot take focus and is
+   skipped), and Escape returns to the text. The bar is appended to the end of `<body>`, so Tab reaches it after the
+   rest of the page, not from the text: there is no key from the text to the bar (Alt+F10 is the block actions'). Where
+   focus is on a button, the bar stays; a button that becomes disabled under focus hands it back to the text. A
+   keyboard press leaves focus on the button (the text is refocused only when nothing in the bar or the text has it).
+   This is a way in for a hardware keyboard or switch user on a touch device, not a keyboard shortcut for the editor.
+   Each button is 44 × 44 px.
 7. **Layout.** One row that never wraps, scrolling sideways (`overflow-x: auto`, scrollbar hidden) when it is wider
    than the phone, with the safe-area inset below it. Surface `bg-kh-bg-raised`, a top border `border-kh-border`,
    pressed state `bg-kh-bg-selected text-kh-text`, hover `bg-kh-bg-hover`, all CSS variables from `globals.css`,
@@ -98,8 +106,13 @@ Recorded here as an open item rather than changed.
 - `tests/unit/mobile-format-bar.test.ts` (jsdom): the bar mounts only with touch + focus + editable; it is gone on
   blur and when read-only, and absent without touch; each button runs its command (bold at a caret stores the mark
   and the next typed text is bold, a list toggles on and off, indent and outdent nest and un-nest, undo and redo,
-  `/` opens the list on an empty line and after text); `aria-pressed` follows marks and lists; `pointerdown` is
-  cancelled; `formatBarTop` and `caretClearance` as pure functions.
+  `/` opens the list on an empty line and after text, and a plain `/` after Bold on an empty line; Inline code at a
+  caret makes the keys typed after it code, and ends when the caret moves); `aria-pressed` follows marks and lists;
+  `pointerdown` is cancelled; the roving tab stop, arrow keys, Home, End and Escape; `formatBarTop`, `caretClearance`
+  and `barInset` as pure functions; and `place()` against a fake `visualViewport` that differs from the window
+  (it follows the viewport's bottom, falls back to `innerHeight` without one, and scrolls a covered caret clear by
+  exactly `caretClearance`).
 - `tests/e2e/zz-mobile-format-bar.spec.ts`, in a `Pixel 7` context: the bar shows on focus at the bottom of the
-  visual viewport and follows a smaller viewport; Bold, Bulleted list, Indent and `/` work and the saved Markdown
-  reads them back; Hide keyboard removes it; it is absent at a desktop viewport without touch.
+  visual viewport and follows a visual viewport that differs from `innerHeight` (emulation has no keyboard, so the
+  test substitutes `window.visualViewport`); Bold, Inline code, Bulleted list, Indent and `/` work and the saved
+  Markdown reads them back; Hide keyboard removes it; it is absent at a desktop viewport without touch.

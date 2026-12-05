@@ -121,7 +121,9 @@ function detectInline(state: EditorState): Trigger | null {
 export function openBlockList(view: EditorView): boolean {
   const { $from, empty } = view.state.selection;
   if (!view.editable || !key.get(view.state) || !empty || !line(view.state) || $from.parent.content.size) return false;
-  view.dispatch(view.state.tr.insertText("/").setMeta(OPEN, true));
+  // Plain, whatever marks are stored on the empty line (Bold tapped first on the phone bar): `detect` rejects a "/" that
+  // carries one, so a marked "/" would open no list and be saved as `**/**`.
+  view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.text("/"), false).setMeta(OPEN, true));
   return true;
 }
 /**
