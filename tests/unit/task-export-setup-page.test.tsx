@@ -45,15 +45,76 @@ describe("the Task export setup page", () => {
     expect(container.textContent).toContain("rotating a token stops the machine that uses it");
   });
 
-  it("shows one setup line with the token in it, and no separate token field", async () => {
+  it("shows one setup line with the token masked, and no separate token field", async () => {
     await issueToken();
     const line = container.querySelector("pre")!.textContent!;
     expect(line.startsWith("npm install -g ")).toBe(true);
     expect(line).toContain("knowledge-hub configure --hub-url");
-    expect(line).toContain("--binding-id b1 --token khx_secret");
-    expect(line).not.toContain("hidden prompt");
+    expect(line).toContain("--binding-id b1 --token khx_••••••••cret");
+    expect(container.textContent).not.toContain("khx_secret");
     expect(container.querySelector('input[aria-label="Export token"]')).toBeNull();
-    expect(container.textContent).toContain("Treat this line as a secret");
+    expect(container.textContent).toContain("The token is a secret");
+  });
+
+  it("says what the line does, that it is shown once, and that a lost line comes back by rotating", async () => {
+    await issueToken();
+    expect(container.textContent).toContain("Copy the setup line now. It is shown only once.");
+    expect(container.textContent).toContain("It installs the knowledge-hub command and the skills, and saves the token there.");
+    expect(container.textContent).toContain("If you lose it, or it was pasted anywhere else, use Rotate token under Bindings for a new line.");
+  });
+
+  it("reveals and hides the token with a pressed Show token toggle", async () => {
+    await issueToken();
+    const toggle = container.querySelector<HTMLButtonElement>('button[aria-pressed]')!;
+    expect(toggle.textContent).toBe("Show token");
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(document.getElementById(toggle.getAttribute("aria-controls")!)!.tagName).toBe("PRE");
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(container.querySelector("pre")!.textContent).toContain("--token khx_secret");
+    await act(async () => { toggle.click(); });
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(container.textContent).not.toContain("khx_secret");
+  });
+
+  it("masks each newly issued token again, even after the last one was shown", async () => {
+    await issueToken();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click(); });
+    expect(container.querySelector("pre")!.textContent).toContain("khx_secret");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId: "b2", token: "khx_another" }), { status: 201 })));
+    const input = container.querySelector("input")!;
+    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "home desktop"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    expect(container.querySelector("pre")!.textContent).toContain("--binding-id b2 --token khx_••••••••ther");
+    expect(container.querySelector('button[aria-pressed]')!.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("offers the hidden prompt as the way to keep the token out of shell history", async () => {
+    await issueToken();
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const alternative = [...container.querySelectorAll("details")].find((d) => d.querySelector("summary")!.textContent === "Keep the token out of shell history")!;
+    const [bare, token] = [...alternative.querySelectorAll("pre")].map((pre) => pre.textContent!);
+    expect(bare).toMatch(/--binding-id b1( --allow-insecure-localhost)?$/);
+    expect(bare).not.toContain("--token");
+    expect(token).toBe("khx_••••••••cret");
+    const [copyLine, copyToken] = [...alternative.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.getAttribute("aria-label")?.startsWith("Copy"));
+    await act(async () => { copyLine.click(); });
+    expect(writeText).toHaveBeenLastCalledWith(bare);
+    expect(copyToken.getAttribute("aria-label")).toBe("Copy token");
+    await act(async () => { copyToken.click(); });
+    expect(writeText).toHaveBeenLastCalledWith("khx_secret");
+  });
+
+  it("writes the token to neither localStorage nor sessionStorage", async () => {
+    const local = vi.spyOn(Storage.prototype, "setItem");
+    await issueToken();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click(); });
+    expect(local).not.toHaveBeenCalled();
+    for (const store of [localStorage, sessionStorage]) {
+      for (let i = 0; i < store.length; i++) expect(store.getItem(store.key(i)!)).not.toContain("khx_secret");
+    }
+    local.mockRestore();
   });
 
   it("says the token also reads every document and task result in My Space", async () => {
@@ -82,23 +143,24 @@ describe("the Task export setup page", () => {
     expect(container.textContent).not.toContain("cannot edit documents");
   });
 
-  it("copies exactly the setup line from the code block's own button", async () => {
+  it("copies the whole setup line, token included, while the page shows it masked", async () => {
     await issueToken();
     const writeText = vi.fn(async () => {});
     vi.stubGlobal("navigator", { clipboard: { writeText } });
-    const line = container.querySelector("pre")!.textContent!;
-    const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]')!;
+    const shown = container.querySelector("pre")!.textContent!;
+    const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy setup line"]')!;
     await act(async () => { copy.click(); });
-    expect(writeText).toHaveBeenCalledWith(line);
+    expect(writeText).toHaveBeenCalledWith(shown.replace("khx_••••••••cret", "khx_secret"));
     expect(container.textContent).toContain("Copied");
   });
 
   it("says so when the clipboard refuses, leaving the line on the page to copy by hand", async () => {
     await issueToken();
     vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => { throw new Error("denied"); }) } });
-    const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]')!;
+    const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy setup line"]')!;
     await act(async () => { copy.click(); });
     expect(container.textContent).toContain("Could not copy");
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click(); });
     expect(container.querySelector("pre")!.textContent).toContain("--token khx_secret");
   });
 
@@ -110,7 +172,7 @@ describe("the Task export setup page", () => {
     expect(container.querySelector('[data-slot="diagram"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Add a machine");
     expect(container.textContent).toContain("Once per machine");
-    expect(container.textContent).toContain("No need to bind again");
+    expect(container.textContent).toContain("No need to run it again");
     expect(container.querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
     expect(container.textContent).not.toContain("installed for Claude Code and OpenCode"); // only on hover
   });
@@ -145,6 +207,6 @@ describe("the Task export setup page", () => {
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "work laptop"); input.dispatchEvent(new Event("input", { bubbles: true })); });
     await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
     render([binding]);
-    expect(container.querySelector("ol > li pre")!.textContent).toContain("--token khx_secret");
+    expect(container.querySelector("ol > li pre")!.textContent).toContain("--token khx_••••••••cret");
   });
 });

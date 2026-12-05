@@ -26,18 +26,23 @@ export function codeAsWritten(text: string): string {
  * browser refuses (permission, or a page that is not a secure context). Neither throws.
  *
  * `language` is the fence's word as written, shown before it; nothing when the fence names none.
+ *
+ * `text`, when given, is copied instead of what the page shows, and `label` names the button. The
+ * Agents page uses both: its setup line is shown with the token masked, and the secret lives in
+ * client state only, never in the page's text (2026-12-05-agents-setup-line-design.md).
  */
-export function CopyCodeButton({ language }: { language?: string }) {
+export function CopyCodeButton({ language, text, label = "Copy code" }: { language?: string; text?: string; label?: string }) {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   async function copy(event: MouseEvent<HTMLButtonElement>) {
     const pre = event.currentTarget.closest("[data-code-block]")?.querySelector("pre");
+    const value = text ?? (pre ? codeAsWritten(pre.textContent ?? "") : undefined);
     let result: Outcome = "failed";
-    if (pre) {
+    if (value !== undefined) {
       try {
-        await navigator.clipboard.writeText(codeAsWritten(pre.textContent ?? ""));
+        await navigator.clipboard.writeText(value);
         result = "copied";
       } catch {
         // Refused, or there is no clipboard here: said below, not thrown.
@@ -59,7 +64,7 @@ export function CopyCodeButton({ language }: { language?: string }) {
       <span aria-live="polite" className={`whitespace-nowrap text-caption ${outcome === "failed" ? "text-kh-danger" : "text-kh-text-muted"} ${outcome ? "pl-1.5" : ""}`}>
         {outcome === "copied" ? "Copied" : outcome === "failed" ? "Could not copy" : ""}
       </span>
-      <Button variant="ghost" size="sm" icon aria-label="Copy code" onClick={copy}>
+      <Button variant="ghost" size="sm" icon aria-label={label} onClick={copy}>
         {outcome === "copied" ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
       </Button>
     </div>

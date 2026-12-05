@@ -11,16 +11,22 @@ change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 
 ## Upgrade note
 
-To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the setup page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
+To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
-From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the setup page. To stop a token reading altogether, revoke it on the setup page; revoking also ends export.
+From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
 
 ## 1. Create a binding
 
-In Knowledge Hub open **My Space → Tasks → Set up export**, give the binding a
+In Knowledge Hub open **Agents** in your My Space sidebar, give the binding a
 label (for example the machine it runs on), and create it. The page shows one
 setup line for this binding, once. The line contains the binding's secret, so
-copy it now; it is not shown again.
+copy it now with its **Copy setup line** button; it is not shown again. If you
+lose it, use **Rotate token** on the Agents page for a new line.
+
+The page shows the secret masked (`khx_••••••••` and its last four characters),
+so a screenshot or screen share of the page does not carry it; the Copy button
+still copies the whole working line. Press **Show token** to see it in full, and
+again to mask it.
 
 ## 2. Run the setup line, once per machine
 
@@ -45,18 +51,23 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 **Treat the line as a secret.** It carries the secret, so it stays in your shell
 history and, while it runs, in the process list that other users of a shared
 machine can read. Run it only on your own machine, and if the line was shown or
-pasted anywhere else, rotate the secret on the setup page: that makes the old
+pasted anywhere else, rotate the secret on the Agents page: that makes the old
 line useless at once.
+
+To keep the secret out of shell history, open **Keep the token out of shell
+history** under the line: it gives the same line without `--token`, and the
+token on its own. `configure` then asks for the token at a hidden prompt; paste
+it there.
 
 That is all: every project and worktree on this machine can now export. There is
 nothing to configure per project.
 
-- **Another machine:** create another binding for it on the setup page and run
+- **Another machine:** create another binding for it on the Agents page and run
   its line there. Do not rotate this one's secret for it: rotating stops the
   machine that uses the old secret. Both machines export to the same My Space.
 - **A second binding on one machine:** add `--profile <name>` to `configure` and to every
   `export`.
-- **Rotating the secret:** rotate it on the setup page, which shows a new setup
+- **Rotating the secret:** rotate it on the Agents page, which shows a new setup
   line; running it replaces the stored secret. (`knowledge-hub configure --rotate
   <binding-id>` also works: paste the value after `--token` in that line at the
   prompt.)

@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal } from "lucide-react";
+import { Eye, EyeOff, MoreHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
@@ -35,18 +35,55 @@ async function send(path: string, method: string, body?: unknown): Promise<unkno
   return payload;
 }
 
+/** `khx_` + eight bullets + the last four: says it is a token and tells two apart, and gives nothing away. */
+export function maskToken(token: string): string {
+  return `${token.slice(0, 4)}${"•".repeat(8)}${token.slice(-4)}`;
+}
+
+/**
+ * The one-time setup line (2026-12-05-agents-setup-line-design.md). The token is shown masked unless Show token is
+ * pressed, so a screenshot or screen share of the page does not carry it; Copy copies the working line from state.
+ * Keyed by token where it is used, so every newly issued token starts masked.
+ */
 function Commands({ bindingId, token }: Issued) {
+  const [shown, setShown] = useState(false);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const local = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin) ? " --allow-insecure-localhost" : "";
-  const line = `npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id ${bindingId} --token ${token}${local}`;
+  const bare = `npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id ${bindingId}`;
+  const withToken = (value: string) => `${bare} --token ${value}${local}`;
+  const visible = shown ? token : maskToken(token);
+  const code = "overflow-x-auto rounded-md bg-kh-bg-subtle p-3 pr-12 text-body-sm";
   return (
-    <div className="space-y-3 rounded-md border border-kh-border p-4" role="status">
-      <p className="text-body font-medium">Copy the setup line now. It carries the token and is shown only once.</p>
-      <p className="text-caption text-kh-text-muted">Run it once per machine. Treat this line as a secret: run it only on your own machine, and rotate the token if it was pasted anywhere else. The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.</p>
+    <div className="space-y-3 rounded-md border border-kh-border p-4">
+      <p className="text-body font-medium" role="status">Copy the setup line now. It is shown only once.</p>
+      <p className="text-caption text-kh-text-muted">Run it on the machine you bound. It installs the knowledge-hub command and the skills, and saves the token there.</p>
       <div data-code-block className="relative">
-        <pre className="overflow-x-auto rounded-md bg-kh-bg-subtle p-3 pr-12 text-body-sm">{line}</pre>
-        <CopyCodeButton />
+        <pre id={`setup-line-${bindingId}`} className={code}>{withToken(visible)}</pre>
+        <CopyCodeButton text={withToken(token)} label="Copy setup line" />
       </div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="min-w-0 flex-1 text-caption text-kh-text-muted">The token is a secret: paste the line only into that machine&apos;s terminal. If you lose it, or it was pasted anywhere else, use Rotate token under Bindings for a new line.</p>
+        {/* One label, a pressed state: assistive technology hears "Show token, pressed" rather than a label that flips. */}
+        <Button variant={shown ? "soft" : "ghost"} size="sm" aria-pressed={shown} aria-controls={`setup-line-${bindingId}`} onClick={() => setShown(!shown)}>
+          {shown ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />}Show token
+        </Button>
+      </div>
+      <p className="text-caption text-kh-text-muted">The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.</p>
+      <details>
+        <summary className="kh-focus-ring rounded-md text-caption text-kh-text-muted">Keep the token out of shell history</summary>
+        <div className="mt-2 space-y-2">
+          <p className="text-caption text-kh-text-muted">Run the line without the token instead.</p>
+          <div data-code-block className="relative">
+            <pre className={code}>{bare}{local}</pre>
+            <CopyCodeButton label="Copy line without token" />
+          </div>
+          <p className="text-caption text-kh-text-muted">Paste the token when configure asks for it; it is not shown as you type.</p>
+          <div data-code-block className="relative">
+            <pre className={code}>{visible}</pre>
+            <CopyCodeButton text={token} label="Copy token" />
+          </div>
+        </div>
+      </details>
     </div>
   );
 }
@@ -150,7 +187,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
           </li>
         ))}
       </ul>
-      <p className="text-caption text-kh-text-muted">Bind each machine once. After that, type a skill in any project; bind again only if you rotate the token or revoke the binding.</p>
+      <p className="text-caption text-kh-text-muted">Bind each machine once, then type a skill in any project. After rotating a token, run the new setup line on that machine; after revoking a binding, create a new one.</p>
       <details className="pt-1">
         <summary className="kh-focus-ring rounded-md text-caption text-kh-text-muted">Binding IDs</summary>
         <dl className="mt-2 space-y-1 text-caption">
@@ -177,21 +214,21 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
               {form}
             </Step>
             <Step n={2} title="Run the setup line on that machine">
-              {issued ? <Commands {...issued} /> : (
+              {issued ? <Commands key={issued.token} {...issued} /> : (
                 <>
-                  <p className="text-caption text-kh-text-muted">Once per machine. It appears here when you create the binding, installs the command and the skills, and saves the token. After this, type a skill in any project.</p>
-                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-faint">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent …</div>
+                  <p className="text-caption text-kh-text-muted">Once per machine. It appears here, once, when you create the binding. It installs the knowledge-hub command and the skills, and saves the token on that machine. Then type a skill in any project.</p>
+                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-faint">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure …</div>
                 </>
               )}
             </Step>
-            <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to bind again, unless you rotate the token or revoke the binding.</p></Step>
+            <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to run it again, unless you rotate the token or revoke the binding.</p></Step>
           </ol>
           <div className="border-t border-kh-border pt-4">{documentFlow}</div>
           {bindings.length > 0 ? bindingList : null}
         </>
       ) : (
         <>
-          {issued ? <Commands {...issued} /> : null}
+          {issued ? <Commands key={issued.token} {...issued} /> : null}
           <div className="kh-agents-grid grid items-start gap-6">
             <div className="min-w-0 space-y-6">{recent}</div>
             <div className="min-w-0">{bindingList}</div>
@@ -211,8 +248,8 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
           <details className="border-t border-kh-border pt-3">
             <summary className="kh-focus-ring rounded-md text-body text-kh-text-muted">How to connect another machine</summary>
             <ol className="mt-2 list-decimal space-y-1 pl-5 text-body text-kh-text-secondary">
-              <li>Add a machine to create a binding.</li>
-              <li>Run the setup line it shows, once, on that machine.</li>
+              <li>Choose Add a machine and create a binding.</li>
+              <li>Copy the setup line it shows, once, and run it on that machine.</li>
               <li>Type a skill in your agent.</li>
             </ol>
           </details>
