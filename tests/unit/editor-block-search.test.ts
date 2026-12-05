@@ -273,3 +273,16 @@ it("turns a block range into a heading in one undo step", async () => {
   expect(undo(view.state, view.dispatch)).toBe(true);
   expect(editor.getMarkdown()).toBe("One\n\nTwo\n\nThree\n");
 });
+
+it("gives the editor its focus back when a press on the popup's own padding drops it, and keeps the list while the window is away", async () => {
+  const { view } = await open();
+  search(view);
+  const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  field().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+  expect(popup()!.hidden).toBe(false);
+  hasFocus.mockReturnValue(true);
+  field().dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+  expect(popup()!.hidden).toBe(true);
+  expect(view.hasFocus()).toBe(true);
+  hasFocus.mockRestore();
+});

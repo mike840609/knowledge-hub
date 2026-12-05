@@ -460,7 +460,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         box.append(searchField, searchList, searchNote);
         searchField.addEventListener("input", renderSearch);
         // Focus going anywhere outside the controls (the quick-search palette, another field) closes the list.
-        box.addEventListener("focusout", (event) => { if (!(event.relatedTarget instanceof Node && inControls(event.relatedTarget))) closeSearch(); });
+        // A window blur leaves the field focused for when the window returns; a press on the box's own padding sends focus to nothing, so the editor has it back.
+        box.addEventListener("focusout", (event) => {
+          if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
+          if (!document.hasFocus()) return;
+          closeSearch();
+          if (!event.relatedTarget) view.focus();
+        });
         searchField.addEventListener("keydown", (event) => {
           if (event.isComposing || event.keyCode === 229) return;
           if (matchesShortcut(event, SEARCH_KEY) || event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); leaveSearch(); return; }
@@ -629,7 +635,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (event.shiftKey && active !== null && view.editable && extendRangeTo(view, active, true)) { closeMenu(); view.focus(); return; }
         if (!menu.hidden) { closeMenu(); return; }
         renderMain();
-        menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
+        closeSearch(); menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
         focusFirst();
       });
       grip.addEventListener("keydown", event => {
