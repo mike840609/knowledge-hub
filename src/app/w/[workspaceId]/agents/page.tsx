@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
 import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
-import { RecentTaskResults, newestCompleted } from "@/components/task-knowledge/recent-task-results";
+import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
 import { RecentAgentDocuments, type AgentDocumentsView } from "@/components/task-knowledge/recent-agent-documents";
 import { AGENT_SKILLS, SKILL_FLOWS, type SkillName } from "@/components/task-knowledge/agent-skills";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
@@ -97,7 +97,8 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
   // Agent documents live in their Source in the tree; the page lists the latest and links there.
   let agentDocuments: AgentDocumentsView = null;
   if (bindings.length > 0) {
-    recent = newestCompleted((await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null })).items, 5);
+    // Most recently completed first, with task search on or off.
+    recent = (await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null })).items.slice(0, 5);
     const found = await services.agentDocuments.listRecent(caller, workspaceId, 5);
     agentDocuments = found && { sourceId: found.sourceId, documents: found.documents.map((document) => ({ ...document, updatedAt: document.updatedAt.toISOString() })) };
   }

@@ -1,6 +1,7 @@
 # Task Search + Filters + List UX — Design Spec
 
 **Status:** Implemented. The search read path is behind `TASK_SEARCH_READ_ENABLED`; the follow-up UI refinement is in PR #338.
+**Amended 2026-12-05:** with the flag off, the legacy list now uses the same completion order and v1 cursor. It reads them from a column that MariaDB derives on each task revision, not from the projection. See [Tasks page completion order](2026-12-05-tasks-page-completion-order-design.md).
 **Area:** My Space → Tasks; read/discovery only. **Related:** [Task Knowledge Export design](2026-11-04-task-knowledge-export-design.md) and [implementation plan](../plans/2026-11-06-task-search-filters-list-ux.md).
 
 ## 1. Problem and outcome
