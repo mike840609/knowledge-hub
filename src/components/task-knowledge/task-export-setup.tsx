@@ -43,10 +43,11 @@ export function maskToken(token: string): string {
 /**
  * Wrapped rather than scrolled, so the whole line, masked token included, is in view to check before copying.
  * The padding scale stops at 24px, too little for the copy button's corner, so an empty float keeps the first
- * line (the only one beside the button) clear of it; it holds no text, so what is copied is unchanged.
+ * lines (those beside the button) clear of it; it follows the button's size, 40px on a coarse pointer
+ * (`.kh-copy-clearance`, globals.css), and holds no text, so what is copied is unchanged.
  */
 function Code({ id, children }: { id?: string; children: ReactNode }) {
-  return <pre id={id} className="whitespace-pre-wrap break-all rounded-md bg-kh-bg-subtle p-3 text-body-sm"><span aria-hidden="true" className="float-right h-6 w-6" />{children}</pre>;
+  return <pre id={id} className="whitespace-pre-wrap break-all rounded-md bg-kh-bg-subtle p-3 text-body-sm"><span aria-hidden="true" className="kh-copy-clearance" />{children}</pre>;
 }
 
 /**
@@ -67,7 +68,7 @@ function Commands({ bindingId, token }: Issued) {
       <p className="text-caption text-kh-text-muted">Run it on the machine you bound. It installs the knowledge-hub command and the skills, and saves the token there.</p>
       <div data-code-block className="relative">
         <Code id={`setup-line-${bindingId}`}>{withToken(visible)}</Code>
-        <CopyCodeButton text={withToken(token)} label="Copy setup line" />
+        <CopyCodeButton text={withToken(token)} label="Copy setup line" failureHint={shown ? "Select the line and copy it by hand." : "Press Show token, then select the line and copy it by hand."} />
       </div>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <p className="min-w-0 flex-1 text-caption text-kh-text-muted">The token is a secret: paste the line only into that machine&apos;s terminal. If you lose it, or it was pasted anywhere else, use Rotate token under Bindings for a new line.</p>
@@ -88,7 +89,7 @@ function Commands({ bindingId, token }: Issued) {
           <p className="text-caption text-kh-text-muted">Paste the token when configure asks for it; it is not shown as you type.</p>
           <div data-code-block className="relative">
             <Code>{visible}</Code>
-            <CopyCodeButton text={token} label="Copy token" />
+            <CopyCodeButton text={token} label="Copy token" failureHint={shown ? "Select the token and copy it by hand." : "Press Show token, then select the token and copy it by hand."} />
           </div>
         </div>
       </details>

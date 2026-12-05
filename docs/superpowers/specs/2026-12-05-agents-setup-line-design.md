@@ -28,11 +28,15 @@ lost line is recovered the same way.
   break-all`) instead of scrolling sideways, so the whole command, masked token included, can be checked
   before copying; wrapping is display only, and Copy gives one line. The old `pr-12` that was meant to keep
   text clear of the copy button never compiled (the replaced padding scale stops at `6`, 24px), which a
-  sideways-scrolling line hid; an empty `float-right h-6 w-6` at the start of the `<pre>` now keeps the
-  first line clear instead, and adds nothing to the copied text.
+  sideways-scrolling line hid; an empty float (`.kh-copy-clearance`, sized by `--kh-copy-clearance`: 24px, and 40px
+  under `@media (pointer: coarse)` like the button) at the start of the `<pre>` now keeps the
+  first lines clear instead, and adds nothing to the copied text.
 - **Copy copies the working line.** `CopyCodeButton` takes an optional `text`: when given, the button
   copies it instead of the `<pre>`'s text. Every other caller is unchanged (they pass nothing, and the
-  button still reads the code from the page, as before). The Agents page passes the full line.
+  button still reads the code from the page, as before). The Agents page passes the full line. It also
+  passes `failureHint`: when the clipboard refuses, "Could not copy." is followed by what to do by hand
+  ("Press Show token, then select the line and copy it by hand.", or without the first step once the token
+  is showing), for longer than the plain failure. The token is never revealed on its own.
 - **Show token.** A `ghost`/`soft` `sm` button with `Eye` beside the line, labelled "Show token", with
   `aria-pressed` and `aria-controls` naming the line. Pressed, the line shows the token in full; pressed
   again, it is masked again. The label stays the same while the pressed state changes, as the editor's
@@ -41,6 +45,13 @@ lost line is recovered the same way.
   component is keyed by the token).
 - **The token still lives only in component state.** Nothing is written to `localStorage`,
   `sessionStorage`, a cookie or the URL; masking adds no copy of it anywhere.
+
+### A masked token is refused by `configure`
+
+`storeCredential` (the `--token` flag, `--rotate`, the hidden prompt and stdin all pass through it)
+refuses a token containing `•` or any character outside printable ASCII, with a usage error (exit 2)
+that names the masked token and the Agents page's Copy setup line and Show token. Nothing is stored.
+`tests/unit/task-export-cli.test.ts` covers it.
 
 ### Without the token in shell history (exists today)
 
@@ -78,8 +89,11 @@ because the CLI has none.
 
 - **Ruling: mask as `khx_••••••••` + last four characters.** Why: the prefix says it is a token, the four
   characters let a reader tell two lines apart, and 24 bits of a 256-bit secret give nothing away. Cost if
-  wrong: a hand-copied masked line configures a token that the Hub then refuses (exit 4, "token
-  refused"); the Copy button and the refusal message both lead back to a working line.
+  wrong: a hand-copied masked line is not a token. `knowledge-hub configure` refuses it before
+  storing anything (a usage error, exit 2: the value contains `•`, or is not printable ASCII), says it is the masked token and
+  points to **Copy setup line** or **Show token** on the Agents page. The check is in the CLI because
+  the Hub never sees it: a stored masked value would make Node's `fetch` throw on the non-Latin-1 header
+  and be reported as a retryable network error (exit 3), so no refusal from the Hub could ever happen.
 - **Ruling: a pressed toggle with a fixed label, not "Show"/"Hide" text.** Why: changing the label and the
   state together announces twice and contradicts itself; the repo's other toggles keep one label. Cost if
   wrong: a sighted reader sees only the pressed background and `EyeOff` icon as the "hide" cue.

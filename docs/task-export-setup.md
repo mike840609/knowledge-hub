@@ -26,7 +26,9 @@ lose it, use **Rotate token** on the Agents page for a new line.
 The page shows the secret masked (`khx_••••••••` and its last four characters),
 so a screenshot or screen share of the page does not carry it; the Copy button
 still copies the whole working line. Press **Show token** to see it in full, and
-again to mask it.
+again to mask it. Do not copy the masked text by hand: `knowledge-hub configure`
+refuses a token containing `•` (exit 2) and tells you to use **Copy setup line** or
+**Show token** instead.
 
 ## 2. Run the setup line, once per machine
 

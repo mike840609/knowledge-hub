@@ -160,8 +160,19 @@ describe("the Task export setup page", () => {
     const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy setup line"]')!;
     await act(async () => { copy.click(); });
     expect(container.textContent).toContain("Could not copy");
+    expect(container.textContent).toContain("Press Show token, then select the line");
+    expect(container.querySelector("pre")!.textContent).not.toContain("khx_secret");
     await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click(); });
     expect(container.querySelector("pre")!.textContent).toContain("--token khx_secret");
+  });
+
+  it("does not tell a reader who has the token showing to press Show token", async () => {
+    await issueToken();
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-pressed]')!.click(); });
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => { throw new Error("denied"); }) } });
+    await act(async () => { container.querySelector<HTMLButtonElement>('button[aria-label="Copy setup line"]')!.click(); });
+    expect(container.textContent).toContain("Could not copy. Select the line and copy it by hand.");
+    expect(container.textContent).not.toContain("Press Show token");
   });
 
   it("is the three steps in order while there is no binding, with the skills inside the last", () => {

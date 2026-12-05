@@ -44,7 +44,9 @@ test("task results in My Space: export, browse, version, archive and restore, al
   const token = /--token (\S+)/.exec(setupLine)![1];
   expect(token.startsWith("khx_")).toBe(true);
   expect(masked).toBe(setupLine.replace(token, `khx_${"•".repeat(8)}${token.slice(-4)}`));
-  expect(await page.locator("body").innerText()).not.toContain(token);
+  // textContent, not innerText: innerText skips the collapsed <details> (which holds the bare token block), textContent does not.
+  expect(await page.locator("body").textContent()).not.toContain(token);
+  expect(await page.content()).not.toContain(token);
   const reveal = page.getByRole("button", { name: "Show token" });
   await expect(reveal).toHaveAttribute("aria-pressed", "false");
   await reveal.click();
