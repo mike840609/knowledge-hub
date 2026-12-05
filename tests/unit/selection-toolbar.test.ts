@@ -582,7 +582,7 @@ describe("Turn into on the selection toolbar", () => {
     mountToolbar(editor);
     selectText(editor, "some");
     openTurnMenu();
-    expect(entries().map((item) => item.textContent)).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do list", "Quote", "Code", "Toggle", "Callout"]);
+    expect(entries().map((item) => item.textContent)).toEqual(["Text", "Heading 1", "Heading 2", "Heading 3", "Bulleted list", "Numbered list", "To-do list", "Quote", "Code", "Toggle", "Toggle heading 1", "Toggle heading 2", "Toggle heading 3", "Callout"]);
     for (const item of entries()) expect(item.type).toBe("button");
     expect(turnMenu().className).toContain("kh-block-move-menu");
     expect(turnButton().getAttribute("aria-expanded")).toBe("true");

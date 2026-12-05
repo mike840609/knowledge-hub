@@ -68,6 +68,12 @@ export const LINK_MARKDOWN_FIXTURES: LinkMarkdownFixture[] = [
     markdown: ["| a | b |", "| - | - |", "| [[InTable]] | x |", "", "- [[InList]]", "", "> [[InQuote]]", "", "## About [[InHeading]]"].join("\n"),
     links: [wiki("InTable"), wiki("InList"), wiki("InQuote"), wiki("InHeading")],
   },
+  {
+    // docs/superpowers/specs/2026-12-05-toggle-heading-design.md: the title is a Markdown heading, so its link is a link.
+    name: "wikilinks in a toggle heading's title and body",
+    markdown: ["<details open>", "<summary>", "", "## Setup [[Install Guide]]", "", "</summary>", "", "See [[Config|the config]].", "", "</details>"].join("\n"),
+    links: [wiki("Install Guide"), wiki("Config", null, "the config")],
+  },
   { name: "a wikilink in bold", markdown: "**bold [[Inside Bold]] text**\n", links: [wiki("Inside Bold")] },
   { name: "a wikilink in italics", markdown: "_em [[Inside Em]] text_\n", links: [wiki("Inside Em")] },
   { name: "wikilinks after a soft break", markdown: "line one [[A]]\nline two [[B]]\n", links: [wiki("A"), wiki("B")] },

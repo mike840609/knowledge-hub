@@ -454,7 +454,13 @@ mark          radius-sm, highlight behind selected-text — the one accent tint,
 details       the native disclosure; no fill and no box
   summary     the disclosure chevron every `summary` has (`globals.css`), medium weight, the shared focus ring
   body        indented on a 2px `border` line, as a quote is
+toggle heading  a `details` whose summary holds one heading (H1–H3)
+  summary     `kh-toggle-heading`: the heading's own type scale and weight, the chevron hung in a 20px left
+              padding and centred on the heading's first line (`1lh`), the heading's top margin on the disclosure
 ```
+
+A toggle heading (`2026-12-05-toggle-heading-design.md`) is drawn the same way in the
+reader and the editor; no token was added for it.
 
 A `<details>` stays the platform's control so that it opens with Enter and
 Space, is announced as a disclosure, and is found by the browser's in-page
@@ -938,7 +944,8 @@ The controls are two `size-6` icon buttons in muted text with the shared focus
 ring: one adds a block below (a new sibling item on a list) and opens the `/`
 list on it, at the top level and on an item alike; one is dragged to move the block and clicked
 for the block menu. The menu offers **Turn into** (Text, Heading 1–3, Bulleted
-list, Numbered list, To-do list, Quote, Code, Toggle, Callout), **Duplicate**,
+list, Numbered list, To-do list, Quote, Code, Toggle, Toggle heading 1–3,
+Callout), **Duplicate**,
 **Delete**, then **Copy link to block** where the block can carry a persistent
 target, **Comment** where the owner can start a discussion on it, then a rule
 and **Move up** / **Move down**. Turn into is a second
@@ -976,7 +983,8 @@ and put the id on the block's element, so a hash link scrolls to it and the
 comment is invisible elsewhere. Ids are per document, survive moves and round
 trips, and a split keeps the original's id and leaves the new fragment without
 one (2026-11-17 amendment). Headings keep **Copy link to heading**, which uses
-their slug; quotes and tables have neither.
+their slug, and so does a toggle heading, whose title is one; quotes and tables
+have neither.
 
 The `/` list takes what the `[[` list takes — the `lg` radius, a border, the
 `popover` elevation, the row in force in `kh-bg-selected` — and behaves as it
@@ -992,10 +1000,11 @@ browser comes first; a query shows none. Each
 row leads with a 16px Lucide glyph (`size-4`, `text-kh-text-muted`, also
 on the row in force, `aria-hidden`) beside its label and its `caption` hint:
 Type, Heading 1–3, List, List ordered, List todo, Quote, Code, Minus, Table,
-List collapse, and for Callout the reader's note glyph, Info. What follows `/`
+List collapse (for Toggle and Toggle heading 1–3, 2026-12-05), and for Callout
+the reader's note glyph, Info. What follows `/`
 matches a row's label or words anywhere, or one of its aliases by prefix —
 `p`, `h1`–`h3`, `ul`/`bullet`, `ol`/`number`, `todo`/`checkbox`, `quote`,
-`code`, `hr`/`line`, `table`, `toggle`, `callout` — case-insensitively, and the
+`code`, `hr`/`line`, `table`, `toggle`, `th1`–`th3`, `callout` — case-insensitively, and the
 rows an alias matches come first, so `/h2` or `/ol` with Enter is the block it
 names (decision 16).
 

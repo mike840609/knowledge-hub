@@ -69,6 +69,9 @@ export const TURN_OPTIONS: readonly [BlockKind, string][] = [
   ["quote", "Quote"],
   ["code", "Code"],
   ["toggle", "Toggle"],
+  ["toggleH1", "Toggle heading 1"],
+  ["toggleH2", "Toggle heading 2"],
+  ["toggleH3", "Toggle heading 3"],
   ["callout", "Callout"],
 ];
 
@@ -191,8 +194,15 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
           closeMenu();
           if (pos !== null && comment.available(view, pos)) comment.run(view, pos);
         }) : null;
-        const heading = !group && activeNode()?.type.name === "heading" ? menuButton("Copy link to heading", () => {
-          const slug = active === null ? null : headingSlugAt(view, active);
+        // A toggle heading's title is a heading too, two positions in (details, details_heading).
+        const headingPos = (() => {
+          const node = activeNode();
+          if (active === null || !node) return null;
+          if (node.type.name === "heading") return active;
+          return node.type.name === "details" && node.firstChild?.type.name === "details_heading" ? active + 2 : null;
+        })();
+        const heading = !group && headingPos !== null ? menuButton("Copy link to heading", () => {
+          const slug = headingSlugAt(view, headingPos);
           closeMenu();
           if (slug !== null) copyLink(window.location.pathname, slug);
         }) : null;

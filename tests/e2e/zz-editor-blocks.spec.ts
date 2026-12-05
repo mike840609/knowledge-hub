@@ -344,7 +344,7 @@ test("slash blocks render while editing and survive save and reopen", async ({ p
     await page.getByRole("button", { name: "Add block below" }).click();
     // + has written the "/" already.
     await page.keyboard.type(query);
-    await page.getByRole("listbox").getByRole("option", { name: new RegExp(query, "i") }).click();
+    await page.getByRole("listbox").getByRole("option", { name: new RegExp(query, "i") }).first().click(); // An exact alias ranks first: /toggle is Toggle, not Toggle heading.
   }
   await insert("toggle");
   await expect(surface.locator("details")).toHaveAttribute("open", "");

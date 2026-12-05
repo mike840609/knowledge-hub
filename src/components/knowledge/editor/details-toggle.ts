@@ -9,7 +9,7 @@ export function flipOpenTag(value: string): string | null {
 export function escapeSummaryText(text: string): string {
   return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
-import type { Node as ProseNode, Schema } from "@milkdown/kit/prose/model";
+import type { Node as ProseNode, ResolvedPos, Schema } from "@milkdown/kit/prose/model";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -22,6 +22,24 @@ export function nearestDetailsOpener(state: EditorState, pos: number): { positio
     if ($pos.node(depth).type.name === "details") return { position: $pos.before(depth), open: Boolean($pos.node(depth).attrs.open) };
   }
   return null;
+}
+/**
+ * The depth of the toggle whose title holds `$pos`, or null: a toggle list's summary, or the heading
+ * of a toggle heading (docs/superpowers/specs/2026-12-05-toggle-heading-design.md). The two answer
+ * the same keys.
+ */
+export function toggleTitleDepth($pos: ResolvedPos): number | null {
+  if ($pos.parent.type.name === "details_summary") return $pos.depth - 1;
+  if ($pos.parent.type.name === "heading" && $pos.depth >= 3 && $pos.node(-1).type.name === "details_heading") return $pos.depth - 2;
+  return null;
+}
+export function inToggleTitle($pos: ResolvedPos): boolean {
+  return toggleTitleDepth($pos) !== null;
+}
+/** An open toggle heading of `level` with an empty title and one empty paragraph in its body. */
+export function toggleHeadingSkeleton(schema: Schema, level: number): ProseNode {
+  const { details, details_heading, details_body, heading, paragraph } = schema.nodes;
+  return details.create({ open: true }, [details_heading.create(null, heading.create({ level })), details_body.create(null, paragraph.create())]);
 }
 export function inDetails(view: EditorView): boolean {
   return nearestDetailsOpener(view.state, view.state.selection.$from.pos) !== null;
@@ -72,7 +90,10 @@ function dissolveDetails(view: EditorView, detailsPos: number, caretPos: number)
   const summary = node.firstChild!;
   const body = node.lastChild!;
   const { paragraph } = view.state.schema.nodes;
-  const blocks = summary.textContent ? [paragraph.create(null, view.state.schema.text(summary.textContent))] : [];
+  // A toggle heading leaves its heading, as Notion's does; an empty one goes, as an empty summary does.
+  const blocks = summary.type.name === "details_heading"
+    ? (summary.firstChild!.content.size ? [summary.firstChild!] : [])
+    : summary.textContent ? [paragraph.create(null, view.state.schema.text(summary.textContent))] : [];
   body.forEach(child => { blocks.push(child); });
   dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos);
   return true;
@@ -86,8 +107,9 @@ export function handleDetailsBackspace(view: EditorView): boolean {
   const { $from } = selection;
   if ($from.parentOffset !== 0) return false;
   const parent = $from.parent;
-  if (parent.type.name === "details_summary") {
-    const detailsPos = $from.before($from.depth - 1);
+  const title = toggleTitleDepth($from);
+  if (title !== null) {
+    const detailsPos = $from.before(title);
     return dissolveDetails(view, detailsPos, detailsPos + 1);
   }
   if (!parent.isTextblock) return false;
@@ -103,8 +125,9 @@ export function handleDetailsForwardDelete(view: EditorView): boolean {
   if (!(selection instanceof TextSelection) || !selection.empty) return false;
   const { $from } = selection;
   const parent = $from.parent;
-  if (parent.type.name !== "details_summary" || $from.parentOffset !== parent.content.size) return false;
-  const detailsPos = $from.before($from.depth - 1);
+  const title = toggleTitleDepth($from);
+  if (title === null || $from.parentOffset !== parent.content.size) return false;
+  const detailsPos = $from.before(title);
   return dissolveDetails(view, detailsPos, detailsPos + 1 + parent.content.size);
 }
 /** Plain Backspace/Delete that the toggle would otherwise swallow. */

@@ -154,7 +154,10 @@ a spec that answers the two points above.
 ## Not in this change
 
 - Any attribute, and so `<img>`, `<a>`, `<span style>`, `<div align>`.
-- Markdown or tags inside a `<summary>`.
+- Markdown or tags inside a `<summary>`. (Amended 2026-12-05: exactly one
+  Markdown heading of depth 1–3, written as blocks between `<summary>` and
+  `</summary>`, is a toggle heading; any other Markdown or tag there is still
+  text. `2026-12-05-toggle-heading-design.md`.)
 - Drawing these in the editor.
 - Character references in a summary's text (`&amp;` is shown as written).
 

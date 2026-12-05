@@ -117,7 +117,9 @@ export function useActiveHeading(slugs: readonly string[], rootRef: RefObject<HT
 export function openAncestorDetails(target: HTMLElement): void {
   let ancestor = target.parentElement;
   while (ancestor) {
-    if (ancestor instanceof HTMLDetailsElement) ancestor.open = true;
+    // A toggle heading's own title is shown while it is closed: reaching it opens nothing (toggle heading spec, decision 3).
+    const inTitle = ancestor instanceof HTMLDetailsElement && [...ancestor.children].some((child) => child.tagName === "SUMMARY" && child.contains(target));
+    if (ancestor instanceof HTMLDetailsElement && !inTitle) ancestor.open = true;
     ancestor = ancestor.parentElement;
   }
 }

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { TOGGLE_HEADING_CLASS } from "@/shared/markdown/remark-html-subset";
 
 /**
  * How the HTML subset is drawn (`remark-html-subset.ts` makes the elements; design language §8,
@@ -21,6 +22,11 @@ export function MarkdownDetails({ children, open }: { children?: ReactNode; open
   );
 }
 
-export function MarkdownSummary({ children }: { children?: ReactNode }) {
-  return <summary className="kh-focus-ring cursor-pointer rounded-md font-medium">{children}</summary>;
+/**
+ * A summary. A toggle heading's carries `kh-toggle-heading`, set by the plugin (never by the author), which
+ * `globals.css` draws: the heading on the chevron's line (2026-12-05 toggle heading spec, decision 3).
+ */
+export function MarkdownSummary({ children, className }: { children?: ReactNode; className?: string }) {
+  const heading = className === TOGGLE_HEADING_CLASS;
+  return <summary className={`kh-focus-ring cursor-pointer rounded-md ${heading ? TOGGLE_HEADING_CLASS : "font-medium"}`}>{children}</summary>;
 }
