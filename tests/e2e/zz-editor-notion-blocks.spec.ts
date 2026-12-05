@@ -47,7 +47,7 @@ test.describe("blocks in the rendered editor", () => {
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Toggle line"), "Start"));
     await page.keyboard.press("Enter");
     await page.keyboard.type("/toggle");
-    await page.getByRole("listbox").getByRole("option", { name: /toggle/i }).click();
+    await page.getByRole("listbox").getByRole("option", { name: /^Toggle(?! heading)/i }).click();
     const summary = surface.locator("summary");
     // The caret is in the summary (the focused element is the editor; the caret says where in it).
     await expect.poll(() => page.evaluate(() => getSelection()?.anchorNode?.parentElement?.closest("summary") != null || getSelection()?.anchorNode?.nodeName === "SUMMARY")).toBe(true);

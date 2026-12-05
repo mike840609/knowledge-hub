@@ -226,6 +226,38 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   article details[open] > *:not(summary) {
     animation: none;
   }
+  /* A toggle heading: a summary holding one heading (2026-12-05 toggle heading spec, decision 3), in the
+     reader and the editor alike. The summary takes the heading's type scale, so `1lh` is the heading's
+     line and the chevron, hung in the 20px left padding as the editor's toggle hangs it, is centred on
+     it. The heading's own margins go to the disclosure, so the chevron and the heading share a top. */
+  summary.kh-toggle-heading {
+    @apply relative pl-5;
+  }
+  summary.kh-toggle-heading:has(> h1) {
+    @apply text-display;
+  }
+  summary.kh-toggle-heading:has(> h2) {
+    @apply text-heading;
+  }
+  summary.kh-toggle-heading:has(> h3) {
+    @apply text-subheading;
+  }
+  summary.kh-toggle-heading::before {
+    @apply absolute left-0 top-0 mr-0 block w-3.5;
+    height: 1.5em;
+    height: 1lh;
+    -webkit-mask: url("/icons/chevron-right.svg") center / theme("spacing.3.5") no-repeat;
+    mask: url("/icons/chevron-right.svg") center / theme("spacing.3.5") no-repeat;
+  }
+  summary.kh-toggle-heading > :is(h1, h2, h3) {
+    @apply m-0;
+  }
+  details:has(> summary.kh-toggle-heading > :is(h1, h2)) {
+    @apply mt-6;
+  }
+  details:has(> summary.kh-toggle-heading > h3) {
+    @apply mt-4;
+  }
 
   /* A checkbox is the native input, drawn: `sm` radius (inline chrome), the control boundary while empty,
      the primary fill and a check in `on-primary` once ticked. Checked state, keys and the label's click
@@ -400,7 +432,8 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     mask: url("/icons/chevron-right.svg") center / theme("spacing.3.5") no-repeat;
     vertical-align: baseline;
   }
-  .kh-editor-details > summary:has(> br:only-child)::after {
+  .kh-editor-details > summary:has(> br:only-child)::after,
+  .kh-editor-details > summary.kh-toggle-heading:has(> :is(h1, h2, h3) > br:only-child)::after {
     content: attr(data-placeholder);
     @apply pointer-events-none absolute left-5 top-0 text-kh-text-muted;
   }

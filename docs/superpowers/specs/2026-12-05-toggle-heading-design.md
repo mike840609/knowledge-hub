@@ -1,0 +1,176 @@
+# Toggle heading
+
+Notion's `/toggle heading`: a heading whose content folds under it. The editor
+already has a toggle *list* — a `<details>` with a plain-text `<summary>`
+(`details-node.ts`, `2026-10-12-reader-html-subset-design.md`, editor
+Notion-parity spec decision 17). This spec adds the second kind of toggle: one
+whose title is a heading of level 1, 2 or 3, with the blocks below it as its
+body. Nothing is stored but Markdown; no field, table or column is added.
+
+## Decisions
+
+1. **The Markdown is a `<details>` whose `<summary>` holds one Markdown
+   heading.** The editor writes:
+
+   ```markdown
+   <details open>
+   <summary>
+
+   ## Setup [[Install guide]]
+
+   </summary>
+
+   Body, in any Markdown.
+
+   </details>
+   ```
+
+   `<details>` without `open` when it is closed, as a toggle list is written.
+   The heading between `<summary>` and `</summary>` is an ordinary Markdown
+   heading, separated by blank lines, so:
+
+   - it parses as a `heading` node wherever Markdown is parsed: the outline,
+     the heading anchors (`collectHeadings` is the one place slugs are given),
+     **Copy link to heading**, the review projection and the link extractor see
+     it as they see any heading, with no change to any of them;
+   - its text is Markdown, so a wikilink, a mark or inline code in it is kept
+     as written, and the link index records the wikilink (the toggle list's
+     summary is plain text and cannot do that, Notion-gaps spec decision 5);
+   - GitHub draws it the same way: a heading on the disclosure's line.
+
+   Weighed and not taken:
+
+   - `<summary><h2>Title</h2></summary>`: the heading would be HTML, so the
+     outline, anchors and link index would not see it, and its text could hold
+     no Markdown (and so no wikilink).
+   - A heading as the first block of a `<details>` with no `<summary>`: no new
+     tag, but it changes what an existing document means — a `<details>` without
+     a summary today reads as "Details" with the heading in its body — and it is
+     hidden when closed in every other Markdown viewer.
+   - A level marker in the summary's text (`<summary>## Title</summary>`):
+     neither Markdown nor HTML reads it as a heading anywhere else.
+
+2. **What is recognised is exact.** In the reader and the editor alike
+   (`remark-html-subset.ts`, the one recogniser both use), a toggle heading is,
+   among the children of one block parent:
+
+   - an opening `<details>` or `<details open>` followed by `<summary>` — on its
+     next line, or as the next block — with nothing else in it;
+   - then exactly one heading, of depth 1, 2 or 3;
+   - then `</summary>` as a block of its own;
+   - then the body, then `</details>` as for any `<details>`.
+
+   Anything else is not a toggle heading and stays the text it was written as,
+   as today: two blocks between `<summary>` and `</summary>`, a paragraph there,
+   a heading of depth 4–6, an attribute or a space inside any of the three tags,
+   text after `<summary>` on its line, a missing `</summary>` or `</details>`.
+   An opening that fails is decided before pairing, so it never takes the
+   `</details>` of a toggle around it. The levels are Notion's: Turn into and
+   the `/` list offer only 1–3, so a deeper one has no editor state to keep.
+
+3. **The reader draws it as a disclosure whose title is the heading.** The
+   elements are the subset's own, made by the plugin: `details` (`open` or no
+   attribute), `summary` holding the heading's `h1`–`h3` (with its anchor `id`,
+   as every heading has), and the body's `div`. The summary is the native
+   control: focusable, toggled by Enter and Space, announced as a disclosure,
+   found by in-page search. The chevron hangs in the summary's 20px left
+   padding, centred on the heading's first line; the summary takes the heading's
+   type scale so the chevron's line is the heading's; the heading keeps its
+   weight, and its own margins go to the disclosure (24px above an H1 or H2,
+   16px above an H3, as the prose gives a heading). The body is indented on the
+   2px `border` line, as a toggle list's is. No token is added; the design
+   language §8 "HTML in a document" lists the variant.
+
+   Outline: a toggle heading is listed like any heading. Choosing an entry
+   whose heading is inside a closed disclosure's body opens that disclosure
+   (`openAncestorDetails`); a toggle heading's own disclosure is not opened by
+   reaching its title, which is visible while closed.
+
+4. **The editor holds it as a `details` whose first child is a
+   `details_heading`.** `details_heading` is a summary that holds exactly one
+   `heading` node (`content: "heading"`), drawn as `<summary>` around the
+   heading's own `<h1>`–`<h3>`. The title is therefore a real heading node: the
+   reader hints give it the anchor the reader gives it, the review paths find
+   its `H2` where the projection has its heading, and a wikilink in it is a
+   `wiki_link` node, written back as it was read (CLAUDE.md, "The rendered
+   editor must write a wikilink back as it read it"). A transaction that would
+   leave a toggle heading's title at level 4–6 (Milkdown's `Mod-Alt-4`, `####␣`)
+   is refused, so the editor never holds a state decision 2 would not read
+   back.
+
+5. **It behaves as the toggle list does, title for title.** The chevron's 20px
+   flips it (one undo step, saved open state); a click on the heading's words
+   edits them; Enter in the title opens the toggle and moves to the first line
+   of the body; Alt+Enter, and `Mod-Enter` in the title, open and close it;
+   Backspace at the start of the title, or of the body's first block, and
+   forward Delete at the end of the title dissolve it — keeping the heading as a
+   heading (where the toggle list keeps its summary as a paragraph), then the
+   body's blocks. An empty title shows the placeholder `Toggle heading`.
+
+6. **The `/` list offers Toggle heading 1, 2 and 3** in the Blocks group beside
+   Toggle, with the toggle glyph (List collapse) and the hint "Collapsible
+   heading". They match `/toggle`, `/toggle heading`, the words "fold 折疊 標題",
+   and the aliases `th1`, `th2`, `th3`. ("collapsible" stays Toggle's word only,
+   so `/co` and `/ol` keep their two rows.) `/toggle` alone still puts Toggle
+   first: its alias is exact. Chosen, the new toggle
+   heading is open, its body one empty paragraph, and the caret is in its empty
+   title — as a toggle made from `/` puts the caret in its summary. In a list
+   item it behaves as Toggle does (a block Turn into does not make from an
+   item).
+
+7. **Turn into reaches it.** Turn into (the grip menu, the selection toolbar's
+   and the `/` list's turning of a line) gains Toggle heading 1, 2 and 3, after
+   Toggle. A paragraph or a heading becomes a toggle heading of that level with
+   its inline content kept whole — a wikilink stays a link, which is why,
+   unlike Toggle, it is offered whatever the line holds. A toggle heading turns
+   into another level of toggle heading, keeping its body. Nothing else turns
+   into or out of one: as for a toggle list, no single block can keep both a
+   title and a body (block-actions `canTurnInto`). The block menu of a toggle
+   heading offers **Copy link to heading**, copying its anchor.
+
+## Deviations, recorded
+
+- `2026-10-12-reader-html-subset-design.md`, "Not in this change", says
+  "Markdown or tags inside a `<summary>`". This spec admits exactly one
+  Markdown heading there, written as blocks (decision 2); tags inside a
+  summary, and any other Markdown there, remain text. The subset still emits
+  only `details`, `summary` and `div` for it, plus the heading the Markdown
+  already was; no attribute but `open` is read from the author's tags.
+- The toggle list's rule that a summary is plain text (Notion-gaps decision 5)
+  is unchanged; a toggle heading's title is not a summary of that kind.
+
+## Out of scope, recorded
+
+- Toggle headings of level 4–6 (decision 2).
+- Turning a toggle heading into a toggle list, a paragraph or a heading
+  (Notion's "Turn into" keeps the body as siblings; here the toggle wrappers
+  hold a title and a body, and no single-block conversion keeps both, as for the
+  toggle list today). Backspace at the title's start turns it back into a
+  heading with its body following.
+- Folding the blocks under an ordinary heading without a `<details>` (Notion's
+  per-heading fold on hover): it would need state the Markdown does not have.
+- `>` or `#>` as a typed shortcut for a toggle heading (the toggle list has no
+  typed shortcut either; Notion-parity spec, out of scope).
+- Drawing it in the composer's loading preview (`MarkdownBase` without the
+  subset), which shows any `<details>` as text, as it does today.
+
+## Verification
+
+- `tests/unit/markdown-renderer-html-subset.test.tsx`: the reader draws a toggle
+  heading, open and closed, with the heading inside the summary carrying its
+  anchor; the spellings that stay text (decision 2); hostile cases — a script
+  in the summary, attributes on each tag, unclosed and nested tags, a level out
+  of range, a heading followed by a second block, a toggle heading inside a
+  toggle list — produce nothing outside the subset.
+- `tests/unit/toggle-heading.test.ts`: parse and serialise through the
+  rendered editor, open and closed, levels 1–3, a wikilink in the title and the
+  body, the outline and anchors, the keys of decision 5, the slash entries,
+  Turn into and the level guard.
+- `tests/fixtures/link-markdown.ts`: a case with wikilinks in a toggle
+  heading's title and body, which the extractor suite and
+  `tests/unit/editor-wikilinks.test.ts` both run (the rendered editor keeps
+  them through open, edit and save).
+- `tests/e2e/zz-toggle-heading.spec.ts`: a writer makes a toggle heading from
+  `/`, types a title and a body, saves, and the reader shows it as a
+  disclosure that folds with the keyboard.
+- `make verify`.

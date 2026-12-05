@@ -60,10 +60,16 @@ export type BlockKind =
   | "quote"
   | "code"
   | "toggle"
+  | "toggleH1"
+  | "toggleH2"
+  | "toggleH3"
   | "callout"
   | "other";
 
 const LIST_KINDS: ReadonlySet<BlockKind> = new Set(["bullet", "ordered", "task"]);
+/** A toggle whose title is a heading of that level (docs/superpowers/specs/2026-12-05-toggle-heading-design.md). */
+const TOGGLE_HEADING_KINDS: ReadonlySet<BlockKind> = new Set(["toggleH1", "toggleH2", "toggleH3"]);
+const toggleHeadingLevel = (kind: BlockKind) => Number(kind.slice(-1));
 /** A quote the reader draws as a callout: its marker is alone on the first line (reader-hints.ts's rule). */
 function calloutOf(quote: ProseNode): string | null {
   const paragraph = quote.firstChild;
@@ -95,8 +101,11 @@ export function blockKind(node: ProseNode): BlockKind {
       return calloutOf(node) ? "callout" : "quote";
     case "code_block":
       return "code";
-    case "details":
-      return "toggle";
+    case "details": {
+      if (node.firstChild?.type.name !== "details_heading") return "toggle";
+      const level = Number(node.firstChild.firstChild?.attrs.level);
+      return level === 1 ? "toggleH1" : level === 2 ? "toggleH2" : level === 3 ? "toggleH3" : "other";
+    }
     default:
       return "other";
   }
@@ -110,8 +119,11 @@ export function blockKind(node: ProseNode): BlockKind {
 export function canTurnInto(node: ProseNode, target: BlockKind): boolean {
   const current = blockKind(node);
   if (current === "other" || current === target) return false;
-  // A toggle holds a summary and a body; no single block conversion can keep both.
-  if (node.type.name === "details") return false;
+  // A toggle holds a summary and a body; no single block conversion can keep both. A toggle heading
+  // can only change its level, which keeps both.
+  if (node.type.name === "details") return TOGGLE_HEADING_KINDS.has(current) && TOGGLE_HEADING_KINDS.has(target);
+  // A toggle heading's title is a heading, so a paragraph's or a heading's inline content goes into it whole.
+  if (TOGGLE_HEADING_KINDS.has(target)) return node.type.name === "paragraph" || node.type.name === "heading";
   // A toggle or callout is a wrapper of its own; only a paragraph's or heading's words can become one.
   if (target === "toggle" || target === "callout") {
     if (node.type.name !== "paragraph" && node.type.name !== "heading") return false;
@@ -230,6 +242,12 @@ function toggleFrom(node: ProseNode, schema: EditorView["state"]["schema"]): Pro
   return schema.nodes.details.create({ open: true }, [title, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
 }
 
+/** A paragraph or heading becomes an open toggle heading of `level`, its inline content kept whole (a wikilink stays a link). */
+function toggleHeadingFrom(node: ProseNode, level: number, schema: EditorView["state"]["schema"]): ProseNode {
+  const title = schema.nodes.details_heading.create(null, schema.nodes.heading.create({ level }, inlineContent(node, schema)));
+  return schema.nodes.details.create({ open: true }, [title, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
+}
+
 /** A paragraph or heading becomes a Note callout; the marker is the one the reader recognises. */
 function calloutFrom(node: ProseNode, schema: EditorView["state"]["schema"]): ProseNode {
   const marker = schema.nodes.paragraph.create(null, schema.text("[!NOTE]"));
@@ -340,6 +358,19 @@ export function turnInto(tr: Transaction, pos: number, target: BlockKind): numbe
   const block = found ? { pos: found.pos, node: found.node } : null;
   if (!block || !canTurnInto(block.node, target)) return null;
   const schema = tr.doc.type.schema;
+  if (TOGGLE_HEADING_KINDS.has(target)) {
+    const level = toggleHeadingLevel(target);
+    if (block.node.type.name === "details") {
+      // Another level: the title's heading changes, the body stays; the caret ends the title.
+      const heading = block.node.firstChild!.firstChild!;
+      tr.setNodeMarkup(pos + 2, undefined, { ...heading.attrs, level });
+      return pos + 3 + heading.content.size;
+    }
+    const replacement = toggleHeadingFrom(block.node, level, schema);
+    tr.replaceWith(pos, pos + block.node.nodeSize, replacement);
+    // In the empty body, as a toggle made by Turn into has it: the title is already written.
+    return pos + 1 + replacement.firstChild!.nodeSize + 2;
+  }
   if (target === "toggle" || target === "callout") {
     const replacement = target === "toggle" ? toggleFrom(block.node, schema) : calloutFrom(block.node, schema);
     const caret = pos + 1 + replacement.firstChild!.nodeSize + 1;

@@ -19,4 +19,10 @@ describe("openAncestorDetails", () => {
     expect(h).not.toBeNull();
     expect(() => openAncestorDetails(h as HTMLElement)).not.toThrow();
   });
+  it("does not open a toggle heading to reach its own title, which shows while closed, but opens those around it", () => {
+    document.body.innerHTML = `<article><details id="outer"><summary>T</summary><div><details id="own"><summary class="kh-toggle-heading"><h2 id="h">Hi</h2></summary><div><p>x</p></div></details></div></details></article>`;
+    openAncestorDetails(document.getElementById("h") as HTMLElement);
+    expect((document.getElementById("own") as HTMLDetailsElement).open).toBe(false);
+    expect((document.getElementById("outer") as HTMLDetailsElement).open).toBe(true);
+  });
 });

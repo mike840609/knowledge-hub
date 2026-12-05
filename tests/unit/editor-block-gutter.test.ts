@@ -626,6 +626,23 @@ it.each([
   if (expected) expect(editor.getMarkdown()).toBe(expected);
 });
 
+it("offers Copy link to heading on a toggle heading, with the anchor the reader gives its title", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+  try {
+    const { view } = await openWith("## Setup\n\n<details open>\n<summary>\n\n## Setup\n\n</summary>\n\nBody\n\n</details>\n", false);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.child(0).nodeSize + 4)));
+    reveal(view);
+    button("Move block").click();
+    menuItem("Copy link to heading").click();
+    expect(new URL(writeText.mock.lastCall?.[0]).hash).toBe("#setup-1");
+  } finally {
+    if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+    else Reflect.deleteProperty(navigator, "clipboard");
+  }
+});
+
 it("no Copy link to heading on a range", async () => {
   const { view } = await openWith("One\n\n## Two\n\n## Three", false);
   rangeTwoThree(view);
