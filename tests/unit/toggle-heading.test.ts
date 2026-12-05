@@ -40,6 +40,25 @@ function press(view: EditorView, key: string, init: KeyboardEventInit = {}) {
   return event;
 }
 const caretAt = (view: EditorView, pos: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+function paste(view: EditorView, data: Record<string, string>) {
+  const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+  Object.defineProperty(event, "clipboardData", { value: { getData: (type: string) => data[type] ?? "", files: [], types: Object.keys(data) } });
+  view.dom.dispatchEvent(event);
+}
+/** Types as the browser does: each character through `handleTextInput` (where the input rules run), else inserted. */
+function type(view: EditorView, text: string) {
+  for (const character of text) {
+    const { from, to } = view.state.selection;
+    if (!view.someProp("handleTextInput", handler => handler(view, from, to, character, () => view.state.tr.insertText(character, from, to)))) {
+      view.dispatch(view.state.tr.insertText(character, from, to));
+    }
+  }
+}
+const textblocks = (doc: ProseNode) => {
+  const texts: string[] = [];
+  doc.descendants(node => { if (node.isTextblock && node.textContent) texts.push(node.textContent); });
+  return texts;
+};
 const toggle = (opening: string, title: string, body = "Body") => `${opening}\n<summary>\n\n${title}\n\n</summary>\n\n${body}\n\n</details>\n`;
 const links = (markdown: string) => extractDocumentLinks(markdown).map(({ kind, target, fragment, display }) => ({ kind, target, fragment, display }));
 /** The position just inside the toggle heading's heading (details > details_heading > heading). */
@@ -153,6 +172,59 @@ describe("the keys of a toggle heading", () => {
     expect(editor.getMarkdown()).toBe(markdown);
     view.dispatch(view.state.tr.setNodeMarkup(2, undefined, { ...view.state.doc.nodeAt(2)!.attrs, level: 1 }));
     expect(editor.getMarkdown()).toContain("<summary>\n\n# Setup\n\n</summary>");
+  });
+});
+
+describe("follow-up fixes (toggle heading spec, Follow-up fixes)", () => {
+  it("pastes HTML whose summary starts with an h4–h6 as a toggle list, keeping every block", async () => {
+    const { editor, view } = await open();
+    paste(view, { "text/html": "<details open><summary><h5>a</h5><h2>b</h2></summary><div data-details-body><p>c</p></div></details>", "text/plain": "a b c" });
+    expect(editor.getMarkdown()).not.toBe("");
+    expect(textblocks(view.state.doc)).toEqual(["a", "b", "c"]);
+    expect(view.state.doc.firstChild!.firstChild!.type.name).toBe("details_summary");
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+
+  it("still pastes a summary that starts with an h1–h3 as a toggle heading", async () => {
+    const { editor, view } = await open();
+    paste(view, { "text/html": "<details open><summary><h2>b</h2></summary><div data-details-body><p>c</p></div></details>", "text/plain": "b c" });
+    expect(blockKind(view.state.doc.firstChild!)).toBe("toggleH2");
+    expect(editor.getMarkdown()).toBe(toggle("<details open>", "## b", "c"));
+  });
+
+  it.each([["### ", "## ### Title"], ["## ", "## ## Title"], ["#### ", "## #### Title"]])(
+    "typing %j at the start of an H2 title that would leave levels 1–3 types it as text, space included",
+    async (typed, written) => {
+      const { editor, view } = await open(toggle("<details open>", "## Title"));
+      caretAt(view, titleStart());
+      type(view, typed);
+      expect(view.state.doc.firstChild!.firstChild!.firstChild!.attrs.level).toBe(2);
+      expect(editor.getMarkdown()).toBe(toggle("<details open>", written));
+      expect(view.state.selection.from).toBe(titleStart() + typed.length);
+    },
+  );
+
+  it("typing \"# \" at the start of an H2 title still makes it an H3", async () => {
+    const { editor, view } = await open(toggle("<details open>", "## Title"));
+    caretAt(view, titleStart());
+    type(view, "# ");
+    expect(editor.getMarkdown()).toBe(toggle("<details open>", "### Title"));
+  });
+
+  it("deleting from a paragraph into the title keeps it a toggle heading of its level, losing nothing outside the selection", async () => {
+    const { editor, view } = await open(`para\n\n${toggle("<details open>", "## Title")}`);
+    const before = view.state.doc;
+    // pa|ra … Ti|tle
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3, 6 + titleStart() + 2)));
+    press(view, "Backspace");
+    const details = view.state.doc.child(1);
+    expect(blockKind(details)).toBe("toggleH2");
+    expect(textblocks(view.state.doc)).toEqual(["patle", "Body"]);
+    expect(view.state.selection.from).toBe(3);
+    expect(editor.getMarkdown().startsWith("patle\n\n<details open>\n<summary>\n\n##")).toBe(true);
+    undo(view.state, view.dispatch);
+    expect(view.state.doc.eq(before)).toBe(true);
   });
 });
 
