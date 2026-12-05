@@ -3,6 +3,7 @@ import { isPageIcon } from "@/lib/page-icon";
 import { DocumentArchivedError, DocumentNotFoundError, ValidationError } from "../../domain/errors";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { requireHubManagedSource } from "./tree-transaction";
+import { assertDocumentUnlocked } from "../../domain/document-lock";
 
 /**
  * A page icon is presentation attached to the document, not content: it gets
@@ -23,6 +24,7 @@ export async function setDocumentIconInTransaction(
   const document = await repositories.documents.lockById(documentId);
   if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
   if (document.status !== "ACTIVE") throw new DocumentArchivedError();
+  assertDocumentUnlocked(document);
   await repositories.documents.updatePageIcon(document.id, icon, caller.identity.id);
   return { icon };
 }

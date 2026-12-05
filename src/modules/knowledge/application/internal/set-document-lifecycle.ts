@@ -4,6 +4,7 @@ import type { KnowledgeTreeNode } from "../../domain/tree-node";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { assertActiveDocumentPlacement } from "../tree-validation";
 import { requireHubManagedSource } from "./tree-transaction";
+import { assertDocumentUnlocked } from "../../domain/document-lock";
 
 /**
  * Hub-managed document lifecycle bound to an already-open canonical
@@ -44,6 +45,8 @@ export async function archiveDocumentInTransaction(
   const document = await repositories.documents.lockById(documentId);
   if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
   if (document.status === "ARCHIVED") return;
+  // A locked page is not archived by accident; it is unlocked first (page lock design).
+  assertDocumentUnlocked(document);
   await requireLockedDocumentNode(repositories, source.id, document.id);
   const now = new Date();
   await repositories.documents.updateStatus(document.id, "ARCHIVED", caller.identity.id);

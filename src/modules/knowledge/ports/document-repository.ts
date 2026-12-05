@@ -16,4 +16,6 @@ export interface DocumentRepository {
   updateStatus(documentId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
   /** Sets or clears the page's emoji; it is presentation, not a revision. */
   updatePageIcon(documentId: string, icon: string | null, actorId: string): Promise<void>;
+  /** Sets (who, when) or clears (null) the page lock. Not a revision, and not an edit: `updated_at` is untouched. */
+  updateLock(documentId: string, lock: { lockedBy: string; lockedAt: Date } | null): Promise<void>;
 }

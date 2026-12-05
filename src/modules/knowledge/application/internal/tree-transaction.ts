@@ -13,6 +13,7 @@ import { assignContiguousPositions, orderSiblingsByPosition } from "../../domain
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import type { TreeViewNode } from "../../ports/tree-repository";
 import type { SourcePolicy } from "../../domain/source-policy";
+import { assertDocumentUnlocked } from "../../domain/document-lock";
 
 /**
  * Shared Tree mutation preamble (plan §6): trusted CallerContext → resolve
@@ -80,6 +81,17 @@ export async function requireLockedSourceNode(
     throw new TreeNodeNotFoundError("Tree node was not found in this source.");
   }
   return node;
+}
+
+/**
+ * A document node's own move or reorder is refused while its page is locked (page lock design). The document row
+ * is locked `FOR UPDATE`, as lock and unlock take it, so the two are serialized. A folder node is not checked: a
+ * lock is on one page, never on a subtree, and the siblings a move renumbers are that move's write, not theirs.
+ */
+export async function assertNodeDocumentUnlocked(repositories: KnowledgeRepositories, node: KnowledgeTreeNode): Promise<void> {
+  if (node.nodeType !== "DOCUMENT" || !node.documentId) return;
+  const document = await repositories.documents.lockById(node.documentId);
+  if (document) assertDocumentUnlocked(document);
 }
 
 /**

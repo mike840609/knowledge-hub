@@ -41,6 +41,8 @@ export type ActionId =
   | "document.details"
   | "document.backlinks"
   | "document.move"
+  | "document.lock"
+  | "document.unlock"
   | "document.archive"
   | "document.restore"
   | "folder.new-document"
@@ -95,7 +97,9 @@ export type ActionIconName =
   | "rename"
   | "move"
   | "archive"
-  | "restore";
+  | "restore"
+  | "lock"
+  | "unlock";
 
 export type ActionCommand =
   | "document.toggle-favorite"
@@ -103,6 +107,8 @@ export type ActionCommand =
   | "document.open-share"
   | "document.open-links"
   | "document.duplicate"
+  | "document.lock"
+  | "document.unlock"
   | "document.archive"
   | "document.restore";
 
@@ -189,6 +195,11 @@ export type ActionTarget = {
   /** A historical revision is a reading view: it is not the document's current state. */
   revision: "CURRENT" | "HISTORICAL";
   favorite: boolean;
+  /**
+   * Whether the page is locked (page lock design), where the surface knows it: the document header and the palette
+   * do. A tree row does not, so it offers neither Lock nor Unlock, rather than guessing which one is true.
+   */
+  locked?: boolean;
 };
 
 /**
@@ -510,6 +521,31 @@ export function availableActions(context: ActionContext): readonly Action[] {
         surfaces: ["palette", "row"],
         effect: { kind: "move", sourceId: target.sourceId, label: target.label, node: { type: "document", documentId: target.documentId } },
       });
+    }
+    // Page lock design: whoever may edit may lock and unlock, on the same axes as Move, on the current revision
+    // only. A lock guards against accidents; the server refuses the blocked writes whatever is shown here.
+    if (target.locked !== undefined && can.canWrite && confirmed && target.ownership === "HUB_MANAGED" && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") {
+      actions.push(target.locked
+        ? {
+          id: "document.unlock",
+          label: "Unlock page",
+          group: "document",
+          icon: "unlock",
+          keywords: ["lock", "unlock", "edit", "editable", "protect", "freeze"],
+          section: "edit",
+          surfaces: ["palette", "row"],
+          effect: { kind: "command", command: "document.unlock", documentId: target.documentId, sourceId: target.sourceId, label: target.label },
+        }
+        : {
+          id: "document.lock",
+          label: "Lock page",
+          group: "document",
+          icon: "lock",
+          keywords: ["lock", "protect", "freeze", "read only", "readonly", "prevent edits"],
+          section: "edit",
+          surfaces: ["palette", "row"],
+          effect: { kind: "command", command: "document.lock", documentId: target.documentId, sourceId: target.sourceId, label: target.label },
+        });
     }
     // Last in the group, where a menu keeps what is hard to take back. This is not deleting: an
     // archived document keeps every revision and its place, and Restore puts it back (the

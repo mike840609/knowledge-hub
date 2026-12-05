@@ -17,6 +17,7 @@ const eventLabels: Record<string, string> = {
   TEAM_WORKSPACE_CREATED: "Created the workspace", TEAM_WORKSPACE_RENAMED: "Renamed the workspace", TEAM_WORKSPACE_ARCHIVED: "Archived the workspace", TEAM_WORKSPACE_RESTORED: "Restored the workspace", GOVERNANCE_RECOVERED: "Recovered workspace governance",
   WORKSPACE_CREATED: "Created the workspace", WORKSPACE_RENAMED: "Renamed the workspace", WORKSPACE_ARCHIVED: "Archived the workspace", WORKSPACE_RESTORED: "Restored the workspace",
   SHARE_LINK_CREATED: "Created a share link", SHARE_LINK_REVOKED: "Revoked a share link", PERSONAL_WORKSPACE_PROVISIONED: "Created My Space",
+  DOCUMENT_LOCKED: "Locked a page", DOCUMENT_UNLOCKED: "Unlocked a page",
 };
 function readableName(value: string): string { return value.toLowerCase().replaceAll("_", " "); }
 export function AuditSettings({

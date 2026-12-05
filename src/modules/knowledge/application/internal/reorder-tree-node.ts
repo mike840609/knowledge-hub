@@ -2,7 +2,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { TreeNodeNotFoundError, ValidationError } from "../../domain/errors";
 import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
-import { placeNodeAtIndex, requireHubManagedSource, requireLockedSourceNode } from "./tree-transaction";
+import { assertNodeDocumentUnlocked, placeNodeAtIndex, requireHubManagedSource, requireLockedSourceNode } from "./tree-transaction";
 
 export type ReorderTreeNodeInput = {
   nodeId: string;
@@ -26,5 +26,6 @@ export async function reorderTreeNodeInTransaction(
   const source = await requireHubManagedSource(repositories, caller, routing.sourceId);
   const node = await requireLockedSourceNode(repositories, source.id, input.nodeId);
   if (node.status !== "ACTIVE") throw new ValidationError("Archived tree nodes cannot be reordered.");
+  await assertNodeDocumentUnlocked(repositories, node);
   await placeNodeAtIndex(repositories, source.id, node.id, node.parentId, newPosition, caller.identity.id);
 }

@@ -11,6 +11,8 @@ function mapDocument(row: DbRow): KnowledgeDocument {
     id: String(row.id), sourceId: String(row.source_id), currentRevisionId: row.current_revision_id === null ? null : String(row.current_revision_id),
     status: String(row.status) as "ACTIVE" | "ARCHIVED",
     pageIcon: row.page_icon === null || row.page_icon === undefined ? null : String(row.page_icon),
+    lockedBy: row.locked_by === null || row.locked_by === undefined ? null : String(row.locked_by),
+    lockedAt: row.locked_at === null || row.locked_at === undefined ? null : asDate(row.locked_at),
     createdBy: String(row.created_by), updatedBy: asRequiredString(row.updated_by, "document updated_by"),
     archivedBy: row.archived_by === null ? null : String(row.archived_by), archivedAt: row.archived_at === null ? null : asDate(row.archived_at),
     createdAt: asDate(row.created_at), updatedAt: asDate(row.updated_at),
@@ -125,5 +127,13 @@ export class MariaDbDocumentRepository implements DocumentRepository {
       [icon, actorId, documentId],
     );
     if (affectedRows(result) !== 1) throw new IntegrityViolationError("Document page icon could not be updated.");
+  }
+
+  async updateLock(documentId: string, lock: { lockedBy: string; lockedAt: Date } | null): Promise<void> {
+    const result = await this.connection.query(
+      "UPDATE knowledge_documents SET locked_by = ?, locked_at = ? WHERE id = ?",
+      [lock?.lockedBy ?? null, lock?.lockedAt ?? null, documentId],
+    );
+    if (affectedRows(result) !== 1) throw new IntegrityViolationError("Document page lock could not be updated.");
   }
 }

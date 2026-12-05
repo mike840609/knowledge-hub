@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -68,6 +68,8 @@ function callables(file: string): Callable[] {
     const open = (match.index ?? 0) + match[0].length - 1;
     const parameters = parenthesised(source, open);
     const bodyStart = open + parameters.length + 2;
+    // A declaration opens a body (`{`, after an optional return type); a call at the same indent ends in `;`.
+    if (!/^\s*(?::[^;{]*)?\{/.test(source.slice(bodyStart))) continue;
     const nextMember = source.slice(bodyStart).search(/\n {2}(?:(?:public|private|static|async)\s+)*\w+\s*(?:<[^>(]*>)?\(|\nexport\s|\n}\n/);
     const body = source.slice(bodyStart, nextMember === -1 ? undefined : bodyStart + nextMember);
     found.push({ file: path.relative(process.cwd(), file), name, parameters, body });
@@ -227,6 +229,19 @@ describe("the share link is the single caller-less content path", () => {
       .filter((file) => !file.endsWith(path.join("server", "composition.ts")))
       .filter((file) => /\breviewReadService\s*\(/.test(readFileSync(file, "utf8")));
     expect(callers).toEqual([path.join("src", "server", "review-http.ts")]);
+  });
+
+  it("reads a call at member indent as a call, not as a member", () => {
+    const file = path.join(process.env.TMPDIR ?? "/tmp", `callables-self-check-${process.pid}.ts`);
+    writeFileSync(
+      file,
+      "export async function save(caller: CallerContext) {\n  assertDocumentUnlocked(document);\n  return repositories.revisions.findCurrent(id);\n}\n\nexport async function leak(id: string): Promise<Doc> {\n  return repositories.revisions.findCurrent(id);\n}\n",
+    );
+    try {
+      expect(callables(file).map((callable) => callable.name)).toEqual(["save", "leak"]);
+    } finally {
+      rmSync(file, { force: true });
+    }
   });
 
   it("the guard tells a required caller from an optional one", () => {

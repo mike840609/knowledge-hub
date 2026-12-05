@@ -85,6 +85,14 @@ export class DocumentArchivedError extends KnowledgeError {
   }
 }
 
+/** A locked page refuses writes to its content and its place until it is unlocked (page lock design). */
+export class DocumentLockedError extends KnowledgeError {
+  constructor(message = "This page is locked. Unlock it to make changes.") {
+    super("DOCUMENT_LOCKED", message);
+    this.name = "DocumentLockedError";
+  }
+}
+
 export class HubManagedOperationRequiredError extends KnowledgeError {
   constructor(message = "This operation requires a HUB_MANAGED source.") {
     super("HUB_MANAGED_OPERATION_REQUIRED", message);

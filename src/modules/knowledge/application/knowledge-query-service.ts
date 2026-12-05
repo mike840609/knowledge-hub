@@ -59,13 +59,16 @@ export type KnowledgeRevisionView = {
   history?: KnowledgeRevision["history"];
 };
 
+/** Who locked a page and when (page lock design); a name, like a revision's author, for the Workspace's readers. */
+export type DocumentLockView = { lockedBy: string; lockedByName: string | null; lockedAt: Date };
+
 export interface KnowledgeQueryService {
   listDocumentSummaries(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean; excludeArchivedAncestors?: boolean }): Promise<DocumentSummary[]>;
   listDocumentSummariesByIds(caller: CallerContext, workspaceId: string, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<DocumentSummary[]>;
   listSources(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean }): Promise<SourceView[]>;
   getSource(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean }): Promise<SourceView>;
   listTree(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeTreeItem[]>;
-  getDocument(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; currentRevision: KnowledgeRevisionView }>;
+  getDocument(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }>;
   /** Where each readable document lives, in one unit of work and without its revision; unreadable IDs are absent. */
   locateDocuments(caller: CallerContext, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<Map<string, { sourceId: string; workspaceId: string }>>;
   getCurrentRevision(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionView>;
@@ -193,7 +196,7 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
     caller: CallerContext,
     documentId: string,
     input: { includeArchived?: boolean } = {},
-  ): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; currentRevision: KnowledgeRevisionView }> {
+  ): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }> {
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       const { document, policy } = await requireVisibleDocument(repositories, caller, documentId, input.includeArchived ?? false);
       const current = await repositories.revisions.findCurrent(document.id);
@@ -204,6 +207,9 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
         workspaceId: policy.workspaceId,
         status: document.status,
         pageIcon: document.pageIcon ?? null,
+        lock: document.lockedBy && document.lockedAt
+          ? { lockedBy: document.lockedBy, lockedByName: (await repositories.users.findById(document.lockedBy))?.name ?? null, lockedAt: document.lockedAt }
+          : null,
         currentRevision: toRevisionView(current),
       };
     });

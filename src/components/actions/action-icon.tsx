@@ -11,6 +11,8 @@ import {
   FolderInput,
   FolderPlus,
   Link2,
+  Lock,
+  LockOpen,
   PanelLeft,
   PanelRight,
   FileText,
@@ -63,6 +65,8 @@ const icons: Record<ActionIconName, LucideIcon> = {
   move: FolderInput,
   archive: Archive,
   restore: ArchiveRestore,
+  lock: Lock,
+  unlock: LockOpen,
 };
 
 export function ActionIcon({ name, className = "h-4 w-4 shrink-0 text-kh-text-muted" }: { name: ActionIconName; className?: string }) {

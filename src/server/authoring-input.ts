@@ -195,3 +195,11 @@ export function parseUpdateDocumentInput(body: unknown): {
     expectedCurrentRevisionId: readString(record, "expectedCurrentRevisionId"),
   };
 }
+
+/** The page lock route's body: `{ "locked": true | false }` and nothing else (page lock design). */
+export function parseLockInput(body: unknown): boolean {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new DomainError("INVALID_REQUEST", "Provide a JSON object.");
+  const locked = (body as { locked?: unknown }).locked;
+  if (Object.keys(body).length !== 1 || typeof locked !== "boolean") throw new DomainError("INVALID_REQUEST", "Provide locked as true or false.");
+  return locked;
+}

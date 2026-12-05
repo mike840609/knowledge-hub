@@ -92,7 +92,7 @@ export function toWorkspaceErrorResponse(error: unknown): { status: number; body
     if (error.code === "CONTENT_TOO_LARGE") return { status: 413, body: { error: { code: error.code, message: error.message } } };
     const status = ["INSUFFICIENT_WORKSPACE_CAPABILITY", "TEAM_CREATION_DENIED", "PERSONAL_WORKSPACE_FROZEN"].includes(error.code) ? 403
       : ["WORKSPACE_ARCHIVED", "LAST_DIRECT_OWNER", "MEMBER_ALREADY_EXISTS", "GROUP_MAPPING_ALREADY_EXISTS", "WORKSPACE_LIFECYCLE_VIOLATION",
-         "PERSONAL_ITEM_CONFLICT", "REVISION_CONFLICT", "SOURCE_MANAGED_READ_ONLY", "SOURCE_ARCHIVED", "DOCUMENT_ARCHIVED",
+         "PERSONAL_ITEM_CONFLICT", "REVISION_CONFLICT", "SOURCE_MANAGED_READ_ONLY", "SOURCE_ARCHIVED", "DOCUMENT_ARCHIVED", "DOCUMENT_LOCKED",
          "SHARE_LINK_NOT_PERSONAL", "SHARE_LINK_LIMIT_REACHED",
          // The tree and folder commands: each is a state the reader can act on, so none is a 500.
          "FOLDER_NOT_EMPTY", "TREE_CYCLE", "INVALID_PARENT", "CROSS_SOURCE_MOVE", "HUB_MANAGED_OPERATION_REQUIRED"].includes(error.code) ? 409

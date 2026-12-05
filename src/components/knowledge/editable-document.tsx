@@ -31,6 +31,7 @@ import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links"
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./page-lock-request";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
 
@@ -318,6 +319,14 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       else { writer.retryNow(); catchUp(); }
     };
     const online = () => writer.retryNow();
+    // Locking this page from its own menu: what is unsaved goes first, and the lock waits for it (page lock design).
+    const flushForLock = (event: Event) => {
+      const request = (event as CustomEvent<DocumentFlushRequest>).detail;
+      if (request?.documentId !== detail.inspectorData.documentId) return;
+      persist();
+      request.wait(writer.saveCurrent());
+    };
+    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
     const unload = (event: BeforeUnloadEvent) => {
       persist();
       // Asked only when what is unsaved cannot go with the page: too large for that request, a failed
@@ -344,6 +353,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       window.removeEventListener("pagehide", sendNow);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("online", online);
+      window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
       document.removeEventListener("visibilitychange", visibility);
       for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, pressEnded, true);
       window.removeEventListener("blur", pressEnded);
@@ -419,8 +429,12 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const writer = queue.current;
   const error = writer?.error ? governanceFailure(writer.error) : null;
   const conflict = error?.code === "REVISION_CONFLICT";
+  // The page was locked while this editor was open (page lock design): its next save was refused. The text stays
+  // here and in the drafts, and the editor stops taking more of it, since none of it could be saved.
+  const lockedOut = error?.code === "DOCUMENT_LOCKED";
   const dirty = !!writer?.dirty || pending.current;
-  const editable = loaded && authorization.current;
+  const writable = loaded && authorization.current;
+  const editable = writable && !lockedOut;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
   const status = !loaded ? "loading" : recovery ? "recovery" : error ? "error" : writer?.status === "saving" ? "saving" : dirty ? "pending" : "saved";
   const attention = recovery ? "Recovered changes" : error ? "Not saved" : undefined;
@@ -572,8 +586,9 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
     {error && <div className="mb-3"><GovernanceError error={error} />
       {conflict ? <p className="text-body-sm">Someone updated this document. Your text is still here. Download your changes before loading the latest version.</p> : null}
+      {lockedOut ? <p className="text-body-sm">This page was locked while you were editing. Your text is still here and has not been saved. Download your changes, or unlock the page and retry.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
-      {!conflict && <Button variant="link" disabled={!editable} onClick={() => void writer?.retry()}>Retry save</Button>}
+      {!conflict && <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>}
       <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
     </div>}
     {(error || recovery) && <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {

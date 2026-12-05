@@ -13,6 +13,7 @@ export type KnowledgeDocumentModel = {
     workspaceId: string;
     status: "ACTIVE" | "ARCHIVED";
     pageIcon: string | null;
+    lock: import("@/modules/knowledge/application/knowledge-query-service").DocumentLockView | null;
     currentRevision: import("@/modules/knowledge/application/knowledge-query-service").KnowledgeRevisionView;
   };
   revisions: RevisionSummary[];

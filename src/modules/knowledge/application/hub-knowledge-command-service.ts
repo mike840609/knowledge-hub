@@ -10,8 +10,9 @@ import { archiveDocumentInTransaction, restoreDocumentInTransaction } from "./in
 import { archiveFolderInTransaction, restoreFolderInTransaction } from "./internal/set-folder-lifecycle";
 import { duplicateDocumentInTransaction } from "./internal/duplicate-document";
 import { setDocumentIconInTransaction } from "./internal/set-document-icon";
+import { setDocumentLockInTransaction, type DocumentLockState } from "./internal/set-document-lock";
 
-export type { CreateHubDocumentInput, CreateRevisionInput };
+export type { CreateHubDocumentInput, CreateRevisionInput, DocumentLockState };
 
 export type MoveTreeNodeInput = {
   nodeId: string;
@@ -27,6 +28,8 @@ export interface HubKnowledgeCommandService {
   createDocument(caller: CallerContext, input: CreateHubDocumentInput): Promise<{ documentId: string; revisionId: string; treeNodeId: string }>;
   duplicateDocument(caller: CallerContext, documentId: string): Promise<{ documentId: string; revisionId: string; treeNodeId: string }>;
   setDocumentIcon(caller: CallerContext, documentId: string, icon: string | null): Promise<{ icon: string | null }>;
+  /** Locks (true) or unlocks (false) a page; any editor may do either (page lock design). No revision. */
+  setDocumentLock(caller: CallerContext, documentId: string, locked: boolean): Promise<DocumentLockState>;
   createRevision(caller: CallerContext, input: CreateRevisionInput): Promise<CreateRevisionResult>;
   renameFolder(caller: CallerContext, input: { nodeId: string; name: string }): Promise<void>;
   createFolder(caller: CallerContext, input: { sourceId: string; parentId: string | null; name: string; position?: number }): Promise<{ treeNodeId: string }>;
@@ -80,6 +83,10 @@ export class HubKnowledgeCommandServiceImpl implements HubKnowledgeCommandServic
 
   async setDocumentIcon(caller: CallerContext, documentId: string, icon: string | null): Promise<{ icon: string | null }> {
     return this.unitOfWork.run((repositories) => setDocumentIconInTransaction(repositories, caller, documentId, icon));
+  }
+
+  async setDocumentLock(caller: CallerContext, documentId: string, locked: boolean): Promise<DocumentLockState> {
+    return this.unitOfWork.run((repositories) => setDocumentLockInTransaction(repositories, caller, documentId, locked, this.clock()));
   }
 
   async createFolder(

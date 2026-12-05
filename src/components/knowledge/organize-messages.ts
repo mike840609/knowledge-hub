@@ -80,3 +80,7 @@ export function organizeFailure(failure: { code: string; message: string }): str
       return failure.message;
   }
 }
+
+/** Page lock design: said after a lock or an unlock, in the toast, which is the page's one status region. */
+export const lockedPage = (title: string) => `Locked ${quote(title)}. Editing is off until it is unlocked.`;
+export const unlockedPage = (title: string) => `Unlocked ${quote(title)}.`;
