@@ -208,3 +208,79 @@ describe("text and Markdown paste, unchanged", () => {
     expect(editor.getMarkdown()).toBe("Hello **big**there\n");
   });
 });
+
+// A toggle cannot be placed in a table cell, and lifting it out split the table in two (review of the paste fix).
+// Its text is pasted into the cell instead (toggle heading spec, Follow-up fixes 4).
+describe.each([
+  ["a toggle list", TOGGLE_LIST],
+  ["a toggle heading", TOGGLE_HEADING],
+])("pasting %s into a table", (_name, data) => {
+  const table = "| a | b |\n|---|---|\n| cell | d |\n";
+  const shape = (doc: ProseNode) => {
+    const tables: string[][][] = [];
+    doc.descendants(node => {
+      if (node.type.name === "table") tables.push(Array.from({ length: node.childCount }, (_r, row) => Array.from({ length: node.child(row).childCount }, (_c, col) => node.child(row).child(col).textContent)));
+      return node.type.name !== "table";
+    });
+    return tables;
+  };
+  const noToggle = (doc: ProseNode) => { let found = false; doc.descendants(node => { if (node.type.name === "details") found = true; }); return !found; };
+
+  it.each([
+    ["a body cell, at its end", "cell", [["a", "b"], ["cellTitle Inside", "d"]]],
+    ["a header cell, at its end", "a", [["aTitle Inside", "b"], ["cell", "d"]]],
+  ])("in %s keeps one whole table and pastes the toggle's text", async (_where, at, cells) => {
+    const { editor, view } = await open(table);
+    caretAt(view, endOf(view, at));
+    paste(view, data);
+    expect(shape(view.state.doc)).toEqual([cells]);
+    expect(noToggle(view.state.doc)).toBe(true);
+    const saved = editor.getMarkdown();
+    expect(saved.split("\n").filter(line => line.startsWith("|")).length).toBe(3);
+    expect(shape((await open(saved)).view.state.doc)).toEqual([cells]);
+  });
+
+  it("in the middle of a cell inserts the text there", async () => {
+    const { view } = await open(table);
+    caretAt(view, endOf(view, "cell") - 2);
+    paste(view, data);
+    expect(shape(view.state.doc)).toEqual([[["a", "b"], ["ceTitle Insidell", "d"]]]);
+  });
+
+  it("over a selected part of a cell replaces it", async () => {
+    const { view } = await open(table);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "cell") - 4, endOf(view, "cell") - 2)));
+    paste(view, data);
+    expect(shape(view.state.doc)).toEqual([[["a", "b"], ["Title Insidell", "d"]]]);
+  });
+
+  it("in a table inside a toggle's body leaves the table whole", async () => {
+    const { view } = await open(`<details open>\n<summary>Outer</summary>\n\n${table}\n</details>\n`);
+    caretAt(view, endOf(view, "cell"));
+    paste(view, data);
+    expect(shape(view.state.doc)).toEqual([[["a", "b"], ["cellTitle Inside", "d"]]]);
+  });
+});
+
+describe("pasting text then a toggle into a toggle's title", () => {
+  const html = "<p>Tail</p><details open><summary>Title</summary><div data-details-body><p>Inside</p></div></details>";
+  it("keeps the leading text in the title and moves the blocks after it to the body", async () => {
+    const { editor, view } = await open(`<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n`);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/html": html, "text/plain": "Tail\n\nTitle\n\nInside" });
+    expect(textblocks(view.state.doc)).toEqual(["OuterTail", "Title", "Inside", "Body"]);
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(`<details open>\n<summary>OuterTail</summary>\n\n${listMarkdown}\nBody\n\n</details>\n`);
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+
+  it("does the same in a toggle heading's title", async () => {
+    const { editor, view } = await open(headingMarkdown);
+    caretAt(view, endOf(view, "Title"));
+    paste(view, { "text/html": html, "text/plain": "Tail\n\nTitle\n\nInside" });
+    expect(textblocks(view.state.doc)).toEqual(["TitleTail", "Title", "Inside", "Inside"]);
+    expect(view.state.doc.childCount).toBe(1);
+    expect(view.state.doc.firstChild!.firstChild!.type.name).toBe("details_heading");
+    expect((await open(editor.getMarkdown())).editor.getMarkdown()).toBe(editor.getMarkdown());
+  });
+});

@@ -1,6 +1,6 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
-import { type Node as ProseNode, Slice } from '@milkdown/kit/prose/model';
+import { type Fragment, type Node as ProseNode, Slice } from '@milkdown/kit/prose/model';
 import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
@@ -154,6 +154,13 @@ function toggleDepth(slice: Slice, side: 'start' | 'end'): number {
   return open;
 }
 
+/** Whether `content` holds a toggle at any depth (one inside a pasted list or quote is as unplaceable as a bare one). */
+function containsToggle(content: Fragment): boolean {
+  let found = false;
+  content.descendants(node => { if (node.type.name === 'details') found = true; return !found; });
+  return found;
+}
+
 /**
  * A pasted toggle arrives whole, as a block (toggle heading spec, Follow-up fixes 4). Clipboard HTML from
  * outside the editor is opened as deep as it goes, through the `<details>` into its `<summary>` and into
@@ -201,21 +208,39 @@ const interaction = $prose(() => new Plugin({
   appendTransaction: (trs, oldState, newState) => restoreToggleHeadingTitles(trs, oldState.doc, newState) ?? loosenItemsHoldingToggles(trs, newState),
   props: {
     transformPasted: closePastedToggles,
-    // A toggle pasted in a toggle's title cannot stay in the title. ProseMirror would split the toggle around
-    // it, leaving the body under a new toggle with no title; it goes to the top of the body instead, opened,
-    // as Enter in the title goes there (Follow-up fixes 4).
+    // A toggle pasted where it cannot be placed as a block is not pasted as one (Follow-up fixes 4):
+    // - In a table cell or header, a toggle cannot fit; ProseMirror would lift it out and split the table
+    //   in two. Its text is pasted into the cell instead, on one line, so the table stays whole.
+    // - In a toggle's title, a toggle cannot stay in the title, and ProseMirror would split the toggle
+    //   around it, leaving the body under a new toggle with no title. It goes to the top of the body
+    //   instead, opened, as Enter in the title goes there. A paste that starts with open text keeps that
+    //   text in the title, and the blocks after it go to the body.
     handlePaste(view, _event, slice) {
-      const depth = toggleTitleDepth(view.state.selection.$from);
-      if (!view.editable || depth === null || slice.openStart !== 0) return false;
-      let holdsToggle = false;
-      slice.content.forEach(node => { if (node.type.name === 'details') holdsToggle = true; });
-      if (!holdsToggle) return false;
+      if (!view.editable || !containsToggle(slice.content)) return false;
+      const { selection } = view.state;
+      const { $from } = selection;
+      for (let depth = $from.depth; depth > 0; depth -= 1) {
+        const name = $from.node(depth).type.name;
+        if (name !== 'table_cell' && name !== 'table_header') continue;
+        // A cell selection is not a caret to write at: leave the table as it is.
+        const text = slice.content.textBetween(0, slice.content.size, ' ', ' ').trim();
+        if (selection instanceof TextSelection && text) view.dispatch(view.state.tr.insertText(text).setMeta('uiEvent', 'paste').scrollIntoView());
+        return true;
+      }
+      const depth = toggleTitleDepth($from);
+      if (depth === null) return false;
+      // A leading open textblock is the title's own text; the blocks after it are what goes to the body.
+      const head = slice.openStart > 0 && slice.content.firstChild?.isTextblock ? slice.content.firstChild : null;
+      if (slice.openStart > 0 && !head) return false;
+      const blocks = head ? slice.content.cut(head.nodeSize) : slice.content;
+      if (!containsToggle(blocks)) return false;
       const tr = view.state.tr.deleteSelection();
+      if (head?.textContent) tr.insertText(head.textContent);
       const start = tr.selection.$from.before(depth);
       const toggle = tr.doc.nodeAt(start)!;
       const bodyStart = start + 1 + toggle.firstChild!.nodeSize + 1;
-      tr.setNodeMarkup(start, undefined, { ...toggle.attrs, open: true }).insert(bodyStart, slice.content);
-      tr.setSelection(Selection.near(tr.doc.resolve(bodyStart + slice.content.size), -1));
+      tr.setNodeMarkup(start, undefined, { ...toggle.attrs, open: true }).insert(bodyStart, blocks);
+      tr.setSelection(Selection.near(tr.doc.resolve(bodyStart + blocks.size), -1));
       view.dispatch(tr.setMeta('uiEvent', 'paste').scrollIntoView());
       return true;
     },

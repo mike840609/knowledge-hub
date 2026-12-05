@@ -192,8 +192,22 @@ editor never holds a title of level 4–6.
      ProseMirror would split the toggle around it, leaving the body under a new
      toggle with no title. It goes to the top of that toggle's body instead,
      and the toggle opens, as Enter in a title goes to the body. Only a paste
-     that is whole blocks with a toggle among them takes this path; text, and a
-     paste that starts with open text, paste as before.
+     that has a toggle among its blocks takes this path; text alone pastes as
+     before. A paste that starts with open text (`<p>Tail</p>` then a toggle)
+     keeps that text in the title, at the caret, as plain text (its marks are
+     not kept: a toggle list's title takes none), and the blocks after it go to
+     the top of the body, so the toggle is no longer split into a titled half
+     and a titleless one.
+   - In a table cell or header, a toggle cannot fit, and ProseMirror lifted it
+     out and split the table in two, moving the cells after the caret into the
+     second table (on `main` the paste threw and was dropped). Now the toggle's
+     text (title, then body, blocks joined by a space, no markup) is pasted into
+     the cell at the caret, replacing a selection inside it, so the table keeps
+     its rows and columns and no toggle is made. Pasting it as text, rather than
+     dropping the paste, loses nothing the table could hold. A cell selection
+     (several cells chosen) is left alone: the paste does nothing. The same holds
+     for a table inside a toggle's body, and for a toggle inside a pasted list or
+     quote.
    - In a list item, a toggle pasted or dropped there makes a tight item loose,
      as a block a list command puts there does (2026-11-21 list commands spec);
      otherwise it is written without blank lines and reads back as raw HTML.
