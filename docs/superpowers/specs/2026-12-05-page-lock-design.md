@@ -54,10 +54,9 @@ discussions, sharing, and per-reader state stay open, and unlocking is always op
 
 The check is one domain rule, `assertDocumentUnlocked` (`src/modules/knowledge/domain/document-lock.ts`), called
 by each application path **after** it has taken the document row lock (`documents.lockById`, `FOR UPDATE`).
-(`create-revision.ts` spells it `if (isDocumentLocked(document)) throw new DocumentLockedError()`, the same rule.)
 Lock and unlock take the same row lock, so a save racing a lock is serialized: whichever commits first wins, and
-the other sees its result. `tests/unit/page-lock-write-points.test.ts` fails if a Knowledge application file
-takes the document row lock without either calling the rule or being listed below as allowed, so a new write
+the other sees its result. `tests/unit/page-lock-write-points.test.ts` fails if a Knowledge application function
+takes the document row lock (or updates the document row after reading it) without calling the rule or being listed there as allowed, so a new write
 path cannot forget it.
 
 Every write path found, and its decision:

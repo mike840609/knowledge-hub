@@ -7,10 +7,9 @@ import { fingerprintRevisionContent, type RevisionContentInput } from "../../dom
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractDocumentLinks } from "../../domain/document-links";
 import { isRevisionContentUnchanged } from "../../domain/revision";
-import { isDocumentLocked } from "../../domain/document-lock";
+import { assertDocumentUnlocked } from "../../domain/document-lock";
 import {
   DocumentArchivedError,
-  DocumentLockedError,
   DocumentNotFoundError,
   IntegrityViolationError,
   RevisionConflictError,
@@ -60,8 +59,7 @@ export async function createRevisionInTransaction(
   if (!document) throw new DocumentNotFoundError();
   if (document.status !== "ACTIVE") throw new DocumentArchivedError();
   // Every revision write — save, autosave, checkpoint, restore, an agent's update — is refused on a locked page.
-  // (Spelled as a condition: a bare call at this indent reads as a member to share-link-single-exception.test.ts.)
-  if (isDocumentLocked(document)) throw new DocumentLockedError();
+  assertDocumentUnlocked(document);
   const current = await repositories.revisions.findCurrent(document.id);
   if (!current) throw new IntegrityViolationError("Document current revision is missing.");
   if (current.id !== input.expectedCurrentRevisionId) {

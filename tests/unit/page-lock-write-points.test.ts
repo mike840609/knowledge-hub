@@ -19,33 +19,62 @@ function filesUnder(root: string): string[] {
   });
 }
 
+/** Each top-level function of a file, with its body (up to the next top-level function or the end of the file). */
+function functionsOf(file: string): { name: string; body: string }[] {
+  const source = readFileSync(file, "utf8");
+  const starts = [...source.matchAll(/^(?:export\s+)?(?:async\s+)?function\s+(\w+)/gm)];
+  return starts.map((match, index) => ({
+    name: `${path.basename(file)}#${match[1]}`,
+    body: source.slice(match.index, starts[index + 1]?.index),
+  }));
+}
+
+/** A function that holds the document row lock, or changes the row of a document it read first. */
+const writesDocumentRow = (body: string) =>
+  /\.documents\.lockById\(/.test(body) ||
+  (/\.documents\.findById\(/.test(body) && /\.documents\.(?:update\w*|setCurrentRevision)\(/.test(body));
+const checksLock = (body: string) => /\bassertDocumentUnlocked\(/.test(body);
+
 const ALLOWED: Record<string, string> = {
   // Reads the original to copy it; the copy starts unlocked.
-  "duplicate-document.ts": "duplicate is allowed on a locked page",
+  "duplicate-document.ts#duplicateDocumentInTransaction": "duplicate is allowed on a locked page",
   // Locking and unlocking are always open to an editor.
-  "set-document-lock.ts": "the lock itself",
+  "set-document-lock.ts#setDocumentLockInTransaction": "the lock itself",
+  // An archived document is never locked (archive is refused while locked), so there is nothing to check.
+  "set-document-lifecycle.ts#restoreDocumentInTransaction": "restore of an archived page",
 };
 
 describe("page lock write points", () => {
-  const application = filesUnder(path.join("src", "modules", "knowledge", "application"));
-  const lockers = application.filter((file) => /\.documents\.lockById\(/.test(readFileSync(file, "utf8")));
+  const writers = filesUnder(path.join("src", "modules", "knowledge", "application")).flatMap(functionsOf).filter((fn) => writesDocumentRow(fn.body));
 
   it("finds the document-row writers this was written against", () => {
-    expect(lockers.map((file) => path.basename(file)).sort()).toEqual([
-      "create-revision.ts",
-      "duplicate-document.ts",
-      "set-document-icon.ts",
-      "set-document-lifecycle.ts",
-      "set-document-lock.ts",
-      "tree-transaction.ts",
+    expect(writers.map((fn) => fn.name).sort()).toEqual([
+      "create-revision.ts#createRevisionInTransaction",
+      "duplicate-document.ts#duplicateDocumentInTransaction",
+      "set-document-icon.ts#setDocumentIconInTransaction",
+      "set-document-lifecycle.ts#archiveDocumentInTransaction",
+      "set-document-lifecycle.ts#restoreDocumentInTransaction",
+      "set-document-lock.ts#setDocumentLockInTransaction",
+      "tree-transaction.ts#assertNodeDocumentUnlocked",
     ]);
   });
 
-  it("has every one that is not allowed check the lock", () => {
-    for (const file of lockers) {
-      if (ALLOWED[path.basename(file)]) continue;
-      expect(readFileSync(file, "utf8"), file).toMatch(/assertDocumentUnlocked\(|if \(isDocumentLocked\(document\)\) throw new DocumentLockedError\(\)/);
-    }
+  it("has every function that is not allowed check the lock", () => {
+    const unchecked = writers.filter((fn) => !ALLOWED[fn.name] && !checksLock(fn.body)).map((fn) => fn.name);
+    expect(unchecked).toEqual([]);
+  });
+
+  it("allows only functions that exist and write the row", () => {
+    expect(Object.keys(ALLOWED).filter((name) => !writers.some((fn) => fn.name === name))).toEqual([]);
+  });
+
+  it("tells a checked writer from an unchecked one", () => {
+    const unchecked = "async function f() {\n  const d = await r.documents.lockById(id);\n  await r.documents.updatePageIcon(id, null, a);\n}";
+    const readThenUpdate = "async function g() {\n  const d = await r.documents.findById(id);\n  await r.documents.setCurrentRevision(id, rev, a);\n}";
+    const checked = "async function h() {\n  const d = await r.documents.lockById(id);\n  assertDocumentUnlocked(d);\n}";
+    const creates = "async function c() {\n  await r.documents.insertDraft(d);\n  await r.documents.setCurrentRevision(id, rev, a);\n}";
+    expect([unchecked, readThenUpdate, checked, creates].map(writesDocumentRow)).toEqual([true, true, true, false]);
+    expect([unchecked, readThenUpdate, checked].map(checksLock)).toEqual([false, false, true]);
   });
 
   it("checks a document node's own move and reorder", () => {
