@@ -460,12 +460,11 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         box.append(searchField, searchList, searchNote);
         searchField.addEventListener("input", renderSearch);
         // Focus going anywhere outside the controls (the quick-search palette, another field) closes the list.
-        // A window blur leaves the field focused for when the window returns; a press on the box's own padding sends focus to nothing, so the editor has it back.
+        // A window blur leaves the field focused for when the window returns. Focus going anywhere else is the reader's own choice (the grip, another field): it is not taken back.
         box.addEventListener("focusout", (event) => {
           if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
           if (!document.hasFocus()) return;
           closeSearch();
-          if (!event.relatedTarget) view.focus();
         });
         searchField.addEventListener("keydown", (event) => {
           if (event.isComposing || event.keyCode === 229) return;
@@ -477,8 +476,8 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
           }
           if (event.key === "Enter") { event.preventDefault(); runSearch(searchShown[searchAt]); }
         });
-        // The field keeps the focus: a press on an option must not take it.
-        searchList.addEventListener("mousedown", (event) => event.preventDefault());
+        // The field keeps the focus: a press on an option, or on the box's own padding, must not take it.
+        box.addEventListener("mousedown", (event) => { if (event.target !== searchField) event.preventDefault(); });
         searchList.addEventListener("click", (event) => {
           const option = (event.target as Element).closest('[role="option"]');
           if (option) runSearch(searchShown[[...searchList.children].indexOf(option)]);
