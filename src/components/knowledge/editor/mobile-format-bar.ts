@@ -5,7 +5,7 @@ import { liftListItemCommand, sinkListItemCommand, toggleEmphasisCommand, toggle
 import { toggleStrikethroughCommand } from "@milkdown/kit/preset/gfm";
 import { redoDepth, undoDepth } from "@milkdown/kit/prose/history";
 import { liftListItem, sinkListItem } from "@milkdown/kit/prose/schema-list";
-import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
+import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { Bold, Code, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
@@ -13,6 +13,7 @@ import { usesTouch } from "./block-gutter";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
+import { typingCode } from "./typing-code";
 
 /**
  * The formatting bar above a phone's keyboard (`docs/superpowers/specs/2026-12-05-mobile-format-bar-design.md`).
@@ -49,11 +50,12 @@ const call = (command: { key: CmdKey<unknown> }) => (ctx: Ctx) => { ctx.get(comm
  * text carries no mark, so one stored mark would make only the first typed character code. The plugin's state holds the mode
  * until the caret is moved or leaves the line, and `appendTransaction` stores the mark again after each edit.
  */
-const typingCode = new PluginKey<boolean>("khMobileFormatBar");
+/** Whether the schema lets the caret's block carry the mark: not a code block, say, where the button would press and mark nothing. */
+const inlineCodeAllowed = (view: EditorView) => { const type = view.state.schema.marks.inlineCode; return Boolean(type) && view.state.selection.$from.parent.type.allowsMarkType(type); };
 function inlineCode(ctx: Ctx, view: EditorView) {
   const type = view.state.schema.marks.inlineCode;
+  if (!type || !inlineCodeAllowed(view)) return;
   if (!view.state.selection.empty) { call(toggleInlineCodeCommand)(ctx); return; }
-  if (!type) return;
   const on = markActive(view, "inlineCode");
   view.dispatch((on ? view.state.tr.removeStoredMark(type) : view.state.tr.addStoredMark(type.create())).setMeta(typingCode, !on));
 }
@@ -68,7 +70,7 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Bold", Icon: Bold, run: call(toggleStrongCommand), pressed: (view) => markActive(view, "strong") },
   { label: "Italic", Icon: Italic, run: call(toggleEmphasisCommand), pressed: (view) => markActive(view, "emphasis") },
   { label: "Strikethrough", Icon: Strikethrough, run: call(toggleStrikethroughCommand), pressed: (view) => markActive(view, "strike_through") },
-  { label: "Inline code", Icon: Code, run: inlineCode, pressed: (view) => markActive(view, "inlineCode") },
+  { label: "Inline code", Icon: Code, run: inlineCode, pressed: (view) => markActive(view, "inlineCode"), disabled: (view) => !inlineCodeAllowed(view) },
   "separator",
   { label: "Bulleted list", Icon: List, ...list("bullet") },
   { label: "Numbered list", Icon: ListOrdered, ...list("ordered") },
@@ -98,6 +100,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     apply: (tr, on, before, after) => {
       const meta = tr.getMeta(typingCode) as boolean | undefined;
       if (meta !== undefined) return meta;
+      // Undo and Redo put back a document the mode was not typed into.
+      if (tr.getMeta("history$")) return false;
       if (!on || !after.selection.empty) return false;
       // Typing keeps the mode; a moved caret, or an edit that leaves the line (Enter), ends it.
       return tr.docChanged ? before.selection.$from.start() === after.selection.$from.start() : before.selection.eq(after.selection);
@@ -201,7 +205,13 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       if (show) schedule();
     }
     // Focus leaving the text for the bar itself (a hardware Tab) keeps it; anywhere else hides it.
-    const blur = (event: FocusEvent) => { if (event.relatedTarget instanceof Node && bar.contains(event.relatedTarget)) return; sync(); };
+    const blur = (event: FocusEvent) => {
+      if (event.relatedTarget instanceof Node && bar.contains(event.relatedTarget)) return;
+      // The keyboard is going: the mode does not wait at the same caret for the next focus.
+      const code = view.state.schema.marks.inlineCode;
+      if (code && typingCode.getState(view.state)) view.dispatch(view.state.tr.removeStoredMark(code).setMeta(typingCode, false));
+      sync();
+    };
     const barBlur = (event: FocusEvent) => { if (event.relatedTarget instanceof Node && (bar.contains(event.relatedTarget) || dom.contains(event.relatedTarget))) return; queueMicrotask(sync); };
     dom.addEventListener("focus", sync);
     dom.addEventListener("blur", blur);

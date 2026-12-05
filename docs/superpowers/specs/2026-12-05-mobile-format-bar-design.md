@@ -53,13 +53,13 @@ bar does not repeat them.
    ancestor (or the page) is scrolled by that much. While the bar shows, the editor carries `data-format-bar`, and a
    bottom margin as tall as the bar, so the last line can always be scrolled above it. The selection toolbar (z-index
    20, under the bar's 30) keeps clear of it too: while the bar shows, its flip and shift middleware carry the bar's
-   height as bottom padding (`barInset` in `selection-toolbar.ts`), so Turn into, Link and Comment are never beneath it.
+   height as bottom padding (`barInset` in `selection-toolbar.ts`), so Turn into, Link and Comment are never beneath it. It reads the bar that shows (`.kh-format-bar:not([hidden])`), since two editors may each mount a bar.
 4. **The buttons, in order.** Each runs an existing command, and nothing else:
 
    | Button (accessible name) | Runs | Pressed / disabled |
    | --- | --- | --- |
    | Block commands (`/`) | `openBlockListAtCaret` in `slash-commands.ts`: on an empty line the very `openBlockList` the gutter's `+` runs (it writes a plain `/`, whatever marks were stored on the line, as a marked `/` opens no list); after text, writes ` /` (a space first unless one is there) so the inline `/` list opens as when typed (keys spec, decision 7) | disabled with a selection, where `/` opens no list (a heading, a code block, inline code, a link, a line's start before text) |
-   | Bold, Italic, Strikethrough, Inline code | `toggleStrongCommand`, `toggleEmphasisCommand`, `toggleStrikethroughCommand`, `toggleInlineCodeCommand`, as the selection toolbar's buttons. At a caret Inline code stores the `inlineCode` mark itself (Milkdown's command does nothing without a range), and holds that mode while typing continues on the line, since code is not an inclusive mark | `aria-pressed` from the selection toolbar's own `markActive` (stored marks at a caret) |
+   | Bold, Italic, Strikethrough, Inline code | `toggleStrongCommand`, `toggleEmphasisCommand`, `toggleStrikethroughCommand`, `toggleInlineCodeCommand`, as the selection toolbar's buttons. At a caret Inline code stores the `inlineCode` mark itself (Milkdown's command does nothing without a range), and holds that mode while typing continues on the line, since code is not an inclusive mark; the mode ends when the caret moves or leaves the line, on Undo or Redo, on blur, and when `/` writes its own `/` on an empty line (which would otherwise be stored as code and close the list) | `aria-pressed` from the selection toolbar's own `markActive` (stored marks at a caret); Inline code is disabled where the caret's block takes no `inlineCode` mark (a code block) |
    | Bulleted list, Numbered list, To-do list | `toggleList` from `notion-keys.ts` (`Mod-Shift-8/7/9`) | `aria-pressed` when the caret's item is that kind (`listKindAt`); pressing again lifts it |
    | Outdent, Indent | Milkdown's `liftListItemCommand` / `sinkListItemCommand` (its Shift-Tab / Tab in a list) | disabled where `liftListItem` / `sinkListItem` would refuse |
    | Undo, Redo | Milkdown's `undoCommand` / `redoCommand` (⌘Z / ⌘⇧Z) | disabled at `undoDepth` / `redoDepth` 0 |
@@ -107,9 +107,9 @@ Recorded here as an open item rather than changed.
   blur and when read-only, and absent without touch; each button runs its command (bold at a caret stores the mark
   and the next typed text is bold, a list toggles on and off, indent and outdent nest and un-nest, undo and redo,
   `/` opens the list on an empty line and after text, and a plain `/` after Bold on an empty line; Inline code at a
-  caret makes the keys typed after it code, and ends when the caret moves); `aria-pressed` follows marks and lists;
+  caret makes the keys typed after it code, and ends when the caret moves, on Undo and on blur; `/` after Inline code on an empty line opens the list with a plain query; Inline code is disabled in a code block); `aria-pressed` follows marks and lists;
   `pointerdown` is cancelled; the roving tab stop, arrow keys, Home, End and Escape; `formatBarTop`, `caretClearance`
-  and `barInset` as pure functions; and `place()` against a fake `visualViewport` that differs from the window
+  and `barInset` as pure functions, and it reading the visible bar when two are mounted; and `place()` against a fake `visualViewport` that differs from the window
   (it follows the viewport's bottom, falls back to `innerHeight` without one, and scrolls a covered caret clear by
   exactly `caretClearance`).
 - `tests/e2e/zz-mobile-format-bar.spec.ts`, in a `Pixel 7` context: the bar shows on focus at the bottom of the

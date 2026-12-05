@@ -5,7 +5,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { caretClearance, formatBarTop, mobileFormatBar } from "@/components/knowledge/editor/mobile-format-bar";
-import { barInset } from "@/components/knowledge/editor/selection-toolbar";
+import { barInset, visibleFormatBar } from "@/components/knowledge/editor/selection-toolbar";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
 const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
@@ -226,6 +226,77 @@ describe("buttons", () => {
     expect(document.querySelector<HTMLElement>(".kh-slash-menu")!.hidden).toBe(false);
   });
 
+  /** An empty paragraph at the document's end, the caret in it. */
+  function emptyLine(view: EditorView) {
+    view.dispatch(view.state.tr.insert(view.state.doc.content.size, view.state.schema.nodes.paragraph.create()));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, view.state.doc.content.size - 1)));
+  }
+
+  it("/ after Inline code on an empty line ends the code mode: the list opens and the query is plain text", async () => {
+    const { editor, view } = await open("First\n\n");
+    emptyLine(view);
+    button("Inline code").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("true");
+    button("Block commands").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    type(view, "h");
+    const line = view.state.doc.lastChild!;
+    expect(line.textContent).toBe("/h");
+    expect(line.childCount).toBe(1);
+    expect(line.firstChild!.marks).toHaveLength(0);
+    expect(document.querySelector<HTMLElement>(".kh-slash-menu")!.hidden).toBe(false);
+    expect(editor.getMarkdown()).not.toContain("`");
+  });
+
+  it("/ after Bold and then Inline code on an empty line is a plain /, and the list opens", async () => {
+    const { view } = await open("First\n\n");
+    emptyLine(view);
+    button("Bold").click();
+    button("Inline code").click();
+    button("Block commands").click();
+    expect(view.state.doc.lastChild!.textContent).toBe("/");
+    expect(view.state.doc.lastChild!.firstChild!.marks).toHaveLength(0);
+    type(view, "h");
+    expect(view.state.doc.lastChild!.childCount).toBe(1);
+    expect(document.querySelector<HTMLElement>(".kh-slash-menu")!.hidden).toBe(false);
+  });
+
+  it("Inline code is disabled where the block takes no marks (a code block), and a press there marks nothing", async () => {
+    const { view } = await open("```\ncode\n```\n\nWords");
+    caretAfter(view, "code");
+    expect(button("Inline code").disabled).toBe(true);
+    button("Inline code").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    type(view, "x");
+    expect(view.state.doc.firstChild!.firstChild!.marks).toHaveLength(0);
+    caretAfter(view, "Words");
+    expect(button("Inline code").disabled).toBe(false);
+  });
+
+  it("the code mode ends on Undo and Redo", async () => {
+    const { view } = await open("Some text");
+    caretAfter(view, "Some text");
+    type(view, "!");
+    button("Inline code").click();
+    type(view, "a");
+    button("Undo").click();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    type(view, "b");
+    expect(view.state.doc.firstChild!.lastChild!.marks).toHaveLength(0);
+  });
+
+  it("the code mode ends when the editor loses focus, though the caret stays", async () => {
+    const { editor, view } = await open("Some text");
+    caretAfter(view, "Some text");
+    button("Inline code").click();
+    type(view, "a");
+    (view.dom as HTMLElement).blur();
+    view.focus();
+    expect(button("Inline code").getAttribute("aria-pressed")).toBe("false");
+    type(view, "b");
+    expect(editor.getMarkdown().trim()).toBe("Some text`a`b");
+  });
+
   it("/ is disabled where a / opens no list: a selection, a heading, a line's start before text", async () => {
     const { view } = await open("# Title\n\nWords");
     caretAfter(view, "Title");
@@ -316,6 +387,23 @@ describe("selection toolbar boundary", () => {
     expect(barInset({ hidden: false, offsetHeight: 53 })).toEqual({ bottom: 53 });
     expect(barInset({ hidden: true, offsetHeight: 53 })).toEqual({ bottom: 0 });
     expect(barInset(null)).toEqual({ bottom: 0 });
+  });
+
+  it("the inset reads the bar that shows, not the first one in the document", async () => {
+    await open("One");
+    const first = bar();
+    (document.activeElement as HTMLElement | null)?.blur();
+    expect(first.hidden).toBe(true);
+    await open("Two");
+    const bars = document.querySelectorAll<HTMLElement>(".kh-format-bar");
+    expect(bars).toHaveLength(2);
+    expect(bars[0].hidden).toBe(true);
+    expect(bars[1].hidden).toBe(false);
+    expect(visibleFormatBar()).toBe(bars[1]);
+    Object.defineProperty(bars[1], "offsetHeight", { configurable: true, value: 53 });
+    expect(barInset(visibleFormatBar())).toEqual({ bottom: 53 });
+    bars[1].hidden = true;
+    expect(visibleFormatBar()).toBeNull();
   });
 });
 

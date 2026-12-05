@@ -35,7 +35,9 @@ const tooltip = tooltipFactory("khSelectionToolbar");
 export function barInset(bar: Pick<HTMLElement, "hidden" | "offsetHeight"> | null): { bottom: number } {
   return { bottom: bar && !bar.hidden ? bar.offsetHeight : 0 };
 }
-const formatBarInset = () => barInset(document.querySelector<HTMLElement>(".kh-format-bar"));
+/** The bar that shows: with two editors mounted the first in the document may be the hidden one. */
+export const visibleFormatBar = (root: ParentNode = document) => root.querySelector<HTMLElement>(".kh-format-bar:not([hidden])");
+const formatBarInset = () => barInset(visibleFormatBar());
 
 export function markActive(view: EditorView, name: string): boolean {
   const type = view.state.schema.marks[name];

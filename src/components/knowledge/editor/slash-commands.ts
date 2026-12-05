@@ -10,6 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { blockKind, canTurnInto, dispatchBlockAction, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
 import { isoDate } from "./date-text";
+import { typingCode } from "./typing-code";
 import { keepsAsText } from "./wiki-link";
 
 // `aliases` match by prefix (what a Notion hand types: /h2, /todo, /ul); label and `words` match anywhere.
@@ -123,7 +124,8 @@ export function openBlockList(view: EditorView): boolean {
   if (!view.editable || !key.get(view.state) || !empty || !line(view.state) || $from.parent.content.size) return false;
   // Plain, whatever marks are stored on the empty line (Bold tapped first on the phone bar): `detect` rejects a "/" that
   // carries one, so a marked "/" would open no list and be saved as `**/**`.
-  view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.text("/"), false).setMeta(OPEN, true));
+  // The bar's typing-code mode (Inline code tapped on this empty line) ends here, or it would store code again for the query.
+  view.dispatch(view.state.tr.replaceSelectionWith(view.state.schema.text("/"), false).setMeta(OPEN, true).setMeta(typingCode, false));
   return true;
 }
 /**
