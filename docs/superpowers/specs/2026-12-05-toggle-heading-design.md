@@ -194,17 +194,34 @@ editor never holds a title of level 4–6.
      and the toggle opens, as Enter in a title goes to the body. Only a paste
      that has a toggle among its blocks takes this path; text alone pastes as
      before. A paste that starts with open text (`<p>Tail</p>` then a toggle)
-     keeps that text in the title, at the caret, as plain text (its marks are
-     not kept: a toggle list's title takes none), and the blocks after it go to
+     keeps that text in the title, at the caret, and the blocks after it go to
      the top of the body, so the toggle is no longer split into a titled half
-     and a titleless one.
+     and a titleless one. The first block need not be a paragraph: ProseMirror
+     fits a leading heading, list or quote to the title as something that is
+     not a textblock (and the toggle was split again, leaving a second toggle
+     with an empty title), so the first *textblock* of the paste's open start,
+     whichever block holds it, is the title's text, and what is left of those
+     blocks (a list without its first item's paragraph, a table, a second
+     heading) goes to the top of the body, ahead of the toggle. The title keeps
+     the text's marks where it can hold them (a toggle heading's) and a
+     wikilink as its `wiki_link` node, so the link index keeps the edge. A
+     toggle list's title is `text*`: it can hold neither a mark nor the node,
+     and `[[…]]` written as text in `<summary>` is no edge. So a first block
+     with a wikilink goes to the body whole, as a paragraph, and the title is
+     left as it was (a first block without one is written to the title as
+     plain text). What the body cannot hold (a stray table row) is kept as one
+     paragraph per textblock. The paste never leaves a toggle with an empty
+     title.
    - In a table cell or header, a toggle cannot fit, and ProseMirror lifted it
      out and split the table in two, moving the cells after the caret into the
      second table (on `main` the paste threw and was dropped). Now the toggle's
-     text (title, then body, blocks joined by a space, no markup) is pasted into
-     the cell at the caret, replacing a selection inside it, so the table keeps
-     its rows and columns and no toggle is made. Pasting it as text, rather than
-     dropping the paste, loses nothing the table could hold. A cell selection
+     text (title, then body, blocks joined by a space) is pasted into the cell
+     at the caret, replacing a selection inside it, so the table keeps its rows
+     and columns and no toggle is made. A wikilink in it is pasted as its node,
+     which a cell can hold (a hard break is a space, an image its alt text),
+     and marks are kept, so the link index keeps the edge; what is lost is the
+     toggle itself and the block structure (headings, lists) of what it held,
+     which a cell does not hold. A cell selection
      (several cells chosen) is left alone: the paste does nothing. The same holds
      for a table inside a toggle's body, and for a toggle inside a pasted list or
      quote.

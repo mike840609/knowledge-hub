@@ -1,6 +1,6 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
-import { type Fragment, type Node as ProseNode, Slice } from '@milkdown/kit/prose/model';
+import { Fragment, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
 import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
@@ -178,6 +178,75 @@ export function closePastedToggles(slice: Slice): Slice {
 }
 
 /**
+ * The inline content of the textblocks of `content`, as they read on one line, for a place that holds only
+ * inline content (a table cell, a toggle's title): blocks joined by a space, a wikilink kept as its node where
+ * `parent` can hold one and as its raw `[[…]]` text where it cannot (a toggle list's title is `text*`), and
+ * marks kept where `parent` allows them. Nothing is dropped but markup: a hard break is a space, an image is
+ * its alt text.
+ */
+function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): ProseNode[] {
+  const out: ProseNode[] = [];
+  const add = (node: ProseNode, marks = node.marks) => out.push(node.mark(parent.type.allowedMarks(marks)));
+  const textblocks: ProseNode[] = [];
+  content.descendants(node => { if (node.isTextblock) { textblocks.push(node); return false; } return true; });
+  textblocks.forEach((block, index) => {
+    if (index) out.push(schema.text(' '));
+    block.forEach(node => {
+      if (node.isText) add(node);
+      else if (node.type.name === 'wiki_link' && parent.type.contentMatch.matchType(node.type)) add(node);
+      else if (node.type.name === 'wiki_link') add(schema.text(String(node.attrs.raw ?? '')), node.marks);
+      else add(schema.text(node.type.name === 'image' && node.attrs.alt ? String(node.attrs.alt) : ' '), node.marks);
+    });
+  });
+  const blank = (node: ProseNode | undefined) => node?.isText && !node.text!.trim();
+  while (blank(out[0])) out.shift();
+  while (blank(out[out.length - 1])) out.pop();
+  if (out[0]?.isText) out[0] = schema.text(out[0].text!.trimStart(), out[0].marks);
+  const last = out.length - 1;
+  if (out[last]?.isText) out[last] = schema.text(out[last].text!.trimEnd(), out[last].marks);
+  return out;
+}
+
+/**
+ * The first textblock of a pasted slice's open start, taken out of the blocks that hold it, with what is left
+ * (a list loses its first item's paragraph, a quote its first paragraph). What a paste writes into a title is
+ * that textblock's inline content, whichever block it came in: a heading, a list, a quote, a code block.
+ */
+function cutHead(content: Fragment, open: number): { head: ProseNode; rest: Fragment } | null {
+  const first = content.firstChild;
+  if (!first) return null;
+  if (first.isTextblock) return { head: first, rest: content.cut(first.nodeSize) };
+  if (open <= 0 || first.isLeaf) return null;
+  const inner = cutHead(first.content, open - 1);
+  if (!inner) return null;
+  const after = content.cut(first.nodeSize);
+  return { head: inner.head, rest: inner.rest.size ? Fragment.from(first.copy(inner.rest)).append(after) : after };
+}
+
+/**
+ * What a toggle's body can hold of `content`. The context a copy carries (a body, a title with nothing around
+ * it) is not a block of its own: its blocks are. If what is left is still not something a body holds (a stray
+ * table row), every textblock's text is kept, as a paragraph each.
+ */
+function asBodyBlocks(content: Fragment, schema: Schema): Fragment {
+  const { details_body, paragraph } = schema.nodes;
+  const out: ProseNode[] = [];
+  content.forEach(node => {
+    const name = node.type.name;
+    if (name === 'details_body') out.push(...asBodyBlocks(node.content, schema).content);
+    else if (name === 'details' && node.firstChild?.type.name === 'details_body') out.push(...asBodyBlocks(node.firstChild.content, schema).content);
+    else if (name === 'details_summary') out.push(paragraph.create(null, node.content));
+    else if (name === 'details_heading') out.push(node.firstChild!);
+    else out.push(node);
+  });
+  const blocks = Fragment.fromArray(out);
+  if (details_body.validContent(blocks)) return blocks;
+  const lines: ProseNode[] = [];
+  blocks.descendants(node => { if (node.isTextblock) lines.push(paragraph.create(null, node.content)); return !node.isTextblock; });
+  return Fragment.fromArray(lines);
+}
+
+/**
  * A toggle pasted or dropped into a tight list item would be written without blank lines around it and read
  * back as raw HTML in a paragraph; its item goes loose, as a block put there by a list command makes it
  * (2026-11-21 list commands spec, "A block put inside a list item makes that item loose").
@@ -217,25 +286,36 @@ const interaction = $prose(() => new Plugin({
     //   text in the title, and the blocks after it go to the body.
     handlePaste(view, _event, slice) {
       if (!view.editable || !containsToggle(slice.content)) return false;
-      const { selection } = view.state;
+      const { selection, schema } = view.state;
       const { $from } = selection;
       for (let depth = $from.depth; depth > 0; depth -= 1) {
         const name = $from.node(depth).type.name;
         if (name !== 'table_cell' && name !== 'table_header') continue;
         // A cell selection is not a caret to write at: leave the table as it is.
-        const text = slice.content.textBetween(0, slice.content.size, ' ', ' ').trim();
-        if (selection instanceof TextSelection && text) view.dispatch(view.state.tr.insertText(text).setMeta('uiEvent', 'paste').scrollIntoView());
+        const line = inlineLine(slice.content, schema, $from.parent);
+        if (selection instanceof TextSelection && line.length) view.dispatch(view.state.tr.replaceSelection(new Slice(Fragment.from(line), 0, 0)).setMeta('uiEvent', 'paste').scrollIntoView());
         return true;
       }
-      const depth = toggleTitleDepth($from);
-      if (depth === null) return false;
-      // A leading open textblock is the title's own text; the blocks after it are what goes to the body.
-      const head = slice.openStart > 0 && slice.content.firstChild?.isTextblock ? slice.content.firstChild : null;
-      if (slice.openStart > 0 && !head) return false;
-      const blocks = head ? slice.content.cut(head.nodeSize) : slice.content;
-      if (!containsToggle(blocks)) return false;
+      if (toggleTitleDepth($from) === null) return false;
+      // A paste that starts open takes its first textblock, whichever block it came in, as the title's own
+      // text; the blocks after it are what goes to the body. One that starts with a whole block puts all of it there.
+      const cut = slice.openStart > 0 ? cutHead(slice.content, slice.openStart) : null;
+      if (slice.openStart > 0 && !cut) return false;
+      let head = cut?.head ?? null;
+      let rest = cut ? cut.rest : slice.content;
+      // A toggle list's title is `text*`: a wikilink cannot be a node there, and written as text in `<summary>`
+      // the link index would not count it. That text goes to the body as its own paragraph, link and marks intact.
+      if (head && $from.parent.type.name === 'details_summary' && head.content.content.some(node => node.type.name === 'wiki_link')) {
+        rest = Fragment.from(schema.nodes.paragraph.create(null, head.content)).append(rest);
+        head = null;
+      }
+      const blocks = asBodyBlocks(rest, schema);
+      if (!blocks.size || !containsToggle(blocks)) return false;
       const tr = view.state.tr.deleteSelection();
-      if (head?.textContent) tr.insertText(head.textContent);
+      const depth = toggleTitleDepth(tr.selection.$from);
+      if (depth === null) return true;
+      const line = head ? inlineLine(Fragment.from(head), schema, tr.selection.$from.parent) : [];
+      if (line.length) tr.replaceSelection(new Slice(Fragment.from(line), 0, 0));
       const start = tr.selection.$from.before(depth);
       const toggle = tr.doc.nodeAt(start)!;
       const bodyStart = start + 1 + toggle.firstChild!.nodeSize + 1;

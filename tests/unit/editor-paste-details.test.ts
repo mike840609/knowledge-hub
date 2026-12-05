@@ -5,6 +5,7 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
 // Pasting a toggle (toggle list or toggle heading) as HTML, through the rendered editor
@@ -282,5 +283,97 @@ describe("pasting text then a toggle into a toggle's title", () => {
     expect(view.state.doc.childCount).toBe(1);
     expect(view.state.doc.firstChild!.firstChild!.type.name).toBe("details_heading");
     expect((await open(editor.getMarkdown())).editor.getMarkdown()).toBe(editor.getMarkdown());
+  });
+});
+
+/** The links a saved document's index would hold, without line numbers. */
+const links = (markdown: string) => extractDocumentLinks(markdown).map(({ kind, target }) => ({ kind, target }));
+const PAGE = [{ kind: "WIKI", target: "Page" }];
+/** The toggles of `doc` whose title is empty: what the bug this fix removes left behind. */
+const emptyTitles = (doc: ProseNode) => {
+  let empty = 0;
+  doc.descendants(node => { if (node.type.name === "details" && !node.firstChild!.textContent) empty += 1; });
+  return empty;
+};
+
+// The wikilink round trip (CLAUDE.md): a `[[…]]` in what is pasted is a node, and must be written back as one,
+// or the document's link index loses the edge when it is saved from here.
+describe("pasting a toggle that holds a wikilink", () => {
+  const withLink = "<details open><summary>Title</summary><div data-details-body><p>See [[Page]] x</p></div></details>";
+
+  it.each([
+    ["a body cell, at its end", "cell", "| cellTitle See [[Page]] x | d |"],
+    ["a header cell, at its end", "a", "| aTitle See [[Page]] x | b |"],
+  ])("into %s keeps the link as a node", async (_where, at, written) => {
+    const { editor, view } = await open("| a | b |\n|---|---|\n| cell | d |\n");
+    caretAt(view, endOf(view, at));
+    paste(view, { "text/html": withLink, "text/plain": "Title\n\nSee [[Page]] x" });
+    let nodes = 0;
+    view.state.doc.descendants(node => { if (node.type.name === "wiki_link") nodes += 1; });
+    expect(nodes).toBe(1);
+    const saved = editor.getMarkdown();
+    expect(saved.split("\n")).toContain(written);
+    expect(links(saved)).toEqual(PAGE);
+    expect(links((await open(saved)).editor.getMarkdown())).toEqual(PAGE);
+  });
+
+  const lead = "<p>A [[Page]] <strong>B</strong></p>";
+  const plain = "A [[Page]] B\n\nTitle\n\nInside";
+  it("at the start of a paste into a toggle heading's title, stays a node in the title, with its marks", async () => {
+    const { editor, view } = await open(headingMarkdown);
+    caretAt(view, endOf(view, "Title"));
+    paste(view, { "text/html": lead + TOGGLE_LIST["text/html"], "text/plain": plain });
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(`<details open>\n<summary>\n\n## TitleA [[Page]] **B**\n\n</summary>\n\n${listMarkdown}\nInside\n\n</details>\n`);
+    expect(links(saved)).toEqual(PAGE);
+    expect(links((await open(saved)).editor.getMarkdown())).toEqual(PAGE);
+  });
+
+  // A toggle list's title is `text*`: it cannot hold the node, and `[[…]]` written as text in `<summary>` is no edge.
+  it("at the start of a paste into a toggle list's title, goes to the top of the body as a paragraph, link and marks intact", async () => {
+    const { editor, view } = await open("<details>\n<summary>Title</summary>\n\nBody\n\n</details>\n");
+    caretAt(view, endOf(view, "Title"));
+    paste(view, { "text/html": lead + TOGGLE_LIST["text/html"], "text/plain": plain });
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(`<details open>\n<summary>Title</summary>\n\nA [[Page]] **B**\n\n${listMarkdown}\nBody\n\n</details>\n`);
+    expect(links(saved)).toEqual(PAGE);
+    expect(links((await open(saved)).editor.getMarkdown())).toEqual(PAGE);
+  });
+});
+
+// A block before the toggle (a heading, a list, a quote, a code block, a table, several blocks) is fitted to the
+// title by ProseMirror as something that is not a textblock, and the toggle was split around the paste: the title
+// took the first block's text, the body became an empty paragraph, and a second toggle with no title held the old
+// body. The first block's text goes to the title and the rest to the top of the body, whatever the first block is
+// (a wikilink in that text stays in the title of a toggle heading, and goes to the body for a toggle list).
+describe.each([
+  ["a toggle list", "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n", ["Outer", "Hd ", "Title", "Inside", "Body"]],
+  ["a toggle heading", "<details>\n<summary>\n\n## Outer\n\n</summary>\n\nBody\n\n</details>\n", ["OuterHd ", "Title", "Inside", "Body"]],
+])("pasting a block, then a toggle, into %s's title", (_name, outer, linkTexts) => {
+  const toggle = TOGGLE_LIST["text/html"];
+  it.each([
+    ["a heading", "<h3>Hd</h3>", ["OuterHd", "Title", "Inside", "Body"]],
+    ["a list", "<ul><li>a</li><li>b</li></ul>", ["Outera", "b", "Title", "Inside", "Body"]],
+    ["a quote", "<blockquote><p>q</p></blockquote>", ["Outerq", "Title", "Inside", "Body"]],
+    ["a code block", "<pre><code>c</code></pre>", ["Outerc", "Title", "Inside", "Body"]],
+    ["a table", "<table><tr><th>h</th></tr><tr><td>x</td></tr></table>", ["Outer", "h", "x", "Title", "Inside", "Body"]],
+    ["several blocks", "<p>A</p><h2>H</h2><p>C</p>", ["OuterA", "H", "C", "Title", "Inside", "Body"]],
+    ["a heading with a wikilink", "<h3>Hd [[Page]]</h3>", linkTexts],
+  ])("%s first keeps every block, makes no toggle without a title and reads back the same", async (_what, before, texts) => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/html": before + toggle, "text/plain": "x" });
+    const doc = view.state.doc;
+    expect(textblocks(doc)).toEqual(texts);
+    expect(doc.childCount).toBe(1);
+    expect(emptyTitles(doc)).toBe(0);
+    expect(doc.firstChild!.attrs.open).toBe(true);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toMatch(/<summary><\/summary>|<summary>\n\n##\n\n<\/summary>/);
+    expect(saved.match(/<details/g)).toHaveLength(2);
+    const again = await open(saved);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    expect(textblocks(again.view.state.doc)).toEqual(texts);
+    expect(links(saved)).toEqual(before.includes("[[Page]]") ? PAGE : []);
   });
 });
