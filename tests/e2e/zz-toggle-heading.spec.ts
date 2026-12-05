@@ -85,3 +85,44 @@ test("toggle heading: made from /, saved as a heading in a summary, and folded w
   await page.keyboard.press("Space");
   await expect(body).toBeVisible();
 });
+
+// Toggle heading spec, Follow-up fixes 4: toggle HTML pasted at the end of a paragraph with text in it.
+test("toggle heading: a toggle list and a toggle heading pasted as HTML at the end of a paragraph land after it", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const workspaceId = await mySpace(page);
+  const note = await createNote(page, workspaceId, unique("Toggle paste"), "First line\n\nSecond line");
+  await page.goto(note.url);
+  const surface = page.locator("main").getByRole("textbox", { name: "Content" });
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  const pasteHtmlAtEndOf = async (text: string, html: string, plain: string) => {
+    await surface.locator(":scope > p", { hasText: text }).click();
+    await page.keyboard.press("End");
+    // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key.
+    await page.waitForTimeout(150);
+    await page.evaluate(async ([markup, words]) => {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([markup], { type: "text/html" }),
+        "text/plain": new Blob([words], { type: "text/plain" }),
+      })]);
+    }, [html, plain]);
+    await page.keyboard.press("ControlOrMeta+v");
+  };
+
+  await pasteHtmlAtEndOf("First line", "<details open><summary>Pasted list</summary><div data-details-body><p>List body</p></div></details>", "Pasted list\n\nList body");
+  await expect(surface.locator("details summary", { hasText: "Pasted list" })).toHaveCount(1);
+  await pasteHtmlAtEndOf("Second line", "<details open><summary><h2>Pasted heading</h2></summary><div data-details-body><p>Heading body</p></div></details>", "Pasted heading\n\nHeading body");
+  await expect(surface.locator("details summary.kh-toggle-heading h2", { hasText: "Pasted heading" })).toHaveCount(1);
+  // Each lands as a block after its paragraph, which keeps its text.
+  await expect(surface.locator(":scope > p")).toHaveText(["First line", "Second line"]);
+  await expect(surface.locator(":scope > details")).toHaveCount(2);
+
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
+  const exported = await page.request.get(`/api/documents/${note.documentId}/export`);
+  expect(exported.ok()).toBe(true);
+  expect(await exported.text()).toContain([
+    "First line",
+    "<details open>\n<summary>Pasted list</summary>\n\nList body\n\n</details>",
+    "Second line",
+    "<details open>\n<summary>\n\n## Pasted heading\n\n</summary>\n\nHeading body\n\n</details>\n",
+  ].join("\n\n"));
+});
