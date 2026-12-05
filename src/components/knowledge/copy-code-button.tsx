@@ -66,7 +66,7 @@ export function CopyCodeButton({ language, text, label = "Copy code", failureHin
           {language}
         </span>
       )}
-      <span aria-live="polite" className={`text-caption ${failureHint && outcome === "failed" ? "max-w-64 text-right" : "whitespace-nowrap"} ${outcome === "failed" ? "text-kh-danger" : "text-kh-text-muted"} ${outcome ? "pl-1.5" : ""}`}>
+      <span aria-live="polite" className={`text-caption ${failureHint && outcome === "failed" ? "w-max max-w-[16rem] text-right" : "whitespace-nowrap"} ${outcome === "failed" ? "text-kh-danger" : "text-kh-text-muted"} ${outcome ? "pl-1.5" : ""}`}>
         {outcome === "copied" ? "Copied" : outcome === "failed" ? (failureHint ? `Could not copy. ${failureHint}` : "Could not copy") : ""}
       </span>
       <Button variant="ghost" size="sm" icon aria-label={label} onClick={copy}>
