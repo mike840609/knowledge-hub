@@ -962,7 +962,8 @@ Turn into entry is enabled only when every block can take it, Copy link to
 heading is not offered, opening the menu keeps the range, and the live region
 reports the result (`3 blocks duplicated`). The grip of a block outside the
 range ends it and acts on its own block. `Alt+F10` in the editor moves focus to the controls (with the caret in a table cell, to that table's controls, below), and
-the editor says so (`aria-keyshortcuts`); Escape closes the menu, or returns
+the editor says so (`aria-keyshortcuts`); `Mod-Shift-K` opens the same actions as one flat list with a search field (a
+combobox over a listbox, in the menu's popup look; `2026-12-05-editor-block-search-design.md`); Escape closes the menu, or returns
 from Turn into to the block menu, and finally goes back to the text. While a
 block is dragged it is tinted `kh-bg-selected` and a 2px `--kh-primary` line
 marks where it will land; a grip inside a range drags the range, every block of

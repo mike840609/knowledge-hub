@@ -1308,6 +1308,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 .kh-block-move-menu button[aria-current="true"], .kh-block-move-menu button[aria-checked="true"] { @apply bg-kh-bg-selected font-medium text-kh-selected-text; }
 .kh-block-menu-separator { height: 1px; margin: 4px; background: var(--kh-border); }
 .kh-slash-menu { width: 18rem; max-width: calc(100vw - 1rem); max-height: min(24rem, 60vh); overflow-y: auto; }
+/* The block action search (2026-12-05 spec): the grip menu's popup, holding a field above a list of options. */
+.kh-block-search { width: 18rem; max-width: calc(100vw - 1rem); }
+.kh-block-search-list { margin-top: 4px; max-height: min(20rem, 50vh); overflow-y: auto; }
 .kh-emoji-menu { position: fixed; z-index: 50; width: 18rem; max-width: calc(100vw - 1rem); max-height: min(20rem, 50vh); overflow-y: auto; @apply rounded-lg border border-kh-border bg-kh-bg-raised p-1 shadow-popover; }
 .kh-emoji-menu[hidden] { display: none; }
 .kh-emoji-option { @apply flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-body-sm; }

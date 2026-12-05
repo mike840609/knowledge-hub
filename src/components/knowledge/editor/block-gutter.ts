@@ -5,6 +5,8 @@ import { isInTable } from "@milkdown/kit/prose/tables";
 import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 import { isBlockId } from "@/shared/markdown/remark-block-links";
 import { closeHistory } from "@milkdown/kit/prose/history";
+import { fieldClasses } from "@/components/ui/field";
+import { matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
@@ -85,10 +87,19 @@ export function turnEntry(blocks: readonly EditorBlock[], kind: BlockKind): { ch
   return { checked, disabled };
 }
 
+/** The key that opens the block action search; `matchesShortcut` compares every modifier, so Mod-K is not it. */
+const SEARCH_KEY = "Meta+Shift+K Control+Shift+K";
+/** The lists that keep a key of the editor while they are open; the search does not open over them. */
+const OTHER_LISTS = ".kh-slash-menu:not([hidden]), .kh-emoji-menu:not([hidden]), .kh-at-menu:not([hidden]), .kh-wikilink-suggest[data-show=\"true\"]";
+let searchSequence = 0;
+/** One action of the block menu: the grip's buttons and the search's options are both built from these. */
+type BlockAction = { label: string; run: () => void; disabled?: boolean };
+
 export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined) {
   // The blocks being dragged: one, or every block of the range (2026-11-21 block-unit spec, decision 6).
   const dragKey = new PluginKey<number[] | null>("khDraggedBlock");
   let focusControls: (() => boolean) | undefined;
+  let openSearch: (() => boolean) | undefined;
   return $prose(() => new Plugin<number[] | null>({
     key: dragKey,
     state: {
@@ -108,13 +119,19 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         });
         return decorations.length ? DecorationSet.create(state.doc, decorations) : null;
       },
-      attributes: { class: "kh-editor-blocks", "aria-keyshortcuts": "Alt+F10", "aria-description": "Press Alt+F10 for block actions." },
+      attributes: { class: "kh-editor-blocks", "aria-keyshortcuts": `Alt+F10 ${SEARCH_KEY}`, "aria-description": "Press Alt+F10 for block actions, or Control+Shift+K to search them." },
       handleKeyDown(view, event) {
         if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
           // In a table cell the table's own controls take Alt+F10 (the row grip), whatever the plugin order.
           if (view.editable && isInTable(view.state)) return false;
           const handled = focusControls?.() ?? false;
           if (handled) event.stopPropagation();
+          return handled;
+        }
+        // Search the block's actions (2026-12-05 spec). Mod-K is the link and the palette's, and is not seen as this key.
+        if (matchesShortcut(event, SEARCH_KEY) && view.editable) {
+          const handled = openSearch?.() ?? false;
+          if (handled) { event.preventDefault(); event.stopPropagation(); }
           return handled;
         }
         return false;
@@ -128,6 +145,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       toolbar.append(add, grip);
       const menu = document.createElement("div"); menu.className = "kh-block-move-menu"; menu.hidden = true; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Block actions");
       let menuMode: "main" | "turn" = "main";
+      // The action search (2026-12-05 spec): made the first time it is opened, so a read-only editor never has one.
+      let searchBox: HTMLElement | null = null;
+      let searchField: HTMLInputElement;
+      let searchList: HTMLElement;
+      let searchNote: HTMLElement;
+      let searchShown: BlockAction[] = [];
+      let searchAt = 0;
+      const searchId = `kh-block-search-${++searchSequence}`;
       const blocksNow = () => active === null ? topLevelBlocks(view.state.doc) : siblingBlocks(view.state.doc, active);
       const activeIndex = () => blocksNow().findIndex((block) => block.pos === active);
       const activeNode = () => (active === null ? null : view.state.doc.nodeAt(active));
@@ -149,6 +174,92 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const rule = document.createElement("div"); rule.setAttribute("role", "separator"); rule.className = "kh-block-menu-separator";
         return rule;
       }
+      /** Duplicate, for the range or the one block, as the grip menu's button and the search's entry both run it. */
+      function runDuplicate() {
+        const blocks = groupNow();
+        if (blocks) {
+          if (!view.editable) return;
+          const { state } = view;
+          const { tr, copies } = duplicateBlocks(state, blocks);
+          // The copies become the range, in its direction.
+          keepRange(view, state, tr, copies);
+          view.focus();
+          live.textContent = `${blocks.length} blocks duplicated`;
+        } else {
+          if (active === null || !duplicateBlock(view, active)) return;
+          live.textContent = "Block duplicated";
+        }
+        closeMenu();
+      }
+      function runDelete() {
+        const blocks = groupNow();
+        if (blocks) {
+          if (!view.editable) return;
+          setBlockRange(view, deleteBlocks(view.state, blocks), null);
+          view.focus();
+          live.textContent = `${blocks.length} blocks deleted`;
+        } else {
+          if (active === null || !deleteBlock(view, active)) return;
+          live.textContent = "Block deleted";
+        }
+        closeMenu();
+      }
+      function runComment() {
+        const pos = active;
+        closeMenu();
+        if (pos !== null && comment && comment.available(view, pos)) comment.run(view, pos);
+      }
+      /** A heading's position: its own, or a toggle heading's title, two positions in (details, details_heading). */
+      function headingPosition(): number | null {
+        const node = activeNode();
+        if (active === null || !node) return null;
+        if (node.type.name === "heading") return active;
+        return node.type.name === "details" && node.firstChild?.type.name === "details_heading" ? active + 2 : null;
+      }
+      function runHeadingLink() {
+        const at = headingPosition();
+        const slug = at === null ? null : headingSlugAt(view, at);
+        closeMenu();
+        if (slug !== null) copyLink(window.location.pathname, slug);
+      }
+      function runTurn(kind: BlockKind, label: string) {
+        const blocks = groupNow();
+        if (blocks) {
+          if (!view.editable) return;
+          // One transaction for every block, one undo step; the range ends, as the turn keys end it.
+          const tr = turnBlocks(view.state, blocks, kind);
+          if (!tr) return;
+          setBlockRange(view, tr, null);
+          view.focus();
+          live.textContent = `${blocks.length} blocks turned into ${label.toLowerCase()}`;
+        } else {
+          if (active === null || !turnBlockInto(view, active, kind)) return;
+          live.textContent = `Block turned into ${label.toLowerCase()}`;
+        }
+        closeMenu();
+      }
+      /**
+       * The grip menu's actions after Turn into, in its order. The one list the menu and the search build from (2026-12-05
+       * spec, decision 7): a disabled one is drawn disabled by the menu and left out by the search.
+       */
+      function menuActions(): BlockAction[] {
+        const group = groupNow();
+        const node = activeNode();
+        const actions: BlockAction[] = [{ label: "Duplicate", run: runDuplicate }, { label: "Delete", run: runDelete }];
+        if (!group && headingPosition() !== null) actions.push({ label: "Copy link to heading", run: runHeadingLink });
+        // A read-only copy cannot mint an id, but an id the Markdown already has is still a link to copy.
+        else if (!group && node && Object.hasOwn(node.attrs, "blockId") && node.content.size && linkTo?.() && (isBlockId(node.attrs.blockId) || view.editable)) actions.push({ label: "Copy link to block", run: copyBlockLink });
+        if (!group && comment && active !== null && comment.available(view, active)) actions.push({ label: "Comment", run: runComment });
+        actions.push({ label: "Move up", run: () => moveBy(-1), disabled: !canMove(-1) }, { label: "Move down", run: () => moveBy(1), disabled: !canMove(1) });
+        return actions;
+      }
+      /** Turn into's entries for the range, or the controls' block alone: one predicate for the menu, the search and the selection toolbar. */
+      function turnActions(): (BlockAction & { checked: boolean })[] {
+        const group = groupNow();
+        const node = activeNode();
+        const blocks = group ?? (node && active !== null ? [{ pos: active, node }] : []);
+        return TURN_OPTIONS.map(([kind, label]) => ({ label, run: () => runTurn(kind, label), ...turnEntry(blocks, kind) }));
+      }
       function renderMain(): HTMLElement {
         menuMode = "main";
         menu.replaceChildren();
@@ -156,65 +267,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         menu.setAttribute("aria-label", group ? `Block actions, ${group.length} blocks` : "Block actions");
         const turn = menuButton("Turn into", () => { renderTurn(); position(); focusFirst(); });
         turn.setAttribute("aria-haspopup", "menu"); turn.setAttribute("aria-expanded", "false");
-        const duplicate = menuButton("Duplicate", () => {
-          const blocks = groupNow();
-          if (blocks) {
-            if (!view.editable) return;
-            const { state } = view;
-            const { tr, copies } = duplicateBlocks(state, blocks);
-            // The copies become the range, in its direction.
-            keepRange(view, state, tr, copies);
-            view.focus();
-            live.textContent = `${blocks.length} blocks duplicated`;
-          } else {
-            if (active === null || !duplicateBlock(view, active)) return;
-            live.textContent = "Block duplicated";
-          }
-          closeMenu();
-        });
-        const remove = menuButton("Delete", () => {
-          const blocks = groupNow();
-          if (blocks) {
-            if (!view.editable) return;
-            setBlockRange(view, deleteBlocks(view.state, blocks), null);
-            view.focus();
-            live.textContent = `${blocks.length} blocks deleted`;
-          } else {
-            if (active === null || !deleteBlock(view, active)) return;
-            live.textContent = "Block deleted";
-          }
-          closeMenu();
-        });
-        const up = menuButton("Move up", () => moveBy(-1));
-        const down = menuButton("Move down", () => moveBy(1));
-        up.disabled = !canMove(-1);
-        down.disabled = !canMove(1);
-        const commentAction = !group && comment && active !== null && comment.available(view, active) ? menuButton("Comment", () => {
-          const pos = active;
-          closeMenu();
-          if (pos !== null && comment.available(view, pos)) comment.run(view, pos);
-        }) : null;
-        // A toggle heading's title is a heading too, two positions in (details, details_heading).
-        const headingPos = (() => {
-          const node = activeNode();
-          if (active === null || !node) return null;
-          if (node.type.name === "heading") return active;
-          return node.type.name === "details" && node.firstChild?.type.name === "details_heading" ? active + 2 : null;
-        })();
-        const heading = !group && headingPos !== null ? menuButton("Copy link to heading", () => {
-          const slug = headingSlugAt(view, headingPos);
-          closeMenu();
-          if (slug !== null) copyLink(window.location.pathname, slug);
-        }) : null;
-        const node = activeNode();
-        // A read-only copy cannot mint an id, but an id the Markdown already has is still a link to copy.
-        const blockLink = !group && node && Object.hasOwn(node.attrs, "blockId") && node.content.size && linkTo?.() && (isBlockId(node.attrs.blockId) || view.editable)
-          ? menuButton("Copy link to block", copyBlockLink) : null;
-        menu.append(turn, duplicate, remove);
-        const link = heading ?? blockLink;
-        if (link) menu.append(link);
-        if (commentAction) menu.append(commentAction);
-        menu.append(separator(), up, down);
+        menu.append(turn);
+        let separated = false;
+        for (const action of menuActions()) {
+          if (action.label === "Move up" && !separated) { menu.append(separator()); separated = true; }
+          const button = menuButton(action.label, action.run);
+          button.disabled = action.disabled === true;
+          menu.append(button);
+        }
         return turn;
       }
       function copyLink(path: string, fragment: string): boolean {
@@ -250,31 +310,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         menu.replaceChildren();
         const group = groupNow();
         menu.setAttribute("aria-label", group ? `Turn ${group.length} blocks into` : "Turn block into");
-        const node = activeNode();
         const back = menuButton("Back", () => { const first = renderMain(); position(); first.focus(); });
         back.setAttribute("aria-label", "Back to block actions");
         menu.append(back, separator());
-        for (const [kind, label] of TURN_OPTIONS) {
-          const button = menuButton(label, () => {
-            const blocks = groupNow();
-            if (blocks) {
-              if (!view.editable) return;
-              // One transaction for every block, one undo step; the range ends, as the turn keys end it.
-              const tr = turnBlocks(view.state, blocks, kind);
-              if (!tr) return;
-              setBlockRange(view, tr, null);
-              view.focus();
-              live.textContent = `${blocks.length} blocks turned into ${label.toLowerCase()}`;
-            } else {
-              if (active === null || !turnBlockInto(view, active, kind)) return;
-              live.textContent = `Block turned into ${label.toLowerCase()}`;
-            }
-            closeMenu();
-          });
-          // The range's blocks, or the controls' block alone: one predicate for both, shared with the selection toolbar.
-          const { checked, disabled } = turnEntry(group ?? (node && active !== null ? [{ pos: active, node }] : []), kind);
-          button.disabled = disabled;
-          if (checked) button.setAttribute("aria-current", "true");
+        for (const action of turnActions()) {
+          const button = menuButton(action.label, action.run);
+          button.disabled = action.disabled === true;
+          if (action.checked) button.setAttribute("aria-current", "true");
           menu.append(button);
         }
       }
@@ -298,8 +340,12 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       const layoutKey = (editorRect: DOMRect, scroller?: DOMRect) => `${boxKey(editorRect)}:${scroller ? boxKey(scroller) : ""}`;
       let positionedAt = "";
       const blockElement = (pos: number) => view.nodeDOM(pos) as HTMLElement | null;
-      const controlsHaveFocus = () => toolbar.contains(document.activeElement) || menu.contains(document.activeElement);
-      function closeMenu() { menu.hidden = true; grip.setAttribute("aria-expanded", "false"); }
+      const inControls = (node: Node | null) => !!node && (toolbar.contains(node) || menu.contains(node) || !!searchBox?.contains(node));
+      const controlsHaveFocus = () => inControls(document.activeElement);
+      /** The block menu or the search list is open: both act on `active`, so the pointer must not move it or hide the controls. */
+      const popupOpen = () => !menu.hidden || (!!searchBox && !searchBox.hidden);
+      function closeSearch() { if (searchBox) searchBox.hidden = true; }
+      function closeMenu() { menu.hidden = true; grip.setAttribute("aria-expanded", "false"); closeSearch(); }
       function hide() { cancelAnimationFrame(frame); frame = 0; toolbar.hidden = true; closeMenu(); }
       function cancelDrag() {
         dragging = null; dropAt = null; line.hidden = true; dom.classList.remove("kh-block-is-dragging");
@@ -339,9 +385,10 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         toolbar.style.left = `${left}px`;
         toolbar.style.top = `${rect.top}px`;
         toolbar.hidden = false;
-        if (!menu.hidden) {
-          menu.style.left = `${Math.min(Math.max(8, left), window.innerWidth - menu.offsetWidth - 8)}px`;
-          menu.style.top = `${Math.max(8, Math.min(rect.top + 28, window.innerHeight - menu.offsetHeight - 8))}px`;
+        for (const popup of [menu, searchBox]) {
+          if (!popup || popup.hidden) continue;
+          popup.style.left = `${Math.min(Math.max(8, left), window.innerWidth - popup.offsetWidth - 8)}px`;
+          popup.style.top = `${Math.max(8, Math.min(rect.top + 28, window.innerHeight - popup.offsetHeight - 8))}px`;
         }
       }
       function pointAt(y: number, editorRect: DOMRect) {
@@ -370,6 +417,100 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         } catch { /* no layout to ask */ }
         return closest;
       }
+      /** Every action for the block, as the search lists them: the menu's, then Turn into's, each one that is possible. */
+      function searchEntries(): BlockAction[] {
+        return [
+          ...menuActions().filter((action) => !action.disabled),
+          ...turnActions().filter((action) => !action.disabled).map((action) => ({ label: `Turn into ${action.label}`, run: action.run })),
+        ];
+      }
+      function highlightSearch(index: number) {
+        searchAt = index;
+        const options = [...searchList.children] as HTMLElement[];
+        options.forEach((option, at) => option.setAttribute("aria-selected", String(at === index)));
+        if (options[index]) { searchField.setAttribute("aria-activedescendant", options[index].id); options[index].scrollIntoView?.({ block: "nearest" }); }
+        else searchField.removeAttribute("aria-activedescendant");
+      }
+      /** Lists the entries whose label holds every typed term, in any case, with the first one chosen. */
+      function renderSearch() {
+        const terms = searchField.value.toLowerCase().split(/\s+/).filter(Boolean);
+        searchShown = searchEntries().filter((entry) => terms.every((term) => entry.label.toLowerCase().includes(term)));
+        const group = groupNow();
+        searchList.setAttribute("aria-label", group ? `Block actions, ${group.length} blocks` : "Block actions");
+        searchList.replaceChildren(...searchShown.map((entry, at) => {
+          const option = document.createElement("div");
+          option.id = `${searchId}-${at}`; option.className = "kh-slash-option"; option.setAttribute("role", "option"); option.textContent = entry.label;
+          return option;
+        }));
+        searchList.hidden = searchShown.length === 0;
+        searchNote.textContent = searchShown.length === 0 ? "No matching actions" : "";
+        searchNote.hidden = searchShown.length > 0;
+        searchField.setAttribute("aria-expanded", String(searchShown.length > 0));
+        highlightSearch(0);
+        position();
+      }
+      /** Closes the list, then runs the entry: the action leaves the caret where it belongs, and the editor has it if it did not. */
+      function runSearch(entry: BlockAction | undefined) {
+        if (!entry) return;
+        closeSearch();
+        entry.run();
+        if (!view.hasFocus()) view.focus();
+      }
+      function leaveSearch() { closeSearch(); view.focus(); }
+      function makeSearch(): HTMLElement {
+        const box = document.createElement("div");
+        box.className = "kh-block-move-menu kh-block-search"; box.hidden = true;
+        searchField = document.createElement("input");
+        searchField.type = "text"; searchField.className = fieldClasses({ size: "sm", className: "w-full" });
+        searchField.setAttribute("role", "combobox"); searchField.setAttribute("aria-label", "Search block actions"); searchField.setAttribute("aria-autocomplete", "list");
+        searchField.setAttribute("aria-expanded", "true"); searchField.setAttribute("aria-controls", `${searchId}-list`);
+        searchField.autocomplete = "off"; searchField.spellcheck = false; searchField.placeholder = "Search actions";
+        searchList = document.createElement("div");
+        searchList.id = `${searchId}-list`; searchList.setAttribute("role", "listbox"); searchList.className = "kh-block-search-list";
+        searchNote = document.createElement("div"); searchNote.className = "kh-at-note"; searchNote.setAttribute("aria-live", "polite"); searchNote.hidden = true;
+        box.append(searchField, searchList, searchNote);
+        searchField.addEventListener("input", renderSearch);
+        // Focus going anywhere outside the controls (the quick-search palette, another field) closes the list.
+        // A window blur leaves the field focused for when the window returns. Focus going anywhere else is the reader's own choice (the grip, another field): it is not taken back.
+        box.addEventListener("focusout", (event) => {
+          if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
+          if (!document.hasFocus()) return;
+          closeSearch();
+        });
+        searchField.addEventListener("keydown", (event) => {
+          if (event.isComposing || event.keyCode === 229) return;
+          if (matchesShortcut(event, SEARCH_KEY) || event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); leaveSearch(); return; }
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            if (searchShown.length) highlightSearch((searchAt + (event.key === "ArrowDown" ? 1 : -1) + searchShown.length) % searchShown.length);
+            return;
+          }
+          if (event.key === "Enter") { event.preventDefault(); runSearch(searchShown[searchAt]); }
+        });
+        // The field keeps the focus: a press on an option, or on the box's own padding, must not take it.
+        box.addEventListener("mousedown", (event) => { if (event.target !== searchField) event.preventDefault(); });
+        searchList.addEventListener("click", (event) => {
+          const option = (event.target as Element).closest('[role="option"]');
+          if (option) runSearch(searchShown[[...searchList.children].indexOf(option)]);
+        });
+        document.body.append(box);
+        return box;
+      }
+      openSearch = () => {
+        if (!view.editable || document.querySelector(OTHER_LISTS)) return false;
+        cancelAnimationFrame(frame); frame = 0;
+        active = selectedBlock();
+        blockElement(active)?.scrollIntoView?.({ block: "nearest" });
+        closeMenu();
+        position();
+        if (toolbar.hidden) return false;
+        searchBox ??= makeSearch();
+        searchBox.hidden = false;
+        searchField.value = "";
+        renderSearch();
+        searchField.focus();
+        return true;
+      };
       focusControls = () => {
         if (!view.editable) return false;
         cancelAnimationFrame(frame); frame = 0;
@@ -406,7 +547,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       const showHoveredBlock = () => {
         frame = 0;
-        if (destroyed || dragging || !menu.hidden || !view.editable || held || typed) return;
+        if (destroyed || dragging || popupOpen() || !view.editable || held || typed) return;
         const rect = dom.getBoundingClientRect();
         // Layout may change after mousemove, before the frame and before ResizeObserver notices.
         if (!inHoverTrigger(lastX, rect)) {
@@ -420,7 +561,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const moved = event.clientX !== lastX || event.clientY !== lastY;
         lastX = event.clientX; lastY = event.clientY;
         if (typed && moved) typed = false;
-        if (dragging || !menu.hidden || !view.editable) return;
+        if (dragging || popupOpen() || !view.editable) return;
         if (held || typed || !inHoverTrigger(lastX, dom.getBoundingClientRect())) {
           if (!controlsHaveFocus()) hide();
           return;
@@ -428,7 +569,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!frame) frame = requestAnimationFrame(showHoveredBlock);
       };
       const keydown = (event: KeyboardEvent) => {
-        if (["Shift", "Control", "Alt", "Meta"].includes(event.key) || !menu.hidden) return;
+        if (["Shift", "Control", "Alt", "Meta"].includes(event.key) || popupOpen()) return;
         typed = true;
         if (!toolbar.contains(document.activeElement)) hide();
       };
@@ -436,13 +577,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       // A native drag of selected text ends with dragend or drop, never mouseup: either one lets go too.
       const release = () => { held = false; };
       const leave = (event: MouseEvent) => {
-        if (event.relatedTarget instanceof Node && (toolbar.contains(event.relatedTarget) || menu.contains(event.relatedTarget))) return;
-        if (menu.hidden && !dragging && !toolbar.contains(document.activeElement)) hide();
+        if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
+        if (!popupOpen() && !dragging && !controlsHaveFocus()) hide();
       };
       const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
       const focus = () => { active = selectedBlock(); if (!restoringClippedFocus && usesTouch()) position(); else hide(); };
       const blur = (event: FocusEvent) => {
-        if (event.relatedTarget instanceof Node && (toolbar.contains(event.relatedTarget) || menu.contains(event.relatedTarget))) return;
+        if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
         hide();
       };
       add.addEventListener("mousedown", event => { if (event.button === 0) event.preventDefault(); });
@@ -504,7 +645,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (event.shiftKey && active !== null && view.editable && extendRangeTo(view, active, true)) { closeMenu(); view.focus(); return; }
         if (!menu.hidden) { closeMenu(); return; }
         renderMain();
-        menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
+        closeSearch(); menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
         focusFirst();
       });
       grip.addEventListener("keydown", event => {
@@ -527,7 +668,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         }
         if (event.key === "Tab") { event.preventDefault(); closeMenu(); view.focus(); }
       });
-      const outside = (event: PointerEvent) => { if (event.target instanceof Node && !toolbar.contains(event.target) && !menu.contains(event.target)) closeMenu(); };
+      const outside = (event: PointerEvent) => { if (event.target instanceof Node && !inControls(event.target)) closeMenu(); };
       grip.addEventListener("dragstart", event => {
         if (!view.editable || active === null || !event.dataTransfer) { event.preventDefault(); return; }
         const node = view.state.doc.nodeAt(active);
@@ -598,7 +739,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (toolbar.hidden) return;
         const changed = positionedAt !== layoutKey(dom.getBoundingClientRect(), pane?.getBoundingClientRect());
         // Clear stale hover controls while keeping the menu and controls reached by keyboard or touch available.
-        if (changed && menu.hidden && !toolbar.contains(document.activeElement) && !(usesTouch() && view.hasFocus())) hide();
+        if (changed && !popupOpen() && !controlsHaveFocus() && !(usesTouch() && view.hasFocus())) hide();
         else position();
       };
       // The inspector can resize the pane without resizing the window or the capped reading column.
@@ -616,7 +757,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) active = selectedBlock();
         if (!toolbar.hidden || (usesTouch() && view.hasFocus())) position();
       }, destroy() {
-        destroyed = true; focusControls = undefined; cancelAnimationFrame(frame); cancelDrag(); toolbar.remove(); menu.remove(); line.remove(); live.remove();
+        destroyed = true; focusControls = undefined; openSearch = undefined; cancelAnimationFrame(frame); cancelDrag(); toolbar.remove(); menu.remove(); searchBox?.remove(); line.remove(); live.remove();
         dom.removeEventListener("mousemove", hover); dom.removeEventListener("keydown", keydown); dom.removeEventListener("mousedown", mousedown); document.removeEventListener("mouseup", release); document.removeEventListener("dragend", release); document.removeEventListener("drop", release); dom.removeEventListener("mouseleave", leave); dom.removeEventListener("focus", focus); dom.removeEventListener("blur", blur);
         document.removeEventListener("pointerdown", outside); document.removeEventListener("dragover", dragOver, true); document.removeEventListener("drop", drop, true); document.removeEventListener("dragend", cancelDrag); document.removeEventListener("dragleave", dragLeave);
         window.removeEventListener("scroll", reposition, true); window.removeEventListener("resize", reposition);

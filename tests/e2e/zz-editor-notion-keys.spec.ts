@@ -183,4 +183,27 @@ test.describe("typing rules and keys in the rendered editor", () => {
     await settle();
     await expect(selected).toHaveCount(0);
   });
+
+  // 2026-12-05 block search spec: Mod-Shift-K lists the block's actions; Mod-/ is still the Markdown source's.
+  test("Control+Shift+K searches the block's actions and runs one, and Control+/ still shows the Markdown source", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Block search"), "Start\n\nSecond"));
+    await page.keyboard.press("Control+Shift+K");
+    const field = page.getByRole("combobox", { name: "Search block actions" });
+    await expect(field).toBeFocused();
+    await page.keyboard.type("heading 1");
+    await expect(page.getByRole("option")).toHaveText(["Turn into Heading 1", "Turn into Toggle heading 1"]);
+    await page.keyboard.press("Enter");
+    await expect(field).toBeHidden();
+    await expect(surface.locator("h1")).toHaveText("Second");
+    // The caret is back in the text, where Turn into leaves it (the block's start): typing goes into the heading.
+    await page.keyboard.type("!");
+    await expect(surface.locator("h1")).toHaveText("!Second");
+    expect(await save(page)).toContain("# !Second");
+    await page.keyboard.press("Control+Shift+K");
+    await page.keyboard.press("Escape");
+    await expect(field).toBeHidden();
+    await page.keyboard.press("Control+/");
+    await expect(page.getByRole("button", { name: "Markdown source" })).toHaveAttribute("aria-pressed", "true");
+  });
 });
