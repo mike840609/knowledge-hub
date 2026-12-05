@@ -26,8 +26,9 @@ async function task(bindingId: string, taskId = crypto.randomUUID()) {
   return run((r) => r.taskExports.insertTaskIfAbsent({ id: uuidv7(), bindingId, taskId }));
 }
 
+// Every stored artifact carries completedAt, from which MariaDB derives the revision's sort key (migration 038).
 const revision = (taskResultId: string, revisionNo: number, hash = "a".repeat(64)) => ({
-  id: uuidv7(), taskResultId, revisionNo, artifactJson: JSON.stringify({ revisionNo }), contentHash: hash,
+  id: uuidv7(), taskResultId, revisionNo, artifactJson: JSON.stringify({ revisionNo, completedAt: "2026-11-04T10:00:00Z" }), contentHash: hash,
 });
 
 const columns = async (table: string) =>

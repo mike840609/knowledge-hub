@@ -95,3 +95,40 @@ test("task results in My Space: export, browse, version, archive and restore, al
   const missing = await page.goto(`/w/${ws}/tasks/${crypto.randomUUID()}`);
   expect(missing?.status()).toBe(404);
 });
+
+test("the Tasks page and the Agents page list task results by completion time, not arrival, with task search off", async ({ page, request }) => {
+  const nav = await (await request.get("/api/workspaces")).json();
+  const ws = nav.items.find((w: { type: string }) => w.type === "PERSONAL").id;
+  await page.goto(`/w/${ws}/agents`);
+  await expect(page.getByLabel("Label").or(page.getByRole("button", { name: "Add a machine" }))).toBeVisible();
+  if (await page.getByRole("button", { name: "Add a machine" }).isVisible()) await page.getByRole("button", { name: "Add a machine" }).click();
+  await page.getByLabel("Label").fill("order laptop");
+  await page.getByRole("button", { name: "Create binding" }).click();
+  const token = /--token (\S+)/.exec(await page.locator("pre").innerText())![1];
+
+  // Arrival order A, B, C; completion order B, C (09:00Z), A. Completed in 2099 so they lead any other test's results.
+  const tag = `order-${Date.now()}`;
+  const arrivals = [["A", "2099-01-01T08:00:00Z"], ["B", "2099-01-03T08:00:00Z"], ["C", "2099-01-02T12:00:00+03:00"]] as const;
+  for (const [name, completedAt] of arrivals) {
+    const response = await request.post("/api/task-results/ingest", {
+      headers: { "x-knowledge-hub-export-token": token },
+      data: {
+        schemaVersion: 1, taskId: crypto.randomUUID(), artifactRevision: 1, agent: "claude-code", status: "completed",
+        title: `${tag} ${name}`, summary: "Ordering check.", completedAt, verification: { status: "not_run" },
+      },
+    });
+    expect(response.status()).toBe(201);
+  }
+  const expected = [`${tag} B`, `${tag} C`, `${tag} A`];
+
+  await page.goto(`/w/${ws}/tasks`);
+  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  const rows = page.locator("#kh-workspace-main li a").filter({ hasText: tag });
+  await expect(rows).toHaveCount(3);
+  expect(await rows.evaluateAll((links) => links.map((link) => link.querySelector("span span")?.textContent))).toEqual(expected);
+
+  await page.goto(`/w/${ws}/agents`);
+  const recent = page.locator("section").filter({ has: page.getByRole("heading", { name: "Recent task results" }) }).locator("li a").filter({ hasText: tag });
+  await expect(recent).toHaveCount(3);
+  expect(await recent.evaluateAll((links) => links.map((link) => link.querySelector("span span")?.textContent))).toEqual(expected);
+});

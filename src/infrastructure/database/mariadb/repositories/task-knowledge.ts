@@ -267,22 +267,30 @@ export class MariaDbTaskExportStore implements TaskExportStore {
     }));
   }
 
-  async listTasks(workspaceId: string, query: { lifecycle: TaskLifecycle; beforeId: string | null; limit: number }): Promise<TaskListRow[]> {
-    // ids are UUIDv7, so id order is creation order and a keyset cursor.
+  async listTasks(workspaceId: string, query: { lifecycle: TaskLifecycle; cursor: TaskSearchCursor | null; limit: number }): Promise<TaskListRow[]> {
+    // Task search's keyset, on the revision's database-derived completedAt (migration 038). The Task ID breaks
+    // ties, so the order is total and a page boundary between equal times neither repeats nor skips a task.
+    const { cursor } = query;
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT t.*, b.label AS binding_label, b.status AS binding_status, r.artifact_json
+      `SELECT t.*, b.label AS binding_label, b.status AS binding_status, r.artifact_json, r.completed_at_epoch_ms
         FROM task_results t
         JOIN task_export_bindings b ON b.id = t.binding_id
         JOIN task_result_revisions r ON r.task_result_id = t.id AND r.revision_no = t.latest_revision_no
-        WHERE b.workspace_id = ? AND t.lifecycle = ? AND (? IS NULL OR t.id < ?)
-        ORDER BY t.id DESC LIMIT ?`,
-      [workspaceId, query.lifecycle, query.beforeId, query.beforeId, query.limit],
+        WHERE b.workspace_id = ? AND t.lifecycle = ?
+          ${cursor ? "AND (r.completed_at_epoch_ms < ? OR (r.completed_at_epoch_ms = ? AND t.id < ?))" : ""}
+        ORDER BY r.completed_at_epoch_ms DESC, t.id DESC LIMIT ?`,
+      [
+        workspaceId, query.lifecycle,
+        ...(cursor ? [cursor.completedAtEpochMs, cursor.completedAtEpochMs, cursor.taskResultId] : []),
+        query.limit,
+      ],
     );
     return rows.map((row) => ({
       task: mapTask(row),
       bindingLabel: String(row.binding_label),
       bindingStatus: oneOf(row.binding_status, ["ACTIVE", "REVOKED"] as const, "binding status"),
       artifactJson: String(row.artifact_json),
+      completedAtEpochMs: signedEpochMillis(row.completed_at_epoch_ms),
     }));
   }
 

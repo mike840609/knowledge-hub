@@ -58,8 +58,13 @@ export type StoredTaskReference = {
   resolvedDocumentId: string | null;
 };
 
-/** A task with what its list row shows: the binding and the latest revision's artifact. */
-export type TaskListRow = { task: TaskResultRow; bindingLabel: string; bindingStatus: ExportBindingStatus; artifactJson: string };
+/**
+ * A task with what its list row shows: the binding and the latest revision's artifact, and that revision's
+ * completedAt in UTC epoch milliseconds, the list's sort key (derived by the database from the artifact).
+ */
+export type TaskListRow = {
+  task: TaskResultRow; bindingLabel: string; bindingStatus: ExportBindingStatus; artifactJson: string; completedAtEpochMs: number;
+};
 
 /** One indexed latest-revision result, ordered by UTC milliseconds and Task ID. */
 export type TaskSearchRow = {
@@ -107,8 +112,11 @@ export interface TaskExportStore {
   upsertSearchProjection(projection: TaskSearchProjection): Promise<void>;
   listReferences(taskResultId: string, revisionNo: number): Promise<StoredTaskReference[]>;
 
-  /** Tasks whose binding names `workspaceId`, newest first, ids below `beforeId` when given. */
-  listTasks(workspaceId: string, query: { lifecycle: TaskLifecycle; beforeId: string | null; limit: number }): Promise<TaskListRow[]>;
+  /**
+   * Tasks whose binding names `workspaceId`, most recently completed first: the latest revision's completedAt, then
+   * Task ID, both descending; only those after `cursor` in that order when given.
+   */
+  listTasks(workspaceId: string, query: { lifecycle: TaskLifecycle; cursor: TaskSearchCursor | null; limit: number }): Promise<TaskListRow[]>;
   /** Always scoped to the authenticated My Space owner, including the SQL predicate. */
   searchTasks(workspaceId: string, ownerUserId: string, query: TaskSearchQuery, cursor: TaskSearchCursor | null, limit: number): Promise<TaskSearchRow[]>;
   /** Lifecycle-only owner-scoped existence, never a global unscoped result count. */

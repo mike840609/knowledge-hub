@@ -145,6 +145,5 @@ Recent task results and Agent documents now use Home's Recent row. Before, each 
 
 **Recent task results** lists the five most recently completed results, by the time the agent finished (`completedAt`), not the time the result arrived.
 
-- **Task search on:** `taskResults.list` already returns results in completion order.
-- **Task search off:** the list returns the 50 newest-created results first, and the page reorders that page before taking five. A result created before those 50 but completed after them is not shown. That ceiling goes away once the search projection is read everywhere.
-- **The Tasks page itself** keeps its order: newest-created when search is off, by completion when it is on.
+- `taskResults.list` returns results in completion order whether task search is on or off, and the page takes the first five.
+- **The Tasks page itself** uses the same order. Before 2026-12-05, with search off, the list came newest-created first, and this page reordered only those 50. See [Tasks page completion order](2026-12-05-tasks-page-completion-order-design.md).

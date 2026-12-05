@@ -76,7 +76,6 @@ export class TaskResultReadService {
     query: { lifecycle?: TaskLifecycle; cursor?: string | null; search?: TaskSearchQuery },
   ): Promise<{ items: TaskListItem[]; nextCursor: string | null; hasTasksInLifecycle?: boolean; resetCursor?: boolean }> {
     if (!isUuid(workspaceId)) throw new DomainError("WORKSPACE_NOT_FOUND", "Workspace not found.");
-    const beforeId = query.cursor && isUuid(query.cursor) ? query.cursor : null;
     return this.unitOfWork.run(async (r) => {
       assertOwnedPersonal(caller, await r.workspaces.lockSharedById(workspaceId));
       if (process.env.TASK_SEARCH_READ_ENABLED === "true") {
@@ -103,15 +102,25 @@ export class TaskResultReadService {
         );
         return {items, nextCursor, hasTasksInLifecycle, resetCursor: decoded.reset};
       }
-      const rows = await r.taskExports.listTasks(workspaceId, { lifecycle: query.lifecycle ?? "ACTIVE", beforeId, limit: TASK_LIST_PAGE_SIZE + 1 });
-      const items = rows.slice(0, TASK_LIST_PAGE_SIZE).map(({ task, bindingLabel, bindingStatus, artifactJson }) => {
+      // Search off: an unfiltered search's order and cursor, read from the revisions rather than the projection,
+      // which may not be backfilled yet (2026-12-05 tasks page completion order design).
+      const lifecycle = query.lifecycle ?? "ACTIVE";
+      const criteria = taskSearchCriteriaDigest(parseTaskSearchQuery({ archived: lifecycle === "ARCHIVED" ? "1" : undefined }), workspaceId);
+      const decoded = decodeTaskSearchCursor(query.cursor, criteria);
+      const rows = await r.taskExports.listTasks(workspaceId, { lifecycle, cursor: decoded.cursor, limit: TASK_LIST_PAGE_SIZE + 1 });
+      const visible = rows.slice(0, TASK_LIST_PAGE_SIZE);
+      const items = visible.map(({ task, bindingLabel, bindingStatus, artifactJson }) => {
         const { title, agent, completedAt, verification } = content(artifactJson);
         return {
           taskResultId: task.id, title, agent, completedAt, verificationStatus: verification.status,
           lifecycle: task.lifecycle, latestRevisionNo: task.latestRevisionNo, bindingLabel, bindingStatus,
         };
       });
-      return { items, nextCursor: rows.length > TASK_LIST_PAGE_SIZE ? items[items.length - 1].taskResultId : null };
+      const last = visible.at(-1);
+      const nextCursor = rows.length > TASK_LIST_PAGE_SIZE && last
+        ? encodeTaskSearchCursor({ completedAtEpochMs: last.completedAtEpochMs, taskResultId: last.task.id }, criteria)
+        : null;
+      return { items, nextCursor };
     });
   }
 
