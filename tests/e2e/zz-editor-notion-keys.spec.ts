@@ -188,9 +188,19 @@ test.describe("typing rules and keys in the rendered editor", () => {
   test("Control+Shift+K searches the block's actions and runs one, and Control+/ still shows the Markdown source", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Block search"), "Start\n\nSecond"));
-    await page.keyboard.press("Control+Shift+K");
     const field = page.getByRole("combobox", { name: "Search block actions" });
-    await expect(field).toBeFocused();
+    // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key: the list can open for
+    // the first block. "Move up" is offered only below the first block, so wait for it, and put the caret in "Second" again if not.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await surface.locator("p").last().click();
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Control+Shift+K");
+      await expect(field).toBeFocused();
+      if (await page.getByRole("option", { name: "Move up", exact: true }).isVisible()) break;
+      await page.keyboard.press("Escape");
+      await expect(field).toBeHidden();
+    }
+    await expect(page.getByRole("option", { name: "Move up", exact: true })).toBeVisible();
     await page.keyboard.type("heading 1");
     await expect(page.getByRole("option")).toHaveText(["Turn into Heading 1", "Turn into Toggle heading 1"]);
     await page.keyboard.press("Enter");
