@@ -24,13 +24,13 @@ afterEach(async () => {
   errors.length = 0;
 });
 
-async function open(markdown = "") {
+async function open(markdown = "", allowImage = false) {
   window.addEventListener("error", onError);
   const root = document.body.appendChild(document.createElement("div"));
   root.setAttribute("data-tab-stays", "");
   const slash = slashCommands();
   const editor = await createMarkdownEditor({
-    root, markdown, className: "kh-editor", ariaLabel: "Content", editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false,
+    root, markdown, className: "kh-editor", ariaLabel: "Content", editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => allowImage,
     extraPlugins: slash.plugins, configure: slash.configure,
   });
   opened.push(editor);
@@ -305,7 +305,12 @@ const PAGE = [{ kind: "WIKI", target: "Page" }];
 /** The toggles of `doc` whose title is empty: what the bug this fix removes left behind. */
 const emptyTitles = (doc: ProseNode) => {
   let empty = 0;
-  doc.descendants(node => { if (node.type.name === "details" && !node.firstChild!.textContent) empty += 1; });
+  doc.descendants(node => {
+    if (node.type.name !== "details") return;
+    let inline = false;
+    node.firstChild!.descendants(child => { if (child.isInline) inline = true; });
+    if (!inline) empty += 1;
+  });
   return empty;
 };
 
@@ -620,6 +625,126 @@ describe.each(["list", "heading"] as const)("pasting a copy that ends inside a t
     valid(view);
     const saved = editor.getMarkdown();
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+});
+
+/** How many nodes named `name` the document holds. */
+const nodesNamed = (doc: ProseNode, name: string) => {
+  let count = 0;
+  doc.descendants(node => { if (node.type.name === name) count += 1; });
+  return count;
+};
+
+// A copy that starts at the title of a toggle inside a list item ends in the middle of its body, so it is open through
+// `bullet_list > list_item` with a toggle as the item's first block. The slice is closed at that toggle, and the title
+// path found no textblock to take from it: the item, with no paragraph, was inserted as it stood
+// (`doc.check()` threw "Invalid content for node list_item"; the Markdown written from it, `- <details>…`, read back
+// with an extra empty paragraph). Where there is nothing to take, ProseMirror's own paste fits it, as on `main`
+// (toggle heading spec, Follow-up fixes 4, "A paste open through a block with no text to take").
+describe.each(["list", "heading"] as const)("pasting a copy that starts at a toggle in a list item, into a %s toggle", kind => {
+  const source = "- Item\n\n  <details open>\n  <summary>Inner</summary>\n\n  Body\n\n  </details>\n\n";
+  const dests: [string, string, (view: EditorView) => number][] = [
+    ["a toggle's title", toggleMarkdown(kind, "Dest", "x", true), view => endOf(view, "Dest")],
+    ["a toggle's body", toggleMarkdown(kind, "Dest", "x", true), view => endOf(view, "x")],
+    ["the end of a paragraph", "Dest\n", view => endOf(view, "Dest")],
+    ["the middle of a paragraph", "Dest\n", view => endOf(view, "Dest") - 2],
+  ];
+  it.each(dests)("into %s the document stays valid, loses nothing and reads back the same", async (_where, dest, caret) => {
+    const { editor, view } = await open(source + dest);
+    const data = copyRange(view, startOf(view, "Inner"), startOf(view, "Body") + 2);
+    caretAt(view, caret(view));
+    const before = view.state.doc;
+    paste(view, data);
+    valid(view);
+    const after = view.state.doc;
+    expect(occurrences(after, "Inner")).toBe(occurrences(before, "Inner") + 1);
+    expect(occurrences(after, "Bo")).toBe(occurrences(before, "Bo") + 1);
+    const saved = editor.getMarkdown();
+    const again = await open(saved);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    valid(again.view);
+    expect(textblocks(again.view.state.doc)).toEqual(textblocks(after));
+  });
+});
+
+// A title that holds only a wikilink or an image has no text: `textContent` called it empty, and the rule that turns
+// the end of a copy at the start of a title into an empty paragraph took it away. The link is an edge in the link
+// index, so the paste lost it. A title is empty only when it holds no inline content at all.
+describe("pasting a copy that ends in a toggle heading's title holding a link or an image", () => {
+  const doc = (title: string) => `Alpha\n\n<details open>\n<summary>\n\n## ${title}\n\n</summary>\n\nBody\n\n</details>\n\nOmega\n`;
+  const copyThrough = (view: EditorView, name: "wiki_link" | "image") => {
+    let end = -1;
+    view.state.doc.descendants((node, pos) => { if (end < 0 && node.type.name === name) end = pos + node.nodeSize; return end < 0; });
+    return copyRange(view, 1, end);
+  };
+  const PG1 = [{ kind: "WIKI", target: "Pg1" }];
+
+  it.each([
+    ["only a wikilink", "[[Pg1]]", "Omega"],
+    ["only a wikilink", "[[Pg1]]", "Alpha"],
+    ["a wikilink then text", "[[Pg1]] tail", "Omega"],
+    ["a wikilink then text", "[[Pg1]] tail", "Alpha"],
+  ])("a title holding %s (%s), cut just after the link, keeps the link when pasted at the end of %s", async (_what, title, where) => {
+    const { editor, view } = await open(doc(title));
+    const data = copyThrough(view, "wiki_link");
+    expect(links(editor.getMarkdown())).toEqual(PG1);
+    caretAt(view, endOf(view, where));
+    paste(view, data);
+    valid(view);
+    expect(nodesNamed(view.state.doc, "wiki_link")).toBe(2);
+    const saved = editor.getMarkdown();
+    expect(links(saved)).toEqual([...PG1, ...PG1]);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    const again = await open(saved);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    expect(links(again.editor.getMarkdown())).toEqual([...PG1, ...PG1]);
+  });
+
+  it("a title holding only an image keeps the image", async () => {
+    const { editor, view } = await open(doc("![alt](/i.png)"), true);
+    const data = copyThrough(view, "image");
+    caretAt(view, endOf(view, "Omega"));
+    paste(view, data);
+    valid(view);
+    expect(nodesNamed(view.state.doc, "image")).toBe(2);
+    const saved = editor.getMarkdown();
+    expect(saved.match(/!\[alt\]\(\/i\.png/g)).toHaveLength(2);
+    const again = await open(saved, true);
+    expect(again.editor.getMarkdown()).toBe(saved);
+  });
+
+  it("a title holding nothing is still the end of the copy: no toggle is pasted", async () => {
+    const { view } = await open(doc("Ti"));
+    const data = copyRange(view, 1, startOf(view, "Ti"));
+    caretAt(view, endOf(view, "Omega"));
+    paste(view, data);
+    valid(view);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["Alpha", "Ti", "Body", "OmegaAlpha", ""]);
+  });
+});
+
+// A paste over a selection that reaches into a toggle heading's title takes the title away, and the plugin appends the
+// transaction that puts it back. A plugin is not offered its own appended transaction, so the one that makes the item a
+// paste put a toggle into loose never ran after it: the item was written tight, the toggle's `<details>` lines as one HTML
+// block, and the `[[…]]` in it were no edges of the link index (found by a random run: a toggle heading's copy, pasted as
+// HTML from outside the editor over a range from a list item in a quote into a toggle heading in the next list).
+describe("pasting a toggle into a list item over a selection that takes a toggle heading's title", () => {
+  const source = "---\n\n> [[Lk2|al]] W1y\n>\n> - W2y\n\n- W3y\n\n  <details open>\n  <summary>\n\n  # W4y\n\n  </summary>\n\n  1. W5y\n  2. W6y *em*\n\n  > W7y [[Lk1]]\n  >\n  > - W8y *em*\n\n  </details>\n\n<details open>\n<summary>W9y</summary>\n\n<details>\n<summary>W10y </summary>\n\n1. W11y\n2. W12y\n\n</details>\n\n</details>\n\nW13y\n";
+  it("makes the item loose and keeps every link an edge", async () => {
+    const { editor, view } = await open(source);
+    // From the second character of W4y's title to the end of W10y's: the copy ends in a toggle with no body.
+    const data = copyRange(view, 31, 93);
+    // As from outside the editor: HTML with no slice marker, so the editor's own parsing of it is not used.
+    data["text/html"] = data["text/html"].replace(/ data-pm-slice="[^"]*"/, "");
+    // Over a range from W2y, in the quote, into W4y's title.
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 15, 56)));
+    paste(view, data);
+    valid(view);
+    expect(toggleHeadingLevelsValid(view.state.doc)).toBe(true);
+    const saved = editor.getMarkdown();
+    expect(links(saved)).toHaveLength(nodesNamed(view.state.doc, "wiki_link"));
+    expect(saved).not.toMatch(/^> {3}<details open>\n> {3}<summary>\n> {3}#/m);
   });
 });
 

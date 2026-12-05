@@ -232,7 +232,22 @@ editor never holds a title of level 4–6.
      above only for the part after the title's text; a paste open through a
      block with no text to take (`<ul><li></li>…` followed by a toggle: an item
      with no paragraph) puts its blocks in the body and drops that empty item,
-     so no invalid item is inserted.
+     so no invalid item is inserted. A paste open through a block that has
+     neither a textblock to take nor an empty branch to drop (a copy that began at
+     the title of a toggle that is the first block of a list item: closed at that
+     toggle, it is `bullet_list > list_item > details`, an item with no
+     paragraph) is not taken either: it is ProseMirror's own paste, as on `main`.
+     Put in the body as blocks it was an invalid item (found in re-review).
+   - Whatever the toggle path builds is checked before it is dispatched
+     (`dispatchIfValid`): the document it would leave must pass `doc.check()`,
+     and if building it throws or it does not, nothing is dispatched and the
+     paste is ProseMirror's own (in a table cell the paste does nothing, as the
+     default would split the table). This is the net under the cases above,
+     not a replacement for them.
+   - A title is empty only when it holds no inline content. A toggle heading's
+     title that holds only a wikilink or an image has no text, and was taken for
+     empty by the rule that makes the end of a copy at a title's start an empty
+     paragraph, so the link (an edge of the link index) or the image was lost.
    - A copy that ends in a title (found in re-review). A selection from the
      middle of a paragraph to the middle, the start or the end of the title of a
      toggle below it is copied as `…<details><summary>Ti</summary></details>`
@@ -273,6 +288,12 @@ editor never holds a title of level 4–6.
    - In a list item, a toggle pasted or dropped there makes a tight item loose,
      as a block a list command puts there does (2026-11-21 list commands spec);
      otherwise it is written without blank lines and reads back as raw HTML.
+     This holds when the same paste also took a toggle heading's title away (a
+     selection that reached into it) and the title was put back: the two
+     appended changes are one transaction, since a plugin is not offered its own
+     appended transaction and the loosening never ran after the restore (found by
+     a random run; the item was written tight and the links in the toggle were no
+     edges of the link index).
    Plain-text and Markdown paste are unchanged.
 
 ## Out of scope, recorded
