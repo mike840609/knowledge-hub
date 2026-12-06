@@ -71,3 +71,12 @@ shortcut people use today, so the list opens on **Mod-Shift-K** instead (decisio
   menu.
 - E2E (`tests/e2e/zz-editor-notion-keys.spec.ts`): in a real document, `Control+Shift+K`, type "head", Enter turns
   the paragraph into a heading, and the saved Markdown has `#`; ⌘/ still toggles the Markdown source.
+
+### Slash shortcut for Duplicate (2026-12-06)
+
+The slash menu also offers Duplicate in an Actions group, searchable as
+`/duplicate` or `/複製`. Choosing it duplicates the current paragraph or list
+item using the grip's Duplicate action. Remove the command and its single
+inline space separator before copying. Keep other text, marks and nested items.
+The caret starts in the copy. One Undo removes the copy and leaves the clean
+original. Dismissing the menu keeps the typed text under the usual slash rules.
