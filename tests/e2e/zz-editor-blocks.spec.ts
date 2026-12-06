@@ -91,9 +91,15 @@ test.describe("blocks in the rendered editor", () => {
     const surface = await openEditor(page, url);
     const paragraphs = surface.locator("details [data-details-body] > p");
     await expect(paragraphs).toHaveText(["First", "Second", "Third"]);
-    await paragraphs.nth(1).click();
-    await page.keyboard.press("ArrowLeft");
-    await page.keyboard.press("ControlOrMeta+Shift+k");
+    const second = paragraphs.nth(1).locator("strong");
+    await second.click();
+    await expect.poll(() => second.evaluate(text => text.contains(window.getSelection()?.focusNode ?? null))).toBe(true);
+    // Give ProseMirror the browser's caret before asking for this paragraph's actions.
+    await page.evaluate(() => {
+      document.dispatchEvent(new Event("selectionchange"));
+      return new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    });
+    await page.keyboard.press("ControlOrMeta+Shift+K");
     await page.getByRole("option", { name: "Move up", exact: true }).click();
     await expect(paragraphs).toHaveText(["Second", "First", "Third"]);
     await page.keyboard.press("ControlOrMeta+z");
@@ -317,8 +323,8 @@ test.describe("blocks in the rendered editor", () => {
     await expect(surface.locator("p[data-placeholder]")).toHaveAttribute("data-placeholder", 'Type "/" for commands');
     await page.keyboard.type("/quo");
     const list = page.getByRole("listbox");
-    await expect(list.getByRole("option")).toHaveCount(1);
-    await expect(list.getByRole("option", { name: /Quote/ })).toHaveAttribute("aria-selected", "true");
+    await expect(list.getByRole("option", { name: /^Quote\b/ })).toHaveAttribute("aria-selected", "true");
+    await expect(list.getByRole("option", { name: /^Turn into quote\b/ })).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
     await page.keyboard.type("Quoted words");
