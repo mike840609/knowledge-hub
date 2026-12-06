@@ -4,10 +4,10 @@ import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { CalendarDays, Code, Heading1, Heading2, Heading3, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
+import { CalendarDays, Code, Copy, Heading1, Heading2, Heading3, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { blockKind, canTurnInto, dispatchBlockAction, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
+import { blockKind, canTurnInto, dispatchBlockAction, duplicateBlock, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
 import { isoDate } from "./date-text";
 import { typingCode } from "./typing-code";
@@ -37,6 +37,7 @@ const commands = [
   { id: "diagram", label: "Diagram", hint: "A Mermaid diagram", words: "mermaid flowchart chart 圖表 流程圖", aliases: ["mermaid"], group: "Blocks", Icon: Network },
   { id: "date", label: "Today's date", hint: "Writes today's date", words: "today now 日期 今天", aliases: ["date", "today"], group: "Basic blocks", Icon: CalendarDays },
   { id: "link", label: "Page link", hint: "Another page in this workspace", words: "link to page document wiki 連結 頁面", aliases: ["page"], group: "Links", Icon: Link2 },
+  { id: "duplicate", label: "Duplicate", hint: "Copy this block below", words: "複製", aliases: ["duplicate", "複製"], group: "Actions", Icon: Copy },
 ] as const;
 type Command = typeof commands[number];
 const RECENT_KEY = "kh-recent-slash-commands";
@@ -170,7 +171,7 @@ function loneSlash(state: EditorState, pos: number): [number, number] | null {
 export function matchingCommands(query: string): readonly Command[] {
   const q = query.toLowerCase().trim();
   // Rows are shown under one heading each, in this order; the rank inside a group is preserved.
-  const order = ["Basic blocks", "Lists", "Blocks", "Links"] as const;
+  const order = ["Basic blocks", "Lists", "Blocks", "Links", "Actions"] as const;
   const groups = [
     (command: Command) => command.aliases.some(alias => alias === q),
     (command: Command) => command.label.toLowerCase().startsWith(q),
@@ -216,6 +217,15 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
     rememberCommand(command);
     const { nodes } = view.state.schema;
     const current = view.state.doc.nodeAt(trigger.pos)!;
+    if (command.id === "duplicate") {
+      const { doc, selection, tr } = view.state;
+      const hasSeparator = trigger.inline && /^[ \u00a0]$/.test(doc.textBetween(trigger.from - 1, trigger.from));
+      const from = hasSeparator ? trigger.from - 1 : trigger.from;
+      // Undo Duplicate should leave the clean original, including when typing the query took several history events.
+      view.dispatch(tr.delete(from, selection.from).setMeta("addToHistory", false));
+      duplicateBlock(view, trigger.item ?? trigger.pos);
+      return;
+    }
     if (command.id === "date") {
       // Text, not a block: today's date goes where the "/query" was (ISO, the way a Markdown note dates a line).
       const date = isoDate();

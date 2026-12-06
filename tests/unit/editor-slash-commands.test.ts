@@ -168,9 +168,9 @@ it.each([
 it('matches aliases by prefix only, and label or words anywhere, aliases first', () => {
   expect(matchingCommands('ol').map(command => command.id)).toEqual(['ordered', 'toggle', 'toggleH1', 'toggleH2', 'toggleH3']);
   expect(matchingCommands('co').map(command => command.id)).toEqual(['code', 'toggle']);
-  expect(matchingCommands('CA').map(command => command.id)).toEqual(['callout']);
+  expect(matchingCommands('CA').map(command => command.id)).toEqual(['callout', 'duplicate']);
   expect(matchingCommands('odo').map(command => command.id)).toEqual([]);
-  expect(matchingCommands('').length).toBe(19);
+  expect(matchingCommands('').length).toBe(20);
 });
 
 it('puts an exact alias, then a label prefix, before an alias prefix', () => {
@@ -185,7 +185,7 @@ it('draws a 16px Lucide icon, hidden from assistive technology, at the left of e
   const { view } = await open();
   view.dispatch(view.state.tr.insertText('/'));
   const rows = [...menu().querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(rows).toHaveLength(19);
+  expect(rows).toHaveLength(20);
   for (const row of rows) {
     const icon = row.firstElementChild!;
     expect(icon.tagName.toLowerCase()).toBe('svg');
@@ -220,7 +220,7 @@ it("remembers four distinct slash picks across editors and keeps aliases ranked 
   expect(optionLabels().slice(0, 4)).toEqual([
     "CodeA fenced code block", "To-do listTasks with checkboxes", "Bulleted listUnordered items", "Heading 2Section heading",
   ]);
-  expect(new Set(optionLabels()).size).toBe(19);
+  expect(new Set(optionLabels()).size).toBe(20);
   view.dispatch(view.state.tr.insertText("h2"));
   expect(menu().querySelector('[data-slash-group="Recent"]')).toBeNull();
   expect(optionLabels()).toEqual(["Heading 2Section heading"]);
@@ -318,7 +318,7 @@ it("groups the list by kind", async () => {
   const { view } = await open();
   view.dispatch(view.state.tr.insertText("/"));
   expect([...menu().querySelectorAll("[data-slash-group]")].map((group) => group.textContent))
-    .toEqual(["Basic blocks", "Lists", "Blocks", "Links"]);
+    .toEqual(["Basic blocks", "Lists", "Blocks", "Links", "Actions"]);
 });
 
 it("offers a page link that hands off to the [[ list", async () => {
@@ -334,7 +334,7 @@ it("keeps each group together for a filtered query", async () => {
   view.dispatch(view.state.tr.insertText("/t"));
   const groups = [...menu().querySelectorAll("[data-slash-group]")].map((group) => group.textContent);
   expect(groups).toEqual([...new Set(groups)]);
-  expect(groups).toEqual(["Basic blocks", "Lists", "Blocks", "Links"]);
+  expect(groups).toEqual(["Basic blocks", "Lists", "Blocks", "Links", "Actions"]);
 });
 
 // 2026-11-21 list commands spec, decisions 1–3: the `/` list in a list item's first paragraph. Every result is read
@@ -712,4 +712,33 @@ it("the grip's Turn into Text on a parent item's last nested item reads back as 
   turnBlockInto(view, itemPositions(view.state.doc)[2], 'paragraph');
   const { markdown, doc } = await saved(editor);
   expectSameTree(markdown, doc, view.state.doc);
+});
+
+it.each(["duplicate", "複製"])("duplicates formatted text with /%s and undoes to the clean original", async query => {
+  const { view } = await open("**Keep this** paragraph");
+  const before = view.state.doc;
+  view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(before)));
+  view.dispatch(view.state.tr.insertText(" /" + query));
+  expect(menu().querySelector('[aria-selected="true"]')?.textContent).toContain("Duplicate");
+  key(view.dom, "Enter");
+  const duplicated = view.state.doc;
+  expect(duplicated.child(1).eq(before.child(0))).toBe(true);
+  expect(duplicated.child(0).eq(before.child(0))).toBe(true);
+  expect(view.state.selection.from).toBe(duplicated.child(0).nodeSize + 1);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+});
+
+it("duplicates a list item with its children and leaves later siblings in place", async () => {
+  const { view } = await open("- parent\n  - child\n- next");
+  const before = view.state.doc;
+  inItem(view, 0);
+  view.dispatch(view.state.tr.insertText(" /duplicate"));
+  key(view.dom, "Enter");
+  const list = view.state.doc.firstChild!;
+  expect(list.childCount).toBe(3);
+  expect(list.child(1).eq(before.firstChild!.child(0))).toBe(true);
+  expect(list.child(2).textContent).toBe("next");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
 });

@@ -48,6 +48,18 @@ async function save(page: Page) {
 }
 
 test.describe("blocks in the rendered editor", () => {
+  test("slash Duplicate copies the paragraph and undoes without restoring the query", async ({ page }) => {
+    const url = await createNote(page, await mySpace(page), unique("Duplicate"), "Original paragraph");
+    const surface = await openEditor(page, url);
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(" /複製");
+    await expect(page.getByRole("option", { name: /^Duplicate/ })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(surface.locator("p")).toHaveText(["Original paragraph", "Original paragraph"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(surface.locator("p")).toHaveText(["Original paragraph"]);
+  });
+
   test("focusing the inline editor preserves the reading layout from title to text", async ({ page }) => {
     const stamp = unique("Measure");
     const workspaceId = await mySpace(page);
