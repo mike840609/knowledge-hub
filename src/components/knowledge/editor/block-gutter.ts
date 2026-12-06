@@ -224,6 +224,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const slug = at === null ? null : headingSlugAt(view, at);
         closeMenu();
         if (slug !== null) copyLink(window.location.pathname, slug);
+        focusGripOrText();
       }
       function runTurn(kind: BlockKind, label: string) {
         const blocks = groupNow();

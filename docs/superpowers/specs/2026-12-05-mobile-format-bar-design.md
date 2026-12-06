@@ -86,8 +86,8 @@ bar does not repeat them.
    This is a way in for a hardware keyboard or switch user on a touch device, not a keyboard shortcut for the editor.
    Each button is 44 × 44 px.
 7. **Layout.** Wraps onto a second row when the phone cannot hold every 44px control; nothing is hidden off the
-   right edge. Separators that would stand alone at a wrapped row's end stay in the accessibility tree but are drawn
-   away (`width: 0; opacity: 0`). The editor's bottom margin reads the bar's measured height
+   right edge. Separators stay in the accessibility tree but are drawn away (`width: 0; opacity: 0`) so a rule can
+   never stand alone at a row's end. The editor's bottom margin reads the bar's measured height
    (`--kh-format-bar-height`), so the caret can always be scrolled clear of one or two rows. Surface `bg-kh-bg-raised`, a top border `border-kh-border`,
    pressed state `bg-kh-bg-selected text-kh-text`, hover `bg-kh-bg-hover`, all CSS variables from `globals.css`,
    so light and dark both resolve. `z-index: 30`, under the `/` list, the emoji and `@` lists and menus (50), which
@@ -107,7 +107,8 @@ separate surface with its own layout constraints (it hangs in the text's left ma
 Recorded here as an open item rather than changed. **Superseded:** the review found the 50px fixed gutter at 390
 covered the paragraph's first characters and took their taps (`elementFromPoint` on the first letter returned
 "Add block below"). On a coarse pointer the gutter is no longer drawn; the bar's Block actions button opens the
-same menu at 44px, and `+` stays in Block commands. The desktop gutter and its 24px controls are unchanged.
+same menu at 44px. Block commands is the `/` list, which still inserts a block below when a block is chosen; the
+old `+` add-block gesture is not a separate touch control. The desktop gutter and its 24px controls are unchanged.
 
 ## Tests
 

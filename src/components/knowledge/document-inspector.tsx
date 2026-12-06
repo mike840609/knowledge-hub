@@ -154,6 +154,11 @@ function InspectorTabs({
   useEffect(() => {
     if (requestedTab) choose(requestedTab.tab);
   }, [requestedTab, choose]);
+  // A document can lose its last heading while the panel is open (the source view supplies no
+  // outline), which removes the Outline tab. Do not leave the panel on a tab that is gone.
+  useEffect(() => {
+    setTab(current => resolveInspectorTab({ requested: current, remembered: current, available }));
+  }, [available]);
   const sorted = [...data.revisions].sort((a, b) => a.revisionNo - b.revisionNo);
   const current = sorted[sorted.length - 1];
   const created = sorted[0]?.createdAt;

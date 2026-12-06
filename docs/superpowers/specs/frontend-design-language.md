@@ -562,6 +562,11 @@ region     named "Table"; in the reader a tab stop only while it scrolls sideway
 print      as on screen
 ```
 
+A code block's sideways scroller is a named region and a tab stop even when it
+does not scroll (2026-12-06): unlike a table, it is the code's only
+keyboard-scroll affordance, and one stop per block is the cost of not making a
+long line unreachable.
+
 ### A link to a document previews it
 
 A link the reader resolved to a document in this Workspace shows, on hover or
@@ -941,8 +946,9 @@ cover text, the gutter alone shows them, so reading text never brings up a
 cover. **On a coarse pointer the fixed gutter is not drawn at all** (2026-12-06):
 at 390 its 50px overlay covered the first characters of every line and took
 their taps; the phone formatting bar's Block actions button opens the same menu
-at 44px, and `+` stays in Block commands. The desktop gutter and its 24px
-controls are unchanged.
+at 44px. Block commands is the `/` list, which still inserts a block below when
+a block is chosen; the old `+` add-block gesture is not a separate touch
+control. The desktop gutter and its 24px controls are unchanged.
 
 The controls are two `size-6` icon buttons in muted text with the shared focus
 ring: one adds a block below (a new sibling item on a list) and opens the `/`

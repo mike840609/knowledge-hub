@@ -332,8 +332,10 @@ test("inline: Markdown changes survive switching back to the rendered editor", a
 test("inline: Markdown mode takes the keyboard and gives it back", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   const { url } = await note(page);
-  const editor = await surface(page, url);
-  await editor.locator("p").first().click();
+  await surface(page, url);
+  // The app itself focuses the article when the comments drawer closes; the page-level shortcut
+  // must work there without the press-area listener toggling it back.
+  await page.locator("article[data-review-document]").first().focus();
   await page.keyboard.press("ControlOrMeta+/");
   const source = page.getByRole("textbox", { name: "Markdown", exact: true });
   await expect(source).toBeFocused();
@@ -353,6 +355,8 @@ test("inline: phone viewport keeps the editor and actions usable", async ({ page
   await editor.fill("Written on a phone-sized screen.");
   await saved(page);
   await expect(page.getByRole("button", { name: "Details", exact: true }).first()).toBeVisible();
+  // The owner's way into the discussions is present before the thread request settles.
+  await expect(page.getByRole("button", { name: /comments/i })).toBeVisible();
   // The page's name is the title below; the phone's crumb keeps the source's name whole.
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Notes");
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).not.toContainText("N..");

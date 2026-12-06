@@ -37,18 +37,19 @@ export function AutosaveIndicator({ state, attention }: { state: string; attenti
     return () => clearTimeout(timer);
   }, [state, attention]);
   const status = attention ?? message;
-  const persistent = state === "saved" ? "Saved" : "";
   const dot = state === "saved" ? "bg-kh-text-faint"
     : state === "error" ? "bg-kh-danger-solid"
       : state === "recovery" ? "bg-kh-warning"
         : state === "saving" || state === "pending" ? "bg-kh-primary"
           : "bg-transparent";
   const tone = attention ? (state === "recovery" ? "text-kh-warning" : "text-kh-danger") : "text-kh-text-muted";
-  return <span role="status" aria-live="polite" data-autosave-status={state}
-    className={`inline-flex w-20 items-center justify-end gap-1.5 text-right text-caption transition-colors duration-120 ease-out max-sm:w-2 ${tone}`}>
+  return <span className={`inline-flex w-20 items-center justify-end gap-1.5 text-right text-caption transition-colors duration-120 ease-out max-sm:w-2 ${tone}`}>
     <span aria-hidden="true" data-autosave-dot className={`size-1.5 shrink-0 rounded-full ${dot}`} />
-    <span data-autosave-text data-autosave-visible={status ? "true" : "false"} className={status ? "max-sm:sr-only" : "sr-only"}>
-      {status || persistent}
+    {/* The status region holds only what changed, so a routine save does not announce "Saved" after every pause. */}
+    <span role="status" aria-live="polite" data-autosave-status={state} className="min-w-0 flex-1 text-right">
+      <span data-autosave-text className={`block truncate ${status ? "max-sm:sr-only" : "sr-only"}`}>{status}</span>
     </span>
+    {/* The persistent word is readable to AT, but outside the live region: it is a fact, not an event. */}
+    {state === "saved" ? <span data-autosave-persistent className="sr-only">Saved</span> : null}
   </span>;
 }

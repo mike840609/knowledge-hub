@@ -87,6 +87,9 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const [source, setSource] = useState(false);
   const [failed, setFailed] = useState(false);
   const wasSource = useRef(false);
+  // One owner for the source toggle: the header button, the editor's captured key and the
+  // page-level key all go through this, so none can run a second updater over the same press.
+  const toggleSource = useRef<(flush?: boolean) => void>(() => {});
   const [CodePreview, setCodePreview] = useState<ComponentType<{ code: string; language: string }>>();
   const [CodeLanguage, setCodeLanguage] = useState<ComponentType<{ language: string; onChange: (language: string) => void }>>();
   const renderLanguage = useCallback((language: string, onChange: (language: string) => void) => CodeLanguage ? <CodeLanguage language={language} onChange={onChange} /> : null, [CodeLanguage]);
@@ -147,6 +150,15 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const after = resolve({ ...previous, markdown: next });
     change({ title: carryTitle(before, after, previous.title), markdown: next });
   }
+  toggleSource.current = (flush = true) => {
+    if (flush) flushEditor();
+    setSource(value => {
+      // sourceRef is not the view state: it stays true after leaving so the editor can take the
+      // edited Markdown once, then the effect at the bottom clears it.
+      if (!value) sourceRef.current = true;
+      return !value;
+    });
+  };
   function prepareComment(capture: CaptureReviewAnchor): PreparedReviewComment {
     flushEditor();
     const writer = queue.current;
@@ -432,15 +444,18 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   useEffect(() => {
     if (!loaded || failed || recovery) return;
     const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== "/" || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented) return;
+      // Same rule as the editor's own handler: a list key on the layouts where Shift-7 types "/" is
+      // the editor's, not this one. (A target outside the editor is never a list key.)
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key !== "/" || event.isComposing || event.keyCode === 229) return;
+      if (event.shiftKey && isListKey(event)) return;
       const target = event.target;
       // The editor and the source field handle their own keys; a field elsewhere is not ours.
       if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
       event.preventDefault();
-      setSource(value => {
-        if (!value) sourceRef.current = true;
-        return !value;
-      });
+      // One owner: stop the press-area capture listener from toggling the same press back.
+      event.stopPropagation();
+      toggleSource.current();
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
@@ -604,11 +619,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
     <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed}
       title={!loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined}
-      className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => {
-        flushEditor();
-        if (!source) sourceRef.current = true;
-        setSource(value => !value);
-      }}>
+      className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => toggleSource.current()}>
       <FileCode2 className="h-4 w-4" aria-hidden="true" />
     </Button>
   </Tooltip>;
@@ -640,10 +651,12 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       writer?.pause(!editable || !!recovery);
       settleRef.current?.();
     }} onBlur={() => flushEditor()} onKeyDownCapture={event => {
+      // The page-level listener may have taken this key already; its preventDefault alone would not
+      // stop this React capture listener.
+      if (event.defaultPrevented) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "/" && !isListKey(event) && !event.nativeEvent.isComposing && !failed) {
-        event.preventDefault(); flushEditor();
-        if (!source) sourceRef.current = true;
-        setSource(value => !value);
+        event.preventDefault();
+        toggleSource.current();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && (event.key === "s" || event.key === "Enter") && !event.nativeEvent.isComposing) {

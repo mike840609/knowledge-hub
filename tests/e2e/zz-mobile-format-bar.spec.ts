@@ -67,6 +67,12 @@ test.describe("on a phone", () => {
     expect(new Set(sizes.map((size) => size.top)).size).toBeLessThanOrEqual(2);
     const barBox = (await bar(page).boundingBox())!;
     for (const size of sizes) { expect(size.left).toBeGreaterThanOrEqual(barBox.x - 1); expect(size.right).toBeLessThanOrEqual(barBox.x + barBox.width + 1); }
+    const heights = await page.evaluate(() => {
+      const bar = document.querySelector(".kh-format-bar")!;
+      const editor = document.querySelector(".kh-editor")!;
+      return { bar: bar.getBoundingClientRect().height, margin: Number.parseFloat(getComputedStyle(editor).marginBottom) };
+    });
+    expect(heights.margin).toBeGreaterThanOrEqual(heights.bar - 1);
     // A keyboard coming up shrinks the visual viewport and leaves the window's innerHeight alone. Emulation has no
     // keyboard, so stand in a visual viewport that differs from the window and let the window's resize reach the bar:
     // it must follow that bottom (540), which a bar placed by innerHeight (839) would not.
@@ -86,6 +92,11 @@ test.describe("on a phone", () => {
   test("Block actions opens the caret block's menu on the phone, without the gutter over the text", async ({ page }) => {
     const { surface } = await openNote(page, "First line\n\nSecond line\n");
     await caretAtEnd(page, surface.locator("p").filter({ hasText: /^First line$/ }), "First line");
+    await expect(page.locator(".kh-block-gutter")).toBeHidden();
+    const first = surface.locator("p").filter({ hasText: /^First line$/ });
+    const box = (await first.boundingBox())!;
+    const hitsGutter = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest(".kh-block-gutter"), { x: box.x + 4, y: box.y + box.height / 2 });
+    expect(hitsGutter).toBe(false);
     await bar(page).getByRole("button", { name: "Block actions" }).tap();
     const menu = page.getByRole("menu", { name: "Block actions" });
     await expect(menu).toBeVisible();

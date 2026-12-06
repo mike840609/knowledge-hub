@@ -873,8 +873,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-row-action { opacity: 1; }
   .kh-tree-row-actions { right: 44px; }
   .kh-tree-document-link, .kh-tree-folder-button { padding-inline-end: 48px; }
-  /* The fixed gutter covered the first characters of every line on a phone; the format bar's
-     Block actions button is the same menu at a 44px target. */
+}
+/* The fixed gutter covered the first characters of every line on a phone; the format bar's
+   Block actions button is the same menu at a 44px target. The query is exactly usesTouch(), so
+   a coarse pointer that can still hover keeps the gutter rather than losing both paths. */
+@media (hover: none) and (pointer: coarse) {
   .kh-block-gutter { display: none; }
 }
 
@@ -1314,7 +1317,7 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 .kh-block-gutter button[draggable] { cursor: grab; }
 .kh-block-gutter button[draggable]:active { cursor: grabbing; }
 /* The formatting bar above a phone's keyboard (2026-12-05 mobile format bar spec). The plugin sets `top` from the visual
-   viewport; one row that scrolls sideways and never wraps, 44px buttons, under the lists and menus drawn at 50. */
+   viewport; it wraps onto as many rows as the phone needs, 44px buttons, under the lists and menus drawn at 50. */
 .kh-format-bar {
   position: fixed; left: 0; right: 0; z-index: 30;
   /* Wraps when the phone cannot fit every control: a hidden row of actions was four swipes away. */
@@ -1323,11 +1326,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
 }
-/* A separator that would sit alone at a wrapped row's end is kept in the tree but drawn away. */
-@media (max-width: 30rem) {
-  .kh-format-bar-separator { width: 0; margin: 0; opacity: 0; }
-}
-.kh-format-bar::-webkit-scrollbar { display: none; }
+/* Separators are not drawn in the wrapping phone bar: a rule can land alone at a row end. They
+   stay in the tree (opacity, not display) so the groups still exist for assistive technology. */
+.kh-format-bar-separator { width: 0; margin: 0; opacity: 0; }
 .kh-format-bar[hidden] { display: none; }
 .kh-format-bar-button {
   @apply flex size-11 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text disabled:opacity-50 kh-focus-ring;

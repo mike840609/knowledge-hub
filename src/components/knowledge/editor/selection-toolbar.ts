@@ -886,6 +886,8 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           function hideOnToolbarBlur(event: FocusEvent) {
             const next = event.relatedTarget;
             if (next instanceof Node && (element.contains(next) || editorView.dom.contains(next))) return;
+            // Switching tabs/apps blurs with a null target while the document itself lost focus.
+            if (next === null && !document.hasFocus()) return;
             provider.hide();
           }
           element.addEventListener("focusout", hideOnToolbarBlur);
@@ -923,8 +925,16 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           // Tab with a selection enters the formatting toolbar instead of falling through to the next
           // in-document control, which used to hide the toolbar before it could be reached.
           const focusToolbarOnTab = (event: KeyboardEvent) => {
-            if (event.key !== "Tab" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+            if (event.defaultPrevented || event.key !== "Tab" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
             if (element.dataset.show !== "true") return;
+            // Lists, code and tables indent, nest or move on Tab; the toolbar must not take that key.
+            const { selection } = editorView.state;
+            if (selection instanceof TextSelection) {
+              for (let depth = selection.$from.depth; depth >= 0; depth--) {
+                const type = selection.$from.node(depth).type;
+                if (type.name === "list_item" || type.spec.tableRole || type.spec.code) return;
+              }
+            }
             if (focusToolbar()) event.preventDefault();
           };
           editorView.dom.addEventListener("keydown", focusToolbarOnTab, true);

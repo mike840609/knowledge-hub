@@ -800,6 +800,21 @@ describe("keyboard reaches the toolbar", () => {
     expect(toolbarElement().dataset.show).toBe("true");
   });
 
+  it.each([
+    ["a bulleted item", "- item\n", "item"],
+    ["a code block", "```\ncode\n```\n", "code"],
+    ["a table", "| a | b |\n| - | - |\n| c | d |\n", "c"],
+  ])("leaves Tab to %s, which indents or moves in it", async (_name, markdown, word) => {
+    const editor = await open(markdown);
+    mountToolbar(editor);
+    await throttleWindow();
+    selectText(editor, word);
+    await throttleWindow();
+    const dom = editorDom(editor);
+    key(dom, { key: "Tab" });
+    expect(document.activeElement).toBe(dom);
+  });
+
   it("makes the toolbar one tab stop: only the focused button has tabindex 0", async () => {
     const editor = await open("some text\n");
     mountToolbar(editor);
