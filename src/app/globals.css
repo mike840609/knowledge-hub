@@ -1326,16 +1326,15 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
 }
-/* Separators are not drawn in the wrapping phone bar: a rule can land alone at a row end. They
-   stay in the tree (opacity, not display) so the groups still exist for assistive technology. */
-.kh-format-bar-separator { width: 0; margin: 0; opacity: 0; }
 .kh-format-bar[hidden] { display: none; }
 .kh-format-bar-button {
   @apply flex size-11 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text disabled:opacity-50 kh-focus-ring;
   touch-action: manipulation;
 }
 .kh-format-bar-button[aria-pressed="true"] { @apply bg-kh-bg-selected text-kh-text; }
-.kh-format-bar-separator { flex: none; width: 1px; height: 1.5rem; margin: 0 2px; background: var(--kh-border); }
+/* Not drawn in the wrapping phone bar: a rule can land alone at a row's end. It stays in the tree
+   (opacity, not display) so the groups still exist for assistive technology. */
+.kh-format-bar-separator { flex: none; width: 0; height: 1.5rem; margin: 0; opacity: 0; background: var(--kh-border); }
 /* While the bar shows, the text can always be scrolled clear of it: a margin as tall as the bar and its edge. */
 .kh-editor[data-format-bar] { margin-bottom: var(--kh-format-bar-height, 3rem); }
 @media print { .kh-format-bar { display: none; } }

@@ -487,7 +487,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const editable = writable && !lockedOut;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
   const status = !loaded ? "loading" : recovery ? "recovery" : error ? "error" : writer?.status === "saving" ? "saving" : dirty ? "pending" : "saved";
-  const attention = recovery ? "Recovered changes" : error ? "Not saved" : undefined;
+  // The page below already explains the recovery in full; the header's slot stays one short word.
+  const attention = recovery ? "Recovered" : error ? "Not saved" : undefined;
   // The page is the editor: a first visit says so once, then the hint stays out of the way.
   const [showEditHint, setShowEditHint] = useState(false);
   useEffect(() => {

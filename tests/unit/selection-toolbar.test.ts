@@ -810,6 +810,8 @@ describe("keyboard reaches the toolbar", () => {
     await throttleWindow();
     selectText(editor, word);
     await throttleWindow();
+    // The toolbar is actually on offer; otherwise the assertion would pass on a hidden toolbar.
+    expect(toolbarElement().dataset.show).toBe("true");
     const dom = editorDom(editor);
     key(dom, { key: "Tab" });
     expect(document.activeElement).toBe(dom);

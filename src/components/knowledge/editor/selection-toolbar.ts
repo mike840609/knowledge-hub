@@ -928,12 +928,11 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             if (event.defaultPrevented || event.key !== "Tab" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
             if (element.dataset.show !== "true") return;
             // Lists, code and tables indent, nest or move on Tab; the toolbar must not take that key.
-            const { selection } = editorView.state;
-            if (selection instanceof TextSelection) {
-              for (let depth = selection.$from.depth; depth >= 0; depth--) {
-                const type = selection.$from.node(depth).type;
-                if (type.name === "list_item" || type.spec.tableRole || type.spec.code) return;
-              }
+            // The ancestry is read from every selection kind, including a CellSelection across cells.
+            const { $from } = editorView.state.selection;
+            for (let depth = $from.depth; depth >= 0; depth--) {
+              const type = $from.node(depth).type;
+              if (type.name === "list_item" || type.spec.tableRole || type.spec.code) return;
             }
             if (focusToolbar()) event.preventDefault();
           };

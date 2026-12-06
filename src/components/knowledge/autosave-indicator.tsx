@@ -46,7 +46,7 @@ export function AutosaveIndicator({ state, attention }: { state: string; attenti
   return <span className={`inline-flex w-20 items-center justify-end gap-1.5 text-right text-caption transition-colors duration-120 ease-out max-sm:w-2 ${tone}`}>
     <span aria-hidden="true" data-autosave-dot className={`size-1.5 shrink-0 rounded-full ${dot}`} />
     {/* The status region holds only what changed, so a routine save does not announce "Saved" after every pause. */}
-    <span role="status" aria-live="polite" data-autosave-status={state} className="min-w-0 flex-1 text-right">
+    <span role="status" aria-live="polite" data-autosave-status={state} className="min-w-0 truncate text-right">
       <span data-autosave-text className={`block truncate ${status ? "max-sm:sr-only" : "sr-only"}`}>{status}</span>
     </span>
     {/* The persistent word is readable to AT, but outside the live region: it is a fact, not an event. */}
