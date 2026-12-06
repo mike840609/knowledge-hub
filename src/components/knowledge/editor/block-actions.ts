@@ -1,4 +1,4 @@
-import type { Node as ProseNode } from "@milkdown/kit/prose/model";
+import type { Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
 import { Fragment } from "@milkdown/kit/prose/model";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { NodeSelection, Selection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
@@ -21,15 +21,23 @@ export function topLevelBlocks(doc: ProseNode): EditorBlock[] {
   return blocks;
 }
 
-/** The block whose boundary is `pos`, whichever parent holds it: the document, or a list. */
+/** A direct paragraph in a visible Toggle body. A closed ancestor also hides a nested open Toggle. */
+export function isToggleBodyParagraph($pos: ResolvedPos): boolean {
+  if ($pos.parent.type.name !== "details_body" || $pos.nodeAfter?.type.name !== "paragraph") return false;
+  for (let depth = $pos.depth - 1; depth > 0; depth--) {
+    const node = $pos.node(depth);
+    if (node.type.name === "details" && !node.attrs.open) return false;
+  }
+  return true;
+}
+
+/** Duplicate and Move also accept a paragraph in an open Toggle body. */
 export type BlockTarget = { pos: number; node: ProseNode; parent: ProseNode; index: number };
-export function blockTarget(doc: ProseNode, pos: number): BlockTarget | null {
+export function blockTarget(doc: ProseNode, pos: number, includeToggleParagraph = false): BlockTarget | null {
   if (pos < 0 || pos > doc.content.size) return null;
   const $pos = doc.resolve(pos);
   const parent = $pos.parent;
-  // Only the document and a list hold blocks this editor gives actions to. A position inside a
-  // paragraph (or a toggle body) is text, not a block boundary.
-  if (parent.type.name !== "doc" && parent.type.name !== "bullet_list" && parent.type.name !== "ordered_list") return null;
+  if (parent.type.name !== "doc" && parent.type.name !== "bullet_list" && parent.type.name !== "ordered_list" && !(includeToggleParagraph && isToggleBodyParagraph($pos))) return null;
   const index = $pos.index();
   if (index >= parent.childCount) return null;
   const node = parent.child(index);
@@ -452,7 +460,7 @@ export function selectedBlockPos(state: EditorState): number | null {
 /** A copy of the block immediately below it, with the caret at the copy's start. */
 export function duplicateBlock(view: EditorView, pos: number): boolean {
   if (!view.editable) return false;
-  const target = blockTarget(view.state.doc, pos);
+  const target = blockTarget(view.state.doc, pos, true);
   if (!target) return false;
   const at = pos + target.node.nodeSize;
   dispatchBlockAction(view, view.state.tr.insert(at, target.node.copy(target.node.content)), at + 1);
@@ -524,7 +532,7 @@ export function insertBlockBelow(view: EditorView, pos: number): boolean {
 /** Moves a block in front of a sibling boundary. Both positions must share the block's parent. */
 export function moveBlock(view: EditorView, from: number, before: number): boolean {
   if (!view.editable) return false;
-  const target = blockTarget(view.state.doc, from);
+  const target = blockTarget(view.state.doc, from, true);
   if (!target) return false;
   const siblings = siblingBlocks(view.state.doc, from);
   const end = siblings.length ? siblings[siblings.length - 1].pos + siblings[siblings.length - 1].node.nodeSize : view.state.doc.content.size;

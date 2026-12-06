@@ -170,7 +170,7 @@ it('matches aliases by prefix only, and label or words anywhere, aliases first',
   expect(matchingCommands('co').map(command => command.id)).toEqual(['code', 'toggle']);
   expect(matchingCommands('CA').map(command => command.id)).toEqual(['callout', 'duplicate']);
   expect(matchingCommands('odo').map(command => command.id)).toEqual([]);
-  expect(matchingCommands('').length).toBe(20);
+  expect(matchingCommands('').length).toBe(25);
 });
 
 it('puts an exact alias, then a label prefix, before an alias prefix', () => {
@@ -185,7 +185,7 @@ it('draws a 16px Lucide icon, hidden from assistive technology, at the left of e
   const { view } = await open();
   view.dispatch(view.state.tr.insertText('/'));
   const rows = [...menu().querySelectorAll<HTMLElement>('[role="option"]')];
-  expect(rows).toHaveLength(20);
+  expect(rows).toHaveLength(25);
   for (const row of rows) {
     const icon = row.firstElementChild!;
     expect(icon.tagName.toLowerCase()).toBe('svg');
@@ -220,7 +220,7 @@ it("remembers four distinct slash picks across editors and keeps aliases ranked 
   expect(optionLabels().slice(0, 4)).toEqual([
     "CodeA fenced code block", "To-do listTasks with checkboxes", "Bulleted listUnordered items", "Heading 2Section heading",
   ]);
-  expect(new Set(optionLabels()).size).toBe(20);
+  expect(new Set(optionLabels()).size).toBe(25);
   view.dispatch(view.state.tr.insertText("h2"));
   expect(menu().querySelector('[data-slash-group="Recent"]')).toBeNull();
   expect(optionLabels()).toEqual(["Heading 2Section heading"]);
@@ -334,7 +334,7 @@ it("keeps each group together for a filtered query", async () => {
   view.dispatch(view.state.tr.insertText("/t"));
   const groups = [...menu().querySelectorAll("[data-slash-group]")].map((group) => group.textContent);
   expect(groups).toEqual([...new Set(groups)]);
-  expect(groups).toEqual(["Basic blocks", "Lists", "Blocks", "Links", "Actions"]);
+  expect(groups).toEqual(["Basic blocks", "Lists", "Blocks", "Actions", "Links"]);
 });
 
 // 2026-11-21 list commands spec, decisions 1–3: the `/` list in a list item's first paragraph. Every result is read
@@ -741,4 +741,38 @@ it("duplicates a list item with its children and leaves later siblings in place"
   expect(list.child(2).textContent).toBe("next");
   expect(undo(view.state, view.dispatch)).toBe(true);
   expect(view.state.doc.eq(before)).toBe(true);
+});
+
+it.each([
+  ["turn todo", "bullet_list"], ["轉為待辦", "bullet_list"],
+  ["turn heading", "heading"], ["turn h2", "heading"], ["轉為標題3", "heading"],
+  ["turn quote", "blockquote"], ["轉為引用", "blockquote"],
+])("turns in place with /%s, preserving the caret, marks and link", async (query, type) => {
+  const { view } = await open("**Before** here [after](https://example.org)");
+  const before = view.state.doc;
+  const offset = "Before here".length;
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(before, 1 + offset)));
+  view.dispatch(view.state.tr.insertText(" /" + query));
+  key(view.dom, "Enter");
+  const block = view.state.doc.firstChild!;
+  expect(block.type.name).toBe(type);
+  if (type === "heading") expect(block.attrs.level).toBe(Number(query.at(-1)) || 1);
+  if (type === "bullet_list") expect(block.firstChild!.attrs.checked).toBe(false);
+  const caret = view.state.selection.$from;
+  expect(caret.parent.content.eq(before.firstChild!.content)).toBe(true);
+  expect(caret.parentOffset).toBe(offset);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+  expect(view.state.selection.from).toBe(1 + offset);
+});
+
+it("omits lossy slash conversions for a list item with children", async () => {
+  const { view } = await open("- Parent\n  - Child");
+  inItem(view, 0);
+  view.dispatch(view.state.tr.insertText(" /turn"));
+  expect(optionLabels()).toEqual(["Turn into to-doConvert this block"]);
+  key(view.dom, "Enter");
+  expect(view.state.doc.firstChild!.firstChild!.attrs.checked).toBe(false);
+  expect(view.state.doc.firstChild!.textContent).toBe("ParentChild");
+  expect(view.state.selection.$from.parentOffset).toBe(6);
 });

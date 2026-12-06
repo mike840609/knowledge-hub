@@ -89,7 +89,7 @@ test.describe("list commands", () => {
     for (let index = 0; index < "beta".length; index++) await page.keyboard.press("Backspace");
     await page.keyboard.type("/quo");
     const list = page.getByRole("listbox");
-    await expect(list.getByRole("option")).toHaveCount(1);
+    await expect(list.getByRole("option", { name: /^Quote\b/ })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Enter");
     await expect(list).toBeHidden();
     await page.keyboard.type("Said");

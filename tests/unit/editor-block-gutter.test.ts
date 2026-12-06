@@ -1005,3 +1005,64 @@ it("moving the caret out after plus on an item takes the lone / back too", async
   expect(list.hidden).toBe(true);
   expect(editor.getMarkdown()).toBe("- a\n- <br />\n- b\n");
 });
+
+const toggleMarkdown = (body: string, title = "<summary>Title</summary>", opening = "<details open>") =>
+  `Before\n\n${opening}\n${title}\n\n${body}\n\n</details>\n\nAfter\n`;
+
+it.each([
+  ["Duplicate", "First\n\n**Middle**\n\n**Middle**\n\nLast"],
+  ["Move up", "**Middle**\n\nFirst\n\nLast"],
+  ["Move down", "First\n\nLast\n\n**Middle**"],
+])("applies %s to the caret's Toggle paragraph and restores it in one Undo", async (action, expected) => {
+  const markdown = toggleMarkdown("First\n\n**Middle**\n\nLast");
+  const { editor, view } = await openWith(markdown, false);
+  const before = view.state.doc;
+  caretAfter(view, "Middle");
+  reveal(view);
+  const grip = button("Move block");
+  expect(document.activeElement).toBe(grip);
+  grip.click();
+  expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(["Duplicate", "Move up", "Move down"]);
+  expect(document.activeElement).toBe(menuItem("Duplicate"));
+  menuItem(action).click();
+  const after = view.state.doc;
+  expect(view.state.selection.$from.parent.textContent).toBe("Middle");
+  expect(editor.getMarkdown()).toBe(toggleMarkdown(expected));
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+  editor.replaceMarkdown(toggleMarkdown(expected));
+  expect(view.state.doc.eq(after)).toBe(true);
+});
+
+it("targets a Toggle paragraph from its gutter row and stops at each body boundary", async () => {
+  const title = "<summary>\n\n## Title\n\n</summary>";
+  const { editor, view } = await openWith(toggleMarkdown("First\n\nLast", title), false);
+  caretAfter(view, "After");
+  const toggle = view.dom.querySelector("details")!;
+  toggle.getBoundingClientRect = () => rect(100, 159);
+  const [first, last] = toggle.querySelectorAll("[data-details-body] > p");
+  first.getBoundingClientRect = () => rect(120, 138);
+  last.getBoundingClientRect = () => rect(140, 158);
+  await move(view, 25, 126);
+  button("Move block").click();
+  expect(menuItem("Move up").disabled).toBe(true);
+  expect(menuItem("Move down").disabled).toBe(false);
+  button("Move block").click();
+  await move(view, 25, 146);
+  button("Move block").click();
+  expect(menuItem("Move down").disabled).toBe(true);
+  menuItem("Move up").click();
+  expect(editor.getMarkdown()).toBe(toggleMarkdown("Last\n\nFirst", title));
+});
+
+it.each([
+  ["<details open>", "Title"],
+  ["<details>", "First"],
+])("keeps the container menu for %s with the caret in %s", async (opening, caret) => {
+  const { view } = await openWith(toggleMarkdown("First", undefined, opening), false);
+  caretAfter(view, caret);
+  reveal(view);
+  expect(document.activeElement).toBe(button("Add block below"));
+  button("Move block").click();
+  expect(menuItem("Delete")).toBeDefined();
+});
