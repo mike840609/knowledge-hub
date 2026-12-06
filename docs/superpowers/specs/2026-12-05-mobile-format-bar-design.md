@@ -59,6 +59,7 @@ bar does not repeat them.
    | Button (accessible name) | Runs | Pressed / disabled |
    | --- | --- | --- |
    | Block commands (`/`) | `openBlockListAtCaret` in `slash-commands.ts`: on an empty line the very `openBlockList` the gutter's `+` runs (it writes a plain `/`, whatever marks were stored on the line, as a marked `/` opens no list); after text, writes ` /` (a space first unless one is there) so the inline `/` list opens as when typed (keys spec, decision 7) | disabled with a selection, where `/` opens no list (a heading, a code block, inline code, a link, a line's start before text) |
+   | Block actions (grip) | Dispatches `kh:block-actions` on the editor; the block gutter's plugin opens its grip menu for the caret's block (Turn into, Duplicate, Delete, Copy link, Comment, Move up/down) | — |
    | Bold, Italic, Strikethrough, Inline code | `toggleStrongCommand`, `toggleEmphasisCommand`, `toggleStrikethroughCommand`, `toggleInlineCodeCommand`, as the selection toolbar's buttons. At a caret Inline code stores the `inlineCode` mark itself (Milkdown's command does nothing without a range), and holds that mode while typing continues on the line, since code is not an inclusive mark; the mode ends when the caret moves or leaves the line, on Undo or Redo, on blur, and when `/` writes its own `/` on an empty line (which would otherwise be stored as code and close the list) | `aria-pressed` from the selection toolbar's own `markActive` (stored marks at a caret); Inline code is disabled where the caret's block takes no `inlineCode` mark (a code block) |
    | Bulleted list, Numbered list, To-do list | `toggleList` from `notion-keys.ts` (`Mod-Shift-8/7/9`) | `aria-pressed` when the caret's item is that kind (`listKindAt`); pressing again lifts it |
    | Outdent, Indent | Milkdown's `liftListItemCommand` / `sinkListItemCommand` (its Shift-Tab / Tab in a list) | disabled where `liftListItem` / `sinkListItem` would refuse |
@@ -68,7 +69,9 @@ bar does not repeat them.
    Ruling: Link, Clear formatting, Turn into and Comment stay on the selection toolbar, and Add block below and the
    block menu on the gutter; Indent and Outdent act on list items only (Tab in code and in a table keep their keys).
    Why: those are reached by touch today and two copies of one control on one screen is noise. Cost if wrong: a
-   writer who wants a link with a caret selects a word first, as they do now.
+   writer who wants a link with a caret selects a word first, as they do now. **2026-12-06:** on a coarse pointer the
+   fixed gutter is not drawn (its 50px overlay covered the first characters of every line); Block actions in this bar
+   is the same menu at a 44px target. On desktop the gutter is unchanged.
 5. **Taps keep the keyboard and the selection.** Every button cancels `pointerdown` and `mousedown`, so focus and the
    ProseMirror selection stay in the text, and runs on `click`. Buttons are `type="button"` (the composer is a form).
    After a command the editor is refocused only if it lost focus.
@@ -82,8 +85,10 @@ bar does not repeat them.
    keyboard press leaves focus on the button (the text is refocused only when nothing in the bar or the text has it).
    This is a way in for a hardware keyboard or switch user on a touch device, not a keyboard shortcut for the editor.
    Each button is 44 × 44 px.
-7. **Layout.** One row that never wraps, scrolling sideways (`overflow-x: auto`, scrollbar hidden) when it is wider
-   than the phone, with the safe-area inset below it. Surface `bg-kh-bg-raised`, a top border `border-kh-border`,
+7. **Layout.** Wraps onto a second row when the phone cannot hold every 44px control; nothing is hidden off the
+   right edge. Separators that would stand alone at a wrapped row's end stay in the accessibility tree but are drawn
+   away (`width: 0; opacity: 0`). The editor's bottom margin reads the bar's measured height
+   (`--kh-format-bar-height`), so the caret can always be scrolled clear of one or two rows. Surface `bg-kh-bg-raised`, a top border `border-kh-border`,
    pressed state `bg-kh-bg-selected text-kh-text`, hover `bg-kh-bg-hover`, all CSS variables from `globals.css`,
    so light and dark both resolve. `z-index: 30`, under the `/` list, the emoji and `@` lists and menus (50), which
    may be drawn over it.
@@ -95,11 +100,14 @@ The control ladder is 24 / 32 / 40 and the coarse-pointer rule lifts controls to
 phones, where every button sits edge to edge and is pressed with a thumb while typing. It is not a new `ControlSize`:
 no other control takes it. Cost if wrong: four pixels of height on one surface.
 
-### Ruling: the gutter's 24 px buttons stay as they are
+### Ruling: the gutter's 24 px buttons stay as they are (superseded 2026-12-06)
 
 The probe found `+` and the grip at 24 × 24 px on a phone. That is below the coarse-pointer 40 px, but it is a
 separate surface with its own layout constraints (it hangs in the text's left margin), and this spec is the bar.
-Recorded here as an open item rather than changed.
+Recorded here as an open item rather than changed. **Superseded:** the review found the 50px fixed gutter at 390
+covered the paragraph's first characters and took their taps (`elementFromPoint` on the first letter returned
+"Add block below"). On a coarse pointer the gutter is no longer drawn; the bar's Block actions button opens the
+same menu at 44px, and `+` stays in Block commands. The desktop gutter and its 24px controls are unchanged.
 
 ## Tests
 

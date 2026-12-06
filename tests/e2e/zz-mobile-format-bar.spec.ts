@@ -58,13 +58,15 @@ test.describe("on a phone", () => {
     });
     await expect.poll(gap).toBeLessThanOrEqual(1);
     const barBottom = () => page.evaluate(() => document.querySelector(".kh-format-bar")!.getBoundingClientRect().bottom);
-    // Every button is a 44px target, and the row never wraps.
+    // Every button is a 44px target, and the bar wraps rather than hiding its right-hand actions.
     const sizes = await bar(page).getByRole("button").evaluateAll((buttons) => buttons.map((button) => {
       const box = button.getBoundingClientRect();
-      return { width: box.width, height: box.height, top: Math.round(box.top) };
+      return { left: box.left, right: box.right, width: box.width, height: box.height, top: Math.round(box.top) };
     }));
     for (const size of sizes) { expect(size.width).toBeGreaterThanOrEqual(44); expect(size.height).toBeGreaterThanOrEqual(44); }
-    expect(new Set(sizes.map((size) => size.top)).size).toBe(1);
+    expect(new Set(sizes.map((size) => size.top)).size).toBeLessThanOrEqual(2);
+    const barBox = (await bar(page).boundingBox())!;
+    for (const size of sizes) { expect(size.left).toBeGreaterThanOrEqual(barBox.x - 1); expect(size.right).toBeLessThanOrEqual(barBox.x + barBox.width + 1); }
     // A keyboard coming up shrinks the visual viewport and leaves the window's innerHeight alone. Emulation has no
     // keyboard, so stand in a visual viewport that differs from the window and let the window's resize reach the bar:
     // it must follow that bottom (540), which a bar placed by innerHeight (839) would not.
@@ -79,6 +81,18 @@ test.describe("on a phone", () => {
     await bar(page).getByRole("button", { name: "Hide keyboard" }).tap();
     await expect(bar(page)).toBeHidden();
     await expect(surface).not.toBeFocused();
+  });
+
+  test("Block actions opens the caret block's menu on the phone, without the gutter over the text", async ({ page }) => {
+    const { surface } = await openNote(page, "First line\n\nSecond line\n");
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^First line$/ }), "First line");
+    await bar(page).getByRole("button", { name: "Block actions" }).tap();
+    const menu = page.getByRole("menu", { name: "Block actions" });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Duplicate" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(menu).toBeHidden();
+    await expect(surface).toBeFocused();
   });
 
   test("Inline code at a caret makes every key typed after it code", async ({ page }) => {

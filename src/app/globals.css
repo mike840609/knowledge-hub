@@ -873,6 +873,9 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-row-action { opacity: 1; }
   .kh-tree-row-actions { right: 44px; }
   .kh-tree-document-link, .kh-tree-folder-button { padding-inline-end: 48px; }
+  /* The fixed gutter covered the first characters of every line on a phone; the format bar's
+     Block actions button is the same menu at a 44px target. */
+  .kh-block-gutter { display: none; }
 }
 
 /* Search icon clearance: left inset + icon width + gutter, not spacing rhythm.
@@ -1108,6 +1111,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-crumb-first { flex: 1 1 0%; min-width: min(3ch, 16%); max-width: max-content; }
   .kh-crumb-last { flex-grow: 0; }
 }
+/* On a phone the page's name is already the title under this line; keep the source's name whole
+   instead of spending the row on "N.. > Edi…". */
+@container kh-document (max-width: 30rem) {
+  .kh-crumb-last { display: none; }
+  .kh-crumb-first { flex: 0 1 auto; min-width: 0; }
+}
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column {
   margin-inline-start: max(0px, min(calc((100% - theme("spacing.56") - theme("maxWidth.reading")) / 2), calc(100% - theme("maxWidth.reading") - 320px)));
 }
@@ -1308,11 +1317,15 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
    viewport; one row that scrolls sideways and never wraps, 44px buttons, under the lists and menus drawn at 50. */
 .kh-format-bar {
   position: fixed; left: 0; right: 0; z-index: 30;
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 2px;
-  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
+  /* Wraps when the phone cannot fit every control: a hidden row of actions was four swipes away. */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
   padding: 0 4px env(safe-area-inset-bottom);
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
+}
+/* A separator that would sit alone at a wrapped row's end is kept in the tree but drawn away. */
+@media (max-width: 30rem) {
+  .kh-format-bar-separator { width: 0; margin: 0; opacity: 0; }
 }
 .kh-format-bar::-webkit-scrollbar { display: none; }
 .kh-format-bar[hidden] { display: none; }
@@ -1323,7 +1336,7 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 .kh-format-bar-button[aria-pressed="true"] { @apply bg-kh-bg-selected text-kh-text; }
 .kh-format-bar-separator { flex: none; width: 1px; height: 1.5rem; margin: 0 2px; background: var(--kh-border); }
 /* While the bar shows, the text can always be scrolled clear of it: a margin as tall as the bar and its edge. */
-.kh-editor[data-format-bar] { margin-bottom: 3rem; }
+.kh-editor[data-format-bar] { margin-bottom: var(--kh-format-bar-height, 3rem); }
 @media print { .kh-format-bar { display: none; } }
 .kh-block-move-menu, .kh-slash-menu {
   @apply fixed z-50 rounded-lg border border-kh-border bg-kh-bg-raised p-1 shadow-popover;

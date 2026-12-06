@@ -86,6 +86,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const [loaded, setLoaded] = useState(false);
   const [source, setSource] = useState(false);
   const [failed, setFailed] = useState(false);
+  const wasSource = useRef(false);
   const [CodePreview, setCodePreview] = useState<ComponentType<{ code: string; language: string }>>();
   const [CodeLanguage, setCodeLanguage] = useState<ComponentType<{ language: string; onChange: (language: string) => void }>>();
   const renderLanguage = useCallback((language: string, onChange: (language: string) => void) => CodeLanguage ? <CodeLanguage language={language} onChange={onChange} /> : null, [CodeLanguage]);
@@ -410,6 +411,40 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const id = decodeURIComponent(window.location.hash.slice(1));
     document.querySelector('[role="region"][aria-label="Document content"]')?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" });
   }, [ready, source, failed]);
+  // Source is a peer view, not a fallback: entering it puts the caret in the field, leaving it returns to the text.
+  useLayoutEffect(() => {
+    if (!source && !failed) return;
+    const textarea = sourceTextarea.current;
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }, [source, failed]);
+  useLayoutEffect(() => {
+    const leaving = wasSource.current && !source;
+    wasSource.current = source;
+    if (!leaving || failed || !ready) return;
+    // The source field is removed in this commit; return the caret after the browser has settled the
+    // focus that its removal leaves on <body>.
+    const frame = requestAnimationFrame(() => editor.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [source, failed, ready]);
+  // ⌘/ works from the page too: a click can leave focus on <body>, where the editor's own handler cannot run.
+  useEffect(() => {
+    if (!loaded || failed || recovery) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== "/" || event.isComposing || event.keyCode === 229) return;
+      const target = event.target;
+      // The editor and the source field handle their own keys; a field elsewhere is not ours.
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      setSource(value => {
+        if (!value) sourceRef.current = true;
+        return !value;
+      });
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [loaded, failed, recovery]);
   useEffect(() => {
     const textarea = sourceTextarea.current;
     if (!textarea) return;
@@ -645,7 +680,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   </>;
   return <DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
     inspectorData={{ ...detail.inspectorData, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
-    breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={outline}
+    breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={source || failed ? [] : outline}
     contentOwnsTitle={markdownOpensWithHeading(content.markdown)}
     metaInArticle={markdownOpensWithHeading(content.markdown) && !source && !failed}
     wordCount={words}
@@ -666,7 +701,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       onCompositionEnd={() => { composing.current = false; writer?.pause(!editable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
       {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} />}
-      {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
+      {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>
     <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard your unsaved changes?"

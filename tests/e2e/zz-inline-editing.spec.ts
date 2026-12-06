@@ -227,7 +227,8 @@ test("inline: content and title autosave without navigating or losing focus", as
   await page.getByRole("textbox", { name: "Title", exact: true }).fill("Renamed inline");
   await saved(page);
   expect(traffic).toEqual([]);
-  await expect(page.locator("[data-autosave-status]")).toHaveText("");
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved");
+  await expect(page.locator("[data-autosave-dot]")).toHaveClass(/bg-kh-text-faint/);
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toContainText("Changed inline.");
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Renamed inline");
@@ -328,6 +329,23 @@ test("inline: Markdown changes survive switching back to the rendered editor", a
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toContainText("Source edit.");
 });
 
+test("inline: Markdown mode takes the keyboard and gives it back", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { url } = await note(page);
+  const editor = await surface(page, url);
+  await editor.locator("p").first().click();
+  await page.keyboard.press("ControlOrMeta+/");
+  const source = page.getByRole("textbox", { name: "Markdown", exact: true });
+  await expect(source).toBeFocused();
+  // Source has no rendered headings or passages to point at, so it keeps neither the outline nor the discussion entry.
+  await expect(page.getByText("On this page", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /comments/i })).toHaveCount(0);
+  await source.press("ControlOrMeta+/");
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Markdown", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /comments/i })).toHaveCount(1);
+});
+
 test("inline: phone viewport keeps the editor and actions usable", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const { url } = await note(page);
@@ -335,6 +353,9 @@ test("inline: phone viewport keeps the editor and actions usable", async ({ page
   await editor.fill("Written on a phone-sized screen.");
   await saved(page);
   await expect(page.getByRole("button", { name: "Details", exact: true }).first()).toBeVisible();
+  // The page's name is the title below; the phone's crumb keeps the source's name whole.
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Notes");
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).not.toContainText("N..");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: "test-results/inline-editing-mobile.png", fullPage: true });
 });
