@@ -80,3 +80,18 @@ item using the grip's Duplicate action. Remove the command and its single
 inline space separator before copying. Keep other text, marks and nested items.
 The caret starts in the copy. One Undo removes the copy and leaves the clean
 original. Dismissing the menu keeps the typed text under the usual slash rules.
+
+### Slash shortcuts for Turn into (2026-12-06)
+
+The slash menu's Actions group offers Turn into to-do, heading 1–3 and quote.
+Type `/turn todo`, `/turn heading` or `/turn quote`, or use `/轉為待辦`,
+`/轉為標題` or `/轉為引用`. Heading defaults to level 1. A level can be
+specified with `/turn h2`, `/turn heading 2` or `/轉為標題2`.
+
+Choosing an action anywhere in a paragraph converts it in place. In a list,
+the same lossless conversions offered by the grip apply to the current item.
+The action removes the query and its single inline separator and preserves
+the inline content on both sides, including marks and links. The caret
+stays at the command's offset in the converted text. One Undo restores the
+clean original and its caret. Ordinary inline insertion commands such as
+`/todo` continue to create a block below the current one.

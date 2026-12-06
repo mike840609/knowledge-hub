@@ -60,6 +60,59 @@ test.describe("blocks in the rendered editor", () => {
     await expect(surface.locator("p")).toHaveText(["Original paragraph"]);
   });
 
+  test("slash Turn edits the current paragraph, keeps its caret and undoes cleanly", async ({ page }) => {
+    const url = await createNote(page, await mySpace(page), unique("Turn paragraph"), "**Review** this note");
+    const surface = await openEditor(page, url);
+    await page.keyboard.press("End");
+    await page.keyboard.type(" /turn todo");
+    await expect(page.getByRole("option", { name: /^Turn into to-do/i })).toBeVisible();
+    await page.keyboard.press("Enter");
+    const item = surface.locator("li");
+    await expect(item).toHaveText(/Review this note/);
+    await expect(item.locator("strong")).toHaveText("Review");
+    await page.keyboard.insertText(" today");
+    await expect(item).toHaveText(/Review this note today/);
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(surface.locator("li")).toHaveCount(0);
+    await expect(surface.locator("p")).toHaveText(["Review this note"]);
+    await expect(surface.locator("strong")).toHaveText("Review");
+    await page.keyboard.press("End");
+    await page.keyboard.insertText(" /轉為引用");
+    await page.keyboard.press("Enter");
+    await expect(surface.locator("blockquote")).toHaveText("Review this note");
+    expect(await save(page)).toContain("> **Review** this note");
+  });
+
+  test("Toggle paragraph actions move and duplicate just the chosen answer", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    const markdown = "Before\n\n<details open>\n<summary>FAQ</summary>\n\nFirst\n\n**Second**\n\nThird\n\n</details>\n\nAfter";
+    const url = await createNote(page, await mySpace(page), unique("Toggle answers"), markdown);
+    const surface = await openEditor(page, url);
+    const paragraphs = surface.locator("details [data-details-body] > p");
+    await expect(paragraphs).toHaveText(["First", "Second", "Third"]);
+    await paragraphs.nth(1).click();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ControlOrMeta+Shift+k");
+    await page.getByRole("option", { name: "Move up", exact: true }).click();
+    await expect(paragraphs).toHaveText(["Second", "First", "Third"]);
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(paragraphs).toHaveText(["First", "Second", "Third"]);
+    // Approach the paragraph from the editor gutter, as a pointer user opening the grip does.
+    const editorBox = (await surface.boundingBox())!;
+    const paragraphBox = (await paragraphs.nth(1).boundingBox())!;
+    await page.mouse.move(editorBox.x + 8, paragraphBox.y + paragraphBox.height / 2);
+    await page.getByRole("button", { name: "Move block", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    await expect(paragraphs).toHaveText(["First", "Second", "Second", "Third"]);
+    expect(await save(page)).toMatch(/First\s+\*\*Second\*\*\s+\*\*Second\*\*\s+Third/);
+    await page.reload();
+    await expect(surface).toBeEditable(ROUND_TRIP);
+    await expect(surface.locator("summary")).toHaveText("FAQ");
+    await expect(paragraphs).toHaveText(["First", "Second", "Second", "Third"]);
+    await expect(surface.locator("details")).toHaveCount(1);
+  });
+
   test("focusing the inline editor preserves the reading layout from title to text", async ({ page }) => {
     const stamp = unique("Measure");
     const workspaceId = await mySpace(page);

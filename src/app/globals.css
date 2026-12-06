@@ -1294,7 +1294,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 .kh-table-grip:active, .kh-table-col-grip:active { cursor: grabbing; }
 .kh-editor :is(th, td).kh-table-drag-source, .kh-editor tr.kh-table-drag-source > :is(th, td) { background-color: var(--kh-bg-selected); }
 .kh-block-drop-line.kh-table-drop-line-column { width: 2px; }
-.kh-block-gutter[hidden], .kh-block-move-menu[hidden], .kh-slash-menu[hidden] { display: none; }
+.kh-block-gutter[hidden], .kh-block-gutter button[hidden], .kh-block-move-menu[hidden], .kh-slash-menu[hidden] { display: none; }
 /* The selection toolbar's Turn into menu hangs over the gutter's column, inside the document pane, whose `contain: layout`
    keeps it under anything drawn on the body at 30: while it is open, the controls drawn there step aside.
    Global across editors on the page: only one selection, so one Turn into menu, can be open at a time. */
@@ -1302,8 +1302,8 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 .kh-block-gutter button {
   @apply flex size-6 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text kh-focus-ring;
 }
-.kh-block-gutter button[draggable] { cursor: grab; }
-.kh-block-gutter button[draggable]:active { cursor: grabbing; }
+.kh-block-gutter button[draggable="true"] { cursor: grab; }
+.kh-block-gutter button[draggable="true"]:active { cursor: grabbing; }
 /* The formatting bar above a phone's keyboard (2026-12-05 mobile format bar spec). The plugin sets `top` from the visual
    viewport; one row that scrolls sideways and never wraps, 44px buttons, under the lists and menus drawn at 50. */
 .kh-format-bar {
