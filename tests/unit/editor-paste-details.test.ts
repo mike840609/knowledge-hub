@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
 import { Fragment, type Node as ProseNode } from "@milkdown/kit/prose/model";
+import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -831,5 +832,69 @@ describe("copy and paste over random toggle documents", () => {
       }
     }
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+});
+
+// One undo of a paste puts the document back as it was, and one redo puts the paste back
+// (toggle heading spec, Follow-up fixes: an undo is not a paste).
+describe("undoing and redoing a paste that took a toggle heading's title", () => {
+  /** A doc as JSON without the heading `id`, which is recomputed from the text on every change and is harmless. */
+  const shape = (doc: ProseNode) => JSON.parse(JSON.stringify(doc.toJSON(), (key, value) => (key === "id" ? undefined : value)));
+  const count = (doc: ProseNode, name: string) => { let found = 0; doc.descendants(node => { if (node.type.name === name) found += 1; }); return found; };
+
+  // Seeded cases from a fuzz of copy and paste over random toggle documents: the Markdown the document starts as,
+  // the copied range, the pasted-over range, and whether the clipboard carried the editor's own slice or plain HTML
+  // (what another app writes). Each failed on `main`, one undo turning a toggle list's title into a toggle heading's.
+  const CASES: { name: string; markdown: string; copy: [number, number]; at: [number, number]; plain?: boolean }[] = [
+    {
+      name: "a copy from a list item into a toggle heading's title, over a toggle list's title",
+      markdown: "- W1y\n\n  <details>\n  <summary>\n\n  ## [[Lk3]]\n\n  </summary>\n\n  <details open>\n  <summary>\n\n  ### W2y [[Lk1]]\n\n  </summary>\n\n  - W3y\n\n    W4y\n\n  ---\n\n  </details>\n\n  </details>\n\n- W5y\n\n  <details open>\n  <summary> W6y</summary>\n\n  > W7y\n  >\n  > - W8y\n\n  - W9y\n\n    - W10y ![im](/i.png)\n      - W11y `cd`\n    - W12y\n\n  </details>\n\n",
+      copy: [3, 21], at: [35, 99],
+    },
+    {
+      name: "a copy out of a quote and a toggle heading, over a toggle list's title and its body",
+      markdown: "> [[Lk2|al]] W1y\n>\n> - W2y\n\n<details open>\n<summary></summary>\n\n<details open>\n<summary>\n\n## W3y\n\n</summary>\n\nW4y\n\n</details>\n\n<details>\n<summary></summary>\n\n> W5y\n>\n> - [[Lk1|al]] W6y\n\nW7y\n\n</details>\n\n</details>\n\n",
+      copy: [27, 56], at: [34, 47],
+    },
+    {
+      name: "plain HTML copied across nested toggles, over the toggles below",
+      markdown: "- W1y\n\n  <details open>\n  <summary>\n\n  # W2y\n\n  </summary>\n\n  - W3y\n\n    1. W4y\n    2. W5y\n\n  ---\n\n  </details>\n\n<details open>\n<summary>\n\n### W6y `cd`\n\n</summary>\n\n<details open>\n<summary>\n\n# W7y\n\n</summary>\n\n<details>\n<summary>\n\n## W8y\n\n</summary>\n\n- W9y\n\n  W10y\n\n[[Lk0|al]] W11y\n\n</details>\n\n</details>\n\n- W12y\n\n  <details open>\n  <summary>\n\n  ## W13y\n\n  </summary>\n\n  ---\n\n  </details>\n\n</details>\n\n<details open>\n<summary>\n\n# [[Lk0]]\n\n</summary>\n\n- W14y\n\n  ### W15y\n\n</details>\n\n<details open>\n<summary></summary>\n\n1. W16y\n2. [[Lk3|al]] W17y\n\n- W18y\n\n  - W19y\n\n    - W20y\n\n      - W21y\n\n        ### W22y `cd`\n\n</details>\n\n- W23y\n\n  > W24y [ex](https://e.x)\n  >\n  > - W25y\n\n",
+      copy: [140, 242], at: [64, 208], plain: true,
+    },
+    {
+      name: "a copy across a toggle heading and a toggle list, over a heading title and the blocks after it",
+      markdown: "W1y\n\n<details>\n<summary>\n\n### W2y *em*\n\n</summary>\n\n<details>\n<summary>\n\n### W3y [[Lk0]]\n\n</summary>\n\n- W4y\n\n  > W5y [[Lk0]]\n  >\n  > - W6y\n\n<details open>\n<summary>W7y cd</summary>\n\nW8y\n\n</details>\n\n</details>\n\n> W9y [[Lk3]]\n>\n> - W10y\n\n</details>\n\n<details open>\n<summary> </summary>\n\n<details open>\n<summary>W11y</summary>\n\n> > W12y *em*\n> >\n> > - W13y\n\n- [[Lk3|al]] W14y\n  - W15y\n- W16y\n\n</details>\n\n1. W17y\n2. W18y\n\n</details>\n\n",
+      copy: [98, 126], at: [39, 148],
+    },
+  ];
+
+  it.each(CASES)("$name: one undo restores the document, one redo the paste", async ({ markdown, copy: [from, to], at: [start, end], plain }) => {
+    const { view } = await open(markdown);
+    const original = view.state.doc;
+    const data = copyRange(view, from, to);
+    if (plain && data["text/html"]) data["text/html"] = data["text/html"].replace(/ data-pm-slice="[^"]*"/, "");
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, start, end))));
+    paste(view, data);
+    const pasted = view.state.doc;
+    expect(pasted.eq(original)).toBe(false);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(shape(view.state.doc)).toEqual(shape(original));
+    // A toggle list stays one and a toggle heading stays one: nothing is "restored" onto a title by an undo.
+    expect(count(view.state.doc, "details_summary")).toBe(count(original, "details_summary"));
+    expect(count(view.state.doc, "details_heading")).toBe(count(original, "details_heading"));
+    expect(redo(view.state, view.dispatch)).toBe(true);
+    expect(shape(view.state.doc)).toEqual(shape(pasted));
+  });
+
+  it("a paste that takes a toggle heading's title still leaves a heading, and one undo undoes the whole paste", async () => {
+    const { view } = await open("Above\n\n<details open>\n<summary>\n\n## Head\n\n</summary>\n\nBody\n\n</details>\n");
+    const original = view.state.doc;
+    const data = copyRange(view, 1, 3);
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3, endOf(view, "Head") - 1))));
+    paste(view, data);
+    expect(count(view.state.doc, "details_heading")).toBe(1);
+    expect(count(view.state.doc, "details_summary")).toBe(0);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(shape(view.state.doc)).toEqual(shape(original));
   });
 });

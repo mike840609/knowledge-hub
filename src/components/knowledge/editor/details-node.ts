@@ -1,6 +1,7 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
 import { Fragment, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
+import { isHistoryTransaction } from '@milkdown/kit/prose/history';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
@@ -113,9 +114,14 @@ export function toggleHeadingLevelsValid(doc: ProseNode): boolean {
  * first alternative of `details.content`: an empty toggle-list summary. Put the heading back, at its level,
  * keeping any text the refill holds, so a toggle heading stays one (toggle heading spec, Follow-up fixes).
  * The details is followed by its closing token, which such a replace leaves in place.
+ *
+ * Not on an undo or a redo: the history puts the document back exactly as it was, titles included, and this
+ * looks for a toggle heading of the document before the steps whose title the steps left a toggle list's. After
+ * an undone paste that title is the original toggle list's, which the restore would turn into a heading, so one
+ * undo would not give back the original document.
  */
 function restoreToggleHeadingTitles(trs: readonly Transaction[], oldDoc: ProseNode, state: EditorState): Transaction | null {
-  if (!trs.some(tr => tr.docChanged)) return null;
+  if (!trs.some(tr => tr.docChanged) || trs.some(isHistoryTransaction)) return null;
   const mapping = new Mapping();
   for (const tr of trs) mapping.appendMapping(tr.mapping);
   const { details_heading, heading } = state.schema.nodes;
