@@ -142,7 +142,7 @@ body. Nothing is stored but Markdown; no field, table or column is added.
 ## Follow-up fixes
 
 Three gaps in decision 4's level guard and in the schema's refill, found after
-the first change, and one in pasting a toggle (4). No Markdown changes; each keeps decision 4's rule that the
+the first change, one in pasting a toggle (4), and one in undoing a paste (5). No Markdown changes; each keeps decision 4's rule that the
 editor never holds a title of level 4–6.
 
 1. **Pasted HTML whose summary starts with an `<h4>`–`<h6>`.** The editor read
@@ -295,6 +295,26 @@ editor never holds a title of level 4–6.
      a random run; the item was written tight and the links in the toggle were no
      edges of the link index).
    Plain-text and Markdown paste are unchanged.
+5. **One undo of a paste turned a toggle list's title into a toggle heading's.**
+   Found in review of 4 (on `main` before it; reproduced after). The title
+   restore of fix 3 runs in `appendTransaction` after *every* change, so it also
+   ran on the history plugin's own undo and redo transactions. It looks for a
+   toggle heading of the document before the change whose title the change left a
+   toggle list's. An undo returns the document exactly as it was, but the old
+   document of that transaction is the pasted one, and the title position it
+   maps lands on a toggle list's title that was always one. It "restored" a
+   heading onto it: after a paste that took a toggle heading's title and a
+   paste-then-undo, `details_summary(" W6y")` became
+   `details_heading(heading(" W6y"))`, and the undo did not give back the
+   original document (and the heading was written to the Markdown on save). Now
+   the restore does nothing for a history transaction
+   (`isHistoryTransaction`), so an undo and a redo put back what the history
+   recorded and nothing else. The restore on the paste itself is unchanged, and
+   so is the grouping: the restore and the loosening stay in the paste's own
+   transaction, so one undo still undoes the whole paste. A seeded run (1500
+   random copy and paste cases, seed 90210) had 10 one-undo mismatches on `main`
+   (14 counting the heading `id`, below); none remain. The same run on seeds
+   4242 and 777 had one on `main` (seed 777) and none after.
 
 ## Out of scope, recorded
 
@@ -328,6 +348,21 @@ editor never holds a title of level 4–6.
   it reordered text (the trailing text pulled into the title ahead of the pasted
   text) and added an empty-title, empty-body toggle when the copy came from
   inside a toggle's body.
+- *The heading `id` after an undo*: a heading's `id` attribute (its anchor) is
+  recomputed from its text on the first change of the document, so after an
+  undo a heading the document held with an empty `id` (as it was loaded) has the
+  id of its text. The document is otherwise the original, the anchor is derived
+  from the text, and nothing reads the stored one; the random run compares
+  documents without it (4 of the 14 one-undo mismatches on `main` were this alone).
+- *Redo of a paste that holds a table cut across its rows*: a paste whose
+  slice carries a table with its header row cut off from the rest, or a body
+  row without its cells, is written as such (`doc.check()` passes), and the
+  table plugin completes it on the first change that follows. A redo
+  therefore gives the completed table, with its alignment filled (`left`), not
+  the table the paste first wrote: 15 of 1456 cases in the run above, all with a
+  table in the document, 7 of them with no toggle in the copy, and the same 15 on
+  `main`. The undo of those cases is exact. A fix belongs to the table plugin's
+  normalisation, not to toggles.
 - Drawing it in the composer's loading preview (`MarkdownBase` without the
   subset), which shows any `<details>` as text, as it does today.
 
@@ -352,6 +387,11 @@ editor never holds a title of level 4–6.
   that starts in a title or body; a paste with no toggle into a title, which
   stays ProseMirror's own; and a seeded run of 300 random copy and paste cases
   over toggle documents asserting `doc.check()` after each (about 2 s).
+  It also holds fix 5: four seeded cases (one over a toggle list's title, one
+  from plain HTML, two over nested toggle headings) paste, undo once and expect
+  the original document (heading `id` aside), then redo and expect the pasted
+  one; and a paste that takes a toggle heading's title is still restored to a
+  heading, and one undo undoes the whole paste.
 - `tests/fixtures/link-markdown.ts`: a case with wikilinks in a toggle
   heading's title and body, which the extractor suite and
   `tests/unit/editor-wikilinks.test.ts` both run (the rendered editor keeps
