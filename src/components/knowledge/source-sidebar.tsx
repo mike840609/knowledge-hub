@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronRight, Clock3, FileText, LockKeyhole, MoreHorizontal, Plus, ListFilter, Star, Share2 } from "lucide-react";
+import { groupSources, isNotesSource, sourceGroupKind } from "./sidebar-source-groups";
+import { Bot, ChevronRight, Clock3, FileText, LockKeyhole, PenLine, MoreHorizontal, Plus, ListFilter, Star, Share2 } from "lucide-react";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { rememberDocument, toggleFavoriteDocument } from "@/lib/document-shortcuts";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -72,6 +73,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const [filterOpen, setFilterOpen, filterReady] = usePersistedJson(`kh:tree-filter-open:${workspaceId}`, false, isBoolean, "session");
   const filterTriggerRef = useRef<HTMLButtonElement>(null);
   const readOnlyDescriptionId = useId();
+  const groupId = useId();
   const [expanded, setExpanded, expandedReady] = usePersistedJson<Record<string, boolean>>(`kh:tree-expanded:${workspaceId}`, {}, isBooleanRecord);
   const { shortcuts, update: updateShortcuts, ready: shortcutsReady } = useDocumentShortcuts(workspaceId);
   const [recentMenuOpen, setRecentMenuOpen] = useState(false);
@@ -177,7 +179,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }
 
   const matches = visibleCollections.filter(({ source: candidate, tree }) => !needle || (ensureTree && treeStates?.[candidate.id]?.status !== "loaded") || candidate.name.toLowerCase().includes(needle) || tree.some((item) => item.label.toLowerCase().includes(needle)));
-  const hasNotes = visibleCollections.some(({ source: candidate }) => candidate.sourceType === "HUB" && candidate.name === "Notes" && candidate.status === "ACTIVE");
+  const hasNotes = visibleCollections.some(({ source: candidate }) => isNotesSource(candidate));
   const canCreate = access.actions.canWrite && confirmed;
   const newNoteHref = `/w/${workspaceId}/knowledge/new`;
   const addNote = <Tooltip label="Create document"><Link href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
@@ -300,10 +302,12 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
             <div className="flex items-center">{addFolder}{addNote}</div>
           </div>
         ) : null}
-        {matches.map(({ source: candidate, tree }) => {
+        {groupSources(matches, ({ source: candidate }) => candidate).map((group) => {
+          const sections = group.items.map(({ source: candidate, tree }) => {
           const open = Boolean(needle) || (expanded[candidate.id] ?? candidate.id === initiallyOpen);
           const readOnly = candidate.ownership === "SOURCE_MANAGED";
-          const isNotes = candidate.sourceType === "HUB" && candidate.name === "Notes" && candidate.status === "ACTIVE";
+          const isNotes = isNotesSource(candidate);
+          const kind = sourceGroupKind(candidate);
           const sourceActions = actionsFor("row", {
             workspaceId,
             workspaceType: access.workspace.type,
@@ -318,7 +322,9 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
                 <button type="button" aria-expanded={open} aria-controls={`collection-${candidate.id}`} aria-describedby={readOnly ? readOnlyDescriptionId : undefined} onClick={() => setExpanded((previous) => ({ ...previous, [candidate.id]: !open }))} title={readOnly ? `${candidate.name} · ${READ_ONLY_DESCRIPTION}` : candidate.name} className="group kh-control flex kh-rail-row min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-left kh-rail-text font-medium text-kh-text kh-focus-ring">
                   {/* One slot, Notion-style: the source's mark at rest, its chevron on hover (where hover exists) or keyboard focus. */}
                   <span className="relative size-3.5 shrink-0 text-kh-text-muted" aria-hidden="true">
-                    {readOnly ? <LockKeyhole size={14} data-read-only-cue="" className="absolute inset-0 group-focus-visible:invisible [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" /> : null}
+                    {readOnly ? <LockKeyhole size={14} data-read-only-cue="" className="absolute inset-0 group-focus-visible:invisible [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" /> : kind === "agent"
+                      ? <Bot size={14} data-source-kind="agent" className="absolute inset-0 group-focus-visible:invisible [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" />
+                      : <PenLine size={14} data-source-kind="notes" className="absolute inset-0 group-focus-visible:invisible [@media(hover:hover)_and_(pointer:fine)]:group-hover:invisible" />}
                     <ChevronRight
                       size={14}
                       data-expand-cue=""
@@ -396,6 +402,15 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
               </div>
             </section>
           );
+          });
+          return group.heading
+            ? (
+              <div key={group.kind} role="group" aria-labelledby={`${groupId}-${group.kind}`}>
+                <div id={`${groupId}-${group.kind}`} className="px-2 pb-1 pt-3 text-caption font-medium text-kh-text-muted">{group.heading}</div>
+                {sections}
+              </div>
+            )
+            : <Fragment key={group.kind}>{sections}</Fragment>;
         })}
         {matches.length === 0 && needle ? <p role="status" className="px-2 py-3 text-body text-kh-text-muted">No matching documents.</p> : null}
       </nav>

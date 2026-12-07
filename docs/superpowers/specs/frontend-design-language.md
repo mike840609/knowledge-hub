@@ -383,9 +383,13 @@ canvas, too low to read as text. A word in the accent colour (a diagram's Write 
 the current entry of a list on `bg-selected`) uses `link`, or `selected-text` on
 `bg-selected`. Icons and illustration marks may keep `primary`: they need 3:1.
 
-A group label in a navigation rail (Documents, Favorites, Recent) is
+A group label in a navigation rail (Documents, Favorites, Recent, and in the
+Knowledge sidebar Agent and Synced folders) is
 `caption`, medium, `text-muted`: one style, so a label never reads as another
-row. Collections and rows below it keep `body`.
+row. Collections and rows below it keep `body`. The Knowledge sidebar groups its
+Sources by kind (Notes, Agent, Synced folders, in that order); the Notes group
+has no label, since its section already carries the name
+(`2026-12-07-sidebar-source-groups-design.md`).
 
 Two levels were not enough, and the symptom was concrete: a search result's
 snippet and the metadata beneath it rendered in the same colour, so content

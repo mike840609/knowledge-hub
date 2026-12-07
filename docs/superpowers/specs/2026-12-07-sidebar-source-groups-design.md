@@ -1,6 +1,6 @@
 # Sidebar source groups
 
-Status: designed, not implemented (2026-12-07). Visual mock approved by the owner on
+Status: implemented (2026-12-07). Visual mock approved by the owner on
 2026-12-07 (before/after screenshots built on the real sidebar by DOM injection; no code
 changed). One part of the mock changed afterwards, and is recorded as decision 5.
 
@@ -53,8 +53,13 @@ keeps them off the agent Source). Only the leading mark and the grouping around 
 Mobile: the same component serves the Menu drawer; headings use the same size and need no
 touch treatment, since they are not interactive.
 
-Out of scope, each its own change: grouping on the Sources management page
-(`/w/<ws>/sources`), moving documents between Sources (the cross-Source move invariant
+The Sources management page already groups in two (`src/lib/source-groups.ts`: "Managed in
+Hub" and "Synced folders", labels only when both exist). The sidebar's grouping is separate
+(three kinds, Notes unlabelled, a role-aware classifier) and shares only the "Synced folders"
+wording. Teaching that page about the Agent kind is not part of this change; until then an
+Agent Documents Source counts as "Managed in Hub" there.
+
+Out of scope, each its own change: moving documents between Sources (the cross-Source move invariant
 stands; see the Agent Documents discussion of "copy to Notes"), and a user-chosen order.
 
 ## 4. Invariants
