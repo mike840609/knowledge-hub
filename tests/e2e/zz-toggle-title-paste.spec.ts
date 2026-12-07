@@ -1,0 +1,153 @@
+import { expect, test, type Page } from "./fixtures/test";
+import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
+
+// Server-bound assertions only; see the note in phase5-authoring.spec.ts.
+const ROUND_TRIP = { timeout: 15_000 };
+
+/**
+ * Pasting blocks into a toggle's title, and a selection that starts in a title and ends outside its toggle
+ * (docs/superpowers/specs/2026-12-08-toggle-title-block-paste-design.md), through the real editor.
+ *
+ * It writes into the E2E user's My Space, so the file sorts last for the reasons
+ * zz-wikilinks-composer.spec.ts gives.
+ */
+
+const unique = (label: string) => `${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const main = (page: Page) => page.locator("main");
+const surfaceOf = (page: Page) => main(page).getByRole("textbox", { name: "Content" });
+
+async function createNote(page: Page, workspaceId: string, title: string, markdown: string) {
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
+  expect(response.ok()).toBe(true);
+  const created = (await response.json()) as { sourceId: string; documentId: string };
+  return `/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`;
+}
+
+async function openEditor(page: Page, documentUrl: string) {
+  await page.goto(documentUrl);
+  const surface = surfaceOf(page);
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  return surface;
+}
+
+/** Waits for the autosave, then reads the document's exported Markdown. */
+async function save(page: Page) {
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
+  const documentId = new URL(page.url()).pathname.split("/").at(-1);
+  const exported = await page.request.get(`/api/documents/${documentId}/export`);
+  expect(exported.ok()).toBe(true);
+  return exported.text();
+}
+
+/** Pastes a clipboard with both formats, as a browser does. */
+async function paste(page: Page, surface: ReturnType<typeof surfaceOf>, data: { html?: string; text: string }) {
+  await surface.evaluate((element, clip) => {
+    const transfer = new DataTransfer();
+    if (clip.html) transfer.setData("text/html", clip.html);
+    transfer.setData("text/plain", clip.text);
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+  }, data);
+}
+
+/** A caret at the end of the first toggle's title. */
+async function caretAtTitleEnd(page: Page, surface: ReturnType<typeof surfaceOf>) {
+  await surface.evaluate((element) => {
+    const text = element.querySelector("details summary")?.firstChild;
+    if (!text) throw new Error("no toggle title");
+    const range = document.createRange();
+    range.setStart(text, text.textContent?.length ?? 0);
+    range.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+  });
+  await page.waitForTimeout(200);
+}
+
+/** Selects from the start of the first toggle's title through the paragraph after the toggle. */
+async function selectAcrossToggle(page: Page, surface: ReturnType<typeof surfaceOf>) {
+  await surface.evaluate((element) => {
+    const text = element.querySelector("details summary")?.firstChild;
+    const after = Array.from(element.querySelectorAll("p")).find((paragraph) => paragraph.textContent === "After")?.firstChild;
+    if (!text || !after) throw new Error("no title or following paragraph");
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(after, after.textContent?.length ?? 0);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+  });
+  await page.waitForTimeout(200);
+}
+
+/** The toggles of the rendered surface: their titles and the number with no title. */
+async function toggles(surface: ReturnType<typeof surfaceOf>) {
+  return surface.evaluate((element) => {
+    const details = Array.from(element.querySelectorAll("details"));
+    return { count: details.length, titles: details.map((node) => node.querySelector("summary")?.textContent ?? ""), empty: details.filter((node) => !(node.querySelector("summary")?.textContent ?? "").trim()).length };
+  });
+}
+
+const TOGGLE = "<details><summary>Pasted toggle</summary><div data-details-body><p>Pasted body.</p></div></details>";
+const OUTER = "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n\nAfter\n\n";
+
+test.describe("pasting blocks into a toggle's title", () => {
+  test("two paragraphs keep one toggle: the first joins the title, the second tops the body", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Two paragraphs"), OUTER));
+    await caretAtTitleEnd(page, surface);
+    await paste(page, surface, { html: "<p>Pasted one.</p><p>Pasted two.</p>", text: "Pasted one.\n\nPasted two." });
+    await expect(surface.locator("details")).toHaveCount(1);
+    await expect(surface.locator("details summary")).toHaveText("OuterPasted one.");
+    await expect(surface.locator("details summary")).not.toHaveText(/Pasted two/);
+    const body = surface.locator("details [data-details-body]");
+    await expect(body.locator("p").first()).toHaveText("Pasted two.");
+    await expect(body.getByText("Body", { exact: true })).toBeVisible();
+    expect((await toggles(surface)).empty).toBe(0);
+    const markdown = await save(page);
+    expect(markdown).toContain("<summary>OuterPasted one.</summary>");
+    expect(markdown.indexOf("Pasted two.")).toBeLessThan(markdown.indexOf("Body"));
+  });
+
+  test("a Markdown list pastes as a list: the first item joins the title, never as `- x` text", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Markdown list"), OUTER));
+    await caretAtTitleEnd(page, surface);
+    await paste(page, surface, { text: "- x\n- y" });
+    await expect(surface.locator("details summary")).toHaveText("Outerx");
+    await expect(surface.locator("details summary")).not.toContainText("- x");
+    const body = surface.locator("details [data-details-body]");
+    await expect(body.locator("li")).toHaveText("y");
+    expect((await toggles(surface)).empty).toBe(0);
+    const markdown = await save(page);
+    expect(markdown).toContain("<summary>Outerx</summary>");
+    expect(markdown).toContain("- y");
+  });
+});
+
+test.describe("a selection from a title through its toggle", () => {
+  test("a pasted toggle replaces it with no empty toggle ahead; one undo restores the document and one redo brings it back", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Across"), OUTER));
+    const original = await save(page);
+    await selectAcrossToggle(page, surface);
+    await paste(page, surface, { html: TOGGLE, text: "Pasted toggle\n\nPasted body." });
+    const rendered = await toggles(surface);
+    expect(rendered.count).toBe(1);
+    expect(rendered.titles).toEqual(["Pasted toggle"]);
+    expect(rendered.empty).toBe(0);
+    await expect(surface.getByText("Body", { exact: true })).toHaveCount(0);
+    await expect(surface.getByText("After", { exact: true })).toHaveCount(0);
+    const pasted = await save(page);
+    expect(pasted).toContain("<summary>Pasted toggle</summary>");
+
+    await surface.focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    await page.waitForTimeout(500);
+    // The stored Markdown keeps the file's trailing blank line; the editor writes one final newline.
+    expect((await save(page)).trim()).toBe(original.trim());
+
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    await page.waitForTimeout(500);
+    expect((await save(page)).trim()).toBe(pasted.trim());
+  });
+});

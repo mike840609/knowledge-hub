@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
+import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
+import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -265,3 +267,150 @@ describe("a typed [text](url) keeps its formatting (2026-11-20, decision 3)", ()
     expect(second.getMarkdown()).toBe("see **[words](https://example.com)**\n");
   });
 });
+
+// 2026-12-08 spec, decision 1: markdownPaste runs before the toggle plugin, so every text it recognises is
+// parsed before the title/body fitter sees a slice. Raw `- x` can never reach a title (the withdrawn attempt).
+const textblocks = (doc: ProseNode) => {
+  const texts: string[] = [];
+  doc.descendants(node => { if (node.isTextblock) texts.push(node.textContent); });
+  return texts;
+};
+const emptyTitles = (doc: ProseNode) => {
+  let empty = 0;
+  doc.descendants(node => {
+    if (node.type.name !== "details") return;
+    let inline = false;
+    node.firstChild!.descendants(child => { if (child.isInline) inline = true; });
+    if (!inline) empty += 1;
+  });
+  return empty;
+};
+const detailsCount = (doc: ProseNode) => { let found = 0; doc.descendants(node => { if (node.type.name === "details") found += 1; }); return found; };
+const endOf = (view: EditorView, text: string) => {
+  let found = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (found < 0 && node.isTextblock && node.textContent === text) found = pos + 1 + node.content.size;
+    return found < 0;
+  });
+  if (found < 0) throw new Error(`no block ${text}`);
+  return found;
+};
+const links = (markdown: string) => extractDocumentLinks(markdown).map(link => link.target);
+const LIST_TITLE = "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n";
+const HEADING_TITLE = "<details>\n<summary>\n\n## Outer\n\n</summary>\n\nBody\n\n</details>\n";
+const TOGGLE_TEXT = "# x\n\n<details open>\n<summary>Title</summary>\n\nInside\n\n</details>";
+
+describe.each([
+  ["a toggle list", LIST_TITLE],
+  ["a toggle heading", HEADING_TITLE],
+])("Markdown pasted into %s's title", (_name, outer) => {
+  it("a list: the first item joins the title, the rest stays a list at the body's head, never `- x` as text", async () => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "- x\n- y" });
+    expect(view.state.doc.toString()).toContain('bullet_list(list_item(paragraph("y")))');
+    expect(textblocks(view.state.doc)).toEqual(["Outerx", "y", "Body"]);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc).join("|")).not.toContain("- x");
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    await roundTrip(editor);
+  });
+
+  it.each([
+    ["an ordered list", "1. a\n2. b", ["Outera", "b", "Body"]],
+    ["a quote", "> q\n> r", ["Outerq r", "Body"]],
+    ["a heading then a paragraph", "# h\n\nP", ["Outerh", "P", "Body"]],
+    ["a fenced code block", "```\nl1\nl2\n```", ["Outerl1 l2", "Body"]],
+    ["a Markdown table", "| a | b |\n|---|---|\n| c | d |", ["Outer", "a", "b", "c", "d", "Body"]],
+  ])("%s: only its first textblock becomes the title", async (_what, text, texts) => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": text });
+    expect(textblocks(view.state.doc)).toEqual(texts);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    await roundTrip(editor);
+  });
+
+  it("a Markdown toggle: its heading joins the title, the toggle goes to the body's head", async () => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": TOGGLE_TEXT });
+    expect(detailsCount(view.state.doc)).toBe(2);
+    expect(textblocks(view.state.doc)).toEqual(["Outerx", "Title", "Inside", "Body"]);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    await roundTrip(editor);
+  });
+
+  it("a plain line with no Markdown sign still runs into the title", async () => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "tail" });
+    expect(textblocks(view.state.doc)).toEqual(["Outertail", "Body"]);
+    await roundTrip(editor);
+  });
+});
+
+describe("plain text with no Markdown sign, pasted into a title", () => {
+  it("puts the first paragraph in the title and the second at the body's head", async () => {
+    const { editor, view } = await open(LIST_TITLE);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "A\n\nB" });
+    expect(textblocks(view.state.doc)).toEqual(["OuterA", "B", "Body"]);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    await roundTrip(editor);
+  });
+
+  it("a line holding a wikilink into a toggle list's title goes to the body and keeps its edge", async () => {
+    const { editor, view } = await open(LIST_TITLE);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "see [[Page]] tail" });
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    const saved = await roundTrip(editor);
+    expect(links(saved)).toEqual(["Page"]);
+    expect(textblocks(view.state.doc)[0]).toBe("Outer");
+  });
+
+  it("VS Code's Markdown HTML with a list is parsed as Markdown", async () => {
+    const { editor, view } = await open(LIST_TITLE);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "# Title\n\n- one", "text/html": "<div><span># Title</span></div>", "vscode-editor-data": '{"version":1,"mode":"markdown"}' });
+    expect(textblocks(view.state.doc)).toEqual(["OuterTitle", "one", "Body"]);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    await roundTrip(editor);
+  });
+});
+
+describe("Markdown pasted over a selection that starts in a title and ends outside its toggle", () => {
+  const outer = "<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n\nAfter\n\n";
+  const crossing = (view: EditorView) => {
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "Outer") - 5, endOf(view, "After")))));
+  };
+
+  it.each([
+    ["a Markdown list", "- x\n- y", ["x", "y"]],
+    ["a Markdown heading", "# H\n\nP", ["H", "P"]],
+  ])("%s replaces the toggle with those blocks, no empty title, one undo", async (_what, text, texts) => {
+    const { view } = await open(outer);
+    const original = view.state.doc;
+    crossing(view);
+    paste(view, { "text/plain": text });
+    expect(detailsCount(view.state.doc)).toBe(0);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(texts);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    expect(redo(view.state, view.dispatch)).toBe(true);
+  });
+
+  it("a Markdown toggle takes the crossing path: heading in the title spot, the toggle after it, one toggle", async () => {
+    const { view } = await open(outer);
+    crossing(view);
+    paste(view, { "text/plain": TOGGLE_TEXT });
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["x", "Title", "Inside"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+  });
+});
+
