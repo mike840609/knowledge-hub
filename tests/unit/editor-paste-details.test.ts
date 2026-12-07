@@ -540,9 +540,13 @@ describe("pasting across a selection that starts in a toggle's title", () => {
     expect(docShape(view.state.doc)).toEqual(docShape(original));
   });
 
-  it("ending exactly at the toggle's end replaces it and leaves what follows", async () => {
+  it("ending at the toggle's end replaces it and leaves what follows", async () => {
     const { editor, view } = await open(outer);
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer"), detailsEnd(view.state.doc))));
+    // A doc-level boundary is not a valid TextSelection endpoint; between(…, 1) finds the inline position
+    // just after the toggle (the start of "After"), which is the selection a drag to the toggle's end makes.
+    const start = view.state.doc.resolve(startOf(view, "Outer"));
+    const end = view.state.doc.resolve(detailsEnd(view.state.doc));
+    view.dispatch(view.state.tr.setSelection(TextSelection.between(start, end, 1)));
     paste(view, TOGGLE_LIST);
     valid(view);
     expect(detailsCount(view.state.doc)).toBe(1);
@@ -775,7 +779,7 @@ describe.each(["list", "heading"] as const)("pasting a copy that starts at a tog
     ["the end of a paragraph", "Dest\n", view => endOf(view, "Dest")],
     ["the middle of a paragraph", "Dest\n", view => endOf(view, "Dest") - 2],
   ];
-  it.each(dests)("into %s the document stays valid, loses nothing and reads back the same", async (_where, dest, caret) => {
+  it.each(dests)("into %s the document stays valid, loses nothing and reads back the same", async (where, dest, caret) => {
     const { editor, view } = await open(source + dest);
     const data = copyRange(view, startOf(view, "Inner"), startOf(view, "Body") + 2);
     caretAt(view, caret(view));
@@ -785,6 +789,15 @@ describe.each(["list", "heading"] as const)("pasting a copy that starts at a tog
     const after = view.state.doc;
     expect(occurrences(after, "Inner")).toBe(occurrences(before, "Inner") + 1);
     expect(occurrences(after, "Bo")).toBe(occurrences(before, "Bo") + 1);
+    if (where === "a toggle's title") {
+      // The point of cutNestedToggleTitle: the copied toggle's title text joins the destination title and
+      // its body tops the destination body, instead of the whole toggle landing in the body.
+      expect(togglesTitled(after, "DestInner")).toHaveLength(1);
+      const destination = togglesTitled(after, "DestInner")[0];
+      const bodyTexts: string[] = [];
+      destination.lastChild!.forEach(node => bodyTexts.push(node.textContent));
+      expect(bodyTexts.slice(0, 2)).toEqual(["Bo", "x"]);
+    }
     const saved = editor.getMarkdown();
     const again = await open(saved);
     expect(again.editor.getMarkdown()).toBe(saved);
@@ -806,10 +819,15 @@ describe.each(["list", "heading"] as const)("pasting a copy that begins inside a
     expect(togglesTitled(view.state.doc, "Dest")).toHaveLength(1);
     expect(emptyTitles(view.state.doc)).toBe(0);
     const dest = togglesTitled(view.state.doc, "Dest")[0];
-    const bodyTexts: string[] = [];
-    dest.lastChild!.forEach(node => bodyTexts.push(node.textContent));
-    expect(bodyTexts.join("|")).toContain("c1c2");
-    expect(bodyTexts).toContain("x");
+    // The copied row became the header row and fillClosedEnds added the body row: the body's head is a
+    // completed table, not lifted paragraphs (revised spec, decision 5).
+    const body = dest.lastChild!;
+    const tableNode = body.firstChild!;
+    expect(tableNode.type.name).toBe("table");
+    expect(tableNode.childCount).toBe(2);
+    expect(tableNode.firstChild!.textContent).toBe("c1c2");
+    expect(tableNode.lastChild!.textContent).toBe("");
+    expect(body.child(1).textContent).toBe("x");
     const saved = editor.getMarkdown();
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
   });
@@ -1014,6 +1032,19 @@ describe.each([
     const again = await open(saved, true);
     expect(again.editor.getMarkdown()).toBe(saved);
     expect(textblocks(again.view.state.doc)).toEqual(["Outeralt", "Body"]);
+  });
+
+  // Documented swallow (spec Out of scope): an image is its alt text in a title, and keeping the image node
+  // is not taken, so an image with no alt has nothing to write. The document is unchanged, not split.
+  it("a single image with no alt writes nothing and is swallowed", async () => {
+    const { editor, view } = await open(outer, true);
+    const before = editor.getMarkdown();
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/html": '<p><img src="/i.png"></p>', "text/plain": "" });
+    valid(view);
+    expect(editor.getMarkdown()).toBe(before);
+    expect(textblocks(view.state.doc)).toEqual(["Outer", "Body"]);
+    expect(nodesNamed(view.state.doc, "image")).toBe(0);
   });
 
   it("a single empty paragraph changes nothing", async () => {

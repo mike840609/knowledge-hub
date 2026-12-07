@@ -496,14 +496,6 @@ export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
     const nested = cutNestedToggleTitle(closed.content);
     if (nested) { head = nested.head; rest = nested.rest; }
   }
-  // A copy that began in a toggle list's title arrives open through that summary: its `text*` is the
-  // context of the copy, not a textblock `cutHead` can take. Take its text as the head and leave the
-  // blocks after it (the toggle's body) to the body, as `cutHead` does for a toggle heading's title.
-  const openFirst = closed.openStart > 0 ? closed.content.firstChild : null;
-  if (!cut && openFirst?.type.name === 'details_summary') {
-    head = schema.nodes.paragraph.create(null, openFirst.content);
-    rest = closed.content.cut(openFirst.nodeSize);
-  }
   // A toggle list's title is `text*`: a wikilink cannot be a node there, and written as text in `<summary>`
   // the link index would not count it. That block goes to the body as its own paragraph, link and marks intact.
   if (head && $from.parent.type.name === 'details_summary' && head.content.content.some(node => node.type.name === 'wiki_link')) {

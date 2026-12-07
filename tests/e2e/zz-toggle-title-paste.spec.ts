@@ -39,6 +39,16 @@ async function save(page: Page) {
   return exported.text();
 }
 
+/** The next successful write of the document, so a save after an undo is not read from a stale "saved". */
+function nextWrite(page: Page) {
+  return page.waitForResponse(
+    (response) => response.request().method() === "PATCH"
+      && response.ok()
+      && /\/api\/(documents\/|workspaces\/[^/]+\/documents$)/.test(response.url()),
+    ROUND_TRIP,
+  );
+}
+
 /** Pastes a clipboard with both formats, as a browser does. */
 async function paste(page: Page, surface: ReturnType<typeof surfaceOf>, data: { html?: string; text: string }) {
   await surface.evaluate((element, clip) => {
@@ -141,13 +151,20 @@ test.describe("a selection from a title through its toggle", () => {
     expect(pasted).toContain("<summary>Pasted toggle</summary>");
 
     await surface.focus();
+    const undoWrite = nextWrite(page);
     await page.keyboard.press("ControlOrMeta+z");
-    await page.waitForTimeout(500);
+    await undoWrite;
+    // The rendered surface is back to the original before the export is read.
+    await expect(surface.locator("details summary")).toHaveText("Outer");
+    await expect(surface.getByText("After", { exact: true })).toBeVisible();
+    await expect(surface.locator("details summary")).not.toHaveText(/Pasted/);
     // The stored Markdown keeps the file's trailing blank line; the editor writes one final newline.
     expect((await save(page)).trim()).toBe(original.trim());
 
+    const redoWrite = nextWrite(page);
     await page.keyboard.press("ControlOrMeta+Shift+z");
-    await page.waitForTimeout(500);
+    await redoWrite;
+    await expect(surface.locator("details summary")).toHaveText("Pasted toggle");
     expect((await save(page)).trim()).toBe(pasted.trim());
   });
 });
