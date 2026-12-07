@@ -1075,6 +1075,68 @@ it.each([
   expect(menuItem("Delete")).toBeDefined();
 });
 
+it("indents and outdents a reversed task range in one undo step each", async () => {
+  const original = "- Parent\n- [x] Done\n  - Child\n- [ ] Next\n- Last\n";
+  const nested = "- Parent\n  - [x] Done\n    - Child\n  - [ ] Next\n- Last\n";
+  const { editor, view } = await openWith(original, false);
+  caretAfter(view, "Next");
+  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  shiftKey(view, "ArrowUp");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Outdent").disabled).toBe(true);
+  menuItem("Indent").click();
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("Next");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Indent").disabled).toBe(true);
+  menuItem("Outdent").click();
+  expect(editor.getMarkdown()).toBe(original);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("Next");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(original);
+});
+
+it("disables batch indent across adjacent lists of different kinds", async () => {
+  const { view } = await openWith("- Bullet\n\n1. Numbered\n", false);
+  caretAfter(view, "Bullet");
+  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  shiftKey(view, "ArrowDown");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Indent").disabled).toBe(true);
+  expect(menuItem("Outdent").disabled).toBe(true);
+});
+
+it("keeps consecutive items selected when outdenting from the middle of a numbered list", async () => {
+  const original = "1. Parent\n   1. Before\n   2. First\n   3. Second\n   4. After\n2. Last\n";
+  const { editor, view } = await openWith(original, false);
+  const before = view.state.doc;
+  caretAfter(view, "First");
+  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+  shiftKey(view, "ArrowDown");
+  reveal(view);
+  button("Move block").click();
+  menuItem("Outdent").click();
+
+  const outer = view.state.doc.firstChild!;
+  expect(Array.from({ length: outer.childCount }, (_, index) => outer.child(index).textContent))
+    .toEqual(["ParentBefore", "First", "SecondAfter", "Last"]);
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  const markdown = editor.getMarkdown();
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+  editor.replaceMarkdown(markdown);
+  expect(editor.getMarkdown()).toBe(markdown);
+  expect(view.state.doc.firstChild!.child(2).textContent).toBe("SecondAfter");
+});
+
 it("adds a paragraph below the chosen Toggle answer and undoes the insertion", async () => {
   const { view } = await openWith(toggleMarkdown("First\n\nMiddle\n\nLast"), false);
   const before = view.state.doc;
