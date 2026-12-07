@@ -405,9 +405,9 @@ after what `inlineLine` writes at the caret):
   completed and is swallowed; that is out of scope.
 - **Recorded behavior (unchanged).** A copy that began inside a toggle list's
   title arrives as a whole partial toggle, not a bare `details_summary`
-  (`closePastedToggles` leaves it closed). `cutHead` takes no textblock from it,
-  so the whole toggle goes to the body, its title text does not join the
-  destination title, and the destination title is unchanged. This matches
+  (`closePastedToggles` closes the slice at it). `cutHead` takes no textblock
+  from it, so the whole toggle goes to the body, its title text does not join
+  the destination title, and the destination title is unchanged. This matches
   `main`. A branch looking for a `details_summary` as the slice's first child
   (`openFirst`) is unreachable and is removed by the implementation PR.
 - None of these is left to ProseMirror's own paste, which splits the title and,
