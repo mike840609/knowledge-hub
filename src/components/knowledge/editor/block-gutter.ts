@@ -11,6 +11,7 @@ import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
 import { deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
+import { TURN_OPTIONS } from "./block-turn-options";
 
 export function icon(kind: "plus" | "grip"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -59,23 +60,7 @@ export function gutterFits(dom: HTMLElement): boolean {
   return textLeft - clipLeft >= 56;
 }
 
-/** Turn into's entries, in order: the grip menu's and the selection toolbar's (2026-11-21 list-commands spec, decision 5). */
-export const TURN_OPTIONS: readonly [BlockKind, string][] = [
-  ["paragraph", "Text"],
-  ["h1", "Heading 1"],
-  ["h2", "Heading 2"],
-  ["h3", "Heading 3"],
-  ["bullet", "Bulleted list"],
-  ["ordered", "Numbered list"],
-  ["task", "To-do list"],
-  ["quote", "Quote"],
-  ["code", "Code"],
-  ["toggle", "Toggle"],
-  ["toggleH1", "Toggle heading 1"],
-  ["toggleH2", "Toggle heading 2"],
-  ["toggleH3", "Toggle heading 3"],
-  ["callout", "Callout"],
-];
+export { TURN_OPTIONS };
 
 /**
  * One Turn into entry for `blocks`, in both menus: checked when every block already is `kind`; enabled where every
