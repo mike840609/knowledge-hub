@@ -519,8 +519,16 @@ export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
     if (!selection.empty) view.dispatch(state.tr.deleteSelection().setMeta('uiEvent', 'paste').scrollIntoView());
     return true;
   }
-  // A single paragraph with content runs into the title as before (ProseMirror's paste, or Markdown's replace).
-  if (head?.type.name === 'paragraph' && line.length && !blocks.size && depth === 0) return false;
+  // A single paragraph whose inline content can live on one title line runs into the title as before
+  // (ProseMirror's paste, or Markdown's replace). A hard break or an image cannot: the fitter writes the
+  // break as a space and the image as its alt text (decision 4). A summary-first wikilink is already on the
+  // body above, and a heading title keeps its link.
+  const runsIn = head?.type.name === 'paragraph'
+    && line.length
+    && !blocks.size
+    && depth === 0
+    && !head.content.content.some(node => node.type.name === 'hardbreak' || node.type.name === 'image');
+  if (runsIn) return false;
   const build = (bodyOnly: boolean) => () => {
     const tr = state.tr.deleteSelection();
     const at = toggleTitleDepth(tr.selection.$from);

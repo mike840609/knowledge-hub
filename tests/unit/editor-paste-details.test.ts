@@ -982,6 +982,40 @@ describe.each([
     expect(textblocks(view.state.doc)).toEqual(["Outerx", "Body"]);
   });
 
+  it("a single paragraph with a hard break runs into the title as a space", async () => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/html": "<p>l1<br>l2</p>", "text/plain": "l1\nl2" });
+    const doc = view.state.doc;
+    valid(view);
+    expect(doc.childCount).toBe(1);
+    expect(emptyTitles(doc)).toBe(0);
+    expect(textblocks(doc)).toEqual(["Outerl1 l2", "Body"]);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toContain("<br>");
+    expect(saved).not.toContain("<br />");
+    const again = await open(saved);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    expect(textblocks(again.view.state.doc)).toEqual(["Outerl1 l2", "Body"]);
+  });
+
+  it("a single paragraph holding an image writes its alt text into the title", async () => {
+    const { editor, view } = await open(outer, true);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/html": '<p><img alt="alt" src="/i.png"></p>', "text/plain": "" });
+    const doc = view.state.doc;
+    valid(view);
+    expect(doc.childCount).toBe(1);
+    expect(emptyTitles(doc)).toBe(0);
+    expect(textblocks(doc)).toEqual(["Outeralt", "Body"]);
+    expect(nodesNamed(doc, "image")).toBe(0);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toContain("![alt]");
+    const again = await open(saved, true);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    expect(textblocks(again.view.state.doc)).toEqual(["Outeralt", "Body"]);
+  });
+
   it("a single empty paragraph changes nothing", async () => {
     const { editor, view } = await open(outer);
     const before = editor.getMarkdown();
