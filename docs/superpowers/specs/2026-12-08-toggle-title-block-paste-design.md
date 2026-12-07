@@ -318,7 +318,7 @@ row. The completed table goes to the body's head. A slice whose first block is
 already a headerless `table` node (no HTML transform; a real copy does not
 produce one) cannot be completed — `fillClosedEnds` cannot prepend a header, so
 both builds fail `doc.check()` and the paste is swallowed. That shape is out of
-scope (the table plugin's normalisation).
+scope; the table plugin never sees it.
 
 Examples (the destination title is either kind; its own text stays before and
 after what `inlineLine` writes at the caret):
