@@ -1,7 +1,7 @@
 import { editorViewOptionsCtx } from "@milkdown/kit/core";
 import type { Ctx, MilkdownPlugin } from "@milkdown/kit/ctx";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, Selection, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { CalendarDays, Code, Copy, Heading1, Heading2, Heading3, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
@@ -38,6 +38,11 @@ const commands = [
   { id: "date", label: "Today's date", hint: "Writes today's date", words: "today now 日期 今天", aliases: ["date", "today"], group: "Basic blocks", Icon: CalendarDays },
   { id: "link", label: "Page link", hint: "Another page in this workspace", words: "link to page document wiki 連結 頁面", aliases: ["page"], group: "Links", Icon: Link2 },
   { id: "duplicate", label: "Duplicate", hint: "Copy this block below", words: "複製", aliases: ["duplicate", "複製"], group: "Actions", Icon: Copy },
+  { id: "turnTask", target: "task", label: "Turn into to-do", hint: "Convert this block", words: "", aliases: ["turn todo", "turn to-do", "轉為待辦"], group: "Actions", Icon: ListTodo },
+  { id: "turnH1", target: "h1", label: "Turn into heading 1", hint: "Convert this block", words: "", aliases: ["turn heading", "turn heading 1", "turn h1", "轉為標題", "轉為標題1", "轉為標題 1"], group: "Actions", Icon: Heading1 },
+  { id: "turnH2", target: "h2", label: "Turn into heading 2", hint: "Convert this block", words: "", aliases: ["turn heading 2", "turn h2", "轉為標題2", "轉為標題 2"], group: "Actions", Icon: Heading2 },
+  { id: "turnH3", target: "h3", label: "Turn into heading 3", hint: "Convert this block", words: "", aliases: ["turn heading 3", "turn h3", "轉為標題3", "轉為標題 3"], group: "Actions", Icon: Heading3 },
+  { id: "turnQuote", target: "quote", label: "Turn into quote", hint: "Convert this block", words: "", aliases: ["turn quote", "轉為引用"], group: "Actions", Icon: Quote },
 ] as const;
 type Command = typeof commands[number];
 const RECENT_KEY = "kh-recent-slash-commands";
@@ -109,11 +114,15 @@ function detectInline(state: EditorState): Trigger | null {
   if ((state.storedMarks ?? $from.marks()).some(keepsAsText)) return null;
   // Marks do not matter to a "/" (after **bold** is as good a place as after plain words), and an inline node
   // (a wikilink, a line break) reads as one character, which is not a word character either.
-  const match = /(?:^|[\s\ufffc])\/([^\s/:\ufffc]{0,40})$/.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
+  const match = /(?:^|[\s\ufffc])\/((?:turn[ \u00a0]|轉為標題[ \u00a0])[^/:\n\ufffc]{0,35}|[^\s/:\ufffc]{0,40})$/i.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
   if (!match) return null;
   const from = $from.pos - match[1].length - 1;
-  if (from === $from.start() || !matchingCommands(match[1]).length) return null;
-  return { ...at, from, query: match[1].toLowerCase(), inline: true };
+  const query = match[1].toLowerCase().replace(/\u00a0/g, " ");
+  // A command at the start of existing text can turn that paragraph in place.
+  if (from === $from.start() && !/^(turn|轉為)/.test(query)) return null;
+  const block = state.doc.nodeAt(at.item ?? at.pos)!;
+  if (!matchingCommands(query, block).length) return null;
+  return { ...at, from, query, inline: from !== $from.start() };
 }
 /**
  * What `+` does after inserting an empty paragraph or an empty list item, as Notion's does: writes a visible "/" there,
@@ -168,8 +177,9 @@ function loneSlash(state: EditorState, pos: number): [number, number] | null {
  * it. So `/h2` is Heading 2, `/t` is Text rather than To-do by way of `todo`, and `/li` is a list
  * rather than Divider by way of `line`.
  */
-export function matchingCommands(query: string): readonly Command[] {
-  const q = query.toLowerCase().trim();
+export function matchingCommands(query: string, block?: ProseNode): readonly Command[] {
+  const q = query.toLowerCase().replace(/\u00a0/g, " ").trim();
+  const available = commands.filter(command => !("target" in command) || !block || canTurnInto(block, command.target));
   // Rows are shown under one heading each, in this order; the rank inside a group is preserved.
   const order = ["Basic blocks", "Lists", "Blocks", "Links", "Actions"] as const;
   const groups = [
@@ -180,7 +190,7 @@ export function matchingCommands(query: string): readonly Command[] {
     (command: Command) => `${command.label} ${command.words}`.toLowerCase().includes(q),
   ];
   const found: Command[] = [];
-  for (const test of groups) for (const command of commands) if (!found.includes(command) && test(command)) found.push(command);
+  for (const test of groups) for (const command of available) if (!found.includes(command) && test(command)) found.push(command);
   // Each heading appears once, and a group keeps the best rank of its rows: a label prefix in one
   // group still outranks a word match in another, while the rows of one heading stay together.
   const rankOf = (command: Command) => groups.findIndex(test => test(command));
@@ -217,13 +227,24 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
     rememberCommand(command);
     const { nodes } = view.state.schema;
     const current = view.state.doc.nodeAt(trigger.pos)!;
-    if (command.id === "duplicate") {
+    if (command.id === "duplicate" || "target" in command) {
       const { doc, selection, tr } = view.state;
       const hasSeparator = trigger.inline && /^[ \u00a0]$/.test(doc.textBetween(trigger.from - 1, trigger.from));
       const from = hasSeparator ? trigger.from - 1 : trigger.from;
-      // Undo Duplicate should leave the clean original, including when typing the query took several history events.
+      const pos = trigger.item ?? trigger.pos;
+      if ("target" in command && !canTurnInto(doc.nodeAt(pos)!, command.target)) return;
+      const offset = from - selection.$from.start();
+      // Undo the block action back to the clean original, even after pauses while typing the query.
       view.dispatch(tr.delete(from, selection.from).setMeta("addToHistory", false));
-      duplicateBlock(view, trigger.item ?? trigger.pos);
+      if (command.id === "duplicate") duplicateBlock(view, pos);
+      else {
+        const tr = view.state.tr;
+        const caret = turnInto(tr, pos, command.target);
+        if (caret !== null) {
+          const start = Selection.near(tr.doc.resolve(caret)).from;
+          dispatchBlockAction(view, tr, start + offset);
+        }
+      }
       return;
     }
     if (command.id === "date") {
@@ -413,8 +434,9 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       function sync() {
         const state = key.getState(view.state);
         if (!view.editable || !view.hasFocus() || !state?.trigger || state.dismissed === state.trigger.from || view.composing) { close(); return; }
-        const recent = state.trigger.query ? [] : recentCommands();
-        const matches = matchingCommands(state.trigger.query);
+        const block = view.state.doc.nodeAt(state.trigger.item ?? state.trigger.pos)!;
+        const matches = matchingCommands(state.trigger.query, block);
+        const recent = state.trigger.query ? [] : recentCommands().filter(command => matches.includes(command));
         shown = [...recent, ...matches.filter(command => !recent.includes(command))];
         const active = Math.min(state.index, shown.length - 1);
         popup.replaceChildren();
