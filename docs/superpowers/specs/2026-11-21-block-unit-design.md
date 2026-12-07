@@ -148,6 +148,14 @@ editor, and the wikilink rule holds.
 
 ## Deviations / amendments
 
+- **Paragraph actions in an open Toggle (2026-12-06).** Hovering a direct
+  body paragraph or pressing Alt+F10 with the caret in it targets that
+  paragraph. The grip menu offers Duplicate, Move up and Move down. Duplicate
+  inserts a copy immediately below. A move passes one sibling in the same
+  body, with the unavailable direction disabled at each end. Each action
+  takes one Undo. The summary still has the container's controls, and Escape
+  and block ranges still use the units in decision 3.
+
 Recorded during implementation:
 
 - **A single block moves past its neighbour in its sequence (R2).** A chosen
