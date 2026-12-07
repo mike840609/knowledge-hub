@@ -89,6 +89,23 @@ test.describe("one block is one block", () => {
     await expect.poll(() => exported(page, documentId), ROUND_TRIP).toMatch(/Alpha\n\nBeta\n\nAlpha\n\nBeta\n\nGamma/);
   });
 
+  test("pasting over selected blocks replaces the range and Undo restores it", async ({ page, context }) => {
+    const original = "Before\n\nFirst\n\nSecond\n\nAfter\n";
+    const { surface, documentId } = await openNote(page, original);
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await chooseBlock(page, "Second", surface);
+    await page.keyboard.press("Shift+ArrowUp");
+    await expect(surface.locator(".kh-block-in-range")).toHaveText(["First", "Second"]);
+    await page.evaluate(() => navigator.clipboard.writeText("**新段落**"));
+    await page.keyboard.press("ControlOrMeta+v");
+    await expect(surface.locator("p")).toHaveText(["Before", "新段落", "After"]);
+    await expect(surface.locator("strong")).toHaveText("新段落");
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toContain("Before\n\n**新段落**\n\nAfter");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(surface.locator("p")).toHaveText(["Before", "First", "Second", "After"]);
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toContain(original.trim());
+  });
+
   test("dragging a range moves it", async ({ page }) => {
     const { surface, documentId } = await openNote(page, "Alpha\n\nBeta\n\nGamma\n\nDelta\n");
     await chooseBlock(page, "Alpha", surface);

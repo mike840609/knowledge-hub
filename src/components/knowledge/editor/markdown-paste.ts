@@ -3,6 +3,7 @@ import { InputRule } from "@milkdown/kit/prose/inputrules";
 import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
+import { pasteOverBlockRange, rangeBlocks } from "./block-range";
 
 /**
  * Plain text that reads as Markdown pastes as Markdown (2026-11-19 paste-and-links spec, decision 1).
@@ -75,9 +76,12 @@ const markdownPaste = $prose(
           // Plain text with an address in it: one paragraph per line as ProseMirror pastes it, the addresses linked
           // (2026-11-20 decision 4). An address alone is the link toolbar's paste, and keeps that path.
           if (!MARKDOWN_SIGN.test(text)) {
-            if (!/https?:\/\//.test(text) || /^\s*https?:\/\/\S+\s*$/.test(text) || !state.schema.marks.link) return false;
+            // On a block range, parse lines independently of the anchor's list context. Otherwise
+            // ProseMirror may wrap multiple pasted paragraphs in one list item.
+            if (!rangeBlocks(state) && (!/https?:\/\//.test(text) || /^\s*https?:\/\/\S+\s*$/.test(text) || !state.schema.marks.link)) return false;
             const lines = text.split(/(?:\r\n?|\n)+/).filter((line) => line !== "");
             // As ProseMirror's own text paste does, the text takes the marks in force at the caret.
+            if (!lines.length) return false;
             const marks = state.storedMarks ?? state.selection.$from.marks();
             const paragraphs = lines.map((line) => state.schema.nodes.paragraph.create(null, linkAddresses(Fragment.from(state.schema.text(line, marks)), state.schema)));
             let slice = new Slice(Fragment.fromArray(paragraphs), 1, 1);
@@ -85,7 +89,7 @@ const markdownPaste = $prose(
             // pasted `[[x]]` a wikilink node (`wiki-link.ts`) is what keeps its edge when the text also holds an address.
             view.someProp("transformPasted", (transform) => { slice = transform(slice, view, true); return undefined; });
             event.preventDefault();
-            view.dispatch(state.tr.replaceSelection(slice).setMeta("uiEvent", "paste").scrollIntoView());
+            if (!pasteOverBlockRange(view, slice)) view.dispatch(state.tr.replaceSelection(slice).setMeta("uiEvent", "paste").scrollIntoView());
             return true;
           }
           const parsed = ctx.get(parserCtx)(text);
@@ -97,6 +101,7 @@ const markdownPaste = $prose(
           // stays the block it is, splitting that line, and takes the place of an empty one.
           const paragraph = state.schema.nodes.paragraph;
           const slice = new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0);
+          if (pasteOverBlockRange(view, slice)) return true;
           const { $from, empty } = state.selection;
           const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
             ? state.tr.replaceRange($from.before(), $from.after(), slice)

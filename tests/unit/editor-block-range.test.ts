@@ -312,15 +312,70 @@ it("a heading nested in a quote or a list keeps the range when Mod-d renumbers i
   }
 });
 
-it("paste with a range is refused, and a single chosen block is pasted over as before", async () => {
+it("pasting plain text replaces the entire reversed block range and undoes in one step", async () => {
   const { editor, view } = await open();
-  choose(view, 1);
-  shift(view, "ArrowDown");
-  const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
-  Object.defineProperty(event, "clipboardData", { value: { getData: (type: string) => (type === "text/plain" ? "PASTED" : ""), files: [], types: ["text/plain"] } });
-  view.dom.dispatchEvent(event);
+  choose(view, 2);
+  shift(view, "ArrowUp");
+  const event = pasteClipboard(view, new Map([["text/plain", "貼上的第一段\n第二段"]]));
   expect(event.defaultPrevented).toBe(true);
+  expect(md(editor)).toBe("# Title\n\n貼上的第一段\n\n第二段\n\n- a\n- b\n\nfour\n");
+  expect(inRange(view)).toEqual([]);
+  expect(view.state.selection.$from.parent.textContent).toBe("第二段");
+  expect(undo(view.state, view.dispatch)).toBe(true);
   expect(md(editor)).toBe(DOC);
+});
+
+it("parses Markdown when pasting over blocks and preserves the neighbouring list item's number", async () => {
+  const original = "4. Keep\n5. Replace\n6. Also replace\n7. End\n";
+  const { editor, view } = await open(original);
+  escapeOn(view, "Replace");
+  shift(view, "ArrowDown");
+  pasteClipboard(view, new Map([["text/plain", "## New section\n\n**Bold** and [[Page]]"]]));
+  expect(md(editor)).toBe("4. Keep\n\n## New section\n\n**Bold** and [[Page]]\n\n7. End\n");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(md(editor)).toBe(original);
+});
+
+it("pastes HTML tasks as sibling items over selected nested items", async () => {
+  const original = "- Parent\n  - [ ] Old one\n  - [x] Old two\n  - Keep\n- Last\n";
+  const source = await open("- [x] New task\n- [ ] Another task\n");
+  escapeOn(source.view, "New task");
+  shift(source.view, "ArrowDown");
+  const { data } = clipEvent(source.view, "copy");
+  const { editor, view } = await open(original);
+  escapeOn(view, "Old one");
+  shift(view, "ArrowDown");
+  press(view, "v", { ctrlKey: true });
+  pasteClipboard(view, data);
+  expect(md(editor)).toBe("- Parent\n  - [x] New task\n  - [ ] Another task\n  - Keep\n- Last\n");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(md(editor)).toBe(original);
+});
+
+it("replaces sibling numbered items with plain text as list items", async () => {
+  const { editor, view } = await open("3. Before\n4. First\n5. Second\n6. After\n");
+  escapeOn(view, "First");
+  shift(view, "ArrowDown");
+  pasteClipboard(view, new Map([["text/plain", "Replacement"]]));
+  expect(md(editor)).toBe("3. Before\n4. Replacement\n5. After\n");
+});
+
+it("pastes lines as unchecked siblings over a range of nested task items", async () => {
+  const { editor, view } = await open("- Parent\n  - [x] First\n  - [ ] Second\n  - Keep\n- After\n");
+  escapeOn(view, "First");
+  shift(view, "ArrowDown");
+  pasteClipboard(view, new Map([["text/plain", "新項目一\n新項目二"]]));
+  expect(md(editor)).toBe("- Parent\n  - [ ] 新項目一\n  - [ ] 新項目二\n  - Keep\n- After\n");
+});
+
+it("keeps the whole range when no clipboard content fits in the nested list", async () => {
+  const original = "- Parent\n  - First\n  - Second\n- After\n";
+  const { editor, view } = await open(original);
+  escapeOn(view, "First");
+  shift(view, "ArrowDown");
+  pasteClipboard(view, new Map([["text/plain", "## Heading"]]));
+  expect(md(editor)).toBe(original);
+  expect(inRange(view)).toEqual(["First", "Second"]);
 });
 
 it("AltGr and a dead key are text, not turn keys or a way to replace a block", async () => {

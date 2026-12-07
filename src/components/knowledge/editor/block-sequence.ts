@@ -1,4 +1,4 @@
-import type { Node as ProseNode, NodeType } from "@milkdown/kit/prose/model";
+import { Fragment, type Node as ProseNode, type NodeType } from "@milkdown/kit/prose/model";
 import { AllSelection, NodeSelection, Selection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import { blockKind, canTurnInto, turnInto, type BlockKind, type EditorBlock } from "./block-actions";
 
@@ -168,6 +168,67 @@ export function deleteBlocks(state: EditorState, blocks: EditorBlock[]): Transac
   const caret = before ? region.from + offsets.get(before)! + before.node.nodeSize : region.from;
   tr.setSelection(Selection.near(tr.doc.resolve(Math.min(caret, tr.doc.content.size)), -1));
   return tr;
+}
+
+/** Replaces the complete selected blocks with parsed clipboard content, without fitting through neighbours. */
+export function pasteOverBlocks(state: EditorState, blocks: EditorBlock[], content: Fragment): Transaction | null {
+  if (!content.size) return null;
+  const { doc, schema } = state;
+  const first = doc.resolve(blocks[0].pos);
+  const lastBlock = blocks[blocks.length - 1];
+  const last = doc.resolve(lastBlock.pos);
+  let from = first.pos;
+  let to = last.pos + lastBlock.node.nodeSize;
+  let insertedEnd: number;
+
+  // Pasted paragraphs become sibling items when the entire selection is in one list.
+  // A copied list of the same type contributes its items and keeps their checked states.
+  const list = first.parent;
+  let items: Fragment | null = null;
+  if (isList(list) && first.start() === last.start()) {
+    if (content.childCount === 1 && content.firstChild?.type === list.type) {
+      items = content.firstChild.content;
+    } else if (content.content.every(node => node.type === schema.nodes.paragraph)) {
+      const ordered = list.type === schema.nodes.ordered_list;
+      const task = blocks.every(block => blockKind(block.node) === "task");
+      items = Fragment.fromArray(content.content.map(node => schema.nodes.list_item.create({
+        listType: ordered ? "ordered" : "bullet",
+        label: ordered ? "1." : "-",
+        checked: task ? false : null,
+      }, node)));
+    }
+  }
+
+  let replacement: Fragment;
+  if (items?.size) {
+    replacement = items;
+    insertedEnd = from + items.size;
+  } else {
+    // A different block type may split a top-level list. For a nested list, only paste
+    // content that can become sibling items, keeping the outer item and hierarchy intact.
+    if (first.depth > 1) return null;
+    const { sequence, first: start, last: end } = locate(state, blocks);
+    const region = readRegion(doc, sequence, start, end);
+    const offset = start - region.base;
+    const before = Fragment.fromArray(regroup(region.entries.slice(0, offset), region.lists).nodes);
+    const after = Fragment.fromArray(regroup(region.entries.slice(offset + blocks.length), region.lists).nodes);
+    from = region.from;
+    to = region.to;
+    insertedEnd = from + before.size + content.size;
+    replacement = before.append(content).append(after);
+  }
+
+  // Clipboard slices can be open through partial wrappers. Only insert complete valid nodes
+  // here. Schema fitting could otherwise drop part of the paste or replace an unselected block.
+  const start = doc.resolve(from);
+  const end = doc.resolve(to);
+  if (!start.parent.canReplace(start.index(), end.index(), replacement)) return null;
+  let valid = true;
+  replacement.descendants(node => { if (!node.type.validContent(node.content)) valid = false; });
+  if (!valid) return null;
+
+  const tr = state.tr.replaceWith(from, to, replacement);
+  return tr.setSelection(Selection.near(tr.doc.resolve(insertedEnd), -1));
 }
 
 /** Copies of the blocks after the last one; copies of items that follow an item join its list. */
