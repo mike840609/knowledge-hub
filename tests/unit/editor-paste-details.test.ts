@@ -584,7 +584,7 @@ describe("pasting across a selection that starts in a toggle's title", () => {
     valid(view);
     // The deletion leaves the title ("Ou"), so this is the fitter, not the default paste: A joins the title
     // at the caret and B tops the body (ahead of the body paragraph the deletion emptied). The default paste
-    // would leave "Outer" and insert A and B as blocks.
+    // would leave the title at "Ou" and insert A and B as separate blocks.
     expect(emptyTitles(view.state.doc)).toBe(0);
     expect(textblocks(view.state.doc)).toEqual(["OuA", "B", "", "After"]);
     expect(undo(view.state, view.dispatch)).toBe(true);
@@ -858,10 +858,11 @@ describe("pasting a copy from a toggle in a list item through the next item", ()
   });
 });
 
-// A copy that begins inside a table's rows arrives as a bare row, which no body holds: its cells' paragraphs
-// are lifted to the top of the body, and no empty title is made (2026-12-08 spec, decision 5).
+// A copy that begins inside a table's rows arrives as a table whose first row is that row; the paste
+// transform makes it the header row and fillClosedEnds adds the body row, so a completed table goes to the
+// top of the body and no empty title is made (2026-12-08 spec, decision 5).
 describe.each(["list", "heading"] as const)("pasting a copy that begins inside a table's rows into a %s toggle", kind => {
-  it("lifts the cells' paragraphs to the body and creates no empty title", async () => {
+  it("completes the table at the body's head and creates no empty title", async () => {
     const table = "| a | b |\n|---|---|\n| c1 | c2 |\n";
     const { editor, view } = await open(`${table}\n${toggleMarkdown(kind, "Dest", "x", true)}`);
     const data = copyRange(view, startOf(view, "c1"), endOf(view, "c2"));
