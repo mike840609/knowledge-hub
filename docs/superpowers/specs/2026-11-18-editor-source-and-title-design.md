@@ -28,10 +28,13 @@ This spec decides both. No stored document changes.
 2. **The source toggle is one of the header's icon actions.** It is the
    `FileCode2` glyph, `icon`, with `aria-label="Markdown source"`, a `Tooltip`
    that says Show Markdown source / Show the rendered editor and carries
-   `⌘/`, and the pressed fill the header uses for state. On a phone it is the
+   `⌘/` while the source is open, and the pressed fill the header uses for state. On a phone it is the
    same glyph; it no longer becomes a wide text button. A disabled toggle keeps
    a native `title` saying why (the editor is still loading, or rendered
    editing failed and the source is already open).
+   *(2026-12-08: in the rendered editor `⌘/` now opens the block actions menu;
+   the field still toggles source, and the toolbar button is unchanged. See
+   `2026-12-08-editor-block-menu-nested-indent-design.md`.)*
 
 3. **The title is its own control; there is no Rename button.** A document with
    a typed or frontmatter title already shows the title field, which is edited

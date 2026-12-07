@@ -230,8 +230,8 @@ it("offers every action the grip menu offers for the same block, and no other", 
 
 it("tells assistive technology about the key", async () => {
   const { view } = await open();
-  expect(view.dom.getAttribute("aria-keyshortcuts")).toBe("Alt+F10 Meta+Shift+K Control+Shift+K");
-  expect(view.dom.getAttribute("aria-description")).toBe("Press Alt+F10 for block actions, or Control+Shift+K to search them.");
+  expect(view.dom.getAttribute("aria-keyshortcuts")).toBe("Alt+F10 Meta+/ Control+/ Meta+Shift+K Control+Shift+K");
+  expect(view.dom.getAttribute("aria-description")).toBe("Press Alt+F10 or Control+/ for block actions, or Control+Shift+K to search them.");
 });
 
 const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));

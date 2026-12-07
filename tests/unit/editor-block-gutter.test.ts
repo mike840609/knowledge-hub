@@ -1103,6 +1103,108 @@ it("indents and outdents a reversed task range in one undo step each", async () 
   expect(editor.getMarkdown()).toBe(original);
 });
 
+/** The position of the list item whose own text is `text` (a task item's text is its words). */
+function listItemPos(view: import("@milkdown/kit/prose/view").EditorView, text: string) {
+  let found = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (node.type.name === "list_item" && node.textContent === text) found = pos;
+    return found < 0;
+  });
+  expect(found).toBeGreaterThanOrEqual(0);
+  return found;
+}
+
+/** Chooses the item `anchorText` and widens the range one sibling in `direction` (the block range's own keys). */
+function rangeItems(view: import("@milkdown/kit/prose/view").EditorView, anchorText: string, direction: "ArrowUp" | "ArrowDown") {
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, listItemPos(view, anchorText))));
+  shiftKey(view, direction);
+  expect([...view.dom.querySelectorAll(".kh-block-in-range")].length).toBe(2);
+}
+
+it("indents and outdents a list range inside a quote in one undo step each", async () => {
+  const original = "> Intro\n>\n> - A\n> - B\n> - C\n";
+  const nested = "> Intro\n>\n> - A\n>   - B\n>   - C\n";
+  const { editor, view } = await openWith(original, false);
+  rangeItems(view, "B", "ArrowDown");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Outdent").disabled).toBe(true);
+  menuItem("Indent").click();
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Indent").disabled).toBe(true);
+  menuItem("Outdent").click();
+  expect(editor.getMarkdown()).toBe(original);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(original);
+});
+
+it("indents a reversed task range inside a toggle body, keeping checked states and one undo step", async () => {
+  const original = toggleMarkdown("- [x] A\n- [ ] B\n- [ ] C");
+  const nested = toggleMarkdown("- [x] A\n  - [ ] B\n  - [ ] C");
+  const { editor, view } = await openWith(original, false);
+  rangeItems(view, "C", "ArrowUp");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Outdent").disabled).toBe(true);
+  menuItem("Indent").click();
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("C");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  const items = view.state.doc.child(1).child(1).firstChild!;
+  expect(items.child(0).attrs.checked).toBe(true);
+  const nestedItems = items.child(0).child(1);
+  expect(Array.from({ length: nestedItems.childCount }, (_, index) => nestedItems.child(index).attrs.checked)).toEqual([false, false]);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(original);
+});
+
+it("opens the block actions menu at the caret on Mod-/ and takes the slash with it", async () => {
+  const { view } = await openWith("First\n\nSecond\n\nThird", false);
+  caretAfter(view, "Second");
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  for (const init of [{ ctrlKey: true }, { metaKey: true }] as const) {
+    const pressed = view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true, ...init }));
+    expect(pressed).toBe(false);
+    expect(menu.hidden).toBe(false);
+    expect(menu.getAttribute("aria-label")).toBe("Block actions");
+    expect(document.activeElement?.textContent).toBe("Turn into");
+    expect(menuItem("Move up").disabled).toBe(false);
+    expect(menuItem("Move down").disabled).toBe(false);
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(menu.hidden).toBe(true);
+    expect(view.hasFocus()).toBe(true);
+  }
+});
+
+it("does not open the block actions menu on Mod-/ in a read-only editor", async () => {
+  const root = document.body.appendChild(document.createElement("div"));
+  const editor = await createMarkdownEditor({ root, markdown: "First\n\nSecond", className: "kh-editor", ariaLabel: "Content", editable: false, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter()] });
+  opened.push(editor);
+  const view = editor.action(ctx => ctx.get(editorViewCtx));
+  const pressed = view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
+  expect(pressed).toBe(true);
+  expect(document.querySelector<HTMLElement>('[role="menu"]')!.hidden).toBe(true);
+});
+
+it("does not open the block actions menu over the open slash list", async () => {
+  const { view } = await openWithList();
+  const list = document.querySelector<HTMLElement>(".kh-slash-menu")!;
+  expect(list.hidden).toBe(false);
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
+  expect(menu.hidden).toBe(true);
+  expect(list.hidden).toBe(false);
+});
+
 it("disables batch indent across adjacent lists of different kinds", async () => {
   const { view } = await openWith("- Bullet\n\n1. Numbered\n", false);
   caretAfter(view, "Bullet");

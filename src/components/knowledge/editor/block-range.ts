@@ -49,8 +49,20 @@ function sameBlocks(before: ProseNode, after: ProseNode): boolean {
   return true;
 }
 
-/** The anchor block, when it is chosen as a node (a block taken with Escape). */
-const chosenBlock = (state: EditorState): number | null => selectedBlockPos(state);
+/**
+ * The anchor block, when it is chosen as a node: a block taken with Escape, or a list item in a
+ * quote, callout or toggle body. Escape still takes the container there, but a range can be drawn
+ * across the body's items (Shift-click on their grips), and those items are blocks of their own
+ * list's sequence (`sequenceOf`). Without this the range would be dropped on the next transaction,
+ * because `selectedBlockPos` only accepts an item whose ancestors are all lists.
+ */
+const chosenBlock = (state: EditorState): number | null => {
+  const chosen = selectedBlockPos(state);
+  if (chosen !== null) return chosen;
+  const { selection } = state;
+  if (!(selection instanceof NodeSelection) || selection.node.type.name !== "list_item") return null;
+  return sequenceOf(state.doc, selection.from).some((block) => block.pos === selection.from) ? selection.from : null;
+};
 
 /** Mod-Alt-0…8 and Mod-Shift-7/8/9, as the single-block keys name them. */
 const BY_DIGIT: Record<string, BlockKind> = { "0": "paragraph", "1": "h1", "2": "h2", "3": "h3", "4": "task", "5": "bullet", "6": "ordered", "7": "toggle", "8": "code" };

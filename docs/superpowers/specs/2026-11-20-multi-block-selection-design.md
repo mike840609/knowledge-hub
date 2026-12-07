@@ -58,6 +58,10 @@ is one undo step too.)
   the document page (`editable-document.tsx`), and a second meaning would break
   a shortcut people have learned. The block menu stays on the gutter grip and
   `Alt+F10`; Turn into keeps its list.
+  *(Amended 2026-12-08 by `2026-12-08-editor-block-menu-nested-indent-design.md`:
+  in the rendered editor `Mod-/` opens the block actions menu at the caret; the
+  Markdown source toggle keeps the key from the source field and from focus on
+  the page, and stays on the toolbar button.)*
 - Choosing a range with the mouse (a drag from the margin, Shift-click; since added by
   `2026-11-26-mouse-block-range-design.md`) and
   Shift-Arrow from a text caret across blocks (ProseMirror's text selection

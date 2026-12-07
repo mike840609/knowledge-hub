@@ -96,7 +96,10 @@ documents are read in.
   - The Markdown toggle used to sit on a row of its own above the article and pushed the
     title down about 60px. It now sits with the page's actions in the pinned line, after
     the save status and before Share (`DocumentHeader`'s `editorActions`, which was
-    `saveStatus`). That keeps it reachable while scrolling, and `⌘/` is unchanged.
+    `saveStatus`). That keeps it reachable while scrolling, and `⌘/` is unchanged
+    (2026-12-08: in the rendered editor it now opens the block actions menu; the
+    source field and the page keep the toggle —
+    `docs/superpowers/specs/2026-12-08-editor-block-menu-nested-indent-design.md`).
   - **Edit code** under each code block is shown when the block is pointed at, when it
     has keyboard focus, and while the code is being edited. It is always shown where
     nothing can point (`hover: none`). It is never removed from the page or the

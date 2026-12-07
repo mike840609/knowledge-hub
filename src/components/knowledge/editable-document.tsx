@@ -441,6 +441,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     return () => cancelAnimationFrame(frame);
   }, [source, failed, ready]);
   // ⌘/ works from the page too: a click can leave focus on <body>, where the editor's own handler cannot run.
+  // In the rendered editor the key belongs to the block menu (2026-12-08 spec): its contenteditable target
+  // is let through here, and the block gutter claims it. The source field and the page keep the toggle.
   useEffect(() => {
     if (!loaded || failed || recovery) return;
     const onKey = (event: KeyboardEvent) => {
@@ -617,8 +619,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   // The page's own actions live in the pinned line rather than on a row above the title.
   // The title is edited where it is read, so there is no Rename control: a button for it
   // only repeats what the title (or the opening H1) already does.
-  const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
-    <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed}
+  const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut={source && !failed ? "Meta+/ Control+/" : undefined}>
+    <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts={source && !failed ? "Meta+/ Control+/" : undefined} aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed}
       title={!loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined}
       className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => toggleSource.current()}>
       <FileCode2 className="h-4 w-4" aria-hidden="true" />
@@ -656,6 +658,9 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       // stop this React capture listener.
       if (event.defaultPrevented) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "/" && !isListKey(event) && !event.nativeEvent.isComposing && !failed) {
+        // While the rendered editor has the key, Mod-/ is the block actions menu's (2026-12-08 spec).
+        // The toolbar button still toggles source, and the key still does from the Markdown field.
+        if (editable && event.target instanceof Element && event.target.closest(".ProseMirror")) return;
         event.preventDefault();
         toggleSource.current();
         return;
