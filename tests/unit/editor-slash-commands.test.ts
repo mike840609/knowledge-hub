@@ -745,6 +745,7 @@ it("duplicates a list item with its children and leaves later siblings in place"
 
 it.each([
   ["turn todo", "bullet_list"], ["轉為待辦", "bullet_list"],
+  ["turn bullet", "bullet_list"], ["turn numbered", "ordered_list"], ["轉為編號清單", "ordered_list"],
   ["turn heading", "heading"], ["turn h2", "heading"], ["轉為標題3", "heading"],
   ["turn quote", "blockquote"], ["轉為引用", "blockquote"],
 ])("turns in place with /%s, preserving the caret, marks and link", async (query, type) => {
@@ -757,7 +758,7 @@ it.each([
   const block = view.state.doc.firstChild!;
   expect(block.type.name).toBe(type);
   if (type === "heading") expect(block.attrs.level).toBe(Number(query.at(-1)) || 1);
-  if (type === "bullet_list") expect(block.firstChild!.attrs.checked).toBe(false);
+  if (type === "bullet_list") expect(block.firstChild!.attrs.checked).toBe(query === "turn bullet" ? null : false);
   const caret = view.state.selection.$from;
   expect(caret.parent.content.eq(before.firstChild!.content)).toBe(true);
   expect(caret.parentOffset).toBe(offset);
@@ -770,9 +771,22 @@ it("omits lossy slash conversions for a list item with children", async () => {
   const { view } = await open("- Parent\n  - Child");
   inItem(view, 0);
   view.dispatch(view.state.tr.insertText(" /turn"));
-  expect(optionLabels()).toEqual(["Turn into to-doConvert this block"]);
+  expect(optionLabels()).toEqual(["Turn into to-doConvert this block", "Turn into numbered listConvert this block"]);
   key(view.dom, "Enter");
   expect(view.state.doc.firstChild!.firstChild!.attrs.checked).toBe(false);
   expect(view.state.doc.firstChild!.textContent).toBe("ParentChild");
   expect(view.state.selection.$from.parentOffset).toBe(6);
+});
+
+
+it("turns plain text into a Toggle and puts the caret in its body", async () => {
+  const { editor, view } = await open("Before here");
+  const before = view.state.doc;
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(before, 12)));
+  view.dispatch(view.state.tr.insertText(" /turn toggle"));
+  key(view.dom, "Enter");
+  expect(view.state.selection.$from.node(-1).type.name).toBe("details_body");
+  expect(editor.getMarkdown()).toContain("<summary>Before here</summary>");
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
 });
