@@ -1028,10 +1028,10 @@ it.each([
   caretAfter(view, "Middle");
   reveal(view);
   const grip = button("Move block");
-  expect(document.activeElement).toBe(grip);
+  expect(document.activeElement).toBe(button("Add paragraph below"));
   grip.click();
-  expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(["Duplicate", "Move up", "Move down"]);
-  expect(document.activeElement).toBe(menuItem("Duplicate"));
+  expect([...document.querySelectorAll('[role="menuitem"]')].map(item => item.textContent)).toEqual(["Turn into", "Duplicate", "Delete", "Move up", "Move down"]);
+  expect(document.activeElement).toBe(menuItem("Turn into"));
   menuItem(action).click();
   const after = view.state.doc;
   expect(view.state.selection.$from.parent.textContent).toBe("Middle");
@@ -1135,4 +1135,52 @@ it("keeps consecutive items selected when outdenting from the middle of a number
   editor.replaceMarkdown(markdown);
   expect(editor.getMarkdown()).toBe(markdown);
   expect(view.state.doc.firstChild!.child(2).textContent).toBe("SecondAfter");
+});
+
+it("adds a paragraph below the chosen Toggle answer and undoes the insertion", async () => {
+  const { view } = await openWith(toggleMarkdown("First\n\nMiddle\n\nLast"), false);
+  const before = view.state.doc;
+  caretAfter(view, "Middle");
+  reveal(view);
+  button("Add paragraph below").click();
+  expect(view.state.selection.$from.node(-1).type.name).toBe("details_body");
+  expect(view.state.selection.$from.index(-1)).toBe(2);
+  expect(view.state.selection.$from.parent.content.size).toBe(0);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+});
+
+it.each([
+  ["Delete", "First\n\nLast"],
+  ["Bulleted list", "First\n\n- **Middle**\n\nLast"],
+  ["Quote", "First\n\n> **Middle**\n\nLast"],
+])("applies %s inside the Toggle and preserves the surrounding Markdown", async (action, expected) => {
+  const { editor, view } = await openWith(toggleMarkdown("First\n\n**Middle**\n\nLast"), false);
+  const before = view.state.doc;
+  caretAfter(view, "Middle");
+  reveal(view);
+  button("Move block").click();
+  if (action !== "Delete") menuItem("Turn into").click();
+  menuItem(action).click();
+  expect(editor.getMarkdown()).toBe(toggleMarkdown(expected));
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+  editor.replaceMarkdown(toggleMarkdown(expected));
+  expect(editor.getMarkdown()).toBe(toggleMarkdown(expected));
+  expect(view.state.doc.child(1).child(1).childCount).toBe(action === "Delete" ? 2 : 3);
+});
+
+it("keeps an empty paragraph when deleting the Toggle's only answer", async () => {
+  const { view } = await openWith(toggleMarkdown("Only"), false);
+  const before = view.state.doc;
+  caretAfter(view, "Only");
+  reveal(view);
+  button("Move block").click();
+  menuItem("Delete").click();
+  const caret = view.state.selection.$from;
+  expect(caret.node(-1).type.name).toBe("details_body");
+  expect(caret.node(-1).childCount).toBe(1);
+  expect(caret.parent.content.size).toBe(0);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
 });
