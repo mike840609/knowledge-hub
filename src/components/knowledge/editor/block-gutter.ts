@@ -8,7 +8,7 @@ import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
-import { blockKind, canTurnInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
+import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
 import { deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 
@@ -249,7 +249,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       function menuActions(): BlockAction[] {
         const moves = [{ label: "Move up", run: () => moveBy(-1), disabled: !canMove(-1) }, { label: "Move down", run: () => moveBy(1), disabled: !canMove(1) }];
         const duplicate = { label: "Duplicate", run: runDuplicate };
-        if (onBodyParagraph()) return [duplicate, ...moves];
+        if (onBodyParagraph()) return [duplicate, { label: "Delete", run: runDelete }, ...moves];
         const group = groupNow();
         const node = activeNode();
         const actions: BlockAction[] = [duplicate, { label: "Delete", run: runDelete }];
@@ -261,22 +261,20 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       /** Turn into's entries for the range, or the controls' block alone: one predicate for the menu, the search and the selection toolbar. */
       function turnActions(): (BlockAction & { checked: boolean })[] {
-        if (onBodyParagraph()) return [];
         const group = groupNow();
         const node = activeNode();
         const blocks = group ?? (node && active !== null ? [{ pos: active, node }] : []);
-        return TURN_OPTIONS.map(([kind, label]) => ({ label, run: () => runTurn(kind, label), ...turnEntry(blocks, kind) }));
+        const options = onBodyParagraph() ? TURN_OPTIONS.filter(([kind]) => canTurnToggleParagraphInto(kind)) : TURN_OPTIONS;
+        return options.map(([kind, label]) => ({ label, run: () => runTurn(kind, label), ...turnEntry(blocks, kind) }));
       }
       function renderMain() {
         menuMode = "main";
         menu.replaceChildren();
         const group = groupNow();
         menu.setAttribute("aria-label", group ? `Block actions, ${group.length} blocks` : "Block actions");
-        if (!onBodyParagraph()) {
-          const turn = menuButton("Turn into", () => { renderTurn(); position(); focusFirst(); });
-          turn.setAttribute("aria-haspopup", "menu"); turn.setAttribute("aria-expanded", "false");
-          menu.append(turn);
-        }
+        const turn = menuButton("Turn into", () => { renderTurn(); position(); focusFirst(); });
+        turn.setAttribute("aria-haspopup", "menu"); turn.setAttribute("aria-expanded", "false");
+        menu.append(turn);
         let separated = false;
         for (const action of menuActions()) {
           if (action.label === "Move up" && !separated) { menu.append(separator()); separated = true; }
@@ -393,9 +391,11 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         positionedAt = layoutKey(editorRect, scroller);
         toolbar.style.left = `${left}px`;
         toolbar.style.top = `${rect.top}px`;
-        add.hidden = onBodyParagraph();
-        grip.draggable = !add.hidden;
-        grip.title = add.hidden ? "Click for paragraph actions." : "Drag to move. Click for block actions.";
+        const bodyParagraph = onBodyParagraph();
+        add.setAttribute("aria-label", bodyParagraph ? "Add paragraph below" : "Add block below");
+        add.title = bodyParagraph ? "Add paragraph below" : "Add block below (Alt+F10 for block actions)";
+        grip.draggable = !bodyParagraph;
+        grip.title = bodyParagraph ? "Click for paragraph actions." : "Drag to move. Click for block actions.";
         toolbar.hidden = false;
         for (const popup of [menu, searchBox]) {
           if (!popup || popup.hidden) continue;
@@ -539,7 +539,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         blockElement(active)?.scrollIntoView?.({ block: "nearest" });
         position();
         if (toolbar.hidden) return false;
-        (add.hidden ? grip : add).focus();
+        add.focus();
         return true;
       };
       toolbar.addEventListener("keydown", event => {
@@ -608,7 +608,10 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       };
       add.addEventListener("mousedown", event => { if (event.button === 0) event.preventDefault(); });
       // As Notion's +: the new line holds a visible "/" with its list open; dismissing it with only the "/" takes it back.
-      add.addEventListener("click", () => { if (active !== null && insertBlockBelow(view, active)) openBlockList(view); });
+      add.addEventListener("click", () => {
+        const bodyParagraph = onBodyParagraph();
+        if (active !== null && insertBlockBelow(view, active) && !bodyParagraph) openBlockList(view);
+      });
       /**
        * Moves the run `blocks` of `sequence` to `toIndex` of the sequence without them, as the keys do (2026-11-21
        * block-unit spec): a paragraph passes one item, and an item at its list's end leaves the list. A range stays
