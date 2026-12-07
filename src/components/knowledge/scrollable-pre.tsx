@@ -11,7 +11,7 @@ import type { ReactNode } from "react";
 export function ScrollablePre({ children, action, footer, scrollerId, scrollerClassName = "" }: { children?: ReactNode; action?: ReactNode; footer?: ReactNode; scrollerId?: string; scrollerClassName?: string }) {
   return (
     <div data-code-block className="relative my-4 w-full rounded-md border border-kh-border bg-kh-bg-subtle">
-      <div id={scrollerId} className={`w-full overflow-x-auto rounded-md ${scrollerClassName}`}>
+      <div id={scrollerId} role="region" aria-label="Code block" tabIndex={0} className={`w-full overflow-x-auto rounded-md ${scrollerClassName}`}>
         <pre className="min-w-0 px-4 py-3 font-mono text-body-sm leading-6 text-kh-text">{children}</pre>
       </div>
       {footer}

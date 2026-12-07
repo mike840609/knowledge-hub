@@ -781,6 +781,55 @@ it("no H1, H2, H3, list or Toggle buttons remain on the toolbar", async () => {
   }
 });
 
+describe("keyboard reaches the toolbar", () => {
+  it("moves focus into the toolbar on Tab, roves with arrows, and returns to the text on Escape", async () => {
+    const editor = await open("some text\n");
+    mountToolbar(editor);
+    await throttleWindow();
+    select(editor, 1, 5);
+    await throttleWindow();
+    const dom = editorDom(editor);
+    const first = buttonRow().querySelector<HTMLButtonElement>("button")!;
+    key(dom, { key: "Tab" });
+    expect(document.activeElement).toBe(first);
+    expect(toolbarElement().dataset.show).toBe("true");
+    key(first, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(button("Bold"));
+    key(button("Bold"), { key: "Escape" });
+    expect(document.activeElement).toBe(dom);
+    expect(toolbarElement().dataset.show).toBe("true");
+  });
+
+  it.each([
+    ["a bulleted item", "- item\n", "item"],
+    ["a code block", "```\ncode\n```\n", "code"],
+    ["a table", "| a | b |\n| - | - |\n| c | d |\n", "c"],
+  ])("leaves Tab to %s, which indents or moves in it", async (_name, markdown, word) => {
+    const editor = await open(markdown);
+    mountToolbar(editor);
+    await throttleWindow();
+    selectText(editor, word);
+    await throttleWindow();
+    // The toolbar is actually on offer; otherwise the assertion would pass on a hidden toolbar.
+    expect(toolbarElement().dataset.show).toBe("true");
+    const dom = editorDom(editor);
+    key(dom, { key: "Tab" });
+    expect(document.activeElement).toBe(dom);
+  });
+
+  it("makes the toolbar one tab stop: only the focused button has tabindex 0", async () => {
+    const editor = await open("some text\n");
+    mountToolbar(editor);
+    await throttleWindow();
+    select(editor, 1, 5);
+    await throttleWindow();
+    key(editorDom(editor), { key: "Tab" });
+    const stops = [...buttonRow().querySelectorAll<HTMLButtonElement>("button")].filter((button) => button.tabIndex === 0);
+    expect(stops).toHaveLength(1);
+    expect(stops[0]).toBe(document.activeElement);
+  });
+});
+
 describe("hiding on blur", () => {
   async function shown() {
     const editor = await open("some text\n");

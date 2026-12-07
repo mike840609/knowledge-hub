@@ -489,6 +489,53 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           commentGroup.append(commentButton);
           commentGroup.hidden = !comment?.available();
           if (comment) buttons.append(commentGroup);
+          // The toolbar is one tab stop, as a toolbar is: Tab enters it, arrows move, Escape returns. The
+          // buttons were all tab stops before; with a selection, Tab fell through to the next in-document
+          // control and hid the toolbar before it could be used.
+          let toolbarStop: HTMLButtonElement | undefined;
+          function toolbarButtons(): HTMLButtonElement[] {
+            if (linkMode) return [];
+            return [...buttons.querySelectorAll<HTMLButtonElement>("button")]
+              .filter((button) => !button.disabled && !button.closest("[hidden]"));
+          }
+          function rove(focus?: HTMLButtonElement) {
+            const enabled = toolbarButtons();
+            toolbarStop = focus && enabled.includes(focus) ? focus : toolbarStop && enabled.includes(toolbarStop) ? toolbarStop : enabled[0];
+            for (const button of buttons.querySelectorAll<HTMLButtonElement>("button")) button.tabIndex = button === toolbarStop ? 0 : -1;
+          }
+          function focusToolbar(): boolean {
+            const [first] = toolbarButtons();
+            if (!first) return false;
+            rove(first);
+            first.focus();
+            return true;
+          }
+          element.addEventListener("focusin", (event) => {
+            if (event.target instanceof HTMLButtonElement && buttons.contains(event.target)) rove(event.target);
+          });
+          element.addEventListener("keydown", (event) => {
+            if (event.isComposing || event.keyCode === 229) return;
+            const target = event.target;
+            if (!(target instanceof HTMLButtonElement) || !buttons.contains(target)) return;
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              closeTurnMenu();
+              editorView.focus();
+              return;
+            }
+            if (event.key === "Tab" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+            const enabled = toolbarButtons();
+            const at = enabled.indexOf(target);
+            if (at < 0) return;
+            const next = event.key === "ArrowRight" ? (at + 1) % enabled.length
+              : event.key === "ArrowLeft" ? (at - 1 + enabled.length) % enabled.length
+                : event.key === "Home" ? 0
+                  : event.key === "End" ? enabled.length - 1 : -1;
+            if (next < 0) return;
+            event.preventDefault();
+            enabled[next].focus();
+          });
           // Not `type="url"`: inside the composer's validating form that would block Save on half-typed text.
           input.type = "text";
           input.setAttribute("inputmode", "url");
@@ -834,6 +881,16 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             floatingUIOptions: { middleware: [flip(() => ({ boundary: boundary(), padding: formatBarInset() })), offset(8), shift(() => ({ padding: formatBarInset() }))] },
           });
           provider.onHide = () => { closeTurnMenu(); showButtons(); };
+          // Focus leaving the toolbar for the page hides it; moving between its own buttons (or back to
+          // the text) does not. The editor's blur listener cannot see this once the toolbar has focus.
+          function hideOnToolbarBlur(event: FocusEvent) {
+            const next = event.relatedTarget;
+            if (next instanceof Node && (element.contains(next) || editorView.dom.contains(next))) return;
+            // Switching tabs/apps blurs with a null target while the document itself lost focus.
+            if (next === null && !document.hasFocus()) return;
+            provider.hide();
+          }
+          element.addEventListener("focusout", hideOnToolbarBlur);
           // The provider re-evaluates only on ProseMirror updates, and neither a blur nor a focus
           // dispatches one. Focus moving into the toolbar itself (the link box) keeps it; focus
           // coming back (from the Markdown view, the title field) re-evaluates, so an unchanged
@@ -865,6 +922,21 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             }
           };
           editorView.dom.addEventListener("keydown", captureSelectionOnTab, true);
+          // Tab with a selection enters the formatting toolbar instead of falling through to the next
+          // in-document control, which used to hide the toolbar before it could be reached.
+          const focusToolbarOnTab = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || event.key !== "Tab" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+            if (element.dataset.show !== "true") return;
+            // Lists, code and tables indent, nest or move on Tab; the toolbar must not take that key.
+            // The ancestry is read from every selection kind, including a CellSelection across cells.
+            const { $from } = editorView.state.selection;
+            for (let depth = $from.depth; depth >= 0; depth--) {
+              const type = $from.node(depth).type;
+              if (type.name === "list_item" || type.spec.tableRole || type.spec.code) return;
+            }
+            if (focusToolbar()) event.preventDefault();
+          };
+          editorView.dom.addEventListener("keydown", focusToolbarOnTab, true);
           const showOnFocus = () => provider.update(editorView);
           editorView.dom.addEventListener("blur", hideOnBlur);
           editorView.dom.addEventListener("focus", showOnFocus);
@@ -892,6 +964,8 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             },
             destroy: () => {
               editorView.dom.removeEventListener("keydown", captureSelectionOnTab, true);
+              editorView.dom.removeEventListener("keydown", focusToolbarOnTab, true);
+              element.removeEventListener("focusout", hideOnToolbarBlur);
               editorView.dom.removeEventListener("blur", hideOnBlur);
               editorView.dom.removeEventListener("focus", showOnFocus);
               editorView.dom.removeEventListener("keydown", closeCardOnEscape, true);

@@ -251,6 +251,15 @@ export function MarkdownBase({
           img: ({ src, alt }: DetailedHTMLProps<ImgHTMLAttributes<HTMLImageElement>, HTMLImageElement>) => (
             <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
           ),
+          // GFM's task checkbox is disabled server-side and replaced by a real button when the
+          // editor hydrates. Before that it is still an input a screen reader meets, so name it.
+          input: ({ node, type = "text", checked, ...props }: ComponentProps<"input"> & ExtraProps) => {
+            // Raw HTML is not part of the reader subset; the only input Markdown produces is GFM's to-do box.
+            void node;
+            return type === "checkbox"
+              ? <input {...props} type="checkbox" checked={Boolean(checked)} disabled aria-label={checked ? "Completed task" : "Incomplete task"} />
+              : null;
+          },
           table: ReaderTable,
           blockquote: MarkdownQuote,
           details: MarkdownDetails,

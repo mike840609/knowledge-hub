@@ -60,6 +60,14 @@ describe("code in the reader's renderer", () => {
     expect(pre).not.toContain("Copy code");
     expect(pre).not.toContain("<button");
   });
+
+  it("makes a code block's sideways scroller a named, keyboard-focusable region", () => {
+    const html = reader(SQL);
+    const scroller = /<div(?=[^>]*\btabindex="0")(?=[^>]*\brole="region")(?=[^>]*\baria-label="Code block")[^>]*>/.exec(html);
+    expect(scroller, html.slice(0, 400)).not.toBeNull();
+    // The <pre> stays the thing that scrolls; the region is the box around it.
+    expect(scroller![0]).toContain("overflow-x-auto");
+  });
 });
 
 describe("the language a block names, shown in its corner", () => {
@@ -94,7 +102,7 @@ describe("a long block", () => {
   it(`opens collapsed over ${COLLAPSE_OVER_LINES} lines, scrolling inside a held height that print releases`, () => {
     const html = reader(block(COLLAPSE_OVER_LINES + 1));
     expect(toggle(html)?.[1]).toBe(String(COLLAPSE_OVER_LINES + 1));
-    const scroller = /<div id="([^"]+)" class="([^"]*)"><pre/.exec(html)!;
+    const scroller = /<div id="([^"]+)"[^>]*class="([^"]*)"><pre/.exec(html)!;
     expect(scroller[2]).toMatch(/\bmax-h-\[31\.5rem\]/);
     expect(scroller[2]).toMatch(/\boverflow-y-auto\b/);
     expect(scroller[2]).toMatch(/\bprint:max-h-none\b/);

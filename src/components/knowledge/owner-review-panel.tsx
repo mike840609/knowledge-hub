@@ -8,7 +8,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
 import { awaitingOwner, dismissedKey, opensOnArrival, parseDismissed } from "./review-auto-open";
 import { useShareCommentUnread } from "./share-comment-notifications";
-import { useReviewEntry } from "./review-entry";
+import { reviewEntryOffered, useReviewEntry } from "./review-entry";
 import { drawnReviewThreads, useReviewDraftHighlight, useReviewHighlights } from "./review-highlights";
 import { CommentShortcutTip, ReviewComposer, ReviewSelectionBubble, useReviewSelection } from "./review-composer";
 import { COMMENT_SHORTCUT, useCommentShortcut } from "./review-shortcut";
@@ -32,7 +32,7 @@ const OWNER_SHOWS: readonly ReviewShow[] = ["ANYONE", "MINE"];
  * The owner replies, resolves and hides, and starts a discussion as a reader of a link does: by
  * selecting a passage (docs/superpowers/specs/2026-10-13-review-anchors-and-owner-threads-design.md).
  */
-export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = false, contentPending = false, prepareComment, commentAvailable = false, thread, onChanged, documentPath, children }: { /** The document's own page, where it is not this page (the Inbox): what a copied link to a discussion opens. */ documentPath?: string; /** A discussion to open on arrival in place of `?thread=`, with its passage scrolled into view. The Inbox passes it, and marks the entry read itself. */ thread?: string; /** Called after a successful write and this panel's own reload with the discussion that changed, so a host list can settle that row. */ onChanged?: (threadId: string) => void; prepareComment?: (capture: CaptureReviewAnchor) => PreparedReviewComment; commentAvailable?: boolean; documentId: string; revisionId: string; markdown: string; readOnly?: boolean; contentPending?: boolean; children: ReactNode }) {
+export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = false, contentPending = false, sourceView = false, prepareComment, commentAvailable = false, thread, onChanged, documentPath, children }: { /** The document's own page, where it is not this page (the Inbox): what a copied link to a discussion opens. */ documentPath?: string; /** A discussion to open on arrival in place of `?thread=`, with its passage scrolled into view. The Inbox passes it, and marks the entry read itself. */ thread?: string; /** Called after a successful write and this panel's own reload with the discussion that changed, so a host list can settle that row. */ onChanged?: (threadId: string) => void; prepareComment?: (capture: CaptureReviewAnchor) => PreparedReviewComment; commentAvailable?: boolean; /** The Markdown source view has no rendered passages to anchor a discussion to. */ sourceView?: boolean; documentId: string; revisionId: string; markdown: string; readOnly?: boolean; contentPending?: boolean; children: ReactNode }) {
   const [result, setResult] = useState<{ threads: OwnerReviewThreadView[]; writesEnabled: boolean; revisionId: string; callerUserId: string }>();
   const [error, setError] = useState<string>();
   const [activeThreadId, setActiveThreadId] = useState<string>();
@@ -147,9 +147,12 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const toggle = useCallback(() => changeOpen(!open), [changeOpen, open]);
   const awaiting = result?.threads.filter(thread => thread.status === "OPEN").length ?? 0;
   const canStartDiscussion = !!result?.writesEnabled && !readOnly;
+  const canStartComment = !!prepareComment && !readOnly;
   useEffect(() => {
-    publish?.(canStartDiscussion || count > 0 || open || unreadCount > 0 ? { count, awaiting, unread: unreadCount, open, toggle } : null);
-  }, [publish, canStartDiscussion, count, awaiting, unreadCount, open, toggle]);
+    publish?.(!sourceView && reviewEntryOffered({ canStartComment, canStartDiscussion, count, open, unread: unreadCount })
+      ? { count, awaiting, unread: unreadCount, open, toggle }
+      : null);
+  }, [publish, sourceView, canStartComment, canStartDiscussion, count, awaiting, unreadCount, open, toggle]);
   useEffect(() => () => publish?.(null), [publish]);
   const requestComment = useCallback((capture: CaptureReviewAnchor) => {
     if (!canRequest || !prepareComment) return;
@@ -199,9 +202,12 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   // Beside its passage where the discussions are a rail; at the top of the drawer, which covers the passage, where they are not.
   const draft = composer && inline && (!revisionChanged || !!prepared) ? { anchor: selection.chosen!, composer } : undefined;
   const refresh = <Tooltip label="Refresh comments"><Button type="button" variant="ghost" icon aria-label="Refresh comments" disabled={refreshing} onClick={() => void load()}><RefreshCw className={`size-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" /></Button></Tooltip>;
+  // The source view has no rendered passages for a card to sit beside; its opening stays remembered
+  // for the return to the rendered editor.
+  const shownOpen = !sourceView && open;
   return <InlineReviewContext.Provider value={reviewContext}>
-    {!open && error && <p role="alert" className="pb-3 text-body-sm">{error}</p>}
-    <div className="kh-review-document" data-review-ready={result || error ? "" : undefined} data-review-open={open ? "" : undefined} data-review-inline={inline ? "" : undefined}>
+    {!shownOpen && error && <p role="alert" className="pb-3 text-body-sm">{error}</p>}
+    <div className="kh-review-document" data-review-ready={result || error ? "" : undefined} data-review-open={shownOpen ? "" : undefined} data-review-inline={inline ? "" : undefined}>
       <div ref={readingRef} className="kh-review-reading">
         {children}
         {/* The editor owns the selection toolbar, including its optional Comment action. */}
@@ -232,7 +238,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
         <ReviewPassageMarkers readingRef={readingRef} markdown={markdown} threads={drawn} />
       </div>
       <aside id="owner-document-discussions" className="kh-review-panel" aria-label="Document comments" onKeyDown={event => { if (!event.defaultPrevented && event.key === "Escape" && reviewRailInline()) { if (selection.chosen) cancelComment(); else changeOpen(false); } }}>
-        <ReviewPanelShell open={open} inline={inline} onOpenChange={changeOpen} returnFocus={() => {
+        <ReviewPanelShell open={shownOpen} inline={inline} onOpenChange={changeOpen} returnFocus={() => {
           if (focusArticleAfterClose.current) {
             focusArticleAfterClose.current = false;
             readingRef.current?.querySelector<HTMLElement>("[data-review-document]")?.focus({ preventScroll: true });

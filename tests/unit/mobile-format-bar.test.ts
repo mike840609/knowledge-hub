@@ -42,7 +42,7 @@ describe("when the bar shows", () => {
     expect(bar().getAttribute("role")).toBe("toolbar");
     expect(bar().getAttribute("aria-label")).toBe("Text formatting");
     const names = [...bar().querySelectorAll("button")].map((item) => item.getAttribute("aria-label"));
-    expect(names).toEqual(["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]);
+    expect(names).toEqual(["Block commands", "Block actions", "Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]);
     for (const item of bar().querySelectorAll("button")) expect(item.type).toBe("button");
   });
 
@@ -79,6 +79,14 @@ describe("when the bar shows", () => {
 });
 
 describe("buttons", () => {
+  it("asks the editor to open the caret block's actions, where the phone writes", async () => {
+    const { view } = await open("Some text");
+    const seen = vi.fn();
+    view.dom.addEventListener("kh:block-actions", seen);
+    button("Block actions").click();
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
   it("cancels pointerdown and mousedown, so a tap keeps the keyboard and the selection", async () => {
     await open("Some text");
     for (const name of ["pointerdown", "mousedown"]) {

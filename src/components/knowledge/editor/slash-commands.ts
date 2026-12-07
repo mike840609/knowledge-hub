@@ -7,7 +7,8 @@ import { $prose } from "@milkdown/kit/utils";
 import { CalendarDays, Code, Copy, Heading1, Heading2, Heading3, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { blockKind, canTurnInto, dispatchBlockAction, duplicateBlock, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
+import { blockKind, canTurnInto, codeText, dispatchBlockAction, duplicateBlock, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
+import { TURN_OPTIONS } from "./block-turn-options";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
 import { isoDate } from "./date-text";
 import { typingCode } from "./typing-code";
@@ -38,13 +39,41 @@ const commands = [
   { id: "date", label: "Today's date", hint: "Writes today's date", words: "today now 日期 今天", aliases: ["date", "today"], group: "Basic blocks", Icon: CalendarDays },
   { id: "link", label: "Page link", hint: "Another page in this workspace", words: "link to page document wiki 連結 頁面", aliases: ["page"], group: "Links", Icon: Link2 },
   { id: "duplicate", label: "Duplicate", hint: "Copy this block below", words: "複製", aliases: ["duplicate", "複製"], group: "Actions", Icon: Copy },
-  { id: "turnTask", target: "task", label: "Turn into to-do", hint: "Convert this block", words: "", aliases: ["turn todo", "turn to-do", "轉為待辦"], group: "Actions", Icon: ListTodo },
-  { id: "turnH1", target: "h1", label: "Turn into heading 1", hint: "Convert this block", words: "", aliases: ["turn heading", "turn heading 1", "turn h1", "轉為標題", "轉為標題1", "轉為標題 1"], group: "Actions", Icon: Heading1 },
-  { id: "turnH2", target: "h2", label: "Turn into heading 2", hint: "Convert this block", words: "", aliases: ["turn heading 2", "turn h2", "轉為標題2", "轉為標題 2"], group: "Actions", Icon: Heading2 },
-  { id: "turnH3", target: "h3", label: "Turn into heading 3", hint: "Convert this block", words: "", aliases: ["turn heading 3", "turn h3", "轉為標題3", "轉為標題 3"], group: "Actions", Icon: Heading3 },
-  { id: "turnQuote", target: "quote", label: "Turn into quote", hint: "Convert this block", words: "", aliases: ["turn quote", "轉為引用"], group: "Actions", Icon: Quote },
 ] as const;
-type Command = typeof commands[number];
+
+const turnAliases = {
+  paragraph: ["turn paragraph", "轉為文字", "轉為段落"],
+  h1: ["turn heading", "turn h1", "轉為標題", "轉為標題1", "轉為標題 1"],
+  h2: ["turn h2", "轉為標題2", "轉為標題 2"],
+  h3: ["turn h3", "轉為標題3", "轉為標題 3"],
+  bullet: ["turn bullet", "turn ul", "轉為項目清單"],
+  ordered: ["turn numbered", "turn ol", "轉為編號清單"],
+  task: ["turn todo", "turn to-do", "轉為待辦"],
+  quote: ["轉為引用"],
+  code: ["轉為程式碼"],
+  toggle: ["轉為折疊"],
+  toggleH1: ["turn th1", "轉為折疊標題1", "轉為折疊標題 1"],
+  toggleH2: ["turn th2", "轉為折疊標題2", "轉為折疊標題 2"],
+  toggleH3: ["turn th3", "轉為折疊標題3", "轉為折疊標題 3"],
+  callout: ["轉為提示", "轉為標註"],
+} satisfies Record<TurnKind, string[]>;
+
+type TurnKind = typeof TURN_OPTIONS[number][0];
+const turnCommands = TURN_OPTIONS.map(([target, label]) => {
+  const insert = commands.find(command => command.id === (target === "paragraph" ? "text" : target))!;
+  const name = target === "task" ? "to-do" : label.toLowerCase();
+  return {
+    id: `turn${target[0].toUpperCase()}${target.slice(1)}` as `turn${Capitalize<TurnKind>}`,
+    target, label: `Turn into ${name}`, hint: "Convert this block", words: "",
+    aliases: [`turn ${name}`, ...turnAliases[target]], group: "Actions", Icon: insert.Icon,
+  } as const;
+});
+const originalTurnOrder: readonly TurnKind[] = ["task", "h1", "h2", "h3", "quote"];
+const allCommands = [...commands,
+  ...originalTurnOrder.map(target => turnCommands.find(command => command.target === target)!),
+  ...turnCommands.filter(command => !originalTurnOrder.includes(command.target)),
+];
+type Command = typeof allCommands[number];
 const RECENT_KEY = "kh-recent-slash-commands";
 const RECENT_LIMIT = 4;
 
@@ -52,7 +81,7 @@ function recentCommands(): Command[] {
   try {
     const ids: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]");
     if (!Array.isArray(ids)) return [];
-    return [...new Set(ids)].flatMap(id => commands.find(command => command.id === id) ?? []).slice(0, RECENT_LIMIT);
+    return [...new Set(ids)].flatMap(id => allCommands.find(command => command.id === id) ?? []).slice(0, RECENT_LIMIT);
   } catch { return []; }
 }
 
@@ -114,7 +143,7 @@ function detectInline(state: EditorState): Trigger | null {
   if ((state.storedMarks ?? $from.marks()).some(keepsAsText)) return null;
   // Marks do not matter to a "/" (after **bold** is as good a place as after plain words), and an inline node
   // (a wikilink, a line break) reads as one character, which is not a word character either.
-  const match = /(?:^|[\s\ufffc])\/((?:turn[ \u00a0]|轉為標題[ \u00a0])[^/:\n\ufffc]{0,35}|[^\s/:\ufffc]{0,40})$/i.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
+  const match = /(?:^|[\s\ufffc])\/((?:turn[ \u00a0]|轉為(?:折疊)?標題[ \u00a0])[^/:\n\ufffc]{0,35}|[^\s/:\ufffc]{0,40})$/i.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
   if (!match) return null;
   const from = $from.pos - match[1].length - 1;
   const query = match[1].toLowerCase().replace(/\u00a0/g, " ");
@@ -179,7 +208,13 @@ function loneSlash(state: EditorState, pos: number): [number, number] | null {
  */
 export function matchingCommands(query: string, block?: ProseNode): readonly Command[] {
   const q = query.toLowerCase().replace(/\u00a0/g, " ").trim();
-  const available = commands.filter(command => !("target" in command) || !block || canTurnInto(block, command.target));
+  const explicitTurn = /^(?:turn(?: |$)|轉為)/.test(q);
+  const available = allCommands.filter(command => {
+    if (!("target" in command)) return true;
+    // Keep the existing short searches and the unfiltered menu familiar. /turn shows the full set.
+    if (!explicitTurn && !originalTurnOrder.includes(command.target)) return false;
+    return !block || canTurnInto(block, command.target);
+  });
   // Rows are shown under one heading each, in this order; the rank inside a group is preserved.
   const order = ["Basic blocks", "Lists", "Blocks", "Links", "Actions"] as const;
   const groups = [
@@ -239,10 +274,12 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       if (command.id === "duplicate") duplicateBlock(view, pos);
       else {
         const tr = view.state.tr;
+        const source = tr.doc.nodeAt(trigger.pos)!;
         const caret = turnInto(tr, pos, command.target);
         if (caret !== null) {
-          const start = Selection.near(tr.doc.resolve(caret)).from;
-          dispatchBlockAction(view, tr, start + offset);
+          const start = Selection.near(tr.doc.resolve(caret)).$from;
+          const convertedOffset = command.target === "code" ? codeText(source, offset).length : offset;
+          dispatchBlockAction(view, tr, Math.min(start.pos + convertedOffset, start.end()));
         }
       }
       return;

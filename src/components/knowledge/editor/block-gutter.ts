@@ -11,6 +11,7 @@ import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
 import { deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
+import { TURN_OPTIONS } from "./block-turn-options";
 
 export function icon(kind: "plus" | "grip"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -59,23 +60,7 @@ export function gutterFits(dom: HTMLElement): boolean {
   return textLeft - clipLeft >= 56;
 }
 
-/** Turn into's entries, in order: the grip menu's and the selection toolbar's (2026-11-21 list-commands spec, decision 5). */
-export const TURN_OPTIONS: readonly [BlockKind, string][] = [
-  ["paragraph", "Text"],
-  ["h1", "Heading 1"],
-  ["h2", "Heading 2"],
-  ["h3", "Heading 3"],
-  ["bullet", "Bulleted list"],
-  ["ordered", "Numbered list"],
-  ["task", "To-do list"],
-  ["quote", "Quote"],
-  ["code", "Code"],
-  ["toggle", "Toggle"],
-  ["toggleH1", "Toggle heading 1"],
-  ["toggleH2", "Toggle heading 2"],
-  ["toggleH3", "Toggle heading 3"],
-  ["callout", "Callout"],
-];
+export { TURN_OPTIONS };
 
 /**
  * One Turn into entry for `blocks`, in both menus: checked when every block already is `kind`; enabled where every
@@ -225,6 +210,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const slug = at === null ? null : headingSlugAt(view, at);
         closeMenu();
         if (slug !== null) copyLink(window.location.pathname, slug);
+        focusGripOrText();
       }
       function runTurn(kind: BlockKind, label: string) {
         const blocks = groupNow();
@@ -297,7 +283,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const node = activeNode();
         const path = linkTo?.();
         closeMenu();
-        grip.focus();
+        focusGripOrText();
         if (pos === null || !node || !path) return;
         if (isBlockId(node.attrs.blockId)) { copyLink(path, node.attrs.blockId); return; }
         if (!view.editable) return;
@@ -352,6 +338,8 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       const popupOpen = () => !menu.hidden || (!!searchBox && !searchBox.hidden);
       function closeSearch() { if (searchBox) searchBox.hidden = true; }
       function closeMenu() { menu.hidden = true; grip.setAttribute("aria-expanded", "false"); closeSearch(); }
+      /** On touch the gutter is not drawn; returning to the text is the only sensible focus. */
+      function focusGripOrText() { if (usesTouch() || toolbar.hidden) view.focus(); else grip.focus(); }
       function hide() { cancelAnimationFrame(frame); frame = 0; toolbar.hidden = true; closeMenu(); }
       function cancelDrag() {
         dragging = null; dropAt = null; line.hidden = true; dom.classList.remove("kh-block-is-dragging");
@@ -369,7 +357,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         }
         return $from.depth > 0 ? $from.before(1) : $from.pos;
       }
-      function position(editorBox?: DOMRect) {
+      function position(editorBox?: DOMRect, showToolbar = !usesTouch()) {
         if (!view.editable || active === null) { hide(); return; }
         const element = blockElement(active);
         if (!element) { hide(); return; }
@@ -396,7 +384,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         add.title = bodyParagraph ? "Add paragraph below" : "Add block below (Alt+F10 for block actions)";
         grip.draggable = !bodyParagraph;
         grip.title = bodyParagraph ? "Click for paragraph actions." : "Drag to move. Click for block actions.";
-        toolbar.hidden = false;
+        toolbar.hidden = !showToolbar;
         for (const popup of [menu, searchBox]) {
           if (!popup || popup.hidden) continue;
           popup.style.left = `${Math.min(Math.max(8, left), window.innerWidth - popup.offsetWidth - 8)}px`;
@@ -532,8 +520,24 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         searchField.focus();
         return true;
       };
-      focusControls = () => {
+      // The phone bar's "Block actions" button: its 44px target replaces the gutter's controls, which
+      // are not drawn on a coarse pointer because they covered the first characters of every line.
+      const openActionsAtCaret = () => {
         if (!view.editable) return false;
+        active = selectedBlock();
+        if (active === null) return false;
+        blockElement(active)?.scrollIntoView?.({ block: "nearest" });
+        renderMain();
+        closeSearch();
+        menu.hidden = false;
+        grip.setAttribute("aria-expanded", "true");
+        position(undefined, false);
+        focusFirst();
+        return true;
+      };
+      dom.addEventListener("kh:block-actions", openActionsAtCaret);
+      focusControls = () => {
+        if (!view.editable || usesTouch()) return false;
         cancelAnimationFrame(frame); frame = 0;
         active = selectedBlock();
         blockElement(active)?.scrollIntoView?.({ block: "nearest" });
@@ -601,7 +605,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
         if (!popupOpen() && !dragging && !controlsHaveFocus()) hide();
       };
-      const focus = () => { active = selectedBlock(); if (!restoringClippedFocus && usesTouch()) position(); else hide(); };
+      const focus = () => { active = selectedBlock(); if (!restoringClippedFocus) hide(); };
       const blur = (event: FocusEvent) => {
         if (event.relatedTarget instanceof Node && inControls(event.relatedTarget)) return;
         hide();
@@ -678,7 +682,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (event.key === "Escape") {
           event.preventDefault(); event.stopPropagation();
           if (menuMode === "turn") { renderMain(); position(); focusFirst(); }
-          else { closeMenu(); grip.focus(); }
+          else { closeMenu(); focusGripOrText(); }
           return;
         }
         if (event.key === "ArrowDown" || event.key === "ArrowUp") {
@@ -755,11 +759,11 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       dom.addEventListener("focus", focus); dom.addEventListener("blur", blur);
       document.addEventListener("pointerdown", outside);
       document.addEventListener("dragover", dragOver, true); document.addEventListener("drop", drop, true); document.addEventListener("dragend", cancelDrag); document.addEventListener("dragleave", dragLeave);
-      const reposition = () => { fits = null; if (!toolbar.hidden) position(); };
+      const reposition = () => { fits = null; if (!toolbar.hidden || !menu.hidden) position(); };
       window.addEventListener("scroll", reposition, true); window.addEventListener("resize", reposition);
       const layoutChanged = () => {
         fits = null;
-        if (toolbar.hidden) return;
+        if (toolbar.hidden && menu.hidden) return;
         const changed = positionedAt !== layoutKey(dom.getBoundingClientRect(), pane?.getBoundingClientRect());
         // Clear stale hover controls while keeping the menu and controls reached by keyboard or touch available.
         if (changed && !popupOpen() && !controlsHaveFocus() && !(usesTouch() && view.hasFocus())) hide();
@@ -778,9 +782,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (dragging && view.state.doc !== dragging.doc) cancelDrag();
         if (!view.editable) { cancelDrag(); hide(); return; }
         if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) active = selectedBlock();
-        if (!toolbar.hidden || (usesTouch() && view.hasFocus())) position();
+        if (!toolbar.hidden || !menu.hidden || (usesTouch() && view.hasFocus())) position();
       }, destroy() {
-        destroyed = true; focusControls = undefined; openSearch = undefined; cancelAnimationFrame(frame); cancelDrag(); toolbar.remove(); menu.remove(); searchBox?.remove(); line.remove(); live.remove();
+        destroyed = true; focusControls = undefined; openSearch = undefined; cancelAnimationFrame(frame); cancelDrag(); dom.removeEventListener("kh:block-actions", openActionsAtCaret); toolbar.remove(); menu.remove(); searchBox?.remove(); line.remove(); live.remove();
         dom.removeEventListener("mousemove", hover); dom.removeEventListener("keydown", keydown); dom.removeEventListener("mousedown", mousedown); document.removeEventListener("mouseup", release); document.removeEventListener("dragend", release); document.removeEventListener("drop", release); dom.removeEventListener("mouseleave", leave); dom.removeEventListener("focus", focus); dom.removeEventListener("blur", blur);
         document.removeEventListener("pointerdown", outside); document.removeEventListener("dragover", dragOver, true); document.removeEventListener("drop", drop, true); document.removeEventListener("dragend", cancelDrag); document.removeEventListener("dragleave", dragLeave);
         window.removeEventListener("scroll", reposition, true); window.removeEventListener("resize", reposition);

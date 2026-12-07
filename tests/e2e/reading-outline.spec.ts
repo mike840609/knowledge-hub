@@ -110,8 +110,13 @@ test.describe("document outline", () => {
     // a route transition can leave a hidden duplicate of the form, and a bare label matches both.
     const editorForm = page.locator("main");
     await (await showMarkdown(editorForm)).fill("## One\n\ntext\n\n## Two\n\ntext\n\n## Three\n\ntext\n");
-    await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
+    // The route transition can leave a hidden duplicate form; read the one in the live document region.
+    const content = page.getByRole("region", { name: "Document content" });
+    await expect(content.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
     await expect(page).toHaveURL(documentUrl, ROUND_TRIP);
+    // The outline belongs to rendered headings, and the Markdown source keeps none (2026-12-06).
+    await content.getByRole("button", { name: "Markdown source", exact: true }).click();
+    await expect(content.getByRole("textbox", { name: "Content", exact: true })).toBeVisible(ROUND_TRIP);
 
     const rail = page.getByRole("complementary", { name: "On this page" });
     await expect(rail.getByRole("link")).toHaveText(["One", "Two", "Three"]);

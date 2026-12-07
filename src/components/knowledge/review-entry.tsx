@@ -20,6 +20,21 @@ type Shared = {
   buttonRef: RefObject<HTMLButtonElement | null>;
 };
 
+/**
+ * Whether the header shows a way into the discussions. The owner may start a comment before the
+ * thread request has answered, so the control is there from the first editable frame; the counts
+ * and unread badge fill in when they arrive.
+ */
+export function reviewEntryOffered({ canStartComment, canStartDiscussion, count, open, unread }: {
+  canStartComment: boolean;
+  canStartDiscussion: boolean;
+  count: number;
+  open: boolean;
+  unread: number;
+}): boolean {
+  return canStartComment || canStartDiscussion || count > 0 || open || unread > 0;
+}
+
 const Context = createContext<Shared | null>(null);
 
 /**
