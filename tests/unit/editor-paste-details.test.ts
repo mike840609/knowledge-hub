@@ -4,10 +4,10 @@ import { Fragment, Slice, type Node as ProseNode } from "@milkdown/kit/prose/mod
 import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
-import { asBodyBlocks, pasteAcrossToggleTitle, selectionCrossesToggleTitle, toggleHeadingLevelsValid } from "@/components/knowledge/editor/details-node";
+import { asBodyBlocks, pasteAcrossToggleTitle, pasteBlocksIntoTitle, selectionCrossesToggleTitle, toggleHeadingLevelsValid } from "@/components/knowledge/editor/details-node";
 import { toggleTitleDepth } from "@/components/knowledge/editor/details-toggle";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
@@ -324,11 +324,22 @@ const clipboardEmptyTitles = (html: string) => {
     const summary = details.firstElementChild;
     if (!summary || summary.tagName !== "SUMMARY") continue;
     const hasText = (summary.textContent ?? "").trim().length > 0;
-    const hasNode = summary.querySelector("img, a, span[data-kh-wiki]") !== null;
+    const hasNode = summary.querySelector("img, a, span[data-kh-wiki-raw]") !== null;
     if (!hasText && !hasNode) empty += 1;
   }
   return empty;
 };
+
+describe("clipboardEmptyTitles", () => {
+  it("does not count a summary that holds a wikilink with empty shown text, or an image", () => {
+    const link = '<span data-kh-wiki-raw="Some Page"><a href="#"></a></span>';
+    expect(clipboardEmptyTitles(`<details><summary>${link}</summary></details>`)).toBe(0);
+    expect(clipboardEmptyTitles('<details><summary><img alt="x" src="/i.png"></summary></details>')).toBe(0);
+    expect(clipboardEmptyTitles("<details><summary></summary></details>")).toBe(1);
+    expect(clipboardEmptyTitles("<details><summary> </summary></details>")).toBe(1);
+    expect(clipboardEmptyTitles("")).toBe(0);
+  });
+});
 
 // The wikilink round trip (CLAUDE.md): a `[[…]]` in what is pasted is a node, and must be written back as one,
 // or the document's link index loses the edge when it is saved from here.
@@ -563,6 +574,21 @@ describe("pasting across a selection that starts in a toggle's title", () => {
     valid(view);
     expect(emptyTitles(view.state.doc)).toBe(0);
     expect(textblocks(view.state.doc)).toEqual(["A", "", "B", "After"]);
+  });
+
+  it("from mid-title into the body keeps the title prefix and routes the paste through the fitter", async () => {
+    const { view } = await open(outer);
+    const original = view.state.doc;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, endOf(view, "Body")))));
+    paste(view, { "text/html": "<p>A</p><p>B</p>", "text/plain": "A\n\nB" });
+    valid(view);
+    // The deletion leaves the title ("Ou"), so this is the fitter, not the default paste: A joins the title
+    // at the caret and B tops the body (ahead of the body paragraph the deletion emptied). The default paste
+    // would leave "Outer" and insert A and B as blocks.
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["OuA", "B", "", "After"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
   });
 
   it("a copy from inside a toggle's body adds no empty-title, empty-body toggle", async () => {
@@ -806,6 +832,32 @@ describe.each(["list", "heading"] as const)("pasting a copy that starts at a tog
   });
 });
 
+// A list-item copy that extends past the toggle to the next item drops the list wrapper: the toggle's title
+// text joins the destination title and its body tops the destination body, but the following item is lifted
+// to a paragraph (asBodyBlocks). The text is kept and the document round-trips; the structure loss is pinned
+// here so a future change that keeps the list is visible.
+describe("pasting a copy from a toggle in a list item through the next item", () => {
+  it("keeps the toggle title, its body and the next item's text, as a paragraph", async () => {
+    const source = "- Item\n\n  <details open>\n  <summary>Inner</summary>\n\n  Body\n\n  </details>\n\n- Next\n\n";
+    const dest = toggleMarkdown("list", "Dest", "x", true);
+    const { editor, view } = await open(source + dest);
+    const data = copyRange(view, startOf(view, "Inner"), endOf(view, "Next"));
+    caretAt(view, endOf(view, "Dest"));
+    paste(view, data);
+    valid(view);
+    expect(togglesTitled(view.state.doc, "DestInner")).toHaveLength(1);
+    const destination = togglesTitled(view.state.doc, "DestInner")[0];
+    const bodyTexts: string[] = [];
+    destination.lastChild!.forEach(node => bodyTexts.push(node.textContent));
+    expect(bodyTexts).toEqual(["Body", "Next", "x"]);
+    expect(destination.lastChild!.child(1).type.name).toBe("paragraph");
+    const saved = editor.getMarkdown();
+    const again = await open(saved);
+    expect(again.editor.getMarkdown()).toBe(saved);
+    expect(textblocks(again.view.state.doc)).toEqual(textblocks(view.state.doc));
+  });
+});
+
 // A copy that begins inside a table's rows arrives as a bare row, which no body holds: its cells' paragraphs
 // are lifted to the top of the body, and no empty title is made (2026-12-08 spec, decision 5).
 describe.each(["list", "heading"] as const)("pasting a copy that begins inside a table's rows into a %s toggle", kind => {
@@ -830,6 +882,29 @@ describe.each(["list", "heading"] as const)("pasting a copy that begins inside a
     expect(body.child(1).textContent).toBe("x");
     const saved = editor.getMarkdown();
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+});
+
+// The swallow net for a shape a real copy does not produce (revised spec, Out of scope): fillClosedEnds
+// can only append, so a headerless table cannot be completed; both builds fail doc.check() and nothing is
+// dispatched. The paste is still owned (true) so ProseMirror's own paste cannot split the toggle.
+describe("a constructed headerless table into a toggle's title", () => {
+  it("is owned and swallowed: the document is unchanged and nothing is dispatched", async () => {
+    const { view } = await open("<details>\n<summary>Outer</summary>\n\nBody\n\n</details>\n");
+    const { schema } = view.state;
+    const { table, table_row, table_cell, paragraph } = schema.nodes;
+    const cell = (text: string) => table_cell.create(null, paragraph.create(null, schema.text(text)));
+    const row = table_row.create(null, [cell("c1"), cell("c2")]);
+    const headerless = table.create(null, [row, row]);
+    // The schema wants a table_header_row before any table_row.
+    expect(() => headerless.check()).toThrow();
+    caretAt(view, endOf(view, "Outer"));
+    const before = view.state.doc;
+    const dispatch = vi.spyOn(view, "dispatch");
+    expect(pasteBlocksIntoTitle(view, new Slice(Fragment.from(headerless), 0, 0))).toBe(true);
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(view.state.doc.eq(before)).toBe(true);
+    dispatch.mockRestore();
   });
 });
 
