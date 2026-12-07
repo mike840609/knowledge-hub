@@ -1,0 +1,684 @@
+# Pasting blocks into a toggle's title, and a selection across a toggle
+
+Two paste gaps were recorded in `2026-12-05-toggle-heading-design.md` ("Out of
+scope, recorded"): a paste with no toggle into a toggle's title that holds
+blocks after its first text splits the toggle (gap 1), and a selection from a
+title through its toggle and past it leaves an empty toggle ahead of the pasted
+one (gap 2). Both were attempted and withdrawn once; this spec decides what each
+does instead. Nothing about the Markdown is added or changed: the editor still
+writes `<details>` with a `<summary>` (a toggle list) or a heading in it (a
+toggle heading), and a document written after this fix reads back as it was
+written. This supersedes the two out-of-scope bullets, not decision 4's level
+guard or any other decision of the toggle heading spec.
+
+## What goes wrong today
+
+### Gap 1 — a multi-block paste into a title splits the toggle
+
+With `<details><summary>Outer</summary><div data-details-body><p>Body</p></div></details>`
+and the caret at the end of `Outer`, pasting `<p>A</p><p>B</p>` leaves:
+
+```text
+doc(details(details_summary("OuterA"), details_body(paragraph)),
+    paragraph("B"),
+    details(details_summary, details_body(paragraph("Body"))))
+```
+
+which is written:
+
+```markdown
+<details>
+<summary>OuterA</summary>
+
+<br />
+
+</details>
+
+B
+
+<details>
+<summary></summary>
+
+Body
+
+</details>
+```
+
+The toggle was split: the title kept `A`, the body is an empty paragraph, `B`
+landed between, and the old body now lives in a second toggle with an empty
+title. A Markdown list pasted as plain text does the same after being parsed
+(`- x`/`- y` leaves the list between two toggles). A Markdown table parses with
+a filled body row and is left between two toggles as well; an HTML `<table>`
+with only a header row is parsed by ProseMirror as an empty paragraph, whose
+paste splits the toggle too. The same holds in a toggle heading's title, where
+the second toggle has an empty heading.
+
+### Gap 2 — a selection across a toggle leaves an empty toggle ahead of the paste
+
+With `<details><summary>Outer</summary><div data-details-body><p>Body</p></div></details>`
+followed by `After`, selecting from the start of `Outer` through `After` and
+pasting a toggle leaves:
+
+```text
+doc(details(details_summary, details_body(paragraph)),
+    details(details_summary("Title"), details_body(paragraph("Inside"))))
+```
+
+an empty-title, empty-body toggle ahead of the pasted one. The deletion removes
+the old toggle, so the title paste path has nowhere to write (it correctly falls
+back to ProseMirror's own paste), and ProseMirror fits the pasted block at the
+position the old title held, minting an empty toggle first. A mid-title start
+(`Ou|ter` … `After`) behaves differently again, and a paste that came from
+inside a toggle's body can add an empty-title, empty-body toggle of its own.
+
+The artefact is not the pasted toggle's alone. Over the same selection, a
+Markdown list (`- x\n- y`), a Markdown heading (`# H` + a paragraph) and an HTML
+table each leave the same empty-title toggle ahead of the paste, because none of
+them opens with a paragraph that ProseMirror can run into the title. A
+single paragraph is fitted into the title instead (a toggle with that title and
+an empty body), and an HTML list's first item is taken the same way. So the fix
+covers every paste over this selection, not only one that holds a toggle.
+
+### Evidence
+
+- Unit reproduction (temporary file, not committed): `npx vitest run --config
+  vitest.config.ts tests/unit/zz-repro-a.test.ts`, through the rendered editor
+  (`createMarkdownEditor`, the same helpers `tests/unit/editor-paste-details.test.ts`
+  uses). The structures above are its output. A follow-up probe of the same
+  crossing selection with a Markdown list, a Markdown heading and an HTML table
+  (also temporary) showed the same empty-toggle structure for each.
+- Real app, `four-a-before` worktree at `origin/main` (`8a780e27`):
+  `KM_E2E_PORT=3201 KM_E2E_TEAMS_CLOSED_SERVER=false npx tsx
+  scripts/test/e2e.ts tests/e2e/zz-temp-toggle-before.spec.ts` (temporary spec,
+  not committed). It creates a note through the API, puts the caret in the
+  title, writes a two-item `ClipboardItem`, presses `ControlOrMeta+V`, waits for
+  autosave and exports the Markdown. The exported Markdown for gap 1 is the
+  structure above; for gap 2 the exported Markdown is:
+
+  ```markdown
+  <details open>
+  <summary></summary>
+
+  <br />
+
+  </details>
+
+  <details open>
+  <summary>Pasted toggle</summary>
+
+  Pasted body.
+
+  </details>
+  ```
+
+  Screenshots (desktop, 1100×800, the real editor):
+
+  ![A multi-block paste splitting a toggle title](docs/images/toggle-title-block-paste/multi-block-title-before.png)
+
+  ![An empty toggle ahead of the pasted toggle after a title-through-toggle selection](docs/images/toggle-title-block-paste/selection-across-toggle-before.png)
+
+## Decisions
+
+### 1. Markdown is parsed before the toggle plugin sees a plain-text paste
+
+Load `markdownPastePlugins` before `detailsPlugins` in `editor-core.ts`. The
+Markdown plugin already declines any clipboard that carries `text/html` (except
+VS Code's source-in-colour HTML), so the toggle plugin's `handlePaste` sees
+HTML exactly as it does today. For plain text, whichever plugin comes first in
+the plugin list wins `handlePaste`: today the toggle plugin is first, which is
+why a withdrawn attempt could write the raw text `- x` into a title before
+`markdownPaste` ever parsed it (`Outer- x` and `\- y`). With the order flipped,
+`markdownPaste` parses first, and only a text it declines reaches the toggle
+plugin. The withdrawn regression — `- x` and `- y` written into a title as
+literal text, then escaped as Markdown — cannot occur: every text that holds a
+list, quote, heading, fence or table is parsed by `markdownPaste` before the
+fitter ever sees a slice. `markdownPaste` then hands its parsed slice to the
+same title/body fitter (decision 2), or to the crossing-selection replacement
+(decision 6), before its own dispatch.
+
+No second copy of `MARKDOWN_SIGN`, `codeAt`, or the cell/code checks is made in
+`details-node.ts`; plugin order is the single source of truth.
+
+### 2. One fitter handles every paste into a toggle's title
+
+Export from `details-node.ts`:
+
+```ts
+export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean
+```
+
+It is called from `details-node.ts`'s `handlePaste` (HTML and the plain text
+`markdownPaste` declined) and from `markdownPaste` after parsing, for both its
+Markdown branch and its address/plain-lines branch. It starts with
+`slice = closePastedToggles(slice)` (idempotent; `markdownPaste`'s parsed slice
+has not been through `transformPasted`), so both callers see a slice closed at
+every toggle that holds its title.
+
+It returns **false** only when the paste should run into the title exactly as it
+does today: a single paragraph with inline content (a paragraph paste, an inline
+Markdown paste such as `**big**`). It returns **true** whenever it owns the
+paste, whether it dispatched a transaction or deliberately swallowed the paste
+(decision 7). Its steps:
+
+1. Require a `TextSelection` whose `$from` is in a toggle title
+   (`toggleTitleDepth($from) !== null`); otherwise return false.
+2. Compute `depth = cutDepth(slice.content, slice.openStart)` and
+   `cut = cutHead(slice.content, depth)` (decision 3).
+3. `head = cut?.head ?? null`; `rest = cut ? cut.rest :
+   slice.openStart > 0 ? dropEmptyHead(slice.content) : slice.content`.
+4. If the destination title is a toggle list's (`$from.parent.type.name ===
+   'details_summary'`) and `head` holds a `wiki_link`, move the whole textblock
+   to the front of `rest` as a paragraph and set `head = null` (a summary is
+   `text*`; `[[…]]` written as text in `<summary>` is no link and would lose the
+   edge). This is today's rule. The title's own text is not rewritten, though a
+   selected range is still replaced by the paste's deletion.
+5. `blocks = fillClosedEnds(asBodyBlocks(rest, schema))`.
+6. If `head` yields no inline content (`head` is an empty paragraph, or a block
+   whose text is only whitespace/breaks) and `blocks` is empty, the paste
+   carries nothing. For a caret, return true without dispatching, so an empty
+   `<p>` cannot split the toggle. For a non-empty selection, dispatch
+   `tr.deleteSelection()` alone as one undo step — pasting empty content
+   deletes the selection, as ProseMirror does, without inserting a block at a
+   title position.
+7. If `head` is a single paragraph with content, `rest` has no blocks and
+   `depth === 0`, return false: a paragraph paste runs into the title.
+8. Otherwise build one transaction:
+   - `tr.deleteSelection()` (replaces the selected title text or handles a
+     caret; there is no crossing selection here, see decision 6);
+   - write `inlineLine(Fragment.from(head), schema, title)` at the caret when
+     `head` is not null (decision 4);
+   - resolve the toggle's start; insert `blocks` at `bodyStart` (the first block
+     of the body, ahead of the existing body) and set `open: true` only when
+     `blocks` is non-empty;
+   - when `blocks` is non-empty, put the selection after the inserted blocks, as
+     today; when it is empty (a single heading/list/quote/code block whose text
+     became the title), leave the caret after the title's inserted text.
+9. `dispatchIfValid` builds and `doc.check()`s it; if it throws or is invalid,
+   try the body-only fallback and then swallow (decision 7). Never fall back to
+   ProseMirror's own paste on this path, because that is the split.
+
+The existing toggle-holding paste path is this fitter with `head` and `rest`
+computed from the same rules; it is removed from `handlePaste` rather than kept
+beside it, so there is one implementation. A block-range selection is untouched:
+its `$from` is a block boundary, not inside a title, so the fitter declines and
+`markdownPaste`'s `pasteOverBlockRange` path runs as it does today. The
+table-cell path stays as it is and keeps its `containsToggle` guard: a paste
+with no toggle in a cell is ProseMirror's own and must remain so.
+
+### 3. Which textblock may become the title's text
+
+`cutDepth(content, openStart)` is a new walk beside `cutHead`. It counts the
+container levels from the slice root down to the first textblock, and stops
+before a level it must not cut:
+
+```ts
+const TABLE_PARTS = new Set(["table", "table_row", "table_header_row", "table_cell", "table_header"]);
+function cutDepth(content: Fragment, openStart: number): number {
+  let depth = 0;
+  let node = content.firstChild;
+  while (node && !node.isLeaf && !node.isTextblock) {
+    if (TABLE_PARTS.has(node.type.name)) break;
+    const first = node.firstChild?.type.name;
+    // A toggle that arrived with its title is context only when the slice is open through it.
+    if (node.type.name === "details" && (first === "details_summary" || first === "details_heading") && depth >= openStart) break;
+    depth += 1;
+    node = node.firstChild;
+  }
+  return depth;
+}
+```
+
+- **A table, a table row, or a table cell is never cut.** A table's content is
+  `table_header_row table_row+`; taking the first header cell's text out leaves
+  a row/table the schema rejects, and `refill` would then drop the table (the
+  106-of-5000 failure of the withdrawn attempt). The whole table goes to the
+  body and `fillClosedEnds` completes a table that was cut after its header row.
+  This is the one place where the first textblock does not become title text: a
+  table cannot give up its first cell without losing its header row and columns,
+  so its text stays in the table or nothing does.
+- **A toggle that arrived with its title is never cut**, unless the slice is
+  open through it (`depth < openStart`): a slice open through a title is a copy
+  that began inside that title, and its text is the copy's context, as today. A
+  whole toggle pasted as a block keeps its title and goes to the body.
+- A **toggle context** (a `details` whose first child is `details_body`, a copy
+  from inside a body) is cut like any other container.
+- Lists, list items, quotes, and other non-isolating containers are walked
+  whether or not `openStart` records it. This is the one deliberate difference
+  from today: `markdownPaste` builds a parsed list's slice with `openStart: 0`
+  (only a leading paragraph gets 1), so a plain-text `- x\n- y` would otherwise
+  have no textblock to take. Walking costs nothing for HTML, where `openStart`
+  already names the same depth, and it is what makes Markdown behave like HTML.
+
+`cutHead` is then called with that depth. Its existing recursion and `refill`
+are unchanged: what remains of a list item that lost its paragraph (a nested
+list) is lifted out, and what remains of a quote is refilled. A first item that
+was empty is dropped by the existing `dropEmptyHead` path, so no invalid item is
+inserted.
+
+Concretely, a copy cut after a table's header row arrives as
+`table(table_header_row)`. `fillClosedEnds` matches the table's content
+expression (`table_header_row table_row+`) and appends the row the schema needs
+before anything is dispatched; the saved Markdown writes that row (one empty
+cell per column), the table reads back whole, and `doc.check()` passes. A table
+that is the first block is never cut, so it keeps every row it carried. A copy
+that begins *inside* a table's body rows (its header row absent) is not
+completed here; that remains the table plugin's normalisation, as recorded in
+the out-of-scope list.
+
+Examples (the destination title is either kind; its own text stays before and
+after what `inlineLine` writes at the caret):
+
+| Paste's first block | Title text | Top of the body |
+| --- | --- | --- |
+| paragraph `A` | `A` | the blocks after it (`B`, …) |
+| heading `H` | `H` | the blocks after it |
+| `- a` / `- b` | `a` | `- b` |
+| `- a` with a nested list | `a` | the nested list, then the list's next items |
+| quote `q`, then `p` | `q` | `p` |
+| code block `l1\nl2` | `l1 l2` | the blocks after it |
+| table | unchanged | the whole table |
+| toggle with a title | unchanged | the whole toggle |
+| body-only toggle context | its first textblock's text | its remaining blocks |
+| table cell (a copy began inside a table) | unchanged | the text of the copied cells as paragraphs |
+
+### 4. Title text and body filling
+
+- **Only the first textblock becomes title text.** It is the first textblock on
+  the slice's first-block path, whatever holds it (a paragraph, a heading, a
+  list item's paragraph, a quote's paragraph, a code block). It is written at
+  the caret with `inlineLine`, whose existing rules are kept: blocks joined by a
+  space, a hard break or a newline in code written as a space, an image as its
+  alt text, and leading/trailing whitespace trimmed.
+- **A toggle heading's title** (`details_heading` around a `heading`) keeps the
+  inline marks and the `wiki_link` node: `inlineLine` filters marks through the
+  heading's allowed marks, so `[[Page]]` stays an edge of the link index. The
+  pasted heading's own level is discarded; the title keeps its level.
+- **A toggle list's title** (`details_summary`, `text*`, `marks: ''`) gets text
+  only. Marks are dropped. A first textblock that holds a `wiki_link` does not
+  go into the title at all: it goes whole to the body as a paragraph, link and
+  marks intact, and the title is left as it was (today's rule).
+- **The remaining blocks go to the top of the body, in order**, ahead of the
+  body's existing first block, through `asBodyBlocks` and `fillClosedEnds`. A
+  toggle among them stays a toggle; a nested list stays a list; a table is
+  completed at its end if the copy cut it; a stray row or a loose title is
+  lifted out as paragraphs (existing `asBodyBlocks`).
+- **The toggle is never split and the body is never replaced**: the title is
+  edited in place and blocks are inserted at the body's head. In the modelled
+  cases no text is dropped; the one structural loss is a wrapper that could not
+  survive (an emptied list item, a table cell that held only the copied text).
+  Decision 7's fallbacks are the net when even that cannot be built.
+
+### 5. Single-block pastes keep their behaviour
+
+- A single paragraph with content runs into the title (ProseMirror's own paste
+  or `markdownPaste`'s `replaceSelection`), as today, when the selection stays
+  in the title; a selection that crosses the toggle is decision 6. Marks at the
+  caret still apply; a toggle list still strips them. The one exception is a
+  toggle list's title with a paragraph that holds a `wiki_link`: a summary cannot
+  hold the node, so the paragraph goes to the body (decision 4) and the title is
+  unchanged; the default paste would try to fit the link into `text*`.
+- A single empty paragraph (`<p></p>`, and the empty paragraph ProseMirror's
+  HTML parser makes of `<table><tr><th>h</th></tr></table>`) is swallowed over a
+  caret: the document is unchanged. The default paste would insert an empty
+  block at the title position and split the toggle. Over a selection, it deletes
+  the selection only (decision 2, step 6).
+- A single heading, list, quote or code block with no blocks after it is routed:
+  its first textblock becomes the title's text. These blocks cannot run into a
+  one-line title, and the default paste splits the toggle around them.
+- A single table or a single toggle is routed whole to the top of the body; the
+  title is unchanged.
+- A paste that starts open through a block with no textblock to take and nothing
+  empty to drop (a copy that began at a toggle inside a list item, or inside a
+  table's rows) is now routed. A copy that began at a toggle in a list item has
+  that toggle open through, so its title text becomes the destination title's
+  text and its body's blocks go to the body; the list item wrapper is gone. A
+  copy that began inside a table's rows arrives as a bare row, whose cells
+  `asBodyBlocks` lifts to paragraphs. Neither is left to ProseMirror's own
+  paste, which splits the title and, for the list-item copy, leaves an empty
+  title. If the lifted content is still invalid, the paste is swallowed by
+  decision 7 rather than allowed to split.
+
+### 6. A selection that starts in a title and ends outside its toggle
+
+`handlePaste` detects this before the fitter: the selection is a non-empty
+`TextSelection`, `$from` is in a title, and `selection.to >= detailsPos +
+details.nodeSize` (the selection reaches the toggle's end or past it). The
+deletion therefore takes the toggle's title with it, and there is no title left
+to write at.
+
+For **any** slice, one transaction does:
+
+1. `titleDepth = toggleTitleDepth($from)`, `detailsPos = $from.before(titleDepth)`.
+2. If the slice is empty (nothing to paste), dispatch only
+   `tr.deleteSelection()`, as one undo step: pasting nothing deletes the
+   selection.
+3. `prefix`: the title's inline content before the selection's start. For a
+   `details_summary` it is `$from.parent.textBetween(0, $from.parentOffset)`
+   (text only); for a `details_heading` it is
+   `$from.parent.content.cut(0, $from.parentOffset)` with its marks and
+   `wiki_link`s. If it is whitespace-only or empty, there is no prefix block.
+4. Replace `[detailsPos, selection.to)` with: the prefix as a block — a
+   paragraph for a toggle list, a heading of the same level for a toggle
+   heading — followed by `fillClosedEnds(slice.content)` as blocks. Inserting at
+   `detailsPos` (the toggle's block boundary) rather than at the old title
+   position is what prevents an empty toggle: no content is ever fitted into a
+   `summary`/`heading` that is being deleted. A slice that starts with an open
+   paragraph is inserted as a whole paragraph (its inline marks kept), not run
+   into a title.
+5. Dispatch once with `uiEvent: 'paste'`, so one undo restores the document
+   (heading `id` aside) and one redo re-applies it.
+
+The pasted-toggle case is the reported one, but the same path is right for a
+list, a heading, a table or several paragraphs: the user selected the toggle
+away, so the clipboard replaces it as blocks at the toggle's boundary. This is
+also why the path is not conditioned on `containsToggle`. A single paragraph
+therefore becomes a paragraph where the toggle was, not a new toggle carrying
+that paragraph as its title and an empty body.
+
+`pasteAcrossToggleTitle(view, slice)` and the crossing predicate are exported
+from `details-node.ts` and consulted by both entry points before their own
+dispatch: `details-node.ts`'s `handlePaste` for HTML and the plain text
+`markdownPaste` declined, and `markdownPaste` after parsing a plain-text slice.
+The predicate does not look at the slice:
+
+```ts
+const titleDepth = toggleTitleDepth(selection.$from);
+const crosses = titleDepth !== null
+  && selection.to >= $from.before(titleDepth) + $from.node(titleDepth).nodeSize;
+```
+
+So a toggle, a list, a heading, a table or paragraphs pasted as Markdown text
+over such a selection all take this path.
+
+Text order is the selection's: the prefix stays before the paste (as its own
+block, not merged into the pasted title), the paste keeps its own block order,
+and anything after `selection.to` stays after. The withdrawn attempt reordered
+text because it let ProseMirror fit the paste at the deleted title's position,
+which pulled the following text into the title ahead of the paste. This one
+never fits at a title position.
+
+### 7. Invariant, fallbacks, and the net
+
+**Invariant.** A paste never leaves a toggle with an empty title, with two
+honest exceptions: a toggle that was already empty in the document or arrived
+empty on the clipboard; and a title the user's own selection emptied, when the
+paste itself writes only blocks.
+
+On every routed paste:
+
+1. Build the preferred transaction (title text + body blocks, or the
+   crossing-selection replacement).
+2. If it throws or `doc.check()` fails, build the **body-only fallback**: the
+   same deletion/crossing replacement, but the whole slice through
+   `asBodyBlocks` + `fillClosedEnds` into the body (gap 1), or the prefix plus
+   the whole slice through `asBodyBlocks` (gap 2), leaving the title as the
+   deletion left it.
+3. If that also throws or fails `doc.check()`, dispatch nothing. `handlePaste`
+   still returns true, so the paste is swallowed instead of falling through to
+   ProseMirror's own paste, which would split the toggle. The document and the
+   clipboard are untouched. This is `dispatchIfValid` extended to distinguish
+   "no transaction" from "the default is the bug".
+
+`doc.check()` remains the net under every decision: whatever the clipboard held,
+a document the schema rejects is never dispatched. The seeded runs below are its
+evidence: no case leaves an invalid document, and every case that changed the
+document undoes in one step and round-trips. A case whose copied range was empty
+is allowed to change nothing (there is nothing to paste).
+
+### 8. Undo
+
+Every routed paste is **one** transaction with `uiEvent: 'paste'`:
+`deleteSelection`, the title's inline insertion, `setNodeMarkup(open)`, and the
+body insertion (or the crossing replacement) all in that one `tr`. The plugin's
+`appendTransaction` still adds the list-loosening in the same history group, as
+it does today (`appendAfterChange`), and `restoreToggleHeadingTitles` does not
+run on history transactions. Tests dispatch `closeHistory(...)` before the
+paste and assert one `undo` restores the original document (`id` aside) and one
+`redo` re-applies the paste.
+
+### 9. The two title kinds
+
+| | Toggle list (`details_summary`) | Toggle heading (`details_heading`) |
+| --- | --- | --- |
+| Content | `text*`, no marks | exactly one `heading`, level 1–3 |
+| Title text | plain text; marks dropped | inline marks kept, `wiki_link` kept |
+| A first textblock holding `[[…]]` | whole block to the body | link stays in the title |
+| Written | `<summary>text</summary>`, escaped | Markdown heading between blank lines |
+| Newline in the first textblock | a space | a space (the heading is one line) |
+| Level | none | kept from the destination, never from the paste |
+
+## Rejected alternatives
+
+1. **Take the plain-text clipboard in the toggle plugin and write text blocks
+   into the title/body (the withdrawn attempt).** It bypassed `markdownPaste`,
+   so `- x` + `- y` became `Outer- x` and `\- y`. Rejected; avoided by plugin
+   order (decision 1): the Markdown plugin claims and parses every text it
+   recognises before the toggle plugin runs, so raw Markdown can never reach a
+   title.
+2. **Cut the first textblock out of whatever block holds it, tables included
+   (the 106-of-5000 failure).** A header-only table lost its header row and
+   `doc.check()` threw. Rejected; the cut walk stops at the table family by
+   construction and `fillClosedEnds` completes a table cut at its end.
+3. **Apply the paste at the deleted title's position for the crossing selection
+   (the withdrawn attempt).** ProseMirror pulled the trailing text into the title
+   ahead of the paste (reordering) and a copy from inside a body added an
+   empty-title, empty-body toggle. Rejected; this design replaces at the
+   toggle's block boundary and keeps the prefix as its own block.
+4. **Let `dispatchIfValid` fall back to ProseMirror's own paste on failure.**
+   Correct for a toggle paste into a plain paragraph; wrong for a title, because
+   the default is exactly the split. Rejected for the title/body and crossing
+   paths; the body-only fallback runs first and a swallow is the last resort.
+5. **Merge the prefix and the first pasted block into one block in the crossing
+   case.** Looks Notion-like, but it re-opens the reordering the withdrawn
+   attempt caused. Rejected; the prefix stays a separate block.
+6. **Make a toggle list's summary accept marks or `wiki_link` nodes.** Would
+   change the schema and the Markdown; a `<summary>` is plain text. Out of
+   scope; the block goes to the body instead.
+7. **Duplicate `MARKDOWN_SIGN` and the code/cell checks in the toggle plugin
+   instead of reordering plugins.** Two sources of truth would drift and the
+   regression could return silently. Rejected; order plus one fitter.
+8. **Leave the "nothing to take" slice to ProseMirror's own paste, as today.**
+   That default is what splits the title and leaves an empty-title toggle
+   (observed for a copy that begins at a toggle in a list item, and inside a
+   table's rows). Rejected; route it through `asBodyBlocks` and swallow if
+   invalid.
+9. **Keep ProseMirror's own paste over a crossing selection when the slice
+   holds no toggle** (an earlier draft of this spec). A probe of `main` shows a
+   Markdown list, a Markdown heading and an HTML table each leave the same
+   empty-title toggle there, so the invariant would be false and the outcome
+   would depend on the clipboard's format for no reason. Rejected; the crossing
+   path takes every slice.
+
+## Tests
+
+### `tests/unit/editor-paste-details.test.ts`
+
+Gap 1 (HTML, into a toggle list's title and a toggle heading's title):
+
+- two paragraphs: one toggle, title `OuterA`, body first block `B`, then the old
+  body; `doc.check()`, no empty title, round-trips.
+- a heading, a list, a quote, a nested list, an ordered list, a task list, a
+  code block with a newline, a paragraph with a hard break, and several blocks
+  first — each puts only the first textblock's text in the title and the rest,
+  in order, at the body's head. A table first is the exception decision 3
+  records: the whole table goes to the body and the title is unchanged.
+- a first textblock holding a `wiki_link`: the toggle heading keeps it; the
+  toggle list moves the block to the body and keeps the link an edge
+  (`extractDocumentLinks`).
+- a table cut to its header row at the end of a copied slice (the existing
+  `copyRange` helper), pasted after a text head into a title: `doc.check()`
+  passes and the body's table has its row.
+- a selection inside the title replaced by the head, remainder at the body head.
+- a single heading / list / quote / code block with no tail becomes the title's
+  text; a single paragraph still runs in; a single paragraph holding a
+  `wiki_link` into a toggle list's title goes to the body instead; a single
+  empty paragraph changes nothing; a single table and a single toggle go whole
+  to the body.
+- swallowing never happens for these: assert the Markdown changed and the
+  document is valid.
+
+Gap 2:
+
+- selection from the title's start through the toggle and past it, pasted over
+  with a toggle: exactly one toggle (the pasted one), no empty title, no empty
+  body, `doc.check()`, round-trips; one undo restores the original, one redo the
+  paste.
+- the same from mid-title: prefix paragraph (or heading of the same level for a
+  toggle heading) ahead of the pasted toggle; order preserved; one undo.
+- the selection ending exactly at the toggle's end, and ending inside the body
+  (the existing path).
+- a copy from inside a toggle's body pasted over the crossing selection: no
+  empty-title, empty-body toggle is added.
+- a Markdown list, a Markdown heading and an HTML table over the same
+  selection: each replaces the toggle with those blocks, no empty title, order
+  kept, one undo (these leave an empty title on `main`).
+- an empty paste over the selection deletes it only, in one undo step.
+- a copy that begins at a toggle inside a list item: the toggle's title text
+  joins the destination title and its body's blocks go to the body; and one
+  that begins inside a table's rows: the cells' paragraphs go to the body. Both
+  stay valid, lose no text, and create no empty title.
+
+Seeded run: extend "copy and paste over random toggle documents" to fixed
+seeds `20261205`, `4242` and `777`, 250 cases each, with the existing generator
+(it already makes toggle bodies of one or two blocks). Before each paste dispatch
+`closeHistory`; after it assert `doc.check()`, `toggleHeadingLevelsValid`, no
+`</summary>` run into text, and that the number of empty-title toggles is no
+greater than after the same deletion alone (`state.tr.deleteSelection().doc`).
+Then one `undo` restores the document (`id` aside) and one `redo` the paste.
+Keep the run's time budget (raise the existing 5 s guard to 15 s for three
+seeds). The routed cases above assert that their paste changed the document, so
+a swallow in the modelled paths is caught there.
+
+### `tests/unit/editor-markdown-paste.test.ts`
+
+The parse-first contract:
+
+- `- x\n- y` into either title kind: the list is a list, the title is `Outerx`,
+  the body's head is `- y`, the document holds one toggle and no empty title;
+  assert the title does not contain `- x` (the withdrawn regression).
+- `1. a\n2. b`, `> q\n> r`, `# h` + a paragraph, a fenced block, a Markdown
+  table, `[[Page]]` first, and `**bold**` first.
+- Markdown that parses to a toggle (`# x` + `<details>…`) takes the toggle path:
+  `x` in the title, the pasted toggle at the body's head; the same Markdown over
+  a title-through-toggle crossing selection takes the crossing path (one toggle,
+  no empty one, one undo).
+- plain text with no Markdown sign (`A\n\nB`) puts `A` in the title and `B` at
+  the body's head; a single line still runs into the title; a line holding a
+  `[[wikilink]]` into a toggle list's title goes to the body and keeps its edge.
+- VS Code's `mode: markdown` HTML with a list.
+
+### `tests/e2e/zz-toggle-title-paste.spec.ts` (new)
+
+A writer makes a note, pastes `<p>A</p><p>B</p>` at the end of a toggle list's
+title and asserts one `details` with both paragraphs' text and no empty summary;
+pastes a Markdown list as plain text and asserts the list and title; selects from
+the start of a title through the toggle and past it (a DOM `Range`, then a
+dispatched `selectionchange` and a task's wait so ProseMirror adopts it, as a
+drag would make), pastes a toggle, and asserts one toggle, no empty summary; then
+presses `ControlOrMeta+Z` once, waits for autosave, and asserts the exported
+Markdown is the original (and one redo brings the paste back). Screenshots are
+not committed by this spec; the before images above are the evidence for this
+PR.
+
+### Manual verification
+
+In `make dev`, paste a list/two paragraphs into a toggle list's and a toggle
+heading's title at the start, middle and end of the title; select across a
+toggle and paste a toggle; press undo once. The outline and the reader's
+disclosure must show the same document, and a saved document must reopen with
+the same Markdown.
+
+## Out of scope, recorded
+
+- A first textblock that holds only an image: it is written as its alt text, as
+  today; keeping the image node in a toggle heading's title is not taken.
+- Making a toggle list's summary hold marks or a `wiki_link` (rejected above).
+- Changing any Markdown, the schema, the storage model, or the reader. Empty
+  titles remain legal and are still written `<summary></summary>`.
+- The composer's loading preview (`MarkdownBase` without the subset), which
+  still shows `<details>` as text.
+- Tables cut across their rows (a body row without its header) remain the
+  table plugin's normalisation, as recorded in the toggle heading spec; the
+  seeded run asserts `doc.check()` but not a redo-exact completed table.
+
+### Related gaps recorded (not this spec)
+
+- **A link pasted or typed over a selection in a toggle list's title loses the
+  selected words.** On `main`, selecting `words` in
+  `<summary>Outer words</summary>` and pasting a URL replaces the selection with
+  the bare address (`<summary>https://example.com</summary>`). The same paste in
+  a paragraph, a table cell and a toggle heading's title writes
+  `[words](https://example.com)` and keeps the words. `Mod-k` over a selection
+  in the same title falls through to the palette. Root cause: `details_summary`
+  is `text*` with `marks: ''` (`details-node.ts`), so the link path is skipped
+  and ProseMirror's default text paste replaces the selection; the summary
+  writer only escapes `textContent`. A fix needs a Markdown-writing decision for
+  a summary (text that must be written as `[words](url)` inside `<summary>`) and
+  is not part of this spec. This work must not change the normal in-title path.
+
+## Migration and back-compatibility
+
+No migration. The schema, the Markdown dialect, the link index, the reader and
+the stored revision format are untouched. A document written by the previous
+behaviour (including one with an empty-title toggle that a paste created) opens
+and saves as it did. The observable changes are the decisions above: a
+multi-block paste into a title keeps one toggle, a heading/list/quote pasted
+first becomes the title's text instead of splitting the toggle, and a
+title-through-toggle selection is replaced at the toggle's boundary instead of
+leaving an empty one. The old body's blocks keep their order under the same
+toggle.
+
+## Files expected to change, and the implementation plan
+
+- `src/components/knowledge/editor/editor-core.ts` — load `markdownPastePlugins`
+  before `detailsPlugins` (decision 1).
+- `src/components/knowledge/editor/details-node.ts` — add `cutDepth`; extend the
+  `cutHead` call; add and export `pasteBlocksIntoTitle`; add
+  `pasteAcrossToggleTitle`; restructure `handlePaste` (decisions 2, 3, 5, 6, 7);
+  keep `dispatchIfValid` as the net with the swallow semantics.
+- `src/components/knowledge/editor/markdown-paste.ts` — call
+  `pasteAcrossToggleTitle` for a crossing selection, and `pasteBlocksIntoTitle`
+  otherwise, with the parsed slice in the Markdown branch and with the paragraph
+  slice in the address/plain-lines branch, before
+  `pasteOverBlockRange`/`replaceSelection` (decisions 2 and 6).
+- `tests/unit/editor-paste-details.test.ts`, `tests/unit/editor-markdown-paste.test.ts`
+  — the cases above; update the two "pasting with no toggle into a toggle's
+  title" expectations that this spec supersedes (the list now stays in the
+  toggle; the header-only HTML table changes nothing instead of splitting).
+- `tests/e2e/zz-toggle-title-paste.spec.ts` — new.
+- `docs/superpowers/specs/2026-12-05-toggle-heading-design.md` — point the two
+  out-of-scope bullets here.
+- `docs/images/toggle-title-block-paste/*.png` — committed with this spec, not
+  with the implementation.
+
+Order (test first, each step red then green):
+
+1. In `editor-paste-details.test.ts`, write the gap 1 two-paragraph case for
+   both title kinds; watch it fail with the split structure above.
+2. Add `cutDepth`, route the HTML slice through `pasteBlocksIntoTitle`, remove
+   the `containsToggle` early return for titles; make the case green.
+3. Add the first-block table cases (including the header-row cut at a slice's
+   end) and the single-block cases; make them green. If a case would be
+   swallowed, fix the fitter rather than loosening the assertion.
+4. Add the gap 2 cases, watch the empty-toggle structure, add
+   `pasteAcrossToggleTitle`, make them green with one undo.
+5. Reorder the plugins, call the crossing/fitter helpers from
+   `markdown-paste.ts`, add the Markdown cases; watch the `- x`/`- y` case fail
+   with the raw text before the reorder and pass after.
+6. Extend the seeded run (three fixed seeds, undo/redo, empty-title bound), run
+   it red then green.
+7. Add the e2e spec; run it; run `make verify`.
+8. Update the two old-spec bullets and the two superseded unit expectations in
+   the same change.
+
+## Verification
+
+- `npx vitest run --config vitest.config.ts tests/unit/editor-paste-details.test.ts`
+- `npx vitest run --config vitest.config.ts tests/unit/editor-markdown-paste.test.ts`
+- `npx vitest run --config vitest.config.ts tests/unit/toggle-heading.test.ts`
+  (the level guard and the existing title restore)
+- `make test-e2e` for `tests/e2e/zz-toggle-title-paste.spec.ts` (isolated DB,
+  production build), or directly
+  `KM_E2E_PORT=3201 KM_E2E_TEAMS_CLOSED_SERVER=false npx tsx
+  scripts/test/e2e.ts tests/e2e/zz-toggle-title-paste.spec.ts`
+- `make verify`.

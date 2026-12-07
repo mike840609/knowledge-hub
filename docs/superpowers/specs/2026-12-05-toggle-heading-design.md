@@ -338,7 +338,8 @@ editor never holds a title of level 4–6.
   `main`), stopped plain-text Markdown pasted into a title from being parsed
   (`- x` + `- y` became `Outer- x` and `\- y`), and reordered text in the
   case below. A fix needs its own design, scoped to a paste that holds a block
-  after its text, with the Markdown paste kept first.
+  after its text, with the Markdown paste kept first. Now specified in
+  `2026-12-08-toggle-title-block-paste-design.md`.
 - *Selection from the title through its toggle and past it leaves an empty
   toggle ahead of the pasted one*: a selection that starts at a toggle's title
   and runs past the toggle, pasted over with a toggle, is ProseMirror's own paste
@@ -347,7 +348,8 @@ editor never holds a title of level 4–6.
   it. Pasting the slice on the deletion's transaction was tried and withdrawn:
   it reordered text (the trailing text pulled into the title ahead of the pasted
   text) and added an empty-title, empty-body toggle when the copy came from
-  inside a toggle's body.
+  inside a toggle's body. Now specified in
+  `2026-12-08-toggle-title-block-paste-design.md`.
 - *The heading `id` after an undo*: a heading's `id` attribute (its anchor) is
   recomputed from its text on the first change of the document, so after an
   undo a heading the document held with an empty `id` (as it was loaded) has the
