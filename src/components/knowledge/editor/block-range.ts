@@ -4,7 +4,7 @@ import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type Editor
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { blockKind, selectedBlockPos, type BlockKind, type EditorBlock } from "./block-actions";
-import { deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
+import { deleteBlocks, duplicateBlocks, moveBlocks, pasteOverBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 
 /**
  * Several blocks chosen at once (2026-11-20 multi-block spec). A block chosen with Escape is a node selection;
@@ -236,6 +236,15 @@ function pasteCopiedList(view: EditorView, event: ClipboardEvent, slice: Slice):
   return true;
 }
 
+/** Consume range pastes even if the clipboard cannot fit, so the anchor alone is never overwritten. */
+export function pasteOverBlockRange(view: EditorView, slice: Slice): boolean {
+  const blocks = rangeBlocks(view.state);
+  if (!view.editable || !blocks) return false;
+  const tr = pasteOverBlocks(view.state, blocks, slice.content);
+  if (tr) setRange(view, tr.setMeta("paste", true).setMeta("uiEvent", "paste"), null);
+  return true;
+}
+
 export const blockRange = $prose(
   () =>
     new Plugin<Range | null>({
@@ -267,15 +276,8 @@ export const blockRange = $prose(
           const range = key.getState(view.state);
           return Boolean(range && blocksIn(view.state.doc, range).length > 1);
         },
-        // Paste would replace the anchor block alone, as typing would: with a range it is refused.
         handlePaste(view, event, slice) {
-          if (!view.editable) return false;
-          const range = key.getState(view.state);
-          if (range && blocksIn(view.state.doc, range).length >= 2) {
-            event.preventDefault();
-            return true;
-          }
-          return pasteCopiedList(view, event as ClipboardEvent, slice);
+          return pasteOverBlockRange(view, slice) || pasteCopiedList(view, event as ClipboardEvent, slice);
         },
         handleDOMEvents: {
           copy: (view, event) => clip(view, event as ClipboardEvent, false),
