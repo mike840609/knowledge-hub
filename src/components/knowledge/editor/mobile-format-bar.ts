@@ -8,7 +8,7 @@ import { liftListItem, sinkListItem } from "@milkdown/kit/prose/schema-list";
 import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { Bold, Code, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
+import { Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "./block-gutter";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive } from "./selection-toolbar";
@@ -66,6 +66,8 @@ const list = (kind: "bullet" | "ordered" | "task"): Pick<Button, "run" | "presse
 
 const BUTTONS: (Button | "separator")[] = [
   { label: "Block commands", Icon: Slash, run: (_ctx, view) => { openBlockListAtCaret(view); }, disabled: (view) => !canOpenBlockListAtCaret(view.state) },
+  // The fixed gutter is hidden on touch (it covered the first characters); this is its menu, at a 44px target.
+  { label: "Block actions", Icon: GripVertical, run: (_ctx, view) => { view.dom.dispatchEvent(new CustomEvent("kh:block-actions")); } },
   "separator",
   { label: "Bold", Icon: Bold, run: call(toggleStrongCommand), pressed: (view) => markActive(view, "strong") },
   { label: "Italic", Icon: Italic, run: call(toggleEmphasisCommand), pressed: (view) => markActive(view, "emphasis") },
@@ -138,7 +140,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       button.addEventListener("click", () => {
         if (!view.editable || button.disabled) return;
         item.run(ctx, view);
-        if (item.label !== "Hide keyboard" && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
+        // Block actions hands the focus to its menu on purpose; Hide keyboard is the other one that keeps it out.
+        if (item.label !== "Hide keyboard" && item.label !== "Block actions" && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
         sync();
       });
       bar.append(button);
@@ -176,8 +179,12 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     const shouldShow = () => usesTouch() && view.editable && (view.hasFocus() || bar.contains(document.activeElement));
     function place() {
       if (bar.hidden) return;
+      // The bar wraps when the phone is too narrow for its controls, so its height is read, not assumed;
+      // the editor keeps the same room at the end of the text so the caret can always clear it.
+      const height = bar.offsetHeight;
+      dom.style.setProperty("--kh-format-bar-height", `${height}px`);
       const viewport = window.visualViewport;
-      const top = formatBarTop(viewport ? { height: viewport.height, offsetTop: viewport.offsetTop } : { height: window.innerHeight, offsetTop: 0 }, bar.offsetHeight);
+      const top = formatBarTop(viewport ? { height: viewport.height, offsetTop: viewport.offsetTop } : { height: window.innerHeight, offsetTop: 0 }, height);
       bar.style.top = `${top}px`;
       if (!view.hasFocus()) return;
       let caretBottom: number;
@@ -231,6 +238,7 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
         window.visualViewport?.removeEventListener("scroll", schedule);
         window.removeEventListener("resize", schedule);
         dom.removeAttribute("data-format-bar");
+        dom.style.removeProperty("--kh-format-bar-height");
         bar.removeEventListener("focusout", barBlur);
         bar.remove();
       },

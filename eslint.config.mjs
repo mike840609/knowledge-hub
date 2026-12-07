@@ -42,7 +42,7 @@ const webAdapterRestrictions = [
 
 export default tseslint.config(
   {
-    ignores: [".next/**", ".next-dev/**", ".next-dev-reviewer/**", "node_modules/**", "playwright-report/**", "test-results/**", "next-env.d.ts", "work/**"],
+    ignores: [".next/**", ".next-dev/**", ".next-dev-reviewer/**", ".impeccable/**", "node_modules/**", "playwright-report/**", "test-results/**", "next-env.d.ts", "work/**"],
   },
   ...tseslint.configs.recommended,
   {

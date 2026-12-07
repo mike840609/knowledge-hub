@@ -142,6 +142,17 @@ it('hides controls when made read-only and removes all overlays on destruction',
   expect(document.querySelector('.kh-block-drop-line')).toBeNull();
 });
 
+it('opens block actions from the phone bar and leaves the gutter off the text on touch', async () => {
+  vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none) and (pointer: coarse)" }));
+  const { view } = await open(false);
+  const toolbar = document.querySelector<HTMLElement>(".kh-block-gutter")!;
+  expect(toolbar.hidden).toBe(true);
+  view.dom.dispatchEvent(new CustomEvent("kh:block-actions"));
+  const menu = document.querySelector<HTMLElement>(".kh-block-move-menu")!;
+  expect(menu.hidden).toBe(false);
+  expect(document.activeElement?.getAttribute("role")).toBe("menuitem");
+});
+
 it('reaches block actions directly by keyboard and returns to the editor with Escape', async () => {
   const { view } = await open();
   view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', altKey: true, bubbles: true, cancelable: true }));
@@ -860,8 +871,6 @@ it("repositions focused keyboard controls and keeps the block menu open across a
 
 it.each(["toolbar", "menu"] as const)("returns focus to the unchanged caret when a resize clips the focused %s", async (target) => {
   const notify = observeEditorResize();
-  // A coarse-pointer editor normally shows its controls synchronously on gaining focus.
-  if (target === "menu") vi.stubGlobal("matchMedia", () => ({ matches: true }));
   const pane = document.body.appendChild(document.createElement("div"));
   pane.className = "kh-document-pane";
   pane.getBoundingClientRect = () => rect(0, 180);
@@ -869,7 +878,8 @@ it.each(["toolbar", "menu"] as const)("returns focus to the unchanged caret when
   caretAfter(view, "First");
   const selection = view.state.selection;
   reveal(view);
-  if (target === "menu") button("Move block").click();
+  // On a phone the bar's Block actions opens the same menu; the fixed gutter stays off the text.
+  if (target === "menu") view.dom.dispatchEvent(new CustomEvent("kh:block-actions"));
   expect(document.activeElement).toBe(target === "menu" ? menuItem("Turn into") : button("Add block below"));
 
   view.dom.firstElementChild!.getBoundingClientRect = () => rect(160, 200);
@@ -882,16 +892,14 @@ it.each(["toolbar", "menu"] as const)("returns focus to the unchanged caret when
   expect(window.getSelection()!.anchorOffset).toBe(5);
 });
 
-it("repositions touch controls while focus stays in the editor during a resize", async () => {
-  const notify = observeEditorResize();
+it("keeps the fixed gutter off the text on touch, even on hover", async () => {
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(hover: none) and (pointer: coarse)" }));
   const { view } = await open(false);
-  expect(gutterToolbar().hidden).toBe(false);
+  expect(gutterToolbar().hidden).toBe(true);
   expect(document.activeElement).toBe(view.dom);
-  view.dom.getBoundingClientRect = () => ({ ...narrowEditorRect(), left: 30, x: 30, width: 390 });
-  notify(view.dom);
-  expect(gutterToolbar().hidden).toBe(false);
-  expect(gutterToolbar().style.left).toBe("34px");
+  view.dom.dispatchEvent(new MouseEvent("mousemove", { clientX: 25, clientY: 60, bubbles: true }));
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+  expect(gutterToolbar().hidden).toBe(true);
 });
 
 it("repositions focused controls when the reading column finishes sliding without a resize", async () => {

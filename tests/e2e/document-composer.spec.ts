@@ -91,7 +91,7 @@ test("the toolbar works from the keyboard: select, Tab into it, through Turn int
   await expect(toolbar).toBeVisible(ROUND_TRIP);
 
   // The toolbar follows the editor in the tab order, and focus moving into it keeps it open. Its first control is
-  // Turn into (2026-11-21 list-commands spec, decision 5).
+  // Turn into (2026-11-21 list-commands spec, decision 5); as one tab stop, arrows move through it (2026-12-06).
   const turnInto = toolbar.getByRole("button", { name: "Turn into, Text" });
   await page.keyboard.press("Tab");
   await expect(turnInto).toBeFocused();
@@ -107,7 +107,7 @@ test("the toolbar works from the keyboard: select, Tab into it, through Turn int
   await expect(page).toHaveURL(new RegExp(`${url}$`));
   await page.keyboard.press("Tab");
   await expect(turnInto).toBeFocused();
-  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowRight");
   await expect(bold).toBeFocused();
   await page.keyboard.press("Enter");
 
@@ -186,6 +186,8 @@ test("Turn into wraps a paragraph into a list and turns it back into text", asyn
   await expect(source).toHaveValue("- item\n");
 
   await composer(page).getByRole("button", { name: /^Markdown( source)?$/ }).click();
+  // Leaving source returns the caret to the editor (2026-12-06); select once that has happened.
+  await expect(surface).toBeFocused();
   await surface.locator("li p").selectText();
   await toolbar.getByRole("button", { name: /^Turn into/ }).click();
   await toolbar.getByRole("menuitemradio", { name: "Text" }).click();

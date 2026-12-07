@@ -86,6 +86,10 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const [loaded, setLoaded] = useState(false);
   const [source, setSource] = useState(false);
   const [failed, setFailed] = useState(false);
+  const wasSource = useRef(false);
+  // One owner for the source toggle: the header button, the editor's captured key and the
+  // page-level key all go through this, so none can run a second updater over the same press.
+  const toggleSource = useRef<(flush?: boolean) => void>(() => {});
   const [CodePreview, setCodePreview] = useState<ComponentType<{ code: string; language: string }>>();
   const [CodeLanguage, setCodeLanguage] = useState<ComponentType<{ language: string; onChange: (language: string) => void }>>();
   const renderLanguage = useCallback((language: string, onChange: (language: string) => void) => CodeLanguage ? <CodeLanguage language={language} onChange={onChange} /> : null, [CodeLanguage]);
@@ -146,6 +150,15 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const after = resolve({ ...previous, markdown: next });
     change({ title: carryTitle(before, after, previous.title), markdown: next });
   }
+  toggleSource.current = (flush = true) => {
+    if (flush) flushEditor();
+    setSource(value => {
+      // sourceRef is not the view state: it stays true after leaving so the editor can take the
+      // edited Markdown once, then the effect at the bottom clears it.
+      if (!value) sourceRef.current = true;
+      return !value;
+    });
+  };
   function prepareComment(capture: CaptureReviewAnchor): PreparedReviewComment {
     flushEditor();
     const writer = queue.current;
@@ -410,6 +423,43 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const id = decodeURIComponent(window.location.hash.slice(1));
     document.querySelector('[role="region"][aria-label="Document content"]')?.querySelector<HTMLElement>(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "start" });
   }, [ready, source, failed]);
+  // Source is a peer view, not a fallback: entering it puts the caret in the field, leaving it returns to the text.
+  useLayoutEffect(() => {
+    if (!source && !failed) return;
+    const textarea = sourceTextarea.current;
+    if (!textarea) return;
+    textarea.focus();
+    textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+  }, [source, failed]);
+  useLayoutEffect(() => {
+    const leaving = wasSource.current && !source;
+    wasSource.current = source;
+    if (!leaving || failed || !ready) return;
+    // The source field is removed in this commit; return the caret after the browser has settled the
+    // focus that its removal leaves on <body>.
+    const frame = requestAnimationFrame(() => editor.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [source, failed, ready]);
+  // ⌘/ works from the page too: a click can leave focus on <body>, where the editor's own handler cannot run.
+  useEffect(() => {
+    if (!loaded || failed || recovery) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      // Same rule as the editor's own handler: a list key on the layouts where Shift-7 types "/" is
+      // the editor's, not this one. (A target outside the editor is never a list key.)
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key !== "/" || event.isComposing || event.keyCode === 229) return;
+      if (event.shiftKey && isListKey(event)) return;
+      const target = event.target;
+      // The editor and the source field handle their own keys; a field elsewhere is not ours.
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      event.preventDefault();
+      // One owner: stop the press-area capture listener from toggling the same press back.
+      event.stopPropagation();
+      toggleSource.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [loaded, failed, recovery]);
   useEffect(() => {
     const textarea = sourceTextarea.current;
     if (!textarea) return;
@@ -437,7 +487,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const editable = writable && !lockedOut;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
   const status = !loaded ? "loading" : recovery ? "recovery" : error ? "error" : writer?.status === "saving" ? "saving" : dirty ? "pending" : "saved";
-  const attention = recovery ? "Recovered changes" : error ? "Not saved" : undefined;
+  // The page below already explains the recovery in full; the header's slot stays one short word.
+  const attention = recovery ? "Recovered" : error ? "Not saved" : undefined;
   // The page is the editor: a first visit says so once, then the hint stays out of the way.
   const [showEditHint, setShowEditHint] = useState(false);
   useEffect(() => {
@@ -569,11 +620,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
     <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed}
       title={!loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined}
-      className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => {
-        flushEditor();
-        if (!source) sourceRef.current = true;
-        setSource(value => !value);
-      }}>
+      className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => toggleSource.current()}>
       <FileCode2 className="h-4 w-4" aria-hidden="true" />
     </Button>
   </Tooltip>;
@@ -605,10 +652,12 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       writer?.pause(!editable || !!recovery);
       settleRef.current?.();
     }} onBlur={() => flushEditor()} onKeyDownCapture={event => {
+      // The page-level listener may have taken this key already; its preventDefault alone would not
+      // stop this React capture listener.
+      if (event.defaultPrevented) return;
       if ((event.metaKey || event.ctrlKey) && event.key === "/" && !isListKey(event) && !event.nativeEvent.isComposing && !failed) {
-        event.preventDefault(); flushEditor();
-        if (!source) sourceRef.current = true;
-        setSource(value => !value);
+        event.preventDefault();
+        toggleSource.current();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && (event.key === "s" || event.key === "Enter") && !event.nativeEvent.isComposing) {
@@ -645,7 +694,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   </>;
   return <DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
     inspectorData={{ ...detail.inspectorData, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
-    breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={outline}
+    breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={source || failed ? [] : outline}
     contentOwnsTitle={markdownOpensWithHeading(content.markdown)}
     metaInArticle={markdownOpensWithHeading(content.markdown) && !source && !failed}
     wordCount={words}
@@ -666,7 +715,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       onCompositionEnd={() => { composing.current = false; writer?.pause(!editable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
       {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} />}
-      {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
+      {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>
     <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard your unsaved changes?"
