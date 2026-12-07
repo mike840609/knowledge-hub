@@ -31,7 +31,7 @@ export function isToggleBodyParagraph($pos: ResolvedPos): boolean {
   return true;
 }
 
-/** Duplicate and Move also accept a paragraph in an open Toggle body. */
+/** Resolve a block for the actions that support it, including visible Toggle paragraphs when requested. */
 export type BlockTarget = { pos: number; node: ProseNode; parent: ProseNode; index: number };
 export function blockTarget(doc: ProseNode, pos: number, includeToggleParagraph = false): BlockTarget | null {
   if (pos < 0 || pos > doc.content.size) return null;
@@ -170,6 +170,10 @@ export function canTurnInto(node: ProseNode, target: BlockKind): boolean {
     return node.childCount === 1 && node.firstChild?.isTextblock === true;
   }
   return true;
+}
+
+export function canTurnToggleParagraphInto(kind: BlockKind): boolean {
+  return kind === "quote" || LIST_KINDS.has(kind);
 }
 
 /** The inline content a leaf block would take from this one, without its block wrapper. */
@@ -362,7 +366,7 @@ function turnListItemInto(tr: Transaction, pos: number, item: ProseNode, target:
  */
 export function turnInto(tr: Transaction, pos: number, target: BlockKind): number | null {
   if (target === "other" || target === "h4" || target === "h5" || target === "h6") return null;
-  const found = blockTarget(tr.doc, pos);
+  const found = blockTarget(tr.doc, pos, canTurnToggleParagraphInto(target));
   const block = found ? { pos: found.pos, node: found.node } : null;
   if (!block || !canTurnInto(block.node, target)) return null;
   const schema = tr.doc.type.schema;
@@ -470,16 +474,18 @@ export function duplicateBlock(view: EditorView, pos: number): boolean {
 /** Removes the block; the document keeps one empty paragraph if it would otherwise be empty. */
 export function deleteBlock(view: EditorView, pos: number): boolean {
   if (!view.editable) return false;
-  const target = blockTarget(view.state.doc, pos);
+  const target = blockTarget(view.state.doc, pos, true);
   if (!target) return false;
   const end = pos + target.node.nodeSize;
-  if (target.parent.type.name === "doc") {
+  if (target.parent.type.name === "doc" || target.parent.type.name === "details_body") {
     if (target.parent.childCount === 1) {
       const paragraph = view.state.schema.nodes.paragraph.create();
       dispatchBlockAction(view, view.state.tr.replaceWith(pos, end, paragraph), pos + 1);
       return true;
     }
-    dispatchBlockAction(view, view.state.tr.delete(pos, end), pos);
+    const tr = view.state.tr.delete(pos, end);
+    const bias = target.parent.type.name === "details_body" && target.index === target.parent.childCount - 1 ? -1 : 1;
+    dispatchBlockAction(view, tr, pos, bias);
     return true;
   }
   if (target.parent.type.name === "bullet_list" || target.parent.type.name === "ordered_list") {
@@ -506,8 +512,8 @@ export function deleteBlock(view: EditorView, pos: number): boolean {
 }
 
 /** Each explicit block action is one undo step; typing afterward starts another. */
-export function dispatchBlockAction(view: EditorView, transaction: Transaction, caret: number) {
-  transaction.setSelection(Selection.near(transaction.doc.resolve(caret)));
+export function dispatchBlockAction(view: EditorView, transaction: Transaction, caret: number, bias = 1) {
+  transaction.setSelection(Selection.near(transaction.doc.resolve(caret), bias));
   view.dispatch(closeHistory(transaction).scrollIntoView());
   view.dispatch(closeHistory(view.state.tr));
   view.focus();
@@ -515,7 +521,7 @@ export function dispatchBlockAction(view: EditorView, transaction: Transaction, 
 
 export function insertBlockBelow(view: EditorView, pos: number): boolean {
   if (!view.editable) return false;
-  const target = blockTarget(view.state.doc, pos);
+  const target = blockTarget(view.state.doc, pos, true);
   if (!target) return false;
   const after = pos + target.node.nodeSize;
   if (target.parent.type.name === "bullet_list" || target.parent.type.name === "ordered_list") {
