@@ -1199,12 +1199,17 @@ it("does not open the block actions menu on Mod-/ in a read-only editor", async 
   expect(document.querySelector<HTMLElement>('[role="menu"]')!.hidden).toBe(true);
 });
 
-it("defers Mod-/ to the table controls with the caret in a cell, as Alt+F10 does", async () => {
+it("does nothing on Mod-/ in a table cell; the table owns Alt+F10", async () => {
   const { view } = await openWithMenuKey("| A | B |\n| - | - |\n| C | D |");
   caretAfter(view, "C");
   const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
+  const selection = view.state.selection;
+  const event = new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true });
+  view.dom.dispatchEvent(event);
   expect(menu.hidden).toBe(true);
+  expect(event.defaultPrevented).toBe(false);
+  expect(document.activeElement).toBe(view.dom);
+  expect(view.state.selection.eq(selection)).toBe(true);
 });
 
 it("does not open the block actions menu over the open slash list", async () => {

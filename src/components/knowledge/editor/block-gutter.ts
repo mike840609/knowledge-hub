@@ -110,7 +110,15 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         });
         return decorations.length ? DecorationSet.create(state.doc, decorations) : null;
       },
-      attributes: { class: "kh-editor-blocks", "aria-keyshortcuts": `Alt+F10 ${MENU_KEY} ${SEARCH_KEY}`, "aria-description": "Press Alt+F10 or Control+/ for block actions, or Control+Shift+K to search them." },
+      attributes: (): Record<string, string> => menuKey?.() ? {
+        class: "kh-editor-blocks",
+        "aria-keyshortcuts": `Alt+F10 ${MENU_KEY} ${SEARCH_KEY}`,
+        "aria-description": "Press Alt+F10 or Control+/ for block actions, or Control+Shift+K to search them.",
+      } : {
+        class: "kh-editor-blocks",
+        "aria-keyshortcuts": `Alt+F10 ${SEARCH_KEY}`,
+        "aria-description": "Press Alt+F10 for block actions, or Control+Shift+K to search them.",
+      },
       handleKeyDown(view, event) {
         if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
           // In a table cell the table's own controls take Alt+F10 (the row grip), whatever the plugin order.
@@ -127,8 +135,8 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         }
         // Mod-/ opens the block actions menu at the caret (2026-12-08 spec): the slash must not be typed.
         // Opt-in per editor (`menuKey`): the composer's form owns Mod-/ for its rendered/source switch.
-        // In a table the table's controls own the key, as Alt+F10 defers to them. It does not open over
-        // another list, which keeps its keys, as the search does.
+        // In a table cell Mod-/ does nothing: the table owns Alt+F10. It does not open over another list,
+        // which keeps its keys, as the search does.
         if (menuKey?.() && matchesShortcut(event, MENU_KEY) && view.editable && !isInTable(view.state) && !document.querySelector(OTHER_LISTS)) {
           const handled = openMenu?.() ?? false;
           if (handled) { event.preventDefault(); event.stopPropagation(); }

@@ -72,10 +72,9 @@ toggle on the document page:
   before.
 - **Read-only rendered editor:** the gutter does not claim the key; the page's
   existing behavior stands.
-- **In a table cell:** `Mod-/` defers to the table's controls, exactly as
-  `Alt+F10` does there; the block actions menu does not open. This is a
-  deliberate difference from a paragraph, matching the table rule, and a unit
-  test holds it.
+- **In a table cell:** `Mod-/` does nothing; the table owns `Alt+F10`. This is
+  recorded deliberately (not an `Alt+F10` parity claim), and a unit test holds
+  that the key is not prevented, the menu stays shut and focus does not move.
 - **The new-document composer:** the menu key is opt-in per editor
   (`RenderedEditor.blockMenuKey`, default false, passed by
   `editable-document.tsx` only). The composer never sets it, so its form-level
