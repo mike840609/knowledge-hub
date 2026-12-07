@@ -453,7 +453,9 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       if (event.shiftKey && isListKey(event)) return;
       const target = event.target;
       // The editor and the source field handle their own keys; a field elsewhere is not ours.
-      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      // An open block menu or gutter owns its keys too: Mod-/ while the menu has focus must not
+      // switch to the source behind it (2026-12-08 spec).
+      if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], .kh-block-gutter')) return;
       event.preventDefault();
       // One owner: stop the press-area capture listener from toggling the same press back.
       event.stopPropagation();
@@ -675,7 +677,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     }}>
       {!ready && !source && !failed && !recovery ? standIn : null}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
-        {loaded && Editor && !failed && <Editor titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderLanguage={renderLanguage} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+        {loaded && Editor && !failed && <Editor titleMeta blockMenuKey onNotice={(message) => showToast({ message, tone: "danger" })} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderLanguage={renderLanguage} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
           markdown={content.markdown} editable={editable && !source} onReady={(instance, openedWith) => {
             editor.current = instance;
             if (openedWith !== queue.current!.current.markdown) instance.replaceMarkdown(queue.current!.current.markdown);

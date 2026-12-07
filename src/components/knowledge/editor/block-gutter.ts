@@ -85,7 +85,7 @@ type BlockAction = { label: string; run: () => void; disabled?: boolean };
 /** A touch device without hover: where the controls follow the caret, and the phone formatting bar shows. */
 export const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
-export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined) {
+export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined, menuKey?: () => boolean) {
   // The blocks being dragged: one, or every block of the range (2026-11-21 block-unit spec, decision 6).
   const dragKey = new PluginKey<number[] | null>("khDraggedBlock");
   let focusControls: (() => boolean) | undefined;
@@ -126,8 +126,10 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
           return handled;
         }
         // Mod-/ opens the block actions menu at the caret (2026-12-08 spec): the slash must not be typed.
-        // It does not open over another list, which keeps its keys, as the search does.
-        if (matchesShortcut(event, MENU_KEY) && view.editable && !document.querySelector(OTHER_LISTS)) {
+        // Opt-in per editor (`menuKey`): the composer's form owns Mod-/ for its rendered/source switch.
+        // In a table the table's controls own the key, as Alt+F10 defers to them. It does not open over
+        // another list, which keeps its keys, as the search does.
+        if (menuKey?.() && matchesShortcut(event, MENU_KEY) && view.editable && !isInTable(view.state) && !document.querySelector(OTHER_LISTS)) {
           const handled = openMenu?.() ?? false;
           if (handled) { event.preventDefault(); event.stopPropagation(); }
           return handled;

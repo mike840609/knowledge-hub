@@ -60,10 +60,10 @@ meanings.
 The shortcut is focus-dependent, because `Mod-/` is also the Markdown source
 toggle on the document page:
 
-- **Rendered editor focused and writable:** the page-level listener and the
-  press-area capture listener let the key through; the block gutter's
-  `handleKeyDown` claims it, opens the menu, and prevents the `/` character from
-  being typed.
+- **Rendered editor focused and writable, on the document page:** the page-level
+  listener and the press-area capture listener let the key through; the block
+  gutter's `handleKeyDown` claims it, opens the menu, and prevents the `/`
+  character from being typed.
 - **Markdown source field focused:** the page-level listener lets the field
   keep the key, and the press-area listener still toggles back to the rendered
   editor. `tests/e2e/zz-inline-editing.spec.ts` holds this.
@@ -72,6 +72,21 @@ toggle on the document page:
   before.
 - **Read-only rendered editor:** the gutter does not claim the key; the page's
   existing behavior stands.
+- **In a table cell:** `Mod-/` defers to the table's controls, exactly as
+  `Alt+F10` does there; the block actions menu does not open. This is a
+  deliberate difference from a paragraph, matching the table rule, and a unit
+  test holds it.
+- **The new-document composer:** the menu key is opt-in per editor
+  (`RenderedEditor.blockMenuKey`, default false, passed by
+  `editable-document.tsx` only). The composer never sets it, so its form-level
+  `Mod-/` still switches rendered ⇄ source through `useFormKeys`, and its
+  button still advertises the key. A test opens `/knowledge/new?compose`,
+  focuses the rendered editor and presses `Mod-/`, expecting the Markdown
+  field.
+
+While the block menu (or the gutter's `role="group"`) has focus, `Mod-/` is
+the menu's: the page-level handler lets the key through instead of switching to
+the source behind it.
 
 Rejected: rebinding the Markdown source toggle to another key (for example
 `Mod-Shift-M`). `Mod-/` is the source switch's learned shortcut, the toolbar
@@ -104,14 +119,18 @@ while the source field is open.
   unchanged; a reversed task range inside a toggle body indents, keeps checked
   states, and undoes in one step; top-level behavior, adjacent lists of
   different kinds and outer-level Outdent are unchanged; `Mod-/` opens the menu
-  at the caret, prevents the slash, focuses Turn into, and does nothing in a
-  read-only editor.
+  at the caret, prevents the slash, focuses Turn into, does nothing in a
+  read-only editor, does not open over the slash list, and does not open in a
+  table cell.
 - Unit (`tests/unit/editor-block-search.test.ts`): the editor advertises the
   new shortcut and description.
 - E2E (`tests/e2e/zz-editor-notion-keys.spec.ts`): `Control+/` in the rendered
   editor opens the block menu; the toolbar button still opens the source.
   `tests/e2e/zz-inline-editing.spec.ts` continues to prove `ControlOrMeta+/`
   still toggles source from the source field and the page.
+  `tests/e2e/document-composer.spec.ts` proves the new-document composer keeps
+  `Mod-/` for its own rendered/source switch, and that the inline page's source
+  button plus the source field's key still round-trip.
 - Screenshots under `docs/images/editor-block-menu-nested-indent/`: a quote's
   list before and after batch indent (range selected), and the caret in a
   paragraph before (source) and after (`Mod-/` opening Block actions).

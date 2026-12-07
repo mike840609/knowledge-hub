@@ -48,6 +48,10 @@ test("Mod-/ opens the block actions menu at the caret and the source button stil
   await expect(menu.getByRole("menuitem", { name: "Turn into", exact: true })).toBeFocused();
   // The slash was taken with the key, not typed into the paragraph.
   await expect(surface.locator("p").last()).toHaveText("Second paragraph.");
+  // The open menu owns the key: it does not switch to the source behind it.
+  await page.keyboard.press("Control+/");
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Markdown" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
 
@@ -64,6 +68,8 @@ test("Mod-/ opens the block actions menu at the caret and the source button stil
 test("batch-indents a list inside a quote, keeping the range and one undo step", async ({ page }) => {
   const url = await createNote(page, await mySpace(page), unique("Quote indent"), "> Intro\n>\n> - A\n> - B\n> - C\n");
   const surface = await openEditor(page, url);
+  const documentId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const exported = () => page.request.get(`/api/documents/${documentId}/export`).then(response => response.text());
   const items = surface.locator("li");
   await expect(items).toHaveCount(3);
   await items.nth(1).click();
@@ -83,9 +89,9 @@ test("batch-indents a list inside a quote, keeping the range and one undo step",
   await expect(menu.getByRole("menuitem", { name: "Outdent", exact: true })).toBeDisabled();
   await menu.getByRole("menuitem", { name: "Indent", exact: true }).click();
   await expect(items.nth(0).locator("ul > li")).toHaveCount(2);
-  expect(await save(page)).toContain("> - A\n>   - B\n>   - C");
+  await expect.poll(exported, ROUND_TRIP).toContain("> - A\n>   - B\n>   - C");
 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(items).toHaveCount(3);
-  expect(await save(page)).toContain("> - A\n> - B\n> - C");
+  await expect.poll(exported, ROUND_TRIP).toContain("> - A\n> - B\n> - C");
 });

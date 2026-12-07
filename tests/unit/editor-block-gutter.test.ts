@@ -18,9 +18,9 @@ afterEach(async () => { for (const editor of opened.splice(0)) await editor.dest
 async function open(reveal = true, mount?: HTMLElement) {
   return openWith('First\n\nSecond\n\nThird', reveal, undefined, undefined, mount);
 }
-async function openWith(markdown: string, reveal = true, comment?: Parameters<typeof blockGutter>[0], linkTo?: () => string, mount = document.body) {
+async function openWith(markdown: string, reveal = true, comment?: Parameters<typeof blockGutter>[0], linkTo?: () => string, mount = document.body, menuKey = false) {
   const root = mount.appendChild(document.createElement('div'));
-  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(comment, linkTo)] });
+  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(comment, linkTo, menuKey ? () => true : undefined)] });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
   view.dom.getBoundingClientRect = () => rect(40, 300);
@@ -209,7 +209,7 @@ it('keeps the controls inside the pane when the gutter hangs past its left edge'
 async function openWithList(markdown = 'First\n\nSecond', at?: string) {
   const root = document.body.appendChild(document.createElement('div'));
   const slash = slashCommands();
-  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [...slash.plugins, blockGutter()], configure: slash.configure });
+  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [...slash.plugins, blockGutter(undefined, undefined, () => true)], configure: slash.configure });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
   view.dom.getBoundingClientRect = () => rect(40, 300);
@@ -1167,8 +1167,12 @@ it("indents a reversed task range inside a toggle body, keeping checked states a
   expect(editor.getMarkdown()).toBe(original);
 });
 
+function openWithMenuKey(markdown: string) {
+  return openWith(markdown, false, undefined, undefined, document.body, true);
+}
+
 it("opens the block actions menu at the caret on Mod-/ and takes the slash with it", async () => {
-  const { view } = await openWith("First\n\nSecond\n\nThird", false);
+  const { view } = await openWithMenuKey("First\n\nSecond\n\nThird");
   caretAfter(view, "Second");
   const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
   for (const init of [{ ctrlKey: true }, { metaKey: true }] as const) {
@@ -1187,12 +1191,20 @@ it("opens the block actions menu at the caret on Mod-/ and takes the slash with 
 
 it("does not open the block actions menu on Mod-/ in a read-only editor", async () => {
   const root = document.body.appendChild(document.createElement("div"));
-  const editor = await createMarkdownEditor({ root, markdown: "First\n\nSecond", className: "kh-editor", ariaLabel: "Content", editable: false, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter()] });
+  const editor = await createMarkdownEditor({ root, markdown: "First\n\nSecond", className: "kh-editor", ariaLabel: "Content", editable: false, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(undefined, undefined, () => true)] });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
   const pressed = view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
   expect(pressed).toBe(true);
   expect(document.querySelector<HTMLElement>('[role="menu"]')!.hidden).toBe(true);
+});
+
+it("defers Mod-/ to the table controls with the caret in a cell, as Alt+F10 does", async () => {
+  const { view } = await openWithMenuKey("| A | B |\n| - | - |\n| C | D |");
+  caretAfter(view, "C");
+  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
+  expect(menu.hidden).toBe(true);
 });
 
 it("does not open the block actions menu over the open slash list", async () => {
