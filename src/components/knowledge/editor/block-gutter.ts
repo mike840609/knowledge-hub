@@ -10,7 +10,7 @@ import { matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
-import { deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
+import { changeListRangeIndent, deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 import { TURN_OPTIONS } from "./block-turn-options";
 
 export function icon(kind: "plus" | "grip"): SVGSVGElement {
@@ -228,6 +228,17 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         }
         closeMenu();
       }
+      function runListRangeIndent(direction: "indent" | "outdent") {
+        const blocks = groupNow();
+        if (!view.editable || !blocks) return;
+        const { state } = view;
+        const result = changeListRangeIndent(state, blocks, direction);
+        if (!result) return;
+        keepRange(view, state, result.tr, result.placed);
+        view.focus();
+        live.textContent = `${blocks.length} items ${direction === "indent" ? "indented" : "outdented"}`;
+        closeMenu();
+      }
       /**
        * The grip menu's actions after Turn into, in its order. The one list the menu and the search build from (2026-12-05
        * spec, decision 7): a disabled one is drawn disabled by the menu and left out by the search.
@@ -243,6 +254,12 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         // A read-only copy cannot mint an id, but an id the Markdown already has is still a link to copy.
         else if (!group && node && Object.hasOwn(node.attrs, "blockId") && node.content.size && linkTo?.() && (isBlockId(node.attrs.blockId) || view.editable)) actions.push({ label: "Copy link to block", run: copyBlockLink });
         if (!group && comment && active !== null && comment.available(view, active)) actions.push({ label: "Comment", run: runComment });
+        if (group?.every(block => block.node.type.name === "list_item")) {
+          actions.push(
+            { label: "Indent", run: () => runListRangeIndent("indent"), disabled: !changeListRangeIndent(view.state, group, "indent") },
+            { label: "Outdent", run: () => runListRangeIndent("outdent"), disabled: !changeListRangeIndent(view.state, group, "outdent") },
+          );
+        }
         return [...actions, ...moves];
       }
       /** Turn into's entries for the range, or the controls' block alone: one predicate for the menu, the search and the selection toolbar. */

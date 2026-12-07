@@ -1,5 +1,6 @@
 import type { Node as ProseNode, NodeType } from "@milkdown/kit/prose/model";
-import { AllSelection, NodeSelection, Selection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
+import { AllSelection, EditorState, NodeSelection, Selection, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
+import { liftListItem, sinkListItem } from "@milkdown/kit/prose/schema-list";
 import { blockKind, canTurnInto, turnInto, type BlockKind, type EditorBlock } from "./block-actions";
 
 /**
@@ -291,4 +292,34 @@ export function blocksTouched(state: EditorState): EditorBlock[] {
   const from = start[level].pos;
   const to = end[level].pos;
   return sequenceOf(doc, from).filter((block) => block.pos >= from && block.pos <= to);
+}
+
+/** Change the level of a run of sibling list items, keeping their contents and task states intact. */
+export function changeListRangeIndent(state: EditorState, blocks: EditorBlock[], direction: "indent" | "outdent") {
+  const { doc, schema } = state;
+  const itemType = schema.nodes.list_item;
+  const first = blocks[0];
+  const last = blocks.at(-1);
+  if (!first || !last || blocks.length < 2 || blocks.some(block => block.node.type !== itemType)) return null;
+  const start = doc.resolve(first.pos);
+  const end = doc.resolve(last.pos);
+  if (!isList(start.parent) || start.start() !== end.start() || end.index() - start.index() !== blocks.length - 1) return null;
+
+  // At the outermost level, ProseMirror's lift unwraps the items into paragraphs. This action
+  // only moves them up a level, so their list structure and checked states are kept.
+  if (direction === "outdent" && (start.depth < 2 || start.node(-1).type !== itemType)) return null;
+
+  // The block range itself is anchored on a node selection. Give the existing list commands
+  // a text selection spanning the first paragraphs, without changing the live selection.
+  const selection = TextSelection.create(doc, first.pos + 2, last.pos + 2);
+  const listState = EditorState.create({ doc, selection });
+  const tr = state.tr;
+  const command = direction === "indent" ? sinkListItem(itemType) : liftListItem(itemType);
+  if (!command(listState, edit => { for (const step of edit.steps) tr.step(step); })) return null;
+  const placed = blocks.map(block => {
+    // Map inside the item so a wrapper inserted at its boundary is excluded.
+    const pos = tr.mapping.map(block.pos + 1, 1) - 1;
+    return { pos, node: tr.doc.nodeAt(pos)! };
+  });
+  return { tr, placed };
 }
