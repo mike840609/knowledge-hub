@@ -315,20 +315,30 @@ describe("buttons", () => {
     expect(button("Block commands").disabled).toBe(true);
   });
 
-  it("a press that finds focus outside the text brings it back, except for the buttons that hand it away", async () => {
+  it("keeps the text focused on a press, and keeps the focus on the bar for the buttons that hand it away", async () => {
     const { view } = await open("Text");
-    const dom = view.dom as HTMLElement;
-    const outside = () => { dom.blur(); document.body.setAttribute("tabindex", "-1"); document.body.focus(); };
-    outside();
-    expect(view.hasFocus()).toBe(false);
+    // The everyday press: the bar never takes the text's focus, so the command runs with the text still focused.
+    expect(view.hasFocus()).toBe(true);
     button("Bold").click();
     expect(view.hasFocus()).toBe(true);
-    outside();
-    expect(button("Block actions").disabled).toBe(false);
-    button("Block actions").click();
+    expect(document.activeElement).toBe(view.dom);
+    // A hardware Tab parks the focus on the bar; a normal press leaves it there, and does not pull the text back.
+    button("Italic").focus();
     expect(view.hasFocus()).toBe(false);
-    outside();
+    button("Italic").click();
+    expect(document.activeElement).toBe(button("Italic"));
+    expect(view.hasFocus()).toBe(false);
+    expect(bar().hidden).toBe(false);
+    // Block actions hands the focus to its menu, never back to the text.
+    button("Block actions").focus();
+    button("Block actions").click();
+    expect(document.activeElement).toBe(button("Block actions"));
+    expect(view.hasFocus()).toBe(false);
+    // Hide keyboard leaves the focus with nothing, inside the bar least of all, and the bar goes with it.
+    button("Hide keyboard").focus();
     button("Hide keyboard").click();
+    await Promise.resolve();
+    expect(bar().contains(document.activeElement)).toBe(false);
     expect(view.hasFocus()).toBe(false);
     expect(bar().hidden).toBe(true);
   });
@@ -441,9 +451,12 @@ describe("selection toolbar boundary", () => {
   it("barInset clears the bar's actual top in the visual viewport, not its height", () => {
     // The keyboard is up: the visual viewport is shorter and scrolled, and the bar rides its bottom edge.
     const keyboard = { height: 500, offsetTop: 40 };
+    // A bar two rows tall (91 px at 412 px wide) at the viewport's bottom: 540 - 449.
     expect(barInset(box(false, 449), keyboard)).toEqual({ bottom: 91 });
-    // The keyboard is down: the same bar sits at the window's bottom.
-    expect(barInset(box(false, 786), { height: 839, offsetTop: 0 })).toEqual({ bottom: 53 });
+    // The keyboard is down: the same two-row bar sits at the window's bottom, 839 - 748.
+    expect(barInset(box(false, 748), { height: 839, offsetTop: 0 })).toEqual({ bottom: 91 });
+    // The everyday one-row bar (53 px) with the keyboard up: 540 - 487.
+    expect(barInset(box(false, 487), keyboard)).toEqual({ bottom: 53 });
     // A viewport shorter than the bar clamps it to the viewport's top: what is left under it is what to clear.
     expect(barInset(box(false, 40), { height: 80, offsetTop: 40 })).toEqual({ bottom: 80 });
     // A bar below the visual viewport (a frame before it is placed) leaves the whole viewport clear.
@@ -487,14 +500,18 @@ describe("placement", () => {
   const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   const barHeight = (height: number) => Object.defineProperty(bar(), "offsetHeight", { configurable: true, value: height });
 
-  it("places the bar in the same update that shows it, so its top is there to be read", async () => {
+  it("places the bar in the same update that shows it, so its top and room are there to be read", async () => {
     fakeViewport(500, 40);
     const { view } = await open("Some text", false);
     barHeight(53);
+    // jsdom has no layout: the bar's rect follows the top the plugin sets, as a browser's would.
+    Object.defineProperty(bar(), "getBoundingClientRect", { configurable: true, value: () => ({ ...rect, top: Number.parseFloat(bar().style.top) || 0 }) });
     view.focus();
-    // The selection toolbar reads the bar's top when it places itself; a frame later is a frame of no inset.
+    // The selection toolbar reads the bar's top and room when it places itself; a frame later is a frame of no inset.
     expect(bar().hidden).toBe(false);
     expect(bar().style.top).toBe("487px");
+    expect((view.dom as HTMLElement).style.getPropertyValue("--kh-format-bar-height")).toBe("53px");
+    expect(formatBarInset()).toEqual({ bottom: 53 });
   });
 
   it("place() follows the visual viewport, not the window's height", async () => {

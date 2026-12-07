@@ -56,9 +56,9 @@ bar does not repeat them.
    bar's 30) keeps clear of it too: while the bar shows, its flip and shift middleware carry as bottom padding the
    distance from the *visual viewport's bottom to the bar's own top* (`barInset` in `selection-toolbar.ts`, which reads
    the bar's `getBoundingClientRect().top` rather than its height), so Turn into, Link and Comment are never beneath it,
-   and a bar that the visual viewport clamps to its own top is cleared by the room that is left. The bar is placed in the
-   same update that shows it, so that top exists when the toolbar asks. It reads the bar that shows
-   (`.kh-format-bar:not([hidden])`), since two editors may each mount a bar.
+   and a bar that the visual viewport clamps to its own top is cleared only by whatever room is left, which may be none.
+   The bar is placed in the same update that shows it, so that top exists when the toolbar asks. It reads the bar that
+   shows (`.kh-format-bar:not([hidden])`), since two editors may each mount a bar.
 4. **The buttons, in order.** Each runs an existing command, and nothing else:
 
    | Button (accessible name) | Runs | Pressed / disabled |
@@ -131,6 +131,7 @@ old `+` add-block gesture is not a separate touch control. The desktop gutter an
   a fake `visualViewport` that differs from the window (it is placed in the update that shows it, follows the viewport's
   bottom, falls back to `innerHeight` without one, and scrolls a covered caret clear by exactly `caretClearance`).
 - `tests/e2e/zz-mobile-format-bar.spec.ts`, in a `Pixel 7` context: the bar shows on focus at the bottom of the
-  visual viewport and follows a visual viewport that differs from `innerHeight` (emulation has no keyboard, so the
-  test substitutes `window.visualViewport`); Bold, Inline code, Bulleted list, Indent and `/` work and the saved
-  Markdown reads them back; Hide keyboard removes it; it is absent at a desktop viewport without touch.
+  visual viewport and sets its top and the editor's room in the same task that shows it, before any frame, and follows
+  a visual viewport that differs from `innerHeight` (emulation has no keyboard, so the test substitutes
+  `window.visualViewport`); Bold, Inline code, Bulleted list, Indent and `/` work and the saved Markdown reads them
+  back; Hide keyboard removes it; it is absent at a desktop viewport without touch.
