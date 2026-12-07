@@ -5,7 +5,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { caretClearance, formatBarTop, mobileFormatBar } from "@/components/knowledge/editor/mobile-format-bar";
-import { barInset, visibleFormatBar } from "@/components/knowledge/editor/selection-toolbar";
+import { barInset, formatBarInset, visibleFormatBar } from "@/components/knowledge/editor/selection-toolbar";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
 const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 } as DOMRect;
@@ -14,7 +14,7 @@ Range.prototype.getBoundingClientRect = () => rect;
 const opened: MarkdownEditor[] = [];
 let touch = true;
 beforeEach(() => { touch = true; vi.stubGlobal("matchMedia", (query: string) => ({ matches: touch && query === "(hover: none) and (pointer: coarse)" })); });
-afterEach(async () => { Reflect.deleteProperty(document, "scrollingElement"); for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; localStorage.clear(); vi.unstubAllGlobals(); });
+afterEach(async () => { Reflect.deleteProperty(document, "scrollingElement"); document.body.removeAttribute("tabindex"); for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; localStorage.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 async function open(markdown: string, focus = true) {
   const root = document.body.appendChild(document.createElement("div"));
@@ -315,11 +315,56 @@ describe("buttons", () => {
     expect(button("Block commands").disabled).toBe(true);
   });
 
+  it("a press that finds focus outside the text brings it back, except for the buttons that hand it away", async () => {
+    const { view } = await open("Text");
+    const dom = view.dom as HTMLElement;
+    const outside = () => { dom.blur(); document.body.setAttribute("tabindex", "-1"); document.body.focus(); };
+    outside();
+    expect(view.hasFocus()).toBe(false);
+    button("Bold").click();
+    expect(view.hasFocus()).toBe(true);
+    outside();
+    expect(button("Block actions").disabled).toBe(false);
+    button("Block actions").click();
+    expect(view.hasFocus()).toBe(false);
+    outside();
+    button("Hide keyboard").click();
+    expect(view.hasFocus()).toBe(false);
+    expect(bar().hidden).toBe(true);
+  });
+
   it("Hide keyboard blurs the editor, which hides the bar", async () => {
     const { view } = await open("Text");
     button("Hide keyboard").click();
     expect(view.hasFocus()).toBe(false);
     expect(bar().hidden).toBe(true);
+  });
+
+  it("Hide keyboard blurs the text itself, even when a hardware Tab left the focus on the bar", async () => {
+    const { view } = await open("Text");
+    const dom = view.dom as HTMLElement;
+    const blur = vi.spyOn(dom, "blur");
+    button("Hide keyboard").focus();
+    expect(document.activeElement).toBe(button("Hide keyboard"));
+    button("Hide keyboard").click();
+    await Promise.resolve();
+    expect(blur).toHaveBeenCalled();
+    expect(view.hasFocus()).toBe(false);
+    expect(bar().contains(document.activeElement)).toBe(false);
+    expect(bar().hidden).toBe(true);
+    blur.mockRestore();
+  });
+
+  it("clears the room the bar took in the editor when it hides", async () => {
+    const { view } = await open("Text");
+    const dom = view.dom as HTMLElement;
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect(dom.style.getPropertyValue("--kh-format-bar-height")).not.toBe("");
+    expect(dom.hasAttribute("data-format-bar")).toBe(true);
+    dom.blur();
+    expect(bar().hidden).toBe(true);
+    expect(dom.hasAttribute("data-format-bar")).toBe(false);
+    expect(dom.style.getPropertyValue("--kh-format-bar-height")).toBe("");
   });
 });
 
@@ -391,13 +436,23 @@ describe("keyboard", () => {
 });
 
 describe("selection toolbar boundary", () => {
-  it("barInset keeps the bar's height clear at the bottom while it shows", () => {
-    expect(barInset({ hidden: false, offsetHeight: 53 })).toEqual({ bottom: 53 });
-    expect(barInset({ hidden: true, offsetHeight: 53 })).toEqual({ bottom: 0 });
-    expect(barInset(null)).toEqual({ bottom: 0 });
+  const box = (hidden: boolean, top: number) => ({ hidden, top });
+
+  it("barInset clears the bar's actual top in the visual viewport, not its height", () => {
+    // The keyboard is up: the visual viewport is shorter and scrolled, and the bar rides its bottom edge.
+    const keyboard = { height: 500, offsetTop: 40 };
+    expect(barInset(box(false, 449), keyboard)).toEqual({ bottom: 91 });
+    // The keyboard is down: the same bar sits at the window's bottom.
+    expect(barInset(box(false, 786), { height: 839, offsetTop: 0 })).toEqual({ bottom: 53 });
+    // A viewport shorter than the bar clamps it to the viewport's top: what is left under it is what to clear.
+    expect(barInset(box(false, 40), { height: 80, offsetTop: 40 })).toEqual({ bottom: 80 });
+    // A bar below the visual viewport (a frame before it is placed) leaves the whole viewport clear.
+    expect(barInset(box(false, 700), keyboard)).toEqual({ bottom: 0 });
+    expect(barInset(box(true, 449), keyboard)).toEqual({ bottom: 0 });
+    expect(barInset(null, keyboard)).toEqual({ bottom: 0 });
   });
 
-  it("the inset reads the bar that shows, not the first one in the document", async () => {
+  it("formatBarInset reads the visual viewport and the bar that shows, not the first one in the document", async () => {
     await open("One");
     const first = bar();
     (document.activeElement as HTMLElement | null)?.blur();
@@ -407,11 +462,16 @@ describe("selection toolbar boundary", () => {
     expect(bars).toHaveLength(2);
     expect(bars[0].hidden).toBe(true);
     expect(bars[1].hidden).toBe(false);
+    Object.defineProperty(bars[1], "getBoundingClientRect", { configurable: true, value: () => ({ ...rect, top: 449 }) });
+    const viewport = new EventTarget() as EventTarget & { height: number; offsetTop: number };
+    viewport.height = 500;
+    viewport.offsetTop = 40;
+    vi.stubGlobal("visualViewport", viewport);
     expect(visibleFormatBar()).toBe(bars[1]);
-    Object.defineProperty(bars[1], "offsetHeight", { configurable: true, value: 53 });
-    expect(barInset(visibleFormatBar())).toEqual({ bottom: 53 });
+    expect(formatBarInset()).toEqual({ bottom: 91 });
     bars[1].hidden = true;
     expect(visibleFormatBar()).toBeNull();
+    expect(formatBarInset()).toEqual({ bottom: 0 });
   });
 });
 
@@ -426,6 +486,16 @@ describe("placement", () => {
   }
   const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
   const barHeight = (height: number) => Object.defineProperty(bar(), "offsetHeight", { configurable: true, value: height });
+
+  it("places the bar in the same update that shows it, so its top is there to be read", async () => {
+    fakeViewport(500, 40);
+    const { view } = await open("Some text", false);
+    barHeight(53);
+    view.focus();
+    // The selection toolbar reads the bar's top when it places itself; a frame later is a frame of no inset.
+    expect(bar().hidden).toBe(false);
+    expect(bar().style.top).toBe("487px");
+  });
 
   it("place() follows the visual viewport, not the window's height", async () => {
     const viewport = fakeViewport(500, 120);
