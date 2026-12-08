@@ -184,9 +184,8 @@ test.describe("typing rules and keys in the rendered editor", () => {
     await expect(selected).toHaveCount(0);
   });
 
-  // 2026-12-05 block search spec: Mod-Shift-K lists the block's actions. 2026-12-08: from the rendered
-  // editor Mod-/ opens the block actions menu, while the toolbar button still shows the Markdown source.
-  test("Control+Shift+K searches the block's actions and runs one, and Control+/ opens the block menu", async ({ page }) => {
+  // 2026-12-05 block search spec: Mod-Shift-K lists the block's actions; Mod-/ is still the Markdown source's.
+  test("Control+Shift+K searches the block's actions and runs one, and Control+/ still shows the Markdown source", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Block search"), "Start\n\nSecond"));
     const field = page.getByRole("combobox", { name: "Search block actions" });
@@ -214,15 +213,7 @@ test.describe("typing rules and keys in the rendered editor", () => {
     await page.keyboard.press("Control+Shift+K");
     await page.keyboard.press("Escape");
     await expect(field).toBeHidden();
-    // The rendered editor keeps Mod-/ for the block menu at the caret (2026-12-08 spec).
     await page.keyboard.press("Control+/");
-    const menu = page.getByRole("menu", { name: "Block actions" });
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Turn into", exact: true })).toBeFocused();
-    await page.keyboard.press("Escape");
-    await expect(menu).toBeHidden();
-    // The Markdown source toggle is still the header's button.
-    await page.getByRole("button", { name: "Markdown source" }).click();
     await expect(page.getByRole("button", { name: "Markdown source" })).toHaveAttribute("aria-pressed", "true");
   });
 });

@@ -18,10 +18,10 @@ Range.prototype.getBoundingClientRect = () => rect(0, 0);
 const opened: MarkdownEditor[] = [];
 afterEach(async () => { for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; vi.unstubAllGlobals(); });
 
-type Hooks = { comment?: Parameters<typeof blockGutter>[0]; linkTo?: () => string; editable?: boolean; menuKey?: boolean };
+type Hooks = { comment?: Parameters<typeof blockGutter>[0]; linkTo?: () => string; editable?: boolean };
 async function open(markdown = "First\n\nSecond\n\nThird", hooks: Hooks = {}) {
   const root = document.body.appendChild(document.createElement("div"));
-  const editor = await createMarkdownEditor({ root, markdown, className: "kh-editor", ariaLabel: "Content", editable: hooks.editable ?? true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(hooks.comment, hooks.linkTo, hooks.menuKey ? () => true : undefined)] });
+  const editor = await createMarkdownEditor({ root, markdown, className: "kh-editor", ariaLabel: "Content", editable: hooks.editable ?? true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(hooks.comment, hooks.linkTo)] });
   opened.push(editor);
   const view = editor.action((ctx) => ctx.get(editorViewCtx));
   view.dom.getBoundingClientRect = () => rect(40, 300);
@@ -228,13 +228,7 @@ it("offers every action the grip menu offers for the same block, and no other", 
   expect(main.length).toBeGreaterThan(4);
 });
 
-it("tells assistive technology about the key when this editor opens the menu", async () => {
-  const { view } = await open(undefined, { menuKey: true });
-  expect(view.dom.getAttribute("aria-keyshortcuts")).toBe("Alt+F10 Meta+/ Control+/ Meta+Shift+K Control+Shift+K");
-  expect(view.dom.getAttribute("aria-description")).toBe("Press Alt+F10 or Control+/ for block actions, or Control+Shift+K to search them.");
-});
-
-it("does not advertise Mod-/ on an editor that keeps it for the form", async () => {
+it("tells assistive technology about the key", async () => {
   const { view } = await open();
   expect(view.dom.getAttribute("aria-keyshortcuts")).toBe("Alt+F10 Meta+Shift+K Control+Shift+K");
   expect(view.dom.getAttribute("aria-description")).toBe("Press Alt+F10 for block actions, or Control+Shift+K to search them.");

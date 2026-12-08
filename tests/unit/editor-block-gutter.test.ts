@@ -18,9 +18,9 @@ afterEach(async () => { for (const editor of opened.splice(0)) await editor.dest
 async function open(reveal = true, mount?: HTMLElement) {
   return openWith('First\n\nSecond\n\nThird', reveal, undefined, undefined, mount);
 }
-async function openWith(markdown: string, reveal = true, comment?: Parameters<typeof blockGutter>[0], linkTo?: () => string, mount = document.body, menuKey = false) {
+async function openWith(markdown: string, reveal = true, comment?: Parameters<typeof blockGutter>[0], linkTo?: () => string, mount = document.body) {
   const root = mount.appendChild(document.createElement('div'));
-  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(comment, linkTo, menuKey ? () => true : undefined)] });
+  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(comment, linkTo)] });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
   view.dom.getBoundingClientRect = () => rect(40, 300);
@@ -209,7 +209,7 @@ it('keeps the controls inside the pane when the gutter hangs past its left edge'
 async function openWithList(markdown = 'First\n\nSecond', at?: string) {
   const root = document.body.appendChild(document.createElement('div'));
   const slash = slashCommands();
-  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [...slash.plugins, blockGutter(undefined, undefined, () => true)], configure: slash.configure });
+  const editor = await createMarkdownEditor({ root, markdown, className: 'kh-editor', ariaLabel: 'Content', editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [...slash.plugins, blockGutter()], configure: slash.configure });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
   view.dom.getBoundingClientRect = () => rect(40, 300);
@@ -1167,59 +1167,43 @@ it("indents a reversed task range inside a toggle body, keeping checked states a
   expect(editor.getMarkdown()).toBe(original);
 });
 
-function openWithMenuKey(markdown: string) {
-  return openWith(markdown, false, undefined, undefined, document.body, true);
+/** A quote of an intro and two items, with B chosen and the range widened up and back down to B alone. */
+async function narrowedToOneItem() {
+  const original = "Before\n\n> Intro\n>\n> - A\n> - B\n\nAfter\n";
+  const opened = await openWith(original, false);
+  const { view } = opened;
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, listItemPos(view, "B"))));
+  shiftKey(view, "ArrowUp");
+  expect(view.dom.querySelectorAll(".kh-block-in-range")).toHaveLength(2);
+  shiftKey(view, "ArrowDown");
+  expect(view.dom.querySelectorAll(".kh-block-in-range")).toHaveLength(0);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  reveal(view);
+  button("Move block").click();
+  return { ...opened, original };
 }
 
-it("opens the block actions menu at the caret on Mod-/ and takes the slash with it", async () => {
-  const { view } = await openWithMenuKey("First\n\nSecond\n\nThird");
-  caretAfter(view, "Second");
-  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-  for (const init of [{ ctrlKey: true }, { metaKey: true }] as const) {
-    const pressed = view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true, ...init }));
-    expect(pressed).toBe(false);
-    expect(menu.hidden).toBe(false);
-    expect(menu.getAttribute("aria-label")).toBe("Block actions");
-    expect(document.activeElement?.textContent).toBe("Turn into");
-    expect(menuItem("Move up").disabled).toBe(false);
-    expect(menuItem("Move down").disabled).toBe(false);
-    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    expect(menu.hidden).toBe(true);
-    expect(view.hasFocus()).toBe(true);
-  }
+it("deletes only the item a range narrowed back to, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Delete").click();
+  expect(editor.getMarkdown()).toBe("Before\n\n> Intro\n>\n> - A\n\nAfter\n");
 });
 
-it("does not open the block actions menu on Mod-/ in a read-only editor", async () => {
-  const root = document.body.appendChild(document.createElement("div"));
-  const editor = await createMarkdownEditor({ root, markdown: "First\n\nSecond", className: "kh-editor", ariaLabel: "Content", editable: false, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false, extraPlugins: [blockGutter(undefined, undefined, () => true)] });
-  opened.push(editor);
-  const view = editor.action(ctx => ctx.get(editorViewCtx));
-  const pressed = view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
-  expect(pressed).toBe(true);
-  expect(document.querySelector<HTMLElement>('[role="menu"]')!.hidden).toBe(true);
+it("duplicates only the item a range narrowed back to, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Duplicate").click();
+  expect(editor.getMarkdown()).toBe("Before\n\n> Intro\n>\n> - A\n> - B\n> - B\n\nAfter\n");
 });
 
-it("does nothing on Mod-/ in a table cell; the table owns Alt+F10", async () => {
-  const { view } = await openWithMenuKey("| A | B |\n| - | - |\n| C | D |");
-  caretAfter(view, "C");
-  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-  const selection = view.state.selection;
-  const event = new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true });
-  view.dom.dispatchEvent(event);
-  expect(menu.hidden).toBe(true);
-  expect(event.defaultPrevented).toBe(false);
-  expect(document.activeElement).toBe(view.dom);
-  expect(view.state.selection.eq(selection)).toBe(true);
-});
-
-it("does not open the block actions menu over the open slash list", async () => {
-  const { view } = await openWithList();
-  const list = document.querySelector<HTMLElement>(".kh-slash-menu")!;
-  expect(list.hidden).toBe(false);
-  const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-  view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "/", ctrlKey: true, bubbles: true, cancelable: true }));
-  expect(menu.hidden).toBe(true);
-  expect(list.hidden).toBe(false);
+it("turns only the item a range narrowed back to into the chosen kind, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Turn into").click();
+  menuItem("Heading 2").click();
+  const markdown = editor.getMarkdown();
+  expect(markdown).toContain("> Intro");
+  expect(markdown).toContain("> - A");
+  expect(markdown).toContain("After");
+  expect(markdown).not.toContain("> - B");
 });
 
 it("disables batch indent across adjacent lists of different kinds", async () => {

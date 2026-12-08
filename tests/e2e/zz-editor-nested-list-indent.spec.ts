@@ -5,8 +5,8 @@ import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 const ROUND_TRIP = { timeout: 15_000 };
 
 /**
- * The block actions menu on `Mod-/`, and batch indent of a list inside a quote
- * (`docs/superpowers/specs/2026-12-08-editor-block-menu-nested-indent-design.md`).
+ * Batch indent of a list inside a quote, and the block menu on a range narrowed back to one item
+ * (`docs/superpowers/specs/2026-12-08-editor-nested-list-range-indent-design.md`).
  * Both act through the rendered editor, so what is saved is read back.
  */
 
@@ -26,44 +26,6 @@ async function openEditor(page: Page, documentUrl: string) {
   await expect(surface).toBeEditable(ROUND_TRIP);
   return surface;
 }
-
-async function save(page: Page) {
-  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
-  const documentId = new URL(page.url()).pathname.split("/").at(-1);
-  const exported = await page.request.get(`/api/documents/${documentId}/export`);
-  expect(exported.ok()).toBe(true);
-  return exported.text();
-}
-
-test("Mod-/ opens the block actions menu at the caret and the source button still toggles Markdown", async ({ page }) => {
-  const url = await createNote(page, await mySpace(page), unique("Block menu"), "Start\n\nSecond paragraph.");
-  const surface = await openEditor(page, url);
-  await surface.locator("p").last().click();
-  await page.keyboard.press("End");
-  await page.waitForTimeout(150);
-
-  await page.keyboard.press("Control+/");
-  const menu = page.getByRole("menu", { name: "Block actions" });
-  await expect(menu).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Turn into", exact: true })).toBeFocused();
-  // The slash was taken with the key, not typed into the paragraph.
-  await expect(surface.locator("p").last()).toHaveText("Second paragraph.");
-  // The open menu owns the key: it does not switch to the source behind it.
-  await page.keyboard.press("Control+/");
-  await expect(menu).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "Markdown" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await expect(menu).toBeHidden();
-
-  // The toolbar button is still the source's, and Mod-/ still returns from the source field.
-  await page.getByRole("button", { name: "Markdown source" }).click();
-  const source = page.getByRole("textbox", { name: "Markdown" });
-  await expect(source).toBeFocused();
-  await source.press("ControlOrMeta+/");
-  await expect(composer(page).getByRole("textbox", { name: "Content" })).toBeFocused();
-  await expect(source).toHaveCount(0);
-  expect(await save(page)).toContain("Second paragraph.");
-});
 
 test("batch-indents a list inside a quote, keeping the range and one undo step", async ({ page }) => {
   const url = await createNote(page, await mySpace(page), unique("Quote indent"), "> Intro\n>\n> - A\n> - B\n> - C\n");
@@ -94,4 +56,34 @@ test("batch-indents a list inside a quote, keeping the range and one undo step",
   await page.keyboard.press("ControlOrMeta+z");
   await expect(items).toHaveCount(3);
   await expect.poll(exported, ROUND_TRIP).toContain("> - A\n> - B\n> - C");
+});
+
+test("the menu acts on the one item a range narrowed back to, not on the quote around it", async ({ page }) => {
+  const url = await createNote(page, await mySpace(page), unique("Narrowed range"), "Before\n\n> Intro\n>\n> - A\n> - B\n\nAfter\n");
+  const surface = await openEditor(page, url);
+  const documentId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const exported = () => page.request.get(`/api/documents/${documentId}/export`).then(response => response.text());
+  const items = surface.locator("li");
+  await expect(items).toHaveCount(2);
+  // Shift-click A's grip with the caret in B: the range B..A, anchored on B. Shift-ArrowDown narrows it to B alone.
+  await items.nth(1).click();
+  await page.waitForTimeout(150);
+  await items.nth(0).hover();
+  await page.waitForTimeout(150);
+  await page.getByRole("button", { name: "Move block" }).click({ modifiers: ["Shift"] });
+  await expect(surface.locator("li.kh-block-in-range")).toHaveCount(2);
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(surface.locator("li.kh-block-in-range")).toHaveCount(0);
+  await expect(surface.locator(".ProseMirror-selectednode")).toHaveText("B");
+
+  await page.keyboard.press("Alt+F10");
+  await expect(page.getByRole("button", { name: "Add block below" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Move block" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu", { name: "Block actions", exact: true });
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Delete", exact: true }).press("Enter");
+  await expect(items).toHaveText(["A"]);
+  await expect.poll(exported, ROUND_TRIP).toContain("Before\n\n> Intro\n>\n> - A\n\nAfter");
 });

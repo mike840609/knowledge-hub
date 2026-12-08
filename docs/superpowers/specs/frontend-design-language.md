@@ -976,9 +976,7 @@ Turn into entry is enabled only when every block can take it, Copy link to
 heading is not offered, opening the menu keeps the range, and the live region
 reports the result (`3 blocks duplicated`). The grip of a block outside the
 range ends it and acts on its own block. `Alt+F10` in the editor moves focus to the controls (with the caret in a table cell, to that table's controls, below), and
-the editor says so (`aria-keyshortcuts`); `Mod-/` opens the same block actions menu at the caret on the document page while the rendered
-editor has focus (the new-document composer keeps it for its own rendered/source switch, and the source field and focus on the page keep it for the Markdown source toggle,
-`2026-12-08-editor-block-menu-nested-indent-design.md`); `Mod-Shift-K` opens the same actions as one flat list with a search field (a
+the editor says so (`aria-keyshortcuts`); `Mod-Shift-K` opens the same actions as one flat list with a search field (a
 combobox over a listbox, in the menu's popup look; `2026-12-05-editor-block-search-design.md`); Escape closes the menu, or returns
 from Turn into to the block menu, and finally goes back to the text. While a
 block is dragged it is tinted `kh-bg-selected` and a 2px `--kh-primary` line
@@ -1098,7 +1096,7 @@ Toggle buttons the toolbar used to carry are gone into Turn into. With a
 selection, **Tab moves focus into the toolbar** (2026-12-06): it is one tab
 stop with a roving `tabindex`, Left/Right/Home/End move between its enabled
 buttons, and Escape returns to the text; move focus out and it goes. The block
-menu answers the same actions by pointer, `Alt+F10`, `Mod-/` and `Mod-Shift-K`.
+menu answers the same actions by pointer, `Alt+F10` and `Mod-Shift-K`.
 Clear formatting takes every inline mark but a link off the selection (or, at a caret, the
 mark the next character would carry); a link goes by its card's Remove; `Mod-Shift-\` runs the same action
 (`Mod-\` alone stays the navigation toggle). It leaves the block type alone. `Mod-k` over a text
@@ -2253,13 +2251,10 @@ inline editor and the composer. It is a field, so it takes `border-strong` where
 a rendered code block takes the decorative `border`; the caret and border carry
 focus, as the title field's do, so it stays in the focus-ring exception. The
 header's source toggle is an icon action with the `FileCode2` glyph, the
-pressed fill and a `Tooltip` carrying `⌘/` while the source is open; it is no longer a wide text button.
+pressed fill and a `Tooltip` carrying `⌘/`; it is no longer a wide text button.
 **Entering source focuses the field and leaving returns to the editor** (2026-12-06);
 `⌘/` is bound at the page as well as the editor, so it works even when a click
-left focus on `<body>`. In the rendered editor the key is the block menu's
-(`2026-12-08-editor-block-menu-nested-indent-design.md`): the toolbar button is
-the pointer's way to the source, and the field and the page keep the toggle.
-Source shows no rendered headings, so the reading
+left focus on `<body>`. Source shows no rendered headings, so the reading
 outline and the discussions panel are not drawn while it is open.
 
 ### Save status (2026-12-06)

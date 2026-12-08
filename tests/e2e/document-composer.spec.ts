@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
-import { EMPTY_WORKSPACE, ROUND_TRIP, unique, composer, createNote, EDITOR_CODE, HELD, holdEditorCode, openEditor, surfaceOf } from "./fixtures/document-composer";
+import { EMPTY_WORKSPACE, ROUND_TRIP, unique, composer, createNote, EDITOR_CODE, HELD, holdEditorCode, openEditor } from "./fixtures/document-composer";
 
 test("the rendered editor mounts without hydration or page errors", { tag: "@smoke-team" }, async ({ page }) => {
   const problems: string[] = [];
@@ -206,29 +206,12 @@ test("changes made in the Markdown show when switching back", async ({ page }) =
   await expect(surface).toContainText("new body");
 });
 
-test("the Markdown source button and the source field's ⌘/ switch the editor", async ({ page }) => {
+test("⌘/ switches between the rendered editor and the Markdown", async ({ page }) => {
   const url = await createNote(page, unique("Shortcut"), "text\n");
   const surface = await openEditor(page, url);
-  // /edit opens the inline page now: rendered→source is the header's button.
-  await page.getByRole("button", { name: "Markdown source", exact: true }).click();
+  await surface.press("ControlOrMeta+/");
   const source = composer(page).getByLabel("Markdown", { exact: true });
   await expect(source).toBeVisible();
-  // The source field still returns to the rendered editor with the key.
-  await source.press("ControlOrMeta+/");
-  await expect(surface).toBeVisible();
-});
-
-test("the new-document composer keeps ⌘/ for its own rendered/source switch", async ({ page }) => {
-  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
-  const surface = surfaceOf(page);
-  await expect(surface).toBeEditable(ROUND_TRIP);
-  await surface.click();
-  await page.waitForTimeout(150);
-  // The block gutter must not take the composer's key (2026-12-08 spec).
-  await page.keyboard.press("ControlOrMeta+/");
-  const source = composer(page).getByLabel("Markdown", { exact: true });
-  await expect(source).toBeVisible();
-  await expect(source).toBeFocused();
   await source.press("ControlOrMeta+/");
   await expect(surface).toBeVisible();
 });

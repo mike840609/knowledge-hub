@@ -8,8 +8,8 @@ import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
-import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
-import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
+import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
+import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
 import { changeListRangeIndent, deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 import { TURN_OPTIONS } from "./block-turn-options";
 
@@ -74,8 +74,6 @@ export function turnEntry(blocks: readonly EditorBlock[], kind: BlockKind): { ch
 
 /** The key that opens the block action search; `matchesShortcut` compares every modifier, so Mod-K is not it. */
 const SEARCH_KEY = "Meta+Shift+K Control+Shift+K";
-/** The key that opens the block actions menu at the caret in the rendered editor (2026-12-08 spec). */
-const MENU_KEY = "Meta+/ Control+/";
 /** The lists that keep a key of the editor while they are open; the search does not open over them. */
 const OTHER_LISTS = ".kh-slash-menu:not([hidden]), .kh-emoji-menu:not([hidden]), .kh-at-menu:not([hidden]), .kh-wikilink-suggest[data-show=\"true\"]";
 let searchSequence = 0;
@@ -85,12 +83,11 @@ type BlockAction = { label: string; run: () => void; disabled?: boolean };
 /** A touch device without hover: where the controls follow the caret, and the phone formatting bar shows. */
 export const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
-export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined, menuKey?: () => boolean) {
+export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined) {
   // The blocks being dragged: one, or every block of the range (2026-11-21 block-unit spec, decision 6).
   const dragKey = new PluginKey<number[] | null>("khDraggedBlock");
   let focusControls: (() => boolean) | undefined;
   let openSearch: (() => boolean) | undefined;
-  let openMenu: (() => boolean) | undefined;
   return $prose(() => new Plugin<number[] | null>({
     key: dragKey,
     state: {
@@ -110,15 +107,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         });
         return decorations.length ? DecorationSet.create(state.doc, decorations) : null;
       },
-      attributes: (): Record<string, string> => menuKey?.() ? {
-        class: "kh-editor-blocks",
-        "aria-keyshortcuts": `Alt+F10 ${MENU_KEY} ${SEARCH_KEY}`,
-        "aria-description": "Press Alt+F10 or Control+/ for block actions, or Control+Shift+K to search them.",
-      } : {
-        class: "kh-editor-blocks",
-        "aria-keyshortcuts": `Alt+F10 ${SEARCH_KEY}`,
-        "aria-description": "Press Alt+F10 for block actions, or Control+Shift+K to search them.",
-      },
+      attributes: { class: "kh-editor-blocks", "aria-keyshortcuts": `Alt+F10 ${SEARCH_KEY}`, "aria-description": "Press Alt+F10 for block actions, or Control+Shift+K to search them." },
       handleKeyDown(view, event) {
         if (event.key === "F10" && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.isComposing) {
           // In a table cell the table's own controls take Alt+F10 (the row grip), whatever the plugin order.
@@ -133,23 +122,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
           if (handled) { event.preventDefault(); event.stopPropagation(); }
           return handled;
         }
-        // Mod-/ opens the block actions menu at the caret (2026-12-08 spec): the slash must not be typed.
-        // Opt-in per editor (`menuKey`): the composer's form owns Mod-/ for its rendered/source switch.
-        // In a table cell Mod-/ does nothing: the table owns Alt+F10. It does not open over another list,
-        // which keeps its keys, as the search does.
-        if (menuKey?.() && matchesShortcut(event, MENU_KEY) && view.editable && !isInTable(view.state) && !document.querySelector(OTHER_LISTS)) {
-          const handled = openMenu?.() ?? false;
-          if (handled) { event.preventDefault(); event.stopPropagation(); }
-          return handled;
-        }
         return false;
       },
     },
     view(view: EditorView) {
       const dom = view.dom;
       const toolbar = document.createElement("div"); toolbar.className = "kh-block-gutter"; toolbar.hidden = true; toolbar.setAttribute("role", "group"); toolbar.setAttribute("aria-label", "Block actions");
-      const add = document.createElement("button"); add.type = "button"; add.setAttribute("aria-label", "Add block below"); add.title = "Add block below (Alt+F10 or Ctrl+/ for block actions)"; add.appendChild(icon("plus"));
-      const grip = document.createElement("button"); grip.type = "button"; grip.draggable = true; grip.setAttribute("aria-label", "Move block"); grip.title = "Drag to move. Click or press Ctrl+/ for block actions."; grip.setAttribute("aria-haspopup", "menu"); grip.setAttribute("aria-expanded", "false"); grip.appendChild(icon("grip"));
+      const add = document.createElement("button"); add.type = "button"; add.setAttribute("aria-label", "Add block below"); add.title = "Add block below (Alt+F10 for block actions)"; add.appendChild(icon("plus"));
+      const grip = document.createElement("button"); grip.type = "button"; grip.draggable = true; grip.setAttribute("aria-label", "Move block"); grip.title = "Drag to move. Click for block actions."; grip.setAttribute("aria-haspopup", "menu"); grip.setAttribute("aria-expanded", "false"); grip.appendChild(icon("grip"));
       toolbar.append(add, grip);
       const menu = document.createElement("div"); menu.className = "kh-block-move-menu"; menu.hidden = true; menu.setAttribute("role", "menu"); menu.setAttribute("aria-label", "Block actions");
       let menuMode: "main" | "turn" = "main";
@@ -383,12 +363,11 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!destroyed && dragKey.getState(view.state) != null) view.dispatch(view.state.tr.setMeta(dragKey, null));
       }
       function selectedBlock() {
-        const chosen = selectedBlockPos(view.state);
+        // The block chosen as a node, which is also what a range is anchored on: a top-level block taken with
+        // Escape, or a list item of a quote, callout or toggle body (2026-12-08 spec). Whatever the range's size,
+        // so a range narrowed back to one item acts on that item and not on the container around it.
+        const chosen = chosenBlock(view.state);
         if (chosen !== null) return chosen;
-        // A range may be anchored on a list item inside a quote, callout or toggle body. Escape takes
-        // the container there, but the menu still acts on the range those items form (2026-12-08 spec).
-        const group = rangeBlocks(view.state);
-        if (group?.some((block) => block.pos === view.state.selection.from)) return view.state.selection.from;
         const { $from } = view.state.selection;
         if ($from.parent.type.name === "paragraph" && isToggleBodyParagraph(view.state.doc.resolve($from.before()))) return $from.before();
         // The nearest list item under the caret is the block a writer is pointing at; otherwise
@@ -422,9 +401,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         toolbar.style.top = `${rect.top}px`;
         const bodyParagraph = onBodyParagraph();
         add.setAttribute("aria-label", bodyParagraph ? "Add paragraph below" : "Add block below");
-        add.title = bodyParagraph ? "Add paragraph below" : "Add block below (Alt+F10 or Ctrl+/ for block actions)";
+        add.title = bodyParagraph ? "Add paragraph below" : "Add block below (Alt+F10 for block actions)";
         grip.draggable = !bodyParagraph;
-        grip.title = bodyParagraph ? "Click for paragraph actions." : "Drag to move. Click or press Ctrl+/ for block actions.";
+        grip.title = bodyParagraph ? "Click for paragraph actions." : "Drag to move. Click for block actions.";
         toolbar.hidden = !showToolbar;
         for (const popup of [menu, searchBox]) {
           if (!popup || popup.hidden) continue;
@@ -577,7 +556,6 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         return true;
       };
       dom.addEventListener("kh:block-actions", openActionsAtCaret);
-      openMenu = openActionsAtCaret;
       focusControls = () => {
         if (!view.editable || usesTouch()) return false;
         cancelAnimationFrame(frame); frame = 0;
@@ -826,7 +804,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) active = selectedBlock();
         if (!toolbar.hidden || !menu.hidden || (usesTouch() && view.hasFocus())) position();
       }, destroy() {
-        destroyed = true; focusControls = undefined; openSearch = undefined; openMenu = undefined; cancelAnimationFrame(frame); cancelDrag(); dom.removeEventListener("kh:block-actions", openActionsAtCaret); toolbar.remove(); menu.remove(); searchBox?.remove(); line.remove(); live.remove();
+        destroyed = true; focusControls = undefined; openSearch = undefined; cancelAnimationFrame(frame); cancelDrag(); dom.removeEventListener("kh:block-actions", openActionsAtCaret); toolbar.remove(); menu.remove(); searchBox?.remove(); line.remove(); live.remove();
         dom.removeEventListener("mousemove", hover); dom.removeEventListener("keydown", keydown); dom.removeEventListener("mousedown", mousedown); document.removeEventListener("mouseup", release); document.removeEventListener("dragend", release); document.removeEventListener("drop", release); dom.removeEventListener("mouseleave", leave); dom.removeEventListener("focus", focus); dom.removeEventListener("blur", blur);
         document.removeEventListener("pointerdown", outside); document.removeEventListener("dragover", dragOver, true); document.removeEventListener("drop", drop, true); document.removeEventListener("dragend", cancelDrag); document.removeEventListener("dragleave", dragLeave);
         window.removeEventListener("scroll", reposition, true); window.removeEventListener("resize", reposition);

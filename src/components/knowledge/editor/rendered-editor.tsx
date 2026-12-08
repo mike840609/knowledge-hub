@@ -52,11 +52,6 @@ export type RenderedEditorProps = {
   markdown: string;
   editable: boolean;
   /**
-   * Whether Mod-/ opens the block actions menu in this editor (2026-12-08 spec). False by default:
-   * the composer's form owns Mod-/ for its rendered/source switch; the document page sets it.
-   */
-  blockMenuKey?: boolean;
-  /**
    * The editor is built. `openedWith` is exactly the Markdown it was built from: `markdown` may
    * have moved on while it was building, and the caller then has to bring the editor up to date.
    */
@@ -157,7 +152,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       const { pathname } = window.location;
       const documentId = latest.current.documentId;
       return documentId && documentIdInPath(pathname) === documentId ? pathname : undefined;
-    }, () => latest.current.blockMenuKey === true);
+    });
     const find = findReplace();
     queueMicrotask(() => { if (!cancelled) setFinder(find.controller); });
     const emoji = emojiSuggest();

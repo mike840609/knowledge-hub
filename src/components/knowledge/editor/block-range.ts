@@ -56,7 +56,7 @@ function sameBlocks(before: ProseNode, after: ProseNode): boolean {
  * list's sequence (`sequenceOf`). Without this the range would be dropped on the next transaction,
  * because `selectedBlockPos` only accepts an item whose ancestors are all lists.
  */
-const chosenBlock = (state: EditorState): number | null => {
+export const chosenBlock = (state: EditorState): number | null => {
   const chosen = selectedBlockPos(state);
   if (chosen !== null) return chosen;
   const { selection } = state;

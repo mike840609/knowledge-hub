@@ -9,9 +9,6 @@ function the grip menu runs.
 Notion binds this to ⌘/. Here ⌘/ already toggles the Markdown source view (`editable-document.tsx`,
 `document-composer.tsx`, `form-keys.ts`), with a tooltip, `aria-keyshortcuts` and tests. Taking it would break a
 shortcut people use today, so the list opens on **Mod-Shift-K** instead (decision 1).
-*(Amended 2026-12-08 by `2026-12-08-editor-block-menu-nested-indent-design.md`:
-`Mod-/` in the rendered editor now opens the block actions menu; the search stays on Mod-Shift-K, and the
-source toggle keeps `Mod-/` from the source field, from focus on the page, and on the toolbar button.)*
 
 ## Decisions
 
@@ -50,8 +47,6 @@ source toggle keeps `Mod-/` from the source field, from focus on the page, and o
 8. **Announcing it.** The editor's `aria-keyshortcuts` becomes `Alt+F10 Meta+Shift+K Control+Shift+K` and its
    `aria-description` "Press Alt+F10 for block actions, or Control+Shift+K to search them." (the second sentence
    names Control on every platform, as the description names no platform elsewhere).
-   *(2026-12-08: it also names `Meta+/ Control+/`, which opens the menu itself; see
-   `2026-12-08-editor-block-menu-nested-indent-design.md`.)*
 9. **The pointer does not steer it.** While the list is open the pointer moving over other blocks, leaving the editor,
    or a pane resize neither moves the block the entries act on nor closes the list; focus leaving the controls
    (for example to the quick-search palette) closes it.
@@ -66,9 +61,6 @@ source toggle keeps `Mod-/` from the source field, from focus on the page, and o
 - A block menu on touch: a device with no hover already gets the controls beside the focused block; this is a
   keyboard path.
 - Changing ⌘/ (Markdown source). It keeps its key.
-  *(2026-12-08: in the rendered editor it now opens the block actions menu; it still toggles the
-  Markdown source from the source field, from focus on the page, and on the toolbar button. See
-  `2026-12-08-editor-block-menu-nested-indent-design.md`.)*
 
 ## Verification
 
@@ -78,9 +70,7 @@ source toggle keeps `Mod-/` from the source field, from focus on the page, and o
   ignored while composing and while another popup is open; read-only editors never open it; parity with the grip
   menu.
 - E2E (`tests/e2e/zz-editor-notion-keys.spec.ts`): in a real document, `Control+Shift+K`, type "head", Enter turns
-  the paragraph into a heading, and the saved Markdown has `#`. With the rendered editor focused, `Control+/` opens
-  the block actions menu (2026-12-08); the toolbar button still shows the Markdown source, and
-  `tests/e2e/zz-inline-editing.spec.ts` holds the source field's `⌘/`.
+  the paragraph into a heading, and the saved Markdown has `#`; ⌘/ still toggles the Markdown source.
 
 ### Slash shortcut for Duplicate (2026-12-06)
 
