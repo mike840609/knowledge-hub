@@ -8,8 +8,8 @@ import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
-import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, selectedBlockPos, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
-import { extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
+import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
+import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
 import { changeListRangeIndent, deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 import { TURN_OPTIONS } from "./block-turn-options";
 
@@ -363,7 +363,10 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!destroyed && dragKey.getState(view.state) != null) view.dispatch(view.state.tr.setMeta(dragKey, null));
       }
       function selectedBlock() {
-        const chosen = selectedBlockPos(view.state);
+        // The block chosen as a node, which is also what a range is anchored on: a top-level block taken with
+        // Escape, or a list item of a quote, callout or toggle body (2026-12-08 spec). Whatever the range's size,
+        // so a range narrowed back to one item acts on that item and not on the container around it.
+        const chosen = chosenBlock(view.state);
         if (chosen !== null) return chosen;
         const { $from } = view.state.selection;
         if ($from.parent.type.name === "paragraph" && isToggleBodyParagraph(view.state.doc.resolve($from.before()))) return $from.before();

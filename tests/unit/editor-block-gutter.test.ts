@@ -1103,6 +1103,109 @@ it("indents and outdents a reversed task range in one undo step each", async () 
   expect(editor.getMarkdown()).toBe(original);
 });
 
+/** The position of the list item whose own text is `text` (a task item's text is its words). */
+function listItemPos(view: import("@milkdown/kit/prose/view").EditorView, text: string) {
+  let found = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (node.type.name === "list_item" && node.textContent === text) found = pos;
+    return found < 0;
+  });
+  expect(found).toBeGreaterThanOrEqual(0);
+  return found;
+}
+
+/** Chooses the item `anchorText` and widens the range one sibling in `direction` (the block range's own keys). */
+function rangeItems(view: import("@milkdown/kit/prose/view").EditorView, anchorText: string, direction: "ArrowUp" | "ArrowDown") {
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, listItemPos(view, anchorText))));
+  shiftKey(view, direction);
+  expect([...view.dom.querySelectorAll(".kh-block-in-range")].length).toBe(2);
+}
+
+it("indents and outdents a list range inside a quote in one undo step each", async () => {
+  const original = "> Intro\n>\n> - A\n> - B\n> - C\n";
+  const nested = "> Intro\n>\n> - A\n>   - B\n>   - C\n";
+  const { editor, view } = await openWith(original, false);
+  rangeItems(view, "B", "ArrowDown");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Outdent").disabled).toBe(true);
+  menuItem("Indent").click();
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Indent").disabled).toBe(true);
+  menuItem("Outdent").click();
+  expect(editor.getMarkdown()).toBe(original);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(original);
+});
+
+it("indents a reversed task range inside a toggle body, keeping checked states and one undo step", async () => {
+  const original = toggleMarkdown("- [x] A\n- [ ] B\n- [ ] C");
+  const nested = toggleMarkdown("- [x] A\n  - [ ] B\n  - [ ] C");
+  const { editor, view } = await openWith(original, false);
+  rangeItems(view, "C", "ArrowUp");
+  reveal(view);
+  button("Move block").click();
+  expect(menuItem("Outdent").disabled).toBe(true);
+  menuItem("Indent").click();
+  expect(editor.getMarkdown()).toBe(nested);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("C");
+  expect(view.dom.querySelectorAll("li.kh-block-in-range")).toHaveLength(2);
+  const items = view.state.doc.child(1).child(1).firstChild!;
+  expect(items.child(0).attrs.checked).toBe(true);
+  const nestedItems = items.child(0).child(1);
+  expect(Array.from({ length: nestedItems.childCount }, (_, index) => nestedItems.child(index).attrs.checked)).toEqual([false, false]);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(editor.getMarkdown()).toBe(original);
+});
+
+/** A quote of an intro and two items, with B chosen and the range widened up and back down to B alone. */
+async function narrowedToOneItem() {
+  const original = "Before\n\n> Intro\n>\n> - A\n> - B\n\nAfter\n";
+  const opened = await openWith(original, false);
+  const { view } = opened;
+  view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, listItemPos(view, "B"))));
+  shiftKey(view, "ArrowUp");
+  expect(view.dom.querySelectorAll(".kh-block-in-range")).toHaveLength(2);
+  shiftKey(view, "ArrowDown");
+  expect(view.dom.querySelectorAll(".kh-block-in-range")).toHaveLength(0);
+  expect(view.dom.querySelector(".ProseMirror-selectednode")?.textContent).toBe("B");
+  reveal(view);
+  button("Move block").click();
+  return { ...opened, original };
+}
+
+it("deletes only the item a range narrowed back to, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Delete").click();
+  expect(editor.getMarkdown()).toBe("Before\n\n> Intro\n>\n> - A\n\nAfter\n");
+});
+
+it("duplicates only the item a range narrowed back to, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Duplicate").click();
+  expect(editor.getMarkdown()).toBe("Before\n\n> Intro\n>\n> - A\n> - B\n> - B\n\nAfter\n");
+});
+
+it("turns only the item a range narrowed back to into the chosen kind, not the quote around it", async () => {
+  const { editor } = await narrowedToOneItem();
+  menuItem("Turn into").click();
+  menuItem("Heading 2").click();
+  const markdown = editor.getMarkdown();
+  expect(markdown).toContain("> Intro");
+  expect(markdown).toContain("> - A");
+  expect(markdown).toContain("After");
+  expect(markdown).not.toContain("> - B");
+});
+
 it("disables batch indent across adjacent lists of different kinds", async () => {
   const { view } = await openWith("- Bullet\n\n1. Numbered\n", false);
   caretAfter(view, "Bullet");
