@@ -202,7 +202,7 @@ async function copyWithKeyboard(page: Page): Promise<Copied> {
   return (await handle.jsonValue()) as Copied;
 }
 
-test.describe("an in-cell copy and a closed paragraph pasted into a title", () => {
+test.describe("an in-cell copy, a whole title and a closed paragraph pasted into a title", () => {
   test("the text of one table cell, copied with the keyboard, runs into a toggle's title; no table is added", async ({ page }) => {
     const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Cell copy"), `${OUTER}| c1 | c2 |\n| --- | --- |\n| d1 | d2 |\n`));
     await expect(surface.locator("table")).toHaveCount(1);
@@ -218,6 +218,27 @@ test.describe("an in-cell copy and a closed paragraph pasted into a title", () =
     expect(rendered.count).toBe(1);
     expect(rendered.empty).toBe(0);
     expect(await save(page)).toContain("<summary>Outerd1</summary>");
+  });
+
+  test("the whole title of a toggle with an empty body, pasted over, is replaced; the toggle stays", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Empty body"), "<details open>\n<summary>Old title</summary>\n\n</details>\n\nAfter\n"));
+    await surface.evaluate((element) => {
+      const text = element.querySelector("details summary")?.firstChild;
+      if (!text) throw new Error("no toggle title");
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, text.textContent?.length ?? 0);
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+    });
+    await page.waitForTimeout(200);
+    await paste(page, surface, { text: "New title" });
+    await expect(surface.locator("details summary")).toHaveText("New title");
+    await expect(surface.locator("details")).toHaveCount(1);
+    await expect(surface.getByText("After", { exact: true })).toBeVisible();
+    expect(await save(page)).toContain("<summary>New title</summary>");
   });
 
   test("a closed single paragraph runs into a toggle's title as text", async ({ page }) => {

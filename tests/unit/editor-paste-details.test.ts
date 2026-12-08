@@ -614,6 +614,77 @@ describe("pasting across a selection that starts in a toggle's title", () => {
     expect(docShape(view.state.doc)).toEqual(docShape(original));
   });
 
+  // Re-review High: the whole-toggle rule took a selection of the title's text alone as the whole toggle when the
+  // body held nothing inline (a new toggle's empty paragraph, a rule), so the paste deleted the toggle. A selection
+  // that stays in the title is the title's (2026-12-08 spec, decision 6).
+  describe.each([
+    ["an empty body", "<details open>\n<summary>Old title</summary>\n\n</details>\n\nAfter\n"],
+    ["a body of only a rule", "<details open>\n<summary>Old title</summary>\n\n---\n\n</details>\n\nAfter\n"],
+    ["a toggle heading with an empty body", "<details open>\n<summary>\n\n## Old title\n\n</summary>\n\n</details>\n\nAfter\n"],
+  ])("the whole title selected, %s", (_name, markdown) => {
+    it.each([
+      ["plain text", { "text/plain": "New title" }, "New title"],
+      ["a paragraph", { "text/html": "<p>New</p>", "text/plain": "New" }, "New"],
+      ["two paragraphs", { "text/html": "<p>New</p><p>Second</p>", "text/plain": "New\n\nSecond" }, "New"],
+      ["an empty paragraph", { "text/html": "<p></p>", "text/plain": "" }, ""],
+    ])("pasting %s replaces the title; the toggle stays", async (_what, data, title) => {
+      const { editor, view } = await open(markdown);
+      const original = view.state.doc;
+      view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Old title"), endOf(view, "Old title")))));
+      expect(toggleCrossing(view.state)).toBeNull();
+      paste(view, data);
+      valid(view);
+      expect(detailsCount(view.state.doc)).toBe(1);
+      expect(textblocks(view.state.doc)[0]).toBe(title);
+      expect(textblocks(view.state.doc).at(-1)).toBe("After");
+      const saved = editor.getMarkdown();
+      expect(saved).toMatch(/<details/);
+      expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+      expect(undo(view.state, view.dispatch)).toBe(true);
+      expect(docShape(view.state.doc)).toEqual(docShape(original));
+    });
+  });
+
+  it("the title and on into an empty body is the whole toggle: the paste replaces it", async () => {
+    const { view } = await open("<details open>\n<summary>Old title</summary>\n\n</details>\n\nAfter\n");
+    const bodyText = endOf(view, "Old title") + 3;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Old title"), bodyText)));
+    expect(view.state.doc.resolve(bodyText).parent.type.name).toBe("paragraph");
+    expect(toggleCrossing(view.state)).not.toBeNull();
+    paste(view, { "text/html": "<p>New</p>", "text/plain": "New" });
+    valid(view);
+    expect(detailsCount(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["New", "After"]);
+  });
+
+  // Re-review Low: a selection ending at the end of a body list item's text left that item as an empty bullet. The
+  // emptied block goes with every wrapper that held only it (2026-12-08 spec, decision 2b).
+  it.each([
+    ["a list item", "- one\n- two", ["TiP1", "P2", "two", "After"], 1],
+    ["a list's only item", "- one", ["TiP1", "P2", "After"], 0],
+    ["a quote's only paragraph", "> one", ["TiP1", "P2", "After"], 0],
+  ])("from mid-title to the end of %s in the body: the emptied block is removed", async (_name, body, expected, items) => {
+    const { editor, view } = await open(`<details open>\n<summary>Title</summary>\n\n${body}\n\n</details>\n\nAfter\n`);
+    const original = view.state.doc;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Title") + 2, endOf(view, "one")))));
+    paste(view, { "text/html": "<p>P1</p><p>P2</p>", "text/plain": "P1\n\nP2" });
+    valid(view);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(expected);
+    expect(nodesNamed(view.state.doc, "list_item")).toBe(items);
+    expect(editor.getMarkdown()).not.toContain("<br />");
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
+  });
+
+  it("an emptied list item that still holds a nested list stays, so the document stays valid", async () => {
+    const { view } = await open("<details open>\n<summary>Title</summary>\n\n- one\n  - sub\n- two\n\n</details>\n");
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Title") + 2, endOf(view, "one"))));
+    paste(view, { "text/html": "<p>P1</p><p>P2</p>", "text/plain": "P1\n\nP2" });
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["TiP1", "P2", "", "sub", "two"]);
+  });
+
   // Review L1: ProseMirror's deleteSelection joined the body's rest into the title (`Ou|ter` … `Bo|dy` became the
   // title `Oudy`), so the blocks pasted at the body's head came after `dy`, and a code block's rest put a newline in
   // the title. The deletion keeps the toggle and joins nothing into the title (2026-12-08 spec, decision 2b).
@@ -1424,7 +1495,7 @@ describe("copy and paste over random toggle documents", () => {
   it.each([20261205, 4242, 777])("keeps the schema, one-step undo, every wikilink and every character, and never swallows a routed paste (seed %i, 250 cases)", async (seed) => {
     const { editor, view } = await open("x\n");
     const { schema } = view.state;
-    const { paragraph, heading, bullet_list, list_item, blockquote, code_block, table, table_header_row, table_row, table_header, table_cell, details, details_summary, details_heading, details_body, wiki_link } = schema.nodes;
+    const { paragraph, heading, bullet_list, list_item, blockquote, code_block, table, table_header_row, table_row, table_header, table_cell, details, details_summary, details_heading, details_body, wiki_link, hr } = schema.nodes;
     const random = mulberry(seed);
     const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
     const words = ["Ab", "Cd", "Efg", "H", "Ij k", "Lmn"];
@@ -1445,12 +1516,17 @@ describe("copy and paste over random toggle documents", () => {
         return table.create(null, [table_header_row.create(null, [cell(table_header), cell(table_header)]), ...rows]);
       }
       const title = random() < 0.5 ? details_summary.create(null, text()) : details_heading.create(null, heading.create({ level: 1 + Math.floor(random() * 3) }, inline()));
-      const body = Array.from({ length: 1 + Math.floor(random() * 2) }, () => block(depth + 1));
+      // A body with nothing inline (a new toggle's empty paragraph, or only a rule) as often as one in four: the
+      // whole-toggle rule must not take a selection of its title alone as the whole toggle (re-review High).
+      const body = random() < 0.25
+        ? [random() < 0.5 ? paragraph.create() : hr.create()]
+        : Array.from({ length: 1 + Math.floor(random() * 2) }, () => block(depth + 1));
       return details.create({ open: random() < 0.5 }, [title, details_body.create(null, body)]);
     };
     const started = Date.now();
     const routedBy: Record<string, number> = { copy: 0, closed: 0, text: 0, "text-newline": 0 };
     let crossings = 0;
+    let wholeTitles = 0;
     const cases = 250;
     for (let index = 0; index < cases; index += 1) {
       const content = Fragment.fromArray(Array.from({ length: 2 + Math.floor(random() * 3) }, () => block(0)));
@@ -1481,7 +1557,19 @@ describe("copy and paste over random toggle documents", () => {
       // known errors there are not this spec's); copies still come from anywhere, tables included.
       const outsideTables = spots.filter(pos => { const $pos = doc.resolve(pos); for (let d = $pos.depth; d > 0; d -= 1) if ($pos.node(d).type.name === "table") return false; return true; });
       if (!outsideTables.length) continue;
-      const [start, end] = (() => { const [a, b] = [pick(outsideTables), pick(outsideTables)]; return a <= b ? [a, b] : [b, a]; })();
+      // A title's whole text, as often as one in five where a toggle has one: the selection a double-click or a
+      // drag over the title makes, which must replace the title and keep the toggle.
+      const titles: [number, number][] = [];
+      doc.descendants((node, pos) => {
+        if (node.type.name === "details_summary" && node.content.size) titles.push([pos + 1, pos + 1 + node.content.size]);
+        if (node.type.name === "details_heading" && node.firstChild!.content.size) titles.push([pos + 2, pos + 2 + node.firstChild!.content.size]);
+        return !node.isTextblock;
+      });
+      const wholeTitle = titles.length > 0 && random() < 0.2;
+      const [start, end] = wholeTitle
+        ? pick(titles)
+        : (() => { const [a, b] = [pick(outsideTables), pick(outsideTables)]; return a <= b ? [a, b] : [b, a]; })();
+      if (wholeTitle) wholeTitles += 1;
       view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, start, end))));
       const state = view.state;
       // What a copy pastes is the slice ProseMirror's clipboard parser makes of it at this place (the copy is what the
@@ -1509,6 +1597,16 @@ describe("copy and paste over random toggle documents", () => {
       // holds no text, decision 6).
       const keptText = textOf(doc, 0, start) + textOf(doc, end);
       const keptLinks = [...wikiLinks(doc.slice(0, start).content), ...wikiLinks(doc.slice(end).content)];
+      // A toggle may be lost only when the selection took it: it crossed a toggle's start or end, or it starts in a
+      // title and goes past that title (decision 6's whole toggle). Judged from the selection, not from
+      // `toggleCrossing`, so a wrong crossing rule cannot excuse itself. A selection that stays in a title keeps
+      // every toggle.
+      const beyondTitle = routed && end > state.selection.$from.end();
+      let boundaryCrossed = false;
+      doc.descendants((node, pos) => {
+        if (node.type.name === "details" && ((start < pos && pos < end) || (start < pos + node.nodeSize && pos + node.nodeSize < end))) boundaryCrossed = true;
+        return !node.isTextblock;
+      });
       try {
         const thrown = pasteReporting(view, data);
         // ProseMirror's own paste of a slice open through a table into a textblock outside one can throw inside its
@@ -1523,6 +1621,7 @@ describe("copy and paste over random toggle documents", () => {
         const pasted = docShape(pastedDoc);
         // Whether the paste dispatched a change (one history step), even one that leaves the same document.
         const changed = view.state.doc !== state.doc;
+        if (!beyondTitle && !boundaryCrossed) expect(detailsCount(view.state.doc), "toggles kept").toBeGreaterThanOrEqual(detailsCount(doc));
         if (routed) {
           expect(emptyTitles(view.state.doc)).toBeLessThanOrEqual(limit);
           expect(wikiLinks(view.state.doc)).toEqual([...keptLinks, ...pastedLinks].sort());
@@ -1549,6 +1648,7 @@ describe("copy and paste over random toggle documents", () => {
     // The run reaches the routed paths with every kind of clipboard, crossing selections among them.
     for (const kind of ["copy", "closed", "text", "text-newline"]) expect(routedBy[kind], kind).toBeGreaterThan(5);
     expect(crossings).toBeGreaterThan(5);
+    expect(wholeTitles).toBeGreaterThan(5);
     expect(Date.now() - started).toBeLessThan(15000);
   });
 });

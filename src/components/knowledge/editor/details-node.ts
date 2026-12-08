@@ -506,10 +506,32 @@ export function toggleCrossing(state: EditorState): { from: number; to: number }
   const from = $from.before(titleDepth);
   const end = from + $from.node(titleDepth).nodeSize;
   if (selection.to >= end) return { from, to: selection.to };
-  if ($from.parentOffset > 0) return null;
+  // The whole toggle: from the title's start to past the title, with nothing inline left after the selection. A
+  // selection of the title's text alone is the title's, even when the body holds no text (a new toggle's empty
+  // paragraph, a rule): the paste replaces the title and the toggle stays.
+  if ($from.parentOffset > 0 || selection.to <= $from.end()) return null;
   let inline = false;
   doc.nodesBetween(selection.to, end, node => { if (node.isInline) inline = true; return !inline; });
   return inline ? null : { from, to: end };
+}
+
+/**
+ * Removes the block at `pos` when the deletion emptied it: the first textblock down its first children is empty,
+ * and it goes with every wrapper that held only it (a list item, then its list or quote if that is all it held),
+ * as long as its parent may lose it (2026-12-08 spec, decision 2b). A list item's empty first paragraph with a
+ * nested list after it stays, since a list item must start with a paragraph.
+ */
+function removeEmptiedHead(tr: Transaction, pos: number) {
+  const chain: ProseNode[] = [];
+  for (let node = tr.doc.nodeAt(pos); node; node = node.isTextblock ? null : node.firstChild) chain.push(node);
+  const textblock = chain.at(-1);
+  if (!textblock?.isTextblock || textblock.content.size) return;
+  let top = chain.length - 1;
+  while (top > 0 && chain[top - 1].childCount === 1) top -= 1;
+  const at = pos + top;
+  const $at = tr.doc.resolve(at);
+  if (!$at.parent.canReplace($at.index(), $at.index() + 1)) return;
+  tr.delete(at, at + chain[top].nodeSize);
 }
 
 /** Whether `fragment` holds anything but whitespace and line breaks. */
@@ -636,8 +658,7 @@ export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
       // The body block the selection ended in, emptied by the deletion, held only selected text: the pasted
       // blocks take its place.
       const after = bodyStart + inserted.size;
-      const emptied = inTitle ? null : tr.doc.nodeAt(after);
-      if (emptied?.isTextblock && !emptied.content.size) tr.delete(after, after + emptied.nodeSize);
+      if (!inTitle) removeEmptiedHead(tr, after);
       tr.setSelection(Selection.near(tr.doc.resolve(after), -1));
     }
     return tr;
