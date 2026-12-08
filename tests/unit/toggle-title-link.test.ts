@@ -356,3 +356,34 @@ describe("a link in a summary from clipboard HTML", () => {
     expect(() => doc.check()).not.toThrow();
   });
 });
+
+// A newline inside the anchor's own text is a break in the link's children, which `text*` rejects; the link text
+// is normalized to one line before the editor sees it.
+describe("a newline inside a summary link's text", () => {
+  const firstSummary = (view: { state: { doc: ProseNode } }): ProseNode => {
+    let found: ProseNode | null = null;
+    view.state.doc.descendants((node) => { if (!found && node.type.name === "details_summary") found = node; return !found; });
+    if (!found) throw new Error("no summary");
+    return found as ProseNode;
+  };
+
+  it("keeps the title and the link, with no parser error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { editor, view } = await open('<details open>\n<summary>See <a href="notes/other.md">\nnotes\n</a> here</summary>\n\nBody\n\n</details>\n');
+      expect(firstSummary(view).textContent).toContain("notes");
+      const links: { text: string; href: string }[] = [];
+      firstSummary(view).descendants((node) => {
+        const mark = node.marks.find((entry) => entry.type.name === "link");
+        if (node.isText && mark) links.push({ text: node.text!, href: String(mark.attrs.href) });
+      });
+      expect(links.map(({ text, href }) => [text.trim(), href])).toEqual([["notes", "notes/other.md"]]);
+      const markdown = editor.getMarkdown();
+      expect(markdown).toContain('<summary>See <a href="notes/other.md"> notes </a> here</summary>');
+      expect(markdown).not.toContain("<summary></summary>");
+      expect(error.mock.calls.flat().join(" ")).not.toContain("Cannot create node");
+    } finally {
+      error.mockRestore();
+    }
+  });
+});

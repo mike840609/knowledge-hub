@@ -38,6 +38,9 @@ function element(tagName: string, children: RootContent[], properties: Record<st
 
 /** The mdast children of a summary: text segments, and a link segment whose href the reader can draw. */
 function summaryChildren(node: RootContent, segments: readonly SummarySegment[], base: number): RootContent[] {
+  // A newline that survives inside an anchor's own text becomes a space before Milkdown's line-break rule can
+  // put a `break` inside the link, which a `text*` title cannot hold. One character for one keeps every offset.
+  const oneLine = (text: string) => text.replace(/[\r\n]/g, " ");
   const start = node.position?.start;
   const value = (node as { value: string }).value;
   // Built once, on the first link: a summary with many anchors must not copy the whole block per anchor.
@@ -67,7 +70,7 @@ function summaryChildren(node: RootContent, segments: readonly SummarySegment[],
     if (!summaryHrefAllowed(href)) return { type: "text", value: segment.text };
     const start = positionAt(base + segment.offset);
     const end = positionAt(base + segment.offset + segment.length);
-    return { type: "link", url: href, children: [{ type: "text", value: segment.text }], ...(start && end ? { position: { start, end } } : {}) } as Link;
+    return { type: "link", url: href, children: [{ type: "text", value: oneLine(segment.text) }], ...(start && end ? { position: { start, end } } : {}) } as Link;
   });
 }
 
