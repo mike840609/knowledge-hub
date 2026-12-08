@@ -2266,7 +2266,11 @@ changes and danger after a failure. A word appears only when it adds something â
 a phone the dot alone carries the state (the error's full sentence stays in the
 page). A save after a failure or a recovered draft confirms with `Saved` even
 when the retry is fast. The slot keeps its width, so a status never shifts the
-header actions.
+header actions. Hovering the slot opens a `Tooltip` that says what
+the dot means ("Saved. Changes are saved automatically as you type.", "Saving your
+changesâ€¦", or a pointer to the page's message for a failure or recovery); it is a
+hint only, the status region stays what assistive technology reads, and a phone,
+with no hover, still relies on the dot and the message in the page (2026-12-08).
 
 The title has no Rename control. A typed or frontmatter title is the title field
 itself; a document whose title is its opening H1 is renamed by editing that

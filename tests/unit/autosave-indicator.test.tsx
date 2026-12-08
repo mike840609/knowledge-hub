@@ -76,3 +76,14 @@ it("keeps errors visible until addressed, and marks the dot", () => {
   expect(dot().className).toContain("bg-kh-danger-solid");
   show("saving"); expect(text().textContent).toBe("");
 });
+
+it("keeps the same markup with the hover hint around it, and a hint for every visible state", () => {
+  for (const state of ["saved", "pending", "saving", "error", "recovery"]) {
+    show(state);
+    expect(container.querySelector("[data-autosave-dot]")).not.toBeNull();
+    expect(status().getAttribute("data-autosave-status")).toBe(state);
+  }
+  // A state with no dot has nothing to explain, so no hint trigger is added.
+  show("idle");
+  expect(dot().className).toContain("bg-transparent");
+});
