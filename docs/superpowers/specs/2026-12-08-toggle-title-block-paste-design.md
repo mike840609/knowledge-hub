@@ -508,18 +508,29 @@ after what `inlineLine` writes at the caret):
 
 ### 6. A selection that starts in a title and ends outside its toggle
 
-`handlePaste` detects this before the fitter: the selection is a non-empty
-`TextSelection`, `$from` is in a title, and `selection.to >= detailsPos +
-details.nodeSize` (the selection reaches the toggle's end or past it). The
-deletion therefore takes the toggle's title with it, and there is no title left
-to write at.
+`handlePaste` detects this before the fitter (`toggleCrossing(state)`, below):
+the selection is a non-empty `TextSelection`, `$from` is in a title, and either
+`selection.to >= detailsPos + details.nodeSize` (the selection reaches the
+toggle's end or past it), or the selection starts at the title's start and no
+inline content lies between `selection.to` and the toggle's end (the selection
+holds the **whole toggle**, ending at the end of its body's last textblock, as a
+drag or `Shift+Down` to the end of the body makes). The whole-toggle case is
+crossing too, with its range extended to the toggle's end: the user selected
+all of the toggle, so the paste replaces it, rather than leaving a toggle whose
+title the selection emptied. The deletion therefore takes the toggle's title
+with it, and there is no title left to write at.
 
 For **any** slice, one transaction does:
 
 1. `titleDepth = toggleTitleDepth($from)`, `detailsPos = $from.before(titleDepth)`.
 2. `closed = prepareSlice(slice)` (decision 2c). If it is empty (nothing to
-   paste), dispatch only `tr.deleteSelection()`, as one undo step: pasting
-   nothing deletes the selection.
+   paste), replace the crossing range `[detailsPos, to)` with the prefix block
+   (step 3) or with nothing, as one undo step: pasting nothing deletes the
+   selection. When the document would then hold no block there (a range that
+   was its only content), an empty paragraph takes its place. Not
+   `tr.deleteSelection()`: ProseMirror's deletion joins the title's remains
+   with the block after the selection and can leave an empty title (a later
+   toggle's) at the join.
 3. `prefix`: the title's inline content before the selection's start. For a
    `details_summary` it is `$from.parent.textBetween(0, $from.parentOffset)`
    (text only); for a `details_heading` it is
@@ -576,12 +587,18 @@ that paragraph as its title and an empty body.
 from `details-node.ts` and consulted by both entry points before their own
 dispatch: `details-node.ts`'s `handlePaste` for HTML and the plain text
 `markdownPaste` declined, and `markdownPaste` after parsing a plain-text slice.
-The predicate does not look at the slice:
+The predicate does not look at the slice. `toggleCrossing(state)` returns the
+range to replace, or `null`; `selectionCrossesToggleTitle(state)` is
+`toggleCrossing(state) !== null`:
 
 ```ts
-const titleDepth = toggleTitleDepth(selection.$from);
-const crosses = titleDepth !== null
-  && selection.to >= selection.$from.before(titleDepth) + selection.$from.node(titleDepth).nodeSize;
+const titleDepth = toggleTitleDepth($from);                    // null: not crossing
+const detailsPos = $from.before(titleDepth);                   // the toggle's start
+const end = detailsPos + $from.node(titleDepth).nodeSize;      // the toggle's end
+if (to >= end) return { from: detailsPos, to };
+// The whole toggle: from the title's start to the end of its body's last textblock.
+if ($from.parentOffset === 0 && !hasInlineContent(doc, to, end)) return { from: detailsPos, to: end };
+return null;
 ```
 
 So a toggle, a list, a heading, a table or paragraphs pasted as Markdown text
@@ -669,7 +686,10 @@ draft of this fix made the empty paragraph a body block.
   `main`: it links the selected words (or, at a caret in a toggle heading's
   title, pastes the address as a link to itself). Both plugins read the two
   helpers from `paste-url.ts`, so they cannot disagree on what an address is.
-  A trailing newline does not change this (the text is trimmed). In a toggle
+  `urlPasteLinks` also requires the link paste to be loaded (its plugin state
+  under `pasteUrlKey`): an editor built without the selection toolbar (a test
+  harness, or any editor that does not load it) has no link paste to defer to, so the
+  toggle plugin keeps the paste and the address is text. A trailing newline does not change this (the text is trimmed). In a toggle
   list's title the mark is not allowed, the link paste declines too, and the
   address is pasted as text (the next point), as `main` does without a newline;
   the selected words are replaced (the related gap recorded below).
@@ -823,9 +843,14 @@ Gap 2:
   `B`, `dy`).
 - a selection from the title's start ending inside the body: the same path. The
   title is the head's text only (the selection emptied it; the paste writes it
-  again), the toggle is kept, and the body's rest follows the pasted blocks; a
-  body block the selection emptied is removed (`A`,`B` over the whole body
-  gives the title `A`, then `B`, `After`). Nothing is split or swallowed. A
+  again), the toggle is kept, and the body's rest follows the pasted blocks
+  (`A`,`B` from the title's start to `Bo|dy` gives the title `A`, then `B`,
+  `dy`, `After`). A body block the selection emptied is removed. Nothing is
+  split or swallowed.
+- a selection from the title's start to the end of the body's last textblock
+  (the whole toggle, decision 6): it is crossing, so the paste replaces the
+  toggle (`A`,`B` gives `A`, `B`, `After`, no toggle), and an empty paste
+  deletes the toggle with no empty title left. A
   single paragraph pasted there runs into the title and the body keeps its rest
   as its own block (`Tail para` gives the title `OuTail para` and the body `dy`,
   not the title `OuTail parady`).
@@ -838,7 +863,9 @@ Gap 2:
   inside a list (two items' text) stays a list of those items, a copy from
   inside a quote stays a quote, a copy inside one table cell is a paragraph of
   the cell's text, a copy from a cell past the table is paragraphs of every
-  cell's text; each with the prefix before and the suffix after as their own
+  cell's text (the test's table has two body rows: a copy from the only body
+  row's cell past the table is dropped by ProseMirror's clipboard parse in any
+  context, the related gap recorded below); each with the prefix before and the suffix after as their own
   blocks (`Ou`, …, `er`), no character lost, one undo.
 - a Markdown list, a Markdown heading and an HTML table over the same
   selection: each replaces the toggle with those blocks, no empty title, order
@@ -869,21 +896,43 @@ the clipboard in one of four ways:
   words (no Markdown sign, no address, no `[[`), no `text/html`;
 - **the same plain text with a trailing newline**.
 
-The paste target is a random selection (a caret or a range) as today.
+The paste target is a random selection (a caret or a range) whose ends are
+outside tables: a paste into a cell is the table plugin's own and no toggle
+path sees it; copies still come from anywhere, tables included.
+
+What a copy pastes is measured from the slice ProseMirror's clipboard parser
+makes of it at the target (`__parseFromClipboard`), not from the copied range:
+that slice is what the toggle paths are given, and the table plugin's copy and
+the parse of a closed partial table can hold less than the range.
+
+Each of the four ways must be routed more than 5 times per seed, and more than
+5 cases per seed must be crossing, so a generator change cannot quietly stop
+exercising a path.
 
 **Criteria**, after `closeHistory` and the paste:
 
 1. `doc.check()` passes and `toggleHeadingLevelsValid`; no `</summary>` runs
-   into text in the saved Markdown.
-2. If the paste changed the document, one undo restores it exactly (`id`
-   aside) and one redo re-applies it.
+   into text in the saved Markdown; the paste throws nothing. One exception,
+   for unrouted pastes only: ProseMirror's own paste of a slice open through a
+   table into a textblock outside one can throw in its `replaceRange` and
+   change nothing, as on `main` (recorded below).
+2. If the paste dispatched a change (the document is a new object), one undo
+   restores it exactly (`id` aside) and one redo re-applies it. The redo is
+   compared only when the pasted document holds no table cut across its rows
+   (`fixTables` would change nothing): the table plugin completes such a table
+   on the change that follows, so its redo gives the completed table (the
+   toggle heading spec's recorded "Redo of a paste that holds a table cut
+   across its rows").
 3. For **routed** pastes (`toggleTitleDepth(selection.$from) !== null`: every
    selection that starts in a title; decision 2b keeps the toggle for all of
    them):
    - **empty titles**: `emptyTitles(doc) <= emptyTitles(deletionDoc) +
      clipboardEmptyTitles(html)`, where `deletionDoc` is the crossing range
      `[detailsPos, selection.to)` deleted for a crossing selection and
-     `deleteSelectionInTitle(state).doc` otherwise;
+     `deleteSelectionInTitle(state).doc` otherwise, plus, for a closed copy,
+     one per `<details>` without a `<summary>` in its HTML (a copy of a
+     toggle's body context, closed: ProseMirror gives it the empty title the
+     schema requires, so it arrives as the clipboard's own empty-title toggle);
    - **wikilinks preserved**: the multiset of `wiki_link` `raw` values after the
      paste equals that of the document with `[from, to)` deleted plus that of
      the copied range (no link lost, none duplicated);
@@ -943,9 +992,11 @@ the start of a title through the toggle and past it (a DOM `Range`, then a
 dispatched `selectionchange` and a task's wait so ProseMirror adopts it, as a
 drag would make), pastes a toggle, and asserts one toggle, no empty summary; then
 presses `ControlOrMeta+Z` once, waits for autosave, and asserts the exported
-Markdown is the original (and one redo brings the paste back). It also copies
-the text of one table cell with the keyboard and pastes it into a toggle's
-title (the cell's text runs in; one toggle, no table added), and pastes a
+Markdown is the original (and one redo brings the paste back). It also selects
+the text of one table cell, copies it with `ControlOrMeta+C` (reading the
+editor's clipboard data as the copy event bubbles, so no clipboard permission
+is needed), pastes that data into a toggle's title (the cell's text runs in;
+one toggle, no table added), and pastes a
 closed single paragraph (`<p data-pm-slice="0 0 []">`) into a title (it runs
 in). Screenshots are not committed by this spec; the before images above are
 the evidence for this PR.
@@ -987,6 +1038,17 @@ the same Markdown.
   writer only escapes `textContent`. A fix needs a Markdown-writing decision for
   a summary (text that must be written as `[words](url)` inside `<summary>`) and
   is not part of this spec. This work must not change the normal in-title path.
+- **A copy from the only body row's cell past its table pastes nothing.** For a
+  table of a header row and one body row, a copy from inside that row's cell to
+  the paragraph after the table is written as a table holding the header row
+  only once the table plugin's `transformPastedHTML` has run, and ProseMirror's
+  clipboard parse yields an empty slice for it, in any context (a plain
+  paragraph as much as a title). No toggle code is involved; a table with two
+  body rows pastes as expected. Not fixed here.
+- **ProseMirror's paste of a slice open through a table into a textblock outside
+  one can throw.** In `replaceRange`, with nothing changed, as on `main`; seen
+  with a heading as the target. The toggle paths do not route these pastes.
+  Not fixed here.
 
 ## Migration and back-compatibility
 
