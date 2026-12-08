@@ -8,6 +8,7 @@ import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
 import { escapeSummaryText, toggleTitleDepth } from './details-toggle';
+import { pastedUrl, urlPasteLinks } from './paste-url';
 
 const isSummary = (node: { type: string; data?: unknown }) => node.type === 'khElement' && (node.data as ElementData | undefined)?.hName === 'summary';
 /** A summary that holds a heading is a toggle heading's (docs/superpowers/specs/2026-12-05-toggle-heading-design.md). */
@@ -286,6 +287,30 @@ function refill(container: ProseNode, children: Fragment): ProseNode[] {
   return out;
 }
 
+const TABLE_PARTS = new Set(["table", "table_row", "table_header_row", "table_cell", "table_header"]);
+
+/**
+ * How many container levels, from the slice root down the first children, the first textblock is behind: the
+ * depth `cutHead` walks to take it. Stops before a table (a table cannot give up its first cell without losing
+ * its header row and columns) and before a toggle that arrived with its title (a whole pasted toggle stays one
+ * and goes to the body), unless the slice is open through that toggle (a copy that began inside its title).
+ * Lists, list items and quotes are walked whether or not `openStart` records them, which is what makes a plain
+ * text Markdown list behave like its HTML (2026-12-08 spec, decision 3).
+ */
+function cutDepth(content: Fragment, openStart: number): number {
+  let depth = 0;
+  let node = content.firstChild;
+  while (node && !node.isLeaf && !node.isTextblock) {
+    if (TABLE_PARTS.has(node.type.name)) break;
+    const first = node.firstChild?.type.name;
+    // A toggle that arrived with its title is context only when the slice is open through it.
+    if (node.type.name === "details" && (first === "details_summary" || first === "details_heading") && depth >= openStart) break;
+    depth += 1;
+    node = node.firstChild;
+  }
+  return depth;
+}
+
 /**
  * The first textblock of a pasted slice's open start, taken out of the blocks that hold it, with what is left
  * (a list loses its first item's paragraph, a quote its first paragraph). What a paste writes into a title is
@@ -365,20 +390,348 @@ function fillBelowEdge(content: Fragment, depth: number): Fragment {
 
 /**
  * Dispatches the paste `build` makes, if it makes one and the document it leaves is valid (`doc.check()`), and
- * answers whether it did. A paste this plugin takes over must never leave a document the schema rejects, whatever
- * the clipboard held: when what it built is not valid (or cannot be built) nothing is dispatched, and the paste goes
- * the way ProseMirror's own does, which fits what it inserts to the schema.
+ * answers whether it did. When that cannot be built or is not valid, `fallback` (the body-only form of the same
+ * paste) is tried. Answers false when neither was dispatched, so a caller that must not fall through to
+ * ProseMirror's own paste can still swallow it. A paste this plugin takes over must never leave a document the
+ * schema rejects, whatever the clipboard held.
  */
-function dispatchIfValid(view: EditorView, build: () => Transaction | null): boolean {
-  let tr: Transaction | null;
-  try {
-    tr = build();
-    tr?.doc.check();
-  } catch {
-    return false;
+function dispatchIfValid(view: EditorView, build: () => Transaction | null, fallback?: () => Transaction | null): boolean {
+  for (const make of fallback ? [build, fallback] : [build]) {
+    let tr: Transaction | null;
+    try {
+      tr = make();
+      tr?.doc.check();
+    } catch {
+      continue;
+    }
+    if (!tr) continue;
+    view.dispatch(tr.setMeta('uiEvent', 'paste').scrollIntoView());
+    return true;
   }
-  if (!tr) return false;
-  view.dispatch(tr.setMeta('uiEvent', 'paste').scrollIntoView());
+  return false;
+}
+
+/** How deep `content` is open along its first (`start`) or last (`end`) children, at most `limit` levels. */
+function openDepth(content: Fragment, side: 'start' | 'end', limit: number): number {
+  let depth = 0;
+  for (let node = side === 'start' ? content.firstChild : content.lastChild; node && !node.isLeaf && depth < limit; depth += 1) {
+    node = side === 'start' ? node.firstChild : node.lastChild;
+  }
+  return depth;
+}
+
+/** The blocks of a table's cells, row by row and left to right, without the textblocks that hold nothing. */
+function cellBlocks(table: ProseNode): ProseNode[] {
+  const out: ProseNode[] = [];
+  table.forEach(row => row.forEach(cell => cell.forEach(block => { if (!block.isTextblock || block.content.size) out.push(block); })));
+  return out;
+}
+
+/**
+ * `content` with the first table on its open start (the copy began inside one of its cells) replaced by its
+ * cells' blocks, or null when there is none. The editor's own copy of a cell's text comes back re-wrapped in its
+ * `table > table_row > table_cell` context, which has no header row: as a table it cannot be completed (a header
+ * cannot be prepended), and its text would be swallowed (2026-12-08 spec, decision 2c).
+ */
+function flattenOpenTable(content: Fragment, open: number): Fragment | null {
+  const first = content.firstChild;
+  if (!first || open <= 0 || first.isLeaf || first.isTextblock) return null;
+  if (first.type.name === 'table') return Fragment.fromArray(cellBlocks(first)).append(content.cut(first.nodeSize));
+  const inner = flattenOpenTable(first.content, open - 1);
+  if (!inner) return null;
+  // A container left with nothing (a list item whose table held only empty cells) goes with it.
+  return inner.size ? content.replaceChild(0, first.copy(inner)) : content.cut(first.nodeSize);
+}
+
+/** `content` without the empty textblocks at either end: the line end a copy or a trailing newline carries. */
+function dropEndEmpties(content: Fragment): Fragment {
+  const empty = (node: ProseNode | null) => Boolean(node?.isTextblock && !node.content.size);
+  let out = content;
+  while (out.childCount > 1 && empty(out.lastChild)) out = out.cut(0, out.size - out.lastChild!.nodeSize);
+  while (out.childCount > 1 && empty(out.firstChild)) out = out.cut(out.firstChild!.nodeSize);
+  return out;
+}
+
+/**
+ * The slice a title or a crossing selection is given (2026-12-08 spec, decision 2c): closed at its toggles, a table
+ * the copy began inside flattened to its cells' blocks, and the empty paragraphs at its ends dropped (`foo\n` is
+ * `p("foo") p()`). The slice itself when none of that changed it.
+ */
+export function prepareSlice(slice: Slice): Slice {
+  const closed = closePastedToggles(slice);
+  const flat = flattenOpenTable(closed.content, closed.openStart);
+  const content = dropEndEmpties(flat ?? closed.content);
+  if (content === closed.content) return closed;
+  return new Slice(content, openDepth(content, 'start', closed.openStart), openDepth(content, 'end', closed.openEnd));
+}
+
+/**
+ * The deletion of a paste whose selection starts in a toggle's title and does not cross the toggle (2026-12-08
+ * spec, decision 2b). A selection inside the title is ProseMirror's `deleteSelection`. One that ends in the body
+ * deletes the body's selected part and the title from the caret to its end, and puts the caret back where the
+ * selection started: the toggle stays, the body keeps its text after the selection as its own block, and nothing
+ * below the title is joined into it (`deleteSelection` made `Ou|ter` … `Bo|dy` the title `Oudy`, so the blocks
+ * pasted at the body's head came after `dy`, and a code block's rest put a newline in the title).
+ */
+export function deleteSelectionInTitle(state: EditorState): Transaction {
+  const { selection } = state;
+  const { $from } = selection;
+  const tr = state.tr;
+  const depth = toggleTitleDepth($from);
+  if (depth === null || selection.to <= $from.end()) return tr.deleteSelection();
+  const bodyStart = $from.before(depth) + 1 + $from.node(depth).firstChild!.nodeSize + 1;
+  if (selection.to > bodyStart) tr.delete(bodyStart, selection.to);
+  tr.delete($from.pos, $from.end());
+  return tr.setSelection(TextSelection.create(tr.doc, $from.pos));
+}
+
+/** Whether a non-empty selection starts in a toggle's title and reaches its toggle's end or past it. */
+export function selectionCrossesToggleTitle(state: EditorState): boolean {
+  return toggleCrossing(state) !== null;
+}
+
+/**
+ * The range a crossing paste replaces (2026-12-08 spec, decision 6), or null when the selection is not one: a
+ * non-empty selection that starts in a toggle's title and reaches the toggle's end or past it, or that starts at
+ * the title's start and leaves nothing inline after it in the toggle (the whole toggle's content is selected,
+ * which a drag to the end of its body makes). The range runs from the toggle's start to the selection's end, or
+ * to the toggle's end when the selection stops inside it.
+ */
+export function toggleCrossing(state: EditorState): { from: number; to: number } | null {
+  const { selection, doc } = state;
+  if (!(selection instanceof TextSelection) || selection.empty) return null;
+  const { $from } = selection;
+  const titleDepth = toggleTitleDepth($from);
+  if (titleDepth === null) return null;
+  const from = $from.before(titleDepth);
+  const end = from + $from.node(titleDepth).nodeSize;
+  if (selection.to >= end) return { from, to: selection.to };
+  // The whole toggle: from the title's start to past the title, with nothing inline left after the selection. A
+  // selection of the title's text alone is the title's, even when the body holds no text (a new toggle's empty
+  // paragraph, a rule): the paste replaces the title and the toggle stays.
+  if ($from.parentOffset > 0 || selection.to <= $from.end()) return null;
+  let inline = false;
+  doc.nodesBetween(selection.to, end, node => { if (node.isInline) inline = true; return !inline; });
+  return inline ? null : { from, to: end };
+}
+
+/**
+ * Removes the block at `pos` when the deletion emptied it: the first textblock down its first children is empty,
+ * and it goes with every wrapper that held only it (a list item, then its list or quote if that is all it held),
+ * as long as its parent may lose it (2026-12-08 spec, decision 2b). A list item's empty first paragraph with a
+ * nested list after it stays, since a list item must start with a paragraph.
+ */
+function removeEmptiedHead(tr: Transaction, pos: number) {
+  const chain: ProseNode[] = [];
+  for (let node = tr.doc.nodeAt(pos); node; node = node.isTextblock ? null : node.firstChild) chain.push(node);
+  const textblock = chain.at(-1);
+  if (!textblock?.isTextblock || textblock.content.size) return;
+  let top = chain.length - 1;
+  while (top > 0 && chain[top - 1].childCount === 1) top -= 1;
+  const at = pos + top;
+  const $at = tr.doc.resolve(at);
+  if (!$at.parent.canReplace($at.index(), $at.index() + 1)) return;
+  tr.delete(at, at + chain[top].nodeSize);
+}
+
+/** Whether `fragment` holds anything but whitespace and line breaks. */
+function inlineHasContent(fragment: Fragment): boolean {
+  let found = false;
+  fragment.forEach(node => {
+    if (node.isText ? Boolean(node.text!.trim()) : node.type.name !== 'hardbreak') found = true;
+  });
+  return found;
+}
+
+const LIST_PARTS = new Set(['bullet_list', 'ordered_list', 'list_item']);
+
+/**
+ * The title and remaining blocks of a toggle that is the first block of a slice inside a list item (the
+ * wrapper the copy began at). A list item cannot keep a toggle as its first block (it starts with a
+ * paragraph), and the copy's title is its context: its text becomes the head and its body, with whatever
+ * followed it, becomes the rest (2026-12-08 spec, decision 5). Null elsewhere, including a toggle at the
+ * slice root (a whole pasted toggle is a block and goes to the body with its title, decision 3) and one
+ * inside a quote (a whole pasted quote stays one).
+ */
+function cutNestedToggleTitle(content: Fragment, root = true): { head: ProseNode; rest: Fragment } | null {
+  const first = content.firstChild;
+  if (!first || first.isLeaf || first.isTextblock) return null;
+  if (first.type.name === 'details') {
+    if (root) return null;
+    const title = first.firstChild;
+    if (title?.type.name !== 'details_summary' && title?.type.name !== 'details_heading') return null;
+    const body = first.lastChild;
+    if (body?.type.name !== 'details_body') return null;
+    const head = title.type.name === 'details_summary'
+      ? first.type.schema.nodes.paragraph.create(null, title.content)
+      : title.content.firstChild;
+    if (!head) return null;
+    return { head, rest: body.content.append(content.cut(first.nodeSize)) };
+  }
+  if (!LIST_PARTS.has(first.type.name)) return null;
+  const inner = cutNestedToggleTitle(first.content, false);
+  if (!inner) return null;
+  return { head: inner.head, rest: inner.rest.append(content.cut(first.nodeSize)) };
+}
+
+/**
+ * Routes a paste whose selection starts inside a toggle's title, and does not cross the toggle, into that toggle:
+ * the first textblock becomes the title's text at the caret, and the blocks after it go to the top of the body,
+ * in one transaction. The toggle is never split and the body is never replaced (2026-12-08 spec, decisions 2–5).
+ *
+ * Answers false only when ProseMirror's own paste (or Markdown's replace) does what this would, as on `main`: an
+ * unchanged open single paragraph over a selection inside the title (decision 2a). A single textblock is inline
+ * content for the title whatever the slice's open ends, so a closed paragraph runs in too, written here.
+ * Everything else in a title is owned, including a paste that carries nothing (swallowed: an empty paragraph must
+ * not split the toggle) and one whose transactions cannot be made valid (swallowed rather than left to
+ * ProseMirror's own paste, which is exactly the split). A toggle list's title with a first textblock holding a
+ * wikilink sends that block whole to the body, because a summary is text and the link would lose its edge there.
+ */
+export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
+  const { state } = view;
+  const { selection, schema } = state;
+  if (!(selection instanceof TextSelection)) return false;
+  const { $from } = selection;
+  const titleDepth = toggleTitleDepth($from);
+  if (titleDepth === null) return false;
+  // A selection that reaches past the toggle is the crossing selection's (decision 6), not this one's.
+  if (selectionCrossesToggleTitle(state)) return false;
+  // A selection that ends in the body is deleted without joining the body's rest into the title (decision 2b).
+  const inTitle = selection.to <= $from.end();
+  const closed = prepareSlice(slice);
+  const depth = cutDepth(closed.content, closed.openStart);
+  const cut = cutHead(closed.content, depth);
+  let head = cut?.head ?? null;
+  let rest = cut ? cut.rest : closed.openStart > 0 ? dropEmptyHead(closed.content) : closed.content;
+  // A copy that began at a toggle inside a wrapper (a list item) arrives with that toggle as the wrapper's
+  // first block, which no list item can hold. Its title text is the copy's context: take it as the head and
+  // the toggle's body as the rest, dropping the wrapper (decision 5).
+  if (!cut) {
+    const nested = cutNestedToggleTitle(closed.content);
+    if (nested) { head = nested.head; rest = nested.rest; }
+  }
+  // A toggle list's title is `text*`: a wikilink cannot be a node there, and written as text in `<summary>`
+  // the link index would not count it. That block goes to the body as its own paragraph, link and marks intact.
+  if (head && $from.parent.type.name === 'details_summary' && head.content.content.some(node => node.type.name === 'wiki_link')) {
+    rest = Fragment.from(schema.nodes.paragraph.create(null, head.content)).append(rest);
+    head = null;
+  }
+  const blocks = fillClosedEnds(asBodyBlocks(rest, schema));
+  const line = head ? inlineLine(Fragment.from(head), schema, $from.parent) : [];
+  // Nothing to write anywhere: an empty paragraph (and the empty paragraph an HTML table with only a header
+  // row parses to) must not insert a block at a title position. Over a caret the document is unchanged;
+  // over a selection it is deleted, as pasting nothing does.
+  if (!line.length && !blocks.size) {
+    if (!selection.empty) view.dispatch(deleteSelectionInTitle(state).setMeta('uiEvent', 'paste').scrollIntoView());
+    return true;
+  }
+  // A single paragraph whose inline content can live on one title line runs in at the caret (decision 2a). A hard
+  // break or an image cannot: the fitter writes the break as a space and the image as its alt text (decision 4).
+  // A summary-first wikilink is already on the body above, and a heading title keeps its link.
+  const runsIn = inTitle
+    && head?.type.name === 'paragraph'
+    && !blocks.size
+    && depth === 0
+    && !head.content.content.some(node => node.type.name === 'hardbreak' || node.type.name === 'image');
+  if (runsIn) {
+    // Unchanged and open at both ends: ProseMirror's own paste (or Markdown's replace) runs it in, as on `main`.
+    if (closed === slice && slice.openStart > 0 && slice.openEnd > 0) return false;
+    // Closed (`0 0`), or changed by `prepareSlice` (a trailing newline's empty paragraph, a table cell around
+    // it): ProseMirror would place it as a block and split the toggle. Its inline content is written here, as it
+    // is, with only the marks the title allows.
+    const inline: ProseNode[] = [];
+    head!.content.forEach(node => inline.push(node.mark($from.parent.type.allowedMarks(node.marks))));
+    dispatchIfValid(view, () => state.tr.replaceSelection(new Slice(Fragment.fromArray(inline), 0, 0)));
+    return true;
+  }
+  const build = (bodyOnly: boolean) => () => {
+    const tr = deleteSelectionInTitle(state);
+    const at = toggleTitleDepth(tr.selection.$from);
+    if (at === null) return null;
+    if (!bodyOnly && line.length) tr.replaceSelection(new Slice(Fragment.from(line), 0, 0));
+    const start = tr.selection.$from.before(at);
+    const toggle = tr.doc.nodeAt(start)!;
+    const bodyStart = start + 1 + toggle.firstChild!.nodeSize + 1;
+    const inserted = bodyOnly ? fillClosedEnds(asBodyBlocks(closed.content, schema)) : blocks;
+    if (inserted.size) {
+      tr.setNodeMarkup(start, undefined, { ...toggle.attrs, open: true }).insert(bodyStart, inserted);
+      // The body block the selection ended in, emptied by the deletion, held only selected text: the pasted
+      // blocks take its place.
+      const after = bodyStart + inserted.size;
+      if (!inTitle) removeEmptiedHead(tr, after);
+      tr.setSelection(Selection.near(tr.doc.resolve(after), -1));
+    }
+    return tr;
+  };
+  // The body-only form is the net when the title insertion cannot be built valid; the final swallow is the
+  // net under that, because ProseMirror's own paste is the split this removes.
+  dispatchIfValid(view, build(false), build(true));
+  return true;
+}
+
+/**
+ * Every textblock of `content` as a block of its own: a code block as it is, any other as a paragraph of its inline
+ * content. The last resort of a crossing paste, which can always be placed and keeps every character.
+ */
+function textBlocks(content: Fragment, schema: Schema): ProseNode[] {
+  const { paragraph } = schema.nodes;
+  const out: ProseNode[] = [];
+  content.descendants(node => {
+    if (!node.isTextblock) return true;
+    if (node.type.spec.code === true) out.push(node);
+    else {
+      const inline: ProseNode[] = [];
+      node.content.forEach(child => inline.push(child.mark(paragraph.allowedMarks(child.marks))));
+      out.push(paragraph.create(null, inline));
+    }
+    return false;
+  });
+  return out;
+}
+
+/**
+ * Replaces a selection that starts in a toggle's title and ends at or past its toggle's end with the title's
+ * prefix (as its own paragraph, or a heading of the same level) followed by the pasted blocks, at the toggle's
+ * block boundary, in one transaction. Nothing is fitted into the deleted title: that is what left an empty
+ * toggle ahead of the paste (2026-12-08 spec, decision 6). Not conditioned on the slice holding a toggle: a
+ * list, a heading, a table or several paragraphs over this selection all take this path. The open context a copy
+ * carries is resolved as for a toggle's body: an open list or quote stays one, a table the copy began inside is
+ * its cells' paragraphs, a toggle's body context is its blocks. The prefix and what follows the selection's end
+ * stay blocks of their own, never joined to the paste.
+ */
+export function pasteAcrossToggleTitle(view: EditorView, slice: Slice): boolean {
+  const { state } = view;
+  const { selection, schema } = state;
+  const crossing = toggleCrossing(state);
+  if (!crossing) return false;
+  const { $from } = selection;
+  const title = $from.parent;
+  let prefix: ProseNode | null = null;
+  if (title.type.name === 'heading') {
+    const inline = title.content.cut(0, $from.parentOffset);
+    if (inlineHasContent(inline)) prefix = schema.nodes.heading.create({ level: title.attrs.level }, inline);
+  } else {
+    const text = title.textBetween(0, $from.parentOffset);
+    if (text.trim()) prefix = schema.nodes.paragraph.create(null, schema.text(text));
+  }
+  const closed = prepareSlice(slice);
+  // Pasting nothing deletes the selection only, as ProseMirror does, in one undo step.
+  // Pasting nothing replaces the range with the prefix alone, in one undo step: as for any slice, nothing below the
+  // toggle is joined into what is left of it. Where that leaves no block at all, an empty line takes the toggle's place.
+  if (closed.content.size === 0) {
+    const replace = (nodes: ProseNode[]) => () => state.tr.replaceWith(crossing.from, crossing.to, nodes);
+    dispatchIfValid(view, replace(prefix ? [prefix] : []), replace([prefix ?? schema.nodes.paragraph.create()]));
+    return true;
+  }
+  const build = (textOnly: boolean) => () => {
+    const blocks = textOnly ? textBlocks(closed.content, schema) : [...fillClosedEnds(asBodyBlocks(closed.content, schema)).content];
+    const nodes = prefix ? [prefix, ...blocks] : blocks;
+    const tr = state.tr.replaceWith(crossing.from, crossing.to, nodes);
+    const end = crossing.from + nodes.reduce((size, node) => size + node.nodeSize, 0);
+    tr.setSelection(Selection.near(tr.doc.resolve(end), 1));
+    return tr;
+  };
+  dispatchIfValid(view, build(false), build(true));
   return true;
 }
 
@@ -427,59 +780,33 @@ const interaction = $prose(() => new Plugin({
     transformPasted: closePastedToggles,
     // A toggle pasted where it cannot be placed as a block is not pasted as one (Follow-up fixes 4):
     // - In a table cell or header, a toggle cannot fit; ProseMirror would lift it out and split the table
-    //   in two. Its text is pasted into the cell instead, on one line, so the table stays whole.
-    // - In a toggle's title, a toggle cannot stay in the title, and ProseMirror would split the toggle
-    //   around it, leaving the body under a new toggle with no title. It goes to the top of the body
-    //   instead, opened, as Enter in the title goes there. A paste that starts with open text keeps that
-    //   text in the title, and the blocks after it go to the body. A paste with no toggle is none of this
-    //   (Out of scope in the spec): it goes the way it does on `main`, Markdown parsing included.
-    handlePaste(view, _event, slice) {
-      if (!view.editable || !containsToggle(slice.content)) return false;
+    //   in two. Its text is pasted into the cell instead, on one line, so the table stays whole. A paste
+    //   with no toggle in a cell is ProseMirror's own and must remain so.
+    // - In a toggle's title, the first textblock becomes the title's text and the blocks after it go to
+    //   the top of the body (`pasteBlocksIntoTitle`); a selection that reaches past the toggle is replaced
+    //   at its block boundary (`pasteAcrossToggleTitle`). Neither ever splits the toggle or leaves it with
+    //   an empty title because the paste was fitted at the old title's position (2026-12-08 spec).
+    handlePaste(view, event, slice) {
+      if (!view.editable) return false;
       const { selection, schema } = view.state;
+      // A lone web address in plain text is the link paste's wherever it would take it, a trailing newline or
+      // not: it links the selected words, as on `main` (2026-12-08 spec, decision 10).
+      const data = event.clipboardData;
+      if (data && !data.getData('text/html') && pastedUrl(data.getData('text/plain')) && urlPasteLinks(view.state)) return false;
       const { $from } = selection;
-      for (let depth = $from.depth; depth > 0; depth -= 1) {
-        const name = $from.node(depth).type.name;
-        if (name !== 'table_cell' && name !== 'table_header') continue;
-        // A cell selection is not a caret to write at: leave the table as it is.
-        const line = inlineLine(slice.content, schema, $from.parent);
-        // An invalid result is not dispatched, and the table is still not split by the default paste.
-        if (selection instanceof TextSelection && line.length) dispatchIfValid(view, () => view.state.tr.replaceSelection(new Slice(Fragment.from(line), 0, 0)));
-        return true;
+      if (containsToggle(slice.content)) {
+        for (let depth = $from.depth; depth > 0; depth -= 1) {
+          const name = $from.node(depth).type.name;
+          if (name !== 'table_cell' && name !== 'table_header') continue;
+          // A cell selection is not a caret to write at: leave the table as it is.
+          const line = inlineLine(slice.content, schema, $from.parent);
+          // An invalid result is not dispatched, and the table is still not split by the default paste.
+          if (selection instanceof TextSelection && line.length) dispatchIfValid(view, () => view.state.tr.replaceSelection(new Slice(Fragment.from(line), 0, 0)));
+          return true;
+        }
       }
-      if (toggleTitleDepth($from) === null) return false;
-      // A paste that starts open takes its first textblock, whichever block it came in, as the title's own
-      // text; the blocks after it are what goes to the body. One that starts with a whole block puts all of it
-      // there, and so does one open through a block with no textblock to take (`<ul><li>` cut before its item's
-      // text): the lifting below makes blocks of what it holds.
-      const cut = slice.openStart > 0 ? cutHead(slice.content, slice.openStart) : null;
-      let head = cut?.head ?? null;
-      let rest = cut ? cut.rest : slice.openStart > 0 ? dropEmptyHead(slice.content) : slice.content;
-      // Open through a block that holds nothing to take and nothing to drop (a list item that starts with a
-      // toggle: the copy began at its title): inserted as blocks it would be an item with no paragraph. ProseMirror's own paste fits it.
-      if (slice.openStart > 0 && !cut && rest === slice.content) return false;
-      // A toggle list's title is `text*`: a wikilink cannot be a node there, and written as text in `<summary>`
-      // the link index would not count it. That text goes to the body as its own paragraph, link and marks intact.
-      if (head && $from.parent.type.name === 'details_summary' && head.content.content.some(node => node.type.name === 'wiki_link')) {
-        rest = Fragment.from(schema.nodes.paragraph.create(null, head.content)).append(rest);
-        head = null;
-      }
-      const blocks = fillClosedEnds(asBodyBlocks(rest, schema));
-      // No toggle past the title's text: ProseMirror's own paste takes it, as it does for any paste with none.
-      if (!blocks.size || !containsToggle(blocks)) return false;
-      return dispatchIfValid(view, () => {
-        const tr = view.state.tr.deleteSelection();
-        const depth = toggleTitleDepth(tr.selection.$from);
-        // The selection reached out of the title (from its start, through the toggle and past it): deleting it
-        // took the toggle with it, and there is no title to write at. The paste goes on as ProseMirror's own.
-        if (depth === null) return null;
-        const line = head ? inlineLine(Fragment.from(head), schema, tr.selection.$from.parent) : [];
-        if (line.length) tr.replaceSelection(new Slice(Fragment.from(line), 0, 0));
-        const start = tr.selection.$from.before(depth);
-        const toggle = tr.doc.nodeAt(start)!;
-        const bodyStart = start + 1 + toggle.firstChild!.nodeSize + 1;
-        tr.setNodeMarkup(start, undefined, { ...toggle.attrs, open: true }).insert(bodyStart, blocks);
-        return tr.setSelection(Selection.near(tr.doc.resolve(bodyStart + blocks.size), -1));
-      });
+      if (pasteAcrossToggleTitle(view, slice)) return true;
+      return pasteBlocksIntoTitle(view, slice);
     },
     // Milkdown's `#…␣` heading rule adds the typed hashes to a heading's level. In a toggle heading's
     // title, a level past 3 is refused by the filter above, but the rule has already claimed the space,

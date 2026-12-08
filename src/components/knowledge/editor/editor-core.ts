@@ -321,6 +321,9 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     })
     .use(detailsRemark)
     .use(commonmarkWithLocalSchemas)
+    // Before the toggle plugin: a plain-text paste the Markdown plugin recognises is parsed first, so raw
+    // Markdown (`- x`) can never reach a title as text (2026-12-08 spec, decision 1).
+    .use(markdownPastePlugins)
     .use(detailsPlugins)
     .use(safeImageSchema)
     .use(imagePolicyCtx)
@@ -331,7 +334,6 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(readerHints)
     .use(blockLinkPlugin)
     .use(pasteHtml)
-    .use(markdownPastePlugins)
     .use(notionKeys)
     .use(history)
     .use(listener)

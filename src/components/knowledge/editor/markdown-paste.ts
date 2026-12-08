@@ -4,6 +4,7 @@ import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from 
 import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
+import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
 
 /**
  * Plain text that reads as Markdown pastes as Markdown (2026-11-19 paste-and-links spec, decision 1).
@@ -89,6 +90,8 @@ const markdownPaste = $prose(
             // pasted `[[x]]` a wikilink node (`wiki-link.ts`) is what keeps its edge when the text also holds an address.
             view.someProp("transformPasted", (transform) => { slice = transform(slice, view, true); return undefined; });
             event.preventDefault();
+            if (pasteAcrossToggleTitle(view, slice)) return true;
+            if (pasteBlocksIntoTitle(view, slice)) return true;
             if (!pasteOverBlockRange(view, slice)) view.dispatch(state.tr.replaceSelection(slice).setMeta("uiEvent", "paste").scrollIntoView());
             return true;
           }
@@ -101,6 +104,8 @@ const markdownPaste = $prose(
           // stays the block it is, splitting that line, and takes the place of an empty one.
           const paragraph = state.schema.nodes.paragraph;
           const slice = new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0);
+          if (pasteAcrossToggleTitle(view, slice)) return true;
+          if (pasteBlocksIntoTitle(view, slice)) return true;
           if (pasteOverBlockRange(view, slice)) return true;
           const { $from, empty } = state.selection;
           const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
