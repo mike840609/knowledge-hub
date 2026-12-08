@@ -168,3 +168,67 @@ test.describe("a selection from a title through its toggle", () => {
     expect((await save(page)).trim()).toBe(pasted.trim());
   });
 });
+
+/** Selects the text of the table cell that reads `cell`, with the editor focused, as a drag inside it would. */
+async function selectCell(page: Page, surface: ReturnType<typeof surfaceOf>, cell: string) {
+  await surface.evaluate((element, wanted) => {
+    const text = Array.from(element.querySelectorAll("td, th")).find((node) => node.textContent === wanted)?.querySelector("p")?.firstChild ?? null;
+    if (!text) throw new Error(`no cell ${wanted}`);
+    (element as HTMLElement).focus();
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, text.textContent?.length ?? 0);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.dispatchEvent(new Event("selectionchange", { bubbles: true }));
+  }, cell);
+  await page.waitForTimeout(200);
+}
+
+type Copied = { html: string; text: string };
+
+/** Copies with the keyboard and returns what the editor put on the clipboard, read as the copy event bubbles. */
+async function copyWithKeyboard(page: Page): Promise<Copied> {
+  await page.evaluate(() => {
+    const store = window as unknown as { __copied?: Copied };
+    delete store.__copied;
+    window.addEventListener("copy", (event) => {
+      store.__copied = { html: event.clipboardData?.getData("text/html") ?? "", text: event.clipboardData?.getData("text/plain") ?? "" };
+    }, { once: true });
+  });
+  await page.keyboard.press("ControlOrMeta+c");
+  const handle = await page.waitForFunction(() => (window as unknown as { __copied?: Copied }).__copied);
+  return (await handle.jsonValue()) as Copied;
+}
+
+test.describe("an in-cell copy and a closed paragraph pasted into a title", () => {
+  test("the text of one table cell, copied with the keyboard, runs into a toggle's title; no table is added", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Cell copy"), `${OUTER}| c1 | c2 |\n| --- | --- |\n| d1 | d2 |\n`));
+    await expect(surface.locator("table")).toHaveCount(1);
+    await selectCell(page, surface, "d1");
+    const copied = await copyWithKeyboard(page);
+    expect(copied.html).toContain("d1");
+    await caretAtTitleEnd(page, surface);
+    await paste(page, surface, copied);
+    await expect(surface.locator("details summary")).toHaveText("Outerd1");
+    await expect(surface.locator("table")).toHaveCount(1);
+    await expect(surface.locator("details table")).toHaveCount(0);
+    const rendered = await toggles(surface);
+    expect(rendered.count).toBe(1);
+    expect(rendered.empty).toBe(0);
+    expect(await save(page)).toContain("<summary>Outerd1</summary>");
+  });
+
+  test("a closed single paragraph runs into a toggle's title as text", async ({ page }) => {
+    const surface = await openEditor(page, await createNote(page, await mySpace(page), unique("Closed paragraph"), OUTER));
+    await caretAtTitleEnd(page, surface);
+    await paste(page, surface, { html: '<p data-pm-slice="0 0 []">Closed one.</p>', text: "Closed one." });
+    await expect(surface.locator("details summary")).toHaveText("OuterClosed one.");
+    await expect(surface.locator("details [data-details-body] p").first()).toHaveText("Body");
+    const rendered = await toggles(surface);
+    expect(rendered.count).toBe(1);
+    expect(rendered.empty).toBe(0);
+    expect(await save(page)).toContain("<summary>OuterClosed one.</summary>");
+  });
+});

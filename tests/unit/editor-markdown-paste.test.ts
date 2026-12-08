@@ -414,3 +414,76 @@ describe("Markdown pasted over a selection that starts in a title and ends outsi
   });
 });
 
+
+// 2026-12-08 spec, decision 10 (review M3): a lone address keeps the link paste in and over a title, a trailing
+// newline or not, and other plain text with a trailing newline runs into the title without minting a block. The
+// toggle plugin used to take `https://…\n` as two paragraphs, so the selected words were replaced and an empty
+// paragraph was added to the body.
+describe("plain text with a trailing newline, and an address, in a toggle's title", () => {
+  const outer = (kind: "list" | "heading") => (kind === "list" ? LIST_TITLE : HEADING_TITLE) + "\nAfter\n";
+  /** Selects `words` inside the title `Outer` (the characters `ute`). */
+  const selectWords = (view: EditorView) => view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "Outer") - 4, endOf(view, "Outer") - 1))));
+  const linked = (doc: ProseNode) => {
+    const found: string[] = [];
+    doc.descendants(node => { if (node.isText && node.marks.some(mark => mark.type.name === "link")) found.push(`${node.text}->${node.marks.find(mark => mark.type.name === "link")!.attrs.href}`); });
+    return found;
+  };
+
+  it.each(["https://example.com", "https://example.com\n"])("%j over words in a toggle heading's title links them, as on main", async (text) => {
+    const { view } = await open(outer("heading"));
+    selectWords(view);
+    expect(paste(view, { "text/plain": text }).defaultPrevented).toBe(true);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(["Outer", "Body", "After"]);
+    expect(linked(view.state.doc)).toEqual(["ute->https://example.com"]);
+  });
+
+  it("an address with a trailing newline at a caret in a toggle heading's title is a link to itself, no block added", async () => {
+    const { view } = await open(outer("heading"));
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "https://example.com\n" });
+    expect(textblocks(view.state.doc)).toEqual(["Outerhttps://example.com", "Body", "After"]);
+    expect(linked(view.state.doc)).toEqual(["https://example.com->https://example.com"]);
+  });
+
+  it("an address over a crossing selection links the selection; the toggle stays, as on main", async () => {
+    const { view } = await open(outer("heading"));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "Outer") - 4, endOf(view, "After") - 2)));
+    paste(view, { "text/plain": "https://example.com\n" });
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(["Outer", "Body", "After"]);
+    expect(linked(view.state.doc).length).toBeGreaterThan(0);
+  });
+
+  it("an address with a trailing newline over words in a toggle list's title replaces them as text; no block added", async () => {
+    const { view } = await open(outer("list"));
+    selectWords(view);
+    paste(view, { "text/plain": "https://example.com\n" });
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(["Ohttps://example.comr", "Body", "After"]);
+  });
+
+  it.each([["list"], ["heading"]] as const)("`foo\\n` at a caret and over words in a toggle %s's title runs in, the body unchanged", async (kind) => {
+    const { editor, view } = await open(outer(kind));
+    const original = view.state.doc;
+    caretAt(view, endOf(view, "Outer"));
+    view.dispatch(closeHistory(view.state.tr));
+    paste(view, { "text/plain": "foo\n" });
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(["Outerfoo", "Body", "After"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    selectWords(view);
+    paste(view, { "text/plain": "foo\r\n" });
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["Ofoor", "Body", "After"]);
+    await roundTrip(editor);
+  });
+
+  it("two lines and a trailing newline: the first runs into the title, the second tops the body, no empty paragraph", async () => {
+    const { view } = await open(outer("list"));
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "foo\nbar\n" });
+    expect(textblocks(view.state.doc)).toEqual(["Outerfoo", "bar", "Body", "After"]);
+  });
+});

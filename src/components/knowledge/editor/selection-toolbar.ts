@@ -11,7 +11,7 @@ import {
 import { toggleStrikethroughCommand } from "@milkdown/kit/preset/gfm";
 import { posToDOMRect } from "@milkdown/kit/prose";
 import { closeHistory } from "@milkdown/kit/prose/history";
-import { AllSelection, NodeSelection, Plugin, PluginKey, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
+import { AllSelection, NodeSelection, Plugin, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 import type { Mark, Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -20,6 +20,7 @@ import { fieldClasses } from "@/components/ui/field";
 import { blockKind, codeText, type BlockKind, type EditorBlock } from "./block-actions";
 import { TURN_OPTIONS, turnEntry } from "./block-gutter";
 import { blocksTouched, turnBlocks } from "./block-sequence";
+import { pastedUrl, pasteUrlKey, urlPasteLinks } from "./paste-url";
 import { parseDocumentHref } from "@/modules/knowledge/domain/document-links";
 import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 import type { RenderedLinks } from "../rendered-links";
@@ -292,35 +293,33 @@ function clearFormatting(view: EditorView): boolean {
   return true;
 }
 
-const PASTED_URL = /^https?:\/\/\S+$/i;
-
 /**
  * Pasting one web address over selected text links the text instead of replacing it (design
  * decision 12); at a caret it pastes as a link to itself. Only a plain-text paste of a single http(s)
  * URL, whitespace nowhere inside it, in text that may carry a link; everything else pastes as before.
+ * What an address is and where this paste takes it are `paste-url.ts`'s, which the toggle plugin reads
+ * too, so it leaves exactly these pastes here (2026-12-08 toggle-title paste spec, decision 10).
  */
 const pasteUrlOverSelection = $prose(
   () =>
     new Plugin({
-      key: new PluginKey("khPasteUrlOverSelection"),
+      key: pasteUrlKey,
       props: {
         handlePaste(view, event) {
-          const text = event.clipboardData?.getData("text/plain").trim() ?? "";
+          const text = pastedUrl(event.clipboardData?.getData("text/plain") ?? "");
           const { selection, schema } = view.state;
           const type = schema.marks.link;
-          if (!view.editable || !type || !PASTED_URL.test(text) || !(selection instanceof TextSelection)) return false;
-          try { new URL(text); } catch { return false; }
+          // At a caret, where the text may carry a link and no code mark is in force; over a selection, as the
+          // Link button asks (`addMark` leaves a code block in the selection as it was).
+          if (!view.editable || !type || !text || !(selection instanceof TextSelection) || !urlPasteLinks(view.state)) return false;
           if (selection.empty) {
             // At a caret the address is pasted as a link to itself (2026-11-19 paste-and-links decision 2).
             const marks = view.state.storedMarks ?? selection.$from.marks();
-            if (!selection.$from.parent.type.allowsMarkType(type) || marks.some((mark) => mark.type.spec.code === true || mark.type.name === "inlineCode")) return false;
             event.preventDefault();
             const kept = marks.filter((mark) => mark.type !== type);
             view.dispatch(view.state.tr.replaceSelectionWith(schema.text(text, [...kept, type.create({ href: text })]), false).setStoredMarks(kept).scrollIntoView());
             return true;
           }
-          // As the Link button asks; `addMark` leaves a code block in the selection as it was.
-          if (!linkAllowed(view)) return false;
           event.preventDefault();
           view.dispatch(view.state.tr.addMark(selection.from, selection.to, type.create({ href: text })).scrollIntoView());
           return true;

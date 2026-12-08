@@ -1,13 +1,15 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
-import { Fragment, Slice, type Node as ProseNode } from "@milkdown/kit/prose/model";
+import { Fragment, Slice, type Node as ProseNode, type ResolvedPos } from "@milkdown/kit/prose/model";
 import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { EditorState, TextSelection } from "@milkdown/kit/prose/state";
+import { fixTables } from "@milkdown/kit/prose/tables";
+import * as proseView from "@milkdown/kit/prose/view";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
-import { asBodyBlocks, pasteAcrossToggleTitle, pasteBlocksIntoTitle, selectionCrossesToggleTitle, toggleHeadingLevelsValid } from "@/components/knowledge/editor/details-node";
+import { asBodyBlocks, deleteSelectionInTitle, pasteAcrossToggleTitle, pasteBlocksIntoTitle, selectionCrossesToggleTitle, toggleCrossing, toggleHeadingLevelsValid } from "@/components/knowledge/editor/details-node";
 import { toggleTitleDepth } from "@/components/knowledge/editor/details-toggle";
 import { slashCommands } from "@/components/knowledge/editor/slash-commands";
 
@@ -40,6 +42,8 @@ async function open(markdown = "", allowImage = false) {
   view.focus();
   return { editor, view };
 }
+/** ProseMirror's own clipboard parser (exported for tests, left out of its type declarations): the slice a paste is given. */
+const parseFromClipboard = (proseView as unknown as { __parseFromClipboard: (view: EditorView, text: string, html: string | null, plainText: boolean, $context: ResolvedPos) => Slice | null }).__parseFromClipboard;
 const caretAt = (view: EditorView, pos: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
 /** The position at the end of the first textblock whose text is `text`. */
 function endOf(view: EditorView, text: string) {
@@ -53,13 +57,17 @@ function endOf(view: EditorView, text: string) {
 }
 /** Dispatches a paste the way the browser does, and fails on what the handlers threw (ProseMirror reports it, it does not rethrow). */
 function paste(view: EditorView, data: Record<string, string>) {
+  expect(pasteReporting(view, data)).toEqual([]);
+}
+/** Dispatches a paste the way the browser does, and answers what the handlers threw. */
+function pasteReporting(view: EditorView, data: Record<string, string>) {
   const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
   Object.defineProperty(event, "clipboardData", { value: { getData: (type: string) => data[type] ?? "", files: [], types: Object.keys(data) } });
   const reported: unknown[] = [];
   const original = console.error;
   console.error = (...args: unknown[]) => { reported.push(args[0]); };
   try { view.dom.dispatchEvent(event); } finally { console.error = original; }
-  expect([...reported, ...errors]).toEqual([]);
+  return [...reported, ...errors.splice(0)];
 }
 /** What the editor itself puts on the clipboard for the current selection. */
 function copy(view: EditorView) {
@@ -553,11 +561,10 @@ describe("pasting across a selection that starts in a toggle's title", () => {
 
   it("ending at the toggle's end replaces it and leaves what follows", async () => {
     const { editor, view } = await open(outer);
-    // A doc-level boundary is not a valid TextSelection endpoint; between(…, 1) finds the inline position
-    // just after the toggle (the start of "After"), which is the selection a drag to the toggle's end makes.
-    const start = view.state.doc.resolve(startOf(view, "Outer"));
-    const end = view.state.doc.resolve(detailsEnd(view.state.doc));
-    view.dispatch(view.state.tr.setSelection(TextSelection.between(start, end, 1)));
+    // A doc-level boundary is not a valid TextSelection endpoint: the selection a drag past the toggle's end makes
+    // ends at the start of the following block, which is at or past the toggle's end.
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer"), startOf(view, "After"))));
+    expect(view.state.selection.to).toBeGreaterThanOrEqual(detailsEnd(view.state.doc));
     paste(view, TOGGLE_LIST);
     valid(view);
     expect(detailsCount(view.state.doc)).toBe(1);
@@ -567,26 +574,112 @@ describe("pasting across a selection that starts in a toggle's title", () => {
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
   });
 
-  it("ending inside the body keeps the existing default-paste path: nothing is split or swallowed", async () => {
+  it("from the title's start to the end of the body's text is the whole toggle: it is replaced, not filled", async () => {
     const { view } = await open(outer);
-    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer"), endOf(view, "Body"))));
-    paste(view, { "text/html": "<p>A</p><p>B</p>", "text/plain": "A\n\nB" });
+    const original = view.state.doc;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer"), endOf(view, "Body")))));
+    expect(selectionCrossesToggleTitle(view.state)).toBe(true);
+    paste(view, TOGGLE_LIST);
     valid(view);
+    expect(detailsCount(view.state.doc)).toBe(1);
     expect(emptyTitles(view.state.doc)).toBe(0);
-    expect(textblocks(view.state.doc)).toEqual(["A", "", "B", "After"]);
+    expect(textblocks(view.state.doc)).toEqual(["Title", "Inside", "After"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
   });
 
-  it("from mid-title into the body keeps the title prefix and routes the paste through the fitter", async () => {
+  it("from the title's start into the middle of the body keeps the toggle: the head is the title, the body's rest follows the paste", async () => {
+    const { view } = await open(outer);
+    const original = view.state.doc;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer"), endOf(view, "Body") - 2))));
+    expect(selectionCrossesToggleTitle(view.state)).toBe(false);
+    paste(view, { "text/html": "<p>A</p><p>B</p>", "text/plain": "A\n\nB" });
+    valid(view);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["A", "B", "dy", "After"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
+  });
+
+  it("from mid-title to the end of the body's text: the prefix stays the title, the emptied body block gives way to the paste", async () => {
     const { view } = await open(outer);
     const original = view.state.doc;
     view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, endOf(view, "Body")))));
     paste(view, { "text/html": "<p>A</p><p>B</p>", "text/plain": "A\n\nB" });
     valid(view);
-    // The deletion leaves the title ("Ou"), so this is the fitter, not the default paste: A joins the title
-    // at the caret and B tops the body (ahead of the body paragraph the deletion emptied). The default paste
-    // would leave the title at "Ou" and insert A and B as separate blocks.
     expect(emptyTitles(view.state.doc)).toBe(0);
-    expect(textblocks(view.state.doc)).toEqual(["OuA", "B", "", "After"]);
+    expect(textblocks(view.state.doc)).toEqual(["OuA", "B", "After"]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
+  });
+
+  // Review L1: ProseMirror's deleteSelection joined the body's rest into the title (`Ou|ter` … `Bo|dy` became the
+  // title `Oudy`), so the blocks pasted at the body's head came after `dy`, and a code block's rest put a newline in
+  // the title. The deletion keeps the toggle and joins nothing into the title (2026-12-08 spec, decision 2b).
+  it("from mid-title into the middle of the body keeps the selection's text order", async () => {
+    const { view } = await open(outer);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, endOf(view, "Body") - 2)));
+    paste(view, { "text/html": "<p>A</p><ul><li><p>B</p></li></ul>", "text/plain": "A\n\nB" });
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["OuA", "B", "dy", "After"]);
+  });
+
+  it("a single paragraph over mid-title into the body runs into the title and leaves the body's rest as its own block", async () => {
+    const { view } = await open(outer);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, endOf(view, "Body") - 2)));
+    paste(view, { "text/html": "<p>Tail para</p>", "text/plain": "Tail para" });
+    valid(view);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(textblocks(view.state.doc)).toEqual(["OuTail para", "dy", "After"]);
+  });
+
+  it("into a code block in the body: no line of the code's rest reaches the title", async () => {
+    const { editor, view } = await open("<details>\n<summary>Outer</summary>\n\n```\nl1\nl2\nl3\n```\n\n</details>\n\nAfter\n\n");
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, startOf(view, "l1\nl2\nl3") + 4)));
+    paste(view, { "text/html": "<p>X</p>", "text/plain": "X" });
+    valid(view);
+    const title = togglesTitled(view.state.doc, "OuX");
+    expect(title).toHaveLength(1);
+    expect(title[0].lastChild!.firstChild!.type.name).toBe("code_block");
+    expect(title[0].lastChild!.firstChild!.textContent).toBe("2\nl3");
+    expect(editor.getMarkdown()).toContain("<summary>OuX</summary>");
+  });
+
+  // Review M2: the open context a copy carries is resolved as for a toggle's body (decision 6, step 4): a list or a
+  // quote copied from inside stays one, a copy from inside a table is its cells' text; the prefix and the suffix stay
+  // blocks of their own, and nothing is lost.
+  const sources = "- li1\n- li2\n\n> q1\n>\n> q2\n\n| h1 | h2 |\n| --- | --- |\n| c1 | c2 |\n| d1 | d2 |\n\nTail\n\n";
+  const crossingCases: [string, (view: EditorView) => [number, number], string[], string | null][] = [
+    ["from inside a list: a list of the copied items", view => [startOf(view, "li1") + 1, startOf(view, "li2") + 2], ["i1", "li"], "bullet_list"],
+    ["from inside a quote: a quote of the copied paragraphs", view => [startOf(view, "q1") + 1, startOf(view, "q2") + 1], ["1", "q"], "blockquote"],
+    ["from inside one table cell: a paragraph of the cell's text", view => [startOf(view, "c1"), endOf(view, "c1")], ["c1"], null],
+    ["from a cell past the table: a paragraph of each cell's text, then the next block's", view => [startOf(view, "c1") + 1, startOf(view, "Tail") + 2], ["1", "c2", "d1", "d2", "Ta"], null],
+  ];
+  it.each(crossingCases)("an open copy %s, between the prefix and the suffix, one undo", async (_what, range, pasted, kind) => {
+    const { editor, view } = await open(`${sources}${outer}`);
+    const [from, to] = range(view);
+    const data = copyRange(view, from, to);
+    const original = view.state.doc;
+    const blocks = original.childCount;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 2, endOf(view, "After") - 2))));
+    paste(view, data);
+    valid(view);
+    const doc = view.state.doc;
+    expect(detailsCount(doc)).toBe(0);
+    expect(emptyTitles(doc)).toBe(0);
+    // The source blocks are untouched; the toggle and "After" are replaced by the prefix, the paste, the suffix.
+    const added: ProseNode[] = [];
+    for (let index = blocks - 2; index < doc.childCount; index += 1) added.push(doc.child(index));
+    expect(added[0].textContent).toBe("Ou");
+    expect(added[added.length - 1].textContent).toBe("er");
+    const middle = added.slice(1, -1);
+    expect(middle.flatMap(node => (node.isTextblock ? [node.textContent] : textblocks(node)))).toEqual(pasted);
+    if (kind) expect(middle.map(node => node.type.name)).toEqual([kind]);
+    else expect(middle.every(node => node.type.name === "paragraph")).toBe(true);
+    expect(nodesNamed(doc, "table")).toBe(1);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
     expect(undo(view.state, view.dispatch)).toBe(true);
     expect(docShape(view.state.doc)).toEqual(docShape(original));
   });
@@ -858,31 +951,87 @@ describe("pasting a copy from a toggle in a list item through the next item", ()
   });
 });
 
-// A copy that begins inside a table's rows arrives as a table whose first row is that row; the paste
-// transform makes it the header row and fillClosedEnds adds the body row, so a completed table goes to the
-// top of the body and no empty title is made (2026-12-08 spec, decision 5).
-describe.each(["list", "heading"] as const)("pasting a copy that begins inside a table's rows into a %s toggle", kind => {
-  it("completes the table at the body's head and creates no empty title", async () => {
-    const table = "| a | b |\n|---|---|\n| c1 | c2 |\n";
-    const { editor, view } = await open(`${table}\n${toggleMarkdown(kind, "Dest", "x", true)}`);
-    const data = copyRange(view, startOf(view, "c1"), endOf(view, "c2"));
+/** The texts of the blocks of the body of the first toggle titled `title`. */
+const bodyOf = (doc: ProseNode, title: string) => {
+  const texts: string[] = [];
+  togglesTitled(doc, title)[0].lastChild!.forEach(node => texts.push(node.textContent));
+  return texts;
+};
+
+// A copy that begins inside a table is flattened to its cells' text (2026-12-08 spec, decision 2c): the editor's own
+// copy of one cell's text comes back re-wrapped in `table > table_row > table_cell`, which has no header row and
+// cannot be completed, so it was swallowed in a title (review H1); a copy from a cell onward is the first cell's text
+// in the title and every other cell's text, then what followed the table, at the body's head (review M1).
+describe.each(["list", "heading"] as const)("pasting a copy that begins inside a table into a %s toggle's title", kind => {
+  const table = "| a | b |\n|---|---|\n| c1 | c2 |\n| d1 | d2 |\n\nTail\n\n";
+
+  it("from inside one cell: the cell's text runs into the title, nothing is swallowed and no table is pasted", async () => {
+    const { editor, view } = await open(`${table}${toggleMarkdown(kind, "Dest", "x", true)}`);
+    const data = copyRange(view, startOf(view, "c1"), endOf(view, "c1"));
+    expect(data["text/html"]).toContain("table_cell");
     caretAt(view, endOf(view, "Dest"));
+    const tables = nodesNamed(view.state.doc, "table");
     paste(view, data);
     valid(view);
-    expect(togglesTitled(view.state.doc, "Dest")).toHaveLength(1);
-    expect(emptyTitles(view.state.doc)).toBe(0);
-    const dest = togglesTitled(view.state.doc, "Dest")[0];
-    // The copied row became the header row and fillClosedEnds added the body row: the body's head is a
-    // completed table, not lifted paragraphs (revised spec, decision 5).
-    const body = dest.lastChild!;
-    const tableNode = body.firstChild!;
-    expect(tableNode.type.name).toBe("table");
-    expect(tableNode.childCount).toBe(2);
-    expect(tableNode.firstChild!.textContent).toBe("c1c2");
-    expect(tableNode.lastChild!.textContent).toBe("");
-    expect(body.child(1).textContent).toBe("x");
+    expect(togglesTitled(view.state.doc, "Destc1")).toHaveLength(1);
+    expect(bodyOf(view.state.doc, "Destc1")).toEqual(["x"]);
+    expect(nodesNamed(view.state.doc, "table")).toBe(tables);
     const saved = editor.getMarkdown();
     expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+
+  it("from part of one cell: only the copied characters run in", async () => {
+    const { view } = await open(`${table}${toggleMarkdown(kind, "Dest", "x", true)}`);
+    const data = copyRange(view, startOf(view, "d2") + 1, endOf(view, "d2"));
+    caretAt(view, endOf(view, "Dest") - 2);
+    paste(view, data);
+    valid(view);
+    expect(togglesTitled(view.state.doc, "De2st")).toHaveLength(1);
+  });
+
+  it("from a cell through the next row and past the table: every cell's text in order, as paragraphs, nothing lost", async () => {
+    const { editor, view } = await open(`${table}${toggleMarkdown(kind, "Dest", "x", true)}`);
+    const data = copyRange(view, startOf(view, "c1") + 1, startOf(view, "Tail") + 2);
+    caretAt(view, endOf(view, "Dest"));
+    const tables = nodesNamed(view.state.doc, "table");
+    paste(view, data);
+    valid(view);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(togglesTitled(view.state.doc, "Dest1")).toHaveLength(1);
+    expect(bodyOf(view.state.doc, "Dest1")).toEqual(["c2", "d1", "d2", "Ta", "x"]);
+    expect(nodesNamed(view.state.doc, "table")).toBe(tables);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+  });
+});
+
+// A closed single paragraph is inline content for a title like an open one (2026-12-08 spec, decision 2a; review
+// H1): ProseMirror placed it as a block, splitting the toggle and leaving an empty-title toggle after it.
+describe.each([
+  ["a toggle list", "list"],
+  ["a toggle heading", "heading"],
+] as const)("pasting a closed single paragraph into %s's title", (_name, kind) => {
+  it("runs in at the caret, in one toggle, with no empty title", async () => {
+    const { editor, view } = await open(toggleMarkdown(kind, "Outer", "Body", true));
+    const original = view.state.doc;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "Outer") - 2))));
+    paste(view, { "text/html": '<p data-pm-slice="0 0 []">Closed <strong>b</strong></p>', "text/plain": "Closed b" });
+    valid(view);
+    expect(detailsCount(view.state.doc)).toBe(1);
+    expect(emptyTitles(view.state.doc)).toBe(0);
+    expect(textblocks(view.state.doc)).toEqual(["OutClosed ber", "Body"]);
+    const saved = editor.getMarkdown();
+    expect((await open(saved)).editor.getMarkdown()).toBe(saved);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(docShape(view.state.doc)).toEqual(docShape(original));
+  });
+
+  it("over a selection inside the title replaces it", async () => {
+    const { view } = await open(toggleMarkdown(kind, "Outer", "Body", true));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, startOf(view, "Outer") + 1, endOf(view, "Outer") - 1)));
+    paste(view, { "text/html": '<p data-pm-slice="0 0 []">X</p>', "text/plain": "X" });
+    valid(view);
+    expect(textblocks(view.state.doc)).toEqual(["OXr", "Body"]);
   });
 });
 
@@ -1243,9 +1392,12 @@ describe.each([
   });
 });
 
-// A seeded run of copy and paste between random places of random toggle documents: whatever is copied from where and
-// pasted over what, the document holds only what the schema allows, no paste leaves more empty-title toggles than the
-// same deletion alone would, and every change undoes and redoes in one step (2026-12-08 spec, decision 7).
+// A seeded run of copy and paste between random places of random toggle documents (2026-12-08 spec, "Tests"): whatever
+// is copied from where — tables (in a cell, across rows, past them), code blocks, lists, quotes, toggles — closed or
+// open, or plain text with or without a trailing newline, and pasted over what, the document holds only what the
+// schema allows and every change undoes and redoes in one step. A paste whose selection starts in a title (routed)
+// leaves no more empty-title toggles than its deletion, keeps every wikilink and every character it pasted and did
+// not select, in the order pasted, and is never swallowed when it carries text.
 describe("copy and paste over random toggle documents", () => {
   const mulberry = (seed: number) => () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -1253,26 +1405,52 @@ describe("copy and paste over random toggle documents", () => {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  /** The non-whitespace characters of `text`, sorted, so two texts with the same characters compare equal. */
+  const chars = (text: string) => [...text.replace(/\s+/g, "")].sort().join("");
+  /** Whether the characters of `part` (whitespace aside) appear in `whole` in their order. */
+  const inOrder = (part: string, whole: string) => {
+    const want = part.replace(/\s+/g, "");
+    let at = 0;
+    for (const char of whole.replace(/\s+/g, "")) if (char === want[at]) at += 1;
+    return at === want.length;
+  };
+  const textOf = (doc: ProseNode, from = 0, to = doc.content.size) => doc.textBetween(from, to, "\n");
+  const wikiLinks = (node: ProseNode | Fragment) => {
+    const raws: string[] = [];
+    node.descendants(child => { if (child.type.name === "wiki_link") raws.push(String(child.attrs.raw)); });
+    return raws.sort();
+  };
 
-  it.each([20261205, 4242, 777])("never leaves a document the schema rejects, more empty titles than the deletion, or a non-undoable paste (seed %i, 250 cases)", async (seed) => {
+  it.each([20261205, 4242, 777])("keeps the schema, one-step undo, every wikilink and every character, and never swallows a routed paste (seed %i, 250 cases)", async (seed) => {
     const { editor, view } = await open("x\n");
     const { schema } = view.state;
-    const { paragraph, heading, bullet_list, list_item, blockquote, details, details_summary, details_heading, details_body } = schema.nodes;
+    const { paragraph, heading, bullet_list, list_item, blockquote, code_block, table, table_header_row, table_row, table_header, table_cell, details, details_summary, details_heading, details_body, wiki_link } = schema.nodes;
     const random = mulberry(seed);
     const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
     const words = ["Ab", "Cd", "Efg", "H", "Ij k", "Lmn"];
-    const text = () => schema.text(`${pick(words)}${random() < 0.5 ? ` ${pick(words)}` : ""}`);
+    const phrase = () => `${pick(words)}${random() < 0.5 ? ` ${pick(words)}` : ""}`;
+    const text = () => schema.text(phrase());
+    /** Inline content for a textblock that may hold a wikilink. */
+    const inline = () => (random() < 0.2 ? [text(), wiki_link.create({ raw: `[[${pick(words)}]]` }), text()] : [text()]);
+    const cell = (type: typeof table_cell) => type.create(null, paragraph.create(null, text()));
     const block = (depth: number): ProseNode => {
-      const kind = random() * (depth > 1 ? 4 : 7);
-      if (kind < 2) return paragraph.create(null, text());
-      if (kind < 3) return heading.create({ level: 1 + Math.floor(random() * 3) }, text());
+      const kind = random() * (depth > 1 ? 6 : 9);
+      if (kind < 2) return paragraph.create(null, inline());
+      if (kind < 3) return heading.create({ level: 1 + Math.floor(random() * 3) }, inline());
       if (kind < 4) return bullet_list.create(null, [list_item.create(null, paragraph.create(null, text())), list_item.create(null, paragraph.create(null, text()))]);
-      if (kind < 5) return blockquote.create(null, paragraph.create(null, text()));
-      const title = random() < 0.5 ? details_summary.create(null, text()) : details_heading.create(null, heading.create({ level: 1 + Math.floor(random() * 3) }, text()));
+      if (kind < 5) return blockquote.create(null, [paragraph.create(null, text()), paragraph.create(null, text())]);
+      if (kind < 5.5) return code_block.create(null, schema.text(`${phrase()}\n${phrase()}`));
+      if (kind < 6) {
+        const rows = Array.from({ length: 1 + Math.floor(random() * 2) }, () => table_row.create(null, [cell(table_cell), cell(table_cell)]));
+        return table.create(null, [table_header_row.create(null, [cell(table_header), cell(table_header)]), ...rows]);
+      }
+      const title = random() < 0.5 ? details_summary.create(null, text()) : details_heading.create(null, heading.create({ level: 1 + Math.floor(random() * 3) }, inline()));
       const body = Array.from({ length: 1 + Math.floor(random() * 2) }, () => block(depth + 1));
       return details.create({ open: random() < 0.5 }, [title, details_body.create(null, body)]);
     };
     const started = Date.now();
+    const routedBy: Record<string, number> = { copy: 0, closed: 0, text: 0, "text-newline": 0 };
+    let crossings = 0;
     const cases = 250;
     for (let index = 0; index < cases; index += 1) {
       const content = Fragment.fromArray(Array.from({ length: 2 + Math.floor(random() * 3) }, () => block(0)));
@@ -1282,43 +1460,95 @@ describe("copy and paste over random toggle documents", () => {
       const spots: number[] = [];
       for (let pos = 0; pos <= doc.content.size; pos += 1) if (doc.resolve(pos).parent.inlineContent) spots.push(pos);
       const range = () => { const [a, b] = [pick(spots), pick(spots)]; return a <= b ? [a, b] : [b, a]; };
-      const [from, to] = range();
-      const data = copyRange(view, from, to);
-      const [start, end] = range();
+      // The clipboard: the editor's copy, the same copy closed, or plain text with or without a trailing newline.
+      const way = pick(["copy", "copy", "closed", "text", "text-newline"] as const);
+      let data: Record<string, string>;
+      let pastedText: string;
+      let pastedLinks: string[];
+      if (way === "copy" || way === "closed") {
+        const [from, to] = range();
+        data = copyRange(view, from, to);
+        if (way === "closed" && data["text/html"]) data["text/html"] = data["text/html"].replace(/data-pm-slice="[^"]*"/, 'data-pm-slice="0 0 []"');
+        pastedText = "";
+        pastedLinks = [];
+      } else {
+        const lines = Array.from({ length: 1 + Math.floor(random() * 3) }, phrase);
+        pastedText = lines.join("\n");
+        data = { "text/plain": `${pastedText}${way === "text-newline" ? "\n" : ""}` };
+        pastedLinks = [];
+      }
+      // Paste targets are outside tables: a paste into a cell with no toggle is the table's own (and ProseMirror's
+      // known errors there are not this spec's); copies still come from anywhere, tables included.
+      const outsideTables = spots.filter(pos => { const $pos = doc.resolve(pos); for (let d = $pos.depth; d > 0; d -= 1) if ($pos.node(d).type.name === "table") return false; return true; });
+      if (!outsideTables.length) continue;
+      const [start, end] = (() => { const [a, b] = [pick(outsideTables), pick(outsideTables)]; return a <= b ? [a, b] : [b, a]; })();
       view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, start, end))));
-      const selection = view.state.selection;
-      const titleDepth = toggleTitleDepth(selection.$from);
-      const crossing = selectionCrossesToggleTitle(view.state);
-      // The bound mirrors the range the paste replaces: a crossing selection replaces from the toggle's
-      // boundary, and the structural skeletons ProseMirror makes around a residual tail come from that range.
-      const deletionDoc = crossing && titleDepth !== null
-        ? view.state.tr.delete(selection.$from.before(titleDepth), selection.to).doc
-        : view.state.tr.deleteSelection().doc;
-      // Decision 7's invariant is about the paste this plugin routes. A selection that starts in the title
-      // and ends inside the body can take the toggle with it; the fitter declines that one and ProseMirror's
-      // own paste runs, as it does for a single paragraph (the existing path). A toggle that arrived empty on
-      // the clipboard is an honest exception, counted here from the clipboard HTML.
-      const stillTitle = toggleTitleDepth(view.state.tr.deleteSelection().selection.$from) !== null;
-      const routed = crossing || (titleDepth !== null && stillTitle);
-      const limit = emptyTitles(deletionDoc) + clipboardEmptyTitles(data["text/html"]);
+      const state = view.state;
+      // What a copy pastes is the slice ProseMirror's clipboard parser makes of it at this place (the copy is what the
+      // editor wrote, which the table plugin's selection handling can make narrower than the range, and a closed
+      // copy of a partial table can parse to less): that slice is what the toggle paths are given.
+      if (data["text/html"]) {
+        const held = parseFromClipboard(view, data["text/plain"] ?? "", data["text/html"], false, state.selection.$from);
+        pastedText = held ? held.content.textBetween(0, held.content.size, "\n") : "";
+        pastedLinks = held ? wikiLinks(held.content) : [];
+      }
+      const crossing = toggleCrossing(state);
+      // Decision 7's invariant is about the pastes the toggle paths own: every one whose selection starts in a title.
+      const routed = toggleTitleDepth(state.selection.$from) !== null;
+      if (routed) routedBy[way] += 1;
+      if (crossing) crossings += 1;
+      // The bound mirrors what the paste deletes: a crossing selection replaces its range from the toggle's
+      // boundary; any other keeps the toggle (decision 2b). A toggle that arrived empty on the clipboard is an
+      // honest exception, counted here from the clipboard HTML.
+      const deletionDoc = crossing ? state.tr.delete(crossing.from, crossing.to).doc : deleteSelectionInTitle(state).doc;
+      // A closed copy of a toggle's body context is a `<details>` with no `<summary>`: parsed closed, ProseMirror
+      // gives it the empty title its schema requires, so it arrives as an empty-title toggle of the clipboard's own.
+      const titleless = way === "closed" ? (data["text/html"]?.match(/<details[^>]*>(?!<summary)/g) ?? []).length : 0;
+      const limit = emptyTitles(deletionDoc) + clipboardEmptyTitles(data["text/html"] ?? "") + titleless;
+      // What the document keeps of itself: everything outside the selection (a crossing range past the selection
+      // holds no text, decision 6).
+      const keptText = textOf(doc, 0, start) + textOf(doc, end);
+      const keptLinks = [...wikiLinks(doc.slice(0, start).content), ...wikiLinks(doc.slice(end).content)];
       try {
-        paste(view, data);
+        const thrown = pasteReporting(view, data);
+        // ProseMirror's own paste of a slice open through a table into a textblock outside one can throw inside its
+        // `replaceRange` and change nothing, as on `main`: no toggle is involved and these paths do not route it
+        // (2026-12-08 spec, "Related gaps recorded"). Every other paste throws nothing.
+        if (routed || !/<table/.test(data["text/html"] ?? "")) expect(thrown).toEqual([]);
         view.state.doc.check();
         expect(toggleHeadingLevelsValid(view.state.doc)).toBe(true);
-        if (routed) expect(emptyTitles(view.state.doc)).toBeLessThanOrEqual(limit);
         const saved = editor.getMarkdown();
         expect(saved).not.toMatch(/<\/summary>[^\n]/);
-        const pasted = docShape(view.state.doc);
-        if (JSON.stringify(pasted) !== JSON.stringify(shape)) {
+        const pastedDoc = view.state.doc;
+        const pasted = docShape(pastedDoc);
+        // Whether the paste dispatched a change (one history step), even one that leaves the same document.
+        const changed = view.state.doc !== state.doc;
+        if (routed) {
+          expect(emptyTitles(view.state.doc)).toBeLessThanOrEqual(limit);
+          expect(wikiLinks(view.state.doc)).toEqual([...keptLinks, ...pastedLinks].sort());
+          const after = textOf(view.state.doc);
+          expect(chars(after)).toBe(chars(keptText + pastedText));
+          expect(inOrder(pastedText, after)).toBe(true);
+          // The swallow bound is zero: a routed paste that carries text is always dispatched.
+          if (pastedText.trim() || pastedLinks.length) expect(changed).toBe(true);
+        }
+        if (changed) {
           expect(undo(view.state, view.dispatch)).toBe(true);
-          expect(docShape(view.state.doc)).toEqual(shape);
+          expect(docShape(view.state.doc), "undo").toEqual(shape);
           expect(redo(view.state, view.dispatch)).toBe(true);
-          expect(docShape(view.state.doc)).toEqual(pasted);
+          // A paste that leaves a table cut across its rows (ProseMirror's own paste of one, or a selection that ended
+          // inside a table) is completed by the table plugin on the change that follows, so its redo gives the
+          // completed table: recorded out of scope in the toggle heading spec ("Redo of a paste that holds a table
+          // cut across its rows"). The undo is exact either way.
+          if (!fixTables(EditorState.create({ doc: pastedDoc }))) expect(docShape(view.state.doc), "redo").toEqual(pasted);
         }
       } catch (error) {
-        throw new Error(`seed ${seed} case ${index}: copy ${from}-${to} of ${doc.toString()}, paste ${start}-${end}, ${data["text/html"]}: ${String(error)} AFTER ${view.state.doc.toString()} DEL ${deletionDoc.toString()}`);
+        throw new Error(`seed ${seed} case ${index} (${way}, routed ${routed}): ${doc.toString()}, paste ${start}-${end}, ${JSON.stringify(data)}: ${String(error)} AFTER ${view.state.doc.toString()} DEL ${deletionDoc.toString()}`);
       }
     }
+    // The run reaches the routed paths with every kind of clipboard, crossing selections among them.
+    for (const kind of ["copy", "closed", "text", "text-newline"]) expect(routedBy[kind], kind).toBeGreaterThan(5);
+    expect(crossings).toBeGreaterThan(5);
     expect(Date.now() - started).toBeLessThan(15000);
   });
 });
