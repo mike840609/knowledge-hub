@@ -521,7 +521,11 @@ export function dispatchBlockAction(view: EditorView, transaction: Transaction, 
   transaction.setSelection(Selection.near(transaction.doc.resolve(caret), bias));
   if (clearStoredMarks) transaction.setStoredMarks([]);
   view.dispatch(closeHistory(transaction).scrollIntoView());
-  view.dispatch(closeHistory(view.state.tr));
+  // The closing step must carry the clear too: an empty transaction's stored marks otherwise resolve back to
+  // the selection's own (a link at the caret's boundary), undoing the clear that was just made.
+  const closing = closeHistory(view.state.tr);
+  if (clearStoredMarks) closing.setStoredMarks([]);
+  view.dispatch(closing);
   view.focus();
 }
 

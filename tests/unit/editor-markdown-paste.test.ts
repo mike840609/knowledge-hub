@@ -515,11 +515,17 @@ describe("a link in a toggle list's title", () => {
 
   it("a URL pasted at a caret in the title is a link to itself", async () => {
     const { editor, view } = await open(outer);
+    const original = view.state.doc;
     caretAt(view, endOf(view, "Outer"));
+    view.dispatch(closeHistory(view.state.tr));
     expect(paste(view, { "text/plain": "https://example.com" }).defaultPrevented).toBe(true);
     expect(textblocks(view.state.doc)).toEqual(["Outerhttps://example.com", "Body", "After"]);
     expect(linked(view.state.doc)).toEqual(["https://example.com->https://example.com"]);
     expect(editor.getMarkdown()).toContain('<summary>Outer<a href="https://example.com">https://example.com</a></summary>');
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    expect(redo(view.state, view.dispatch)).toBe(true);
+    expect(linked(view.state.doc)).toEqual(["https://example.com->https://example.com"]);
   });
 
   it("a backslash address is normalized before it reaches the writer", async () => {

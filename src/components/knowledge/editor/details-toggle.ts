@@ -95,9 +95,11 @@ function dissolveDetails(view: EditorView, detailsPos: number, caretPos: number)
     ? (summary.firstChild!.content.size ? [summary.firstChild!] : [])
     : summary.content.size ? [paragraph.create(null, marksAs(summary.content, paragraph))] : [];
   body.forEach(child => { blocks.push(child); });
-  // Clearing the stored marks after the caret is placed keeps a dissolve from continuing the title's link at
-  // a boundary (ProseMirror's inclusive-mark rule): typing after it is plain text.
-  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos, 1, true);
+  // Clearing the stored marks after the caret is placed keeps a toggle list's dissolve from continuing the
+  // title's link at a boundary (ProseMirror's inclusive-mark rule): typing after it is plain text. A toggle
+  // heading's dissolve is left as it was.
+  const clearStoredMarks = summary.type.name === "details_summary";
+  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos, 1, clearStoredMarks);
   return true;
 }
 /** Backspace where the editor cannot move: the start of a summary, or the start of the first

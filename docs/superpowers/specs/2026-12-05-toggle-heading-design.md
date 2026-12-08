@@ -1,7 +1,8 @@
 # Toggle heading
 
 Notion's `/toggle heading`: a heading whose content folds under it. The editor
-already has a toggle *list* — a `<details>` with a plain-text `<summary>`
+already has a toggle *list* — a `<details>` with a `<summary>` of text (and,
+since `2026-12-08-toggle-title-link-paste-design.md`, a link)
 (`details-node.ts`, `2026-10-12-reader-html-subset-design.md`, editor
 Notion-parity spec decision 17). This spec adds the second kind of toggle: one
 whose title is a heading of level 1, 2 or 3, with the blocks below it as its
@@ -137,10 +138,10 @@ body. Nothing is stored but Markdown; no field, table or column is added.
   summary, and any other Markdown there, remain text. The subset still emits
   only `details`, `summary` and `div` for it, plus the heading the Markdown
   already was; no attribute but `open` is read from the author's tags.
-- The toggle list's rule that a summary is plain text (Notion-gaps decision 5)
-  is unchanged; a toggle heading's title is not a summary of that kind. Since
-  `2026-12-08-toggle-title-link-paste-design.md` a toggle list's summary holds
-  text and the `link` mark only; it still holds no heading and no `wiki_link`.
+- The toggle list's rule that a summary holds no heading and no `wiki_link`
+  (Notion-gaps decision 5) is unchanged; a toggle heading's title is not a
+  summary of that kind. Since `2026-12-08-toggle-title-link-paste-design.md` a
+  toggle list's summary holds text and the `link` mark only.
 
 ## Follow-up fixes
 

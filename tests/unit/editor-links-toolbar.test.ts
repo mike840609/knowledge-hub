@@ -448,6 +448,8 @@ describe("the link field in a toggle list's title", () => {
     keydown(view.dom, { key: "k", metaKey: true });
     toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')!.click();
     expect(editor.getMarkdown()).toContain("<summary>Outer words here</summary>");
+    undo(view.state, view.dispatch);
+    expect(editor.getMarkdown()).toContain('<a href="https://example.com">words</a>');
   });
 
   it.each([["tel:123"], ["ftp://example.com"], ["https://e/a\\b"]])("refuses %j with aria-invalid, Save disabled and no dispatch", async (address) => {

@@ -548,8 +548,9 @@ For **any** slice, one transaction does:
    with the block after the selection and can leave an empty title (a later
    toggle's) at the join.
 3. `prefix`: the title's inline content before the selection's start. For a
-   `details_summary` it is `$from.parent.textBetween(0, $from.parentOffset)`
-   (text only); for a `details_heading` it is
+   `details_summary` it is its inline content filtered to a paragraph's allowed
+   marks, so a link survives as a paragraph (2026-12-08 toggle title link spec);
+   for a `details_heading` it is
    `$from.parent.content.cut(0, $from.parentOffset)` with its marks and
    `wiki_link`s. If it is whitespace-only or empty, there is no prefix block.
 4. `blocks = fillClosedEnds(asBodyBlocks(closed.content, schema))`. The open
@@ -1073,9 +1074,9 @@ the same Markdown.
   a paragraph, a table cell and a toggle heading's title writes
   `[words](https://example.com)` and keeps the words. `Mod-k` over a selection
   in the same title falls through to the palette. Root cause: `details_summary`
-  is `text*` with `marks: ''` (`details-node.ts`), so the link path is skipped
-  and ProseMirror's default text paste replaces the selection; the summary
-  writer only escapes `textContent`. **Closed by
+  was `text*` with `marks: ''` (`details-node.ts`), so the link path was skipped
+  and ProseMirror's default text paste replaced the selection; the summary
+  writer only escaped `textContent`. **Closed by
   `2026-12-08-toggle-title-link-paste-design.md`**, which allows the `link` mark
   and writes a link as raw `<a href="…">words</a>` inside `<summary>` (not
   `[words](url)`, which GitHub draws literally). This work must not change the

@@ -193,6 +193,7 @@ describe("every path that makes or reads a summary keeps a link", () => {
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)));
     expect(handleDetailsBackspace(view)).toBe(true);
     expect(editor.getMarkdown()).toBe("See [notes](https://example.com)\n\nBody\n");
+    expect(view.state.storedMarks).toEqual([]);
     expect(undo(view.state, view.dispatch)).toBe(true);
     expect(view.state.doc.eq(original)).toBe(true);
 
@@ -205,12 +206,21 @@ describe("every path that makes or reads a summary keeps a link", () => {
 
   it("dissolves with Delete at the title's end and clears the stored marks", async () => {
     const { editor, view } = await open(LINKED);
+    const original = view.state.doc;
+    const { undo } = await import("@milkdown/kit/prose/history");
     const end = 2 + firstSummary(view.state.doc).content.size;
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)));
     expect(handleDetailsForwardDelete(view)).toBe(true);
     expect(editor.getMarkdown()).toBe("See [notes](https://example.com)\n\nBody\n");
+    expect(view.state.storedMarks).toEqual([]);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, end)));
+    expect(handleDetailsForwardDelete(view)).toBe(true);
     view.dispatch(view.state.tr.insertText("x"));
     expect(linkedText(view.state.doc)).toEqual(["notes->https://example.com"]);
+    expect(editor.getMarkdown()).toContain("See [notes](https://example.com)x");
   });
 
   it("converts a paragraph with a link and keeps it, through every Turn-into entry", async () => {

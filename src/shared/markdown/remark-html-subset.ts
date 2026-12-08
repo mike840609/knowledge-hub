@@ -36,32 +36,37 @@ function element(tagName: string, children: RootContent[], properties: Record<st
   return { type: "khElement", data: { hName: tagName, hProperties: properties, ...data }, children } as unknown as RootContent;
 }
 
-/**
- * Where an offset in an `html` node's own value stands on the page. The reader's own trim and the
- * segment's offset are already added by the caller, so a link's line is its line in the document,
- * not the block's.
- */
-function positionAt(node: RootContent, offset: number): { line: number; column: number; offset?: number } | undefined {
-  const start = node.position?.start;
-  if (!start) return undefined;
-  const value = (node as { value: string }).value;
-  const before = value.slice(0, offset);
-  const lines = before.split("\n").length - 1;
-  return {
-    line: start.line + lines,
-    column: lines === 0 ? start.column + offset : offset - before.lastIndexOf("\n"),
-    offset: start.offset === undefined ? undefined : start.offset + offset,
-  };
-}
-
 /** The mdast children of a summary: text segments, and a link segment whose href the reader can draw. */
 function summaryChildren(node: RootContent, segments: readonly SummarySegment[], base: number): RootContent[] {
+  const start = node.position?.start;
+  const value = (node as { value: string }).value;
+  // Built once, on the first link: a summary with many anchors must not copy the whole block per anchor.
+  let lineStarts: number[] | null = null;
+  const positionAt = (offset: number): { line: number; column: number; offset?: number } | undefined => {
+    if (!start) return undefined;
+    if (!lineStarts) {
+      lineStarts = [0];
+      for (let index = 0; index < value.length; index += 1) if (value[index] === "\n") lineStarts.push(index + 1);
+    }
+    let low = 0;
+    let high = lineStarts.length - 1;
+    while (low < high) {
+      const middle = (low + high + 1) >> 1;
+      if (lineStarts[middle] <= offset) low = middle;
+      else high = middle - 1;
+    }
+    return {
+      line: start.line + low,
+      column: offset - lineStarts[low] + (low === 0 ? start.column : 1),
+      offset: start.offset === undefined ? undefined : start.offset + offset,
+    };
+  };
   return segments.map((segment): RootContent => {
     if (segment.kind === "text") return { type: "text", value: segment.text };
     const href = segment.href.trim();
     if (!summaryHrefAllowed(href)) return { type: "text", value: segment.text };
-    const start = positionAt(node, base + segment.offset);
-    const end = positionAt(node, base + segment.offset + segment.length);
+    const start = positionAt(base + segment.offset);
+    const end = positionAt(base + segment.offset + segment.length);
     return { type: "link", url: href, children: [{ type: "text", value: segment.text }], ...(start && end ? { position: { start, end } } : {}) } as Link;
   });
 }
