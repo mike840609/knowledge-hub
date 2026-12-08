@@ -262,7 +262,8 @@ export function closePastedToggles(slice: Slice): Slice {
  * marks kept where `parent` allows them. Nothing is dropped but markup: a line break (a hard break, or a newline
  * in a code block's text) is a space, since one on a line would be lost or written as a raw newline, and an
  * image is its alt text. Only a place that holds a wikilink gets one here: a cell's paragraph, a toggle
- * heading's title (a toggle list's title is given only the text of a block that has none in it).
+ * heading's title. A toggle list's title keeps text and a representable link; a block holding a wikilink is
+ * moved to the body before this runs.
  */
 function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): ProseNode[] {
   const out: ProseNode[] = [];
@@ -609,7 +610,8 @@ function cutNestedToggleTitle(content: Fragment, root = true): { head: ProseNode
  * Everything else in a title is owned, including a paste that carries nothing (swallowed: an empty paragraph must
  * not split the toggle) and one whose transactions cannot be made valid (swallowed rather than left to
  * ProseMirror's own paste, which is exactly the split). A toggle list's title with a first textblock holding a
- * wikilink sends that block whole to the body, because a summary is text and the link would lose its edge there.
+ * wikilink sends that block whole to the body, because a summary holds text and the link mark only: the node
+ * cannot live there, and written as text it would lose its edge.
  */
 export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
   const { state } = view;
