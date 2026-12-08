@@ -156,6 +156,7 @@ curl -fsS https://<domain>/api/health      # {"ok":true}
 | --- | --- |
 | 所有請求 503 / timeout | 免費資料庫正在喚醒。重試；升級到 always-on 方案可消除。 |
 | `no more connections allowed` | 方案的連線上限到了。把 `KM_DB_POOL_SIZE` 降到 1，或升級方案。 |
+| `503` 且代碼為 `DATABASE_BUSY`（「no free connections right now」） | 同樣是連線上限，由「手上沒有任何連線」的 instance 回報：一次取得連線以 `Too many connections` 結束後，接下來 10 秒內直接回覆，不再等滿 `KM_DB_ACQUIRE_TIMEOUT_MS`。靜止一段時間後的第一個請求仍要等。處理方式相同：降低 `KM_DB_POOL_SIZE` 或升級方案。 |
 | `Database operation failed.`，log 的 cause 是 `ER_SOCKET_UNEXPECTED_CLOSE` | pooler 關掉了「同一個 transaction 一次送出多個查詢」的連線。新版 build 已固定 `pipelining: false`；請重新部署，或先改用 direct URL。 |
 | TLS 驗證錯誤 | 確認 host。只有在確認端點無法提供公開憑證時才用 `KM_DB_SSL=trust`。 |
 | Migration ledger `FAILED` | migration 中斷。明確修復 schema，只清掉該筆 ledger row；切勿修改 checksum。 |
