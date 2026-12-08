@@ -475,6 +475,33 @@ describe("summaryMarkdownChildren", () => {
     expect(out[1].type).toBe("link");
   });
 
+  it("the summary parse runner hands a link node on, and an unexpected child as text", async () => {
+    const { view } = await open();
+    const type = view.state.schema.nodes.details_summary;
+    const seen: unknown[] = [];
+    const state = {
+      openNode: () => state,
+      next: (nodes: unknown[]) => { seen.push(...nodes); return state; },
+      closeNode: () => state,
+    };
+    (type.spec.parseMarkdown as { runner: (state: unknown, node: unknown, type: unknown) => void }).runner(state, {
+      type: "khElement",
+      data: { hName: "summary" },
+      children: [
+        { type: "text", value: "Outer " },
+        { type: "link", url: "https://e.example", children: [{ type: "text", value: "words" }] },
+        { type: "wikiLink", value: "[[NotALink]]" },
+        { type: "emphasis", children: [{ type: "text", value: "em" }] },
+      ],
+    }, type);
+    expect(seen).toEqual([
+      { type: "text", value: "Outer " },
+      { type: "link", url: "https://e.example", children: [{ type: "text", value: "words" }] },
+      { type: "text", value: "[[NotALink]]" },
+      { type: "text", value: "em" },
+    ]);
+  });
+
   it("drops a boundary break, writes an inner one as a space, and drops an empty link", () => {
     const out = summaryMarkdownChildren([
       { type: "break" },

@@ -288,6 +288,11 @@ describe("the HTML subset in the rendered document", () => {
       expect(end).toMatch(/See <a [^>]*href="https:\/\/example.com"[^>]*>notes<.*<\/a><\/summary>/);
     });
 
+    it("marks a toggle list's summary in mdast data, never as an author-visible attribute", () => {
+      const html = render(folded('<details>\n<summary>Outer words</summary>'));
+      expect(html).not.toContain("khToggleListSummary");
+    });
+
     it("still reads an empty summary as Details", () => {
       expect(shape(folded("<details>\n<summary></summary>"))).toBe("<details><summary>Details</summary><div><p>Body <strong>here</strong>.</p></div></details>");
       expect(shape(folded("<details>\n<summary>   </summary>"))).toBe("<details><summary>Details</summary><div><p>Body <strong>here</strong>.</p></div></details>");

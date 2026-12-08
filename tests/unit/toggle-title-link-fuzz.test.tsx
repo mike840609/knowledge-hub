@@ -151,6 +151,11 @@ describe("the hostile-input fuzz", () => {
 
   it.each(RAW_CASES)("$name: a raw hostile anchor is safe, and the opening line is byte for byte", async ({ markdown, placement }) => {
     expectReaderSafe(markdown);
+    if (placement === "block") {
+      const html = render(markdown);
+      expect(html).toMatch(/<details[^>]*><summary[^>]*>Details<\/summary><div>/);
+      expect(html).toContain("&lt;summary");
+    }
     if (placement === "opening") {
       const error = vi.spyOn(console, "error").mockImplementation(() => {});
       try {

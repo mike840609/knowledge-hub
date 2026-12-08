@@ -1,7 +1,7 @@
 /**
  * Markdown that says something about links, with the links it says.
  *
- * Two suites read this list, and that is the point of it:
+ * Eight suites read this list, and that is the point of it:
  *
  * - `document-links-extract.test.ts` asserts that `extractDocumentLinks(markdown)` finds
  *   exactly `links` — the extractor's rule table.
@@ -9,6 +9,9 @@
  *   same links after opening it and after editing next to them. Whatever the extractor
  *   counts as a link, the editor must not lose; whatever it does not count as one
  *   (a `\[\[x\]\]` the author escaped, `[[x]]` in code), the editor must not turn into one.
+ * - `editor-block-actions.test.ts`, `editor-block-range.test.ts`, `editor-find-replace.test.ts`,
+ *   `editor-links-toolbar.test.ts`, `editor-notion-keys.test.ts` and `escaped-wikilinks.test.ts`
+ *   hold edits, moves, find/replace, pastes, keys and escapes to the same links.
  *
  * So the rule table is the editor's specification, and the two cannot drift apart: a new
  * rule goes in here once and both suites pick it up.
