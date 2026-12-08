@@ -89,6 +89,36 @@ test.describe("on a phone", () => {
     await expect(surface).not.toBeFocused();
   });
 
+  test("has its top and room in the same task that shows it, before any frame", async ({ page }) => {
+    await openNote(page, "Plain line\n");
+    const seen = await page.evaluate(() => {
+      const bar = document.querySelector<HTMLElement>(".kh-format-bar")!;
+      const editor = document.querySelector<HTMLElement>(".kh-editor")!;
+      const surface = document.querySelector<HTMLElement>('main .ProseMirror[aria-label="Content"]')!;
+      const snapshot = () => ({
+        hidden: bar.hidden,
+        top: bar.style.top,
+        room: editor.style.getPropertyValue("--kh-format-bar-height"),
+        rectTop: bar.getBoundingClientRect().top,
+      });
+      const before = snapshot();
+      // The plugin's focus listener runs inside this task, synchronously with focus(): nothing is left to a frame.
+      surface.focus();
+      const after = snapshot();
+      const viewport = window.visualViewport;
+      return { before, after, viewportBottom: viewport ? viewport.offsetTop + viewport.height : window.innerHeight };
+    });
+    // Nothing has shown the bar yet, so no top or room is left over from an earlier showing.
+    expect(seen.before).toEqual({ hidden: true, top: "", room: "", rectTop: 0 });
+    expect(seen.after.hidden).toBe(false);
+    // Both are set in this task, not a frame later: on the merge before this change, both are "" at this point.
+    expect(seen.after.top).toMatch(/^\d+(?:\.\d+)?px$/);
+    expect(seen.after.room).toMatch(/^\d+(?:\.\d+)?px$/);
+    // The top is where the bar is, and the room it asks for is the gap the selection toolbar clears from that top.
+    expect(seen.after.rectTop).toBeCloseTo(Number.parseFloat(seen.after.top), 0);
+    expect(seen.viewportBottom - seen.after.rectTop).toBeCloseTo(Number.parseFloat(seen.after.room), 0);
+  });
+
   test("Block actions opens the caret block's menu on the phone, without the gutter over the text", async ({ page }) => {
     const { surface } = await openNote(page, "First line\n\nSecond line\n");
     await caretAtEnd(page, surface.locator("p").filter({ hasText: /^First line$/ }), "First line");

@@ -27,17 +27,28 @@ import { COMMENT_SHORTCUT, isCommentShortcut } from "../review-shortcut";
 
 const tooltip = tooltipFactory("khSelectionToolbar");
 
+/** The bar's place, as the inset needs it: whether it shows, and its top in the layout viewport's client coordinates. */
+export type BarBox = { hidden: boolean; top: number };
 /**
- * What the selection toolbar keeps clear at the bottom of its boundary: the phone formatting bar's height while it shows
- * (it is fixed at the visual viewport's bottom, z-index 30, above the toolbar's 20), else 0
- * (2026-12-05 mobile format bar spec, review follow-up). `bar` is that bar's element, or null.
+ * What the selection toolbar keeps clear at the bottom: the distance from the visual viewport's bottom to the bar's
+ * own top, so the bar's place decides, not its height. A hidden bar, or one that a frame has not placed yet and sits
+ * below the viewport, clears nothing (2026-12-05 mobile format bar spec, decision 3).
  */
-export function barInset(bar: Pick<HTMLElement, "hidden" | "offsetHeight"> | null): { bottom: number } {
-  return { bottom: bar && !bar.hidden ? bar.offsetHeight : 0 };
+export function barInset(bar: BarBox | null, viewport: { height: number; offsetTop: number }): { bottom: number } {
+  if (!bar || bar.hidden) return { bottom: 0 };
+  return { bottom: Math.max(0, viewport.offsetTop + viewport.height - bar.top) };
+}
+/** The visual viewport's box, or the window's where there is none: the bar is placed against the same one. */
+function viewportBox(): { height: number; offsetTop: number } {
+  const viewport = window.visualViewport;
+  return viewport ? { height: viewport.height, offsetTop: viewport.offsetTop } : { height: window.innerHeight, offsetTop: 0 };
 }
 /** The bar that shows: with two editors mounted the first in the document may be the hidden one. */
 export const visibleFormatBar = (root: ParentNode = document) => root.querySelector<HTMLElement>(".kh-format-bar:not([hidden])");
-const formatBarInset = () => barInset(visibleFormatBar());
+export const formatBarInset = (): { bottom: number } => {
+  const bar = visibleFormatBar();
+  return barInset(bar ? { hidden: bar.hidden, top: bar.getBoundingClientRect().top } : null, viewportBox());
+};
 
 export function markActive(view: EditorView, name: string): boolean {
   const type = view.state.schema.marks[name];
