@@ -70,8 +70,9 @@ describe("summaryHrefAllowed", () => {
     expect(summaryHrefAllowed(href)).toBe(false);
   });
 
-  it("rejects a C0 control character anywhere, including a NUL", () => {
+  it("rejects a C0 control character anywhere, including a NUL, and DEL", () => {
     expect(summaryHrefAllowed("https://e.example/a\u0000b")).toBe(false);
+    expect(summaryHrefAllowed("https://e.example/a\u007fb")).toBe(false);
   });
 });
 

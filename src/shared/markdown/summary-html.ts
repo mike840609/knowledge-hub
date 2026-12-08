@@ -39,12 +39,12 @@ export function decodeSummaryHref(href: string): string {
  *
  * `decodedHref` is what the reader hands the renderer, so a call site must
  * decode (and trim) first. A backslash, a protocol-relative `//`, a C0 control
- * character and every other scheme are refused.
+ * character (and DEL) and every other scheme are refused.
  */
 export function summaryHrefAllowed(decodedHref: string): boolean {
   const href = decodedHref.trim();
   if (!href) return false;
-  if (/[\u0000-\u001f]/.test(href)) return false;
+  if (/[\u0000-\u001f\u007f]/.test(href)) return false;
   if (href.includes("\\")) return false;
   if (href.startsWith("//")) return false;
   const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href);

@@ -329,10 +329,13 @@ describe("the HTML subset in the rendered document", () => {
 
     it.each([
       ["an attribute on the anchor", '<a href="https://e.example" onclick="x()">words</a>'],
+      ["a second attribute", '<a href="https://e.example" target="_blank">words</a>'],
       ["an upper-case anchor", '<A HREF="https://e.example">words</A>'],
       ["a single-quoted href", "<a href='https://e.example'>words</a>"],
       ["an empty link text", '<a href="https://e.example"></a>'],
       ["a nested tag", "<a href=\"https://e.example\"><b>words</b></a>"],
+      ["a nested summary", '<summary><a href="https://e.example">words</a></summary>'],
+      ["a raw ampersand entity", '<a href="jav&#x61;script:alert(1)">words</a>'],
     ])("keeps the Details fallback in the block form for %s", (_name, inner) => {
       const html = shape(folded(`<details>\n\n<summary>Outer ${inner}</summary>`));
       expect(html).toMatch(/^<details><summary>Details<\/summary><div>/);

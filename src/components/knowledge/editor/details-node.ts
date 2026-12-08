@@ -77,7 +77,21 @@ const summary = $node('details_summary', () => ({
   toDOM: () => ['summary', { class: 'kh-focus-ring', 'data-placeholder': 'Details' }, 0],
   parseMarkdown: {
     match: node => isSummary(node) && !holdsHeading(node),
-    runner: (state, node, type) => { state.openNode(type).next(node.children).closeNode(); },
+    runner: (state, node, type) => {
+      state.openNode(type);
+      // Milkdown's `remarkLineBreak` turns a summary written on its own lines into `break` children. A `text*`
+      // title cannot hold a hardbreak, and `createAndFill` would fail and drop the whole title. A boundary line
+      // break is dropped (the title is one line, as the writer and reader already spell it) and an inner one is
+      // a space, as `summaryFromInline` writes a line break; text and link children keep their own runners.
+      const children = [...(node.children ?? [])];
+      while (children[0]?.type === 'break') children.shift();
+      while (children.at(-1)?.type === 'break') children.pop();
+      for (const child of children) {
+        if (child.type === 'break') state.addText(' ');
+        else state.next([child]);
+      }
+      state.closeNode();
+    },
   },
   toMarkdown: {
     match: node => node.type.name === 'details_summary',

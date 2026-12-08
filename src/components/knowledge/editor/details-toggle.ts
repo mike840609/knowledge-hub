@@ -43,7 +43,12 @@ export function toggleHeadingSkeleton(schema: Schema, level: number): ProseNode 
 export function inDetails(view: EditorView): boolean {
   return nearestDetailsOpener(view.state, view.state.selection.$from.pos) !== null;
 }
-/** Replaces the current paragraph or heading with a details disclosure; caret lands in the new empty body. One undo step. */
+/**
+ * Replaces the current paragraph or heading with a details disclosure; caret lands in the new empty body. One undo
+ * step. It normalizes through `summaryFromInline`, so every path that supports it keeps the title's text and a
+ * representable link. A caller that bypasses `canTurnInto` can still lose an unrepresentable link mark (the writer
+ * drops it, the words stay); the menu, shortcut and slash paths refuse such a block first.
+ */
 export function convertBlockToDetails(view: EditorView): boolean {
   if (!view.editable) return false;
   const { state } = view;

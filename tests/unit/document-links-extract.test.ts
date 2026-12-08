@@ -162,8 +162,10 @@ describe("a link in a toggle list's summary", () => {
 
   it("does not make an edge of an external address, an unsafe scheme, or a protocol-relative one", () => {
     for (const href of ["https://example.com", "javascript:alert(1)", "//evil.example/x"]) {
-      const markdown = `<details open>\n<summary>See <a href="${href}">words</a></summary>\n\nBody\n\n</details>\n`;
-      expect(extractDocumentLinks(markdown), href).toEqual([]);
+      // A `.md` link in the same document puts the parse (and the wiki walk) on the path that would read
+      // the summary's raw HTML; without it `MAY_LINK_TO_A_DOCUMENT` skips the parse and the assertion is vacuous.
+      const markdown = `<details open>\n<summary>See <a href="${href}">words</a></summary>\n\nBody [other](other.md)\n\n</details>\n`;
+      expect(linksAt(markdown).map(({ target }) => target), href).toEqual(["other.md"]);
     }
   });
 

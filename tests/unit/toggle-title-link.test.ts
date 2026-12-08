@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { Node as ProseNode, Schema } from "@milkdown/kit/prose/model";
-import { Fragment } from "@milkdown/kit/prose/model";
+import { DOMParser as PMDOMParser, Fragment } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { canTurnInto, turnBlockInto, turnInto } from "@/components/knowledge/editor/block-actions";
 import { convertBlockToDetails, handleDetailsBackspace, handleDetailsForwardDelete } from "@/components/knowledge/editor/details-toggle";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
@@ -271,5 +271,88 @@ describe("every path that makes or reads a summary keeps a link", () => {
     expect(restored.firstChild!.type.name).toBe("heading");
     expect(linkedText(restored)).toEqual(["notes->notes/other.md"]);
     expect(() => view.state.doc.check()).not.toThrow();
+  });
+});
+
+// An independent review's Medium: a summary written on its own lines must not lose its title (or link).
+describe("a multi-line summary", () => {
+  const firstSummary = (view: { state: { doc: ProseNode } }): ProseNode => {
+    let found: ProseNode | null = null;
+    view.state.doc.descendants((node) => { if (!found && node.type.name === "details_summary") found = node; return !found; });
+    if (!found) throw new Error("no summary");
+    return found as ProseNode;
+  };
+  const linked = (view: { state: { doc: ProseNode } }): { text: string; href: string }[] => {
+    const found: { text: string; href: string }[] = [];
+    firstSummary(view).descendants((node) => {
+      const mark = node.marks.find((entry) => entry.type.name === "link");
+      if (node.isText && mark) found.push({ text: node.text!, href: String(mark.attrs.href) });
+    });
+    return found;
+  };
+
+  it("keeps its words and writes them on one line, with no parser error", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { editor, view } = await open("<details open>\n<summary>\nOuter words\n</summary>\n\nBody\n\n</details>\n");
+      expect(firstSummary(view).textContent).toBe("Outer words");
+      const markdown = editor.getMarkdown();
+      expect(markdown).toContain("<summary>Outer words</summary>");
+      expect(markdown).not.toContain("<summary></summary>");
+      expect(error.mock.calls.flat().join(" ")).not.toContain("Cannot create node");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("keeps a link in a multi-line summary, with its href", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { editor, view } = await open('<details open>\n<summary>\nOuter <a href="https://example.com">words</a>\n</summary>\n\nBody\n\n</details>\n');
+      expect(firstSummary(view).textContent).toBe("Outer words");
+      expect(linked(view)).toEqual([{ text: "words", href: "https://example.com" }]);
+      const markdown = editor.getMarkdown();
+      expect(markdown).toContain('<summary>Outer <a href="https://example.com">words</a></summary>');
+      expect(markdown).not.toContain("<summary></summary>");
+      expect(error.mock.calls.flat().join(" ")).not.toContain("Cannot create node");
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("writes an inner line break as a space", async () => {
+    const { editor, view } = await open("<details open>\n<summary>Outer\nwords</summary>\n\nBody\n\n</details>\n");
+    expect(firstSummary(view).textContent).toBe("Outer words");
+    expect(editor.getMarkdown()).toContain("<summary>Outer words</summary>");
+  });
+
+  it("keeps text around a link in the extractor's own multi-line shape", async () => {
+    const { editor, view } = await open('<details open>\n<summary>\nSee <a href="notes/other.md">notes</a> here\n</summary>\n\nBody\n\n</details>\n');
+    expect(firstSummary(view).textContent).toBe("See notes here");
+    expect(linked(view)).toEqual([{ text: "notes", href: "notes/other.md" }]);
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain('<summary>See <a href="notes/other.md">notes</a> here</summary>');
+    expect(markdown).not.toContain("<summary></summary>");
+  });
+});
+
+// Clipboard HTML: the summary now allows the link mark, so the link mark's own `a[href]` parser applies.
+describe("a link in a summary from clipboard HTML", () => {
+  it("parses into the details_summary with the link mark on its words", async () => {
+    const { view } = await open();
+    const dom = document.createElement("div");
+    dom.innerHTML = '<details open><summary>Outer <a href="https://example.com">words</a> here</summary><div data-details-body><p>Body</p></div></details>';
+    const doc = PMDOMParser.fromSchema(view.state.schema).parse(dom);
+    expect(doc.firstChild?.type.name).toBe("details");
+    const summary = doc.firstChild!.firstChild!;
+    expect(summary.type.name).toBe("details_summary");
+    expect(summary.textContent).toBe("Outer words here");
+    const links: { text: string; href: string }[] = [];
+    summary.descendants((node) => {
+      const mark = node.marks.find((entry) => entry.type.name === "link");
+      if (node.isText && mark) links.push({ text: node.text!, href: String(mark.attrs.href) });
+    });
+    expect(links).toEqual([{ text: "words", href: "https://example.com" }]);
+    expect(() => doc.check()).not.toThrow();
   });
 });
