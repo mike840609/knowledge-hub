@@ -203,12 +203,19 @@ extraction) and `summarySegments` (text/link tokenizing). The Markdown writer in
   `>` → `&gt;`; the raw attribute therefore never contains a character the
   reader's href class (`[^"<>]*`) forbids. One helper does both the escape and
   the decode, so the writer and the reader cannot disagree.
-- The href is trimmed; if it is empty or fails `summaryHrefAllowed`
-  (decision 4), the run is written as its escaped text only — no anchor, and no
-  hostile attribute in the saved Markdown. The visible words survive; the
-  unrepresentable link does not.
+- The href is taken exactly as the mark holds it — not trimmed, not
+  lower-cased; if it fails `summaryHrefAllowed` (decision 4: empty,
+  surrounding whitespace, an upper-case scheme and the rest), the run is written
+  as its escaped text only — no anchor, and no hostile attribute in the saved
+  Markdown. This branch is a last line: decision 6 normalizes every link mark
+  in a title as it arrives, so the editor never holds one the writer would
+  drop, and what it shows is what is saved.
 - Only `href` is written. The link mark's optional `title` is not part of the
-  summary shape and is dropped.
+  summary shape; it is dropped **as the mark enters a title** (the same
+  normalization, decision 6), not silently at save. So a pasted Markdown
+  `[t](u "x")` shows and saves as `<a href="u">t</a>`, and two adjacent runs with
+  one href and different titles are one mark, one anchor, byte-stable from the
+  first save.
 - No other markup is emitted for a mark: a bold or code mark cannot be present
   (the schema does not allow it), and a `wiki_link` cannot be present (it is a
   node, not text).
@@ -232,8 +239,10 @@ one nested quantified regex:
 const SUMMARY_SHELL = /^<summary>([\s\S]*)<\/summary>$/i;
 // One token, tried where the scanner stands: an exact anchor, or a run of text.
 // The inner anchor grammar is exact: lower-case a/href, double quotes.
-const SUMMARY_LINK_AT = /^<a href="([^"<>]*)">([^<>]+)<\/a>/;
-const SUMMARY_ENTITY = /&(amp|lt|gt|quot);/g;
+const SUMMARY_LINK_AT = /<a href="([^"<>]*)">([^<>]+)<\/a>/y; // sticky: tried at the scanner's index
+// Two decoders, because text and href hold different entities:
+const TEXT_ENTITY = /&(amp|lt|gt);/g;       // decodeSummaryText: text and link text
+const HREF_ENTITY = /&(amp|lt|gt|quot);/g;  // decodeSummaryHref: the href only
 
 // Scans left to right; at each index either an exact <a href="…">text</a> is
 // consumed, or a run up to the next `<`/`>`; any other `<`/`>` fails the whole
@@ -241,6 +250,10 @@ const SUMMARY_ENTITY = /&(amp|lt|gt|quot);/g;
 // line arithmetic. Linear in the summary's length, with no backtracking.
 function summarySegments(inner: string): SummarySegment[] | null;
 ```
+
+A `&quot;` in **text** is not decoded: the writer never writes it there (text
+escapes only `&<>`), so it is the six characters `&quot;` as the author wrote
+them, as on `main`.
 
 `SUMMARY` for `DETAILS_OPEN`/`SUMMARY_ALONE` is the shell plus that validation:
 the regex finds the outer `<summary>…</summary>`, then `summarySegments`
@@ -285,7 +298,12 @@ summary, which is a document anyone can save.
   `summaryHrefAllowed`; a segment whose href fails is a `text` node with the
   same value. The link node carries the html block's `position` (`html.start` +
   `index + segment.offset`, newlines counted to that point), so the link index
-  reads it as it reads any Markdown link (decision 5). React Markdown then
+  reads it as it reads any Markdown link (decision 5). The offset is measured in
+  the html node's `value`, not in the trimmed string the reader tokenizes (the
+  trim's lead is added back). Inside a list item or a block quote, mdast's
+  `value` has the container's markers and indentation stripped, so the column
+  and the absolute `offset` are approximate there; only `line` is stored by the
+  index, and a summary is one line, so the stored line is exact. React Markdown then
   draws the link through the existing `a` → `MarkdownAnchor` component, with the
   same classes, `target="_blank"`, `rel="noreferrer noopener"` and document
   resolution as any Markdown link (decision 4).
@@ -315,10 +333,17 @@ above.
 
 ### 3b. Editor parse
 
-The summary's `parseMarkdown` runner hands its children back to the parser:
+The summary's `parseMarkdown` runner hands its children back to the parser,
+each one first made something a `text*` title with the `link` mark can hold:
 
 ```ts
-runner: (state, node, type) => { state.openNode(type).next(node.children).closeNode(); }
+runner: (state, node, type) => {
+  state.openNode(type).next(summaryMarkdownChildren(node.children)).closeNode();
+}
+// summaryMarkdownChildren: a `text` child as it is; a `link` child with its href
+// and only its words as one text child; any other child (a `wikiLink`, say) as a
+// `text` node holding the text it was written as — a `wikiLink`'s `value` is its
+// `[[…]]` exactly. A child with no words is dropped (no empty text node).
 ```
 
 This is the toggle heading's runner shape, and it is the correct one because
@@ -332,9 +357,50 @@ runs each child's own `parseMarkdown` runner: the commonmark `text` node's
 with the link mark on exactly the link's words.
 
 No manual mark construction is added, so a change to the link mark's own
-parser is picked up here automatically. If a future child type is not
-recognized, the parser throws `parserMatchError` rather than silently
-stringifying it, which a test pins as a parse failure rather than a lost word.
+parser is picked up here automatically.
+
+**`[[x]]` in a toggle list's title is text, in the editor too.** The editor
+runs `remarkDetailsSubset` before its wikilink plugin (`remarkWikiLinks`), so
+by the time the wikilink plugin walks the tree a toggle list's title is already
+a `khElement` summary holding text nodes. Left alone, the walk turned
+`See [[Other]] here` into `text`, `wikiLink`, `text`; the runner then built a
+`wiki_link` node inside the `text*` title, ProseMirror refused it, and
+Milkdown's `closeNode` swallowed the error and **dropped the whole title**: the
+document opened with an empty title and the next save wrote
+`<summary></summary>`. Two guards close it, each sufficient on its own:
+
+1. `replaceWikiLinks` (`replace-wiki-links.ts`, shared by the editor's
+   `remarkWikiLinks`, the reader's `remarkKnowledgeLinks` and the review
+   anchor) does not descend into a summary the subset marked as a toggle
+   list's (`TOGGLE_LIST_SUMMARY`), exactly as it does not descend into
+   `link`, `code` or `html`. This mirrors the extractor (decision 5): `[[x]]`
+   in a toggle list's title is text, shown literally by the reader (where
+   `remarkKnowledgeLinks` runs while the summary is still a raw `html` node),
+   and no edge. A toggle heading's summary is not marked, so its heading's
+   `[[x]]` stays a `wiki_link` and an edge.
+2. The runner above writes any child that is not text or a link as its
+   written text, so a plugin that later adds a node there costs nothing but
+   the node, never the title. A failure inside the title is therefore never
+   silent loss.
+
+`[[x]]` and `[[x|y]]` in a title open and save byte for byte, alone or beside a
+title link and a body wikilink. The extractor's rule table
+(`tests/fixtures/link-markdown.ts`) carries three cases for this — a relative
+`.md` link in a title; `[[x]]` in a title, no edge and the text kept; a title
+link plus a title `[[x]]` beside a body `[[x]]` — so `editor-wikilinks.test.ts`
+and `zz-wikilinks-composer.spec.ts` hold the editor to them (the CLAUDE.md
+wikilink invariant).
+
+**A title the editor cannot write back is not taken as a title.** In the
+editor (`editing`), the subset recognizes a summary only when every anchor's
+decoded href passes `summaryHrefAllowed`. A strict-shape anchor with a refused
+href (`tel:`, `javascript:`, a space-led or upper-case address) would otherwise
+become a toggle whose title holds the words without the link, and any
+unrelated save would rewrite the author's `<a href>` as plain text. Left
+unrecognized it is exactly what it was before this change: the opening-line
+form stays one raw `html` node written back byte for byte; the block form keeps
+`main`'s fallback (an empty title, the raw `<summary>` line in the body). The
+reader still recognizes it and shows the words as text (decision 4, §9).
 
 The round-trip test for this form: open
 `<details open>\n<summary>Outer <a href="https://example.com">words</a> here</summary>\n\nBody\n\n</details>`,
@@ -344,7 +410,9 @@ reopen to the same Markdown.
 `parseDOM` needs no rule of its own: the `link` mark's existing `a[href]`
 parser applies because the summary now allows the mark, so clipboard HTML
 `<summary>Outer <a href="…">words</a></summary>` becomes the link mark too.
-Other marks in pasted HTML are stripped by `marks: 'link'`.
+Other marks in pasted HTML are stripped by `marks: 'link'`; a link whose href
+the title cannot write loses its mark (the words stay), and a link's `title`
+attribute is dropped, by decision 6's entry normalizer in the same step.
 
 The Markdown writer (decision 3) is the inverse, so a saved document reopens
 with the same title. A round-trip test asserts this for text, link runs at
@@ -352,21 +420,51 @@ either end, escaped text, and two links.
 
 ### 4. URL policy
 
-`summaryHrefAllowed(decodedHref)` checks the **decoded** href (what the reader
-will hand the renderer), with one same-origin restriction this shape needs:
+`summaryHrefAllowed(href)` checks the **decoded** href (what the reader will
+hand the renderer) **exactly as it is held**. It is the one policy, implemented
+once in `summary-html.ts`, and every party asks it with the same string: the
+reader (`summary()`), the writer (decision 3), the link field and the URL paste
+(decision 6), the title fitters and the entry normalizer (`summaryAllowedMarks`,
+`normalizeSummaryLinks`), and `canTurnInto`. Nobody trims or lower-cases before
+asking, so no party can accept a value another refuses. The rule, in order:
 
-- **Allowed:** any relative address with no scheme — `/path`, `./x`, `../x`,
-  `notes/other.md`, `#heading`, `?query`; and `http:`, `https:`, `mailto:` —
-  the intersection of what react-markdown keeps (`safeProtocol` also keeps
-  `irc:`, `ircs:` and `xmpp:`) and what the editor's own link mark can draw
-  (`sanitizeLinkHref` keeps `http(s)`, `mailto:`, `tel:`, `ftp:`). A protocol
-  outside the intersection would render differently in the editor and the
-  reader, so it is not offered in a summary.
-- **Rejected:** every other scheme (`javascript:`, `data:`, `vbscript:`,
-  `blob:`, `file:`, `tel:`, `ftp:`, `irc:`, `xmpp:`, …), a protocol-relative
-  `//host`, a backslash (URL-confusion forms such as `http:\\host` or `/\host`),
-  an empty href, and any C0 control character (including newlines and tabs,
-  which is how `java\nscript:` is hidden).
+1. **Empty** — refused.
+2. **Surrounding whitespace** — refused when `href !== href.trim()`: U+0020,
+   a tab, a newline and every other whitespace JavaScript's `trim` removes
+   (U+00A0, U+FEFF, U+2028, …) at either end. Not normalized: a leading space
+   is not a scheme check's business, and trimming in some places but not
+   others is how the reader drew `href=""` for ` https://e.example` while the
+   editor showed a link and rewrote the Markdown on save.
+3. **A C0 control character, DEL (U+007F) or a backslash anywhere** —
+   refused. A tab or newline inside the scheme is how `java\nscript:` is
+   hidden (the URL parser removes them); a backslash is a URL-confusion form
+   (`http:\\host`, `/\host`).
+4. **A protocol-relative `//host`** — refused.
+5. **The scheme, by the first colon.** If a `:` occurs and comes before every
+   `/`, `?` and `#`, everything before it is the scheme, and it must be
+   exactly `http`, `https` or `mailto`, **in lower case**. `HTTPS://x` and
+   `MAILTO:x` are refused rather than folded, because the reader's
+   `isExternalHref` (`markdown-base.tsx`) is case-sensitive: an upper-case
+   scheme would render without `target`, `rel` and the external icon. This is
+   the WHATWG "first colon" reading made stricter on purpose: `java script:x`
+   or `ja&vascript:x` has no valid WHATWG scheme (it would be a relative path),
+   but here it has one, and it is refused.
+6. Otherwise the href is relative — `/path`, `./x`, `../x`, `notes/other.md`,
+   `notes/my file.md`, `#heading`, `?query`, `a/b:c` — and allowed.
+
+- **Allowed schemes** are the intersection of what react-markdown keeps
+  (`safeProtocol` also keeps `irc:`, `ircs:` and `xmpp:`) and what the editor's
+  own link mark can draw (`sanitizeLinkHref` keeps `http(s)`, `mailto:`,
+  `tel:`, `ftp:`). A protocol outside the intersection would render
+  differently in the editor and the reader, so it is not offered in a summary.
+  Every other scheme (`javascript:`, `data:`, `vbscript:`, `blob:`, `file:`,
+  `tel:`, `ftp:`, `irc:`, `xmpp:`, …) is refused.
+- An entity decoded once is not decoded again. `&amp;#x6a;avascript:x`
+  decodes to `&#x6a;avascript:x`, whose `#` precedes its colon: it is the
+  relative path `&` with a fragment, allowed, and written to the page as that
+  literal string (`href="&amp;#x6a;avascript:x"` in the HTML). It never becomes
+  a scheme. A raw `&#x6a;` is not a writer entity and is structurally invalid
+  (below).
 - The decoded value may contain `"`, `<` and `>`; the raw attribute may not.
   `escapeSummaryHref` writes them as `&quot;`, `&lt;`, `&gt;`, and the reader
   decodes them before this check. A path like `notes/a<b.md` therefore
@@ -406,19 +504,43 @@ a nested `<summary>`. The scheme cases (`javascript:`, `data:`,
 structurally invalid shapes follow the placement rule and leave the block as
 text or as a "Details" toggle, as they do today.
 
+The policy's own hostile cases go through the whole reader too (subset, anchor
+component, react-markdown's URL transform, to the page), in both placements,
+asserting the toggle is kept, the words are text and the page has no `href`: a
+leading space, a trailing space, a space before `javascript:`, an upper-case and
+a mixed-case scheme, `JaVaScRiPt:`, a tab and a newline inside the scheme, a
+leading U+0001, `vbscript:`, `/\evil`, `https:\\evil`, `java script:` and
+`tel:`. The entity-encoded forms are pinned as well: a raw `&#x6a;…` or
+`&colon;` is no anchor (literal text, opening-line form), and the once-encoded
+`&amp;#x6a;avascript:…` / `jav&amp;#x61;script:…` reach the page only as the
+literal relative strings above, never as a scheme. These live in
+`tests/unit/markdown-renderer-html-subset.test.tsx`, where CLAUDE.md puts the
+reader's hostile cases; the policy's unit table is `tests/unit/summary-html.test.ts`.
+
 ### 5. Link index
 
 `extractDocumentLinks` uses **the reader's own recognizer** rather than a
-second structural walk. After `parseMarkdown(markdown)` it runs the reader's
-pre-subset HTML transformers in the reader's order — `remarkKnownHtml()`, then
-`remarkBlockLinks()` — and then `remarkHtmlSubset()`, the same plugins the page
-runs. `remarkKnownHtml` matters: it removes comments, and a comment between
-`<details>` and its summary changes the sibling list the pairing sees.
-`remarkBlockLinks` removes block-id marker comments, which can sit in the same
-gap. The remaining page plugins (`remarkReviewPaths`, `remarkHeadingIds`,
-`remarkKnowledgeLinks`, `remarkCallouts`) only annotate or transform blocks for
-display and do not change HTML pairing; that is pinned by a test with a comment
-between the opening and the summary. After the three, exactly the summaries the
+second structural walk. The reader's plugin order is
+(`markdown-base.tsx`, `markdown-renderer.tsx`): `remarkGfm`,
+`remarkBlockLinks`, `remarkReviewPaths`, `remarkHeadingIds`,
+`remarkKnowledgeLinks`, `remarkKnownHtml`, then the renderer's
+`remarkCallouts`, `remarkHtmlSubset`. The extractor keeps the three that decide
+which summaries exist, in that same relative order: after
+`parseMarkdown(markdown)` (which is `remark-parse` + `remarkGfm`) it runs
+`remarkBlockLinks()`, then `remarkKnownHtml()`, then `remarkHtmlSubset()`.
+`remarkBlockLinks` removes block-id marker comments, which can sit between
+`<details>` and its summary; `remarkKnownHtml` removes the remaining comments
+(and draws `<br>`), and a comment in that gap changes the sibling list the
+pairing sees. The page plugins left out change no `html` sibling the pairing
+reads: `remarkReviewPaths` and `remarkHeadingIds` annotate nodes,
+`remarkCallouts` rewrites a blockquote it recognizes (the pairing inside it is
+the same either way), and `remarkKnowledgeLinks` turns `[[x]]` in **text**
+nodes into links — which `collect` does for itself. Because
+`remarkKnowledgeLinks` runs in the reader **before** the subset, a toggle
+list's title is still one raw `html` node when it runs, so `[[x]]` in a title
+is literal on the page; that is why the extractor must not read it either
+(below). The order is pinned by a test with a comment between the opening and
+the summary. After the three, exactly the summaries the
 page draws exist as `khElement` nodes, including the pairing rules (a bare
 `<summary>` not inside `<details>`, or a `<details>` never closed, is still
 text on the page and is still nothing here). The subset's `summary()` builds
@@ -453,16 +575,19 @@ A `[[wikilink]]` written in a summary is text in the rendered page and stays
 text here; the walk does not invent an edge for it.
 
 **`LINK_EXTRACTOR_VERSION` changes from 1 to 2, and the reindex is part of the
-deploy.** `loadValidEdges` and every other read join on
-`extractor_version = LINK_EXTRACTOR_VERSION`; a version-1 row is not "kept as
-an old answer", it is excluded. Immediately after deploy, before the reindex,
-backlinks, outgoing links, local graph and the link index panel read as **empty
-for every document**, not just for documents with a summary link. So
-`npm run db:reindex-document-links` (or `make db-reindex-links`) is a required
-deploy step, run in the same release window, not a later cleanup. State that in
-the PR/runbook. The reindex is idempotent and writes the new version for every
-current revision; until it finishes, the graph is incomplete rather than
-wrongly resolved.
+deploy.** The runbook is `docs/operations/document-link-index-rollout.md`.
+Backlinks and the graph read only *valid* index rows, and a row extracted by
+version 1 is no longer valid. As that runbook's "What users see before it has
+run" says, until the repair script has run every document counts as stale, and
+the UI says "Link index is updating (N documents)" instead of showing a list
+that looks like a fact; outgoing links and the table of contents do not depend
+on the index and keep working. Because the bump makes **every** document stale,
+not only those with a title link, `npm run db:reindex-document-links` is run in
+the same release window as the deploy, not as a later cleanup (locally,
+`make db-reindex-links` is the same script after starting the dev database).
+The runbook's "When the extraction rules change" section is amended to say so,
+naming version 2. The script is idempotent and resumable and writes the new
+version for every current revision.
 
 ### 6. `Mod-k`, the Link button, the URL paste and the field's validation
 
@@ -478,7 +603,13 @@ The schema change turns the existing gestures on. Both `linkAllowed`
 - A URL pasted over selected words links the words and keeps them. At a caret,
   the URL is pasted as a link to itself, in the title. Both are the existing
   `pasteUrlOverSelection` path: the toggle plugin already declines a lone
-  address when `urlPasteLinks` is true, so the two agree by construction.
+  address when `urlPasteLinks` is true, so the two agree by construction. When
+  a title is in the selection, the address is stored through
+  `summaryPastedHref`: kept exactly as pasted when the policy allows it, else
+  the form the browser would fetch (`new URL(text).href`: `HTTPS://E.EXAMPLE`
+  → `https://e.example/`, `https://e/a\b` → `https://e/a/b`) when that form is
+  allowed, else the paste is left to the ordinary text path. `pastedUrl` has
+  already trimmed the clipboard text.
 - Over a selection that starts in the title and reaches into the body, the lone
   address is the link paste's, as the block-paste spec's decision 10 records:
   the selection's text that may carry a link is linked, no block is added, and
@@ -496,19 +627,49 @@ field therefore validates the address it is about to save:
 - `saveLink` computes `href` as today, then asks `summaryHrefAllowed(href)`
   when **any** textblock the selection touches — or the caret's parent for an
   empty selection — is a `details_summary`. If it fails, the field does not
-  dispatch; it marks the input `aria-invalid="true"`, shows a short message
-  under it ("This address can't be written as a link in a toggle title"), and
-  keeps focus in the field. `updateLinkActions` also disables Save for that
-  state, so the state is visible before the press.
+  dispatch; it marks the input `aria-invalid="true"` (which `fieldClasses()`
+  draws as the `danger` border, per the design contract's "a field has a name,
+  and one way to be wrong"), shows a short message under it ("This address
+  can't be written as a link in a toggle title") set in `text-caption` and the
+  danger text colour `text-kh-danger`, with `role="alert"` and referenced by the
+  input's `aria-describedby` while it shows, and keeps focus in the field. This
+  is the contract's Feedback rule (a failure stays next to the field that
+  produced it, never a toast); no token is added. `updateLinkActions` also
+  disables Save for that state, so the state is visible before the press. The
+  field's address is `fieldHref(input)` (trimmed, a scheme added to a bare
+  domain), the same string the link is saved with, so the check and the save
+  ask the policy about one value.
 - A selection that mixes title and body is refused for the same reason: the
   body could take a `tel:` link but the title could not, and a half-written link
   is the silent loss this check exists to prevent. The user can link the body
   alone.
-- Removing an existing link, or opening the card, is never blocked: an
-  unrepresentable mark that arrived from pasted HTML can always be taken out.
-- The URL paste needs no check of its own: `pastedUrl` accepts only
-  `http(s)`, which passes the policy, so a pasted address is always
-  representable.
+- Removing an existing link, or opening the card, is never blocked.
+- The URL paste is held to the policy through `summaryPastedHref` (above).
+
+**Every other way a link reaches a title is normalized where it enters.** The
+field and the URL paste are not the only doors: clipboard HTML parses through
+the link mark's `a[href]` rule, a Markdown paste such as `[x](tel:1)` goes
+through `inlineLine`/`pasteBlocksIntoTitle`, a drag-and-drop inserts a slice,
+and a command can add a mark. Without a check at entry the editor would show a
+link and the save would silently write plain text. So:
+
+- The title fitters (`inlineLine`, `pasteBlocksIntoTitle`'s inline path,
+  `marksAs`, `summaryFromInline`) filter marks through `summaryAllowedMarks`,
+  which keeps a link only when `summaryLinkMark` does: the href passes the
+  policy, and the mark's `title` is dropped.
+- The details plugin's `appendTransaction` runs `normalizeSummaryLinks` after
+  every document change that is not an undo or redo: every link mark in every
+  toggle list's title is passed through `summaryLinkMark` — removed when its
+  href fails (the words stay), rebuilt without `title` when it has one. This
+  is the single after-the-fact door for clipboard HTML, drops and commands. It
+  is appended to the same transaction group, so the paste or drop is still one
+  undo step. Undo and redo are skipped because every state the history returns
+  to was already normalized.
+- Consequently no title ever holds an unrepresentable link, the writer's
+  text-only branch (decision 3) is a last line rather than a behaviour users
+  meet, and what the editor shows is what is saved. A title link's `title`
+  attribute is not supported (out of scope, recorded below), and it is dropped
+  where it enters rather than at save.
 - `canTurnInto`'s `toggle` branch applies the same rule to every link mark on
   the paragraph/heading being converted: any href that fails
   `summaryHrefAllowed` refuses the turn (the block menu does not offer it, and
@@ -570,15 +731,18 @@ construction:
 | --- | --- | --- |
 | `details-node.ts`, `details.toMarkdown` title branch | `escapeSummaryText(textContent)` | Serialize children: text escaped, link runs as `<a>` (decision 3). |
 | `details-node.ts`, `details_summary.toMarkdown` | same | Same helper; kept for direct serialization. |
-| `details-node.ts`, summary `parseMarkdown` | joins child values as text | `state.openNode(type).next(node.children).closeNode()`, so the link mark's own parser adds the mark (decision 3b). |
-| `details-node.ts`, summary `parseDOM` | mark not allowed, so `<a>` dropped | Parses through the link mark now; other marks still stripped. No code change. |
+| `details-node.ts`, summary `parseMarkdown` | joins child values as text | `state.openNode(type).next(summaryMarkdownChildren(node.children)).closeNode()`, so the link mark's own parser adds the mark and any other child is its written text (decision 3b). |
+| `remark-html-subset.ts`, editor (`editing`) recognition | n/a | A summary whose anchor fails the policy is not a title in the editor: raw HTML kept byte for byte (decision 3b, §9). |
+| `replace-wiki-links.ts`, `replaceWikiLinks` | descends into every parent but `link`, code, `html`, images | Also leaves a toggle list's summary (`TOGGLE_LIST_SUMMARY`) alone, so `[[x]]` in a title stays text in the editor, as in the reader and the index (decision 3b). |
+| `details-node.ts`, summary `parseDOM` | mark not allowed, so `<a>` dropped | Parses through the link mark now; other marks still stripped. No code change here; an unrepresentable href or a `title` is normalized by the entry normalizer (next row). |
+| `details-node.ts`, `appendTransaction` (`appendAfterChange`) | restores toggle heading titles, loosens items | Also `normalizeSummaryLinks` after every non-history change: every title link passes `summaryLinkMark` (decision 6). |
 | `details-node.ts`, summary `mousedown` (chevron) | toggles on any press in the first 20px | Skip the chevron when the target is an `<a>`, so a link at the title's start is clickable (decision 7). |
 | `details-node.ts`, `cutNestedToggleTitle` | `paragraph.create(null, title.content)` | Already preserves the mark; no change. |
 | `details-node.ts`, `pasteBlocksIntoTitle` / `inlineLine` | `allowedMarks` drops the link | The same filter now keeps it; the `wiki_link`→body branch is unchanged. This also fixes a Markdown `[words](url)` pasted into a title. |
 | `details-node.ts`, `pasteAcrossToggleTitle` prefix | `textBetween` for a summary, dropping marks | Use `title.content.cut(0, parentOffset)` filtered to the paragraph's allowed marks, so a prefix link survives as a paragraph. |
-| `details-toggle.ts`, `restoreToggleHeadingTitles` | `title.textContent` into the heading | Use the summary's inline content filtered to the heading's allowed marks, so a link in the restored heading survives. |
+| `details-node.ts`, `restoreToggleHeadingTitles` | `title.textContent` into the heading | Use the summary's inline content filtered to the heading's allowed marks, so a link in the restored heading survives. |
 | `details-toggle.ts`, `dissolveDetails` | `paragraph.create(null, text(summary.textContent))` | `paragraph.create(null, summary.content)`; a paragraph allows links. The caret rules are below. |
-| `details-toggle.ts`, `convertBlockToDetails` | `insertDetailsSkeleton(..., parent.textContent)` | Normalize the paragraph/heading's inline content through the shared `summaryFromInline` (below) and pass the result. |
+| `details-toggle.ts`, `convertBlockToDetails` | `insertDetailsSkeleton(..., parent.textContent)` | Refuse unless `canTurnInto(parent, "toggle")`, as every Turn-into entry is; then normalize the inline content through the shared `summaryFromInline` (below) and pass the result. It has no product caller today (the tests use it as the plain conversion); gating it keeps a future caller from dropping a mark. |
 | `details-toggle.ts`, `detailsSkeleton` / `insertDetailsSkeleton` | a string summary | Accept a `Fragment` as well as a string; the empty-title callers are unchanged. The fragment must already be normalized. |
 | `block-actions.ts`, `toggleFrom` (Turn into, block menu, slash, `Mod-Alt-7`) | `textBetween`, all marks text | The same `summaryFromInline`: hard breaks → a space, a `wiki_link` → its raw text (as today), an image → its alt text, text marks filtered to `link`. |
 | `block-actions.ts`, `canTurnInto` target `toggle` | refuses any mark | Allow text whose only marks are `link` **and whose every href passes `summaryHrefAllowed`**; still refuse bold/italic/code, `wiki_link` and an image, which a summary cannot keep. |
@@ -612,7 +776,12 @@ link is refused, because a summary cannot keep that mark/address and the
 conversion's contract is that it drops nothing. A heading is held to the same
 rule: one with a link and no other mark converts and keeps the link; one with
 bold, code or an unrepresentable link is refused rather than silently
-stripped.
+stripped. One exception, recorded: a link's `title` attribute is not refused
+but dropped on conversion (`summaryFromInline` filters marks through
+`summaryLinkMark`). It is invisible in both the editor and the reader, and a
+summary has no spelling for it (decision 3); refusing a whole conversion for it
+would cost more than it keeps. `convertBlockToDetails` is held to the same
+`canTurnInto` rule as the other entries.
 
 One helper, `summaryFromInline(content, schema)`, is the single normalizer for
 every path that builds a summary from other inline content: it keeps text and
@@ -654,6 +823,22 @@ them as text.
   reads as a toggle whose summary shows `words` as text (the summary is
   structurally ours; the href is not drawn). That is strictly safer than
   either drawing it or losing the toggle.
+- **The editor never rewrites an author's href it cannot write.** Before this
+  change an opening-line `<details><summary><a href="tel:…">words</a>` was one
+  raw `html` node in the editor, written back byte for byte. Had the editor
+  taken it as a toggle, the title would hold `words` without the link (the
+  writer cannot write `tel:`), and **any** save of the document — an unrelated
+  edit three paragraphs down — would have replaced the author's anchor with
+  plain text. So in the editor a summary is a title only when every anchor's
+  href passes the policy (decision 3b); otherwise it stays what it was on
+  `main`: the opening-line form one raw `html` node, byte for byte, and the
+  block form `main`'s fallback (empty title, raw line in the body, as before).
+  The reader still draws it as a toggle with the words as text. This covers
+  every refused href: `tel:`, `ftp:`, `javascript:`, a space-led or upper-case
+  address, a backslash.
+- **`[[x]]` in a toggle list's title** was text on `main` in the reader, the
+  editor and the index, and stays text in all three (decision 3b). Before the
+  fix to the editor's wikilink walk, opening such a document emptied the title.
 - A `<summary>` holding bold, italic, code or an image stays unrecognized, with
   the placement rule above; this spec does not widen the grammar beyond text
   and a safe `<a href>`.
@@ -709,7 +894,16 @@ them as text.
 - A plain title writes exactly the old string.
 - `summaryFromInline` normalizes: a hard break becomes a space, a `wiki_link`
   its raw text, an image its alt text, bold/italic marks are dropped, a link
-  mark is kept.
+  mark is kept; a link mark whose href fails the policy, or that has a `title`,
+  is normalized by `summaryLinkMark`.
+- `summaryHrefAllowed` (`tests/unit/summary-html.test.ts`): the allowed
+  relative forms and lower-case schemes; refused surrounding whitespace
+  (U+0020, U+00A0, U+FEFF), upper- and mixed-case schemes, C0/DEL, backslash,
+  `//host`, `java script:`, `ja&vascript:` and every other scheme.
+- `[[x]]` and `[[x|y]]` in a title, alone, twice, beside a title link, inside a
+  title link's text, and beside a body wikilink, open with no `wiki_link` in the
+  title and save byte for byte (`toggle-title-link.test.ts`); the three link
+  fixtures (decision 3b) run through `editor-wikilinks.test.ts`.
 
 ### Reader — `tests/unit/markdown-renderer-html-subset.test.tsx` (extended)
 
@@ -731,6 +925,12 @@ them as text.
   the raw `<summary>…</summary>` line in its body.
 - Unsafe schemes (`javascript:`, `data:`, `//evil.example`) in a strict-shape
   anchor keep the summary and render the words as text.
+- The policy's hostile cases end to end, in both placements, and the
+  entity-encoded forms (decision 4's list).
+- A document link's page (`/s/:token`, `unresolvedAsText`, no resolutions)
+  reads a title's `.md` link as its text and keeps an external one; a folder
+  page (only in-folder resolutions) draws a title link into the folder and
+  reads one leaving it as its text.
 - A `[x](y)` in a summary is literal.
 - A 10,000-character unterminated `<summary>` is rejected linearly (no
   backtracking), pinned by a unit case.
@@ -769,8 +969,23 @@ them as text.
 - The field over an existing title link: editing its address writes the new
   href, and Remove returns the plain title; both are one undo each.
 - The field in a title refuses `tel:`, `ftp:` and a backslash address
-  (`aria-invalid`, Save disabled, no dispatch), and still removes an existing
-  unrepresentable link.
+  (`aria-invalid`, Save disabled, no dispatch).
+- A title never holds an unrepresentable link: one dispatched there (as
+  clipboard HTML, a Markdown paste, a drop or a command would) is taken off in
+  the same step, the words kept (`editor-links-toolbar.test.ts`); clipboard HTML
+  with `tel:` or an upper-case scheme, Markdown `[me](tel:123)` and
+  `[me](HTTPS://E.EXAMPLE)`, and a dropped `tel:` slice each show and save the
+  words only; a pasted link's `title` is dropped and two same-href runs with
+  different titles save as one anchor, byte-stable from the first save
+  (`editor-markdown-paste.test.ts`).
+- Opening a strict anchor whose href the title cannot write (`javascript:`,
+  `tel:`, a space-led and an upper-case address) gives no title and no link,
+  and saves the raw HTML byte for byte, also after an unrelated edit
+  (`editor-toggle-details.test.ts`).
+- Copying part of a linked title: the plain text is the words (not Markdown);
+  the HTML keeps the link, and a paste of it into a paragraph behaves as
+  copying part of a plain title does on `main` (ProseMirror's slice context
+  brings the toggle along), with the link kept.
 - `Mod-k` at a caret in the title: still the palette (no selection), unchanged.
 - A Markdown paragraph `See [notes](notes/other.md)` pasted into a title keeps
   the link (the fitter's `allowedMarks` no longer drops it).
@@ -787,13 +1002,13 @@ them as text.
 - Crossing paste: a selection that starts mid-title with a link before the
   caret keeps that prefix link in the paragraph before the paste.
 
-**Existing expectations that change with this work (L10):**
+**Existing expectations that change with this work:**
 
 - `tests/unit/editor-markdown-paste.test.ts` around line 458 ("an address with
   a trailing newline over words in a toggle list's title replaces them as
-  text") now expects the words kept and linked: the title text is `Outer words`
-  (not `Ohttps://example.comr`) and the address is a link on `words`; one undo
-  restores the plain title.
+  text"). Its title is `Outer` with `ute` selected; the old expectation was
+  the title `Ohttps://example.comr`. It now expects the title `Outer` with `ute`
+  linked to the address, and one undo restores the plain title `Outer`.
 - `tests/unit/details-delete.test.ts` around line 21 copies the summary schema
   as `marks: ""`; update the replica to `marks: "link"` (and register the link
   mark it needs) so the deletion tests exercise the real schema.
@@ -816,6 +1031,30 @@ link), asserting the disclosure's open state is unchanged, then Tab/Enter reache
 the link. It also converts a paragraph with a link into a toggle and asserts the
 link survives in the saved Markdown.
 
+`tests/e2e/zz-wikilinks-composer.spec.ts` (extended) opens a document holding
+the fixture "a title link and a title wikilink beside a wikilink in the
+toggle's body" in the real composer, asserts the title shows `[[NotALink]]` as
+text with no wikilink node and its `<a href>` as a link while the body holds
+one wikilink node, edits the paragraph above, and asserts the saved Markdown
+holds the toggle exactly as written.
+
+### Hostile-input fuzz — `tests/unit/toggle-title-link-fuzz.test.tsx` (new)
+
+Seeded, so a failure names and reproduces its case. Summaries are built from
+hostile text (`[[x]]`, `[[x|y]]`, `</summary>`, `<summary>`, `<b>`, `&`,
+`&amp;`, `&quot;`, `&#x6a;`, quotes, backslash, tab, `[x](y)`, …), anchors the
+writer could write with hostile hrefs (decision 4's list, `x"onmouseover="y`,
+`data:…<script>`), and raw hostile anchors (extra attributes, single quotes,
+upper case, empty text, nested tags, `title=`, unquoted). The reader, in all
+three placements: no `<a>` attribute but `href` and the anchor component's own
+`class`, `target="_blank"`, `rel="noreferrer noopener"`; every `href` passes
+the policy; no element outside the reader's own set. The editor: a stored plain
+title (escaped as the writer stores it) opens and saves byte for byte; a stored
+hostile title saves stably from the first save (a second open of the save gives
+it back) and the reader draws the same page from the save as from the original.
+A spelling the writer never makes (a raw `&#x6a;` in text) is re-spelled
+`&amp;#x6a;` on save, as on `main`, and reads the same.
+
 The two committed before images in
 `docs/images/toggle-title-link-paste/` are this PR's evidence; the after images
 belong to the stacked implementation PR.
@@ -829,11 +1068,13 @@ npx vitest run --config vitest.config.ts tests/unit/editor-links-toolbar.test.ts
 npx vitest run --config vitest.config.ts tests/unit/editor-markdown-paste.test.ts
 npx vitest run --config vitest.config.ts tests/unit/editor-toggle-details.test.ts
 npx vitest run --config vitest.config.ts tests/unit/toggle-heading.test.ts
+npx vitest run --config vitest.config.ts tests/unit/summary-html.test.ts tests/unit/toggle-title-link.test.ts tests/unit/toggle-title-link-fuzz.test.tsx tests/unit/editor-wikilinks.test.ts
 make test-unit
 make verify
 # e2e, isolated DB and production build:
 KM_E2E_PORT=3241 KM_E2E_TEAMS_CLOSED_SERVER=false npx tsx \
-  scripts/test/e2e.ts tests/e2e/zz-toggle-title-link.spec.ts
+  scripts/test/e2e.ts tests/e2e/zz-toggle-title-link.spec.ts \
+  tests/e2e/zz-toggle-title-paste.spec.ts tests/e2e/zz-wikilinks-composer.spec.ts
 ```
 
 ## Files expected to change, and the implementation plan
@@ -849,17 +1090,38 @@ Implementation PR (stacked on this spec):
   `escapeSummaryHref`, `decodeSummaryText`, `decodeSummaryHref`.
 - `src/shared/markdown/remark-html-subset.ts` — the shell + linear scanner
   grammar; `summary()` building text/link mdast children, attaching the html
-  block's `position` and marking a text/link-only summary (a toggle list's) so
-  the extractor can leave its text alone; the toggle-heading path is untouched.
-- `src/components/knowledge/editor/summary-content.ts` (new, or a function in
-  `details-toggle.ts`) — `summaryFromInline(content, schema)`, the normalizer
-  every path that builds a summary uses (decision 8).
+  block's `position` and marking a text/link-only summary (a toggle list's,
+  `TOGGLE_LIST_SUMMARY`) so the extractor and the wikilink walk leave its text
+  alone; in the editor, not recognizing a summary whose href the writer cannot
+  write (§9); the subset's own doc comment ("no attribute from the author but a
+  `<details>`'s `open`") amended for the one `href` exception; the
+  toggle-heading path is untouched.
+- `src/modules/knowledge/domain/replace-wiki-links.ts` — leave a toggle list's
+  summary alone (decision 3b).
+- `CLAUDE.md` — the "reader never passes HTML through" invariant lists exactly
+  `<br>`, comments and seven bare tags; amend that one paragraph, minimally,
+  to name the one author attribute read (an exact `<a href>` in a toggle list's
+  `<summary>`, as a Markdown link node, its href only through
+  `summaryHrefAllowed`) and point here.
+- `docs/operations/document-link-index-rollout.md` — "When the extraction
+  rules change": run the script in the deploy's release window; version 2.
+- `tests/fixtures/link-markdown.ts` — the three toggle-title cases (decision
+  3b), read by `document-links-extract.test.ts`, `editor-wikilinks.test.ts` and
+  `zz-wikilinks-composer.spec.ts`.
+- `src/components/knowledge/editor/summary-content.ts` (new) —
+  `summaryFromInline(content, schema)`, the normalizer every path that builds a
+  summary uses (decision 8); `summaryLinkMark`, `summaryAllowedMarks`, `marksAs`
+  and `normalizeSummaryLinks`, the entry normalization (decision 6).
 - `src/components/knowledge/editor/details-node.ts` — `marks: 'link'`; the
-  summary writer; the summary parse runner; `restoreToggleHeadingTitles`;
-  `pasteAcrossToggleTitle`'s prefix for a summary; the `wiki_link`→body branch
-  stays.
+  summary writer (the href as held, no trim); the summary parse runner and
+  `summaryMarkdownChildren`; `restoreToggleHeadingTitles`;
+  `pasteAcrossToggleTitle`'s prefix for a summary; `normalizeSummaryLinks` in
+  `appendAfterChange`; the `wiki_link`→body branch stays.
+- `src/components/knowledge/editor/paste-url.ts` — `summaryInSelection` and
+  `summaryPastedHref` (decision 6).
 - `src/components/knowledge/editor/details-toggle.ts` — `detailsSkeleton`,
-  `insertDetailsSkeleton`, `convertBlockToDetails` and `dissolveDetails` keep
+  `insertDetailsSkeleton`, `convertBlockToDetails` (now gated by
+  `canTurnInto`) and `dissolveDetails` keep
   inline content (through `summaryFromInline` where it comes from a block);
   `escapeSummaryText` moves to the shared summary module and is re-exported
   here (or its import in `tests/unit/details-toggle.test.ts` is updated); the
@@ -870,10 +1132,11 @@ Implementation PR (stacked on this spec):
   holding a `wiki_link`, an image, another mark or an unrepresentable link.
 - `src/components/knowledge/editor/selection-toolbar.ts` — `saveLink` and
   `updateLinkActions` refuse an address that a `details_summary` in the
-  selection cannot write (`aria-invalid`, Save disabled, no dispatch); Remove
-  still works. This is the only toolbar change.
-- `src/modules/knowledge/domain/document-links.ts` — run `remarkKnownHtml()`
-  then `remarkBlockLinks()` then the reader's `remarkHtmlSubset()` before
+  selection cannot write (`aria-invalid`, `aria-describedby` to the message,
+  Save disabled, no dispatch); Remove still works; the URL paste stores
+  `summaryPastedHref`. These are the only toolbar changes.
+- `src/modules/knowledge/domain/document-links.ts` — run `remarkBlockLinks()`
+  then `remarkKnownHtml()` then the reader's `remarkHtmlSubset()` before
   collecting, skip a toggle list's summary text in the wiki walk, bump
   `LINK_EXTRACTOR_VERSION` to 2.
 - `src/components/knowledge/markdown-html.tsx` — only if the browser's summary
@@ -902,7 +1165,7 @@ Implementation PR (stacked on this spec):
   accepts…)" with a pointer here: it accepts the `link` mark.
 - `tests/unit/editor-markdown-paste.test.ts` and
   `tests/unit/details-delete.test.ts` — update the two pinned old expectations
-  (L10) in the same change.
+  in the same change.
 - Tests and the new e2e spec above; after images under
   `docs/images/toggle-title-link-paste/`.
 
@@ -929,13 +1192,13 @@ Order (each step red first, then green):
 6. Write the extractor tests (relative `.md`, external not an edge, bare
    summary/unclosed details not an edge, duplicate anchors' lines, a comment in
    the gap, toggle heading's wiki edge kept); watch the summary href be
-   invisible; run `remarkKnownHtml` + `remarkBlockLinks` + the subset, attach
+   invisible; run `remarkBlockLinks` + `remarkKnownHtml` + the subset, attach
    positions, skip summary text, and bump the version. Run the reindex script
    locally against a test database, confirm it is idempotent, and put it in the
    deploy steps.
 7. Add the e2e spec; run it; run `make verify`; capture the after images in the
    stacked PR.
-8. Update the two pinned old tests (L10) and amend the four older specs'
+8. Update the two pinned old tests and amend the four older specs'
    statements listed above in the same change.
 
 ## Out of scope, recorded
@@ -945,11 +1208,20 @@ Order (each step red first, then green):
   needs them is a toggle heading.
 - A `wiki_link` node in a title (still moves to the body), and an image in a
   title (still its alt text).
-- `title` on a link mark in a summary; only `href` is written and read.
+- `title` on a link mark in a summary; only `href` is written and read. It is
+  dropped where a link enters a title (decision 6) and on "Turn into a toggle"
+  (decision 8), so the editor never holds one the save would lose.
+- Copying part of a title and pasting the HTML into a paragraph brings the
+  toggle along (ProseMirror's slice context), as copying part of a plain title
+  does on `main`; plain text is the words. Unchanged here, recorded.
+- An upper-case scheme in a title link (`HTTPS://…`) is refused rather than
+  lower-cased on write; the URL paste stores the browser's lower-cased form,
+  the link field shows its refusal.
 - `tel:`/`ftp:` (representable in the editor, stripped by the reader) and
   `irc:`/`ircs:`/`xmpp:` (the reverse) in a summary: outside the intersection,
-  refused by the field and by `canTurnInto`, written as text by the writer, and
-  shown as text by the reader.
+  refused by the field and by `canTurnInto`, taken off as they enter a title,
+  kept as raw HTML when a stored document already holds one (§9), and shown as
+  text by the reader.
 - Links in a toggle heading's title are already supported and unchanged.
 - The composer's loading preview still shows `<details>` as text.
 - Renaming or restructuring the link index beyond the new summary rule; no
@@ -970,7 +1242,7 @@ write, allow them when decoded) and `&` (only the four writer entities in the
 raw attribute).
 
 The second risk is a second recognizer: the extractor must run the reader's
-`remarkKnownHtml`, `remarkBlockLinks` and `remarkHtmlSubset` in order and read
+`remarkBlockLinks`, `remarkKnownHtml` and `remarkHtmlSubset` in that order and read
 the resulting `link` nodes, not re-implement the summary shape over raw HTML.
 Two recognizers would let the graph show an edge the page does not (a bare
 `<summary>`, an unclosed `<details>`, a comment between the opening and the
@@ -980,3 +1252,29 @@ The third is `addText`: it takes one argument. The summary parser must hand the
 children back with `state.next(node.children)` (or open/close the mark
 explicitly); passing marks to `addText` compiles as an error and, if forced,
 silently drops the link.
+
+The fourth is the editor's plugin order: its wikilink plugin runs after the
+subset, so anything the subset builds that holds text is walked for `[[x]]`.
+A toggle list's summary is marked and skipped, and the summary runner writes an
+unexpected child as text; a new element of the subset that holds text needs the
+same thought, because Milkdown's `closeNode` swallows a schema error and drops
+the node's content silently.
+
+## Review fixes, recorded (2026-12-08)
+
+Two independent reviews of the implementation found the following; each is
+resolved in this document (amended in place above) and in the implementation
+PR:
+
+- **High:** `[[x]]` in a toggle list's title emptied the title on open (§3b).
+- **Medium:** whitespace and case in the href policy (decision 4); links that
+  entered a title by clipboard HTML, Markdown paste or drop and were dropped on
+  save (decision 6); stored author hrefs rewritten as text by an unrelated save
+  (§9); the CLAUDE.md invariant and the subset's doc comment (files list); the
+  reader's plugin order (decision 5).
+- **Low:** the link index rollout wording (decision 5); a wrong expected value
+  in an updated test; `restoreToggleHeadingTitles`' file; the decoder sketch
+  and the link offset (decision 3a); `convertBlockToDetails` ungated (§8); more
+  tests (copying part of a title, editor-side hostile hrefs, share pages); the
+  field message's tokens (decision 6); a link `title` lost silently at save
+  (decisions 3, 6).
