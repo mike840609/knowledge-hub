@@ -8,6 +8,7 @@ import { FolderNameDialogHost } from "./folder-name-dialog";
 import { MoveDialogHost } from "./move-dialog";
 import { ShareLinkDialogHost } from "./share-link-dialog";
 import { SourceSidebar } from "./source-sidebar";
+import { isNotesSource } from "./sidebar-source-groups";
 import { useSourceTrees } from "./use-source-trees";
 
 type WorkspaceKnowledgeNavigationProps = {
@@ -38,7 +39,7 @@ function WorkspaceKnowledge({ workspaceId, sources, target, onClick }: Workspace
   const routeSourceId = source?.status === "ACTIVE" ? source.id : undefined;
   const defaultSourceId = (
     headers.find((candidate) => candidate.status === "ACTIVE" && candidate.id === lastSourceId.current)
-    ?? headers.find((candidate) => candidate.status === "ACTIVE" && candidate.sourceType === "HUB" && candidate.name === "Notes")
+    ?? headers.find((candidate) => isNotesSource(candidate))
     ?? headers.find((candidate) => candidate.status === "ACTIVE")
   )?.id;
 

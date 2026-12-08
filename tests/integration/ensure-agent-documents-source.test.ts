@@ -6,6 +6,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { AGENT_DOCUMENTS_SOURCE_NAME, ensureAgentDocumentsSource, findAgentDocumentsSource } from "@/modules/sources/application/ensure-agent-documents-source";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
+import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { seedMySpace } from "./task-knowledge-fixtures";
 
 let pool: Pool;
@@ -69,5 +70,15 @@ describe("ensureAgentDocumentsSource", () => {
     expect(hubId).not.toBe(agentDocumentsId);
     const hub = (await listAll(workspaceId)).find((s) => s.id === hubId);
     expect(hub?.sourceRole ?? null).toBeNull();
+  });
+
+  it("lists the role on the Source view, and null on every other Source", async () => {
+    const { owner, workspaceId } = await seedMySpace(pool);
+    const caller = callerFromIdentity(owner);
+    const hubId = await ensureDefaultHubSource(uow(), caller, workspaceId);
+    const agentId = await ensureAgentDocumentsSource(uow(), caller, workspaceId);
+    const views = await new KnowledgeQueryServiceImpl(uow()).listSources(caller, workspaceId);
+    expect(views.find((v) => v.id === agentId)?.sourceRole).toBe("AGENT_DOCUMENTS");
+    expect(views.find((v) => v.id === hubId)?.sourceRole).toBeNull();
   });
 });

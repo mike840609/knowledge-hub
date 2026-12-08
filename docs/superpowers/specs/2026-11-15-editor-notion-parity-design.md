@@ -27,8 +27,10 @@ read it").
   range): deferred. This spec adds block selection for one block only.
   (Added 2026-11-20 for the keyboard: `2026-11-20-multi-block-selection-design.md`.)
 - A "Turn into" menu on the selection toolbar: the block menu has it.
-  (Planned in `2026-11-21-list-commands-and-turn-into-design.md`, decision 5, to
-  supersede this; not yet implemented.)
+  (Superseded: `2026-11-21-list-commands-and-turn-into-design.md`, decisions 5-7,
+  added it, and it shipped with `2026-11-21-block-unit-design.md`. On touch it
+  stays on the selection toolbar, not the format bar:
+  `2026-12-05-mobile-format-bar-design.md`, decision 4's ruling.)
 - Callout icon or colour choice: a GitHub alert has a type, nothing else.
 - Page icon upload: no binary storage.
 

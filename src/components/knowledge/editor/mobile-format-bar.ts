@@ -40,6 +40,8 @@ type Button = {
   run: (ctx: Ctx, view: EditorView) => void;
   pressed?: (view: EditorView) => boolean;
   disabled?: (view: EditorView) => boolean;
+  /** The press leaves the text without focus on purpose: Block actions hands it to its menu, Hide keyboard puts it away. */
+  noRefocus?: boolean;
 };
 
 // A command's key exists once Milkdown has loaded its plugin, so it is read at the press, not here.
@@ -67,7 +69,7 @@ const list = (kind: "bullet" | "ordered" | "task"): Pick<Button, "run" | "presse
 const BUTTONS: (Button | "separator")[] = [
   { label: "Block commands", Icon: Slash, run: (_ctx, view) => { openBlockListAtCaret(view); }, disabled: (view) => !canOpenBlockListAtCaret(view.state) },
   // The fixed gutter is hidden on touch (it covered the first characters); this is its menu, at a 44px target.
-  { label: "Block actions", Icon: GripVertical, run: (_ctx, view) => { view.dom.dispatchEvent(new CustomEvent("kh:block-actions")); } },
+  { label: "Block actions", Icon: GripVertical, noRefocus: true, run: (_ctx, view) => { view.dom.dispatchEvent(new CustomEvent("kh:block-actions")); } },
   "separator",
   { label: "Bold", Icon: Bold, run: call(toggleStrongCommand), pressed: (view) => markActive(view, "strong") },
   { label: "Italic", Icon: Italic, run: call(toggleEmphasisCommand), pressed: (view) => markActive(view, "emphasis") },
@@ -83,7 +85,13 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Undo", Icon: Undo2, run: call(undoCommand), disabled: (view) => undoDepth(view.state) === 0 },
   { label: "Redo", Icon: Redo2, run: call(redoCommand), disabled: (view) => redoDepth(view.state) === 0 },
   "separator",
-  { label: "Hide keyboard", Icon: KeyboardOff, run: () => { (document.activeElement as HTMLElement | null)?.blur(); } },
+  { label: "Hide keyboard", Icon: KeyboardOff, noRefocus: true, run: (_ctx, view) => {
+    // The keyboard belongs to the text: blur the text itself, wherever a hardware Tab has since left the focus (this
+    // bar's button, a control a node view drew in the text), so the keyboard goes and the bar is left with nothing.
+    view.dom.blur();
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== view.dom) active.blur();
+  } },
 ];
 
 /** The nearest ancestor of `element` that scrolls vertically, or the page's scroller. */
@@ -140,8 +148,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       button.addEventListener("click", () => {
         if (!view.editable || button.disabled) return;
         item.run(ctx, view);
-        // Block actions hands the focus to its menu on purpose; Hide keyboard is the other one that keeps it out.
-        if (item.label !== "Hide keyboard" && item.label !== "Block actions" && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
+        // Block actions hands the focus to its menu and Hide keyboard puts it away; a press that finds it elsewhere returns it.
+        if (!item.noRefocus && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
         sync();
       });
       bar.append(button);
@@ -207,9 +215,18 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       }
       if (show === !bar.hidden) { if (show) schedule(); return; }
       bar.hidden = !show;
-      if (show) dom.setAttribute("data-format-bar", "");
-      else { dom.removeAttribute("data-format-bar"); cancelAnimationFrame(frame); }
-      if (show) schedule();
+      if (show) {
+        dom.setAttribute("data-format-bar", "");
+        // Placed before it is shown: the selection toolbar keeps clear of the bar by its top, so that top must exist
+        // in the same update, not a frame later.
+        place();
+        schedule();
+      } else {
+        dom.removeAttribute("data-format-bar");
+        // The room the bar asked for goes with it, so the text is not left short of space it cannot use.
+        dom.style.removeProperty("--kh-format-bar-height");
+        cancelAnimationFrame(frame);
+      }
     }
     // Focus leaving the text for the bar itself (a hardware Tab) keeps it; anywhere else hides it.
     const blur = (event: FocusEvent) => {

@@ -256,3 +256,35 @@ it.each(["current", "favorite", "unavailable"])("waits for visible items before 
   await render();
   expect(menuHrefs()).toEqual([href(2), href(3)]);
 });
+
+it("groups Sources by kind: no heading for Notes, headings for Agent and Synced folders, the lock only on Synced", async () => {
+  const set = [
+    { id: "s", name: "Sample wiki", status: "ACTIVE", ownership: "SOURCE_MANAGED", sourceType: "FOLDER_SYNC", sourceRole: null },
+    { id: "g", name: "Agent Documents", status: "ACTIVE", ownership: "HUB_MANAGED", sourceType: "HUB", sourceRole: "AGENT_DOCUMENTS" },
+    { id: "n", name: "Notes", status: "ACTIVE", ownership: "HUB_MANAGED", sourceType: "HUB", sourceRole: null },
+  ] as SourceView[];
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ folders: [], documents: [] }))));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  cleanup = async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); };
+  await act(async () => root.render(<SourceSidebar workspaceId="w" source={set[2]} sources={set} collections={set.map((source) => ({ source, tree: [] }))} ensureTree={ensureTree} />));
+  const nav = document.querySelector('nav[aria-label="Document tree"]')!;
+  const order = [...nav.querySelectorAll("section")].map((section) => section.getAttribute("aria-label"));
+  expect(order).toEqual(["Notes documents", "Agent Documents documents", "Sample wiki documents"]);
+  const groups = [...nav.querySelectorAll('[role="group"]')];
+  expect(groups.map((group) => document.getElementById(group.getAttribute("aria-labelledby")!)?.textContent)).toEqual(["Agent", "Synced folders"]);
+  expect(groups[0].querySelector('section[aria-label="Agent Documents documents"]')).not.toBeNull();
+  expect(nav.querySelector('section[aria-label="Notes documents"]')!.closest('[role="group"]')).toBeNull();
+  const section = (name: string) => nav.querySelector(`section[aria-label="${name} documents"]`)!;
+  expect(section("Sample wiki").querySelector("[data-read-only-cue]")).not.toBeNull();
+  expect(section("Notes").querySelector("[data-read-only-cue]")).toBeNull();
+  expect(section("Agent Documents").querySelector("[data-read-only-cue]")).toBeNull();
+  expect(section("Notes").querySelector('[data-source-kind="notes"]')).not.toBeNull();
+  expect(section("Agent Documents").querySelector('[data-source-kind="agent"]')).not.toBeNull();
+});
+
+it("shows no group heading when only Notes exists", async () => {
+  await mount();
+  expect(document.querySelector('nav[aria-label="Document tree"] [role="group"]')).toBeNull();
+});
