@@ -187,6 +187,7 @@ Then, in a browser:
 | --- | --- |
 | Every request 503 / times out | The free database is waking. Retry; upgrade to an always-on plan to remove it. |
 | `no more connections allowed` | The plan's connection cap is reached. Lower `KM_DB_POOL_SIZE` (1) or upgrade. |
+| `503` with `DATABASE_BUSY` ("no free connections right now") | The same cap, seen by an instance that holds no connection: after one acquire ends on `Too many connections` it answers at once for 10 s instead of waiting out `KM_DB_ACQUIRE_TIMEOUT_MS`. The first request after a quiet spell still waits. Same fix: lower `KM_DB_POOL_SIZE` or upgrade. |
 | `Database operation failed.` and the log cause is `ER_SOCKET_UNEXPECTED_CLOSE` | The pooler closed a connection whose transaction sent several queries at once. Builds ship `pipelining: false`; redeploy an older build, or fall back to the direct URL. |
 | TLS verification error | Confirm the host. Use `KM_DB_SSL=trust` only after verifying the endpoint cannot present a public certificate. |
 | Migration ledger `FAILED` | The migration stopped mid-run. Repair the schema explicitly and clear only that ledger row; never edit checksums. |

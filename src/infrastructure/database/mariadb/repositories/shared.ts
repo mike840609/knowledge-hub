@@ -1,6 +1,6 @@
 import { IntegrityError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import { importError } from "@/modules/sources/domain/import-errors";
-import { ContentTooLargeError, WorkspaceBusyError } from "@/shared/domain/errors";
+import { ContentTooLargeError, DatabaseBusyError, WorkspaceBusyError } from "@/shared/domain/errors";
 import type { DatabaseConnection } from "../pool";
 import { insertBudget, PacketTooLargeError } from "../packet-limit";
 
@@ -78,6 +78,7 @@ export function mapDatabaseError(error: unknown): Error {
   if (error instanceof PacketTooLargeError || code === "ER_NET_PACKET_TOO_LARGE" || PACKET_ERRNOS.includes(errno)) {
     return error instanceof PacketTooLargeError ? error : new ContentTooLargeError();
   }
+  if (error instanceof DatabaseBusyError || errno === 1040) return error instanceof DatabaseBusyError ? error : new DatabaseBusyError();
   if (RETRYABLE_CODES.includes(code) || RETRYABLE_ERRNOS.includes(errno)) {
     return new WorkspaceBusyError();
   }
