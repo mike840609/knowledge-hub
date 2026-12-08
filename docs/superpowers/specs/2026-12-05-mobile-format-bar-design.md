@@ -51,9 +51,14 @@ bar does not repeat them.
    the viewport moves, the caret's rectangle is compared with the bar's top (`caretClearance`, a pure function: the
    pixels the caret's bottom plus an 8 px gap reaches below the bar's top, else 0) and the editor's nearest scrolling
    ancestor (or the page) is scrolled by that much. While the bar shows, the editor carries `data-format-bar`, and a
-   bottom margin as tall as the bar, so the last line can always be scrolled above it. The selection toolbar (z-index
-   20, under the bar's 30) keeps clear of it too: while the bar shows, its flip and shift middleware carry the bar's
-   height as bottom padding (`barInset` in `selection-toolbar.ts`), so Turn into, Link and Comment are never beneath it. It reads the bar that shows (`.kh-format-bar:not([hidden])`), since two editors may each mount a bar.
+   bottom margin as tall as the bar, so the last line can always be scrolled above it; that margin and its variable are
+   removed again when the bar hides, not only when the editor is destroyed. The selection toolbar (z-index 20, under the
+   bar's 30) keeps clear of it too: while the bar shows, its flip and shift middleware carry as bottom padding the
+   distance from the *visual viewport's bottom to the bar's own top* (`barInset` in `selection-toolbar.ts`, which reads
+   the bar's `getBoundingClientRect().top` rather than its height), so Turn into, Link and Comment are never beneath it,
+   and a bar that the visual viewport clamps to its own top is cleared only by whatever room is left, which may be none.
+   The bar is placed in the same update that shows it, so that top exists when the toolbar asks. It reads the bar that
+   shows (`.kh-format-bar:not([hidden])`), since two editors may each mount a bar.
 4. **The buttons, in order.** Each runs an existing command, and nothing else:
 
    | Button (accessible name) | Runs | Pressed / disabled |
@@ -64,7 +69,7 @@ bar does not repeat them.
    | Bulleted list, Numbered list, To-do list | `toggleList` from `notion-keys.ts` (`Mod-Shift-8/7/9`) | `aria-pressed` when the caret's item is that kind (`listKindAt`); pressing again lifts it |
    | Outdent, Indent | Milkdown's `liftListItemCommand` / `sinkListItemCommand` (its Shift-Tab / Tab in a list) | disabled where `liftListItem` / `sinkListItem` would refuse |
    | Undo, Redo | Milkdown's `undoCommand` / `redoCommand` (⌘Z / ⌘⇧Z) | disabled at `undoDepth` / `redoDepth` 0 |
-   | Hide keyboard | blurs the editor, which hides the bar | — |
+   | Hide keyboard | blurs the text itself, and anything that took the focus instead (the bar's own button after a hardware Tab, a control a node view drew in the text), which hides the bar | — |
 
    Ruling: Link, Clear formatting, Turn into and Comment stay on the selection toolbar, and Add block below and the
    block menu on the gutter; Indent and Outdent act on list items only (Tab in code and in a table keep their keys).
@@ -117,11 +122,16 @@ old `+` add-block gesture is not a separate touch control. The desktop gutter an
   and the next typed text is bold, a list toggles on and off, indent and outdent nest and un-nest, undo and redo,
   `/` opens the list on an empty line and after text, and a plain `/` after Bold on an empty line; Inline code at a
   caret makes the keys typed after it code, and ends when the caret moves, on Undo and on blur; `/` after Inline code on an empty line opens the list with a plain query; Inline code is disabled in a code block); `aria-pressed` follows marks and lists;
-  `pointerdown` is cancelled; the roving tab stop, arrow keys, Home, End and Escape; `formatBarTop`, `caretClearance`
-  and `barInset` as pure functions, and it reading the visible bar when two are mounted; and `place()` against a fake `visualViewport` that differs from the window
-  (it follows the viewport's bottom, falls back to `innerHeight` without one, and scrolls a covered caret clear by
-  exactly `caretClearance`).
+  `pointerdown` is cancelled; the roving tab stop, arrow keys, Home, End and Escape; that a press which finds focus
+  outside the text returns it except for the two buttons that hand it away (Block actions, Hide keyboard); that Hide
+  keyboard blurs the text itself when a hardware Tab parked the focus on the bar, and that hiding takes the editor's
+  `--kh-format-bar-height` room away; `formatBarTop`, `caretClearance` and `barInset` as pure functions (the inset
+  measured from the bar's top against a fake visual viewport that differs from `innerHeight`, the clamped and
+  below-the-viewport cases included), the inset reading the visible bar's top when two are mounted, and `place()` against
+  a fake `visualViewport` that differs from the window (it is placed in the update that shows it, follows the viewport's
+  bottom, falls back to `innerHeight` without one, and scrolls a covered caret clear by exactly `caretClearance`).
 - `tests/e2e/zz-mobile-format-bar.spec.ts`, in a `Pixel 7` context: the bar shows on focus at the bottom of the
-  visual viewport and follows a visual viewport that differs from `innerHeight` (emulation has no keyboard, so the
-  test substitutes `window.visualViewport`); Bold, Inline code, Bulleted list, Indent and `/` work and the saved
-  Markdown reads them back; Hide keyboard removes it; it is absent at a desktop viewport without touch.
+  visual viewport and sets its top and the editor's room in the same task that shows it, before any frame, and follows
+  a visual viewport that differs from `innerHeight` (emulation has no keyboard, so the test substitutes
+  `window.visualViewport`); Bold, Inline code, Bulleted list, Indent and `/` work and the saved Markdown reads them
+  back; Hide keyboard removes it; it is absent at a desktop viewport without touch.

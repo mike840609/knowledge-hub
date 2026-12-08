@@ -53,6 +53,10 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   // 3. The owner opens it and names the reviewer on a share.
   await page.goto(`${owner}${first.url}`);
   await expect(readerTitle(page)).toHaveText(title, ROUND_TRIP);
+  // The Source sits under its own "Agent" heading in the Knowledge sidebar, not among the Notes.
+  const agentGroup = page.getByRole("group", { name: "Agent", exact: true });
+  await expect(agentGroup.getByRole("region", { name: "Agent Documents documents" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Synced folders" })).toHaveCount(0);
   const share = await request.post(`${owner}/api/documents/${first.documentId}/share-links`, { data: { label: "document review", recipients: [phase3UserId("nonCreator")] } });
   expect(share.ok()).toBe(true);
   const link = (await share.json()).link as { path: string; audience: string };
