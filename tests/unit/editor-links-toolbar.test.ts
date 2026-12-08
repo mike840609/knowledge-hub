@@ -393,3 +393,108 @@ describe("the toolbar and its Link button, beyond a plain paragraph", () => {
     expect(document.querySelectorAll<HTMLElement>(".kh-selection-toolbar")[1].querySelector<HTMLButtonElement>("button[aria-label='Link']")!.disabled).toBe(false);
   });
 });
+
+// docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decisions 6–7.
+describe("the link field in a toggle list's title", () => {
+  const TITLE = "<details>\n<summary>Outer words</summary>\n\nBody\n\n</details>\n";
+  const LINKED = '<details open>\n<summary>Outer <a href="https://example.com">words</a> here</summary>\n\nBody\n\n</details>\n';
+  const wordsAt = (view: EditorView) => {
+    let at = -1;
+    view.state.doc.descendants((node, pos) => { if (at < 0 && node.isText && node.text === "Outer words") at = pos + 6; });
+    if (at < 0) throw new Error("no title");
+    return { from: at, to: at + 5 };
+  };
+  const linkWordsAt = (view: EditorView) => {
+    let at = -1;
+    view.state.doc.descendants((node, pos) => { if (at < 0 && node.isText && node.text === "words") at = pos; });
+    if (at < 0) throw new Error("no linked words");
+    return { from: at, to: at + 5 };
+  };
+  const linkButton = () => toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Link"]')!;
+  const saveButton = () => toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Save link"]')!;
+  const input = () => toolbarEl().querySelector<HTMLInputElement>("input")!;
+  const typeAddress = (value: string) => {
+    input().value = value;
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+  };
+
+  it("enables Link and ⌘K opens the field, handled, not the palette", async () => {
+    const { editor, view } = await open(TITLE);
+    const { from, to } = wordsAt(view);
+    select(view, from, to);
+    expect(linkButton().disabled).toBe(false);
+    const event = keydown(view.dom, { key: "k", metaKey: true });
+    expect(event.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(input());
+    typeAddress("https://example.org");
+    keydown(input(), { key: "Enter" });
+    expect(editor.getMarkdown()).toContain('<summary>Outer <a href="https://example.org">words</a></summary>');
+  });
+
+  it("edits an existing title link and Remove returns the plain title, each one undo", async () => {
+    const { editor, view } = await open(LINKED);
+    const { from, to } = linkWordsAt(view);
+    select(view, from, to);
+    keydown(view.dom, { key: "k", metaKey: true });
+    expect(input().value).toBe("https://example.com");
+    typeAddress("https://example.org");
+    keydown(input(), { key: "Enter" });
+    expect(editor.getMarkdown()).toContain('<a href="https://example.org">words</a>');
+    const { undo } = await import("@milkdown/kit/prose/history");
+    undo(view.state, view.dispatch);
+    expect(editor.getMarkdown()).toContain('<a href="https://example.com">words</a>');
+
+    select(view, from, to);
+    keydown(view.dom, { key: "k", metaKey: true });
+    toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')!.click();
+    expect(editor.getMarkdown()).toContain("<summary>Outer words here</summary>");
+  });
+
+  it.each([["tel:123"], ["ftp://example.com"], ["https://e/a\\b"]])("refuses %j with aria-invalid, Save disabled and no dispatch", async (address) => {
+    const { editor, view } = await open(TITLE);
+    const before = editor.getMarkdown();
+    const { from, to } = wordsAt(view);
+    select(view, from, to);
+    keydown(view.dom, { key: "k", metaKey: true });
+    typeAddress(address);
+    expect(input().getAttribute("aria-invalid")).toBe("true");
+    expect(saveButton().disabled).toBe(true);
+    keydown(input(), { key: "Enter" });
+    expect(editor.getMarkdown()).toBe(before);
+    expect(document.activeElement).toBe(input());
+  });
+
+  it("still removes an unrepresentable link that came from pasted HTML", async () => {
+    const { editor, view } = await open("");
+    const schema = view.state.schema;
+    const summary = schema.nodes.details_summary.create(null, [
+      schema.text("Outer "),
+      schema.text("call", [schema.marks.link.create({ href: "tel:123" })]),
+      schema.text(" here"),
+    ]);
+    const block = schema.nodes.details.create({ open: true }, [summary, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, block));
+    let at = -1;
+    view.state.doc.descendants((node, pos) => { if (at < 0 && node.isText && node.text === "call") at = pos; });
+    select(view, at, at + 4);
+    keydown(view.dom, { key: "k", metaKey: true });
+    toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')!.click();
+    expect(editor.getMarkdown()).toContain("<summary>Outer call here</summary>");
+  });
+
+  it("leaves ⌘K at a caret in the title to the palette", async () => {
+    const { view } = await open(TITLE);
+    select(view, 3);
+    expect(keydown(view.dom, { key: "k", metaKey: true }).defaultPrevented).toBe(false);
+  });
+
+  it("the card's Edit reaches the field with the address from a caret in the link", async () => {
+    const { view } = await open(LINKED);
+    const { from } = linkWordsAt(view);
+    select(view, from + 1);
+    expect(cardShown()).toBe(true);
+    card()!.querySelector<HTMLButtonElement>("button[aria-label='Edit link']")!.click();
+    expect(document.activeElement).toBe(input());
+    expect(input().value).toBe("https://example.com");
+  });
+});

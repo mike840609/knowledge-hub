@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
 import { undo } from "@milkdown/kit/prose/history";
+import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
@@ -96,4 +97,73 @@ it('does not toggle a readonly editor', async () => {
   const editor = await open('<details open>\n<summary>Title</summary>\n\nbody\n\n</details>');
   editor.setEditable(false);
   expect(flipNearestDetails(view(editor), 1)).toBe(false);
+});
+
+// docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decision 3b and 3.
+describe("a link in a toggle list's title, through the editor", () => {
+  const EXAMPLE = '<details open>\n<summary>Outer <a href="https://example.com">words</a> here</summary>\n\nBody\n\n</details>\n';
+  function summaryOf(editor: MarkdownEditor): ProseNode {
+    let found: ProseNode | null = null;
+    view(editor).state.doc.descendants(node => {
+      if (!found && node.type.name === "details_summary") found = node;
+      return !found;
+    });
+    if (!found) throw new Error("no summary");
+    return found;
+  }
+  const linkedText = (editor: MarkdownEditor) => {
+    const found: { text: string; href: string }[] = [];
+    summaryOf(editor).descendants(node => {
+      const mark = node.marks.find(entry => entry.type.name === "link");
+      if (node.isText && mark) found.push({ text: node.text!, href: String(mark.attrs.href) });
+    });
+    return found;
+  };
+
+  it("puts the link on the link's words only, saves the same Markdown, and reopens to it", async () => {
+    const editor = await open(EXAMPLE);
+    expect(linkedText(editor)).toEqual([{ text: "words", href: "https://example.com" }]);
+    expect(summaryOf(editor).textContent).toBe("Outer words here");
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(EXAMPLE);
+    const reopened = await open(saved);
+    expect(reopened.getMarkdown()).toBe(saved);
+    expect(linkedText(reopened)).toEqual([{ text: "words", href: "https://example.com" }]);
+  });
+
+  it("round-trips a link at either end and two links", async () => {
+    for (const markdown of [
+      '<details open>\n<summary><a href="https://example.com">Outer</a> words</summary>\n\nBody\n\n</details>\n',
+      '<details open>\n<summary>See <a href="notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n',
+      '<details open>\n<summary><a href="https://a.example">a</a> and <a href="https://b.example">b</a></summary>\n\nBody\n\n</details>\n',
+    ]) {
+      const editor = await open(markdown);
+      expect(editor.getMarkdown()).toBe(markdown);
+    }
+  });
+
+  it("round-trips escaped text and an href the writer escapes", async () => {
+    for (const [written, href] of [
+      ['<details open>\n<summary>a &amp; b <a href="notes/a&lt;b.md">notes</a></summary>\n\nBody\n\n</details>\n', "notes/a<b.md"],
+      ['<details open>\n<summary><a href="x&quot;y.md">x</a></summary>\n\nBody\n\n</details>\n', 'x"y.md'],
+    ]) {
+      const editor = await open(written);
+      expect(editor.getMarkdown()).toBe(written);
+      expect(linkedText(editor)).toEqual([{ text: href.startsWith("x") ? "x" : "notes", href }]);
+    }
+  });
+
+  it("an empty summary parses to no text node and saves as it was", async () => {
+    const markdown = "<details open>\n<summary></summary>\n\nBody\n\n</details>\n";
+    const editor = await open(markdown);
+    expect(summaryOf(editor).childCount).toBe(0);
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  it("an unsafe href in the Markdown is parsed as text and written as text", async () => {
+    const editor = await open('<details open>\n<summary>Outer <a href="javascript:alert(1)">words</a></summary>\n\nBody\n\n</details>\n');
+    expect(linkedText(editor)).toEqual([]);
+    expect(summaryOf(editor).textContent).toBe("Outer words");
+    expect(editor.getMarkdown()).toContain("<summary>Outer words</summary>");
+  });
 });

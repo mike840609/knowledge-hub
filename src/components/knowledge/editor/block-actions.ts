@@ -5,6 +5,8 @@ import { NodeSelection, Selection, type EditorState, type Transaction } from "@m
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { calloutKind } from "@/shared/markdown/remark-callouts";
 import { htmlAsText } from "@/shared/markdown/remark-known-html";
+import { summaryHrefAllowed } from "@/shared/markdown/summary-html";
+import { summaryFromInline } from "./summary-content";
 
 /**
  * A heading's words as the reader counts them for its anchor: a wikilink in its written form (`[[Page]]`), an image as its
@@ -135,12 +137,18 @@ export function canTurnInto(node: ProseNode, target: BlockKind): boolean {
   // A toggle or callout is a wrapper of its own; only a paragraph's or heading's words can become one.
   if (target === "toggle" || target === "callout") {
     if (node.type.name !== "paragraph" && node.type.name !== "heading") return false;
-    // A toggle's summary is plain text: a wikilink would stay as words but lose its edge, an
-    // image its address and a mark its meaning. Offer it only where nothing would be lost (a line
-    // break becomes a space).
+    // A toggle's summary keeps text and a representable link: a wikilink would stay as words but lose its edge,
+    // an image its address, another mark its meaning and an unrepresentable link would be dropped on writing.
+    // Offer it only where nothing would be lost (a line break becomes a space).
     if (target === "toggle") {
       let plain = true;
-      node.forEach((child) => { if (child.type.name !== "hardbreak" && (!child.isText || child.marks.length > 0)) plain = false; });
+      node.forEach((child) => {
+        if (child.type.name === "hardbreak") return;
+        if (!child.isText) { plain = false; return; }
+        for (const mark of child.marks) {
+          if (mark.type.name !== "link" || !summaryHrefAllowed(String(mark.attrs.href ?? ""))) plain = false;
+        }
+      });
       return plain;
     }
     return true;
@@ -244,13 +252,10 @@ function leafFrom(node: ProseNode, target: LeafKind, schema: EditorView["state"]
 }
 
 /** A paragraph or heading becomes a toggle with its words as the summary, as Notion's Turn into does.
- * The summary is plain text by design (details_summary `content: "text*"`): a wikilink keeps its
- * written form rather than vanishing, and other marks become text. */
+ * The summary keeps text and a representable link; a wikilink is written as its raw text rather than
+ * vanishing, an image as its alt text, and every other mark is dropped by `summaryFromInline`. */
 function toggleFrom(node: ProseNode, schema: EditorView["state"]["schema"]): ProseNode {
-  // A summary is one line: a break between the paragraph's lines becomes a space, not a newline
-  // the round trip would glue away.
-  const words = node.textBetween(0, node.content.size, "", (leaf) => leaf.type.name === "wiki_link" ? String(leaf.attrs.raw ?? "") : leaf.type.name === "hardbreak" ? " " : String(leaf.attrs.alt ?? ""));
-  const title = schema.nodes.details_summary.create(null, words ? schema.text(words) : undefined);
+  const title = schema.nodes.details_summary.create(null, summaryFromInline(node.content, schema));
   return schema.nodes.details.create({ open: true }, [title, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
 }
 
@@ -512,8 +517,9 @@ export function deleteBlock(view: EditorView, pos: number): boolean {
 }
 
 /** Each explicit block action is one undo step; typing afterward starts another. */
-export function dispatchBlockAction(view: EditorView, transaction: Transaction, caret: number, bias = 1) {
+export function dispatchBlockAction(view: EditorView, transaction: Transaction, caret: number, bias = 1, clearStoredMarks = false) {
   transaction.setSelection(Selection.near(transaction.doc.resolve(caret), bias));
+  if (clearStoredMarks) transaction.setStoredMarks([]);
   view.dispatch(closeHistory(transaction).scrollIntoView());
   view.dispatch(closeHistory(view.state.tr));
   view.focus();

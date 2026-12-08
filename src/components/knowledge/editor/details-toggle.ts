@@ -6,14 +6,13 @@ export function flipOpenTag(value: string): string | null {
   return null;
 }
 /** Summary text must not contain angle brackets: the subset parser reads them as tags. */
-export function escapeSummaryText(text: string): string {
-  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-}
-import type { Node as ProseNode, ResolvedPos, Schema } from "@milkdown/kit/prose/model";
+export { escapeSummaryText } from "@/shared/markdown/summary-html";
+import type { Fragment, Node as ProseNode, ResolvedPos, Schema } from "@milkdown/kit/prose/model";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { dispatchBlockAction } from "./block-actions";
+import { marksAs, summaryFromInline } from "./summary-content";
 /** Innermost details opener at or before pos whose body contains pos. */
 export function nearestDetailsOpener(state: EditorState, pos: number): { position: number; open: boolean } | null {
   if (pos < 0 || pos > state.doc.content.size) return null;
@@ -52,18 +51,19 @@ export function convertBlockToDetails(view: EditorView): boolean {
   const { $from } = state.selection;
   const parent = $from.parent;
   if (parent.type.name !== "paragraph" && parent.type.name !== "heading") return false;
-  return insertDetailsSkeleton(view, $from.before(), $from.after(), parent.textContent);
+  return insertDetailsSkeleton(view, $from.before(), $from.after(), summaryFromInline(parent.content, view.state.schema));
 }
 /** An open toggle with `summaryValue` as its title and one empty paragraph in its body. */
-export function detailsSkeleton(schema: Schema, summaryValue = ""): ProseNode {
+export function detailsSkeleton(schema: Schema, summaryValue: string | Fragment = ""): ProseNode {
   const { details, details_summary, details_body, paragraph } = schema.nodes;
-  const title = details_summary.create(null, summaryValue ? schema.text(summaryValue) : undefined);
+  const title = details_summary.create(null, typeof summaryValue === "string" ? (summaryValue ? schema.text(summaryValue) : undefined) : summaryValue);
   return details.create({ open: true }, [title, details_body.create(null, paragraph.create())]);
 }
 /** Inserts an open disclosure so the body receiving the caret is visible. `caret: "summary"` puts it in the
  * (empty) title instead, for a toggle made from nothing: the title is what is typed first (editor Notion-parity
- * spec, decision 17). Text that already exists as the title keeps the caret in the body. */
-export function insertDetailsSkeleton(view: EditorView, from: number, to: number, summaryValue: string, caret: "summary" | "body" = "body", start = view.state.tr): boolean {
+ * spec, decision 17). Text that already exists as the title keeps the caret in the body. A `Fragment` title must
+ * already be normalized to a summary's content (`summaryFromInline`). */
+export function insertDetailsSkeleton(view: EditorView, from: number, to: number, summaryValue: string | Fragment, caret: "summary" | "body" = "body", start = view.state.tr): boolean {
   if (!view.editable) return false;
   const node = detailsSkeleton(view.state.schema, summaryValue);
   const title = node.firstChild!;
@@ -93,9 +93,11 @@ function dissolveDetails(view: EditorView, detailsPos: number, caretPos: number)
   // A toggle heading leaves its heading, as Notion's does; an empty one goes, as an empty summary does.
   const blocks = summary.type.name === "details_heading"
     ? (summary.firstChild!.content.size ? [summary.firstChild!] : [])
-    : summary.textContent ? [paragraph.create(null, view.state.schema.text(summary.textContent))] : [];
+    : summary.content.size ? [paragraph.create(null, marksAs(summary.content, paragraph))] : [];
   body.forEach(child => { blocks.push(child); });
-  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos);
+  // Clearing the stored marks after the caret is placed keeps a dissolve from continuing the title's link at
+  // a boundary (ProseMirror's inclusive-mark rule): typing after it is plain text.
+  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos, 1, true);
   return true;
 }
 /** Backspace where the editor cannot move: the start of a summary, or the start of the first

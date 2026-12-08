@@ -2,14 +2,23 @@ import type { Definition, Link, LinkReference, Nodes, Root, Text } from "mdast";
 import { toString } from "mdast-util-to-string";
 import { visit } from "unist-util-visit";
 import { parseMarkdown } from "@/shared/markdown/parse";
+import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
+import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
+import { remarkHtmlSubset, TOGGLE_LIST_SUMMARY } from "@/shared/markdown/remark-html-subset";
 
 /**
  * Bumped whenever the syntax rules below change what a given Markdown text
  * yields. The link index records the version it was extracted with, so a
  * changed rule marks every earlier row stale and `db:reindex-document-links`
  * finds them (spec §5, §7.4).
+ *
+ * Version 2 reads `<a href>` inside a toggle list's `<summary>`
+ * (docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md,
+ * decision 5). Every version-1 row is excluded by the read joins, so
+ * `db:reindex-document-links` (or `make db-reindex-links`) is a deploy step,
+ * not a later cleanup.
  */
-export const LINK_EXTRACTOR_VERSION = 1;
+export const LINK_EXTRACTOR_VERSION = 2;
 
 /** Data-volume guards, not semantics: a document that hits them is not a document, it is a dump. */
 export const MAX_LINKS_PER_DOCUMENT = 2000;
@@ -239,8 +248,11 @@ function collect(markdown: string, tree: Root): Found[] {
 
   // Text nodes only: `[[x]]` in a code span or block, or in raw HTML, is
   // being shown, not written as a link. Text already inside a link keeps that
-  // link's meaning, so the walk stops descending there.
+  // link's meaning, so the walk stops descending there. A toggle list's summary
+  // is raw HTML: its text is shown literally, so `[[x]]` there is not an edge
+  // (a toggle heading's summary holds Markdown and is not marked).
   const walk = (node: Nodes) => {
+    if ((node as { type: string }).type === "khElement" && Boolean((node.data as Record<string, unknown> | undefined)?.[TOGGLE_LIST_SUMMARY])) return;
     if (node.type === "text") {
       addWikiLinks(node);
       return;
@@ -261,7 +273,13 @@ function collect(markdown: string, tree: Root): Found[] {
  */
 export function extractDocumentLinks(markdown: string): ExtractedLink[] {
   if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
-  const found = collect(markdown, parseMarkdown(markdown));
+  // The reader's own recognizers, in the reader's order, so exactly the summaries the page draws
+  // exist here as `khElement` nodes — including the pairing rules and the HTML a comment removes.
+  const tree = parseMarkdown(markdown);
+  remarkBlockLinks()(tree);
+  remarkKnownHtml()(tree);
+  remarkHtmlSubset()(tree);
+  const found = collect(markdown, tree);
   found.sort((left, right) => left.offset - right.offset);
   return found.slice(0, MAX_LINKS_PER_DOCUMENT).map(({ link }, ordinal) => ({ ...link, ordinal }));
 }

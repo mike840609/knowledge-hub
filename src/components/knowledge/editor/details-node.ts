@@ -1,18 +1,47 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
 type MarkdownChild = { type?: string };
-import { Fragment, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
+import { Fragment, type Mark, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
 import { isHistoryTransaction } from '@milkdown/kit/prose/history';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
-import { escapeSummaryText, toggleTitleDepth } from './details-toggle';
+import { escapeSummaryHref, escapeSummaryText, summaryHrefAllowed } from '@/shared/markdown/summary-html';
+import { toggleTitleDepth } from './details-toggle';
+import { marksAs, summaryAllowedMarks } from './summary-content';
 import { pastedUrl, urlPasteLinks } from './paste-url';
 
 const isSummary = (node: { type: string; data?: unknown }) => node.type === 'khElement' && (node.data as ElementData | undefined)?.hName === 'summary';
 /** A summary that holds a heading is a toggle heading's (docs/superpowers/specs/2026-12-05-toggle-heading-design.md). */
 const holdsHeading = (node: { children?: MarkdownChild[] }) => node.children?.[0]?.type === 'heading';
+
+/**
+ * The inner content of a `<summary>`, as the one writer both `details` and
+ * `details_summary` spell it: text escaped, and a run of text carrying an equal
+ * `link` mark as one raw `<a href="…">` (2026-12-08 toggle title link spec,
+ * decision 3). A href the reader could not draw is written as its escaped text
+ * only, so no hostile attribute is saved; only `href` is written.
+ */
+function summaryHtml(content: Fragment): string {
+  let html = '';
+  let run: { mark: Mark; href: string; text: string } | null = null;
+  const flush = () => {
+    if (!run) return;
+    const href = run.href.trim();
+    html += summaryHrefAllowed(href) ? `<a href="${escapeSummaryHref(href)}">${escapeSummaryText(run.text)}</a>` : escapeSummaryText(run.text);
+    run = null;
+  };
+  content.forEach(node => {
+    if (!node.isText) { flush(); html += escapeSummaryText(node.textContent); return; }
+    const mark = node.marks.find(entry => entry.type.name === 'link');
+    if (!mark) { flush(); html += escapeSummaryText(node.text!); return; }
+    if (run && run.mark.eq(mark)) run.text += node.text!;
+    else { flush(); run = { mark, href: String(mark.attrs.href ?? ''), text: node.text! }; }
+  });
+  flush();
+  return html;
+}
 
 export const detailsRemark = $remark('khDetails', () => remarkDetailsSubset);
 const details = $node('details', () => ({
@@ -35,7 +64,7 @@ const details = $node('details', () => ({
         state.next(title.content);
         state.addNode('html', undefined, '</summary>');
       } else {
-        state.addNode('html', undefined, `${opening}\n<summary>${escapeSummaryText(title.textContent)}</summary>`);
+        state.addNode('html', undefined, `${opening}\n<summary>${summaryHtml(title.content)}</summary>`);
       }
       state.next(node.lastChild!.content);
       state.addNode('html', undefined, '</details>');
@@ -43,21 +72,16 @@ const details = $node('details', () => ({
   },
 }));
 const summary = $node('details_summary', () => ({
-  content: 'text*', marks: '', defining: true,
+  content: 'text*', marks: 'link', defining: true,
   parseDOM: [{ tag: 'summary' }],
   toDOM: () => ['summary', { class: 'kh-focus-ring', 'data-placeholder': 'Details' }, 0],
   parseMarkdown: {
     match: node => isSummary(node) && !holdsHeading(node),
-    runner: (state, node, type) => {
-      state.openNode(type);
-      const text = (node.children ?? []).map(child => String(child.value ?? "")).join("");
-      if (text) state.addText(text);
-      state.closeNode();
-    },
+    runner: (state, node, type) => { state.openNode(type).next(node.children).closeNode(); },
   },
   toMarkdown: {
     match: node => node.type.name === 'details_summary',
-    runner: (state, node) => { state.addNode('html', undefined, `<summary>${escapeSummaryText(node.textContent)}</summary>`); },
+    runner: (state, node) => { state.addNode('html', undefined, `<summary>${summaryHtml(node.content)}</summary>`); },
   },
 }));
 /** A toggle heading's title: a summary holding exactly one heading node, drawn as `<summary>` around its `<h1>`–`<h3>`. */
@@ -135,8 +159,8 @@ function restoreToggleHeadingTitles(trs: readonly Transaction[], oldDoc: ProseNo
     const now = end.deletedBefore ? null : state.doc.resolve(end.pos).nodeBefore;
     const title = now?.type.name === 'details' ? now.firstChild! : null;
     if (title?.type.name === 'details_summary') {
-      const text = title.textContent ? state.schema.text(title.textContent) : undefined;
-      repairs.push({ pos: end.pos - now!.nodeSize + 1, size: title.nodeSize, title: details_heading.create(null, heading.create(was.firstChild!.attrs, text)) });
+      const inline = marksAs(title.content, heading);
+      repairs.push({ pos: end.pos - now!.nodeSize + 1, size: title.nodeSize, title: details_heading.create(null, heading.create(was.firstChild!.attrs, inline)) });
     }
     return true;
   });
@@ -242,7 +266,7 @@ export function closePastedToggles(slice: Slice): Slice {
  */
 function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): ProseNode[] {
   const out: ProseNode[] = [];
-  const add = (node: ProseNode, marks = node.marks) => out.push(node.mark(parent.type.allowedMarks(marks)));
+  const add = (node: ProseNode, marks = node.marks) => out.push(node.mark(summaryAllowedMarks(parent.type, marks)));
   const textblocks: ProseNode[] = [];
   content.descendants(node => { if (node.isTextblock) { textblocks.push(node); return false; } return true; });
   textblocks.forEach((block, index) => {
@@ -634,13 +658,21 @@ export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
     && depth === 0
     && !head.content.content.some(node => node.type.name === 'hardbreak' || node.type.name === 'image');
   if (runsIn) {
+    // A summary stores a link only where it can write it: never leave ProseMirror's own paste to add a
+    // mark the writer would silently drop (a `tel:` link, say). The inline path below filters it.
+    let unrepresentableLink = false;
+    if ($from.parent.type.name === 'details_summary') {
+      head!.content.forEach(node => {
+        if (node.marks.some(mark => mark.type.name === 'link' && !summaryHrefAllowed(String(mark.attrs.href ?? '')))) unrepresentableLink = true;
+      });
+    }
     // Unchanged and open at both ends: ProseMirror's own paste (or Markdown's replace) runs it in, as on `main`.
-    if (closed === slice && slice.openStart > 0 && slice.openEnd > 0) return false;
+    if (!unrepresentableLink && closed === slice && slice.openStart > 0 && slice.openEnd > 0) return false;
     // Closed (`0 0`), or changed by `prepareSlice` (a trailing newline's empty paragraph, a table cell around
     // it): ProseMirror would place it as a block and split the toggle. Its inline content is written here, as it
     // is, with only the marks the title allows.
     const inline: ProseNode[] = [];
-    head!.content.forEach(node => inline.push(node.mark($from.parent.type.allowedMarks(node.marks))));
+    head!.content.forEach(node => inline.push(node.mark(summaryAllowedMarks($from.parent.type, node.marks))));
     dispatchIfValid(view, () => state.tr.replaceSelection(new Slice(Fragment.fromArray(inline), 0, 0)));
     return true;
   }
@@ -710,6 +742,10 @@ export function pasteAcrossToggleTitle(view: EditorView, slice: Slice): boolean 
   if (title.type.name === 'heading') {
     const inline = title.content.cut(0, $from.parentOffset);
     if (inlineHasContent(inline)) prefix = schema.nodes.heading.create({ level: title.attrs.level }, inline);
+  } else if (title.type.name === 'details_summary') {
+    // A summary keeps its link: the prefix becomes a paragraph, which allows every mark a summary could hold.
+    const inline = marksAs(title.content.cut(0, $from.parentOffset), schema.nodes.paragraph);
+    if (inlineHasContent(inline)) prefix = schema.nodes.paragraph.create(null, inline);
   } else {
     const text = title.textBetween(0, $from.parentOffset);
     if (text.trim()) prefix = schema.nodes.paragraph.create(null, schema.text(text));
@@ -826,6 +862,8 @@ const interaction = $prose(() => new Plugin({
         const summary = target.closest("summary");
         const disclosure = summary?.parentElement;
         if (event.button !== 0 || !summary || disclosure?.tagName !== "DETAILS" || !view.dom.contains(summary) || summary.closest('[contenteditable="false"]')) return false;
+        // A link may start inside the chevron's strip: it is the link's press, not the chevron's.
+        if (target.closest("a")) return false;
         if (event.clientX > summary.getBoundingClientRect().left + 20) return false;
         event.preventDefault();
         if (!view.editable) return true;

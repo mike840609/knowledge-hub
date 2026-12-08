@@ -20,7 +20,8 @@ import { fieldClasses } from "@/components/ui/field";
 import { blockKind, codeText, type BlockKind, type EditorBlock } from "./block-actions";
 import { TURN_OPTIONS, turnEntry } from "./block-gutter";
 import { blocksTouched, turnBlocks } from "./block-sequence";
-import { pastedUrl, pasteUrlKey, urlPasteLinks } from "./paste-url";
+import { pastedUrl, pasteUrlKey, summaryInSelection, summaryPastedHref, urlPasteLinks } from "./paste-url";
+import { summaryHrefAllowed } from "@/shared/markdown/summary-html";
 import { parseDocumentHref } from "@/modules/knowledge/domain/document-links";
 import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 import type { RenderedLinks } from "../rendered-links";
@@ -306,12 +307,15 @@ const pasteUrlOverSelection = $prose(
       key: pasteUrlKey,
       props: {
         handlePaste(view, event) {
-          const text = pastedUrl(event.clipboardData?.getData("text/plain") ?? "");
+          const raw = pastedUrl(event.clipboardData?.getData("text/plain") ?? "");
           const { selection, schema } = view.state;
           const type = schema.marks.link;
           // At a caret, where the text may carry a link and no code mark is in force; over a selection, as the
           // Link button asks (`addMark` leaves a code block in the selection as it was).
-          if (!view.editable || !type || !text || !(selection instanceof TextSelection) || !urlPasteLinks(view.state)) return false;
+          if (!view.editable || !type || !raw || !(selection instanceof TextSelection) || !urlPasteLinks(view.state)) return false;
+          // A summary stores the address as the browser would fetch it, and only if it can write it (decision 6).
+          const text = summaryInSelection(view.state) ? summaryPastedHref(raw) : raw;
+          if (!text) return false;
           if (selection.empty) {
             // At a caret the address is pasted as a link to itself (2026-11-19 paste-and-links decision 2).
             const marks = view.state.storedMarks ?? selection.$from.marks();
@@ -556,7 +560,12 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           const linkLabel = document.createElement("label");
           linkLabel.className = "flex flex-col gap-1 text-caption text-kh-text-muted";
           linkLabel.append("Link address", input);
-          linkRow.appendChild(linkLabel);
+          const linkHint = document.createElement("p");
+          linkHint.className = "text-caption text-kh-danger";
+          linkHint.setAttribute("role", "alert");
+          linkHint.hidden = true;
+          linkHint.textContent = "This address can't be written as a link in a toggle title";
+          linkRow.append(linkLabel, linkHint);
           const linkActions = document.createElement("div");
           linkActions.className = "flex items-center gap-1";
           const openButton = document.createElement("button");
@@ -577,10 +586,16 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           let editingLink: Extract<SelectedLink, { kind: "one" }> | null = null;
           // What the field's address opens: a web address as typed, a document as the reader resolves it.
           const fieldTarget = (value: string) => storedLinkTarget(fieldHref(value), links?.());
+          /** An address a summary in the selection cannot write is refused before it is saved (decision 6). */
+          const summaryRefused = (href: string) => Boolean(href) && summaryInSelection(editorView.state) && !summaryHrefAllowed(href);
           const updateLinkActions = () => {
+            const refused = summaryRefused(fieldHref(input.value));
+            if (refused) input.setAttribute("aria-invalid", "true");
+            else input.removeAttribute("aria-invalid");
+            linkHint.hidden = !refused;
             openButton.disabled = !fieldTarget(input.value);
             removeButton.disabled = !editingLink;
-            saveButton.disabled = !input.value.trim();
+            saveButton.disabled = !input.value.trim() || refused;
           };
           input.addEventListener("input", updateLinkActions);
           // Pressing the toolbar's padding must not take focus (and with it the toolbar) from the editor either.
@@ -591,6 +606,8 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           function showButtons() {
             setLinkMode(false);
             input.value = "";
+            input.removeAttribute("aria-invalid");
+            linkHint.hidden = true;
             editingLink = null;
           }
           function openLink() {
@@ -620,6 +637,13 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
                 showButtons();
                 editorView.focus();
               }
+              return;
+            }
+            // A summary in the selection cannot write every address the field can: refuse rather than save a
+            // link the writer would drop (decision 6). Remove is never blocked.
+            if (summaryRefused(href)) {
+              updateLinkActions();
+              input.focus();
               return;
             }
             const target = editingLink;

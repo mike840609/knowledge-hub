@@ -77,7 +77,10 @@ Body, in any Markdown.
 
 - The opening is `<details>` or `<details open>`, optionally followed — on the
   same line, the next line, or as the next block — by `<summary>text</summary>`.
-- The summary's text is plain: no tag and no Markdown. Left out or empty, it is
+- The summary's text is plain: no Markdown, and no tag but an exact
+  `<a href="…">` (amended 2026-12-08: a toggle list's summary may hold that one
+  link shape — `2026-12-08-toggle-title-link-paste-design.md`). Any other tag
+  leaves the summary unrecognised. Left out or empty, it is
   `Details` — the word the browser would supply, drawn the product's way.
 - The closing is `</details>` as a block of its own. Pairing is as for the
   inline tags, so one may hold another, a callout, a list, a code block.
@@ -87,7 +90,8 @@ Body, in any Markdown.
 Left as text, for example:
 
 - `<details class="x">`, `<details ontoggle="…">`, `<summary onclick="…">`;
-- a summary that holds a tag (`<summary><b>x</b></summary>`);
+- a summary that holds a tag other than the exact `<a href="…">` shape
+  (`<summary><b>x</b></summary>`);
 - a `<details>` that is never closed, or written inside a line of text;
 - a `<details>` written without blank lines around its body. Markdown reads the
   whole of that as one piece of HTML and does not parse the body, on GitHub as
@@ -99,7 +103,7 @@ Left as text, for example:
 | --- | --- | --- |
 | `<u>` `<sub>` `<sup>` `<kbd>` `<mark>` | the same | none |
 | `<details>` / `<details open>` | `details` | `open`, or none |
-| `<summary>text</summary>`, or none | `summary` holding a text node | none |
+| `<summary>text</summary>`, or none | `summary` holding text, or text and `<a href>` links | none |
 | the body of a `<details>` | a `div` | none |
 
 Classes are added by the components that draw them. None of these elements can
@@ -157,7 +161,10 @@ a spec that answers the two points above.
 - Markdown or tags inside a `<summary>`. (Amended 2026-12-05: exactly one
   Markdown heading of depth 1–3, written as blocks between `<summary>` and
   `</summary>`, is a toggle heading; any other Markdown or tag there is still
-  text. `2026-12-05-toggle-heading-design.md`.)
+  text. `2026-12-05-toggle-heading-design.md`. Amended 2026-12-08: a toggle
+  list's summary may hold text and an exact, safe `<a href="…">`, read as an
+  ordinary Markdown link; the block-form fallback is unchanged.
+  `2026-12-08-toggle-title-link-paste-design.md`.)
 - Drawing these in the editor.
 - Character references in a summary's text (`&amp;` is shown as written).
 

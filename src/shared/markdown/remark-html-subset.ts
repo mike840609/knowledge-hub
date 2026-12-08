@@ -1,19 +1,24 @@
-import type { Nodes, Parents, Root, RootContent } from "mdast";
+import type { Link, Nodes, Parents, Root, RootContent } from "mdast";
 import type {} from "mdast-util-to-hast";
 import { visit } from "unist-util-visit";
 import { INLINE_HTML_TAG } from "./remark-known-html";
+import { decodeSummaryText, summaryHrefAllowed, summaryInner, summarySegments, type SummarySegment } from "./summary-html";
 
 /** On a toggle heading's `<summary>`, in the reader and the editor: how it is drawn (`globals.css`). */
 export const TOGGLE_HEADING_CLASS = "kh-toggle-heading";
+
+/**
+ * On a toggle list's summary element: its text is raw HTML, so the link extractor must not read
+ * `[[…]]` there as an edge (it is shown literally). A toggle heading's summary holds a heading, so it
+ * is not marked and its title's Markdown still yields edges.
+ */
+export const TOGGLE_LIST_SUMMARY = "khToggleListSummary";
 
 type Tag = { name: string; close: boolean; make?: (inner: RootContent[]) => RootContent };
 
 // Each is the whole of an `html` node, written bare. An attribute, a space, another tag — any of
 // it — and the node is not one of these, and stays the text it was written as.
-const SUMMARY = "<summary>([^<>]*)</summary>";
-const DETAILS_OPEN = new RegExp(`^<details( open)?>\\s*(?:${SUMMARY})?$`, "i");
 const DETAILS_CLOSE = /^<\/details>$/i;
-const SUMMARY_ALONE = new RegExp(`^${SUMMARY}$`, "i");
 // A toggle heading (docs/superpowers/specs/2026-12-05-toggle-heading-design.md): `<summary>` opened on the
 // opening's next line or as the next block, one heading of depth 1–3, then `</summary>` as a block of its own.
 const DETAILS_BARE = /^<details( open)?>$/i;
@@ -27,17 +32,88 @@ export const TOGGLE_HEADING_DEPTHS: ReadonlySet<number> = new Set([1, 2, 3]);
 const FLOW = new Set<Nodes["type"]>(["root", "blockquote", "listItem", "footnoteDefinition"]);
 
 /** An element of ours: `mdast-util-to-hast` makes one of any node that names its tag. */
-function element(tagName: string, children: RootContent[], properties: Record<string, boolean | string> = {}): RootContent {
-  return { type: "khElement", data: { hName: tagName, hProperties: properties }, children } as unknown as RootContent;
+function element(tagName: string, children: RootContent[], properties: Record<string, boolean | string> = {}, data: Record<string, unknown> = {}): RootContent {
+  return { type: "khElement", data: { hName: tagName, hProperties: properties, ...data }, children } as unknown as RootContent;
 }
 
-/** Decode the three entities the editor emits, once, into a safe text node. */
-export function decodeSummaryText(text: string): string {
-  return text.replace(/&(amp|lt|gt);/g, (_match, name: string) => ({ amp: "&", lt: "<", gt: ">" })[name]!);
+/**
+ * Where an offset in an `html` node's own value stands on the page. The reader's own trim and the
+ * segment's offset are already added by the caller, so a link's line is its line in the document,
+ * not the block's.
+ */
+function positionAt(node: RootContent, offset: number): { line: number; column: number; offset?: number } | undefined {
+  const start = node.position?.start;
+  if (!start) return undefined;
+  const value = (node as { value: string }).value;
+  const before = value.slice(0, offset);
+  const lines = before.split("\n").length - 1;
+  return {
+    line: start.line + lines,
+    column: lines === 0 ? start.column + offset : offset - before.lastIndexOf("\n"),
+    offset: start.offset === undefined ? undefined : start.offset + offset,
+  };
 }
 
-function summary(text: string): RootContent {
-  return element("summary", [{ type: "text", value: decodeSummaryText(text) }]);
+/** The mdast children of a summary: text segments, and a link segment whose href the reader can draw. */
+function summaryChildren(node: RootContent, segments: readonly SummarySegment[], base: number): RootContent[] {
+  return segments.map((segment): RootContent => {
+    if (segment.kind === "text") return { type: "text", value: segment.text };
+    const href = segment.href.trim();
+    if (!summaryHrefAllowed(href)) return { type: "text", value: segment.text };
+    const start = positionAt(node, base + segment.offset);
+    const end = positionAt(node, base + segment.offset + segment.length);
+    return { type: "link", url: href, children: [{ type: "text", value: segment.text }], ...(start && end ? { position: { start, end } } : {}) } as Link;
+  });
+}
+
+/**
+ * A summary element. The reader trims its content and reads empty as "Details"; the editor keeps it
+ * untrimmed (`editing`). An empty summary holds no text node at all, so the editor's parser never
+ * calls `addText("")`.
+ */
+function summary(node: RootContent, inner: string, base: number, editing: boolean): RootContent {
+  const data = { [TOGGLE_LIST_SUMMARY]: true };
+  if (editing) {
+    if (!inner) return element("summary", [], {}, data);
+    const segments = summarySegments(inner) ?? [{ kind: "text", text: decodeSummaryText(inner), offset: 0 }];
+    return element("summary", summaryChildren(node, segments, base), {}, data);
+  }
+  const lead = inner.length - inner.trimStart().length;
+  const trimmed = inner.trim();
+  if (!trimmed) return element("summary", [{ type: "text", value: "Details" }], {}, data);
+  const segments = summarySegments(trimmed);
+  const children = segments ? summaryChildren(node, segments, base + lead) : [{ type: "text", value: decodeSummaryText(trimmed) } as RootContent];
+  return element("summary", children, {}, data);
+}
+
+/** A whole-line summary this element is, or null: `<summary>…</summary>` and nothing else. */
+function wholeSummary(node: RootContent): { inner: string; index: number } | null {
+  if (node.type !== "html") return null;
+  if (!node.value.trimStart().toLowerCase().startsWith("<summary>")) return null;
+  const found = summaryInner(node.value);
+  return found && summarySegments(found.inner.trim()) ? found : null;
+}
+
+/**
+ * The `<details …>` opening line and, when it holds one, its summary. The shell is case-insensitive;
+ * the inner content must still be the strict text/link grammar. Null when the line is not a details
+ * opening of ours, so the whole `<details>` stays the text it was written as.
+ */
+function detailsOpening(value: string): { open: boolean; summary: { inner: string; index: number } | null } | null {
+  const started = value.trimStart();
+  const lead = value.length - started.length;
+  const text = started.trimEnd();
+  const lower = text.toLowerCase();
+  let after: number;
+  if (lower.startsWith("<details open>")) after = 14;
+  else if (lower.startsWith("<details>")) after = 9;
+  else return null;
+  const rest = text.slice(after);
+  if (!rest.trim()) return { open: after === 14, summary: null };
+  if (!rest.trimStart().toLowerCase().startsWith("<summary>")) return null;
+  const found = summaryInner(rest);
+  if (!found || !summarySegments(found.inner.trim())) return null;
+  return { open: after === 14, summary: { inner: found.inner, index: lead + after + found.index } };
 }
 
 function inlineTag(children: readonly RootContent[], index: number): Tag | null {
@@ -72,8 +148,7 @@ function toggleHeadingAt(children: readonly RootContent[], index: number): { ope
 function detailsTag(children: readonly RootContent[], index: number, editing = false): Tag | null {
   const node = children[index];
   if (node.type !== "html") return null;
-  const html = node.value.trim();
-  if (DETAILS_CLOSE.test(html)) return { name: "details", close: true };
+  if (DETAILS_CLOSE.test(node.value.trim())) return { name: "details", close: true };
   const toggle = toggleHeadingAt(children, index);
   if (toggle) {
     return {
@@ -86,19 +161,22 @@ function detailsTag(children: readonly RootContent[], index: number, editing = f
       ], toggle.open ? { open: true } : {}),
     };
   }
-  const open = DETAILS_OPEN.exec(html);
-  if (!open) return null;
+  const opening = detailsOpening(node.value);
+  if (!opening) return null;
   return {
     name: "details",
     close: false,
     make: (inner) => {
       // The summary may be on the opening line, or the block right after it.
-      const alone = open[2] === undefined && inner[0]?.type === "html" ? SUMMARY_ALONE.exec(inner[0].value.trim()) : null;
+      const whole = opening.summary ? null : wholeSummary(inner[0]);
+      const title = opening.summary
+        ? summary(node, opening.summary.inner, opening.summary.index, editing)
+        : whole
+          ? summary(inner[0], whole.inner, whole.index, editing)
+          : summary(node, "", 0, editing);
       // Without one of its own it is given one: the browser's would be drawn its way, not the product's.
-      const rawTitle = open[2] ?? alone?.[1] ?? "";
-      const title = editing ? rawTitle : rawTitle.trim() || "Details";
-      const body = element("div", alone ? inner.slice(1) : inner);
-      return element("details", [summary(title), body], open[1] ? { open: true } : {});
+      const body = element("div", whole ? inner.slice(1) : inner);
+      return element("details", [title, body], opening.open ? { open: true } : {});
     },
   };
 }
@@ -135,6 +213,9 @@ function pair(parent: Parents, read: (children: readonly RootContent[], index: n
  * (docs/superpowers/specs/2026-10-12-reader-html-subset-design.md), and a `<details>` whose `<summary>` holds
  * one Markdown heading of depth 1–3, a toggle heading (docs/superpowers/specs/2026-12-05-toggle-heading-design.md).
  *
+ * A toggle list's title may hold a link: `<summary>Outer <a href="…">words</a></summary>` is a real
+ * Markdown link, drawn through the existing anchor (2026-12-08 toggle title link spec, decision 3a).
+ *
  * It never passes HTML on. It recognises a tag written exactly, and makes the element itself —
  * one of seven names, with no attribute from the author but a `<details>`'s `open` (a toggle
  * heading's `summary` carries a class of ours). What it does not recognise it
@@ -164,3 +245,5 @@ export function remarkDetailsSubset() {
     });
   };
 }
+
+export { decodeSummaryText } from "./summary-html";
