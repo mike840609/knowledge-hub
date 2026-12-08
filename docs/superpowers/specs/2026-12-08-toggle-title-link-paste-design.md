@@ -410,8 +410,8 @@ text or as a "Details" toggle, as they do today.
 
 `extractDocumentLinks` uses **the reader's own recognizer** rather than a
 second structural walk. After `parseMarkdown(markdown)` it runs the reader's
-pre-subset HTML transformers in the reader's order — `remarkKnownHtml()`, then
-`remarkBlockLinks()` — and then `remarkHtmlSubset()`, the same plugins the page
+pre-subset HTML transformers in the reader's order — `remarkBlockLinks()`, then
+`remarkKnownHtml()` — and then `remarkHtmlSubset()`, the same plugins the page
 runs. `remarkKnownHtml` matters: it removes comments, and a comment between
 `<details>` and its summary changes the sibling list the pairing sees.
 `remarkBlockLinks` removes block-id marker comments, which can sit in the same
@@ -872,8 +872,8 @@ Implementation PR (stacked on this spec):
   `updateLinkActions` refuse an address that a `details_summary` in the
   selection cannot write (`aria-invalid`, Save disabled, no dispatch); Remove
   still works. This is the only toolbar change.
-- `src/modules/knowledge/domain/document-links.ts` — run `remarkKnownHtml()`
-  then `remarkBlockLinks()` then the reader's `remarkHtmlSubset()` before
+- `src/modules/knowledge/domain/document-links.ts` — run `remarkBlockLinks()`
+  then `remarkKnownHtml()` then the reader's `remarkHtmlSubset()` before
   collecting, skip a toggle list's summary text in the wiki walk, bump
   `LINK_EXTRACTOR_VERSION` to 2.
 - `src/components/knowledge/markdown-html.tsx` — only if the browser's summary
@@ -929,7 +929,7 @@ Order (each step red first, then green):
 6. Write the extractor tests (relative `.md`, external not an edge, bare
    summary/unclosed details not an edge, duplicate anchors' lines, a comment in
    the gap, toggle heading's wiki edge kept); watch the summary href be
-   invisible; run `remarkKnownHtml` + `remarkBlockLinks` + the subset, attach
+   invisible; run `remarkBlockLinks` + `remarkKnownHtml` + the subset, attach
    positions, skip summary text, and bump the version. Run the reindex script
    locally against a test database, confirm it is idempotent, and put it in the
    deploy steps.
@@ -970,7 +970,7 @@ write, allow them when decoded) and `&` (only the four writer entities in the
 raw attribute).
 
 The second risk is a second recognizer: the extractor must run the reader's
-`remarkKnownHtml`, `remarkBlockLinks` and `remarkHtmlSubset` in order and read
+`remarkBlockLinks`, `remarkKnownHtml` and `remarkHtmlSubset` in order and read
 the resulting `link` nodes, not re-implement the summary shape over raw HTML.
 Two recognizers would let the graph show an edge the page does not (a bare
 `<summary>`, an unclosed `<details>`, a comment between the opening and the
