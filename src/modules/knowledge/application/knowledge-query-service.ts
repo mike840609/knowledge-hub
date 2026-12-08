@@ -21,6 +21,8 @@ export type SourceView = {
   sourceType: "FOLDER_SYNC" | "FILE_UPLOAD" | "HUB";
   status: "ACTIVE" | "ARCHIVED";
   ownership: "SOURCE_MANAGED" | "HUB_MANAGED";
+  /** Marks the one Source an agent writes to; null for every other Source. Never decided from the name. */
+  sourceRole?: "AGENT_DOCUMENTS" | null;
   syncVersion: number;
 };
 
@@ -101,6 +103,7 @@ function toSourceView(policy: SourcePolicy): SourceView {
     sourceType: policy.sourceType,
     status: policy.status,
     ownership: policy.ownership,
+    sourceRole: policy.sourceRole ?? null,
     syncVersion: policy.syncVersion,
   };
 }
