@@ -160,10 +160,41 @@ describe("a link in a toggle list's title, through the editor", () => {
     expect(editor.getMarkdown()).toBe(markdown);
   });
 
-  it("an unsafe href in the Markdown is parsed as text and written as text", async () => {
-    const editor = await open('<details open>\n<summary>Outer <a href="javascript:alert(1)">words</a></summary>\n\nBody\n\n</details>\n');
-    expect(linkedText(editor)).toEqual([]);
-    expect(summaryOf(editor).textContent).toBe("Outer words");
-    expect(editor.getMarkdown()).toContain("<summary>Outer words</summary>");
+});
+
+// An author's href the title cannot write is not taken as a title in the editor: the opening-line form stays one
+// raw html node (byte for byte), and the block form keeps main's fallback.
+describe("a summary whose href the title cannot write", () => {
+  const count = (editor: MarkdownEditor, name: string) => {
+    let found = 0;
+    view(editor).state.doc.descendants((node) => { if (node.type.name === name) found += 1; });
+    return found;
+  };
+  it.each([
+    ["javascript:", "javascript:alert(1)"],
+    ["tel:", "tel:123"],
+    ["a space-led address", " https://example.com"],
+    ["an upper-case scheme", "HTTPS://EXAMPLE.COM"],
+  ])("opening-line %s stays raw HTML byte for byte", async (_name, href) => {
+    const markdown = `<details open>\n<summary>Outer <a href="${href}">words</a></summary>\n\nBody\n\n</details>\n`;
+    const editor = await open(markdown);
+    expect(count(editor, "details")).toBe(0);
+    expect(count(editor, "details_summary")).toBe(0);
+    expect(editor.getMarkdown()).toBe(markdown);
+    // An unrelated edit does not rewrite the author's anchor.
+    const v = view(editor);
+    v.dispatch(v.state.tr.insert(0, v.state.schema.nodes.paragraph.create(null, v.state.schema.text("Z"))));
+    const after = editor.getMarkdown();
+    expect(after).toContain(`<summary>Outer <a href="${href}">words</a></summary>`);
+    expect(after).not.toContain("<summary>Outer words</summary>");
+  });
+
+  it("block-form keeps main's fallback: an empty title with the raw summary line in the body", async () => {
+    const markdown = '<details open>\n\n<summary>Outer <a href="tel:123">words</a></summary>\n\nBody\n\n</details>\n';
+    const editor = await open(markdown);
+    expect(count(editor, "details")).toBe(1);
+    expect(view(editor).state.doc.firstChild!.firstChild!.type.name).toBe("details_summary");
+    expect(view(editor).state.doc.firstChild!.firstChild!.content.size).toBe(0);
+    expect(editor.getMarkdown()).toContain('<summary>Outer <a href="tel:123">words</a></summary>');
   });
 });

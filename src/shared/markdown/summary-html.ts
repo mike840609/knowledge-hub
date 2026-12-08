@@ -32,25 +32,31 @@ export function decodeSummaryHref(href: string): string {
 
 /**
  * Whether the reader can draw this href, and the writer may therefore write it
- * (decision 4). The intersection of what react-markdown keeps and what the
- * editor's link mark can draw: a relative address, `http:`, `https:` or
- * `mailto:` — never `tel:`/`ftp:` (the reader strips them) or
- * `irc:`/`xmpp:` (the editor cannot draw them).
+ * (decision 4). The one policy, checked on the **decoded** href exactly as it is
+ * held: no caller trims or lower-cases it first, so every party accepts and
+ * refuses the same string.
  *
- * `decodedHref` is what the reader hands the renderer, so a call site must
- * decode (and trim) first. A backslash, a protocol-relative `//`, a C0 control
- * character (and DEL) and every other scheme are refused.
+ * Empty and an href with surrounding whitespace are refused. A C0 control
+ * character, DEL, a backslash, a protocol-relative `//host` and every scheme
+ * other than lower-case `http`, `https` or `mailto` are refused. The scheme is
+ * read by the first colon when it comes before any `/`, `?` or `#`; otherwise
+ * the href is relative and allowed.
  */
-export function summaryHrefAllowed(decodedHref: string): boolean {
-  const href = decodedHref.trim();
-  if (!href) return false;
-  if (/[\u0000-\u001f\u007f]/.test(href)) return false;
-  if (href.includes("\\")) return false;
+export function summaryHrefAllowed(href: string): boolean {
+  if (href === "") return false;
+  if (href !== href.trim()) return false;
+  if (/[\u0000-\u001f\u007f\\]/.test(href)) return false;
   if (href.startsWith("//")) return false;
-  const scheme = /^([a-zA-Z][a-zA-Z0-9+.-]*):/.exec(href);
-  if (!scheme) return true;
-  const name = scheme[1].toLowerCase();
-  return name === "http" || name === "https" || name === "mailto";
+  const colon = href.indexOf(":");
+  if (colon !== -1) {
+    const boundaries = [href.indexOf("/"), href.indexOf("?"), href.indexOf("#")].filter((index) => index !== -1);
+    const first = boundaries.length ? Math.min(...boundaries) : -1;
+    if (first === -1 || colon < first) {
+      const scheme = href.slice(0, colon);
+      return scheme === "http" || scheme === "https" || scheme === "mailto";
+    }
+  }
+  return true;
 }
 
 export type SummaryTextSegment = { kind: "text"; text: string; offset: number };

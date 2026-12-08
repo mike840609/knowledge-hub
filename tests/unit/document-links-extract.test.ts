@@ -160,6 +160,11 @@ describe("a link in a toggle list's summary", () => {
     expect(linksAt(markdown)).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: null, display: "notes", line: 4 }]);
   });
 
+  it("does not index a .md href the title's exact policy refuses", () => {
+    const markdown = '<details open>\n<summary>See <a href=" notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n';
+    expect(extractDocumentLinks(markdown)).toEqual([]);
+  });
+
   it("does not make an edge of an external address, an unsafe scheme, or a protocol-relative one", () => {
     for (const href of ["https://example.com", "javascript:alert(1)", "//evil.example/x"]) {
       // A `.md` link in the same document puts the parse (and the wiki walk) on the path that would read

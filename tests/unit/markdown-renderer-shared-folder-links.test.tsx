@@ -50,6 +50,19 @@ describe("links on a shared folder page", () => {
     }
   });
 
+  it("a toggle list's title link follows the same rules: relative reads as text, external stays a link", () => {
+    const markdown = '<details open>\n<summary>See <a href="notes/in.md">in</a>, <a href="notes/out.md">out</a>, <a href="https://e.example">site</a></summary>\n\nBody\n\n</details>\n';
+    const inFolder = { [linkLookupKey("PATH", "notes/in.md")]: { status: "RESOLVED" as const, basePath: "/s/t?d=2", title: "In", ambiguousWith: 0 } };
+    const html = render(markdown, inFolder);
+    expect(html).toContain('href="/s/t?d=2"');
+    expect(html).toContain("<span>out</span>");
+    expect(html).toContain('href="https://e.example"');
+    const noLinks = renderWithoutLinks(markdown);
+    expect(noLinks).toContain("<span>in</span>");
+    expect(noLinks).toContain("<span>out</span>");
+    expect(noLinks).toContain('href="https://e.example"');
+  });
+
   it("without the flag, the owner's reader still marks a link that resolves nowhere", () => {
     const html = withoutReviewPaths(renderToStaticMarkup(<MarkdownRenderer markdown="See [[Out]]." links={links} />));
     expect(html).toContain("data-unresolved-link");

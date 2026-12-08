@@ -66,7 +66,7 @@ function summaryChildren(node: RootContent, segments: readonly SummarySegment[],
   };
   return segments.map((segment): RootContent => {
     if (segment.kind === "text") return { type: "text", value: segment.text };
-    const href = segment.href.trim();
+    const href = segment.href;
     if (!summaryHrefAllowed(href)) return { type: "text", value: segment.text };
     const start = positionAt(base + segment.offset);
     const end = positionAt(base + segment.offset + segment.length);
@@ -95,11 +95,17 @@ function summary(node: RootContent, inner: string, base: number, editing: boolea
 }
 
 /** A whole-line summary this element is, or null: `<summary>…</summary>` and nothing else. */
-function wholeSummary(node: RootContent): { inner: string; index: number } | null {
+function wholeSummary(node: RootContent, editing: boolean): { inner: string; index: number } | null {
   if (node.type !== "html") return null;
   if (!node.value.trimStart().toLowerCase().startsWith("<summary>")) return null;
   const found = summaryInner(node.value);
-  return found && summarySegments(found.inner.trim()) ? found : null;
+  if (!found) return null;
+  const segments = summarySegments(found.inner.trim());
+  if (!segments) return null;
+  // In the editor, a title holds every anchor or it is not a title: an href the writer cannot write would be
+  // rewritten as text by any unrelated save. The reader still recognizes it and shows the words as text.
+  if (editing && segments.some((segment) => segment.kind === "link" && !summaryHrefAllowed(segment.href))) return null;
+  return found;
 }
 
 /**
@@ -107,7 +113,7 @@ function wholeSummary(node: RootContent): { inner: string; index: number } | nul
  * the inner content must still be the strict text/link grammar. Null when the line is not a details
  * opening of ours, so the whole `<details>` stays the text it was written as.
  */
-function detailsOpening(value: string): { open: boolean; summary: { inner: string; index: number } | null } | null {
+function detailsOpening(value: string, editing: boolean): { open: boolean; summary: { inner: string; index: number } | null } | null {
   const started = value.trimStart();
   const lead = value.length - started.length;
   const text = started.trimEnd();
@@ -120,7 +126,11 @@ function detailsOpening(value: string): { open: boolean; summary: { inner: strin
   if (!rest.trim()) return { open: after === 14, summary: null };
   if (!rest.trimStart().toLowerCase().startsWith("<summary>")) return null;
   const found = summaryInner(rest);
-  if (!found || !summarySegments(found.inner.trim())) return null;
+  if (!found) return null;
+  const segments = summarySegments(found.inner.trim());
+  if (!segments) return null;
+  // See `wholeSummary`: in the editor, one refused anchor means this is not a title at all.
+  if (editing && segments.some((segment) => segment.kind === "link" && !summaryHrefAllowed(segment.href))) return null;
   return { open: after === 14, summary: { inner: found.inner, index: lead + after + found.index } };
 }
 
@@ -169,14 +179,14 @@ function detailsTag(children: readonly RootContent[], index: number, editing = f
       ], toggle.open ? { open: true } : {}),
     };
   }
-  const opening = detailsOpening(node.value);
+  const opening = detailsOpening(node.value, editing);
   if (!opening) return null;
   return {
     name: "details",
     close: false,
     make: (inner) => {
       // The summary may be on the opening line, or the block right after it.
-      const whole = opening.summary ? null : wholeSummary(inner[0]);
+      const whole = opening.summary ? null : wholeSummary(inner[0], editing);
       const title = opening.summary
         ? summary(node, opening.summary.inner, opening.summary.index, editing)
         : whole
@@ -225,8 +235,9 @@ function pair(parent: Parents, read: (children: readonly RootContent[], index: n
  * Markdown link, drawn through the existing anchor (2026-12-08 toggle title link spec, decision 3a).
  *
  * It never passes HTML on. It recognises a tag written exactly, and makes the element itself —
- * one of seven names, with no attribute from the author but a `<details>`'s `open` (a toggle
- * heading's `summary` carries a class of ours). What it does not recognise it
+ * one of seven names, with no attribute from the author but a `<details>`'s `open` and the
+ * `href` of an exact `<a>` inside a toggle list's summary, checked by `summaryHrefAllowed`
+ * (a toggle heading's `summary` carries a class of ours). What it does not recognise it
  * leaves alone, and the renderer shows that as text, as it always has. So the worst it can do with
  * something it was not written for is fail to draw it.
  */

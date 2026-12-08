@@ -6,8 +6,10 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { canTurnInto, turnBlockInto, turnInto } from "@/components/knowledge/editor/block-actions";
 import { convertBlockToDetails, handleDetailsBackspace, handleDetailsForwardDelete } from "@/components/knowledge/editor/details-toggle";
+import { summaryMarkdownChildren } from "@/components/knowledge/editor/details-node";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { summaryFromInline } from "@/components/knowledge/editor/summary-content";
+import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 
 // docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decisions 2–3 and 8.
 const rect = { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
@@ -109,6 +111,9 @@ describe("the summary writer", () => {
     ["a protocol-relative address", "//evil.example/x"],
     ["a backslash address", "/\\evil.example"],
     ["a control character", "java\nscript:alert(1)"],
+    ["a leading space", " https://example.com"],
+    ["a trailing space", "https://example.com "],
+    ["an upper-case scheme", "HTTPS://E.EXAMPLE"],
     ["tel:", "tel:123"],
     ["ftp:", "ftp://example.com"],
     ["irc:", "irc://example.com"],
@@ -116,6 +121,11 @@ describe("the summary writer", () => {
     const markdown = await write((schema) => toggle(summaryOf([text(schema, "Outer "), linked(schema, "words", href), text(schema, " here")], schema), schema));
     expect(markdown).toContain("<summary>Outer words here</summary>");
     expect(markdown).not.toContain("<a ");
+  });
+
+  it("writes an href with an inner space exactly, without trimming it", async () => {
+    const markdown = await write((schema) => toggle(summaryOf([text(schema, "See "), linked(schema, "notes", "notes/my file.md")], schema), schema));
+    expect(markdown).toContain('<summary>See <a href="notes/my file.md">notes</a></summary>');
   });
 
   it("writes a plain title exactly as before", async () => {
@@ -157,6 +167,15 @@ describe("summaryFromInline", () => {
     const out = summaryFromInline(content, schema);
     expect(out.textBetween(0, out.size)).toBe("[[Page]] the alt");
     expect(out.firstChild!.type.name).toBe("text");
+  });
+
+  it("drops a link's title and keeps its href", async () => {
+    const { schema } = await open();
+    const content = Fragment.fromArray([schema.text("words", [schema.marks.link.create({ href: "https://e.example", title: "x" })])]);
+    const out = summaryFromInline(content, schema);
+    const link = out.firstChild!.marks.find((mark) => mark.type.name === "link")!;
+    expect(link.attrs.href).toBe("https://e.example");
+    expect(link.attrs.title ?? null).toBeNull();
   });
 
   it("drops a link mark whose href the writer could not write", async () => {
@@ -239,6 +258,14 @@ describe("every path that makes or reads a summary keeps a link", () => {
     }
   });
 
+  it("convertBlockToDetails refuses a paragraph whose link the title cannot write", async () => {
+    const { view } = await open("[call](tel:123)\n");
+    const before = view.state.doc;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)));
+    expect(convertBlockToDetails(view)).toBe(false);
+    expect(view.state.doc.eq(before)).toBe(true);
+  });
+
   it("canTurnInto offers a link-only paragraph and refuses bold, an unrepresentable link, a wiki_link or an image", async () => {
     for (const [markdown, expected] of [
       ["See [notes](notes/other.md)\n", true],
@@ -246,6 +273,8 @@ describe("every path that makes or reads a summary keeps a link", () => {
       ["a  \nb [c](https://example.com)\n", true],
       ["**bold** and [notes](notes/other.md)\n", false],
       ["[call](tel:123)\n", false],
+      ["[call](HTTPS://E.EXAMPLE)\n", false],
+      ['[call](https://e.example "a title")\n', true],
       ["see [[Page]]\n", false],
       ["![alt](x.png)\n", false],
     ] as const) {
@@ -385,5 +414,76 @@ describe("a newline inside a summary link's text", () => {
     } finally {
       error.mockRestore();
     }
+  });
+});
+
+// A toggle list's title is raw HTML: `[[x]]` there is literal in the reader, the index and the editor.
+describe("a wikilink written in a toggle list's title", () => {
+  const countWikiNodes = (doc: ProseNode) => {
+    let found = 0;
+    doc.descendants((node) => { if (node.type.name === "wiki_link") found += 1; });
+    return found;
+  };
+  const summaryWikiNodes = (doc: ProseNode) => {
+    let found = 0;
+    doc.descendants((node) => {
+      if (node.type.name === "details_summary") node.descendants((child) => { if (child.type.name === "wiki_link") found += 1; });
+    });
+    return found;
+  };
+  it.each([
+    ["alone", "<details open>\n<summary>See [[NotALink]]</summary>\n\nBody\n\n</details>\n"],
+    ["twice", "<details open>\n<summary>[[NotALink]] and [[NotALink|alias]]</summary>\n\nBody\n\n</details>\n"],
+    ["beside a title link", '<details open>\n<summary><a href="notes/other.md">notes</a> and [[NotALink]]</summary>\n\nBody\n\n</details>\n'],
+    ["inside a title link's text", '<details open>\n<summary><a href="notes/other.md">[[NotALink]]</a></summary>\n\nBody\n\n</details>\n'],
+    ["beside a body wikilink", "<details open>\n<summary>[[NotALink]]</summary>\n\nBody [[BodyLink]]\n\n</details>\n"],
+  ])("stays text and saves byte for byte: %s", async (_name, markdown) => {
+    const { editor, view } = await open(markdown);
+    expect(summaryWikiNodes(view.state.doc)).toBe(0);
+    expect(editor.getMarkdown()).toBe(markdown);
+    const expected = extractDocumentLinks(markdown).map(({ kind, target }) => [kind, target]);
+    expect(extractDocumentLinks(editor.getMarkdown()).map(({ kind, target }) => [kind, target])).toEqual(expected);
+  });
+
+  it("keeps a toggle heading's title wikilink as a node and an edge", async () => {
+    const markdown = "<details open>\n<summary>\n\n## See [[Page]]\n\n</summary>\n\nBody\n\n</details>\n";
+    const { editor, view } = await open(markdown);
+    expect(countWikiNodes(view.state.doc)).toBe(1);
+    expect(editor.getMarkdown()).toBe(markdown);
+    expect(extractDocumentLinks(markdown).map(({ kind, target }) => [kind, target])).toEqual([["WIKI", "Page"]]);
+  });
+});
+
+
+// The parse runner's second guard: a link stays a link node (its own mark runner applies), and any other child
+// becomes the text it was written as. A helper test, because `replaceWikiLinks` normally keeps a title free of nodes.
+describe("summaryMarkdownChildren", () => {
+  it("keeps a link as a link node and turns any other child into its written text", () => {
+    const out = summaryMarkdownChildren([
+      { type: "text", value: "Outer " },
+      { type: "link", url: "https://e.example", children: [{ type: "text", value: "words" }] },
+      { type: "wikiLink", value: "[[x]]" },
+      { type: "emphasis", children: [{ type: "text", value: "em" }] },
+      { type: "text", value: "" },
+    ]);
+    expect(out).toEqual([
+      { type: "text", value: "Outer " },
+      { type: "link", url: "https://e.example", children: [{ type: "text", value: "words" }] },
+      { type: "text", value: "[[x]]" },
+      { type: "text", value: "em" },
+    ]);
+    expect(out[1].type).toBe("link");
+  });
+
+  it("drops a boundary break, writes an inner one as a space, and drops an empty link", () => {
+    const out = summaryMarkdownChildren([
+      { type: "break" },
+      { type: "text", value: "a" },
+      { type: "break" },
+      { type: "text", value: "b" },
+      { type: "link", url: "https://e.example", children: [] },
+      { type: "break" },
+    ]);
+    expect(out).toEqual([{ type: "text", value: "a" }, { type: "text", value: " " }, { type: "text", value: "b" }]);
   });
 });

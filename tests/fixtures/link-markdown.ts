@@ -93,6 +93,23 @@ export const LINK_MARKDOWN_FIXTURES: LinkMarkdownFixture[] = [
     links: [wiki("N", null, "s"), wiki("M", "H", "t")],
   },
 
+  // --- a toggle list's title: text and a raw <a href>, never a wikilink (2026-12-08 spec, decision 3b)
+  {
+    name: "a relative .md link in a toggle list's title",
+    markdown: '<details open>\n<summary>See <a href="notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n',
+    links: [path("notes/other.md", null, "notes")],
+  },
+  {
+    name: "a wikilink in a toggle list's title is text, not a link",
+    markdown: "<details open>\n<summary>See [[NotALink]] and [[NotALink|alias]]</summary>\n\nBody\n\n</details>\n",
+    links: [],
+  },
+  {
+    name: "a title link and a title wikilink beside a wikilink in the toggle's body",
+    markdown: '<details open>\n<summary><a href="notes/other.md">notes</a> and [[NotALink]]</summary>\n\nBody [[BodyLink]]\n\n</details>\n',
+    links: [path("notes/other.md", null, "notes"), wiki("BodyLink")],
+  },
+
   // --- what is not a link
   { name: "embeds are not links", markdown: "![[Image.png]] and ![[Other note]] but [[Real]]", links: [wiki("Real")] },
   {

@@ -11,7 +11,7 @@ import type { Fragment, Node as ProseNode, ResolvedPos, Schema } from "@milkdown
 import type { EditorState } from "@milkdown/kit/prose/state";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { dispatchBlockAction } from "./block-actions";
+import { dispatchBlockAction, canTurnInto } from "./block-actions";
 import { marksAs, summaryFromInline } from "./summary-content";
 /** Innermost details opener at or before pos whose body contains pos. */
 export function nearestDetailsOpener(state: EditorState, pos: number): { position: number; open: boolean } | null {
@@ -56,6 +56,7 @@ export function convertBlockToDetails(view: EditorView): boolean {
   const { $from } = state.selection;
   const parent = $from.parent;
   if (parent.type.name !== "paragraph" && parent.type.name !== "heading") return false;
+  if (!canTurnInto(parent, "toggle")) return false;
   return insertDetailsSkeleton(view, $from.before(), $from.after(), summaryFromInline(parent.content, view.state.schema));
 }
 /** An open toggle with `summaryValue` as its title and one empty paragraph in its body. */

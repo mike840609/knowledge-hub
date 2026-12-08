@@ -60,6 +60,12 @@ the index and work immediately.
 Bump `LINK_EXTRACTOR_VERSION` in
 `src/modules/knowledge/domain/document-links.ts` in the same change. Every
 existing row then reads as stale, and the same script brings them up to date.
+Run the repair script in the same release window as the deploy, not as a later
+cleanup. Version 2 (a toggle list's title link) is the first bump that makes
+every document stale, not only those with a title link; until it has run, the UI
+says "Link index is updating (N documents)" rather than showing an empty list as
+a fact (`docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md`,
+decision 5).
 
 ## Adding a code path that writes a revision
 

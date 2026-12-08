@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { editorViewCtx } from "@milkdown/kit/core";
+import { commandsCtx, editorViewCtx } from "@milkdown/kit/core";
+import { DOMParser as PMDOMParser } from "@milkdown/kit/prose/model";
+import { toggleLinkCommand } from "@milkdown/kit/preset/commonmark";
 import { AllSelection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -452,7 +454,7 @@ describe("the link field in a toggle list's title", () => {
     expect(editor.getMarkdown()).toContain('<a href="https://example.com">words</a>');
   });
 
-  it.each([["tel:123"], ["ftp://example.com"], ["https://e/a\\b"]])("refuses %j with aria-invalid, Save disabled and no dispatch", async (address) => {
+  it.each([["tel:123"], ["ftp://example.com"], ["https://e/a\\b"], ["HTTPS://E.EXAMPLE"]])("refuses %j with aria-invalid, Save disabled and no dispatch", async (address) => {
     const { editor, view } = await open(TITLE);
     const before = editor.getMarkdown();
     const { from, to } = wordsAt(view);
@@ -460,13 +462,20 @@ describe("the link field in a toggle list's title", () => {
     keydown(view.dom, { key: "k", metaKey: true });
     typeAddress(address);
     expect(input().getAttribute("aria-invalid")).toBe("true");
+    const describedBy = input().getAttribute("aria-describedby");
+    expect(describedBy).toBeTruthy();
+    const hint = document.getElementById(describedBy!)!;
+    expect(hint.getAttribute("role")).toBe("alert");
+    expect(hint.textContent).toBe("This address can't be written as a link in a toggle title");
+    expect(hint.className).toContain("text-kh-danger");
+    expect(hint.hidden).toBe(false);
     expect(saveButton().disabled).toBe(true);
     keydown(input(), { key: "Enter" });
     expect(editor.getMarkdown()).toBe(before);
     expect(document.activeElement).toBe(input());
   });
 
-  it("still removes an unrepresentable link that came from pasted HTML", async () => {
+  it.each([["a command", undefined], ["a drop", "drop"]])("takes an unrepresentable link off in the same step for %s, keeping the words", async (_name, uiEvent) => {
     const { editor, view } = await open("");
     const schema = view.state.schema;
     const summary = schema.nodes.details_summary.create(null, [
@@ -475,13 +484,76 @@ describe("the link field in a toggle list's title", () => {
       schema.text(" here"),
     ]);
     const block = schema.nodes.details.create({ open: true }, [summary, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
-    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, block));
-    let at = -1;
-    view.state.doc.descendants((node, pos) => { if (at < 0 && node.isText && node.text === "call") at = pos; });
-    select(view, at, at + 4);
-    keydown(view.dom, { key: "k", metaKey: true });
-    toolbarEl().querySelector<HTMLButtonElement>('button[aria-label="Remove link"]')!.click();
+    const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, block);
+    if (uiEvent) tr.setMeta("uiEvent", uiEvent);
+    view.dispatch(tr);
+    let links = 0;
+    view.state.doc.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type.name === "link")) links += 1; });
+    expect(links).toBe(0);
     expect(editor.getMarkdown()).toContain("<summary>Outer call here</summary>");
+  });
+
+  it("drops a link's title and writes two same-href runs as one anchor", async () => {
+    const { editor, view } = await open("");
+    const schema = view.state.schema;
+    const one = schema.marks.link.create({ href: "https://e.example", title: "one" });
+    const two = schema.marks.link.create({ href: "https://e.example", title: "two" });
+    const summary = schema.nodes.details_summary.create(null, [
+      schema.text("Outer "),
+      schema.text("a", [one]),
+      schema.text("b", [two]),
+      schema.text(" here"),
+    ]);
+    const block = schema.nodes.details.create({ open: true }, [summary, schema.nodes.details_body.create(null, schema.nodes.paragraph.create())]);
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, block));
+    let titles = 0;
+    let links = 0;
+    view.state.doc.descendants((node) => {
+      const link = node.marks.find((mark) => mark.type.name === "link");
+      if (node.isText && link) { links += 1; if (link.attrs.title) titles += 1; }
+    });
+    expect(links).toBeGreaterThan(0);
+    expect(titles).toBe(0);
+    expect(editor.getMarkdown()).toContain('<summary>Outer <a href="https://e.example">ab</a> here</summary>');
+    expect(editor.getMarkdown().match(/<a /g)).toHaveLength(1);
+  });
+
+  it.each([["tel:123"], ["HTTPS://E.EXAMPLE"]])("clipboard HTML with %s in a title keeps only the words", async (href) => {
+    const { editor, view } = await open("");
+    const dom = document.createElement("div");
+    dom.innerHTML = `<details open><summary>Outer <a href="${href}">words</a> here</summary><div data-details-body><p>Body</p></div></details>`;
+    const parsed = PMDOMParser.fromSchema(view.state.schema).parse(dom);
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, parsed.content));
+    let links = 0;
+    view.state.doc.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type.name === "link")) links += 1; });
+    expect(links).toBe(0);
+    expect(editor.getMarkdown()).toContain("<summary>Outer words here</summary>");
+  });
+
+  it("drops a clipboard link's title", async () => {
+    const { editor, view } = await open("");
+    const dom = document.createElement("div");
+    dom.innerHTML = '<details open><summary>Outer <a href="https://e.example" title="x">words</a> here</summary><div data-details-body><p>Body</p></div></details>';
+    const parsed = PMDOMParser.fromSchema(view.state.schema).parse(dom);
+    view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, parsed.content));
+    let titles = 0;
+    view.state.doc.descendants((node) => {
+      const link = node.marks.find((mark) => mark.type.name === "link");
+      if (node.isText && link && link.attrs.title) titles += 1;
+    });
+    expect(titles).toBe(0);
+    expect(editor.getMarkdown()).toContain('<summary>Outer <a href="https://e.example">words</a> here</summary>');
+  });
+
+  it("normalizes a link added by a keyed command, keeping the words", async () => {
+    const { editor, view } = await open(TITLE);
+    const { from, to } = wordsAt(view);
+    select(view, from, to);
+    editor.action((ctx) => ctx.get(commandsCtx).call(toggleLinkCommand.key, { href: "tel:123" }));
+    let links = 0;
+    view.state.doc.descendants((node) => { if (node.isText && node.marks.some((mark) => mark.type.name === "link")) links += 1; });
+    expect(links).toBe(0);
+    expect(editor.getMarkdown()).toContain("<summary>Outer words</summary>");
   });
 
   it("leaves ⌘K at a caret in the title to the palette", async () => {

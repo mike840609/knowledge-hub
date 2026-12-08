@@ -537,6 +537,14 @@ describe("a link in a toggle list's title", () => {
     expect(markdown).toContain('<summary>O<a href="https://e.example/a/b">ute</a>r</summary>');
   });
 
+  it("normalizes an upper-case pasted address to the browser's lower-case form", async () => {
+    const { editor, view } = await open(outer);
+    selectWords(view);
+    paste(view, { "text/plain": "HTTPS://E.EXAMPLE" });
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain('<summary>O<a href="https://e.example/">ute</a>r</summary>');
+  });
+
   it("a Markdown paragraph with a link pasted into the title keeps the link", async () => {
     const { editor, view } = await open(outer);
     caretAt(view, endOf(view, "Outer"));
@@ -546,10 +554,10 @@ describe("a link in a toggle list's title", () => {
     expect(extractDocumentLinks(markdown).map(link => link.target)).toEqual(["notes/other.md"]);
   });
 
-  it("never leaves a link mark the summary writer would drop", async () => {
+  it.each([["tel:123"], ["HTTPS://E.EXAMPLE"]])("never leaves a link mark the summary writer would drop: %s", async (href) => {
     const { editor, view } = await open(outer);
     caretAt(view, endOf(view, "Outer"));
-    paste(view, { "text/plain": "[call](tel:123)" });
+    paste(view, { "text/plain": `[call](${href})` });
     const markdown = editor.getMarkdown();
     expect(markdown).toContain("<summary>Outercall</summary>");
     expect(markdown).not.toContain("<a ");

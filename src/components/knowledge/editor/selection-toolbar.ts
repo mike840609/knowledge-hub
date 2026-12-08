@@ -28,6 +28,8 @@ import type { RenderedLinks } from "../rendered-links";
 import { COMMENT_SHORTCUT, isCommentShortcut } from "../review-shortcut";
 
 const tooltip = tooltipFactory("khSelectionToolbar");
+/** Unique per toolbar, so a page with two editors does not repeat the error message's id. */
+let summaryHintSequence = 0;
 
 /** The bar's place, as the inset needs it: whether it shows, and its top in the layout viewport's client coordinates. */
 export type BarBox = { hidden: boolean; top: number };
@@ -561,6 +563,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           linkLabel.className = "flex flex-col gap-1 text-caption text-kh-text-muted";
           linkLabel.append("Link address", input);
           const linkHint = document.createElement("p");
+          linkHint.id = `kh-summary-link-hint-${++summaryHintSequence}`;
           linkHint.className = "text-caption text-kh-danger";
           linkHint.setAttribute("role", "alert");
           linkHint.hidden = true;
@@ -590,8 +593,13 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           const summaryRefused = (href: string) => Boolean(href) && summaryInSelection(editorView.state) && !summaryHrefAllowed(href);
           const updateLinkActions = () => {
             const refused = summaryRefused(fieldHref(input.value));
-            if (refused) input.setAttribute("aria-invalid", "true");
-            else input.removeAttribute("aria-invalid");
+            if (refused) {
+              input.setAttribute("aria-invalid", "true");
+              input.setAttribute("aria-describedby", linkHint.id);
+            } else {
+              input.removeAttribute("aria-invalid");
+              input.removeAttribute("aria-describedby");
+            }
             linkHint.hidden = !refused;
             openButton.disabled = !fieldTarget(input.value);
             removeButton.disabled = !editingLink;
@@ -607,6 +615,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             setLinkMode(false);
             input.value = "";
             input.removeAttribute("aria-invalid");
+            input.removeAttribute("aria-describedby");
             linkHint.hidden = true;
             editingLink = null;
           }

@@ -1,5 +1,5 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
-type MarkdownChild = { type?: string };
+type MarkdownChild = { type: string; value?: unknown; url?: string; children?: MarkdownChild[] };
 import { Fragment, type Mark, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
 import { isHistoryTransaction } from '@milkdown/kit/prose/history';
 import type { EditorView } from '@milkdown/kit/prose/view';
@@ -9,7 +9,7 @@ import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
 import { escapeSummaryHref, escapeSummaryText, summaryHrefAllowed } from '@/shared/markdown/summary-html';
 import { toggleTitleDepth } from './details-toggle';
-import { marksAs, summaryAllowedMarks } from './summary-content';
+import { marksAs, normalizeSummaryLinks, summaryAllowedMarks } from './summary-content';
 import { pastedUrl, urlPasteLinks } from './paste-url';
 
 const isSummary = (node: { type: string; data?: unknown }) => node.type === 'khElement' && (node.data as ElementData | undefined)?.hName === 'summary';
@@ -28,8 +28,7 @@ function summaryHtml(content: Fragment): string {
   let run: { mark: Mark; href: string; text: string } | null = null;
   const flush = () => {
     if (!run) return;
-    const href = run.href.trim();
-    html += summaryHrefAllowed(href) ? `<a href="${escapeSummaryHref(href)}">${escapeSummaryText(run.text)}</a>` : escapeSummaryText(run.text);
+    html += summaryHrefAllowed(run.href) ? `<a href="${escapeSummaryHref(run.href)}">${escapeSummaryText(run.text)}</a>` : escapeSummaryText(run.text);
     run = null;
   };
   content.forEach(node => {
@@ -41,6 +40,46 @@ function summaryHtml(content: Fragment): string {
   });
   flush();
   return html;
+}
+
+/** The text a non-text, non-link child was written as: a `wikiLink`'s `value` is its `[[…]]` exactly. */
+function writtenText(node: MarkdownChild): string {
+  if (node.type === 'break') return ' ';
+  if (typeof node.value === 'string') return node.value;
+  return (node.children ?? []).map(writtenText).join('');
+}
+
+/**
+ * The mdast children a summary's `text*` title can hold, for the parse runner:
+ * a text child as it is, a link child with its href and only its words as one
+ * text child, a `break` as a space (a boundary one is dropped), and any other
+ * child — a `wikiLink`, say — as the text it was written as. A child with no
+ * words is dropped, so no empty text node is made (decision 3b).
+ */
+export function summaryMarkdownChildren(children: readonly MarkdownChild[] | undefined): MarkdownChild[] {
+  const source = [...(children ?? [])];
+  while (source[0]?.type === 'break') source.shift();
+  while (source.at(-1)?.type === 'break') source.pop();
+  const out: MarkdownChild[] = [];
+  for (const child of source) {
+    if (child.type === 'break') {
+      out.push({ type: 'text', value: ' ' });
+      continue;
+    }
+    if (child.type === 'text') {
+      const value = String(child.value ?? '');
+      if (value) out.push({ type: 'text', value });
+      continue;
+    }
+    if (child.type === 'link') {
+      const words = (child.children ?? []).map(writtenText).join('');
+      if (words) out.push({ type: 'link', url: String(child.url ?? ''), children: [{ type: 'text', value: words }] });
+      continue;
+    }
+    const written = writtenText(child);
+    if (written) out.push({ type: 'text', value: written });
+  }
+  return out;
 }
 
 export const detailsRemark = $remark('khDetails', () => remarkDetailsSubset);
@@ -77,21 +116,7 @@ const summary = $node('details_summary', () => ({
   toDOM: () => ['summary', { class: 'kh-focus-ring', 'data-placeholder': 'Details' }, 0],
   parseMarkdown: {
     match: node => isSummary(node) && !holdsHeading(node),
-    runner: (state, node, type) => {
-      state.openNode(type);
-      // Milkdown's `remarkLineBreak` turns a summary written on its own lines into `break` children. A `text*`
-      // title cannot hold a hardbreak, and `createAndFill` would fail and drop the whole title. A boundary line
-      // break is dropped (the title is one line, as the writer and reader already spell it) and an inner one is
-      // a space, as `summaryFromInline` writes a line break; text and link children keep their own runners.
-      const children = [...(node.children ?? [])];
-      while (children[0]?.type === 'break') children.shift();
-      while (children.at(-1)?.type === 'break') children.pop();
-      for (const child of children) {
-        if (child.type === 'break') state.addText(' ');
-        else state.next([child]);
-      }
-      state.closeNode();
-    },
+    runner: (state, node, type) => { state.openNode(type).next(summaryMarkdownChildren(node.children)).closeNode(); },
   },
   toMarkdown: {
     match: node => node.type.name === 'details_summary',
@@ -816,9 +841,19 @@ const pasted = (tr: Transaction) => tr.docChanged && (tr.getMeta('uiEvent') === 
  */
 function appendAfterChange(trs: readonly Transaction[], oldState: EditorState, newState: EditorState): Transaction | null {
   const restored = restoreToggleHeadingTitles(trs, oldState.doc, newState);
-  if (!trs.some(pasted)) return restored;
-  const tr = restored ?? newState.tr;
-  return loosenItemsHoldingToggles(tr) || restored ? tr : null;
+  let tr = restored;
+  let changed = Boolean(restored);
+  // Restore and loosen first, then normalize on that same transaction/doc, so every position is current. Every
+  // non-history change runs it: a paste, a drop, clipboard HTML, a command or a keyed mark change, not only paste.
+  if (trs.some(pasted)) {
+    const target = tr ?? newState.tr;
+    if (loosenItemsHoldingToggles(target)) { tr = target; changed = true; }
+  }
+  if (!trs.some(isHistoryTransaction) && trs.some(change => change.docChanged)) {
+    const target = tr ?? newState.tr;
+    if (normalizeSummaryLinks(target)) { tr = target; changed = true; }
+  }
+  return changed ? tr! : null;
 }
 
 // The native disclosure owns its visual state; reflect the user's click in the document so

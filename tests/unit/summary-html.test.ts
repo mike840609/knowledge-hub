@@ -33,14 +33,18 @@ describe("summaryHrefAllowed", () => {
     "./x",
     "../x",
     "notes/other.md",
+    "notes/my file.md",
     "notes/a<b.md",
+    'notes/a"b.md',
+    "notes/a>b.md",
     "#heading",
     "?query",
+    "a/b:c",
     "https://example.com",
     "http://example.com/a?b=1&c=2",
-    "HTTPS://EXAMPLE.COM",
     "mailto:a@b.c",
-    "  https://example.com  ",
+    "&#x6a;avascript:x",
+    "jav&#x61;script:alert(1)",
   ])("allows %j", (href) => {
     expect(summaryHrefAllowed(href)).toBe(true);
   });
@@ -48,6 +52,15 @@ describe("summaryHrefAllowed", () => {
   it.each([
     "",
     "   ",
+    " https://example.com",
+    "https://example.com ",
+    "\u00a0https://example.com",
+    "https://example.com\u00a0",
+    "https://example.com\ufeff",
+    "HTTPS://EXAMPLE.COM",
+    "HTTPS://e.example",
+    "Mailto:a@b.c",
+    "JaVaScRiPt:alert(1)",
     "javascript:alert(1)",
     "JavaScript:alert(1)",
     "data:text/html,x",
@@ -65,6 +78,8 @@ describe("summaryHrefAllowed", () => {
     "https://e/a\\b",
     "java\nscript:alert(1)",
     "java\tscript:alert(1)",
+    "java script:alert(1)",
+    "ja&vascript:alert(1)",
     "noscheme:but-a-colon",
   ])("rejects %j", (href) => {
     expect(summaryHrefAllowed(href)).toBe(false);
