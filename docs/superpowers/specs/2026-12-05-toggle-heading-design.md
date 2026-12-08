@@ -225,7 +225,11 @@ editor never holds a title of level 4–6.
      toggle with an empty title. If deleting the selection takes the toggle with
      it (the selection started at the title's start and reached past the
      toggle), there is no title to write at, and the paste is ProseMirror's own
-     (see "Out of scope" for what that leaves).
+     (see "Out of scope" for what that leaves). *Amended 2026-12-08:
+     superseded by `2026-12-08-toggle-title-block-paste-design.md`: a selection
+     that reaches the toggle's end or past it is replaced at the toggle's block
+     boundary (its decision 6), and one that ends inside the body keeps the
+     toggle (its decision 2b); neither is ProseMirror's own paste.*
    - A paste with no toggle is none of this: it goes the way it does on `main`
      (ProseMirror's own paste, and `markdownPaste` for plain text), whatever
      it holds and wherever it lands. A paste that holds a toggle takes the path
@@ -238,12 +242,23 @@ editor never holds a title of level 4–6.
      toggle, it is `bullet_list > list_item > details`, an item with no
      paragraph) is not taken either: it is ProseMirror's own paste, as on `main`.
      Put in the body as blocks it was an invalid item (found in re-review).
+     *Amended 2026-12-08: superseded by
+     `2026-12-08-toggle-title-block-paste-design.md`. A paste into a title takes
+     the title/body fitter whether or not it holds a toggle (its decisions 2–5),
+     plain text is parsed by `markdownPaste` first (its decision 1), and the
+     list-item copy that begins at a toggle is cut by `cutNestedToggleTitle`
+     (its decision 3), not left to ProseMirror. A paste with no toggle is
+     ProseMirror's own in a title only as an unchanged open single paragraph
+     over a selection inside the title (its decision 2a).*
    - Whatever the toggle path builds is checked before it is dispatched
      (`dispatchIfValid`): the document it would leave must pass `doc.check()`,
      and if building it throws or it does not, nothing is dispatched and the
      paste is ProseMirror's own (in a table cell the paste does nothing, as the
      default would split the table). This is the net under the cases above,
-     not a replacement for them.
+     not a replacement for them. *Amended 2026-12-08: in a toggle's title, and
+     over a selection that starts there, a failed build is followed by a
+     body-only build and then a swallow, never by ProseMirror's own paste, which
+     is the split (`2026-12-08-toggle-title-block-paste-design.md`, decision 7).*
    - A title is empty only when it holds no inline content. A toggle heading's
      title that holds only a wikilink or an image has no text, and was taken for
      empty by the rule that makes the end of a copy at a title's start an empty
@@ -294,7 +309,13 @@ editor never holds a title of level 4–6.
      appended transaction and the loosening never ran after the restore (found by
      a random run; the item was written tight and the links in the toggle were no
      edges of the link index).
-   Plain-text and Markdown paste are unchanged.
+   Plain-text and Markdown paste are unchanged. *Amended 2026-12-08: no longer
+   so in a toggle's title. `markdownPastePlugins` now load before
+   `detailsPlugins`, parsed Markdown and plain text go through the same
+   title/body fitter and crossing replacement, a trailing newline in plain text
+   adds no block, and a lone address keeps the link paste
+   (`2026-12-08-toggle-title-block-paste-design.md`, decisions 1, 2, 6, 10).
+   Elsewhere they are unchanged.*
 5. **One undo of a paste turned a toggle list's title into a toggle heading's.**
    Found in review of 4 (on `main` before it; reproduced after). The title
    restore of fix 3 runs in `appendTransaction` after *every* change, so it also
@@ -338,7 +359,8 @@ editor never holds a title of level 4–6.
   `main`), stopped plain-text Markdown pasted into a title from being parsed
   (`- x` + `- y` became `Outer- x` and `\- y`), and reordered text in the
   case below. A fix needs its own design, scoped to a paste that holds a block
-  after its text, with the Markdown paste kept first.
+  after its text, with the Markdown paste kept first. Now specified in
+  `2026-12-08-toggle-title-block-paste-design.md`.
 - *Selection from the title through its toggle and past it leaves an empty
   toggle ahead of the pasted one*: a selection that starts at a toggle's title
   and runs past the toggle, pasted over with a toggle, is ProseMirror's own paste
@@ -347,7 +369,8 @@ editor never holds a title of level 4–6.
   it. Pasting the slice on the deletion's transaction was tried and withdrawn:
   it reordered text (the trailing text pulled into the title ahead of the pasted
   text) and added an empty-title, empty-body toggle when the copy came from
-  inside a toggle's body.
+  inside a toggle's body. Now specified in
+  `2026-12-08-toggle-title-block-paste-design.md`.
 - *The heading `id` after an undo*: a heading's `id` attribute (its anchor) is
   recomputed from its text on the first change of the document, so after an
   undo a heading the document held with an empty `id` (as it was loaded) has the
@@ -387,6 +410,11 @@ editor never holds a title of level 4–6.
   that starts in a title or body; a paste with no toggle into a title, which
   stays ProseMirror's own; and a seeded run of 300 random copy and paste cases
   over toggle documents asserting `doc.check()` after each (about 2 s).
+  *Amended 2026-12-08: a paste with no toggle into a title is now routed by the
+  fitter (only an unchanged open single paragraph over a selection inside the
+  title stays ProseMirror's), and the seeded run is three seeds of 250 cases
+  with a wider generator and text, wikilink and swallow criteria; both are
+  specified in `2026-12-08-toggle-title-block-paste-design.md` ("Tests").*
   It also holds fix 5: four seeded cases (one over a toggle list's title, one
   from plain HTML, two over nested toggle headings) paste, undo once and expect
   the original document (heading `id` aside), then redo and expect the pasted
