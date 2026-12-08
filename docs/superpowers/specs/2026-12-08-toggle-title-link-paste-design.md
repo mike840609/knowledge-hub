@@ -341,10 +341,22 @@ runner: (state, node, type) => {
   state.openNode(type).next(summaryMarkdownChildren(node.children)).closeNode();
 }
 // summaryMarkdownChildren: a `text` child as it is; a `link` child with its href
-// and only its words as one text child; any other child (a `wikiLink`, say) as a
-// `text` node holding the text it was written as — a `wikiLink`'s `value` is its
-// `[[…]]` exactly. A child with no words is dropped (no empty text node).
+// and only its words as one text child; a `break` child (Milkdown's
+// `remarkLineBreak` makes one of a summary written over several lines) dropped
+// at either end and a space inside, as `summaryFromInline` writes a line break;
+// any other child (a `wikiLink`, say) as a `text` node holding the text it was
+// written as — a `wikiLink`'s `value` is its `[[…]]` exactly. A child with no
+// words is dropped (no empty text node).
 ```
+
+A summary written over several lines (`<summary>\nOuter <a href="…">words</a>\n</summary>`
+in a hand-written document) therefore opens as the one-line title
+`Outer words` with its link, instead of a `text*` title refusing the break and
+the whole title being dropped; it is saved in the one-line spelling. A newline
+inside an anchor's own text is made a space by the subset when it builds the
+link's text child, before Milkdown's line-break rule could put a `break`
+inside the link; one character for one, so positions and the indexed line
+hold.
 
 This is the toggle heading's runner shape, and it is the correct one because
 Milkdown's `ParserState.addText` takes **one** argument (`addText(text:
