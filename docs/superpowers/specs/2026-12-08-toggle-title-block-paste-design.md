@@ -277,6 +277,15 @@ crossing:
   title keeps its text before the selection (possibly none), the body keeps its
   text after the selection, as its own block (the remainder of the block the
   selection ended in, with that block's type), and the toggle is never taken.
+- When the fitter then inserts blocks at the body's head, the block the
+  selection ended in, if the deletion emptied it, gives way to them: the first
+  textblock found down that block's first children is empty, so it is removed
+  together with every wrapper that held only it (a list item; then its list or
+  quote, if that was all the list or quote held). A selection to the end of
+  `one` in `- one\n- two` leaves `- two`, not an empty bullet ahead of it. The
+  removal is skipped when the parent could not lose that node (a list item's
+  empty first paragraph followed by a nested list stays, since a list item
+  starts with a paragraph).
 
 ProseMirror's `deleteSelection` joined the two ends into the title: `Ou|ter` …
 `Bo|dy` became the title `Oudy`, so the blocks pasted at the body's head came
@@ -511,10 +520,14 @@ after what `inlineLine` writes at the caret):
 `handlePaste` detects this before the fitter (`toggleCrossing(state)`, below):
 the selection is a non-empty `TextSelection`, `$from` is in a title, and either
 `selection.to >= detailsPos + details.nodeSize` (the selection reaches the
-toggle's end or past it), or the selection starts at the title's start and no
-inline content lies between `selection.to` and the toggle's end (the selection
-holds the **whole toggle**, ending at the end of its body's last textblock, as a
-drag or `Shift+Down` to the end of the body makes). The whole-toggle case is
+toggle's end or past it), or the selection starts at the title's start, ends
+past the title (`selection.to > $from.end()`), and no inline content lies
+between `selection.to` and the toggle's end (the selection holds the **whole
+toggle**, ending at the end of its body's last textblock, as a drag or
+`Shift+Down` to the end of the body makes). A selection of the title's text
+alone is never the whole toggle, even when the body holds nothing inline (a new
+toggle's empty paragraph, or only a rule): it is the title's (decision 2), the
+paste replaces the title and the toggle stays, as on `main`. The whole-toggle case is
 crossing too, with its range extended to the toggle's end: the user selected
 all of the toggle, so the paste replaces it, rather than leaving a toggle whose
 title the selection emptied. The deletion therefore takes the toggle's title
@@ -596,8 +609,8 @@ const titleDepth = toggleTitleDepth($from);                    // null: not cros
 const detailsPos = $from.before(titleDepth);                   // the toggle's start
 const end = detailsPos + $from.node(titleDepth).nodeSize;      // the toggle's end
 if (to >= end) return { from: detailsPos, to };
-// The whole toggle: from the title's start to the end of its body's last textblock.
-if ($from.parentOffset === 0 && !hasInlineContent(doc, to, end)) return { from: detailsPos, to: end };
+// The whole toggle: from the title's start, past the title, to the end of its body's last textblock.
+if ($from.parentOffset === 0 && to > $from.end() && !hasInlineContent(doc, to, end)) return { from: detailsPos, to: end };
 return null;
 ```
 
@@ -850,7 +863,18 @@ Gap 2:
 - a selection from the title's start to the end of the body's last textblock
   (the whole toggle, decision 6): it is crossing, so the paste replaces the
   toggle (`A`,`B` gives `A`, `B`, `After`, no toggle), and an empty paste
-  deletes the toggle with no empty title left. A
+  deletes the toggle with no empty title left. The same from the title's start
+  into an empty body paragraph replaces the toggle too.
+- the title's whole text selected, in a toggle whose body holds nothing inline
+  (an empty paragraph, as a new toggle has; only a rule) and in a toggle
+  heading with an empty body, pasted over with plain text, a paragraph, two
+  paragraphs and an empty paragraph: the title is replaced (or emptied, for
+  the empty paste), the toggle stays, one undo restores it.
+- a selection from mid-title to the end of a body list item's text, pasted over
+  with two paragraphs: the emptied item is removed (`- one\n- two` keeps
+  `- two` only); a list's or a quote's only item emptied this way goes with
+  its list or quote; an emptied item that still holds a nested list stays and
+  the document is valid. A
   single paragraph pasted there runs into the title and the body keeps its rest
   as its own block (`Tail para` gives the title `OuTail para` and the body `dy`,
   not the title `OuTail parady`).
@@ -882,7 +906,8 @@ Seeded run: "copy and paste over random toggle documents", fixed seeds
 (some holding a `wiki_link`), headings of level 1–3 (some holding a
 `wiki_link`), two-item bullet lists, two-paragraph quotes, code blocks of two
 lines, tables (a header row and one or two body rows of two cells), and toggles
-of both kinds whose bodies hold one or two of the same blocks. It then picks
+of both kinds whose bodies hold one or two of the same blocks, or, one time in
+four, nothing inline (an empty paragraph or a rule). It then picks
 the clipboard in one of four ways:
 
 - **an editor copy** of a random range between two inline positions (as today):
@@ -896,7 +921,8 @@ the clipboard in one of four ways:
   words (no Markdown sign, no address, no `[[`), no `text/html`;
 - **the same plain text with a trailing newline**.
 
-The paste target is a random selection (a caret or a range) whose ends are
+The paste target is, one time in five where a title has text, one title's
+whole text; otherwise a random selection (a caret or a range) whose ends are
 outside tables: a paste into a cell is the table plugin's own and no toggle
 path sees it; copies still come from anywhere, tables included.
 
@@ -906,7 +932,8 @@ that slice is what the toggle paths are given, and the table plugin's copy and
 the parse of a closed partial table can hold less than the range.
 
 Each of the four ways must be routed more than 5 times per seed, and more than
-5 cases per seed must be crossing, so a generator change cannot quietly stop
+5 cases per seed must be crossing, and more than 5 whole-title selections, so a
+generator change cannot quietly stop
 exercising a path.
 
 **Criteria**, after `closeHistory` and the paste:
@@ -923,7 +950,13 @@ exercising a path.
    on the change that follows, so its redo gives the completed table (the
    toggle heading spec's recorded "Redo of a paste that holds a table cut
    across its rows").
-3. For **routed** pastes (`toggleTitleDepth(selection.$from) !== null`: every
+3. **No toggle is lost** unless the selection took it: for every paste, the
+   number of toggles after it is at least the number before, unless the
+   selection contains a toggle's start or end, or starts in a title and ends
+   past that title. Judged from the selection, not from `toggleCrossing`, so a
+   wrong crossing rule cannot excuse itself (this is the check that catches a
+   whole-title selection taken as the whole toggle).
+4. For **routed** pastes (`toggleTitleDepth(selection.$from) !== null`: every
    selection that starts in a title; decision 2b keeps the toggle for all of
    them):
    - **empty titles**: `emptyTitles(doc) <= emptyTitles(deletionDoc) +
@@ -996,7 +1029,9 @@ Markdown is the original (and one redo brings the paste back). It also selects
 the text of one table cell, copies it with `ControlOrMeta+C` (reading the
 editor's clipboard data as the copy event bubbles, so no clipboard permission
 is needed), pastes that data into a toggle's title (the cell's text runs in;
-one toggle, no table added), and pastes a
+one toggle, no table added); selects the whole title of a toggle whose body is
+an empty paragraph and pastes plain text over it (the title is replaced, the
+toggle stays); and pastes a
 closed single paragraph (`<p data-pm-slice="0 0 []">`) into a title (it runs
 in). Screenshots are not committed by this spec; the before images above are
 the evidence for this PR.
