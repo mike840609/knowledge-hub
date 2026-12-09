@@ -159,3 +159,47 @@ test("a quote is drawn in the text colour and a callout keeps its own rule", asy
   await expect(page.locator("article [data-callout]")).toBeVisible({ timeout: 15_000 });
   expectDrawn(await read("article"));
 });
+
+// Reader typography spec (2026-12-10) §6: a link in prose is the text's colour and weight, underlined; an unresolved
+// link is still told apart by its dashed line.
+test("a link in prose takes the text's colour and weight", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspaceId = await mySpace(page);
+  const markdown = ["A [linked word](https://example.com) here.", "", "**Bold [link](https://example.com)** too.", "", "See [[Nowhere at all]].", ""].join("\n");
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Links ${Date.now().toString(36)}`, markdown } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+  const url = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+  const read = (root: string) => page.evaluate((selector) => {
+    const scope = document.querySelector(selector)!;
+    const [plain, bold] = Array.from(scope.querySelectorAll('a[href="https://example.com"]'));
+    const unresolved = scope.querySelector("[data-unresolved-link]");
+    return {
+      paragraph: getComputedStyle(scope.querySelector("p")!).color,
+      plain: { color: getComputedStyle(plain).color, line: getComputedStyle(plain).textDecorationLine, weight: Number(getComputedStyle(plain).fontWeight) },
+      boldWeight: Number(getComputedStyle(bold).fontWeight),
+      unresolved: unresolved ? getComputedStyle(unresolved).borderBottomStyle : null,
+    };
+  }, root);
+  const expectLinks = (measured: Awaited<ReturnType<typeof read>>, unresolved: boolean) => {
+    expect(measured.plain.color).toBe(measured.paragraph);
+    expect(measured.plain.line).toContain("underline");
+    expect(measured.plain.weight).toBe(400);
+    expect(measured.boldWeight).toBeGreaterThanOrEqual(600);
+    if (unresolved) expect(measured.unresolved).toBe("dashed");
+  };
+
+  await page.goto(url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
+  expectLinks(await read('[role="textbox"][aria-label="Content"]'), true);
+
+  await page.goto(`${url}?revision=1`);
+  await expect(page.locator('article a[href="https://example.com"]').first()).toBeVisible({ timeout: 15_000 });
+  expectLinks(await read("article"), true);
+
+  const shared = await page.request.post(`/api/documents/${documentId}/share-links`, { data: { label: "links", expiresInDays: 1 } });
+  const { link } = (await shared.json()) as { link: { path: string } };
+  await page.goto(link.path);
+  await expect(page.locator('article a[href="https://example.com"]').first()).toBeVisible({ timeout: 15_000 });
+  expectLinks(await read("article"), false);
+});
