@@ -311,6 +311,70 @@ describe("code language field (19), a block edited where it stands (live code bl
   });
 });
 
+describe("code block keys (live code block spec, part 3)", () => {
+  const codeAt = (view: EditorView) => { let found: { pos: number; language: string; text: string } | null = null; view.state.doc.descendants((node, pos) => { if (!found && node.type.name === "code_block") found = { pos, language: String(node.attrs.language), text: node.textContent }; return !found; }); return found as { pos: number; language: string; text: string } | null; };
+  /** A paragraph after `Intro` holding `line`, the caret at its end: written by a transaction, so no input rule runs. */
+  async function lineAfterIntro(line: string) {
+    const opened = await open("Intro\n\nSee [[Target]]\n");
+    caretAfter(opened.view, "Intro");
+    press(opened.view, "Enter");
+    opened.view.dispatch(opened.view.state.tr.insertText(line));
+    return opened;
+  }
+  it.each([["```py", "py"], ["```", ""], ["```c++", "c++"]])("Enter after %s alone makes a code block of that language, the caret in it (decision 10)", async (line, language) => {
+    const { editor, view } = await lineAfterIntro(line);
+    expect(press(view, "Enter").defaultPrevented).toBe(true);
+    expect(codeAt(view)).toMatchObject({ language, text: "" });
+    expect(view.state.selection.$from.parent.type.name).toBe("code_block");
+    view.dispatch(view.state.tr.insertText("x = 1"));
+    expect(editor.getMarkdown()).toContain(`\`\`\`${language}\nx = 1\n\`\`\``);
+    expect(links(editor.getMarkdown())).toEqual(links("See [[Target]]"));
+  });
+  it.each(["```a b", "x```py", "```py`"])("Enter after %s is a plain Enter", async (line) => {
+    const { view } = await lineAfterIntro(line);
+    press(view, "Enter");
+    expect(codeAt(view)).toBeNull();
+  });
+  it("Enter after ``` in a list item's first line is the list's own Enter: a code block cannot open an item", async () => {
+    const { view } = await open("- x\n");
+    caretAfter(view, "x");
+    view.dispatch(view.state.tr.insertText("```js", view.state.selection.from - 1, view.state.selection.from));
+    press(view, "Enter");
+    expect(codeAt(view)).toBeNull();
+  });
+  it("Mod-a in a code block selects its code first, then the document (decision 11)", async () => {
+    const { view } = await open("Intro\n\n```js\nconst a = 1;\nconst b = 2;\n```\n\nOutro\n");
+    caretAfter(view, "const a");
+    press(view, "a", { ctrlKey: true });
+    const code = codeAt(view)!;
+    expect(view.state.selection.from).toBe(code.pos + 1);
+    expect(view.state.doc.textBetween(view.state.selection.from, view.state.selection.to)).toBe("const a = 1;\nconst b = 2;");
+    press(view, "a", { ctrlKey: true });
+    expect(view.state.selection.from).toBe(0);
+    expect(view.state.selection.to).toBe(view.state.doc.content.size);
+  });
+  it("Backspace in an empty code block makes it an empty paragraph (decision 12)", async () => {
+    const { editor, view } = await open("Intro\n\n```js\n```\n\nSee [[Target]]\n");
+    const code = codeAt(view)!;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, code.pos + 1)));
+    expect(press(view, "Backspace").defaultPrevented).toBe(true);
+    expect(codeAt(view)).toBeNull();
+    expect(view.state.selection.$from.parent.type.name).toBe("paragraph");
+    expect(view.state.selection.$from.parent.content.size).toBe(0);
+    expect(editor.getMarkdown()).not.toContain("```");
+    expect(links(editor.getMarkdown())).toEqual(links("See [[Target]]"));
+  });
+  it("Backspace at the start of a code block holding code does not pour it into the paragraph before", async () => {
+    const markdown = "Intro\n\n```js\nconst a = 1;\n```\n";
+    const { editor, view } = await open(markdown);
+    const code = codeAt(view)!;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, code.pos + 1)));
+    expect(press(view, "Backspace").defaultPrevented).toBe(true);
+    expect(codeAt(view)).toMatchObject({ language: "js", text: "const a = 1;" });
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+});
+
 describe("callout type menu (20)", () => {
   const callout = "> [!NOTE]\n> See [[Target]] and [site](https://example.com)\n";
   const label = (root: HTMLElement) => root.querySelector<HTMLButtonElement>(".kh-callout-title button")!;

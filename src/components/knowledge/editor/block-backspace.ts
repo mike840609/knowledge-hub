@@ -10,6 +10,24 @@ function caretAtTextblockStart(view: EditorView): ResolvedPos | null {
   return selection.$cursor;
 }
 
+/**
+ * Backspace at the start of a code block (live code block spec, decision 12). An empty one becomes an empty
+ * paragraph, as an empty heading does. One holding code is not joined into the block before it, which would pour its
+ * lines into a paragraph: nothing happens. First in its parent, it is left to the lifts below.
+ */
+export function codeBlockBackspace(view: EditorView): boolean {
+  if (!view.editable) return false;
+  const $cursor = caretAtTextblockStart(view);
+  if (!$cursor || $cursor.parent.type.name !== "code_block") return false;
+  if ($cursor.parent.content.size === 0) {
+    const paragraph = view.state.schema.nodes.paragraph;
+    const tr = view.state.tr.setBlockType($cursor.before(), $cursor.after(), paragraph);
+    view.dispatch(tr.scrollIntoView());
+    return true;
+  }
+  return $cursor.index($cursor.depth - 1) > 0;
+}
+
 /** Backspace at the start of the document's first textblock, inside a wrapper. Milkdown's Backspace
  * only joins textblocks, dropping ProseMirror's fallback that lifts the block out when nothing is
  * before it: a quote or callout opening the document could never be removed. Restore that fallback. */

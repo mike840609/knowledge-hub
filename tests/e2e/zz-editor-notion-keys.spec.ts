@@ -100,6 +100,30 @@ test.describe("typing rules and keys in the rendered editor", () => {
     expect(await save(page)).toContain(`[[Target ${stamp}]]`);
   });
 
+  // Live code block spec, decisions 10 and 12: typed as Notion's is, and undone by Backspace while empty.
+  test("``` and a language then Enter makes a code block; Backspace in it while empty makes it a paragraph", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const target = unique("Target");
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Fence enter"), `Start\n\nSee [[${target}]]`));
+    await surface.locator("p").first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("```py");
+    await page.keyboard.press("Enter");
+    await expect(surface.locator("pre:visible")).toHaveCount(1);
+    await page.keyboard.type("x = 1");
+    await expect(surface.locator("pre:visible code")).toHaveText("x = 1");
+    // Polled: the status can still read saved from before the keys, for a moment.
+    await expect.poll(() => save(page), ROUND_TRIP).toContain("```py\nx = 1\n```");
+    expect(await save(page)).toContain(`[[${target}]]`);
+    await page.keyboard.press("Control+a");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await expect(surface.locator("pre")).toHaveCount(0);
+    await expect.poll(() => save(page), ROUND_TRIP).not.toContain("```");
+    expect(await save(page)).toContain(`[[${target}]]`);
+  });
+
   test("Mod-a selects the block's text, then the whole document", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("SelectAll"), "First block\n\nSecond block"));
