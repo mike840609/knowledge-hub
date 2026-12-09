@@ -258,7 +258,8 @@ export async function seedDevelopmentDatabase(): Promise<void> {
     await seedBrowserFixtures(pool, identity);
     // Some fixtures are inserted directly rather than through the command
     // service, so they carry no link index row; this brings every one up to date.
-    await reindexDocumentLinks(pool);
+    const links = await reindexDocumentLinks(pool);
+    if (links.failed > 0) throw new Error(`Seed: ${links.failed} document(s) could not be link-indexed.`);
   } finally {
     await pool.end();
   }

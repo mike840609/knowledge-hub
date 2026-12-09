@@ -212,7 +212,8 @@ describe("vercel-build.mjs ordering", () => {
     const npm = join(dir, "npm");
     // The stub `npm` names the script it was asked to run, the URL it was given, and fails a script listed in FAIL.
     // `exec sleep` for a script listed in SLOW: the build's SIGKILL then ends the sleep itself, not a shell around it.
-    const stub = (fail: string, slow = "none") => `#!/bin/sh\necho "NPM $2 $KM_DB_URL"\ncase "$2" in ${fail}) exit 4;; ${slow}) exec sleep 20;; esac\nexit 0\n`;
+    // The stub stands for npm passing the backstop's SIGTERM on to its script, as npm does.
+    const stub = (fail: string, slow = "none") => `#!/bin/sh\necho "NPM $2 $KM_DB_URL limit=$KM_REINDEX_TIMEOUT_MS"\ncase "$2" in ${fail}) exit 4;; ${slow}) exec sleep 20;; esac\nexit 0\n`;
     try {
       writeFileSync(build, 'console.log("BUILD"); process.exit(0);\n');
       chmodSync(build, 0o755);
@@ -232,7 +233,7 @@ describe("vercel-build.mjs ordering", () => {
 
       const ok = go("none");
       expect(ok.status).toBe(0);
-      const order = ["BUILD", "NPM db:migrate mysql://direct/db", "NPM db:reindex-document-links mysql://direct/db"].map(line => ok.stdout.indexOf(line));
+      const order = ["BUILD", "NPM db:migrate mysql://direct/db", "NPM db:reindex-document-links mysql://direct/db limit=900000"].map(line => ok.stdout.indexOf(line));
       expect(order.every(index => index >= 0)).toBe(true);
       expect(order).toEqual([...order].sort((a, b) => a - b));
       expect(ok.stderr).not.toContain("did not finish");
@@ -242,12 +243,20 @@ describe("vercel-build.mjs ordering", () => {
       expect(repairFails.stderr).toContain("did not finish (exit 4)");
       expect(repairFails.stderr).toContain("npm run db:reindex-document-links");
 
-      // A repair that hangs is stopped at its limit, and the deploy still goes ahead.
+      // A repair that does not keep its limit is stopped by the backstop, at twice it, and the deploy still goes ahead.
       const started = Date.now();
       const hangs = go("none", { KM_REINDEX_TIMEOUT_MS: "500" }, "db:reindex-document-links");
       expect(hangs.status).toBe(0);
-      expect(hangs.stderr).toContain("stopped after 500 ms");
+      expect(hangs.stdout).toContain("limit=500");
+      expect(hangs.stderr).toContain("still running after 1000 ms, stopped");
       expect(Date.now() - started).toBeLessThan(15_000);
+
+      // A limit that is not a whole number of milliseconds is the default, never a crash after the migration.
+      for (const limit of ["1.5", "Infinity", "-1", "soon"]) {
+        const odd = go("none", { KM_REINDEX_TIMEOUT_MS: limit });
+        expect(odd.status).toBe(0);
+        expect(odd.stdout).toContain("limit=900000");
+      }
 
       const migrationFails = go("db:migrate");
       expect(migrationFails.status).toBe(4);

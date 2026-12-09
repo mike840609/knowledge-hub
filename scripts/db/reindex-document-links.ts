@@ -86,6 +86,15 @@ async function main(): Promise<void> {
   if (batchSize !== undefined && (!Number.isInteger(batchSize) || batchSize < 1)) {
     throw new Error("Invalid --batch-size. Expected a positive integer.");
   }
+  // A time limit the script keeps itself (deploy link reindex spec §2): `process.exit` ends it even while a query
+  // hangs on a half-open connection, and with it every process that started it holding the build's output.
+  const limit = Number(process.env.KM_REINDEX_TIMEOUT_MS);
+  if (Number.isSafeInteger(limit) && limit > 0) {
+    setTimeout(() => {
+      console.error(`Link index: stopped at the time limit (${limit} ms); what was indexed is kept, the rest stays stale.`);
+      process.exit(1);
+    }, limit).unref();
+  }
   const pool = createDatabasePool(databaseConfig(target));
   try {
     const result = await reindexDocumentLinks(pool, { batchSize });

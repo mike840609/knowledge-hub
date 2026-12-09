@@ -50,6 +50,9 @@ are simply found stale by the next pass.
 - **One failing document does not stop the rest.** It is logged and counted as failed, the run
   goes on, and the script exits non-zero at the end; the document stays stale until a later run
   succeeds.
+- **An optional time limit.** With `KM_REINDEX_TIMEOUT_MS` set, the script stops itself at that
+  many milliseconds, keeps what it indexed, and exits non-zero. The production build always sets
+  it (15 minutes unless configured).
 - **Every document, archived included**, so restoring a document needs no
   index write.
 - Cost is one Markdown parse and three statements per document; a vault of a

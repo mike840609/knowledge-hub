@@ -1,6 +1,12 @@
 # Link index repair on deploy
 
-Status: approved 2026-12-09. Amends
+Status: approved 2026-12-09.
+
+Review record: the branch review found three Medium issues: no time limit, a spawn error or timeout
+that failed the build, and one failing document that stopped the rest. The re-review then found
+that SIGKILL on `npm` would not end the script. §2 holds what resolved all of them.
+
+Amends
 [`2026-10-24-vercel-layerbase-deployment-design.md`](2026-10-24-vercel-layerbase-deployment-design.md)
 §3 (migrations during production builds) and the rollout runbook
 [`docs/operations/document-link-index-rollout.md`](../../operations/document-link-index-rollout.md).
@@ -76,10 +82,15 @@ started, and when it runs out of time. The build logs a warning naming the manua
 (`KM_DB_URL="<direct URL>" npm run db:reindex-document-links`) and the runbook, then exits 0.
 
 - **Time limit.** The repair runs under a limit, `KM_REINDEX_TIMEOUT_MS`, 15 minutes by default.
-  When the limit is reached the build kills it (SIGKILL). A half-open connection or a vault too
-  large for one build therefore cannot run into Vercel's build limit. Only the `npm` process is
-  killed. A script it started may run on until the build container ends; that is harmless, since
-  the work is idempotent and per document.
+  Anything but a positive whole number of milliseconds (at most 2^30) means the default. The build
+  passes the limit to the script, and the script keeps it itself: at the limit it logs and calls
+  `process.exit(1)`. That ends it even while a query hangs on a half-open connection, and with it
+  every process in the chain (`npm`, `tsx`, `node`) that holds the build's output.
+  - Killing `npm` from outside would not have been enough. SIGKILL ends only `npm`, and the script
+    under it would keep the output open.
+  - The build keeps a backstop at twice the limit in case the script does not stop. It sends
+    SIGTERM, which npm passes on to the script.
+  - A vault too large for one build stops at the limit and is finished by the next run.
 - **One document that keeps failing.** The script counts it as failed, logs its id, and goes on to
   the documents after it. It ends with a non-zero exit, so the build warns. Without this, a
   document that failed every time would stop every run at the same place, and the documents after
@@ -115,8 +126,6 @@ the same time, and the previous deployment keeps serving meanwhile. Vercel's bui
 - **Skipped repairs.** If migrations are off (`KM_MIGRATE_ON_BUILD=0`), the repair is off too, and
   the build log says both were skipped. The deployer runs both by hand, as the runbook already
   says.
-- **Review record.** The branch review found three Medium issues, all resolved here: no time limit,
-  a spawn error or timeout that failed the build, and one failing document that stopped the rest.
 
 ## Tests
 
@@ -127,8 +136,12 @@ the same time, and the previous deployment keeps serving meanwhile. Vercel's bui
 - The ordering test (its stub `npm` records each `run` argument) sees `BUILD`, then `db:migrate`,
   then `db:reindex-document-links`, with the migration URL as `KM_DB_URL`.
 - A failing repair (the stub `npm` exits non-zero for `db:reindex-document-links` only) leaves the
-  build exit 0 and logs the warning. A hanging one (the stub sleeps) is stopped at
-  `KM_REINDEX_TIMEOUT_MS` with the same result. A successful one logs no warning.
+  build exit 0 and logs the warning. A hanging one (the stub sleeps) is stopped by the backstop
+  with the same result. A limit that is not a whole number is the default. A successful one logs
+  no warning.
+- `tests/unit/reindex-time-limit.test.ts`: the real `npm run db:reindex-document-links`, pointed at
+  a server that accepts connections and never answers, stops itself at its limit. The whole chain
+  closes its output, and the exit is non-zero.
 - `tests/integration/link-index-reindex.test.ts`: a document the database refuses (a test trigger)
   is counted as failed. The documents after it are still indexed, and the next run repairs it once
   the cause is gone.
