@@ -47,6 +47,9 @@ const config: Config = {
       // begins around here, and the extra size is what separates the page from
       // the article it opens. Lists and tables keep `title`/`body`.
       "page-title": ["32px", { lineHeight: "40px", letterSpacing: "-0.02em" }],
+      // The name of the page being read or written, from sm up (reader typography spec §4); page-title stays for
+      // a title inside another page (a search preview, an Inbox discussion) and for the page's title on a phone.
+      "document-title": ["40px", { lineHeight: "48px", letterSpacing: "-0.02em" }],
     },
     // Rungs of the reference ladder (4/6/8/12/16/24/32), taking the four this
     // product needs: inline chrome, controls, menus, modals. 10px, used

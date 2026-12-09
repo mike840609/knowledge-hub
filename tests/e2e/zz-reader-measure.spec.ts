@@ -85,3 +85,34 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
     expectMeasured(await measure(page, "article"));
   });
 }
+
+// Reader typography spec (2026-12-10) §4: the page's own title is 40/700 from sm up and 32/700 below it, in the
+// editor, the reader and on a shared page alike.
+for (const [width, height, size] of [[1440, 900, "40px"], [390, 844, "32px"]] as const) {
+  test(`at ${width}px, the page's own title is ${size} bold`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const workspaceId = await mySpace(page);
+    const title = `Title ${width} ${Date.now().toString(36)}`;
+    const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown: `# ${title}\n\nBody text.\n` } });
+    expect(created.ok()).toBe(true);
+    const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+    const url = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+    const expectTitle = async () => {
+      const heading = page.getByRole("heading", { level: 1, name: title });
+      await expect(heading).toHaveCSS("font-size", size, { timeout: 15_000 });
+      await expect(heading).toHaveCSS("font-weight", "700");
+    };
+
+    await page.goto(url);
+    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
+    await expectTitle();
+
+    await page.goto(`${url}?revision=1`);
+    await expectTitle();
+
+    const shared = await page.request.post(`/api/documents/${documentId}/share-links`, { data: { label: "title", expiresInDays: 1 } });
+    const { link } = (await shared.json()) as { link: { path: string } };
+    await page.goto(link.path);
+    await expectTitle();
+  });
+}

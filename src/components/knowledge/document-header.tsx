@@ -170,7 +170,7 @@ export function DocumentHeader({
               {titleControl}
             </>
           ) : contentOwnsTitle ? null : (
-            <h1 className="mt-2 break-words text-page-title font-semibold tracking-tight text-kh-text" title={title}>{title}</h1>
+            <h1 className="mt-2 break-words text-page-title sm:text-document-title font-bold tracking-tight text-kh-text" title={title}>{title}</h1>
           )}
           {/* Under the title. A page whose own text opens with `# Title` has its title in the article, so the line goes
               right under that (DocumentMetaSlot) instead of above it. */}
