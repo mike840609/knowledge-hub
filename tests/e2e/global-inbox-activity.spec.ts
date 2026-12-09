@@ -81,7 +81,9 @@ test("owner Inbox is a discussion index, one row per discussion, settled and fil
   await expect(discussion).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`[?&]item=${thread.id}(&|$)`));
 
-  await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();
+  const expand = sidebar.getByRole("button", { name: "Expand navigation", exact: true });
+  await expand.hover();
+  await expand.click();
   await expect(sidebar).toHaveCSS("width", "272px");
   await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toHaveCount(0);
   await expect(discussion).toBeVisible();

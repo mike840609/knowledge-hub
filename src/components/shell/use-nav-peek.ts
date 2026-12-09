@@ -49,6 +49,10 @@ function stopWatching(watcher: RefObject<((event: PointerEvent) => void) | null>
  */
 export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): NavPeek {
   const [peeking, setPeeking] = useState(false);
+  // The handlers must see the new value in the same tick that opens the panel: the effect that
+  // re-subscribes them runs after paint, and a leave inside that frame would meet the old value
+  // and never close.
+  const peekingRef = useRef(false);
   const [canHover, setCanHover] = useState(false);
   const intentTimer = useRef<number | null>(null);
   const graceTimer = useRef<number | null>(null);
@@ -69,6 +73,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   }, []);
 
   const close = useCallback(() => {
+    peekingRef.current = false;
     stopWatching(watcher);
     cancelTimer(intentTimer);
     cancelTimer(graceTimer);
@@ -92,18 +97,22 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     const onEnter = () => {
       if (!enabled || !canHover) return;
       cancelTimer(graceTimer);
-      if (peeking) return;
+      if (peekingRef.current) return;
       cancelTimer(intentTimer);
       intentTimer.current = window.setTimeout(() => {
         intentTimer.current = null;
+        // The rows below may be anchoring a menu the reader just opened; swapping them would leave
+        // the popup pointing at a node that no longer exists.
+        if (document.querySelector(POPUP_SELECTOR)) return;
         beforeOpen.current?.();
+        peekingRef.current = true;
         setPeeking(true);
       }, NAV_PEEK_INTENT_MS);
     };
 
     const onLeave = (event: PointerEvent) => {
       cancelTimer(intentTimer);
-      if (!peeking) return;
+      if (!peekingRef.current) return;
       cancelTimer(graceTimer);
       const { clientX, clientY } = event;
       graceTimer.current = window.setTimeout(() => {
@@ -119,12 +128,14 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
             if (railRef.current?.contains(move.target as Node)) return;
             if (document.querySelector(POPUP_SELECTOR)) return;
             stopWatching(watcher);
+            peekingRef.current = false;
             setPeeking(false);
           };
           watcher.current = onMove;
           document.addEventListener("pointermove", onMove);
           return;
         }
+        peekingRef.current = false;
         setPeeking(false);
       }, NAV_PEEK_GRACE_MS);
     };
@@ -136,7 +147,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
       rail.removeEventListener("pointerleave", onLeave);
       stopWatching(watcher);
     };
-  }, [canHover, enabled, peeking, railRef]);
+  }, [canHover, enabled, railRef]);
 
   return { peeking, close };
 }

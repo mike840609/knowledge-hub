@@ -90,7 +90,9 @@ for (const width of [1100, 390]) {
     await expect(page.getByRole("navigation", { name: "Document tree", exact: true })).toBeHidden();
     await recordedAsRecent(page, first.documentId);
     await page.goto(second.href);
-    await page.getByRole("button", { name: mobile ? "Open menu" : "Expand navigation", exact: true }).click();
+    const expand = page.getByRole("button", { name: mobile ? "Open menu" : "Expand navigation", exact: true });
+    if (!mobile) await expand.hover();
+    await expand.click();
     await page.getByRole("button", { name: "Recent documents", exact: true }).click();
     const item = page.getByRole("menuitem").filter({ hasText: firstTitle });
     await expect(item).toBeVisible(ROUND_TRIP);

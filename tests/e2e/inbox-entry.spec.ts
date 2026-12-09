@@ -180,6 +180,8 @@ test("Inbox keeps the desktop sidebar collapsed", async ({ page, request }) => {
   await expect(page.locator("main.grid")).toBeVisible();
   await expect(page.getByText("Select a discussion", { exact: true })).toBeVisible();
 
-  await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();
+  const expand = sidebar.getByRole("button", { name: "Expand navigation", exact: true });
+  await expand.hover();
+  await expand.click();
   await expect(sidebar).toHaveCSS("width", "272px");
 });

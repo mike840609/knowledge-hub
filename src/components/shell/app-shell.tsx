@@ -301,10 +301,10 @@ export function AppShell({
                             className={buttonClasses({
                               variant: "ghost", icon: true, size: compact ? "md" : "sm",
                               // Collapsed, the control waits for the pointer (or focus, or a device without hover).
-                              className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" : "",
+                              className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100" : "",
                             })}
                           >
-                            {compact ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+                            {compact || navPeek.peeking ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
                           </button>
                         </Tooltip>
                       </div>

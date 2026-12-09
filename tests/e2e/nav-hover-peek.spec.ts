@@ -7,6 +7,8 @@ async function collapsed(page: Page) {
   const workspace = `/w/${await personalWorkspaceId(page)}`;
   await page.goto(`${workspace}/home`);
   const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+  // The peek is off until storage has been read; hovering earlier would be ignored by design.
+  await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
   return { workspace, aside, toggle: aside.getByRole("button", { name: "Expand navigation", exact: true }), panel: aside.locator("[data-nav-peek]") };
 }
 
@@ -91,6 +93,7 @@ test("collapsing while the pointer rests on the rail does not peek it back open"
   await page.goto(`/w/${await personalWorkspaceId(page)}/home`);
   const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
   const panel = aside.locator("[data-nav-peek]");
+  await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
   await expect(aside).toHaveCSS("width", "272px");
   await page.mouse.move(24, 420);
   await page.keyboard.press("ControlOrMeta+Backslash");
@@ -112,6 +115,17 @@ test("a workspace menu keeps the peek up while the pointer is on the menu", asyn
   await expect(panel).toHaveAttribute("data-nav-peek", "open");
 });
 
+test("a menu opened before the intent lands keeps its trigger mounted", async ({ page }) => {
+  const { aside, panel } = await collapsed(page);
+  const trigger = aside.getByRole("button", { name: /^Workspace:/ });
+  await trigger.click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+  await expect(menu).toBeVisible();
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 
@@ -119,6 +133,7 @@ test.describe("touch", () => {
     await page.addInitScript(() => localStorage.setItem("kh:nav-collapsed", "true"));
     await page.goto(`/w/${await personalWorkspaceId(page)}/home`);
     const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+    await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
     await expect(aside.getByRole("button", { name: "Expand navigation", exact: true })).toHaveCSS("opacity", "1");
   });
 });
