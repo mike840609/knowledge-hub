@@ -624,5 +624,15 @@ describe("code copied in VS Code pastes as a code block (live code block spec, d
     expect(vscodeCodeLanguage("{}")).toBeNull();
     expect(vscodeCodeLanguage('{"mode":"markdown"}')).toBeNull();
     expect(vscodeCodeLanguage('{"mode":"go"}')).toBe("go");
+    // A name on every object is a mode like any other, not a word from the table.
+    expect(vscodeCodeLanguage('{"mode":"constructor"}')).toBe("constructor");
+    expect(vscodeCodeLanguage('{"mode":"__proto__"}')).toBe("__proto__");
+  });
+
+  it("leaves a copy of only blank lines as it was", async () => {
+    const { editor, view } = await open("Text\n");
+    caretAtEnd(view);
+    paste(view, { "text/plain": "\r\n  \r\n", "text/html": html, "vscode-editor-data": vscode("python") });
+    expect(editor.getMarkdown()).not.toContain("```");
   });
 });

@@ -472,7 +472,7 @@ export function duplicateBlock(view: EditorView, pos: number): boolean {
   const target = blockTarget(view.state.doc, pos, true);
   if (!target) return false;
   const at = pos + target.node.nodeSize;
-  dispatchBlockAction(view, view.state.tr.insert(at, target.node.copy(target.node.content)), at + 1);
+  dispatchBlockAction(view, view.state.tr.insert(at, target.node.copy(target.node.content)).setMeta(CARRIES_BLOCKS, true), at + 1);
   return true;
 }
 
@@ -516,6 +516,12 @@ export function deleteBlock(view: EditorView, pos: number): boolean {
   return true;
 }
 
+/**
+ * Set on a transaction that moves or copies blocks that already exist: what it carries is not new, so a code block in it
+ * keeps the language it has and takes no remembered one (live code block spec, decision 14).
+ */
+export const CARRIES_BLOCKS = "khCarriesBlocks";
+
 /** Each explicit block action is one undo step; typing afterward starts another. */
 export function dispatchBlockAction(view: EditorView, transaction: Transaction, caret: number, bias = 1, clearStoredMarks = false) {
   transaction.setSelection(Selection.near(transaction.doc.resolve(caret), bias));
@@ -556,7 +562,7 @@ export function moveBlock(view: EditorView, from: number, before: number): boole
   const after = from + target.node.nodeSize;
   if (before >= from && before <= after) return false;
   const insertion = before > from ? before - target.node.nodeSize : before;
-  const transaction = view.state.tr.delete(from, after).insert(insertion, target.node);
+  const transaction = view.state.tr.delete(from, after).insert(insertion, target.node).setMeta(CARRIES_BLOCKS, true);
   dispatchBlockAction(view, transaction, insertion + 1);
   return true;
 }

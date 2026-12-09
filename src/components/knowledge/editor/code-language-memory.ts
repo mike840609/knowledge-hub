@@ -1,5 +1,6 @@
 import { Mapping } from "@milkdown/kit/prose/transform";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
+import { CARRIES_BLOCKS } from "./block-actions";
 
 /** A fence's info word: what Markdown can keep after the backticks and read back as the language (live code block spec, decision 8). */
 export const FENCE_WORD = /^[A-Za-z0-9+#._-]{1,32}$/;
@@ -29,13 +30,13 @@ export function rememberCodeLanguage(language: string): void {
 /**
  * Decision 14: a code block the writer has just made, empty and with the caret in it, takes the language chosen last;
  * one made with a language (` ```py ` then Enter or a space) is that choice. A block that was a code block before the
- * change (one emptied, one whose language was set to none), a paste and an undo are none of this.
+ * change (one emptied, one whose language was set to none), a block moved or duplicated, a paste and an undo are none of this.
  */
 export const codeLanguageMemory = () => new Plugin({
   key: new PluginKey("khCodeLanguageMemory"),
   appendTransaction(transactions, previous, state) {
     if (!transactions.some(tr => tr.docChanged)) return null;
-    if (transactions.some(tr => tr.getMeta("uiEvent") === "paste" || tr.getMeta("uiEvent") === "drop" || tr.getMeta("history$"))) return null;
+    if (transactions.some(tr => tr.getMeta("uiEvent") === "paste" || tr.getMeta("uiEvent") === "drop" || tr.getMeta("history$") || tr.getMeta(CARRIES_BLOCKS))) return null;
     const { $head } = state.selection;
     const block = $head.parent;
     if (block.type.name !== "code_block" || block.content.size !== 0) return null;

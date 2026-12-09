@@ -1,7 +1,7 @@
 import { Fragment, type Node as ProseNode, type NodeType } from "@milkdown/kit/prose/model";
 import { AllSelection, EditorState, NodeSelection, Selection, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
 import { liftListItem, sinkListItem } from "@milkdown/kit/prose/schema-list";
-import { blockKind, canTurnInto, turnInto, type BlockKind, type EditorBlock } from "./block-actions";
+import { blockKind, canTurnInto, CARRIES_BLOCKS, turnInto, type BlockKind, type EditorBlock } from "./block-actions";
 
 /**
  * Sequences of blocks, and the range operations on them, each one undoable step
@@ -242,7 +242,7 @@ export function duplicateBlocks(state: EditorState, blocks: EditorBlock[]): { tr
   const entries = [...region.entries.slice(0, end), ...copies, ...region.entries.slice(end)];
   join(entries, region.lists, false);
   const { tr, placed } = replace(state, region, entries, copies);
-  return { tr, copies: placed };
+  return { tr: tr.setMeta(CARRIES_BLOCKS, true), copies: placed };
 }
 
 /**
@@ -274,7 +274,7 @@ export function moveBlocks(state: EditorState, blocks: EditorBlock[], toIndex: n
   const entries = [...rest.slice(0, at), ...moving, ...rest.slice(at)];
   join(entries, region.lists, true);
   const { tr, placed } = replace(state, region, entries, moving);
-  return { tr, moved: placed };
+  return { tr: tr.setMeta(CARRIES_BLOCKS, true), moved: placed };
 }
 
 /**

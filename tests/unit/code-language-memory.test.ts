@@ -5,6 +5,8 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { duplicateBlock, moveBlock } from "@/components/knowledge/editor/block-actions";
+import { duplicateBlocks, moveBlocks, sequenceOf } from "@/components/knowledge/editor/block-sequence";
 import { codeLanguageMemory, rememberCodeLanguage, rememberedCodeLanguage } from "@/components/knowledge/editor/code-language-memory";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
@@ -76,6 +78,35 @@ describe("the last language (decision 14)", () => {
     type(view, "``` ");
     expect(languages(view)).toEqual(["go"]);
     expect(view.state.selection.$from.parent.type.name).toBe("code_block");
+  });
+
+  it("``` and a language and a space are the choice", async () => {
+    const { view } = await open("Intro\n");
+    lineAtEnd(view, "");
+    type(view, "```py ");
+    expect(languages(view)).toEqual(["py"]);
+    expect(rememberedCodeLanguage()).toBe("py");
+  });
+
+  it("an empty block moved or duplicated keeps the language it has", async () => {
+    rememberCodeLanguage("rust");
+    const { editor, view } = await open("```\n```\n\nA\n\nB\n");
+    const caretIn = (pos: number) => view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos + 1)));
+    // From the grip: moved below B, then back up, then duplicated.
+    expect(moveBlock(view, 0, view.state.doc.content.size)).toBe(true);
+    expect(editor.getMarkdown()).toBe("A\n\nB\n\n```\n```\n");
+    const last = view.state.doc.content.size - view.state.doc.lastChild!.nodeSize;
+    expect(moveBlock(view, last, 0)).toBe(true);
+    expect(duplicateBlock(view, 0)).toBe(true);
+    expect(languages(view)).toEqual(["", ""]);
+    // By the keys and the range: moved and duplicated as a sequence, the caret in the block.
+    caretIn(0);
+    const blocks = sequenceOf(view.state.doc, 0);
+    view.dispatch(moveBlocks(view.state, [blocks[0]], 3).tr);
+    caretIn(sequenceOf(view.state.doc, 0)[3].pos);
+    view.dispatch(duplicateBlocks(view.state, [sequenceOf(view.state.doc, 0)[0]]).tr);
+    expect(languages(view)).toEqual(["", "", ""]);
+    expect(rememberedCodeLanguage()).toBe("rust");
   });
 
   it("Plain text is a choice: the next block has no language", async () => {

@@ -76,7 +76,7 @@ export function vscodeCodeLanguage(editorData: string): string | null {
     return null;
   }
   if (typeof mode !== "string" || mode === "markdown") return null;
-  const word = VSCODE_FENCE[mode] ?? mode;
+  const word = Object.hasOwn(VSCODE_FENCE, mode) ? VSCODE_FENCE[mode] : mode;
   return FENCE_WORD.test(word) ? word : "";
 }
 
@@ -114,7 +114,7 @@ const markdownPaste = $prose(
           // Lines of code copied in VS Code: one code block in its language, the code exactly as copied (decision 13).
           const language = editorData ? vscodeCodeLanguage(editorData) : null;
           const code = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
-          if (language !== null && code.includes("\n") && state.schema.nodes.code_block) {
+          if (language !== null && code.includes("\n") && code.trim() !== "" && state.schema.nodes.code_block) {
             event.preventDefault();
             pasteBlocks(view, new Slice(Fragment.from(state.schema.nodes.code_block.create({ language }, state.schema.text(code))), 0, 0));
             return true;
