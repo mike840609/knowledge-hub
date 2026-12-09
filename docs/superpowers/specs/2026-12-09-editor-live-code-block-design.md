@@ -12,7 +12,7 @@ is edited, and asks to be closed again.
 The two states were deliberate (`2026-10-20-reader-measure-and-heading-scale-design.md`
 §5; `2026-11-15-editor-notion-parity-design.md`, "Not in scope"; 
 `2026-11-17-editor-notion-gaps-design.md`, decision 4). This spec replaces them for every
-block but a diagram, and is delivered in three parts, each its own pull request.
+block but a diagram, and is delivered in four parts, each its own pull request.
 
 ## Part 1 — one state, coloured while edited
 

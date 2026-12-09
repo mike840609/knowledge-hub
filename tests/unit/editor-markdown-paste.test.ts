@@ -6,6 +6,7 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+import { vscodeCodeLanguage } from "@/components/knowledge/editor/markdown-paste";
 import { selectionToolbar } from "@/components/knowledge/editor/selection-toolbar";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 
@@ -573,5 +574,55 @@ describe("a link in a toggle list's title", () => {
     const saved = editor.getMarkdown();
     expect(saved).toContain("[notes](https://example.com)");
     expect(saved).not.toContain("<details");
+  });
+});
+
+describe("code copied in VS Code pastes as a code block (live code block spec, decision 13)", () => {
+  const vscode = (mode: string) => JSON.stringify({ version: 1, isFromEmptySelection: false, mode });
+  const html = "<div><span>const a = 1;</span></div>";
+  it("is one block in its language, the code exactly as copied", async () => {
+    const { editor, view } = await open("See [[Target]]\n\n\n");
+    caretAtEnd(view);
+    const code = "function f() {\r\n\tconst a = `[[Target]]`;\r\n    return a;\r\n}\r\n";
+    expect(paste(view, { "text/plain": code, "text/html": html, "vscode-editor-data": vscode("typescript") }).defaultPrevented).toBe(true);
+    // The empty line it went into is the block; one trailing newline dropped, the tab and spaces kept.
+    expect(editor.getMarkdown()).toBe("See [[Target]]\n\n```typescript\nfunction f() {\n\tconst a = `[[Target]]`;\n    return a;\n}\n```\n");
+    // Code is never a link: the document's links are the line before it.
+    expect(extractDocumentLinks(editor.getMarkdown()).map(link => link.target)).toEqual(["Target"]);
+    await roundTrip(editor);
+  });
+
+  it.each([["typescriptreact", "tsx"], ["javascriptreact", "jsx"], ["shellscript", "bash"], ["jsonc", "json"], ["plaintext", ""], ["python", "python"], ["some mode", ""]])("takes %s as %j", async (mode, language) => {
+    const { editor, view } = await open("\n");
+    paste(view, { "text/plain": "a\nb", "text/html": html, "vscode-editor-data": vscode(mode) });
+    expect(editor.getMarkdown()).toBe(`\`\`\`${language}\na\nb\n\`\`\`\n`);
+  });
+
+  it("splits a line with text, as a pasted block does", async () => {
+    const { editor, view } = await open("BeforeAfter\n");
+    caretAt(view, 1 + "Before".length);
+    paste(view, { "text/plain": "x = 1\ny = 2", "vscode-editor-data": vscode("python") });
+    expect(editor.getMarkdown()).toBe("Before\n\n```python\nx = 1\ny = 2\n```\n\nAfter\n");
+  });
+
+  it("leaves one line, code pasted inside a code block, and VS Code's Markdown as they were", async () => {
+    const one = await open("\n");
+    paste(one.view, { "text/plain": "const a = 1;\n", "vscode-editor-data": vscode("typescript") });
+    expect(one.editor.getMarkdown()).not.toContain("```");
+    const inside = await open("```js\nlet a\n```\n");
+    caretAt(inside.view, 2);
+    paste(inside.view, { "text/plain": "b\nc", "text/html": html, "vscode-editor-data": vscode("typescript") });
+    expect(inside.view.state.doc.childCount).toBe(1);
+    expect(inside.view.state.doc.firstChild!.attrs.language).toBe("js");
+    const md = await open("\n");
+    paste(md.view, { "text/plain": "# Title\n\n- one", "text/html": "<div><span># Title</span></div>", "vscode-editor-data": vscode("markdown") });
+    expect(md.editor.getMarkdown()).toBe("# Title\n\n- one\n");
+  });
+
+  it("reads no language from a clipboard that is not VS Code's", () => {
+    expect(vscodeCodeLanguage("not json")).toBeNull();
+    expect(vscodeCodeLanguage("{}")).toBeNull();
+    expect(vscodeCodeLanguage('{"mode":"markdown"}')).toBeNull();
+    expect(vscodeCodeLanguage('{"mode":"go"}')).toBe("go");
   });
 });

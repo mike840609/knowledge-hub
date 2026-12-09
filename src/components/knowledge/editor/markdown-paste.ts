@@ -2,8 +2,10 @@ import { parserCtx } from "@milkdown/kit/core";
 import { InputRule } from "@milkdown/kit/prose/inputrules";
 import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import type { EditorView } from "@milkdown/kit/prose/view";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
+import { FENCE_WORD } from "./code-language-memory";
 import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
 
 /**
@@ -59,6 +61,41 @@ function linkAddresses(fragment: Fragment, schema: Schema): Fragment {
   return Fragment.fromArray(nodes);
 }
 
+/** VS Code's language modes whose fence word is another name (live code block spec, decision 13); `plaintext` has none. */
+const VSCODE_FENCE: Record<string, string> = { typescriptreact: "tsx", javascriptreact: "jsx", shellscript: "bash", jsonc: "json", plaintext: "" };
+
+/**
+ * The fence word for code copied in VS Code, from the language it puts on the clipboard; `null` when the clipboard is not
+ * VS Code's, or is its Markdown, which pastes as Markdown. A mode that is not a fence word gives a block with none.
+ */
+export function vscodeCodeLanguage(editorData: string): string | null {
+  let mode: unknown;
+  try {
+    mode = (JSON.parse(editorData) as { mode?: unknown }).mode;
+  } catch {
+    return null;
+  }
+  if (typeof mode !== "string" || mode === "markdown") return null;
+  const word = VSCODE_FENCE[mode] ?? mode;
+  return FENCE_WORD.test(word) ? word : "";
+}
+
+/**
+ * Blocks pasted where the caret is: across a toggle's title, into one, over a chosen range of blocks, or in place of the
+ * empty line the caret is on; otherwise they split the line. A paragraph at either open end runs into its line.
+ */
+function pasteBlocks(view: EditorView, slice: Slice): void {
+  if (pasteAcrossToggleTitle(view, slice)) return;
+  if (pasteBlocksIntoTitle(view, slice)) return;
+  if (pasteOverBlockRange(view, slice)) return;
+  const { state } = view;
+  const { $from, empty } = state.selection;
+  const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
+    ? state.tr.replaceRange($from.before(), $from.after(), slice)
+    : state.tr.replaceSelection(slice);
+  view.dispatch(tr.setMeta("uiEvent", "paste").scrollIntoView());
+}
+
 const markdownPaste = $prose(
   (ctx) =>
     new Plugin({
@@ -67,13 +104,22 @@ const markdownPaste = $prose(
         handlePaste(view, event) {
           const data = event.clipboardData;
           if (!view.editable || !data) return false;
-          const fromCode = /"mode"\s*:\s*"markdown"/.test(data.getData("vscode-editor-data"));
-          if (data.getData("text/html") && !fromCode) return false;
+          const editorData = data.getData("vscode-editor-data");
+          const fromCode = /"mode"\s*:\s*"markdown"/.test(editorData);
           const text = data.getData("text/plain");
           const { state } = view;
           // A table cell holds one line of text; a pasted block has nowhere to go in it.
           const inCell = state.selection.$from.node(-1)?.type.spec.tableRole !== undefined;
           if (codeAt(state) || inCell) return false;
+          // Lines of code copied in VS Code: one code block in its language, the code exactly as copied (decision 13).
+          const language = editorData ? vscodeCodeLanguage(editorData) : null;
+          const code = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+          if (language !== null && code.includes("\n") && state.schema.nodes.code_block) {
+            event.preventDefault();
+            pasteBlocks(view, new Slice(Fragment.from(state.schema.nodes.code_block.create({ language }, state.schema.text(code))), 0, 0));
+            return true;
+          }
+          if (data.getData("text/html") && !fromCode) return false;
           // Plain text with an address in it: one paragraph per line as ProseMirror pastes it, the addresses linked
           // (2026-11-20 decision 4). An address alone is the link toolbar's paste, and keeps that path.
           if (!MARKDOWN_SIGN.test(text)) {
@@ -103,15 +149,7 @@ const markdownPaste = $prose(
           // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
           // stays the block it is, splitting that line, and takes the place of an empty one.
           const paragraph = state.schema.nodes.paragraph;
-          const slice = new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0);
-          if (pasteAcrossToggleTitle(view, slice)) return true;
-          if (pasteBlocksIntoTitle(view, slice)) return true;
-          if (pasteOverBlockRange(view, slice)) return true;
-          const { $from, empty } = state.selection;
-          const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
-            ? state.tr.replaceRange($from.before(), $from.after(), slice)
-            : state.tr.replaceSelection(slice);
-          view.dispatch(tr.setMeta("uiEvent", "paste").scrollIntoView());
+          pasteBlocks(view, new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0));
           return true;
         },
       },
