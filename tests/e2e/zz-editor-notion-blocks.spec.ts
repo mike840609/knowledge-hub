@@ -108,6 +108,24 @@ test.describe("blocks in the rendered editor", () => {
     expect(markdown).toContain(`[[${target}]]`);
   });
 
+  test("the code block's corner steps aside while the caret is on the line under it", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Code corner"), "Intro\n\n```js\nconst a = 1;\nconst b = 2;\n```\n"));
+    const corner = surface.locator("[data-code-corner]");
+    const opacity = () => corner.evaluate(element => getComputedStyle(element).opacity);
+    await expect.poll(opacity).toBe("1");
+    await surface.locator("pre code").click({ position: { x: 5, y: 5 } });
+    await page.keyboard.press("End");
+    await expect.poll(opacity).toBe("0");
+    // Pointed at, it comes back for a press; on the next line it is back for good.
+    await corner.hover();
+    await expect.poll(opacity).toBe("1");
+    await page.mouse.move(5, 5);
+    await expect.poll(opacity).toBe("0");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(opacity).toBe("1");
+  });
+
   test("the code block's language field and Tab keys work, with no Edit code to press first", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const target = unique("Target");

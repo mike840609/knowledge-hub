@@ -21,7 +21,7 @@ export function useCodeRendering(markdown: string) {
   const Preview: ComponentType<{ code: string; language: string }> | undefined = loaded?.InlineCodePreview;
   const Corner = loaded?.CodeCorner;
   const renderCode = useCallback((code: string, language: string) => Preview ? <Preview code={code} language={language} /> : <pre><code>{code}</code></pre>, [Preview]);
-  const renderCorner = useCallback((code: string, language: string, onLanguage: (language?: string) => void, extra: ReactNode) => Corner ? <Corner code={code} language={language} onLanguage={onLanguage}>{extra}</Corner> : null, [Corner]);
+  const renderCorner = useCallback((code: string, language: string, onLanguage: ((language?: string) => void) | undefined, extra: ReactNode) => Corner ? <Corner code={code} language={language} onLanguage={onLanguage}>{extra}</Corner> : null, [Corner]);
   const colourCode: CodeColour | undefined = loaded?.codeColour;
   return { renderCode, renderCorner, colourCode };
 }

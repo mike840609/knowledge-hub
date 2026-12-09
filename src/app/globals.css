@@ -392,6 +392,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor pre:not([data-inline-code-preview] pre) {
     @apply my-4 overflow-x-auto rounded-md border border-kh-border bg-kh-bg-subtle px-4 py-3 font-mono text-body-sm leading-6 text-kh-text;
   }
+  /* The corner sits over the first line, so it steps aside while the caret is on that line, and comes back when it is
+     pointed at or used (live code block spec, decision 4). The block keeps the reader's height. */
+  .kh-editor [data-code-corner] {
+    @apply transition-opacity duration-120 ease-out;
+  }
+  .kh-editor [data-caret-first-line] [data-code-corner]:not(:hover, :focus-within) {
+    @apply opacity-0;
+  }
   .kh-editor pre:not([data-inline-code-preview] pre) code {
     @apply bg-transparent p-0;
   }

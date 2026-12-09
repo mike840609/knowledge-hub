@@ -30,7 +30,7 @@ describe("code in the reader's renderer", () => {
   });
 
   it("keeps the button off the printed page", () => {
-    expect(reader(SQL)).toMatch(/<div class="[^"]*\bprint:hidden\b[^"]*">(<span[^>]*>sql<\/span>)?<span aria-live="polite"/);
+    expect(reader(SQL)).toMatch(/<div [^>]*class="[^"]*\bprint:hidden\b[^"]*"[^>]*>(<span[^>]*>sql<\/span>)?<span aria-live="polite"/);
   });
 
   it("has no button on inline code", () => {
