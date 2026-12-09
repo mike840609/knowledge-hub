@@ -116,3 +116,46 @@ for (const [width, height, size] of [[1440, 900, "40px"], [390, 844, "32px"]] as
     await expectTitle();
   });
 }
+
+// Reader typography spec (2026-12-10) §5: a quote keeps the text colour and draws its 3px rule in it; a callout,
+// a quote in the editor's DOM, keeps its own 2px rule.
+test("a quote is drawn in the text colour and a callout keeps its own rule", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspaceId = await mySpace(page);
+  const markdown = ["Plain paragraph.", "", "> A quoted question?", "", "> [!NOTE]", "> A callout.", ""].join("\n");
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Quote ${Date.now().toString(36)}`, markdown } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+  const url = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+  const read = (root: string) => page.evaluate((selector) => {
+    const scope = document.querySelector(selector)!;
+    const quote = Array.from(scope.querySelectorAll("blockquote")).find((element) => !element.hasAttribute("data-callout") && element.textContent?.includes("quoted"))!;
+    const callout = scope.querySelector("[data-callout]")!;
+    const style = getComputedStyle(quote);
+    return {
+      quote: { width: style.borderLeftWidth, rule: style.borderLeftColor, text: style.color },
+      paragraph: getComputedStyle(scope.querySelector("p")!).color,
+      calloutWidth: getComputedStyle(callout).borderLeftWidth,
+    };
+  }, root);
+  const expectDrawn = (measured: Awaited<ReturnType<typeof read>>) => {
+    expect(measured.quote.width).toBe("3px");
+    expect(measured.quote.rule).toBe(measured.quote.text);
+    expect(measured.quote.text).toBe(measured.paragraph);
+    expect(measured.calloutWidth).toBe("2px");
+  };
+
+  await page.goto(url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
+  expectDrawn(await read('[role="textbox"][aria-label="Content"]'));
+
+  await page.goto(`${url}?revision=1`);
+  await expect(page.locator("article [data-callout]")).toBeVisible({ timeout: 15_000 });
+  expectDrawn(await read("article"));
+
+  const shared = await page.request.post(`/api/documents/${documentId}/share-links`, { data: { label: "quote", expiresInDays: 1 } });
+  const { link } = (await shared.json()) as { link: { path: string } };
+  await page.goto(link.path);
+  await expect(page.locator("article [data-callout]")).toBeVisible({ timeout: 15_000 });
+  expectDrawn(await read("article"));
+});

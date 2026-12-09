@@ -355,8 +355,9 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   /* What the reader will make of a callout and of the inline HTML subset, hinted (`reader-hints.ts`).
      The marker and the tags stay in the text; these are decorations and the colours are the reader's
      (design language §8, "Callouts" and "HTML in a document"). */
+  /* Its 2px rule is its own: the prose quote rule (3px, the text colour) skips a callout (reader typography spec §5). */
   .kh-editor blockquote[data-callout] {
-    @apply border-kh-border-strong text-kh-text;
+    @apply border-l-2 border-kh-border-strong text-kh-text;
   }
   .kh-editor blockquote[data-callout="tip"] {
     @apply border-kh-success;

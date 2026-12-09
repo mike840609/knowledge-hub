@@ -68,6 +68,17 @@ describe("the heading scale", () => {
   });
 });
 
+describe("quotes", () => {
+  // Reader typography spec (2026-12-10) §5: a quote is content, so it keeps the text colour, and its rule is
+  // drawn in that colour. A callout is a quote in the editor's DOM and keeps its own rule.
+  it("draws a quote with a text-coloured rule and unmuted text, and never a callout", () => {
+    const quote = "[&_blockquote:not([data-callout])]";
+    expect(classes).toEqual(expect.arrayContaining([`${quote}:border-l-[3px]`, `${quote}:border-current`, `${quote}:text-kh-text`]));
+    expect(classes).not.toContain("[&_blockquote]:text-kh-text-muted");
+    expect(classes).not.toContain("[&_blockquote]:border-kh-border");
+  });
+});
+
 describe("inline code", () => {
   it("is a chip only outside a code block, where its padding would indent the block's first line", () => {
     expect(classes.filter((name) => name.startsWith("[&_code]"))).toEqual([]);
