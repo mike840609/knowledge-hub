@@ -38,10 +38,11 @@ const config: Config = {
       heading: ["20px", { lineHeight: "28px", letterSpacing: "-0.015em" }], // interpolated
       // Document scale: longer measure wants a larger size and looser leading
       // than the reference, which sets 15px at 1.6 for marketing prose.
-      reading: ["15px", { lineHeight: "28px", letterSpacing: "-0.011em" }],
-      // An h3: the reference's 17px, between body text and `heading` (reader-measure spec §2).
+      reading: ["16px", { lineHeight: "26px", letterSpacing: "-0.011em" }], // Notion's 16px on a CJK-friendly 26px (reader typography spec §1)
+      // An h4: the reference's 17px, between body text and `heading` (reader typography spec §3).
       subheading: ["17px", { lineHeight: "26px", letterSpacing: "0" }],
       display: ["24px", { lineHeight: "32px", letterSpacing: "-0.015em" }], // interpolated
+      "display-lg": ["30px", { lineHeight: "38px", letterSpacing: "-0.02em" }], // h1 in a document: Notion's 30px (reader typography spec §3)
       // A page's own title, not a title in a list: Notion's document scale
       // begins around here, and the extra size is what separates the page from
       // the article it opens. Lists and tables keep `title`/`body`.

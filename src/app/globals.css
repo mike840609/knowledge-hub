@@ -464,7 +464,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     content: "";
     @apply absolute h-3.5 w-3.5 rounded-sm border border-kh-border-strong bg-kh-bg;
     left: var(--kh-task-left);
-    top: 7px;
+    top: 6px; /* centred on the 26px line: (26 - 14) / 2 */
   }
   .kh-editor li[data-item-type="task"][data-checked="true"]::before {
     @apply border-kh-primary bg-kh-primary;
@@ -473,7 +473,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     content: "";
     @apply absolute h-2.5 w-2.5 bg-kh-on-primary;
     left: calc(var(--kh-task-left) + 2px);
-    top: 9px;
+    top: 8px; /* (26 - 10) / 2 */
     -webkit-mask: url("/icons/check.svg") center / contain no-repeat;
     mask: url("/icons/check.svg") center / contain no-repeat;
   }
@@ -482,7 +482,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor .kh-task-toggle {
     @apply absolute h-3.5 w-3.5 rounded-sm border-0 bg-transparent p-0;
     left: var(--kh-task-left);
-    top: 7px;
+    top: 6px; /* over the drawn box */
   }
   /* Only the live control points; a read-only page's inert span does not. */
   .kh-editor button.kh-task-toggle {

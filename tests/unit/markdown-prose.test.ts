@@ -17,28 +17,30 @@ describe("the prose measure", () => {
 });
 
 describe("the heading scale", () => {
+  // Reader typography spec (2026-12-10) §3: Notion's 30/24/20 for h1–h3, more room above a heading than
+  // below it, so a heading sits on its own section; all semibold, since size and room now tell h2 from h3.
   it.each([
-    ["h1", "text-display"],
-    ["h2", "text-heading"],
-    ["h3", "text-subheading"],
-    ["h4", "text-reading"],
-    ["h5", "text-reading"],
-    ["h6", "text-reading"],
-  ])("sets %s in %s", (level, size) => {
-    expect(classes).toContain(`[&_${level}]:${size}`);
+    ["h1", "text-display-lg", "mt-6"],
+    ["h2", "text-display", "mt-6"],
+    ["h3", "text-heading", "mt-5"],
+    ["h4", "text-subheading", "mt-4"],
+    ["h5", "text-reading", "mt-4"],
+    ["h6", "text-reading", "mt-4"],
+  ])("sets %s in %s with %s above and mb-1 below, semibold", (level, size, above) => {
+    expect(classes).toEqual(expect.arrayContaining([`[&_${level}]:${size}`, `[&_${level}]:${above}`, `[&_${level}]:mb-1`, `[&_${level}]:font-semibold`]));
   });
 
-  // 20px and 17px alone read as one level (editor page polish spec, decision 4): H2 is also set off
-  // by more room above it and H3 is lighter, inside the existing tokens.
-  it.each(["h1", "h2", "h4", "h5", "h6"])("sets %s semibold", (level) => {
-    expect(classes).toContain(`[&_${level}]:font-semibold`);
+  it("no longer sets h3 medium", () => {
+    expect(classes).not.toContain("[&_h3]:font-medium");
   });
 
-  it("tells h3 from h2 by weight and by the room above", () => {
-    expect(classes).toContain("[&_h3]:font-medium");
-    expect(classes).not.toContain("[&_h3]:font-semibold");
-    expect(classes).toContain("[&_h2]:mt-6");
-    expect(classes).toContain("[&_h3]:mt-4");
+  it("keeps 4px between blocks of text", () => {
+    for (const tag of ["p", "ul", "ol"]) expect(classes).toContain(`[&_${tag}]:my-1`);
+    expect(classes).not.toContain("[&_p]:my-3");
+  });
+
+  it("centres a to-do's native box on a 26px line", () => {
+    expect(classes).toContain("[&_li.task-list-item_input]:top-[6px]");
   });
 
   it("hangs a to-do's native box in the gutter, as the editor's drawn box is", () => {
@@ -57,9 +59,12 @@ describe("the heading scale", () => {
     expect(classes).toContain("[&_h6]:text-kh-text-muted");
   });
 
-  it("has a 17px heading step on the 2px grid", () => {
-    expect(fontSize.subheading[0]).toBe("17px");
-    expect(fontSize.subheading[1].lineHeight).toBe("26px");
+  it("sets body text 16 on 26", () => {
+    expect(fontSize.reading).toEqual(["16px", expect.objectContaining({ lineHeight: "26px" })]);
+  });
+
+  it("has a 30px h1 step on the 2px grid", () => {
+    expect(fontSize["display-lg"]).toEqual(["30px", expect.objectContaining({ lineHeight: "38px" })]);
   });
 });
 

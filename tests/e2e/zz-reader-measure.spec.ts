@@ -10,6 +10,7 @@ import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 const LONG = "知識庫的閱讀體驗取決於行長與層級。A paragraph long enough to wrap several times at any desktop width, mixing English and 中文. ".repeat(6);
 const MARKDOWN = [
   "Opening paragraph. " + LONG, "",
+  "# One", "", LONG, "",
   "## Two", "", LONG, "",
   "### Three", "", LONG, "",
   "#### Four", "", LONG, "",
@@ -19,20 +20,26 @@ const MARKDOWN = [
   "| A | B | C |", "|---|---|---|", `| ${"wide cell ".repeat(12)} | ${"wide cell ".repeat(12)} | x |`, "",
 ].join("\n");
 
-type Measured = { maxText: number; table: number; sizes: Record<string, number>; body: number };
+type Measured = { maxText: number; table: number; sizes: Record<string, number>; body: number; leading: number; above: number; below: number };
 
-/** The widest text block, the table's width, and each heading's and the body's font size, in px. */
+/** The widest text block, the table's width, each heading's and the body's font size, the body's leading, and the room above and below an h2, in px. */
 function measure(page: Page, root: string) {
   return page.evaluate((selector): Measured => {
     const scope = document.querySelector(selector)!;
     const width = (element: Element) => element.getBoundingClientRect().width;
     const px = (element: Element | null) => (element ? parseFloat(getComputedStyle(element).fontSize) : 0);
-    const text = Array.from(scope.querySelectorAll("p, ul, ol, h2, h3, h4, h5, h6"));
+    const text = Array.from(scope.querySelectorAll("p, ul, ol, h1, h2, h3, h4, h5, h6"));
+    const h2 = scope.querySelector("h2")!;
+    const box = (element: Element | null) => element!.getBoundingClientRect();
     return {
       maxText: Math.max(...text.map(width)),
       table: width(scope.querySelector("table")!),
-      sizes: Object.fromEntries(["h2", "h3", "h4", "h5", "h6"].map((tag) => [tag, px(scope.querySelector(tag))])),
+      // Not the opening `#`, which is the page's title when it is first.
+      sizes: Object.fromEntries(["h1", "h2", "h3", "h4", "h5", "h6"].map((tag) => [tag, px(Array.from(scope.querySelectorAll(tag)).find((element) => element.previousElementSibling) ?? null)])),
       body: px(scope.querySelector("p")),
+      leading: parseFloat(getComputedStyle(scope.querySelector("p")!).lineHeight),
+      above: box(h2).top - box(h2.previousElementSibling).bottom,
+      below: box(h2.nextElementSibling).top - box(h2).bottom,
     };
   }, root);
 }
@@ -41,7 +48,12 @@ function expectMeasured(measured: Measured) {
   expect(measured.maxText).toBeLessThanOrEqual(640);
   // A table is not prose: it keeps the column, wider than the measure.
   expect(measured.table).toBeGreaterThan(640);
-  expect(measured.sizes).toEqual({ h2: 20, h3: 17, h4: 15, h5: 15, h6: 15 });
+  // Reader typography spec (2026-12-10) §1, §3.
+  expect(measured.sizes).toEqual({ h1: 30, h2: 24, h3: 20, h4: 17, h5: 16, h6: 16 });
+  expect(measured.body).toBe(16);
+  expect(measured.leading).toBe(26);
+  // A heading sits on its own section: less room below it than above it.
+  expect(measured.below).toBeLessThan(measured.above);
   for (const size of Object.values(measured.sizes)) expect(size).toBeGreaterThanOrEqual(measured.body);
 }
 
