@@ -42,6 +42,11 @@ async function createNote(page: Page, title: string, markdown: string) {
 }
 
 const blocks = (page: Page) => page.locator("article [data-code-block]");
+/**
+ * The document as the reader shows it: its first revision, read only. The document page itself is the editor, whose
+ * code block is its own code (live code block spec); that is read in "code in the editor" below.
+ */
+const reader = (url: string) => `${url}?revision=1`;
 
 /** Whatever colour a custom property resolves to in the page, read the way the browser reads it. */
 async function resolved(page: Page, property: string) {
@@ -70,8 +75,7 @@ async function readClipboard(page: Page) {
 test.describe("code in the reader", () => {
   test("is coloured from the tokens in both themes, and code with no language is left plain", async ({ page }) => {
     const note = await createNote(page, unique("Reading code"), MARKDOWN);
-    await page.goto(note.url);
-    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    await page.goto(reader(note.url));
     await expect(blocks(page)).toHaveCount(3, ROUND_TRIP);
 
     // Coloured: the first block's keyword is `select`, drawn in the keyword token and not in the block's text colour.
@@ -103,8 +107,7 @@ test.describe("code in the reader", () => {
   test("copies exactly what is written, and says so", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const note = await createNote(page, unique("Copy code"), MARKDOWN);
-    await page.goto(note.url);
-    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    await page.goto(reader(note.url));
     await expect(blocks(page)).toHaveCount(3, ROUND_TRIP);
 
     // Not the colour spans, not the button, not the newline Markdown adds — the code, character for character.
@@ -131,8 +134,7 @@ test.describe("code in the reader", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const note = await createNote(page, unique("Copy refused"), MARKDOWN);
-    await page.goto(note.url);
-    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    await page.goto(reader(note.url));
     await expect(blocks(page)).toHaveCount(3, ROUND_TRIP);
 
     await page.evaluate(() => {
@@ -151,14 +153,43 @@ test.describe("code in the reader", () => {
   });
 });
 
+test.describe("code in the editor", () => {
+  test("is coloured as the reader colours it, copies exactly what is written, and is shown whole", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const long = Array.from({ length: 60 }, (_, i) => `select ${i + 1};`).join("\n");
+    const note = await createNote(page, unique("Editing code"), `${MARKDOWN}\n\n\`\`\`sql\n${long}\n\`\`\``);
+    await page.goto(note.url);
+    const editor = page.getByRole("textbox", { name: "Content", exact: true });
+    await expect(editor).toBeEditable(ROUND_TRIP);
+    const code = editor.locator("pre:visible");
+    await expect(code).toHaveCount(4);
+    await expect(code.nth(0).locator(".hljs-keyword").first()).toHaveText("select", ROUND_TRIP);
+    const light = await drawn(page, ".hljs-keyword");
+    expect(light.token).toBe(await resolved(page, "--kh-syntax-keyword"));
+    await expect(code.nth(1).locator("[class*=hljs-]")).toHaveCount(0);
+    await expect(code.nth(2).locator(".hljs-keyword").first()).toHaveText("def");
+
+    const copy = editor.getByRole("button", { name: "Copy code" });
+    await copy.nth(0).click();
+    await expect(editor.locator("[aria-live=polite]").nth(0)).toHaveText("Copied", ROUND_TRIP);
+    expect(await readClipboard(page)).toBe(SQL);
+    await copy.nth(1).click();
+    await expect(editor.locator("[aria-live=polite]").nth(1)).toHaveText("Copied", ROUND_TRIP);
+    expect(await readClipboard(page)).toBe(ENDS_IN_NEWLINE);
+
+    // The reader's fold is for reading: code being written is shown whole, as Notion's is (live code block spec, decision 1).
+    await expect(editor.getByRole("button", { name: "Show all 60 lines" })).toHaveCount(0);
+    await expect(code.nth(3).getByText("select 60;")).toBeVisible();
+  });
+});
+
 test.describe("a long code block in the reader", () => {
   const LONG = Array.from({ length: 60 }, (_, i) => `select ${i + 1};`).join("\n");
 
   test("opens collapsed and scrollable, names its language, unfolds and folds, and copies all of it", async ({ page, context }) => {
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     const note = await createNote(page, unique("Long code"), ["Before.", "", "```sql", LONG, "```", "", "After."].join("\n"));
-    await page.goto(note.url);
-    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    await page.goto(reader(note.url));
     const block = blocks(page).first();
     await expect(block.getByTitle("sql", { exact: true })).toBeVisible();
 
