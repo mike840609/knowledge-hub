@@ -20,6 +20,9 @@ export const designContractRule = {
       // The new note's title while it is being made, drawn as the document's title it becomes
       // (2026-11-19 creation-flow spec, decision 3).
       "/components/knowledge/new-note-starter.tsx",
+      // A code block's language in the editor, read as the reader's label in the corner until it is pointed at or
+      // focused (2026-12-09 live code block spec, decision 8).
+      "/components/knowledge/editor/inline-code-preview.tsx",
     ];
     return {
       Literal(node) { check(node, node.value); },

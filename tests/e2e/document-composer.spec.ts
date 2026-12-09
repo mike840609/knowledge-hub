@@ -352,3 +352,24 @@ test("the Markdown text re-fits its height when the column rewraps", async ({ pa
   await page.setViewportSize({ width: 480, height: 800 });
   await expect.poll(fits).toBe(true);
 });
+
+// Live code block spec, decision 9: a new note's code block is the document page's — the corner, the typed language and the colour.
+test("a new note's code block has the corner and is coloured once it names a language", async ({ page }) => {
+  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
+  const surface = composer(page).getByRole("textbox", { name: "Content" });
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  await surface.click();
+  await page.keyboard.type("/code");
+  await page.getByRole("option", { name: /^Code/ }).click();
+  await page.keyboard.type("const a = 1;");
+  const language = surface.getByRole("combobox", { name: "Language" });
+  await expect(language).toHaveValue("Plain text", ROUND_TRIP);
+  await expect(surface.getByRole("button", { name: "Copy code" })).toBeVisible();
+  await language.fill("js");
+  await language.press("Enter");
+  await expect(surface.locator("pre code .hljs-keyword").first()).toHaveText("const");
+  // Enter returned to the code: what is typed next lands in it.
+  await page.keyboard.type(" // ok");
+  const source = await showMarkdown(composer(page));
+  await expect(source).toHaveValue(/```js\nconst a = 1; \/\/ ok\n```/);
+});

@@ -88,6 +88,10 @@ used for pane geometry, viewports and truncation may be arbitrary. Native form
 fields must use Input/Select/Textarea; hidden pickers, native checkboxes and
 radio controls are allowed. Unframed composer, palette, tree-filter and move
 search surfaces are explicit exceptions in `scripts/eslint/design-contract.mjs`.
+So is a code block's language field in the editor (`inline-code-preview.tsx`): at
+rest it reads as the reader's language label in the block's corner, unframed, and
+takes a field's border only on hover and focus, which `Input`'s standing frame
+cannot do (`2026-12-09-editor-live-code-block-design.md`, decision 8).
 New exceptions require a concrete reason here and in the rule.
 
 Adding a token is a change to this contract. Make it here and in the config

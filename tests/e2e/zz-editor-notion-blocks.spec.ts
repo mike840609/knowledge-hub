@@ -116,10 +116,12 @@ test.describe("blocks in the rendered editor", () => {
     await expect(surface.getByRole("button", { name: "Edit code", exact: true })).toHaveCount(0);
     const language = surface.getByRole("combobox", { name: "Language" });
     await expect(language).toBeVisible();
-    await expect(language.locator("option").first()).toHaveText("Plain text");
+    await expect(language).toHaveValue("js");
     // Coloured as the reader colours it, while it is the code being edited (decision 2).
     await expect(surface.locator("pre:visible code .hljs-keyword").first()).toHaveText("const");
-    await language.selectOption("python");
+    // Typed, as Notion's is, and taken on Enter, which returns to the code (decision 8).
+    await language.fill("python");
+    await language.press("Enter");
     // The caret went back to the code: Tab indents it, and Shift-Tab takes the indent off again.
     const raw = surface.locator("pre:not([data-inline-code-preview] pre) code");
     await raw.click();
@@ -139,7 +141,8 @@ test.describe("blocks in the rendered editor", () => {
     let markdown = await save(page);
     expect(markdown).toContain("```python\n  const a = 1;\n```");
     expect(markdown).toContain(`[[${target}]]`);
-    await language.selectOption("");
+    await language.fill("Plain text");
+    await language.press("Enter");
     markdown = await save(page);
     expect(markdown).toContain("```\n  const a = 1;\n```");
   });
