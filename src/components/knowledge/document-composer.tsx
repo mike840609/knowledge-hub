@@ -31,6 +31,7 @@ import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-b
 import type { MarkdownEditor } from "./editor/editor-core";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useFormKeys } from "./use-form-keys";
+import { useCodeRendering } from "./editor/use-code-rendering";
 
 // Its code failing to load (offline, or replaced by a deploy) is a failed editor, not a broken page.
 function EditorUnavailable({ onFail }: RenderedEditorProps) {
@@ -206,6 +207,8 @@ export function DocumentComposer({
   const hydrated = useHydrated();
   const [title, setTitle] = useState(initialTitle);
   const [markdown, setMarkdown] = useState(initialMarkdown);
+  // The same code block as the document page's, loaded once the draft holds a fence (live code block spec, decision 9).
+  const { renderCode, renderCorner, colourCode } = useCodeRendering(markdown);
   const [draftBytes, setDraftBytes] = useState(() => markdownBytes(initialMarkdown));
   useEffect(() => {
     const timer = setTimeout(() => setDraftBytes(markdownBytes(markdown)), 300);
@@ -771,6 +774,9 @@ export function DocumentComposer({
                 onUserEdit={handleUserEdit}
                 onNotice={(message) => showToast({ message, tone: "danger" })}
                 onMarkdown={handleEditorMarkdown}
+                renderCode={renderCode}
+                renderCorner={renderCorner}
+                colourCode={colourCode}
               />
             </div>
           ) : null}

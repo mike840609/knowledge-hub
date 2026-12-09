@@ -46,11 +46,11 @@ export type RenderedEditorProps = {
   renderCode?: (code: string, language: string) => ReactNode;
   /**
    * The corner over a block's code: its language field and Copy (live code block spec, decision 4), given the code, its
-   * language, what to call with a new one ("" for plain text) and what else the corner holds (a diagram's Done). Supplied
+   * language, what to call with a new one ("" for plain text; none to return to the code) and what else the corner holds (a diagram's Done). Supplied
    * with `renderCode`, from the same lazily loaded module, because the languages are the reader's highlighter's and the
    * composer's first load must not reach it.
    */
-  renderCorner?: (code: string, language: string, onLanguage: (language: string) => void, extra: ReactNode) => ReactNode;
+  renderCorner?: (code: string, language: string, onLanguage: (language?: string) => void, extra: ReactNode) => ReactNode;
   /** Colours code as it is typed, from the same lazily loaded module; plain until it is given (live code block spec, decision 3). */
   colourCode?: CodeColour;
   /** The document being edited, when there is one: `[[` does not offer it to itself. */
@@ -88,7 +88,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<MarkdownEditor | null>(null);
   const [wikiViews, setWikiViews] = useState<{ dom: HTMLElement; raw: string }[]>([]);
-  const [codeViews, setCodeViews] = useState<{ dom: HTMLElement; preview: HTMLElement; pre: HTMLElement; code: string; language: string; editing: boolean; setEditing: (value: boolean) => void; setLanguage: (language: string) => void }[]>([]);
+  const [codeViews, setCodeViews] = useState<{ dom: HTMLElement; preview: HTMLElement; pre: HTMLElement; code: string; language: string; editing: boolean; setEditing: (value: boolean) => void; setLanguage: (language?: string) => void }[]>([]);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [finder, setFinder] = useState<FindController | null>(null);
   const latest = useRef(props);
@@ -228,11 +228,18 @@ export function RenderedEditor(props: RenderedEditorProps) {
               setEditing(true);
             });
             // Rewrites the fence's language: the attribute is what Markdown writes after the backticks, and "" writes none.
-            const setLanguage = (language: string) => {
+            // Without one it only returns to the code, as Escape in the field does. The code takes the focus only from
+            // the corner, never from wherever a field left by a click elsewhere let it go.
+            const setLanguage = (language?: string) => {
               const pos = getPos();
               const actual = pos === undefined ? null : view.state.doc.nodeAt(pos);
               if (pos === undefined || actual?.type.name !== "code_block" || !view.editable) return;
-              view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...actual.attrs, language }));
+              if (language !== undefined && String(actual.attrs.language ?? "") !== language) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...actual.attrs, language }));
+              if (!preview.contains(document.activeElement)) return;
+              // Back to the code, at its end when the caret was elsewhere.
+              const block = view.state.doc.nodeAt(pos)!;
+              const { from, to } = view.state.selection;
+              if (!(from > pos && to < pos + block.nodeSize)) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos + block.nodeSize - 1)));
               view.focus();
             };
             let current = { dom, preview, pre, code: node.textContent, language: String(node.attrs.language ?? ""), editing: false, setEditing, setLanguage };

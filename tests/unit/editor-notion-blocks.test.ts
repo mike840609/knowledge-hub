@@ -174,6 +174,13 @@ describe("code language field (19), a block edited where it stands (live code bl
     return { container, built, colour: (colour: CodeColour) => act(() => root.render(props(colour))) };
   }
   const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+  const field = (container: HTMLElement) => container.querySelector<HTMLInputElement>('input[aria-label="Language"]');
+  // As the browser sets it, so React sees the change; `inputType` says whether it was typed or picked from the list.
+  const enter = (input: HTMLInputElement, value: string, inputType?: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(inputType ? new InputEvent("input", { bubbles: true, inputType }) : new Event("input", { bubbles: true }));
+  });
+  const key = (input: HTMLInputElement, name: string) => act(() => { input.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })); });
   const buttons = (container: HTMLElement) => [...container.querySelectorAll("button")].map(button => button.textContent || button.getAttribute("aria-label"));
   it("a code block is its code: editable, with the language and Copy in its corner and no Edit code (decisions 1, 4)", async () => {
     const { container, built } = mount("```js\nconst a = 1;\n```\n");
@@ -183,30 +190,65 @@ describe("code language field (19), a block edited where it stands (live code bl
     expect(pre.hidden).toBe(false);
     expect(pre.textContent).toBe("const a = 1;");
     expect(container.querySelector("[data-fake-preview]")).toBeNull();
-    expect(container.querySelector("select")).not.toBeNull();
+    expect(field(container)).not.toBeNull();
     expect(buttons(container)).toContain("Copy code");
     expect(buttons(container)).not.toContain("Edit code");
     expect(buttons(container)).not.toContain("Done editing code");
   });
-  it("writes the fence's language, and writes none for Plain text", async () => {
+  it("takes a picked language at once, a typed one on Enter, and writes none for Plain text (decision 8)", async () => {
     const markdown = "```js\nconst a = 1;\n```\n\nSee [[Target]]\n";
     const { container, built } = mount(markdown);
     const editor = await built;
     await flush();
-    const select = container.querySelector("select")!;
-    const options = [...select.options].map(option => option.value);
-    expect(options[0]).toBe("");
-    expect(select.options[0].textContent).toBe("Plain text");
-    expect(options).toContain("python");
-    expect(options).toContain("dockerfile");
-    expect(select.value).toBe("js");
-    const change = (value: string) => act(() => { select.value = value; select.dispatchEvent(new Event("change", { bubbles: true })); });
-    change("python");
+    const input = field(container)!;
+    expect(input.value).toBe("js");
+    const suggestions = [...container.querySelectorAll(`datalist[id="${input.getAttribute("list")}"] option`)].map(option => option.getAttribute("value"));
+    expect(suggestions[0]).toBe("Plain text");
+    expect(suggestions).toContain("python");
+    expect(suggestions).toContain("dockerfile");
+    // Picked from the list: written at once.
+    enter(input, "python");
+    await flush();
     expect(editor.getMarkdown()).toContain("```python\nconst a = 1;\n```");
     expect(links(editor.getMarkdown())).toEqual(links(markdown));
-    change("");
+    // Typed: only a draft until Enter; a language the highlighter lacks is a fence word all the same.
+    enter(input, "my-lang", "insertText");
+    expect(editor.getMarkdown()).toContain("```python\n");
+    key(input, "Enter");
+    await flush();
+    expect(editor.getMarkdown()).toContain("```my-lang\nconst a = 1;\n```");
+    // A word a fence cannot hold is not written, and the field shows the language again.
+    enter(input, "c sharp", "insertText");
+    key(input, "Enter");
+    await flush();
+    expect(editor.getMarkdown()).toContain("```my-lang\n");
+    expect(input.value).toBe("my-lang");
+    // Escape puts the language back.
+    enter(input, "ruby", "insertText");
+    key(input, "Escape");
+    expect(input.value).toBe("my-lang");
+    expect(editor.getMarkdown()).toContain("```my-lang\n");
+    // Plain text, picked or emptied, writes a fence with none.
+    enter(input, "Plain text");
+    await flush();
     expect(editor.getMarkdown()).toContain("```\nconst a = 1;\n```");
+    expect(input.value).toBe("Plain text");
     expect(links(editor.getMarkdown())).toEqual(links(markdown));
+  });
+  it("takes a typed language when the field is left, and nothing after Escape", async () => {
+    const { container, built } = mount("```js\nconst a = 1;\n```\n");
+    const editor = await built;
+    await flush();
+    const input = field(container)!;
+    act(() => input.focus());
+    enter(input, "ts", "insertText");
+    act(() => input.blur());
+    expect(editor.getMarkdown()).toContain("```ts\n");
+    act(() => input.focus());
+    enter(input, "go", "insertText");
+    key(input, "Escape");
+    act(() => input.blur());
+    expect(editor.getMarkdown()).toContain("```ts\n");
   });
   it("colours the code as the reader nests it, and leaves the Markdown as it was (decision 2)", async () => {
     const markdown = "```js\nconst a = `x${b}`;\n```\n";
@@ -240,12 +282,12 @@ describe("code language field (19), a block edited where it stands (live code bl
     const editor = await built;
     await flush();
     expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(true);
-    expect(container.querySelector("select")).toBeNull();
+    expect(field(container)).toBeNull();
     const preview = container.querySelector<HTMLElement>("[data-fake-preview]")!;
     act(() => { preview.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
     await flush();
     expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(false);
-    expect(container.querySelector("select")).not.toBeNull();
+    expect(field(container)).not.toBeNull();
     // With the caret out of the block, as a click on the button leaves it.
     const v = editor.action(ctx => ctx.get(editorViewCtx));
     act(() => { v.dispatch(v.state.tr.setSelection(TextSelection.atEnd(v.state.doc))); [...container.querySelectorAll("button")].find(b => b.textContent === "Done editing code")!.click(); });
@@ -351,5 +393,5 @@ it("leaves a control inside the rendered code block alone", async () => {
   const summary = container.querySelector("summary")!;
   act(() => { summary.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
   await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  expect(container.querySelector("select")).toBeNull();
+  expect(container.querySelector('input[aria-label="Language"]')).toBeNull();
 });
