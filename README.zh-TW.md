@@ -299,6 +299,7 @@ make test-e2e          # 在隔離資料庫上建置 production 並執行 Playwr
 專案文件以英文為主。每份專案 Markdown 指南都有相鄰的 `*.zh-TW.md` 中文版本，並在標題下方提供雙向語言連結。部分原本以英文撰寫的歷史文件，在中文閱讀導引下保留完整英文技術原文，並明確註明。歷史紀錄保存當時的技術背景；目前行為請以 canonical 文件為準。
 
 - [操作文件](docs/operations/)：資料庫升級、Team 開關、部署與索引維護
+- [Agent 與 CLI 設定](docs/task-export-setup.zh-TW.md)：綁定機器、安裝 `knowledge-hub` 指令與 agent skills，並在 Agent 或終端機使用
 - [設計規格](docs/superpowers/specs/)與[實作計畫](docs/superpowers/plans/)：詳細行為契約與決策背景
 - [驗證紀錄](docs/superpowers/verification/)：各功能的測試與檢查證據
 - [階段路線圖](docs/superpowers/roadmaps/2026-09-10-knowledge-hub-phase-roadmap.md)、[動作模型](docs/superpowers/specs/2026-09-21-action-model-spec.md)、[快捷鍵](docs/superpowers/specs/2026-09-24-keyboard-shortcuts-design.md)、[列鍵盤操作](docs/superpowers/specs/2026-10-02-row-keyboard-actions-design.md)，以及持續原地更新、不附日期的[前端設計語言](docs/superpowers/specs/frontend-design-language.md)

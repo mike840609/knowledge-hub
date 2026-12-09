@@ -13,6 +13,9 @@ describe("user guide: agent read access", () => {
       expect(text).toContain(locale === "en" ? "create and update documents in Agent Documents (/hub-push) and changes no other document" : "只能在 My Space 的 Agent Documents 中建立與更新文件");
       expect(text).toContain(locale === "en" ? "Recipients discuss, owner edits." : "收件者討論，只有你能編輯");
       expect(text).toContain("KM_REVIEW_WRITES_ENABLED");
+      // The same token from a terminal (2026-12-09-agents-terminal-usage-design.md).
+      expect(text).toContain("knowledge-hub --help");
+      expect(text).toContain("knowledge-hub search <words>");
       expect(text).not.toContain(locale === "en" ? "only reads" : "只能讀");
     });
   }
