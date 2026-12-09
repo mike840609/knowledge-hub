@@ -231,7 +231,7 @@ test.describe("wikilinks and backlinks in My Space", () => {
     // a route transition can leave a hidden duplicate of the form, and a bare label matches both.
     const editorForm = page.locator("main");
     await editorForm.getByLabel("Title", { exact: true }).fill(newTitle);
-    await expect(page.locator("[data-autosave-status]").filter({ visible: true })).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
+    await expect(page.getByRole("region", { name: "Document content", exact: true }).locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
     await expect(page).toHaveURL(renamed.url, ROUND_TRIP);
 
     // Nothing about the linking document was written, and what it points at changed.
