@@ -56,8 +56,8 @@ does not widen it.
 
 | Element | Size | Weight | Above | Below |
 | --- | --- | --- | --- | --- |
-| `h1` | new `display-lg` 30 / 38, `-0.02em` | semibold | `mt-8` (32) | `mb-1` (4) |
-| `h2` | `display` 24 / 32 | semibold | `mt-7` (28) | `mb-1` |
+| `h1` | new `display-lg` 30 / 38, `-0.02em` | semibold | `mt-6` (24) | `mb-1` (4) |
+| `h2` | `display` 24 / 32 | semibold | `mt-6` (24) | `mb-1` |
 | `h3` | `heading` 20 / 28 | semibold | `mt-5` (20) | `mb-1` |
 | `h4` | `subheading` 17 / 26 | semibold | `mt-4` (16) | `mb-1` |
 | `h5` | `reading` 16 / 26 | semibold | `mt-4` | `mb-1` |
@@ -68,7 +68,11 @@ does not widen it.
 - `h3` returns to semibold. The 2026-11-25 amendment made it `font-medium` because 20 and 17 read as one
   level. At 24 and 20, size and room tell them apart. That amendment is superseded.
 - Margins below a heading collapse with the next paragraph's 4px, so a heading sits 4px above its text
-  and 20–32px below the previous block.
+  and 16–24px below the previous block.
+- **Amended while planning (2026-12-10):** the first draft put 32px above `h1` and 28px above `h2`.
+  The margin scale is replaced and stops at `6` (24px), and `design/contract` forbids arbitrary margins,
+  so those steps do not exist. The ratio that attaches a heading to its section (room above six times
+  the room below, against two today) holds at 24/4; the rhythm ladder is not extended for this.
 
 ### 4. The page's own title: 40 / 700
 
