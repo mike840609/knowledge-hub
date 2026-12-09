@@ -30,8 +30,19 @@ async function openEditor(page: Page, documentUrl: string) {
   return surface;
 }
 
-/** Waits for the autosave, then reads the document's exported Markdown. */
+/**
+ * The write the last paste will make, per page. `data-autosave-status` is still "saved" until the
+ * paste's own save starts, so reading the export as soon as it says "saved" can read the pre-paste
+ * revision — the flake that made one of the closed-paragraph and Markdown-list cases fail on
+ * different runs. The paste registers the wait before it dispatches, and `save` awaits it.
+ */
+const pendingWrite = new WeakMap<Page, Promise<unknown>>();
+
+/** Waits for the paste's own write (when one is pending), then the saved state, then exports. */
 async function save(page: Page) {
+  const write = pendingWrite.get(page);
+  pendingWrite.delete(page);
+  if (write) await write;
   await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
   const documentId = new URL(page.url()).pathname.split("/").at(-1);
   const exported = await page.request.get(`/api/documents/${documentId}/export`);
@@ -49,8 +60,12 @@ function nextWrite(page: Page) {
   );
 }
 
-/** Pastes a clipboard with both formats, as a browser does. */
+/** Pastes a clipboard with both formats, as a browser does. Registers the write that paste will save. */
 async function paste(page: Page, surface: ReturnType<typeof surfaceOf>, data: { html?: string; text: string }) {
+  // A failed test may never reach `save`; do not leave an unhandled rejection behind.
+  const write = nextWrite(page);
+  void write.catch(() => undefined);
+  pendingWrite.set(page, write);
   await surface.evaluate((element, clip) => {
     const transfer = new DataTransfer();
     if (clip.html) transfer.setData("text/html", clip.html);
