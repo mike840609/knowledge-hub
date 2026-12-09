@@ -1235,6 +1235,11 @@ wrapped, because reading `window.localStorage` **throws** rather than
 returning null where a browser blocks it — unguarded, that took down the
 whole shell rather than losing a preference.
 
+A peek is not a preference. The collapsed nav rail opens over the content for
+the length of one pointer visit — after an intent delay, closing after a leave
+grace — and never writes `kh:nav-collapsed`. Only the toggle changes what is
+remembered; the peek never becomes the state a refresh restores.
+
 ## 12. Theme contract
 
 Light and dark must both resolve every token.

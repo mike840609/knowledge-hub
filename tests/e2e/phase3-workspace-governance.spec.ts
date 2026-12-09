@@ -91,7 +91,9 @@ test.describe("Phase 3 Workspace product acceptance", () => {
       await admin.page.keyboard.press("Escape");
       await admin.page.getByRole("button", { name: "Collapse navigation", exact: true }).click();
       await expect(admin.page.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Settings", exact: true })).toHaveAttribute("href", `/w/${id}/settings`);
-      await admin.page.getByRole("button", { name: "Expand navigation", exact: true }).click();
+      const expand = admin.page.getByRole("button", { name: "Expand navigation", exact: true });
+      await expand.hover();
+      await expand.click();
       await admin.page.locator("summary").filter({hasText:"Add group mapping"}).click();
       await expectOptions(admin.page.getByLabel("New group role"), ["EDITOR", "VIEWER"]);
       await admin.page.goto(`/w/${id}/settings/members`);

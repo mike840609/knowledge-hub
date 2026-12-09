@@ -93,7 +93,9 @@ test('reader and composer keep their column and expose commands during long scro
   await page.keyboard.press('Escape');
   await expect(search).toBeFocused();
   await page.screenshot({ path: info.outputPath('reader-navigation-collapsed.png') });
-  await page.getByRole('button', { name: 'Expand navigation' }).click();
+  const expand = page.getByRole('button', { name: 'Expand navigation' });
+  await expand.hover();
+  await expand.click();
   await page.goto(`${doc.href}/edit`);
   const form = page.locator("main");
   await expect(form.getByRole('navigation', { name: 'Breadcrumb' })).toBeVisible(wait);
