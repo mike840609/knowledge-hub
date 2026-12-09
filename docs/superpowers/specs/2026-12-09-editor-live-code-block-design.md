@@ -19,7 +19,8 @@ block but a diagram, and is delivered in three parts, each its own pull request.
 1. **A code block is its code.** Outside a diagram (below), the editor shows the code
    block's own editable `<pre><code>` at all times. There is no rendered copy in its place,
    no `Edit code` and no `Done editing code`; a press puts the caret where it was pressed,
-   as in any other block.
+   as in any other block. A long block is shown whole while it is edited, as Notion's is:
+   the reader's fold (`Show all N lines`) is for reading, and stays the reader's.
 2. **It is coloured as it is typed.** The colour is the reader's: the same highlighter
    (`code-highlight.ts`, lowlight with `HIGHLIGHT_LANGUAGES`), the same `hljs-*` classes and
    so the same `--kh-syntax-*` colours. It is applied as ProseMirror inline decorations,
