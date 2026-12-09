@@ -12,7 +12,7 @@ is edited, and asks to be closed again.
 The two states were deliberate (`2026-10-20-reader-measure-and-heading-scale-design.md`
 §5; `2026-11-15-editor-notion-parity-design.md`, "Not in scope"; 
 `2026-11-17-editor-notion-gaps-design.md`, decision 4). This spec replaces them for every
-block but a diagram, and is delivered in three parts, each its own pull request.
+block but a diagram, and is delivered in four parts, each its own pull request.
 
 ## Part 1 — one state, coloured while edited
 
@@ -91,11 +91,33 @@ block but a diagram, and is delivered in three parts, each its own pull request.
     heading. In a code block that holds code, Backspace at its start does not pour the code
     into the block before it: nothing happens, and the code stays a code block.
 
+## Part 4 — code pasted from VS Code, and the last language
+
+13. **Code copied in VS Code pastes as a code block.** VS Code puts the editor's language on
+    the clipboard (`vscode-editor-data`, its `mode`). Text copied there that spans more than
+    one line, pasted where a block can go (not inside a code block, not in a table cell),
+    becomes one code block holding the text exactly as copied, less one trailing newline.
+    Its language is the mode's fence word: `typescriptreact` is `tsx`, `javascriptreact` is
+    `jsx`, `shellscript` is `bash`, `jsonc` is `json`, `plaintext` is none, and any other mode
+    is itself when it is a fence word (decision 8) and none when it is not. It lands as the
+    Markdown paste's blocks land (an empty line it is pasted into is replaced; a line with
+    text is split). `markdown` is unchanged: it is the Markdown paste (2026-11-19 paste spec).
+    A single line is pasted as text, as today, and so is anything pasted inside a code block.
+    Notion does the same with code from VS Code.
+14. **A new code block takes the last language chosen.** The language last picked or typed in
+    a block's field (decision 8), `Plain text` included, or typed after the backticks
+    (` ```py ` and Enter or a space), is remembered in this browser (`localStorage`, read
+    only if it is a fence word), for this reader alone. A code block the writer makes empty
+    and with no language, and is then typing in (` ``` ` and Enter or a space, the slash
+    menu), takes it. Nothing else does: a document as opened, a paste, a block moved or
+    restored by undo, and a block turned into code with text in it keep the language they
+    have. It is remembered nowhere else, and is never written to a document except as that
+    new block's fence word. Notion starts a new block in the language used last.
+
 ## Not in scope
 
 - Wrapping long lines and a caption: Markdown has no place to keep either.
 - A diagram's split view (code and drawing side by side).
-- Remembering the last language chosen for a new block.
 
 ## Superseded
 

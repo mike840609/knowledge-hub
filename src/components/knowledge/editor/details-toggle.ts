@@ -11,7 +11,7 @@ import type { Fragment, Node as ProseNode, ResolvedPos, Schema } from "@milkdown
 import type { EditorState } from "@milkdown/kit/prose/state";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { dispatchBlockAction, canTurnInto } from "./block-actions";
+import { CARRIES_BLOCKS, dispatchBlockAction, canTurnInto } from "./block-actions";
 import { marksAs, summaryFromInline } from "./summary-content";
 /** Innermost details opener at or before pos whose body contains pos. */
 export function nearestDetailsOpener(state: EditorState, pos: number): { position: number; open: boolean } | null {
@@ -105,7 +105,8 @@ function dissolveDetails(view: EditorView, detailsPos: number, caretPos: number)
   // title's link at a boundary (ProseMirror's inclusive-mark rule): typing after it is plain text. A toggle
   // heading's dissolve is left as it was.
   const clearStoredMarks = summary.type.name === "details_summary";
-  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks), caretPos, 1, clearStoredMarks);
+  // The body blocks are carried out, not made: a code block among them keeps its language.
+  dispatchBlockAction(view, view.state.tr.replaceWith(detailsPos, detailsPos + node.nodeSize, blocks).setMeta(CARRIES_BLOCKS, true), caretPos, 1, clearStoredMarks);
   return true;
 }
 /** Backspace where the editor cannot move: the start of a summary, or the start of the first

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { CopyCodeButton } from "../copy-code-button";
 import { codeCost, codeRuns, HIGHLIGHT_LANGUAGES, MAX_HIGHLIGHT_DOCUMENT_CHARS } from "../code-highlight";
 import type { CodeColour } from "./code-colour";
+import { FENCE_WORD } from "./code-language-memory";
 import { MarkdownRenderer } from "../markdown-renderer";
 
 /** Loaded only by an existing inline document, never by the new-note composer. */
@@ -20,8 +21,6 @@ export const codeColour: CodeColour = { runs: codeRuns, cost: codeCost, maxDocum
 /** The highlighter's languages, offered as the field is typed (live code block spec, decision 8). */
 const LANGUAGE_NAMES = Object.keys(HIGHLIGHT_LANGUAGES).sort();
 const PLAIN = "Plain text";
-/** A fence's info word: what Markdown can keep after the backticks and read back as the language. */
-const FENCE_WORD = /^[A-Za-z0-9+#._-]{1,32}$/;
 
 /**
  * The language, typed (decision 8): a text field the browser offers the highlighter's languages in as it is typed

@@ -108,6 +108,53 @@ test.describe("blocks in the rendered editor", () => {
     expect(markdown).toContain(`[[${target}]]`);
   });
 
+  test("code copied in VS Code pastes as a code block in its language (live code block spec, decision 13)", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const target = unique("Target");
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("VS Code paste"), `See [[${target}]]\n\nIntro`));
+    await surface.getByText("Intro", { exact: true }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    // As VS Code puts it on the clipboard: the text, its coloured HTML, and the editor's language.
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      data.setData("text/plain", "function total(items) {\n  return items.length;\n}\n");
+      data.setData("text/html", "<div><span>function total(items) {</span></div>");
+      data.setData("vscode-editor-data", JSON.stringify({ version: 1, isFromEmptySelection: false, mode: "javascript" }));
+      document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    });
+    await expect(surface.locator("pre code")).toHaveText("function total(items) {\n  return items.length;\n}");
+    await expect(surface.getByRole("combobox", { name: "Language" })).toHaveValue("javascript");
+    await expect(surface.locator("pre code .hljs-keyword").first()).toHaveText("function");
+    await expect.poll(() => save(page), ROUND_TRIP).toContain("```javascript\nfunction total(items) {\n  return items.length;\n}\n```");
+    expect(await save(page)).toContain(`[[${target}]]`);
+  });
+
+  test("a new code block starts in the language chosen last (live code block spec, decision 14)", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Last language"), "```js\nfunc main() {}\n```\n\nAfter"));
+    const language = surface.getByRole("combobox", { name: "Language" });
+    await language.fill("go");
+    await language.press("Enter");
+    await expect(language).toHaveValue("go");
+    // The new language's colours are drawn a moment later (RECOLOUR_AFTER_MS): `func` is a keyword in Go, not in JavaScript.
+    await expect(surface.locator("pre code .hljs-keyword", { hasText: "func" })).toBeVisible();
+    // Enter took the caret back to the code's one line; the corner marks it there from ProseMirror's own selection.
+    const block = surface.locator("[data-caret-first-line]");
+    await expect(block).toHaveCount(1);
+    await surface.locator("p").last().click();
+    // ProseMirror learns of the click on `selectionchange`, a task later: the keys wait until the caret has left the code.
+    await expect(block).toHaveCount(0);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("```");
+    await page.keyboard.press("Enter");
+    await expect(surface.locator("pre:visible")).toHaveCount(2);
+    await page.keyboard.type("x := 1");
+    await expect(surface.getByRole("combobox", { name: "Language" }).nth(1)).toHaveValue("go");
+    await expect.poll(() => save(page), ROUND_TRIP).toContain("```go\nx := 1\n```");
+  });
+
   test("the code block's corner steps aside while the caret is on the line under it", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Code corner"), "Intro\n\n```js\nconst a = 1;\nconst b = 2;\n```\n"));

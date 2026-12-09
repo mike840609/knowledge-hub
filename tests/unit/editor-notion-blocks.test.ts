@@ -25,6 +25,7 @@ afterEach(async () => {
   for (const root of mounted.splice(0)) act(() => root.unmount());
   while (opened.length) await opened.pop()!.destroy();
   document.body.innerHTML = "";
+  localStorage.clear();
 });
 
 async function open(markdown: string) {
@@ -234,6 +235,20 @@ describe("code language field (19), a block edited where it stands (live code bl
     expect(editor.getMarkdown()).toContain("```\nconst a = 1;\n```");
     expect(input.value).toBe("Plain text");
     expect(links(editor.getMarkdown())).toEqual(links(markdown));
+  });
+  it("a language taken in the field is the one a new block starts with (decision 14)", async () => {
+    const { container, built } = mount("```js\nconst a = 1;\n```\n\nAfter\n");
+    const editor = await built;
+    await flush();
+    const input = field(container)!;
+    act(() => input.focus());
+    enter(input, "go", "insertText");
+    key(input, "Enter");
+    await flush();
+    expect(localStorage.getItem("kh:code-language")).toBe("go");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    act(() => { view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc))); press(view, "Enter"); view.dispatch(view.state.tr.insertText("```")); press(view, "Enter"); });
+    expect(editor.getMarkdown()).toBe("```go\nconst a = 1;\n```\n\nAfter\n\n```go\n```\n");
   });
   it("takes a typed language when the field is left, and nothing after Escape", async () => {
     const { container, built } = mount("```js\nconst a = 1;\n```\n");

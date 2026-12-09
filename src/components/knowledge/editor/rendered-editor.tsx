@@ -21,6 +21,7 @@ import { createMarkdownEditor, type MarkdownEditor } from "./editor-core";
 import { selectionToolbar, storedLinkTarget } from "./selection-toolbar";
 import { wikiLinkSuggest } from "./wikilink-suggest";
 import { codeColourPlugin, codeColourKey, RECOLOUR, type CodeColour } from "./code-colour";
+import { codeLanguageMemory, rememberCodeLanguage } from "./code-language-memory";
 
 import { editorViewCtx } from "@milkdown/kit/core";
 import { editorReviewBlockElement, editorReviewPathsPlugin, preserveEditorSelection, updateEditorReviewPaths } from "./review-paths";
@@ -239,6 +240,8 @@ export function RenderedEditor(props: RenderedEditorProps) {
               const pos = getPos();
               const actual = pos === undefined ? null : view.state.doc.nodeAt(pos);
               if (pos === undefined || actual?.type.name !== "code_block" || !view.editable) return;
+              // A language taken in the field is the one a new block starts with (decision 14), even when it is the block's already.
+              if (language !== undefined) rememberCodeLanguage(language);
               if (language !== undefined && String(actual.attrs.language ?? "") !== language) view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...actual.attrs, language }));
               if (!preview.contains(document.activeElement)) return;
               // Back to the code, at its end when the caret was elsewhere.
@@ -300,6 +303,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       view: () => ({ update: () => codeControllers.forEach(sync => sync()) }),
     }));
     const colour = $prose(() => codeColourPlugin(() => latest.current.colourCode));
+    const languageMemory = $prose(codeLanguageMemory);
     const openedWith = latest.current.markdown;
     createMarkdownEditor({
       root: host,
@@ -310,7 +314,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onUserEdit: () => latest.current.onUserEdit(),
       onMarkdown: (markdown) => latest.current.onMarkdown(markdown),
       allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
-      extraPlugins: [editorReviewPathsPlugin, ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
+      extraPlugins: [editorReviewPathsPlugin, ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
       configure: (ctx) => {
         toolbar.configure(ctx);
         suggest.configure(ctx);
