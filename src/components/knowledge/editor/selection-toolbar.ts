@@ -562,7 +562,9 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           const linkLabel = document.createElement("label");
           linkLabel.className = "flex flex-col gap-1 text-caption text-kh-text-muted";
           linkLabel.append("Link address", input);
-          const linkHint = document.createElement("p");
+          // A `div`, not a `p`: this field sits inside the document's own container, and a paragraph there is
+          // counted as a paragraph of the document by anything that reads `[data-review-document] p`.
+          const linkHint = document.createElement("div");
           linkHint.id = `kh-summary-link-hint-${++summaryHintSequence}`;
           linkHint.className = "text-caption text-kh-danger";
           linkHint.setAttribute("role", "alert");
