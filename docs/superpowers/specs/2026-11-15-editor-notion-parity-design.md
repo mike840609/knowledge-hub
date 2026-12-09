@@ -20,7 +20,8 @@ read it").
   "Block controls"). (Amended by `2026-11-21-block-unit-design.md`, decision 7:
   the pointer over the text shows them, still in the gutter.)
 - `Edit code` before an existing code block becomes editable: deliberate
-  (`2026-10-20-reader-measure-and-heading-scale-design.md`, §100).
+  (`2026-10-20-reader-measure-and-heading-scale-design.md`, §100). (Withdrawn
+  2026-12-09 except for a diagram: `2026-12-09-editor-live-code-block-design.md`.)
 - @ mentions, page width, captions, templates, databases, columns, embeds:
   deferred by the 2026-10-27 audit.
 - Operations on several selected blocks at once (delete, move, turn into a

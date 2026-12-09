@@ -20,6 +20,7 @@ import type { LinkTargetsView } from "@/modules/knowledge/application/knowledge-
 import { createMarkdownEditor, type MarkdownEditor } from "./editor-core";
 import { selectionToolbar, storedLinkTarget } from "./selection-toolbar";
 import { wikiLinkSuggest } from "./wikilink-suggest";
+import { codeColourPlugin, codeColourKey, RECOLOUR, type CodeColour } from "./code-colour";
 
 import { editorViewCtx } from "@milkdown/kit/core";
 import { editorReviewBlockElement, editorReviewPathsPlugin, preserveEditorSelection, updateEditorReviewPaths } from "./review-paths";
@@ -34,6 +35,9 @@ import { parseWikiLinkParts } from "@/modules/knowledge/domain/document-links";
 import { headingSlug } from "@/shared/markdown/heading-slug";
 import { WIKILINK_TARGET, WIKILINK_FRAGMENT, WIKILINK_ANCHOR } from "../remark-knowledge-links";
 
+/** Only a diagram is shown in place of its code; every other block is its code, always (live code block spec, decisions 1, 5). */
+const isDiagram = (language: string) => language === "mermaid";
+
 export type RenderedEditorProps = {
   /** The Workspace whose documents `[[` offers. */
   workspaceId: string;
@@ -41,11 +45,14 @@ export type RenderedEditorProps = {
   reviewMarkdown?: string;
   renderCode?: (code: string, language: string) => ReactNode;
   /**
-   * The language field shown while a block's code is being edited: its current language and what to call with the
-   * new one ("" for plain text). Supplied with `renderCode`, from the same lazily loaded module, because the list of
-   * languages is the reader's highlighter's and the composer's first load must not reach it.
+   * The corner over a block's code: its language field and Copy (live code block spec, decision 4), given the code, its
+   * language, what to call with a new one ("" for plain text) and what else the corner holds (a diagram's Done). Supplied
+   * with `renderCode`, from the same lazily loaded module, because the languages are the reader's highlighter's and the
+   * composer's first load must not reach it.
    */
-  renderLanguage?: (language: string, onChange: (language: string) => void) => ReactNode;
+  renderCorner?: (code: string, language: string, onLanguage: (language: string) => void, extra: ReactNode) => ReactNode;
+  /** Colours code as it is typed, from the same lazily loaded module; plain until it is given (live code block spec, decision 3). */
+  colourCode?: CodeColour;
   /** The document being edited, when there is one: `[[` does not offer it to itself. */
   documentId?: string;
   /** What to open with. Later changes go in through the handle `onReady` gave. */
@@ -190,20 +197,20 @@ export function RenderedEditor(props: RenderedEditorProps) {
         nodeViews: {
           code_block(node, view, getPos) {
             const dom = document.createElement("div");
-            // Holds Edit code over the block's corner (below).
+            // Holds the corner over the block (below).
             dom.className = "relative";
             const preview = document.createElement("div");
             preview.contentEditable = "false";
-            // Edit code shows when the block is pointed at (below).
+            // A diagram's Edit code shows when the block is pointed at (below).
             preview.className = "group/code";
             const pre = document.createElement("pre");
-            pre.hidden = true;
+            pre.hidden = isDiagram(String(node.attrs.language ?? ""));
             const contentDOM = document.createElement("code");
             pre.appendChild(contentDOM);
             dom.append(preview, pre);
             const setEditing = (editing: boolean) => {
-              pre.hidden = !editing;
               current = { ...current, editing };
+              pre.hidden = isDiagram(current.language) && !editing;
               publish();
               if (editing) {
                 const pos = getPos();
@@ -211,12 +218,11 @@ export function RenderedEditor(props: RenderedEditorProps) {
                 view.focus();
               }
             };
-            // A press on the rendered block is a press into it, as Notion's is; the corner's own
-            // button still handles its press and must not toggle twice.
+            // A press on a drawn diagram is a press into its code, as Notion's is; the corner's own
+            // buttons still handle their press and must not toggle twice.
             preview.addEventListener("mousedown", event => {
-              if (!view.editable || event.button !== 0) return;
-              // A rendered block can hold its own controls: the source disclosure of a diagram, a
-              // link, the copy button. A press on one is for it, not a request to edit the code.
+              if (!view.editable || event.button !== 0 || !isDiagram(current.language) || current.editing) return;
+              // A drawn diagram can hold its own controls: its source disclosure, a link. A press on one is for it.
               if (event.target instanceof Element && event.target.closest("button, a, summary, input, select, textarea, label, [role='button']")) return;
               event.preventDefault();
               setEditing(true);
@@ -232,6 +238,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
             let current = { dom, preview, pre, code: node.textContent, language: String(node.attrs.language ?? ""), editing: false, setEditing, setLanguage };
             const publish = () => queueMicrotask(() => { if (!cancelled) setCodeViews(previous => previous.some(item => item.dom === dom) ? previous.map(item => item.dom === dom ? current : item) : [...previous, current]); });
             const sync = () => {
+              if (!isDiagram(current.language)) return;
               const pos = getPos();
               if (pos === undefined) return;
               // Escape in the code selects the block: that ends the editing state, as "Done editing code" does.
@@ -253,8 +260,12 @@ export function RenderedEditor(props: RenderedEditorProps) {
             return { dom, contentDOM,
               update(next) {
                 if (next.type !== node.type) return false;
-                if (next.textContent !== current.code || String(next.attrs.language ?? "") !== current.language) {
-                  current = { ...current, code: next.textContent, language: String(next.attrs.language ?? "") };
+                const language = String(next.attrs.language ?? "");
+                if (next.textContent !== current.code || language !== current.language) {
+                  // A block made a diagram is being worked on: it stays open until it is closed. Any other is its code.
+                  const editing = isDiagram(language) && (current.editing || !isDiagram(current.language));
+                  current = { ...current, code: next.textContent, language, editing };
+                  pre.hidden = isDiagram(language) && !editing;
                   publish();
                 }
                 return true;
@@ -271,6 +282,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       },
       view: () => ({ update: () => codeControllers.forEach(sync => sync()) }),
     }));
+    const colour = $prose(() => codeColourPlugin(() => latest.current.colourCode));
     const openedWith = latest.current.markdown;
     createMarkdownEditor({
       root: host,
@@ -281,7 +293,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onUserEdit: () => latest.current.onUserEdit(),
       onMarkdown: (markdown) => latest.current.onMarkdown(markdown),
       allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
-      extraPlugins: [editorReviewPathsPlugin, ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
+      extraPlugins: [editorReviewPathsPlugin, ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
       configure: (ctx) => {
         toolbar.configure(ctx);
         suggest.configure(ctx);
@@ -317,6 +329,14 @@ export function RenderedEditor(props: RenderedEditorProps) {
     editorRef.current?.setEditable(props.editable);
   }, [props.editable]);
 
+  // The highlighter arrives after the editor is built: colour what is already there.
+  useEffect(() => {
+    editorRef.current?.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      view.dispatch(view.state.tr.setMeta(codeColourKey, RECOLOUR));
+    });
+  }, [props.colourCode]);
+
   useLayoutEffect(() => {
     editorRef.current?.action(ctx => {
       const view = ctx.get(editorViewCtx);
@@ -350,12 +370,14 @@ export function RenderedEditor(props: RenderedEditorProps) {
     const parts = parseWikiLinkParts(raw.slice(2, -2));
     const attributes = parts.target ? { [WIKILINK_TARGET]: parts.target, ...(parts.fragment ? { [WIKILINK_FRAGMENT]: parts.fragment } : {}) } : { [WIKILINK_ANCHOR]: headingSlug(parts.fragment ?? "") };
     return createPortal(<MarkdownAnchor links={props.links} {...attributes}>{parts.alias ?? (parts.target || parts.fragment)}</MarkdownAnchor>, dom, String(index));
-  })}{titleSlot ? createPortal(<DocumentMetaSlot />, titleSlot) : null}{finder ? createPortal(<FindBar controller={finder} />, finder.mount) : null}{codeViews.map(entry => createPortal(<>
-    <div data-inline-code-preview hidden={entry.editing}>{props.renderCode?.(entry.code, entry.language)}</div>
+  })}{titleSlot ? createPortal(<DocumentMetaSlot />, titleSlot) : null}{finder ? createPortal(<FindBar controller={finder} />, finder.mount) : null}{codeViews.map(entry => createPortal(isDiagram(entry.language) && !entry.editing ? <>
+    <div data-inline-code-preview>{props.renderCode?.(entry.code, entry.language)}</div>
     {/* Under every block it was a line of chrome read past on each scroll, and room the saved page does not
         have. Over the block's lower corner instead, taking none, shown on pointing, on keyboard focus and
-        always where nothing can point; below the raw code while it is edited (reader-measure spec §5). */}
-    {entry.editing && props.renderLanguage?.(entry.language, entry.setLanguage)}
-    <button type="button" className={`text-caption text-kh-text-muted hover:text-kh-text ${entry.editing ? "" : "absolute bottom-1.5 right-1.5 rounded-md bg-kh-bg-subtle px-1.5 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/code:opacity-100 [@media(hover:none)]:opacity-100"}`} onClick={() => entry.setEditing(!entry.editing)}>{entry.editing ? "Done editing code" : "Edit code"}</button>
-  </>, entry.preview, String(codeViews.indexOf(entry))))}</>;
+        always where nothing can point (reader-measure spec §5). A diagram's only: other blocks are their code. */}
+    <button type="button" className="absolute bottom-1.5 right-1.5 rounded-md bg-kh-bg-subtle px-1.5 text-caption text-kh-text-muted opacity-0 transition-opacity hover:text-kh-text focus-visible:opacity-100 group-hover/code:opacity-100 [@media(hover:none)]:opacity-100" onClick={() => entry.setEditing(true)}>Edit code</button>
+  </> : (
+    // The reader's corner, over the code's top right: the language and Copy (live code block spec, decision 4).
+    props.renderCorner?.(entry.code, entry.language, entry.setLanguage, isDiagram(entry.language) && <button type="button" className="whitespace-nowrap px-1.5 text-caption text-kh-text-muted hover:text-kh-text" onClick={() => entry.setEditing(false)}>Done editing code</button>) ?? null
+  ), entry.preview, String(codeViews.indexOf(entry))))}</>;
 }

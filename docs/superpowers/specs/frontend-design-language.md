@@ -2132,6 +2132,11 @@ is changed from the title, a button that opens a menu of the five kinds (§8,
 "Callouts"). This supersedes the marker-visible portion of the editor
 reader-hints contract. Their bodies remain editable.
 
+(Amended 2026-12-09, `2026-12-09-editor-live-code-block-design.md`: a code block other than a
+`mermaid` diagram is always its editable code, coloured as it is typed by the reader's highlighter
+as decorations, with the language field and Copy over its top right corner where the reader shows
+them; there is no `Edit code` or `Done editing code` for it. What follows about entering and leaving
+the block holds for a diagram only; the field and the keys hold for every block.)
 A code block is entered by pressing it (as the rendered block, 2026-11-17, below) or its `Edit code` button; it shows a
 `Language` `<select>` beside `Done editing code`: Plain text first, then the
 languages the reader's highlighter registers (`code-highlight.ts`), plus the
@@ -2182,6 +2187,8 @@ seven gaps left after the 22-decision pass of 2026-11-15:
   Markdown state for "no header".
 - Pressing a rendered code block opens its raw code, as Notion's does; the
   corner button stays for keyboard users and says "Done editing code".
+  (Amended 2026-12-09: a diagram only; every other code block is always its
+  code, `2026-12-09-editor-live-code-block-design.md`.)
 - Turn into adds **Toggle** and **Callout**. A toggle's summary is plain text by
   design (`details_summary` accepts text only), so Toggle is disabled for a block
   holding a wikilink, an image or a mark, which it could carry only lossily. A callout's marker line is dropped when it is turned

@@ -564,7 +564,7 @@ test("inline: delayed refresh cannot replace a newer acknowledged save", async (
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toHaveText("Newer snapshot C.");
 });
 
-test("inline: inserting code reveals the caret and Edit code restores focus", async ({ page }) => {
+test("inline: inserting code reveals the caret and a press on the code returns to it", async ({ page }) => {
   const { url } = await note(page);
   const editor = await surface(page, url);
   await editor.fill("");
@@ -574,9 +574,11 @@ test("inline: inserting code reveals the caret and Edit code restores focus", as
   await expect(editor.locator("pre:visible")).toHaveText("const answer = 42;");
   await editor.press("ControlOrMeta+Enter");
   await saved(page);
-  await page.getByRole("button", { name: "Done editing code", exact: true }).click();
-  await page.getByRole("button", { name: "Edit code", exact: true }).click();
+  // The block is its code after the save as before it: no Edit code to press (live code block spec, decision 1).
+  await expect(page.getByRole("button", { name: "Edit code", exact: true })).toHaveCount(0);
+  await editor.locator("pre:visible").click();
   await expect(editor).toBeFocused();
+  await page.keyboard.press("Home");
   await page.keyboard.type("// edited ");
   await expect(editor.locator("pre:visible")).toContainText("// edited const answer = 42;");
   await editor.press("ControlOrMeta+Enter");

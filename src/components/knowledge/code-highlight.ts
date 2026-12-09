@@ -129,6 +129,46 @@ export function rehypeCodeHighlight(options: CodeHighlightOptions = {}) {
   };
 }
 
+/** A run of a block's text and the classes of the highlighter's spans around it, outermost first: offsets into the text. */
+export type CodeRun = { from: number; to: number; classes: string[] };
+
+let editorLowlight: ReturnType<typeof createLowlight> | undefined;
+
+/**
+ * The editor's colouring of one block (live code block spec, decision 2): the same highlighter and limits as
+ * `rehypeCodeHighlight`, as runs the editor draws as nested spans around its own text. `null` wherever the reader
+ * leaves a block plain: no language, one it does not have, over `MAX_HIGHLIGHT_CHARS`, nested past
+ * `MAX_HIGHLIGHT_DEPTH`, a grammar that throws. The document's budget is the caller's, which sees every block.
+ */
+export function codeRuns(text: string, language: string): CodeRun[] | null {
+  if (!language || text.length > MAX_HIGHLIGHT_CHARS) return null;
+  editorLowlight ??= createLowlight(HIGHLIGHT_LANGUAGES);
+  if (!editorLowlight.registered(language)) return null;
+  let tree: Root;
+  try {
+    tree = editorLowlight.highlight(language, text);
+  } catch {
+    return null;
+  }
+  if (depthOf(tree.children) > MAX_HIGHLIGHT_DEPTH) return null;
+  const runs: CodeRun[] = [];
+  let at = 0;
+  // A list of its own, not recursion, as above; children pushed in reverse so the text is met in order.
+  const pending: [RootContent, string[]][] = tree.children.map((child): [RootContent, string[]] => [child, []]).reverse();
+  while (pending.length > 0) {
+    const [next, classes] = pending.pop()!;
+    if (next.type === "text") {
+      if (classes.length > 0 && next.value) runs.push({ from: at, to: at + next.value.length, classes });
+      at += next.value.length;
+    } else if (next.type === "element") {
+      const own = Array.isArray(next.properties.className) ? next.properties.className.map(String).join(" ") : "";
+      const inner = own ? [...classes, own] : classes;
+      for (let i = next.children.length - 1; i >= 0; i--) pending.push([next.children[i], inner]);
+    }
+  }
+  return runs;
+}
+
 /**
  * The lines a code block holds, counted as the copy button copies it: the newline Markdown puts
  * after the code is not a line of its own, and an empty block has none.

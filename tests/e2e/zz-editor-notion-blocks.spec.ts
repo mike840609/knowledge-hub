@@ -108,15 +108,17 @@ test.describe("blocks in the rendered editor", () => {
     expect(markdown).toContain(`[[${target}]]`);
   });
 
-  test("the code block's language field and Tab keys work while editing", async ({ page }) => {
+  test("the code block's language field and Tab keys work, with no Edit code to press first", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const target = unique("Target");
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Code language"), `Intro\n\n\`\`\`js\nconst a = 1;\n\`\`\`\n\nSee [[${target}]]`));
-    await expect(surface.getByRole("combobox", { name: "Language" })).toHaveCount(0);
-    await surface.getByRole("button", { name: "Edit code", exact: true }).click({ force: true });
+    // The block is its code from the start (live code block spec, decisions 1, 4).
+    await expect(surface.getByRole("button", { name: "Edit code", exact: true })).toHaveCount(0);
     const language = surface.getByRole("combobox", { name: "Language" });
     await expect(language).toBeVisible();
     await expect(language.locator("option").first()).toHaveText("Plain text");
+    // Coloured as the reader colours it, while it is the code being edited (decision 2).
+    await expect(surface.locator("pre:visible code .hljs-keyword").first()).toHaveText("const");
     await language.selectOption("python");
     // The caret went back to the code: Tab indents it, and Shift-Tab takes the indent off again.
     const raw = surface.locator("pre:not([data-inline-code-preview] pre) code");
@@ -129,12 +131,10 @@ test.describe("blocks in the rendered editor", () => {
     await page.keyboard.press("Tab");
     // Tab stayed in the code block: focus did not leave it.
     await expect(raw).toHaveText("  const a = 1;");
-    // A keyboard-only exit: Escape ends editing and selects the block.
+    // A keyboard-only exit: Escape selects the block, which stays its code.
     await page.keyboard.press("Escape");
     await expect(surface.locator(".ProseMirror-selectednode")).toHaveCount(1);
-    await expect(surface.getByRole("button", { name: "Edit code", exact: true })).toBeVisible();
-    await expect(language).toBeHidden();
-    await surface.getByRole("button", { name: "Edit code", exact: true }).click({ force: true });
+    await expect(raw).toBeVisible();
     await expect(language).toBeVisible();
     let markdown = await save(page);
     expect(markdown).toContain("```python\n  const a = 1;\n```");

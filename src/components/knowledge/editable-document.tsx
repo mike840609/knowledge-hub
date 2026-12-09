@@ -33,6 +33,7 @@ import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
 import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./page-lock-request";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
+import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
 
 type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" | "titleControl" | "editorActions">;
@@ -90,10 +91,6 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   // One owner for the source toggle: the header button, the editor's captured key and the
   // page-level key all go through this, so none can run a second updater over the same press.
   const toggleSource = useRef<(flush?: boolean) => void>(() => {});
-  const [CodePreview, setCodePreview] = useState<ComponentType<{ code: string; language: string }>>();
-  const [CodeLanguage, setCodeLanguage] = useState<ComponentType<{ language: string; onChange: (language: string) => void }>>();
-  const renderLanguage = useCallback((language: string, onChange: (language: string) => void) => CodeLanguage ? <CodeLanguage language={language} onChange={onChange} /> : null, [CodeLanguage]);
-  const renderCode = useCallback((code: string, language: string) => CodePreview ? <CodePreview code={code} language={language} /> : <pre><code>{code}</code></pre>, [CodePreview]);
   const sourceTextarea = useRef<HTMLTextAreaElement>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
   const [Editor, setEditor] = useState<ComponentType<RenderedEditorProps>>();
@@ -412,12 +409,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     acknowledgedRevisionNo.current = detail.inspectorData.selectedRevisionNo;
     setSavedRevision(revisionId);
   }, [loaded, revisionId, detail.title, detail.updatedAt, detail.inspectorData.selectedRevisionNo, markdown, metadata, recovery]);
-  useEffect(() => {
-    if (!/```|~~~/u.test(content.markdown) || CodePreview) return;
-    let live = true;
-    void import("./editor/inline-code-preview").then(module => { if (live) { setCodePreview(() => module.InlineCodePreview); setCodeLanguage(() => module.CodeLanguageField); } }).catch(() => { /* Raw code stays available if its preview cannot load. */ });
-    return () => { live = false; };
-  }, [content.markdown, CodePreview]);
+  const { renderCode, renderCorner, colourCode } = useCodeRendering(content.markdown);
   useEffect(() => {
     if (!ready || source || failed || !window.location.hash) return;
     const id = decodeURIComponent(window.location.hash.slice(1));
@@ -670,7 +662,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     }}>
       {!ready && !source && !failed && !recovery ? standIn : null}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
-        {loaded && Editor && !failed && <Editor titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderLanguage={renderLanguage} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+        {loaded && Editor && !failed && <Editor titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
           markdown={content.markdown} editable={editable && !source} onReady={(instance, openedWith) => {
             editor.current = instance;
             if (openedWith !== queue.current!.current.markdown) instance.replaceMarkdown(queue.current!.current.markdown);

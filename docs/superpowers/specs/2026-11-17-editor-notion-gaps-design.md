@@ -37,7 +37,9 @@ editor must write a wikilink back as it read it").
    "no header" has no Markdown state.
 4. **A rendered code block is entered by pressing it.** The press opens the
    raw code and focuses it, as Notion's does. The corner button remains for
-   keyboard users and becomes **Done editing code**.
+   keyboard users and becomes **Done editing code**. (Amended 2026-12-09: a
+   diagram only; every other code block is always its code,
+   `2026-12-09-editor-live-code-block-design.md`.)
 5. **Turn into reaches Toggle and Callout.** A paragraph or heading becomes a
    toggle with its words as the summary, or a Note callout with its words as
    the body. The summary holds text and the `link` mark only by design
