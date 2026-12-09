@@ -47,7 +47,7 @@ that cannot hover.
 ## Approaches
 
 **A — overlay peek (chosen).** The aside stays 48px in the layout; a panel
-inside it grows to 224px absolutely, over the content, with the popover
+inside it grows to 272px absolutely, over the content, with the popover
 elevation and its own right border. Nothing reflows. The peeking panel is a
 floating surface, which is what `shadow-popover` and `z-30` are for.
 
@@ -65,18 +65,18 @@ design copies those rules; the numbers are ours.
 
 ## Behaviour
 
-The peek is a small state machine, kept in a pure module so it can be tested
-without a DOM: `{ armed, peeking }` and the events below.
+The peek is one boolean (`peeking`) in a small hook. The DOM's own `pointerenter`
+/ `pointerleave` edges are the state machine: no extra "armed" flag is needed,
+because neither a pin, a route change nor `Esc` fires a new entry while the
+pointer rests on the rail.
 
 1. **When a peek may start:** viewport is `lg`+, storage has been read
    (`navReady`), the panel is collapsed, the pointer is fine and the device
-   hovers, and the machine is `armed`.
-2. **Enter the rail** → after **180ms** of intent, peek. `armed` becomes false
-   for the rest of that hover.
-3. **Leave the rail** → after **220ms** grace, close. The leave re-arms, so a
-   fresh entry peeks again.
+   hovers.
+2. **Enter the rail** → after **180ms** of intent, peek.
+3. **Leave the rail** → after **220ms** grace, close. A fresh entry peeks again.
 4. **Click the toggle during a peek** → pin: `kh:nav-collapsed = false`, peek
-   ends, panel is in the flow at 224px.
+   ends, panel is in the flow at 272px.
 5. **Route change while peeking** → close. Clicking inside the panel does not
    close it unless it navigates (expanding a tree folder keeps the peek).
 6. **`Esc` while peeking** → close. A menu or dialog that is open owns its own
@@ -137,16 +137,15 @@ without a DOM: `{ armed, peeking }` and the events below.
 
 ## Tests
 
-- **Unit** (`tests/unit/nav-peek.test.ts`): the reducer — one peek per entry,
-  intent and grace timers, pin, route, `Esc`, popup hold, and "leaving re-arms".
 - **E2E** (new `tests/e2e/nav-hover-peek.spec.ts`): hover shows the labels and
-  the tree; leaving returns to the 48px rail; clicking the toggle during a peek
-  pins; collapsing with the button while the pointer still rests on the rail
-  does not re-open (edge-triggered); the workspace menu survives moving onto it;
-  `Esc` closes a peek.
-- **Update** the eight specs listed above: expanding by button now needs the
-  hover that reveals it, or `⌘\`. Where a spec asserts the collapsed rail and
-  leaves the pointer over it, move the pointer away first.
+  the tree; leaving returns to the 48px rail; the document does not move; the
+  toggle stays hidden at rest and shows on hover; clicking the toggle during a
+  peek pins; collapsing while the pointer rests on the rail does not re-open;
+  `Esc` closes a peek; a route change closes it; the workspace menu survives
+  moving onto it; a focused compact row hands focus to the toggle; a touch
+  viewport keeps the toggle in sight.
+- **Update** the eight specs that press the toggle: expanding by button now
+  wants the hover that reveals it, or `⌘\`.
 
 ## Non-goals and limits
 
