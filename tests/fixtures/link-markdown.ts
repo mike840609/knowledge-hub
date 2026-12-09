@@ -1,7 +1,7 @@
 /**
  * Markdown that says something about links, with the links it says.
  *
- * Two suites read this list, and that is the point of it:
+ * Eight suites read this list, and that is the point of it:
  *
  * - `document-links-extract.test.ts` asserts that `extractDocumentLinks(markdown)` finds
  *   exactly `links` — the extractor's rule table.
@@ -9,6 +9,9 @@
  *   same links after opening it and after editing next to them. Whatever the extractor
  *   counts as a link, the editor must not lose; whatever it does not count as one
  *   (a `\[\[x\]\]` the author escaped, `[[x]]` in code), the editor must not turn into one.
+ * - `editor-block-actions.test.ts`, `editor-block-range.test.ts`, `editor-find-replace.test.ts`,
+ *   `editor-links-toolbar.test.ts`, `editor-notion-keys.test.ts` and `escaped-wikilinks.test.ts`
+ *   hold edits, moves, find/replace, pastes, keys and escapes to the same links.
  *
  * So the rule table is the editor's specification, and the two cannot drift apart: a new
  * rule goes in here once and both suites pick it up.
@@ -91,6 +94,23 @@ export const LINK_MARKDOWN_FIXTURES: LinkMarkdownFixture[] = [
     name: "two aliased wikilinks in table cells",
     markdown: "| a | b |\n| - | - |\n| [[N\\|s]] | [[M#H\\|t]] |\n",
     links: [wiki("N", null, "s"), wiki("M", "H", "t")],
+  },
+
+  // --- a toggle list's title: text and a raw <a href>, never a wikilink (2026-12-08 spec, decision 3b)
+  {
+    name: "a relative .md link in a toggle list's title",
+    markdown: '<details open>\n<summary>See <a href="notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n',
+    links: [path("notes/other.md", null, "notes")],
+  },
+  {
+    name: "a wikilink in a toggle list's title is text, not a link",
+    markdown: "<details open>\n<summary>See [[NotALink]] and [[NotALink|alias]]</summary>\n\nBody\n\n</details>\n",
+    links: [],
+  },
+  {
+    name: "a title link and a title wikilink beside a wikilink in the toggle's body",
+    markdown: '<details open>\n<summary><a href="notes/other.md">notes</a> and [[NotALink]]</summary>\n\nBody [[BodyLink]]\n\n</details>\n',
+    links: [path("notes/other.md", null, "notes"), wiki("BodyLink")],
   },
 
   // --- what is not a link

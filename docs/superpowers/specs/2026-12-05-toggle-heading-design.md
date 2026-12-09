@@ -1,7 +1,8 @@
 # Toggle heading
 
 Notion's `/toggle heading`: a heading whose content folds under it. The editor
-already has a toggle *list* — a `<details>` with a plain-text `<summary>`
+already has a toggle *list* — a `<details>` with a `<summary>` of text (and,
+since `2026-12-08-toggle-title-link-paste-design.md`, a link)
 (`details-node.ts`, `2026-10-12-reader-html-subset-design.md`, editor
 Notion-parity spec decision 17). This spec adds the second kind of toggle: one
 whose title is a heading of level 1, 2 or 3, with the blocks below it as its
@@ -35,7 +36,8 @@ body. Nothing is stored but Markdown; no field, table or column is added.
      it as they see any heading, with no change to any of them;
    - its text is Markdown, so a wikilink, a mark or inline code in it is kept
      as written, and the link index records the wikilink (the toggle list's
-     summary is plain text and cannot do that, Notion-gaps spec decision 5);
+     summary cannot do that; since `2026-12-08-toggle-title-link-paste-design.md`
+     it holds text and the `link` mark only, and `[[…]]` in it is still text);
    - GitHub draws it the same way: a heading on the disclosure's line.
 
    Weighed and not taken:
@@ -136,8 +138,10 @@ body. Nothing is stored but Markdown; no field, table or column is added.
   summary, and any other Markdown there, remain text. The subset still emits
   only `details`, `summary` and `div` for it, plus the heading the Markdown
   already was; no attribute but `open` is read from the author's tags.
-- The toggle list's rule that a summary is plain text (Notion-gaps decision 5)
-  is unchanged; a toggle heading's title is not a summary of that kind.
+- The toggle list's rule that a summary holds no heading and no `wiki_link`
+  (Notion-gaps decision 5) is unchanged; a toggle heading's title is not a
+  summary of that kind. Since `2026-12-08-toggle-title-link-paste-design.md` a
+  toggle list's summary holds text and the `link` mark only.
 
 ## Follow-up fixes
 
@@ -151,7 +155,9 @@ editor never holds a title of level 4–6.
    the guard refused the transaction, and the whole paste was dropped. Now the
    summary is a toggle heading's only when its *first element* is the
    `<h1>`–`<h3>`. Otherwise it is read as a toggle list's: its headings do not
-   fit a plain-text summary, so they go to the body, and nothing is lost.
+   fit a summary (text and the `link` mark only, since
+   `2026-12-08-toggle-title-link-paste-design.md`), so they go to the body, and
+   nothing is lost.
 2. **Typing `#…␣` at the start of a title.** Milkdown's heading input rule adds
    the typed hashes to the heading's level. Where that leaves 1–3 (`# ` in an
    H2 makes it an H3) it still applies. Where it would not (`## `, `### ` in an

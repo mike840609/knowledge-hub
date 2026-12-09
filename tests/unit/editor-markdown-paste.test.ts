@@ -455,12 +455,14 @@ describe("plain text with a trailing newline, and an address, in a toggle's titl
     expect(linked(view.state.doc).length).toBeGreaterThan(0);
   });
 
-  it("an address with a trailing newline over words in a toggle list's title replaces them as text; no block added", async () => {
-    const { view } = await open(outer("list"));
+  it("an address with a trailing newline over words in a toggle list's title links them", async () => {
+    const { editor, view } = await open(outer("list"));
     selectWords(view);
-    paste(view, { "text/plain": "https://example.com\n" });
+    expect(paste(view, { "text/plain": "https://example.com\n" }).defaultPrevented).toBe(true);
     expect(detailsCount(view.state.doc)).toBe(1);
-    expect(textblocks(view.state.doc)).toEqual(["Ohttps://example.comr", "Body", "After"]);
+    expect(textblocks(view.state.doc)).toEqual(["Outer", "Body", "After"]);
+    expect(linked(view.state.doc)).toEqual(["ute->https://example.com"]);
+    expect(editor.getMarkdown()).toContain('<summary>O<a href="https://example.com">ute</a>r</summary>');
   });
 
   it.each([["list"], ["heading"]] as const)("`foo\\n` at a caret and over words in a toggle %s's title runs in, the body unchanged", async (kind) => {
@@ -485,5 +487,91 @@ describe("plain text with a trailing newline, and an address, in a toggle's titl
     caretAt(view, endOf(view, "Outer"));
     paste(view, { "text/plain": "foo\nbar\n" });
     expect(textblocks(view.state.doc)).toEqual(["Outerfoo", "bar", "Body", "After"]);
+  });
+});
+
+// docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decisions 6 and 8.
+describe("a link in a toggle list's title", () => {
+  const outer = LIST_TITLE + "\nAfter\n";
+  const linked = (doc: ProseNode) => {
+    const found: string[] = [];
+    doc.descendants(node => { if (node.isText && node.marks.some(mark => mark.type.name === "link")) found.push(`${node.text}->${node.marks.find(mark => mark.type.name === "link")!.attrs.href}`); });
+    return found;
+  };
+  const selectWords = (view: EditorView) => view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, endOf(view, "Outer") - 4, endOf(view, "Outer") - 1))));
+
+  it("a URL pasted over selected words links them and keeps them, in one undo", async () => {
+    const { editor, view } = await open(outer);
+    const original = view.state.doc;
+    selectWords(view);
+    view.dispatch(closeHistory(view.state.tr));
+    expect(paste(view, { "text/plain": "https://example.com" }).defaultPrevented).toBe(true);
+    expect(editor.getMarkdown()).toContain('<summary>O<a href="https://example.com">ute</a>r</summary>');
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    expect(redo(view.state, view.dispatch)).toBe(true);
+    expect(linked(view.state.doc)).toEqual(["ute->https://example.com"]);
+  });
+
+  it("a URL pasted at a caret in the title is a link to itself", async () => {
+    const { editor, view } = await open(outer);
+    const original = view.state.doc;
+    caretAt(view, endOf(view, "Outer"));
+    view.dispatch(closeHistory(view.state.tr));
+    expect(paste(view, { "text/plain": "https://example.com" }).defaultPrevented).toBe(true);
+    expect(textblocks(view.state.doc)).toEqual(["Outerhttps://example.com", "Body", "After"]);
+    expect(linked(view.state.doc)).toEqual(["https://example.com->https://example.com"]);
+    expect(editor.getMarkdown()).toContain('<summary>Outer<a href="https://example.com">https://example.com</a></summary>');
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    expect(redo(view.state, view.dispatch)).toBe(true);
+    expect(linked(view.state.doc)).toEqual(["https://example.com->https://example.com"]);
+  });
+
+  it("a backslash address is normalized before it reaches the writer", async () => {
+    const { editor, view } = await open(outer);
+    selectWords(view);
+    paste(view, { "text/plain": "https://e.example/a\\b" });
+    const markdown = editor.getMarkdown();
+    expect(markdown).not.toContain("\\");
+    expect(markdown).toContain('<summary>O<a href="https://e.example/a/b">ute</a>r</summary>');
+  });
+
+  it("normalizes an upper-case pasted address to the browser's lower-case form", async () => {
+    const { editor, view } = await open(outer);
+    selectWords(view);
+    paste(view, { "text/plain": "HTTPS://E.EXAMPLE" });
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain('<summary>O<a href="https://e.example/">ute</a>r</summary>');
+  });
+
+  it("a Markdown paragraph with a link pasted into the title keeps the link", async () => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": "See [notes](notes/other.md)" });
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain('<summary>OuterSee <a href="notes/other.md">notes</a></summary>');
+    expect(extractDocumentLinks(markdown).map(link => link.target)).toEqual(["notes/other.md"]);
+  });
+
+  it.each([["tel:123"], ["HTTPS://E.EXAMPLE"]])("never leaves a link mark the summary writer would drop: %s", async (href) => {
+    const { editor, view } = await open(outer);
+    caretAt(view, endOf(view, "Outer"));
+    paste(view, { "text/plain": `[call](${href})` });
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain("<summary>Outercall</summary>");
+    expect(markdown).not.toContain("<a ");
+    expect(linked(view.state.doc)).toEqual([]);
+  });
+
+  it("a crossing selection keeps the link in the title's prefix", async () => {
+    const markdown = '<details>\n<summary>See <a href="https://example.com">notes</a> here</summary>\n\nBody\n\n</details>\n\nAfter\n';
+    const { editor, view } = await open(markdown);
+    const here = endOf(view, "See notes here") - 1;
+    view.dispatch(closeHistory(view.state.tr.setSelection(TextSelection.create(view.state.doc, here, endOf(view, "After")))));
+    paste(view, { "text/plain": "P" });
+    const saved = editor.getMarkdown();
+    expect(saved).toContain("[notes](https://example.com)");
+    expect(saved).not.toContain("<details");
   });
 });

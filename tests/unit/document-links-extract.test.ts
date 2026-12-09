@@ -135,3 +135,72 @@ describe("extractDocumentLinks", () => {
     expect(extractDocumentLinks(markdown)).toEqual(extractDocumentLinks(markdown));
   });
 });
+
+// docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decision 5.
+describe("a link in a toggle list's summary", () => {
+  const linksAt = (markdown: string) => extractDocumentLinks(markdown).map(({ kind, target, fragment, display, line }) => ({ kind, target, fragment, display, line }));
+
+  it("is a PATH link with its line, display and fragment", () => {
+    const markdown = "Intro\n\n<details open>\n<summary>See <a href=\"notes/other.md#Setup\">notes</a></summary>\n\nBody\n\n</details>\n";
+    expect(linksAt(markdown)).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: "Setup", display: "notes", line: 4 }]);
+  });
+
+  it("reads a summary in a block of its own", () => {
+    const markdown = "Intro\n\n<details open>\n\n<summary>See <a href=\"notes/other.md\">notes</a></summary>\n\nBody\n\n</details>\n";
+    expect(linksAt(markdown)).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: null, display: "notes", line: 5 }]);
+  });
+
+  it("counts the summary's own leading whitespace in the link's line", () => {
+    const markdown = "<details open>\n\n<summary>\n  See <a href=\"notes/other.md\">notes</a></summary>\n\nBody\n\n</details>\n";
+    expect(linksAt(markdown)).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: null, display: "notes", line: 4 }]);
+  });
+
+  it("reads a summary link inside a list item with its line", () => {
+    const markdown = "- item\n\n  <details open>\n  <summary>See <a href=\"notes/other.md\">notes</a></summary>\n\n  Body\n\n  </details>\n";
+    expect(linksAt(markdown)).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: null, display: "notes", line: 4 }]);
+  });
+
+  it("does not index a .md href the title's exact policy refuses", () => {
+    const markdown = '<details open>\n<summary>See <a href=" notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n';
+    expect(extractDocumentLinks(markdown)).toEqual([]);
+  });
+
+  it("does not make an edge of an external address, an unsafe scheme, or a protocol-relative one", () => {
+    for (const href of ["https://example.com", "javascript:alert(1)", "//evil.example/x"]) {
+      // A `.md` link in the same document puts the parse (and the wiki walk) on the path that would read
+      // the summary's raw HTML; without it `MAY_LINK_TO_A_DOCUMENT` skips the parse and the assertion is vacuous.
+      const markdown = `<details open>\n<summary>See <a href="${href}">words</a></summary>\n\nBody [other](other.md)\n\n</details>\n`;
+      expect(linksAt(markdown).map(({ target }) => target), href).toEqual(["other.md"]);
+    }
+  });
+
+  it("reads two anchors in order, and two identical anchors get their own lines", () => {
+    const two = "<details open>\n<summary><a href=\"a.md\">a</a> and <a href=\"b.md\">b</a></summary>\n\nBody\n\n</details>\n";
+    expect(linksAt(two).map(({ target, line }) => [target, line])).toEqual([["a.md", 2], ["b.md", 2]]);
+    const lines = "<details open>\n<summary><a href=\"a.md\">same</a>\n<a href=\"a.md\">same</a></summary>\n\nBody\n\n</details>\n";
+    expect(linksAt(lines).map(({ target, line }) => [target, line])).toEqual([["a.md", 2], ["a.md", 3]]);
+  });
+
+  it("finds the edge when a comment or a block-id marker sits between <details> and its summary", () => {
+    for (const gap of ["<!-- -->", "<!-- kh-block-12345678-1234-1234-1234-123456789abc -->"]) {
+      const markdown = `<details>\n\n${gap}\n\n<summary>See <a href="notes/other.md">notes</a></summary>\n\nBody\n\n</details>\n`;
+      expect(linksAt(markdown), gap).toEqual([{ kind: "PATH", target: "notes/other.md", fragment: null, display: "notes", line: 5 }]);
+    }
+  });
+
+  it("has no edge for a bare summary or an unclosed <details>, as the page draws neither", () => {
+    expect(extractDocumentLinks("<summary>See <a href=\"notes/other.md\">notes</a></summary>\n")).toEqual([]);
+    expect(extractDocumentLinks("<details>\n<summary>See <a href=\"notes/other.md\">notes</a></summary>\n\nBody\n")).toEqual([]);
+  });
+
+  it("does not read [[x]] in a toggle list's summary as an edge, but keeps a toggle heading's", () => {
+    expect(extractDocumentLinks("<details>\n<summary>see [[Page]]</summary>\n\nBody\n\n</details>\n")).toEqual([]);
+    const heading = "<details>\n<summary>\n\n## See [[Page]]\n\n</summary>\n\nBody\n\n</details>\n";
+    expect(extractDocumentLinks(heading).map(({ kind, target }) => [kind, target])).toEqual([["WIKI", "Page"]]);
+  });
+
+  it("pins the extractor version at 2", async () => {
+    const { LINK_EXTRACTOR_VERSION } = await import("@/modules/knowledge/domain/document-links");
+    expect(LINK_EXTRACTOR_VERSION).toBe(2);
+  });
+});

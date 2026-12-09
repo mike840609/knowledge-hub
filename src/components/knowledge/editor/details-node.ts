@@ -1,18 +1,86 @@
 type ElementData = { hName?: string; hProperties?: { open?: boolean } };
-type MarkdownChild = { type?: string };
-import { Fragment, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
+type MarkdownChild = { type: string; value?: unknown; url?: string; children?: MarkdownChild[] };
+import { Fragment, type Mark, type Node as ProseNode, type Schema, Slice } from '@milkdown/kit/prose/model';
 import { isHistoryTransaction } from '@milkdown/kit/prose/history';
 import type { EditorView } from '@milkdown/kit/prose/view';
 import { type EditorState, Plugin, Selection, TextSelection, type Transaction } from '@milkdown/kit/prose/state';
 import { Mapping } from '@milkdown/kit/prose/transform';
 import { $node, $prose, $remark } from '@milkdown/kit/utils';
 import { remarkDetailsSubset, TOGGLE_HEADING_CLASS, TOGGLE_HEADING_DEPTHS } from '@/shared/markdown/remark-html-subset';
-import { escapeSummaryText, toggleTitleDepth } from './details-toggle';
+import { escapeSummaryHref, escapeSummaryText, summaryHrefAllowed } from '@/shared/markdown/summary-html';
+import { toggleTitleDepth } from './details-toggle';
+import { marksAs, normalizeSummaryLinks, summaryAllowedMarks } from './summary-content';
 import { pastedUrl, urlPasteLinks } from './paste-url';
 
 const isSummary = (node: { type: string; data?: unknown }) => node.type === 'khElement' && (node.data as ElementData | undefined)?.hName === 'summary';
 /** A summary that holds a heading is a toggle heading's (docs/superpowers/specs/2026-12-05-toggle-heading-design.md). */
 const holdsHeading = (node: { children?: MarkdownChild[] }) => node.children?.[0]?.type === 'heading';
+
+/**
+ * The inner content of a `<summary>`, as the one writer both `details` and
+ * `details_summary` spell it: text escaped, and a run of text carrying an equal
+ * `link` mark as one raw `<a href="…">` (2026-12-08 toggle title link spec,
+ * decision 3). A href the reader could not draw is written as its escaped text
+ * only, so no hostile attribute is saved; only `href` is written.
+ */
+function summaryHtml(content: Fragment): string {
+  let html = '';
+  let run: { mark: Mark; href: string; text: string } | null = null;
+  const flush = () => {
+    if (!run) return;
+    html += summaryHrefAllowed(run.href) ? `<a href="${escapeSummaryHref(run.href)}">${escapeSummaryText(run.text)}</a>` : escapeSummaryText(run.text);
+    run = null;
+  };
+  content.forEach(node => {
+    if (!node.isText) { flush(); html += escapeSummaryText(node.textContent); return; }
+    const mark = node.marks.find(entry => entry.type.name === 'link');
+    if (!mark) { flush(); html += escapeSummaryText(node.text!); return; }
+    if (run && run.mark.eq(mark)) run.text += node.text!;
+    else { flush(); run = { mark, href: String(mark.attrs.href ?? ''), text: node.text! }; }
+  });
+  flush();
+  return html;
+}
+
+/** The text a non-text, non-link child was written as: a `wikiLink`'s `value` is its `[[…]]` exactly. */
+function writtenText(node: MarkdownChild): string {
+  if (node.type === 'break') return ' ';
+  if (typeof node.value === 'string') return node.value;
+  return (node.children ?? []).map(writtenText).join('');
+}
+
+/**
+ * The mdast children a summary's `text*` title can hold, for the parse runner:
+ * a text child as it is, a link child with its href and only its words as one
+ * text child, a `break` as a space (a boundary one is dropped), and any other
+ * child — a `wikiLink`, say — as the text it was written as. A child with no
+ * words is dropped, so no empty text node is made (decision 3b).
+ */
+export function summaryMarkdownChildren(children: readonly MarkdownChild[] | undefined): MarkdownChild[] {
+  const source = [...(children ?? [])];
+  while (source[0]?.type === 'break') source.shift();
+  while (source.at(-1)?.type === 'break') source.pop();
+  const out: MarkdownChild[] = [];
+  for (const child of source) {
+    if (child.type === 'break') {
+      out.push({ type: 'text', value: ' ' });
+      continue;
+    }
+    if (child.type === 'text') {
+      const value = String(child.value ?? '');
+      if (value) out.push({ type: 'text', value });
+      continue;
+    }
+    if (child.type === 'link') {
+      const words = (child.children ?? []).map(writtenText).join('');
+      if (words) out.push({ type: 'link', url: String(child.url ?? ''), children: [{ type: 'text', value: words }] });
+      continue;
+    }
+    const written = writtenText(child);
+    if (written) out.push({ type: 'text', value: written });
+  }
+  return out;
+}
 
 export const detailsRemark = $remark('khDetails', () => remarkDetailsSubset);
 const details = $node('details', () => ({
@@ -35,7 +103,7 @@ const details = $node('details', () => ({
         state.next(title.content);
         state.addNode('html', undefined, '</summary>');
       } else {
-        state.addNode('html', undefined, `${opening}\n<summary>${escapeSummaryText(title.textContent)}</summary>`);
+        state.addNode('html', undefined, `${opening}\n<summary>${summaryHtml(title.content)}</summary>`);
       }
       state.next(node.lastChild!.content);
       state.addNode('html', undefined, '</details>');
@@ -43,21 +111,16 @@ const details = $node('details', () => ({
   },
 }));
 const summary = $node('details_summary', () => ({
-  content: 'text*', marks: '', defining: true,
+  content: 'text*', marks: 'link', defining: true,
   parseDOM: [{ tag: 'summary' }],
   toDOM: () => ['summary', { class: 'kh-focus-ring', 'data-placeholder': 'Details' }, 0],
   parseMarkdown: {
     match: node => isSummary(node) && !holdsHeading(node),
-    runner: (state, node, type) => {
-      state.openNode(type);
-      const text = (node.children ?? []).map(child => String(child.value ?? "")).join("");
-      if (text) state.addText(text);
-      state.closeNode();
-    },
+    runner: (state, node, type) => { state.openNode(type).next(summaryMarkdownChildren(node.children)).closeNode(); },
   },
   toMarkdown: {
     match: node => node.type.name === 'details_summary',
-    runner: (state, node) => { state.addNode('html', undefined, `<summary>${escapeSummaryText(node.textContent)}</summary>`); },
+    runner: (state, node) => { state.addNode('html', undefined, `<summary>${summaryHtml(node.content)}</summary>`); },
   },
 }));
 /** A toggle heading's title: a summary holding exactly one heading node, drawn as `<summary>` around its `<h1>`–`<h3>`. */
@@ -135,8 +198,8 @@ function restoreToggleHeadingTitles(trs: readonly Transaction[], oldDoc: ProseNo
     const now = end.deletedBefore ? null : state.doc.resolve(end.pos).nodeBefore;
     const title = now?.type.name === 'details' ? now.firstChild! : null;
     if (title?.type.name === 'details_summary') {
-      const text = title.textContent ? state.schema.text(title.textContent) : undefined;
-      repairs.push({ pos: end.pos - now!.nodeSize + 1, size: title.nodeSize, title: details_heading.create(null, heading.create(was.firstChild!.attrs, text)) });
+      const inline = marksAs(title.content, heading);
+      repairs.push({ pos: end.pos - now!.nodeSize + 1, size: title.nodeSize, title: details_heading.create(null, heading.create(was.firstChild!.attrs, inline)) });
     }
     return true;
   });
@@ -238,11 +301,12 @@ export function closePastedToggles(slice: Slice): Slice {
  * marks kept where `parent` allows them. Nothing is dropped but markup: a line break (a hard break, or a newline
  * in a code block's text) is a space, since one on a line would be lost or written as a raw newline, and an
  * image is its alt text. Only a place that holds a wikilink gets one here: a cell's paragraph, a toggle
- * heading's title (a toggle list's title is given only the text of a block that has none in it).
+ * heading's title. A toggle list's title keeps text and a representable link; a block holding a wikilink is
+ * moved to the body before this runs.
  */
 function inlineLine(content: Fragment, schema: Schema, parent: ProseNode): ProseNode[] {
   const out: ProseNode[] = [];
-  const add = (node: ProseNode, marks = node.marks) => out.push(node.mark(parent.type.allowedMarks(marks)));
+  const add = (node: ProseNode, marks = node.marks) => out.push(node.mark(summaryAllowedMarks(parent.type, marks)));
   const textblocks: ProseNode[] = [];
   content.descendants(node => { if (node.isTextblock) { textblocks.push(node); return false; } return true; });
   textblocks.forEach((block, index) => {
@@ -585,7 +649,8 @@ function cutNestedToggleTitle(content: Fragment, root = true): { head: ProseNode
  * Everything else in a title is owned, including a paste that carries nothing (swallowed: an empty paragraph must
  * not split the toggle) and one whose transactions cannot be made valid (swallowed rather than left to
  * ProseMirror's own paste, which is exactly the split). A toggle list's title with a first textblock holding a
- * wikilink sends that block whole to the body, because a summary is text and the link would lose its edge there.
+ * wikilink sends that block whole to the body, because a summary holds text and the link mark only: the node
+ * cannot live there, and written as text it would lose its edge.
  */
 export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
   const { state } = view;
@@ -634,13 +699,21 @@ export function pasteBlocksIntoTitle(view: EditorView, slice: Slice): boolean {
     && depth === 0
     && !head.content.content.some(node => node.type.name === 'hardbreak' || node.type.name === 'image');
   if (runsIn) {
+    // A summary stores a link only where it can write it: never leave ProseMirror's own paste to add a
+    // mark the writer would silently drop (a `tel:` link, say). The inline path below filters it.
+    let unrepresentableLink = false;
+    if ($from.parent.type.name === 'details_summary') {
+      head!.content.forEach(node => {
+        if (node.marks.some(mark => mark.type.name === 'link' && !summaryHrefAllowed(String(mark.attrs.href ?? '')))) unrepresentableLink = true;
+      });
+    }
     // Unchanged and open at both ends: ProseMirror's own paste (or Markdown's replace) runs it in, as on `main`.
-    if (closed === slice && slice.openStart > 0 && slice.openEnd > 0) return false;
+    if (!unrepresentableLink && closed === slice && slice.openStart > 0 && slice.openEnd > 0) return false;
     // Closed (`0 0`), or changed by `prepareSlice` (a trailing newline's empty paragraph, a table cell around
     // it): ProseMirror would place it as a block and split the toggle. Its inline content is written here, as it
     // is, with only the marks the title allows.
     const inline: ProseNode[] = [];
-    head!.content.forEach(node => inline.push(node.mark($from.parent.type.allowedMarks(node.marks))));
+    head!.content.forEach(node => inline.push(node.mark(summaryAllowedMarks($from.parent.type, node.marks))));
     dispatchIfValid(view, () => state.tr.replaceSelection(new Slice(Fragment.fromArray(inline), 0, 0)));
     return true;
   }
@@ -710,6 +783,10 @@ export function pasteAcrossToggleTitle(view: EditorView, slice: Slice): boolean 
   if (title.type.name === 'heading') {
     const inline = title.content.cut(0, $from.parentOffset);
     if (inlineHasContent(inline)) prefix = schema.nodes.heading.create({ level: title.attrs.level }, inline);
+  } else if (title.type.name === 'details_summary') {
+    // A summary keeps its link: the prefix becomes a paragraph, which allows every mark a summary could hold.
+    const inline = marksAs(title.content.cut(0, $from.parentOffset), schema.nodes.paragraph);
+    if (inlineHasContent(inline)) prefix = schema.nodes.paragraph.create(null, inline);
   } else {
     const text = title.textBetween(0, $from.parentOffset);
     if (text.trim()) prefix = schema.nodes.paragraph.create(null, schema.text(text));
@@ -764,9 +841,19 @@ const pasted = (tr: Transaction) => tr.docChanged && (tr.getMeta('uiEvent') === 
  */
 function appendAfterChange(trs: readonly Transaction[], oldState: EditorState, newState: EditorState): Transaction | null {
   const restored = restoreToggleHeadingTitles(trs, oldState.doc, newState);
-  if (!trs.some(pasted)) return restored;
-  const tr = restored ?? newState.tr;
-  return loosenItemsHoldingToggles(tr) || restored ? tr : null;
+  let tr = restored;
+  let changed = Boolean(restored);
+  // Restore and loosen first, then normalize on that same transaction/doc, so every position is current. Every
+  // non-history change runs it: a paste, a drop, clipboard HTML, a command or a keyed mark change, not only paste.
+  if (trs.some(pasted)) {
+    const target = tr ?? newState.tr;
+    if (loosenItemsHoldingToggles(target)) { tr = target; changed = true; }
+  }
+  if (!trs.some(isHistoryTransaction) && trs.some(change => change.docChanged)) {
+    const target = tr ?? newState.tr;
+    if (normalizeSummaryLinks(target)) { tr = target; changed = true; }
+  }
+  return changed ? tr! : null;
 }
 
 // The native disclosure owns its visual state; reflect the user's click in the document so
@@ -826,6 +913,8 @@ const interaction = $prose(() => new Plugin({
         const summary = target.closest("summary");
         const disclosure = summary?.parentElement;
         if (event.button !== 0 || !summary || disclosure?.tagName !== "DETAILS" || !view.dom.contains(summary) || summary.closest('[contenteditable="false"]')) return false;
+        // A link may start inside the chevron's strip: it is the link's press, not the chevron's.
+        if (target.closest("a")) return false;
         if (event.clientX > summary.getBoundingClientRect().left + 20) return false;
         event.preventDefault();
         if (!view.editable) return true;

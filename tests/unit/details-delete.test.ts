@@ -18,12 +18,20 @@ const schema = new Schema({
       toDOM: () => ["details", 0], parseDOM: [{ tag: "details" }],
     },
     details_summary: {
-      content: "text*", marks: "", defining: true,
+      content: "text*", marks: "link", defining: true,
       toDOM: () => ["summary", 0], parseDOM: [{ tag: "summary" }],
     },
     details_body: {
       content: "block+", defining: true,
       toDOM: () => ["div", 0], parseDOM: [{ tag: "div" }],
+    },
+  },
+  marks: {
+    // The real summary allows the link mark (2026-12-08 toggle title link spec, decision 2).
+    link: {
+      attrs: { href: { default: "" } },
+      parseDOM: [{ tag: "a[href]", getAttrs: dom => ({ href: (dom as HTMLAnchorElement).getAttribute("href") ?? "" }) }],
+      toDOM: () => ["a", 0],
     },
   },
 });

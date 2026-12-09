@@ -1,4 +1,5 @@
 import type { Nodes, Parent, Root } from "mdast";
+import { TOGGLE_LIST_SUMMARY } from "@/shared/markdown/remark-html-subset";
 import { findWikiLinks, type WikiLinkMatch } from "./document-links";
 
 /** What is shown for a link the author wrote as `[[Target#Heading|Alias]]` — in the reader, and in the editor. */
@@ -10,6 +11,11 @@ export function shownText(match: Pick<WikiLinkMatch, "target" | "fragment" | "al
 
 /** Where `[[x]]` is being shown rather than written, or already means something else. */
 const LEAVE_ALONE = new Set<Nodes["type"]>(["link", "linkReference", "definition", "code", "inlineCode", "html", "image", "imageReference"]);
+
+/** A toggle list's summary is raw HTML: the reader and the extractor show `[[x]]` there literally, so the editor must too. */
+function isToggleListSummary(node: Nodes): boolean {
+  return (node as { type: string }).type === "khElement" && Boolean((node as { data?: Record<string, unknown> }).data?.[TOGGLE_LIST_SUMMARY]);
+}
 
 /**
  * Replaces each `[[…]]` a reader would take as a link with the node `make` builds for it, and
@@ -44,7 +50,7 @@ function transform(parent: Parent, markdown: string, make: (match: WikiLinkMatch
         if (cursor < child.value.length) next.push({ type: "text", value: child.value.slice(cursor) });
         continue;
       }
-    } else if (!LEAVE_ALONE.has(child.type) && "children" in child) {
+    } else if (!LEAVE_ALONE.has(child.type) && "children" in child && !isToggleListSummary(child)) {
       transform(child as Parent, markdown, make);
     }
     next.push(child);

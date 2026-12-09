@@ -1,4 +1,5 @@
 import { PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import { summaryHrefAllowed } from "@/shared/markdown/summary-html";
 
 const PASTED_URL = /^https?:\/\/\S+$/i;
 
@@ -15,6 +16,37 @@ export function pastedUrl(text: string): string | null {
   if (!PASTED_URL.test(trimmed)) return null;
   try { new URL(trimmed); } catch { return null; }
   return trimmed;
+}
+
+/**
+ * Whether a textblock in the selection — or, for a caret, its parent — is a toggle list's summary.
+ * A summary's href policy is stricter than a paragraph's (decision 6).
+ */
+export function summaryInSelection(state: EditorState): boolean {
+  const { selection } = state;
+  if (selection.empty) return selection.$from.parent.type.name === "details_summary";
+  let found = false;
+  state.doc.nodesBetween(selection.from, selection.to, (node) => {
+    if (node.isTextblock && node.type.name === "details_summary") found = true;
+    return !found;
+  });
+  return found;
+}
+
+/**
+ * The href a summary may store for a pasted address, or null. A summary writes `<a href>` only for
+ * what `summaryHrefAllowed` accepts; an address it refuses only because of a backslash or a C0
+ * control character is retried in the form a browser would fetch (`https://e/a\\b` →
+ * `https://e/a/b`). An ordinary address is kept exactly as pasted.
+ */
+export function summaryPastedHref(text: string): string | null {
+  if (summaryHrefAllowed(text)) return text;
+  try {
+    const normalized = new URL(text).href;
+    return summaryHrefAllowed(normalized) ? normalized : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

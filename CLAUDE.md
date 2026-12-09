@@ -244,7 +244,11 @@ pass.
 - **The reader never passes HTML through.** A tag in a document is text unless
   `remark-known-html.ts` or `remark-html-subset.ts` recognises it exactly and
   constructs the element itself: `<br>`, comments, and seven bare tags
-  (`docs/superpowers/specs/2026-10-12-reader-html-subset-design.md`). Nothing the
+  (`docs/superpowers/specs/2026-10-12-reader-html-subset-design.md`). The one
+  author attribute read is the `href` of an exact `<a>` inside a toggle list's
+  `<summary>`, as a Markdown link node and only through `summaryHrefAllowed`
+  (`docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md`).
+  Nothing the
   author wrote is emitted as markup. That is the first line; the
   Content-Security-Policy is the second, not a substitute for it. Do not add `rehype-raw`, a sanitiser, or
   `dangerouslySetInnerHTML` on document content to "support more HTML"; add an

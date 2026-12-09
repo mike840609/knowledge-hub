@@ -218,6 +218,28 @@ test.describe("wikilinks in the rendered editor", () => {
     await expect(surface.locator("p").first()).toHaveText(`a Note ${stamp} b`);
   });
 
+  test("a toggle list's title keeps [[x]] as text beside a title link, and the body keeps its wikilink", async ({ page }) => {
+    const stamp = unique("Title link");
+    const workspaceId = await mySpace(page);
+    const markdown = `Intro ${stamp}.\n\n<details open>\n<summary><a href="notes/other.md">notes</a> and [[NotALink]]</summary>\n\nBody [[BodyLink ${stamp}]].\n\n</details>\n`;
+    const url = await createNote(page, workspaceId, `Title link ${stamp}`, markdown);
+    const surface = await openEditor(page, url);
+    const summary = surface.locator("details summary").first();
+    await expect(summary).toContainText("[[NotALink]]");
+    await expect(summary.locator("[data-kh-wiki-raw]")).toHaveCount(0);
+    await expect(summary.locator('a[href="notes/other.md"]')).toHaveCount(1);
+    await expect(surface.locator("details [data-details-body] [data-kh-wiki-raw]")).toHaveCount(1);
+
+    const write = nextWrite(page, "PATCH");
+    await surface.locator("p").first().click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" edited");
+    const saved = sentMarkdown(await write);
+    expect(saved).toContain(`Intro ${stamp}. edited`);
+    expect(saved).toContain('<summary><a href="notes/other.md">notes</a> and [[NotALink]]</summary>');
+    expect(saved).toContain(`Body [[BodyLink ${stamp}]].`);
+  });
+
   test("clicking a wikilink selects it as a whole, and goes nowhere from a new-note draft", async ({ page }) => {
     const stamp = unique("Click");
     // The target exists, so the link is one that could be followed — and still is not, from here.

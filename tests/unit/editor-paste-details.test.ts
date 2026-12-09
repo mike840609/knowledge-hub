@@ -1716,3 +1716,19 @@ describe("undoing and redoing a paste that took a toggle heading's title", () =>
     expect(shape(view.state.doc)).toEqual(shape(original));
   });
 });
+
+// Copying part of a linked title: the plain text is the words, and the clipboard HTML keeps the link.
+it("copying part of a linked title gives the words as text and keeps the link in HTML", async () => {
+  const markdown = '<details open>\n<summary>See <a href="notes/other.md">notes</a> here</summary>\n\nBody\n\n</details>\n';
+  const { view } = await open(markdown);
+  let from = -1;
+  let to = -1;
+  view.state.doc.descendants((node, pos) => {
+    if (node.isText && node.text === "notes") from = pos;
+    if (node.type.name === "details_summary") to = pos + 1 + node.content.size;
+  });
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
+  const copied = copy(view);
+  expect(copied["text/plain"]).toBe("notes here");
+  expect(copied["text/html"]).toContain('href="notes/other.md"');
+});

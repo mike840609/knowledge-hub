@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { withoutReviewPaths } from "../fixtures/rendered-markdown";
 import { MarkdownBase } from "@/components/knowledge/markdown-base";
 import { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
+import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 import { extractOutline } from "@/shared/markdown/outline";
 
 const render = (markdown: string) => withoutReviewPaths(renderToStaticMarkup(<MarkdownRenderer markdown={markdown} />));
@@ -221,6 +222,143 @@ describe("the HTML subset in the rendered document", () => {
     });
   });
 
+  // docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md, decision 3a.
+  describe("a link in a toggle list's title", () => {
+    const folded = (open: string, body = "Body **here**.") => `${open}\n\n${body}\n\n</details>\n`;
+    const anchor = (href: string, text = "words") => `<a href="${href}">${text}</a>`;
+    const summaryInner = (markdown: string) => /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(render(markdown))?.[1] ?? "";
+    const linked = { [linkLookupKey("PATH", "notes/other.md")]: { status: "RESOLVED" as const, basePath: "/w/ws/knowledge/src/doc", title: "Other", ambiguousWith: 0 } };
+
+    it("draws text, a link and text, the link as an external link", () => {
+      const html = render(folded(`<details>\n<summary>Outer ${anchor("https://example.com")} here</summary>`));
+      expect(summaryInner(folded(`<details>\n<summary>Outer ${anchor("https://example.com")} here</summary>`))).toContain("Outer ");
+      expect(html).toContain('href="https://example.com"');
+      expect(html).toContain('target="_blank"');
+      expect(html).toContain('rel="noreferrer noopener"');
+      expect(html).toContain(">words");
+      expect(html).toMatch(/<\/a>\s* here<\/summary>/);
+    });
+
+    it("draws a relative .md link through the document path, with and without links", () => {
+      const markdown = folded('<details>\n<summary>See <a href="notes/other.md">notes</a></summary>');
+      expect(summaryInner(markdown)).toContain("See ");
+      expect(shape(markdown)).toContain("<summary>See <span>notes</span></summary>");
+      const rendered = renderToStaticMarkup(<MarkdownRenderer markdown={markdown} links={linked} />);
+      expect(rendered).toContain('href="/w/ws/knowledge/src/doc"');
+      expect(rendered).toContain(">notes</a>");
+    });
+
+    it("reads escaped text and an escaped href back as the characters", () => {
+      const html = render(folded('<details>\n<summary>a &amp; b <a href="https://e.example/x?a=1&amp;b=2">a &amp; b</a></summary>'));
+      expect(html).toContain("a &amp; b ");
+      expect(html).toContain('href="https://e.example/x?a=1&amp;b=2"');
+      expect(summaryInner(folded('<details>\n<summary>a &amp; b <a href="https://e.example/x?a=1&amp;b=2">a &amp; b</a></summary>'))).toContain("a &amp; b");
+    });
+
+    it("round-trips an escaped href: an angle bracket and a quote decode before the URL policy", () => {
+      const resolved = {
+        [linkLookupKey("PATH", "notes/a<b.md")]: { status: "RESOLVED" as const, basePath: "/w/ws/a", title: "A", ambiguousWith: 0 },
+        [linkLookupKey("PATH", 'x"y.md')]: { status: "RESOLVED" as const, basePath: "/w/ws/x", title: "X", ambiguousWith: 0 },
+      };
+      for (const [escaped, base] of [["notes/a&lt;b.md", "/w/ws/a"], ["x&quot;y.md", "/w/ws/x"]]) {
+        const markdown = folded(`<details>\n<summary><a href="${escaped}">words</a></summary>`);
+        expect(shape(markdown), escaped).toContain("<details><summary>");
+        expect(renderToStaticMarkup(<MarkdownRenderer markdown={markdown} links={resolved} />), escaped).toContain(`href="${base}"`);
+      }
+    });
+
+    it.each([
+      ["on the opening line", "<details><summary>Outer <a href=\"https://example.com\">words</a></summary>"],
+      ["in a block of its own", "<details>\n\n<summary>Outer <a href=\"https://example.com\">words</a></summary>"],
+    ])("reads a summary %s", (_name, open) => {
+      const html = shape(folded(open));
+      expect(summaryInner(folded(open))).toContain("Outer ");
+      expect(html).toContain('href="https://example.com"');
+      expect(html).toContain("<details>");
+    });
+
+    it("reads two links and a link at either end", () => {
+      const two = shape(folded('<details>\n<summary><a href="https://a.example">a</a> and <a href="https://b.example">b</a></summary>'));
+      expect(two.match(/<a /g)).toHaveLength(2);
+      expect(two).toContain('href="https://a.example"');
+      expect(two).toContain('href="https://b.example"');
+      const start = shape(folded('<details>\n<summary><a href="https://example.com">Outer</a> words</summary>'));
+      expect(start).toMatch(/<summary><a [^>]*href="https:\/\/example.com"[^>]*>Outer/);
+      const end = shape(folded('<details>\n<summary>See <a href="https://example.com">notes</a></summary>'));
+      expect(end).toMatch(/See <a [^>]*href="https:\/\/example.com"[^>]*>notes<.*<\/a><\/summary>/);
+    });
+
+    it("marks a toggle list's summary in mdast data, never as an author-visible attribute", () => {
+      const html = render(folded('<details>\n<summary>Outer words</summary>'));
+      expect(html).not.toContain("khToggleListSummary");
+    });
+
+    it("still reads an empty summary as Details", () => {
+      expect(shape(folded("<details>\n<summary></summary>"))).toBe("<details><summary>Details</summary><div><p>Body <strong>here</strong>.</p></div></details>");
+      expect(shape(folded("<details>\n<summary>   </summary>"))).toBe("<details><summary>Details</summary><div><p>Body <strong>here</strong>.</p></div></details>");
+    });
+
+    it("keeps the outer shell case-insensitive and the inner anchor exact", () => {
+      expect(shape(folded("<DETAILS>\n<SUMMARY>Outer <a href=\"https://example.com\">words</a></SUMMARY>"))).toContain('href="https://example.com"');
+      const upper = render(folded('<DETAILS>\n<SUMMARY>Outer <A HREF="https://example.com">words</A></SUMMARY>'));
+      expect(tags(upper).has("details")).toBe(false);
+      expect(tags(upper).has("summary")).toBe(false);
+      expect(upper).toContain("&lt;DETAILS&gt;");
+    });
+
+    it("keeps the summary and draws the words as text for an unsafe href", () => {
+      for (const href of ["javascript:alert(1)", "data:text/html,x", "//evil.example/x"]) {
+        const markdown = folded(`<details>\n<summary>Outer <a href="${href}">words</a> here</summary>`);
+        const html = render(markdown);
+        expect(tags(html).has("details"), href).toBe(true);
+        expect(summaryInner(markdown), href).toContain("Outer words here");
+        expect(html, href).not.toContain(`href="${href}"`);
+      }
+    });
+
+    it.each([
+      ["an attribute on the anchor", '<a href="https://e.example" onclick="x()">words</a>'],
+      ["a second attribute", '<a href="https://e.example" target="_blank">words</a>'],
+      ["an upper-case anchor", '<A HREF="https://e.example">words</A>'],
+      ["a single-quoted href", "<a href='https://e.example'>words</a>"],
+      ["an empty link text", '<a href="https://e.example"></a>'],
+      ["a nested tag", "<a href=\"https://e.example\"><b>words</b></a>"],
+      ["a nested summary", '<summary><a href="https://e.example">words</a></summary>'],
+      ["a raw ampersand entity", '<a href="jav&#x61;script:alert(1)">words</a>'],
+    ])("leaves a whole <details> as text in the opening-line form for %s", (_name, inner) => {
+      const html = render(folded(`<details>\n<summary>Outer ${inner}</summary>`));
+      expect(tags(html).has("details")).toBe(false);
+      expect(tags(html).has("summary")).toBe(false);
+      expect(html).toContain("&lt;details");
+    });
+
+    it.each([
+      ["an attribute on the anchor", '<a href="https://e.example" onclick="x()">words</a>'],
+      ["a second attribute", '<a href="https://e.example" target="_blank">words</a>'],
+      ["an upper-case anchor", '<A HREF="https://e.example">words</A>'],
+      ["a single-quoted href", "<a href='https://e.example'>words</a>"],
+      ["an empty link text", '<a href="https://e.example"></a>'],
+      ["a nested tag", "<a href=\"https://e.example\"><b>words</b></a>"],
+      ["a nested summary", '<summary><a href="https://e.example">words</a></summary>'],
+      ["a raw ampersand entity", '<a href="jav&#x61;script:alert(1)">words</a>'],
+    ])("keeps the Details fallback in the block form for %s", (_name, inner) => {
+      const html = shape(folded(`<details>\n\n<summary>Outer ${inner}</summary>`));
+      expect(html).toMatch(/^<details><summary>Details<\/summary><div>/);
+      expect(html).toContain("&lt;summary");
+    });
+
+    it("leaves a literal [x](y) in a summary as text", () => {
+      expect(summaryInner(folded("<details>\n<summary>[x](y)</summary>"))).toBe("[x](y)");
+    });
+
+    it("rejects a 10,000-character unterminated summary linearly", () => {
+      const started = Date.now();
+      const html = render(`<details>\n<summary>${"x".repeat(10_000)}`);
+      expect(tags(html).has("details")).toBe(false);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    });
+  });
+
   describe("lets no markup through", () => {
     // Elements the renderer itself makes from this Markdown: a paragraph, the subset, and nothing else.
     const allowed = new Set(["div", "p", "u", "sub", "sup", "kbd", "mark", "details", "summary", "br"]);
@@ -288,4 +426,61 @@ it('shows summary characters escaped by the editor as text, never markup', () =>
   const html = shape('<details>\n<summary>A &amp; B &lt;img src=x&gt;</summary>\n\nbody\n\n</details>');
   expect(html).toContain('<summary>A &amp; B &lt;img src=x&gt;</summary>');
   expect(tags(html).has('img')).toBe(false);
+});
+
+// The href policy through the whole reader: a strict-shape anchor whose href it refuses keeps the toggle and
+// draws its words as text, in either placement (2026-12-08 spec, decision 4).
+describe("the summary href policy in the reader", () => {
+  const folded = (open: string) => `${open}\n\nBody\n\n</details>\n`;
+  const summaryInner = (markdown: string) => /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(render(markdown))?.[1] ?? "";
+  const REFUSED: [string, string][] = [
+    ["a leading space", " https://e.example"],
+    ["a trailing space", "https://e.example "],
+    ["an upper-case scheme", "HTTPS://E.EXAMPLE"],
+    ["a mixed-case scheme", "JaVaScRiPt:alert(1)"],
+    ["a space before the scheme", " javascript:alert(1)"],
+    ["a tab inside the scheme", "java\tscript:alert(1)"],
+    ["a newline inside the scheme", "java\nscript:alert(1)"],
+    ["a leading control character", "\u0001https://e.example"],
+    ["vbscript", "vbscript:alert(1)"],
+    ["a backslash path", "/\\evil"],
+    ["a backslash scheme", "https:\\\\evil"],
+    ["a space in the scheme", "java script:alert(1)"],
+    ["tel", "tel:123"],
+  ];
+
+  it.each(REFUSED)("opening-line: refuses %s and keeps the words", (_name, href) => {
+    const markdown = folded(`<details open>\n<summary>Outer <a href="${href}">words</a> here</summary>`);
+    const html = render(markdown);
+    expect(summaryInner(markdown)).toContain("Outer words here");
+    expect(html).toContain("<details");
+    expect(html).not.toContain(`href="${href}"`);
+  });
+
+  it.each(REFUSED)("block form: refuses %s and keeps the words", (_name, href) => {
+    const markdown = folded(`<details open>\n\n<summary>Outer <a href="${href}">words</a> here</summary>`);
+    const html = render(markdown);
+    expect(summaryInner(markdown)).toContain("Outer words here");
+    expect(html).toContain("<details");
+    expect(html).not.toContain(`href="${href}"`);
+  });
+
+  it("draws a once-encoded entity only as the literal relative string it is", () => {
+    const markdown = folded('<details open>\n<summary><a href="&amp;#x6a;avascript:x">words</a></summary>');
+    const html = render(markdown);
+    expect(html).toContain('href="&amp;#x6a;avascript:x"');
+    expect(html).not.toContain("javascript:");
+  });
+
+  it("leaves a raw entity anchor structurally invalid, so the opening line stays text", () => {
+    const html = render(folded('<details open>\n<summary>Outer <a href="jav&#x61;script:alert(1)">words</a> here</summary>'));
+    expect(tags(html).has("details")).toBe(false);
+    expect(html).toContain("&lt;details");
+  });
+
+  it("leaves a raw entity anchor in the block form to the Details fallback", () => {
+    const html = shape(folded('<details open>\n\n<summary>Outer <a href="jav&#x61;script:alert(1)">words</a> here</summary>'));
+    expect(html).toMatch(/^<details[^>]*><summary>Details<\/summary><div>/);
+    expect(html).toContain("&lt;summary");
+  });
 });

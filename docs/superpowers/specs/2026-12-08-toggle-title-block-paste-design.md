@@ -198,7 +198,8 @@ deliberately swallowed the paste (decision 7). Its steps:
 6. If the destination title is a toggle list's (`$from.parent.type.name ===
    'details_summary'`) and `head` holds a `wiki_link`, move the whole textblock
    to the front of `rest` as a paragraph and set `head = null` (a summary is
-   `text*`; `[[…]]` written as text in `<summary>` is no link and would lose the
+   `text*`, and holds the `link` mark only — 2026-12-08 toggle title link spec;
+   `[[…]]` written as text in `<summary>` is no link and would lose the
    edge). The title's own text is not rewritten, though a selected range is
    still replaced by the paste's deletion.
 7. `blocks = fillClosedEnds(asBodyBlocks(rest, schema))`; `line = head ?
@@ -443,8 +444,10 @@ after what `inlineLine` writes at the caret):
   inline marks and the `wiki_link` node: `inlineLine` filters marks through the
   heading's allowed marks, so `[[Page]]` stays an edge of the link index. The
   pasted heading's own level is discarded; the title keeps its level.
-- **A toggle list's title** (`details_summary`, `text*`, `marks: ''`) gets text
-  only. Marks are dropped. A first textblock that holds a `wiki_link` does not
+- **A toggle list's title** (`details_summary`, `text*`, the `link` mark only —
+  2026-12-08 toggle title link spec) gets text and a representable link. Every
+  other mark is dropped; a link whose href `summaryHrefAllowed` refuses is
+  written as text. A first textblock that holds a `wiki_link` does not
   go into the title at all: it goes whole to the body as a paragraph, link and
   marks intact, and the title is left as it was (today's rule).
 - **The remaining blocks go to the top of the body, in order**, ahead of the
@@ -545,8 +548,9 @@ For **any** slice, one transaction does:
    with the block after the selection and can leave an empty title (a later
    toggle's) at the join.
 3. `prefix`: the title's inline content before the selection's start. For a
-   `details_summary` it is `$from.parent.textBetween(0, $from.parentOffset)`
-   (text only); for a `details_heading` it is
+   `details_summary` it is its inline content filtered to a paragraph's allowed
+   marks, so a link survives as a paragraph (2026-12-08 toggle title link spec);
+   for a `details_heading` it is
    `$from.parent.content.cut(0, $from.parentOffset)` with its marks and
    `wiki_link`s. If it is whitespace-only or empty, there is no prefix block.
 4. `blocks = fillClosedEnds(asBodyBlocks(closed.content, schema))`. The open
@@ -674,10 +678,10 @@ paste and assert one `undo` restores the original document (`id` aside) and one
 
 | | Toggle list (`details_summary`) | Toggle heading (`details_heading`) |
 | --- | --- | --- |
-| Content | `text*`, no marks | exactly one `heading`, level 1–3 |
-| Title text | plain text; marks dropped | inline marks kept, `wiki_link` kept |
+| Content | `text*`, the `link` mark only (toggle title link spec) | exactly one `heading`, level 1–3 |
+| Title text | text; a representable link kept, other marks dropped | inline marks kept, `wiki_link` kept |
 | A first textblock holding `[[…]]` | whole block to the body | link stays in the title |
-| Written | `<summary>text</summary>`, escaped | Markdown heading between blank lines |
+| Written | `<summary>text</summary>`, escaped; a link as `<a href="…">text</a>` | Markdown heading between blank lines |
 | Newline in the first textblock | a space | a space (the heading is one line) |
 | Level | none | kept from the destination, never from the paste |
 
@@ -702,10 +706,11 @@ draft of this fix made the empty paragraph a body block.
   `urlPasteLinks` also requires the link paste to be loaded (its plugin state
   under `pasteUrlKey`): an editor built without the selection toolbar (a test
   harness, or any editor that does not load it) has no link paste to defer to, so the
-  toggle plugin keeps the paste and the address is text. A trailing newline does not change this (the text is trimmed). In a toggle
-  list's title the mark is not allowed, the link paste declines too, and the
-  address is pasted as text (the next point), as `main` does without a newline;
-  the selected words are replaced (the related gap recorded below).
+  toggle plugin keeps the paste and the address is text. A trailing newline does not change this (the text is trimmed). A toggle
+  list's title now allows the `link` mark, so the link paste links the words there too
+  (2026-12-08 toggle title link spec, decision 6). The paragraph that follows records
+  the behaviour before that change: the mark was refused and the address was pasted
+  as text, replacing the selected words.
 - **Otherwise plain text is inserted as text, with no block minted.** The
   trailing empty paragraph is dropped by `prepareSlice` (decision 2c), so a
   single line runs into the title (decision 2a, written by the fitter because the
@@ -737,8 +742,9 @@ draft of this fix made the empty paragraph a body block.
    case.** Looks Notion-like, but it re-opens the reordering the withdrawn
    attempt caused. Rejected; the prefix stays a separate block.
 6. **Make a toggle list's summary accept marks or `wiki_link` nodes.** Would
-   change the schema and the Markdown; a `<summary>` is plain text. Out of
-   scope; the block goes to the body instead.
+   change the schema and the Markdown; a `<summary>` is text. Out of scope here;
+   the block goes to the body instead. (The `link` mark alone was later allowed:
+   `2026-12-08-toggle-title-link-paste-design.md`.)
 7. **Duplicate `MARKDOWN_SIGN` and the code/cell checks in the toggle plugin
    instead of reordering plugins.** Two sources of truth would drift and the
    regression could return silently. Rejected; order plus one fitter.
@@ -1068,11 +1074,13 @@ the same Markdown.
   a paragraph, a table cell and a toggle heading's title writes
   `[words](https://example.com)` and keeps the words. `Mod-k` over a selection
   in the same title falls through to the palette. Root cause: `details_summary`
-  is `text*` with `marks: ''` (`details-node.ts`), so the link path is skipped
-  and ProseMirror's default text paste replaces the selection; the summary
-  writer only escapes `textContent`. A fix needs a Markdown-writing decision for
-  a summary (text that must be written as `[words](url)` inside `<summary>`) and
-  is not part of this spec. This work must not change the normal in-title path.
+  was `text*` with `marks: ''` (`details-node.ts`), so the link path was skipped
+  and ProseMirror's default text paste replaced the selection; the summary
+  writer only escaped `textContent`. **Closed by
+  `2026-12-08-toggle-title-link-paste-design.md`**, which allows the `link` mark
+  and writes a link as raw `<a href="…">words</a>` inside `<summary>` (not
+  `[words](url)`, which GitHub draws literally). This work must not change the
+  normal in-title path.
 - **A copy from the only body row's cell past its table pastes nothing.** For a
   table of a header row and one body row, a copy from inside that row's cell to
   the paragraph after the table is written as a table holding the header row
