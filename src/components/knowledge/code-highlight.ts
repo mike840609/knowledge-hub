@@ -135,18 +135,28 @@ export type CodeRun = { from: number; to: number; classes: string[] };
 let editorLowlight: ReturnType<typeof createLowlight> | undefined;
 
 /**
+ * What the reader spends of its document budget on a block as the editor holds it, or `null` where `rehypeCodeHighlight`
+ * passes the block by without spending: no language, one it does not have, over `MAX_HIGHLIGHT_CHARS`. The reader's
+ * text is the editor's and the newline Markdown puts after it, so both count and limit that.
+ */
+export function codeCost(text: string, language: string): number | null {
+  const chars = text ? text.length + 1 : 0;
+  if (!language || chars > MAX_HIGHLIGHT_CHARS) return null;
+  editorLowlight ??= createLowlight(HIGHLIGHT_LANGUAGES);
+  return editorLowlight.registered(language) ? chars : null;
+}
+
+/**
  * The editor's colouring of one block (live code block spec, decision 2): the same highlighter and limits as
  * `rehypeCodeHighlight`, as runs the editor draws as nested spans around its own text. `null` wherever the reader
  * leaves a block plain: no language, one it does not have, over `MAX_HIGHLIGHT_CHARS`, nested past
  * `MAX_HIGHLIGHT_DEPTH`, a grammar that throws. The document's budget is the caller's, which sees every block.
  */
 export function codeRuns(text: string, language: string): CodeRun[] | null {
-  if (!language || text.length > MAX_HIGHLIGHT_CHARS) return null;
-  editorLowlight ??= createLowlight(HIGHLIGHT_LANGUAGES);
-  if (!editorLowlight.registered(language)) return null;
+  if (codeCost(text, language) === null) return null;
   let tree: Root;
   try {
-    tree = editorLowlight.highlight(language, text);
+    tree = editorLowlight!.highlight(language, text);
   } catch {
     return null;
   }

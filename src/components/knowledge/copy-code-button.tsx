@@ -62,7 +62,7 @@ export function CopyCodeButton({ language, text, label = "Copy code", failureHin
 
   return (
     // Opaque, so a long line scrolling under the corner does not show through the icon. Not printed: a page is.
-    <div className="absolute right-1.5 top-1.5 flex items-center rounded-md bg-kh-bg-subtle print:hidden">
+    <div data-code-corner className="absolute right-1.5 top-1.5 flex items-center rounded-md bg-kh-bg-subtle print:hidden">
       {leading}
       {!leading && language && (
         <span title={language} className="max-w-32 truncate pl-1.5 font-mono text-caption text-kh-text-muted">

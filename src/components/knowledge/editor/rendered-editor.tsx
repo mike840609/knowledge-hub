@@ -37,6 +37,8 @@ import { WIKILINK_TARGET, WIKILINK_FRAGMENT, WIKILINK_ANCHOR } from "../remark-k
 
 /** Only a diagram is shown in place of its code; every other block is its code, always (live code block spec, decisions 1, 5). */
 const isDiagram = (language: string) => language === "mermaid";
+/** Closes an open diagram's code: in the corner beside the language, or alone where the corner is not drawn. */
+const doneButton = (entry: { setEditing: (value: boolean) => void }, place: string) => <button type="button" className={`whitespace-nowrap text-caption text-kh-text-muted hover:text-kh-text ${place}`} onClick={() => entry.setEditing(false)}>Done editing code</button>;
 
 export type RenderedEditorProps = {
   /** The Workspace whose documents `[[` offers. */
@@ -50,7 +52,7 @@ export type RenderedEditorProps = {
    * with `renderCode`, from the same lazily loaded module, because the languages are the reader's highlighter's and the
    * composer's first load must not reach it.
    */
-  renderCorner?: (code: string, language: string, onLanguage: (language?: string) => void, extra: ReactNode) => ReactNode;
+  renderCorner?: (code: string, language: string, onLanguage: ((language?: string) => void) | undefined, extra: ReactNode) => ReactNode;
   /** Colours code as it is typed, from the same lazily loaded module; plain until it is given (live code block spec, decision 3). */
   colourCode?: CodeColour;
   /** The document being edited, when there is one: `[[` does not offer it to itself. */
@@ -193,7 +195,10 @@ export function RenderedEditor(props: RenderedEditorProps) {
     const codeControllers = new Map<HTMLElement, () => void>();
     const codes = $prose(() => new Plugin({
       props: {
-        handleDOMEvents: { focus() { requestAnimationFrame(() => codeControllers.forEach(sync => sync())); return false; } },
+        handleDOMEvents: {
+          focus() { requestAnimationFrame(() => codeControllers.forEach(sync => sync())); return false; },
+          blur() { requestAnimationFrame(() => codeControllers.forEach(sync => sync())); return false; },
+        },
         nodeViews: {
           code_block(node, view, getPos) {
             const dom = document.createElement("div");
@@ -245,9 +250,14 @@ export function RenderedEditor(props: RenderedEditorProps) {
             let current = { dom, preview, pre, code: node.textContent, language: String(node.attrs.language ?? ""), editing: false, setEditing, setLanguage };
             const publish = () => queueMicrotask(() => { if (!cancelled) setCodeViews(previous => previous.some(item => item.dom === dom) ? previous.map(item => item.dom === dom ? current : item) : [...previous, current]); });
             const sync = () => {
-              if (!isDiagram(current.language)) return;
               const pos = getPos();
               if (pos === undefined) return;
+              // The caret on the block's first line is where the corner sits: the corner steps aside (globals.css).
+              const block = view.state.doc.nodeAt(pos);
+              const { head } = view.state.selection;
+              const firstLine = !!block && view.hasFocus() && head > pos && head < pos + block.nodeSize && !block.textBetween(0, head - pos - 1).includes("\n");
+              dom.toggleAttribute("data-caret-first-line", firstLine);
+              if (!isDiagram(current.language)) return;
               // Escape in the code selects the block: that ends the editing state, as "Done editing code" does.
               if (current.editing) {
                 if (view.state.selection instanceof NodeSelection && view.state.selection.from === pos) setEditing(false);
@@ -317,6 +327,8 @@ export function RenderedEditor(props: RenderedEditorProps) {
         editorRef.current = editor;
         // `editable` may have changed while the editor was building, when the effect below had no handle yet.
         editor.setEditable(latest.current.editable);
+        // And the highlighter may have arrived then too.
+        if (latest.current.colourCode) editor.action(ctx => { const view = ctx.get(editorViewCtx); view.dispatch(view.state.tr.setMeta(codeColourKey, RECOLOUR)); });
         latest.current.onReady(editor, openedWith);
       },
       () => {
@@ -385,6 +397,8 @@ export function RenderedEditor(props: RenderedEditorProps) {
     <button type="button" className="absolute bottom-1.5 right-1.5 rounded-md bg-kh-bg-subtle px-1.5 text-caption text-kh-text-muted opacity-0 transition-opacity hover:text-kh-text focus-visible:opacity-100 group-hover/code:opacity-100 [@media(hover:none)]:opacity-100" onClick={() => entry.setEditing(true)}>Edit code</button>
   </> : (
     // The reader's corner, over the code's top right: the language and Copy (live code block spec, decision 4).
-    props.renderCorner?.(entry.code, entry.language, entry.setLanguage, isDiagram(entry.language) && <button type="button" className="whitespace-nowrap px-1.5 text-caption text-kh-text-muted hover:text-kh-text" onClick={() => entry.setEditing(false)}>Done editing code</button>) ?? null
+    // A locked document's field only reads. Done is the diagram's way back, so it stands on its own while the corner has
+    // not loaded, or cannot.
+    props.renderCorner?.(entry.code, entry.language, props.editable ? entry.setLanguage : undefined, isDiagram(entry.language) && doneButton(entry, "px-1.5")) ?? (isDiagram(entry.language) ? doneButton(entry, "absolute right-1.5 top-1.5 h-6 rounded-md bg-kh-bg-subtle px-1.5") : null)
   ), entry.preview, String(codeViews.indexOf(entry))))}</>;
 }

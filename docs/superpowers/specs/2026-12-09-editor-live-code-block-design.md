@@ -28,8 +28,12 @@ block but a diagram, and is delivered in three parts, each its own pull request.
    author wrote becomes markup, and the document and its Markdown are unchanged by it.
    The reader's limits hold: a block over `MAX_HIGHLIGHT_CHARS`, a document past
    `MAX_HIGHLIGHT_DOCUMENT_CHARS`, output nested past `MAX_HIGHLIGHT_DEPTH`, a language the
-   highlighter does not have or a grammar that throws leaves the block plain. Only a block
-   whose text or language changed is coloured again; the rest reuse what they had.
+   highlighter does not have or a grammar that throws leaves the block plain. The budget is
+   spent as the reader spends it: a block passed by for its language or its size costs
+   nothing, and a block's cost counts the newline Markdown puts after its code. Only a block
+   whose text or language changed is coloured again; the rest reuse what they had. A block
+   being typed in keeps its colour, moved with the edit, and is coloured again once typing
+   pauses (150 ms) and no input method is composing, so no keystroke waits on the highlighter.
 3. **The highlighter is still loaded only when it is needed.** It is the same lazy module
    as before (`inline-code-preview.tsx`, loaded once the document holds a fence). Until it
    arrives the code is plain, and it is coloured when it does; typing is never held for it.
@@ -37,12 +41,16 @@ block but a diagram, and is delivered in three parts, each its own pull request.
    top right corner, where the reader shows the language and Copy, so the editor's page
    stays the page it saves (reader-measure spec §5). Notion puts the language at the top
    left; the reader's corner is kept instead, a recorded deviation. Copy copies the code
-   as written, without the newline Markdown puts after it, as the reader's does.
+   as written, without the newline Markdown puts after it, as the reader's does. The corner
+   sits over the first line, so while the caret is on that line it steps aside (fades out)
+   and comes back when it is pointed at or holds the focus; the caret is never under it, and
+   the block keeps the reader's height.
 5. **A diagram keeps its two states.** A `mermaid` block cannot be drawn while it is typed
    (it is drawn by the reader's queue, as an image). It is shown drawn, pressing it or its
    `Edit code` opens its code with the corner, and `Done editing code` or Escape closes it,
    exactly as today. A block whose language is changed to or from `mermaid` follows the
-   rule for its new language.
+   rule for its new language. `Done editing code` does not depend on the corner: where the
+   corner's module has not loaded, or cannot, it stands alone in the corner's place.
 6. **Escape is unchanged.** In the code, Escape selects the block; on the selected block it
    puts the caret back in it.
 7. **The visible block is the code's `<pre>`.** A comment's block handle and the review
@@ -59,7 +67,8 @@ block but a diagram, and is delivered in three parts, each its own pull request.
    backticks as typed (a language the highlighter lacks is allowed and stays plain, as in the
    reader). An empty field or `Plain text` writes a fence with none. Anything else is not
    written and the field shows the language again. Escape in the field puts the language
-   back and returns to the code.
+   back and returns to the code. Where the document cannot be written (locked, or not yet
+   allowed) the field only reads.
 9. **The new-note composer has the same block.** It is given the same code rendering as the
    document page: corner, colour, and a diagram's two states. It loads the module only once
    its draft holds a fence, so a composer opened on a note without code still does not load
@@ -70,7 +79,9 @@ block but a diagram, and is delivered in three parts, each its own pull request.
 10. **Three backticks and Enter make a code block.** In a paragraph holding nothing but
     ` ``` ` and an optional language word, with the caret at its end, Enter turns the paragraph
     into a code block of that language and puts the caret in it. ` ``` ` followed by a space
-    already does this (Milkdown's input rule) and is unchanged.
+    already does this (Milkdown's input rule) and is unchanged. Not in a list item's first
+    paragraph, where a code block cannot stand in its place: there Enter is the list's Enter,
+    as ` ``` ` and a space leaves it.
 11. **Select all starts with the code.** `Mod-a` in a code block selects that block's code. A
     second `Mod-a`, with all of it selected, selects the document as before. This already holds
     (`selectAllInSteps` takes a code block as the textblock it is); part 3 adds the test that
