@@ -36,6 +36,19 @@ function CompactSkill({ name, view }: { name: SkillName; view: View }) {
   );
 }
 
+/**
+ * A compact row in the Terminal view: command and access, and no disclosure. The commands are what a person selects
+ * and copies, and inside a <summary> a double-click would fold the row instead; the summary is in the Agent skills view.
+ * The left padding is the Agent skills row's disclosure marker, so a command does not move when the tab changes.
+ */
+function CompactTerminalSkill({ name }: { name: SkillName }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-start gap-1 pl-5">
+      <SkillCommand name={name} view="terminal" /><span className="ml-auto shrink-0 text-caption text-kh-text-muted">{pick(name).access}</span>
+    </div>
+  );
+}
+
 function pick(name: SkillName) {
   const skill = AGENT_SKILLS.find((candidate) => candidate.name === name);
   if (!skill) throw new Error(`unknown skill: ${name}`);
@@ -55,7 +68,7 @@ export function Skills({ compact, view }: { compact: boolean; view: View }) {
           <h3 id={`skill-flow-${view}-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
           <ul aria-labelledby={`skill-flow-${view}-${index}`} className="divide-y divide-kh-border">
             {flow.steps.map((step) => (
-              <li key={step} className="flex py-2">{compact ? <CompactSkill name={step} view={view} /> : <SkillStep name={step} view={view} />}</li>
+              <li key={step} className="flex py-2">{!compact ? <SkillStep name={step} view={view} /> : view === "terminal" ? <CompactTerminalSkill name={step} /> : <CompactSkill name={step} view={view} />}</li>
             ))}
           </ul>
         </div>

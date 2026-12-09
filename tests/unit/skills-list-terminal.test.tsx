@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { SkillsWithTerminal } from "@/components/task-knowledge/skills-list";
-import { AGENT_SKILLS, SKILL_FLOWS } from "@/components/task-knowledge/agent-skills";
+import { AGENT_SKILLS, SKILL_FLOWS, TERMINAL_ONLY } from "@/components/task-knowledge/agent-skills";
 
 let container: HTMLDivElement;
 let root: Root;
@@ -21,6 +21,13 @@ afterEach(async () => {
 const tab = (name: string) => [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find((element) => element.textContent === name)!;
 const panel = () => container.querySelector<HTMLElement>('[role="tabpanel"]')!;
 const codes = () => [...panel().querySelectorAll("ul code")].map((element) => element.textContent);
+
+it("keeps the commands out of a disclosure, so a double-click selects them", async () => {
+  await act(async () => root.render(<SkillsWithTerminal compact />));
+  await act(async () => tab("Terminal").click());
+  expect(panel().querySelector("summary")).toBeNull();
+  expect(panel().querySelector("details")).toBeNull();
+});
 
 for (const compact of [false, true]) {
   it(`${compact ? "compact" : "full"}: Agent skills first, then the same rows as terminal commands`, async () => {
@@ -40,6 +47,7 @@ for (const compact of [false, true]) {
     expect(text.slice(0, expected.length)).toEqual(expected);
     expect(panel().textContent).toContain("Each command starts with knowledge-hub.");
     expect(panel().textContent).toContain("Agent only");
+    for (const line of TERMINAL_ONLY) expect(panel().textContent).toContain(line.split(" <")[0].split(" --")[0]);
     expect(panel().textContent).toContain("knowledge-hub --help");
     expect(panel().querySelector<HTMLAnchorElement>('a[href="/help#tasks"]')?.textContent).toBe("Terminal guide");
   });

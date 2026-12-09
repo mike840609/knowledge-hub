@@ -31,8 +31,9 @@ no new token.
 - **Terminal** shows the same groups (`SKILL_FLOWS`), the same rows, in the same order, with the command
   slot showing what to type in a shell instead of the slash command. The summary and the access label
   (`Read`, `Write`, `Local edit`) are the same text as in the other view: one description per capability.
-  The compact form (one line per row, summary a disclosure away) applies to both, under the same rule as
-  today (after a machine is bound).
+  After a machine is bound the Agent skills rows are compact (one line, summary a disclosure away). The Terminal
+  rows are one line too, but with no disclosure: the commands are what a person selects and copies, and inside a
+  `<summary>` a double-click folds the row instead. The summaries are in the Agent skills view.
 - **The prefix is said once.** A line above the Terminal list reads "Each command starts with `knowledge-hub`",
   and each row shows only the command and its arguments (`search <words> [--tasks]`). With the prefix on every
   row a command wrapped to two or three lines in the page's narrow column (about 20rem); without it every
@@ -64,7 +65,7 @@ commands the skill wraps, as a person would type them, without the `knowledge-hu
 | `hub-read` | `read <path-or-id>`, `read --task <taskResultId>` |
 | `hub-feedback` | `feedback <documentId> [--all]` |
 | `hub-revise` | none (empty) |
-| `hub-export` | `export --new`, `export --task <taskId>` |
+| `hub-export` | `export --new < task.json`, `export --task <taskId> < task.json` (the content is JSON on stdin, which an agent writes; the setup document shows its shape) |
 | `hub-push` | `doc new --file <path>`, `doc update --file <path>` |
 
 A second export, `TERMINAL_ONLY`, lists the commands above that have no skill, in the same form (with their
@@ -85,7 +86,8 @@ unchanged.
 ### Words elsewhere
 
 - **In-app guide**, Tasks section (`/help#tasks`), both languages: one item saying the same
-  token works from a terminal, naming the six commands in a short example block and `knowledge-hub --help`.
+  token works from a terminal, naming the commands and `knowledge-hub --help`. It is visible text in the section, not
+  in a disclosure, because the Agents page's "Terminal guide" link opens that section.
   `user-guide-agent-access.test.ts` keeps passing; one assertion is added for the new item.
 - **`docs/task-export-setup.md` and `.zh-TW.md`:** a short "Using the commands yourself" paragraph at the
   start of §4 pointing at `--help`, and a line in each that the Agents page lists the commands.
@@ -96,7 +98,7 @@ unchanged.
 
 - A person who opens the Agents page can see, beside each skill, the command to run it in a terminal.
 - The page and the CLI cannot disagree without a failing test.
-- The setup flow stays where it is; the switch adds no height to the page when it is on Agent skills.
+- The setup flow stays where it is; the switch adds one tab row (about 37px) and nothing else on Agent skills.
 
 ## Non-goals
 
@@ -149,3 +151,6 @@ unchanged.
   at the narrow column before the first commit.
 - Verification screenshots come from a static harness that renders `SkillsWithTerminal` with the real Tailwind
   build in light and dark and at three widths; the page itself needs MariaDB, which this machine has not.
+- Review (2026-12-09) found that `export` reads its content from stdin, so the bare command waits on the
+  terminal; the rows show `< task.json`, and the guide item leaves `export` out. It also found that the "Terminal
+  guide" link opened a collapsed disclosure, and that commands inside a compact `<summary>` could not be selected.
