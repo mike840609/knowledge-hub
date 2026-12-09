@@ -170,15 +170,17 @@ test.describe("typing rules and keys in the rendered editor", () => {
     await expect(field).toBeHidden();
     await expect(selected).toHaveCount(0);
 
-    // (c) The code editor: Escape inside the code being edited ends editing and selects the block.
-    await surface.getByRole("button", { name: "Edit code", exact: true }).click({ force: true });
-    await expect(surface.getByRole("button", { name: "Done editing code" })).toBeVisible();
+    // (c) The code: Escape inside it selects the block (live code block spec, decision 6). A caret in the last
+    // paragraph first, so the toolbar (b) left over the words is gone before the code is pressed.
+    await surface.locator("p").last().click();
+    await settle();
+    await surface.locator("pre:visible code").click();
     await settle();
     await page.keyboard.press("Escape");
     await settle();
-    // Escape leaves the editing state and selects the code block; a second returns to the code.
+    // Escape selects the code block, which stays its code; a second returns to the code.
     await expect(selected).toHaveCount(1);
-    await expect(surface.getByRole("button", { name: "Edit code", exact: true })).toBeVisible();
+    await expect(surface.locator("pre:visible code")).toBeVisible();
     await page.keyboard.press("Escape");
     await settle();
     await expect(selected).toHaveCount(0);

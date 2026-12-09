@@ -1,0 +1,97 @@
+# A code block edited where it stands
+
+In the rendered editor a code block has two states. Shown, it is the reader's block
+(`InlineCodePreview`): coloured, with the language and Copy in its corner, and not
+editable. Pressed (or its `Edit code` button), that block is hidden and the raw
+`<pre><code>` takes its place: no colour, the `Language` select under it, and a
+`Done editing code` button to go back. Notion has one state: the block is always the
+code, coloured while it is typed, with the language and Copy over it. The swap is what
+reads as "not like Notion": the block jumps when it is pressed, loses its colour while it
+is edited, and asks to be closed again.
+
+The two states were deliberate (`2026-10-20-reader-measure-and-heading-scale-design.md`
+§5; `2026-11-15-editor-notion-parity-design.md`, "Not in scope"; 
+`2026-11-17-editor-notion-gaps-design.md`, decision 4). This spec replaces them for every
+block but a diagram, and is delivered in three parts, each its own pull request.
+
+## Part 1 — one state, coloured while edited
+
+1. **A code block is its code.** Outside a diagram (below), the editor shows the code
+   block's own editable `<pre><code>` at all times. There is no rendered copy in its place,
+   no `Edit code` and no `Done editing code`; a press puts the caret where it was pressed,
+   as in any other block. A long block is shown whole while it is edited, as Notion's is:
+   the reader's fold (`Show all N lines`) is for reading, and stays the reader's.
+2. **It is coloured as it is typed.** The colour is the reader's: the same highlighter
+   (`code-highlight.ts`, lowlight with `HIGHLIGHT_LANGUAGES`), the same `hljs-*` classes and
+   so the same `--kh-syntax-*` colours. It is applied as ProseMirror inline decorations,
+   which add `class` to spans around the text the document already holds; nothing the
+   author wrote becomes markup, and the document and its Markdown are unchanged by it.
+   The reader's limits hold: a block over `MAX_HIGHLIGHT_CHARS`, a document past
+   `MAX_HIGHLIGHT_DOCUMENT_CHARS`, output nested past `MAX_HIGHLIGHT_DEPTH`, a language the
+   highlighter does not have or a grammar that throws leaves the block plain. Only a block
+   whose text or language changed is coloured again; the rest reuse what they had.
+3. **The highlighter is still loaded only when it is needed.** It is the same lazy module
+   as before (`inline-code-preview.tsx`, loaded once the document holds a fence). Until it
+   arrives the code is plain, and it is coloured when it does; typing is never held for it.
+4. **The corner is the reader's corner.** The language field and Copy sit over the block's
+   top right corner, where the reader shows the language and Copy, so the editor's page
+   stays the page it saves (reader-measure spec §5). Notion puts the language at the top
+   left; the reader's corner is kept instead, a recorded deviation. Copy copies the code
+   as written, without the newline Markdown puts after it, as the reader's does.
+5. **A diagram keeps its two states.** A `mermaid` block cannot be drawn while it is typed
+   (it is drawn by the reader's queue, as an image). It is shown drawn, pressing it or its
+   `Edit code` opens its code with the corner, and `Done editing code` or Escape closes it,
+   exactly as today. A block whose language is changed to or from `mermaid` follows the
+   rule for its new language.
+6. **Escape is unchanged.** In the code, Escape selects the block; on the selected block it
+   puts the caret back in it.
+7. **The visible block is the code's `<pre>`.** A comment's block handle and the review
+   paths take the code's own `pre`, as they did while it was edited; a diagram's drawn copy
+   is handled as before.
+
+## Part 2 — the language field and the new-note composer
+
+8. **The language is typed.** The field is a text input with the highlighter's languages as
+   suggestions (`<input list>` with a `<datalist>`: the browser filters them as the name is
+   typed). It shows the fence's word, or `Plain text` when there is none. A value is taken
+   on Enter, on picking a suggestion, or when the field is left. It must be a fence's info
+   word — letters, digits and `+ # . _ -`, at most 32 characters — and is written after the
+   backticks as typed (a language the highlighter lacks is allowed and stays plain, as in the
+   reader). An empty field or `Plain text` writes a fence with none. Anything else is not
+   written and the field shows the language again. Escape in the field puts the language
+   back and returns to the code.
+9. **The new-note composer has the same block.** It is given the same code rendering as the
+   document page: corner, colour, and a diagram's two states. It loads the module only once
+   its draft holds a fence, so a composer opened on a note without code still does not load
+   the highlighter.
+
+## Part 3 — keys
+
+10. **Three backticks and Enter make a code block.** In a paragraph holding nothing but
+    ` ``` ` and an optional language word, with the caret at its end, Enter turns the paragraph
+    into a code block of that language and puts the caret in it. ` ``` ` followed by a space
+    already does this (Milkdown's input rule) and is unchanged.
+11. **Select all starts with the code.** `Mod-a` in a code block selects that block's code. A
+    second `Mod-a`, with all of it selected, selects the document as before. This already holds
+    (`selectAllInSteps` takes a code block as the textblock it is); part 3 adds the test that
+    keeps it.
+12. **Backspace at the start of an empty code block makes it a paragraph.** With the caret in
+    an empty code block, Backspace turns it into an empty paragraph, as it does an empty
+    heading. In a code block that holds code, Backspace at its start does not pour the code
+    into the block before it: nothing happens, and the code stays a code block.
+
+## Not in scope
+
+- Wrapping long lines and a caption: Markdown has no place to keep either.
+- A diagram's split view (code and drawing side by side).
+- Remembering the last language chosen for a new block.
+
+## Superseded
+
+- `2026-10-20-reader-measure-and-heading-scale-design.md` §5, "Edit code under each code
+  block": now only for a diagram (decision 5).
+- `2026-11-15-editor-notion-parity-design.md`, "Not in scope", "`Edit code` before an
+  existing code block becomes editable": withdrawn, except for a diagram.
+- `2026-11-17-editor-notion-gaps-design.md`, decision 4: now only for a diagram.
+- `frontend-design-language.md`, "Editor" (the code block paragraph and the 2026-11-17
+  amendment), amended in place to match.

@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Copy } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
 type Outcome = "copied" | "failed" | null;
@@ -35,8 +35,10 @@ export function codeAsWritten(text: string): string {
  *
  * `failureHint`, when given, follows "Could not copy." and is shown longer: what to do by hand, where
  * what is on the page is not what the button copies.
+ *
+ * `leading`, when given, takes the language's place: the editor's language field (live code block spec, decision 4).
  */
-export function CopyCodeButton({ language, text, label = "Copy code", failureHint }: { language?: string; text?: string; label?: string; failureHint?: string }) {
+export function CopyCodeButton({ language, text, label = "Copy code", failureHint, leading }: { language?: string; text?: string; label?: string; failureHint?: string; leading?: ReactNode }) {
   const [outcome, setOutcome] = useState<Outcome>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -61,7 +63,8 @@ export function CopyCodeButton({ language, text, label = "Copy code", failureHin
   return (
     // Opaque, so a long line scrolling under the corner does not show through the icon. Not printed: a page is.
     <div className="absolute right-1.5 top-1.5 flex items-center rounded-md bg-kh-bg-subtle print:hidden">
-      {language && (
+      {leading}
+      {!leading && language && (
         <span title={language} className="max-w-32 truncate pl-1.5 font-mono text-caption text-kh-text-muted">
           {language}
         </span>

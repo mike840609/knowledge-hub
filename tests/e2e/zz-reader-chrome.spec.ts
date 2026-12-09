@@ -4,7 +4,7 @@ import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 /**
  * The editable document page, read rather than written: an external link says it leaves, as the
  * reader's does; the Markdown toggle sits with the page's actions instead of on a row of its own
- * above the title; and a code block's Edit code shows when it is wanted, not under every block.
+ * above the title; and a diagram's Edit code shows when it is wanted, not under every diagram.
  * Sorted last for the reason zz-reading-code.spec.ts gives.
  */
 
@@ -15,10 +15,10 @@ const MARKDOWN = [
   "After.",
 ].join("\n");
 
-async function open(page: Page) {
+async function open(page: Page, markdown = MARKDOWN) {
   await page.setViewportSize({ width: 1440, height: 900 });
   const workspaceId = await mySpace(page);
-  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Chrome ${Date.now().toString(36)}`, markdown: MARKDOWN } });
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Chrome ${Date.now().toString(36)}`, markdown } });
   expect(created.ok()).toBe(true);
   const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
   await page.goto(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`);
@@ -63,8 +63,9 @@ test("the Markdown toggle is one of the page's actions, and the title is not pus
   expect(title!.y - editor!.y).toBeLessThan(8);
 });
 
-test("Edit code shows on hover and on keyboard focus, and stays while the code is being edited", async ({ page }) => {
-  await open(page);
+test("a diagram's Edit code shows on hover and on keyboard focus, and Done stays while its code is being edited", async ({ page }) => {
+  // Only a diagram has Edit code: every other block is its code (live code block spec, decisions 1, 5).
+  await open(page, "# Diagram probe\n\n```mermaid\nflowchart LR\nA --> B\n```\n\nAfter.");
   const edit = page.getByRole("button", { name: "Edit code", exact: true });
   const opacity = () => edit.evaluate((element) => getComputedStyle(element).opacity);
   await page.mouse.move(5, 5);
@@ -84,23 +85,20 @@ test("Edit code shows on hover and on keyboard focus, and stays while the code i
   await expect.poll(() => done.evaluate((element) => getComputedStyle(element).opacity)).toBe("1");
 });
 
-test("a code block in the editor is drawn as the reader draws it: one box, and the reader's height", async ({ page }) => {
+test("a code block in the editor sits where the reader's does: one box, and the reader's height", async ({ page }) => {
   await open(page);
-  const preview = page.locator("[data-inline-code-preview]").first();
-  await expect(preview.locator("pre")).toBeVisible();
-  // The editor's rule for the raw code it edits must not reach the reader's block it shows: that drew a second
-  // box inside the first, and its margins, so the editor's page ran longer than the page it saves.
-  const inner = await preview.locator("pre").evaluate((pre) => {
-    const style = getComputedStyle(pre);
-    return { border: style.borderTopWidth, margin: style.marginTop, background: style.backgroundColor };
-  });
-  expect(inner).toEqual({ border: "0px", margin: "0px", background: "rgba(0, 0, 0, 0)" });
-  // Where the block and the paragraph after it sit, from the top of the document's first heading.
+  // The editor's block is its own code, and its corner holds the language and Copy where the reader's does.
+  const editing = page.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editing.locator("pre:not([hidden])")).toHaveCount(1);
+  await expect(editing.getByRole("button", { name: "Copy code" })).toBeVisible();
+  // Where the block and the paragraph after it sit, from the top of the document's first heading. The reader's box
+  // is its `[data-code-block]`; the editor's is the code's own `pre`.
   const layout = (root: string) => page.evaluate((selector) => {
     const scope = document.querySelector(selector)!;
     const top = scope.querySelector("h1")!.getBoundingClientRect().top;
-    const box = scope.querySelector("[data-code-block]")!.getBoundingClientRect();
-    const code = getComputedStyle(scope.querySelector("[data-code-block] pre code")!);
+    const block = scope.querySelector("[data-code-block]") ?? scope.querySelector("pre:not([hidden])")!;
+    const box = block.getBoundingClientRect();
+    const code = getComputedStyle(block.querySelector("code")!);
     const after = Array.from(scope.querySelectorAll("p")).find((p) => p.textContent === "After.")!.getBoundingClientRect();
     // An inline-code chip's padding on a block's <code> indents only its first line.
     return { block: Math.round(box.top - top), height: Math.round(box.height), after: Math.round(after.top - top), codePadding: code.paddingLeft };
@@ -109,7 +107,7 @@ test("a code block in the editor is drawn as the reader draws it: one box, and t
 
   await page.goto(`${page.url()}?revision=1`);
   await expect(page.locator("article [data-code-block]")).toBeVisible();
-  // Edit code takes no room of its own until the code is being edited: the editor's page is the reader's page.
+  // The corner takes no room of its own: the editor's page is the reader's page.
   expect(editor).toEqual(await layout("article"));
   expect(editor.codePadding).toBe("0px");
 });

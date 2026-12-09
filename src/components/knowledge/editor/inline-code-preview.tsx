@@ -1,7 +1,10 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { Select } from "@/components/ui/select";
-import { HIGHLIGHT_LANGUAGES } from "../code-highlight";
+import { CopyCodeButton } from "../copy-code-button";
+import { codeRuns, HIGHLIGHT_LANGUAGES, MAX_HIGHLIGHT_DOCUMENT_CHARS } from "../code-highlight";
+import type { CodeColour } from "./code-colour";
 import { MarkdownRenderer } from "../markdown-renderer";
 
 /** Loaded only by an existing inline document, never by the new-note composer. */
@@ -11,6 +14,9 @@ export function InlineCodePreview({ code, language }: { code: string; language: 
   const fence = "`".repeat(longest + 1);
   return <MarkdownRenderer markdown={`${fence}${language}\n${code}\n${fence}`} />;
 }
+
+/** The editor's colour for code as it is typed: the reader's highlighter and limits (live code block spec, decision 2). */
+export const codeColour: CodeColour = { runs: codeRuns, maxDocumentChars: MAX_HIGHLIGHT_DOCUMENT_CHARS };
 
 /** Plain text first, then what the reader's highlighter registers (code-highlight.ts); a fence naming anything else keeps its own entry, so opening the field never loses it. */
 const LANGUAGE_NAMES = Object.keys(HIGHLIGHT_LANGUAGES).sort();
@@ -26,4 +32,9 @@ export function CodeLanguageField({ language, onChange }: { language: string; on
       </Select>
     </label>
   );
+}
+
+/** The corner over a block's code in the editor, where the reader shows the language and Copy (live code block spec, decision 4). */
+export function CodeCorner({ code, language, onLanguage, children }: { code: string; language: string; onLanguage: (language: string) => void; children?: ReactNode }) {
+  return <CopyCodeButton text={code} leading={<><CodeLanguageField language={language} onChange={onLanguage} />{children}</>} />;
 }

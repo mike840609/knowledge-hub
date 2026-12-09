@@ -102,7 +102,8 @@ documents are read in.
     nothing can point (`hover: none`). It is never removed from the page or the
     accessibility tree, only made transparent. While the code is not being edited it sits
     over the block's lower right corner and takes no room of its own. While editing, it is
-    in the flow as before.
+    in the flow as before. (Amended 2026-12-09: a diagram only; every other code block is
+    always its code, `2026-12-09-editor-live-code-block-design.md`.)
 - **The editor draws a code block as the reader does.** The editor shows the reader's
   block (`InlineCodePreview` → `MarkdownRenderer`), but `.kh-editor pre`, the rule for
   the raw code being edited, also reached the reader's `<pre>` inside it. It drew a second

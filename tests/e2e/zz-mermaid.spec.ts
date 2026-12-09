@@ -72,8 +72,10 @@ async function expectReadsAsOnePage(page: Page) {
   await expect(broken.locator("pre")).toHaveText(/A\[Unclosed --> B/);
   await expect(broken.locator("summary")).toBeHidden();
 
-  // Another language is not a diagram.
-  await expect(page.locator("article [data-code-block]")).toHaveCount(4);
+  // Another language is not a diagram: it is code, in no figure — the reader's block, or the editor's own code.
+  const other = page.locator("article pre:visible").filter({ hasText: "const a = 1;" });
+  await expect(other).toHaveCount(1);
+  await expect(other.locator("xpath=ancestor::figure")).toHaveCount(0);
   // Nothing of a diagram is in the page as markup.
   // (The copy button's own icon is an <svg>; a diagram's markup is any other.)
   await expect(page.locator("article svg:not(button svg), article foreignObject, article script, article style, body > svg, [id^='kh-diagram'], [id^='dkh-diagram'], img[onerror]")).toHaveCount(0);

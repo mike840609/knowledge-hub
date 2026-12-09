@@ -7,7 +7,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
-import { CodeLanguageField } from "@/components/knowledge/editor/inline-code-preview";
+import { CodeCorner, codeColour } from "@/components/knowledge/editor/inline-code-preview";
+import type { CodeColour } from "@/components/knowledge/editor/code-colour";
 import { RenderedEditor } from "@/components/knowledge/editor/rendered-editor";
 import { tableActions } from "@/components/knowledge/editor/table-actions";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
@@ -157,42 +158,42 @@ describe("code block keys (19)", () => {
   });
 });
 
-describe("code language field (19)", () => {
-  function mount(markdown: string) {
+describe("code language field (19), a block edited where it stands (live code block spec)", () => {
+  function mount(markdown: string, colourCode?: CodeColour) {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     mounted.push(root);
     let ready!: (editor: MarkdownEditor) => void;
     const built = new Promise<MarkdownEditor>(resolve => { ready = resolve; });
-    act(() => root.render(createElement(RenderedEditor, {
+    const props = (colour?: CodeColour) => createElement(RenderedEditor, {
       workspaceId: "00000000-0000-4000-8000-000000000001", markdown, editable: true, renderCode: code => createElement("div", { "data-fake-preview": "" }, code),
-      renderLanguage: (language, onChange) => createElement(CodeLanguageField, { language, onChange }),
+      renderCorner: (code, language, onLanguage, extra) => createElement(CodeCorner, { code, language, onLanguage }, extra), colourCode: colour,
       onReady: editor => ready(editor), onFail() {}, onUserEdit() {}, onMarkdown() {},
-    })));
-    return { container, built };
+    });
+    act(() => root.render(props(colourCode)));
+    return { container, built, colour: (colour: CodeColour) => act(() => root.render(props(colour))) };
   }
   const flush = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
-  it("a press on the rendered code edits it, as Notion's does", async () => {
-    const markdown = "```js\nconst a = 1;\n```\n";
-    const { container, built } = mount(markdown);
+  const buttons = (container: HTMLElement) => [...container.querySelectorAll("button")].map(button => button.textContent || button.getAttribute("aria-label"));
+  it("a code block is its code: editable, with the language and Copy in its corner and no Edit code (decisions 1, 4)", async () => {
+    const { container, built } = mount("```js\nconst a = 1;\n```\n");
     await built;
     await flush();
-    expect(container.querySelector("select")).toBeNull();
-    const preview = container.querySelector<HTMLElement>("[data-fake-preview]")!;
-    act(() => { preview.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
-    await flush();
+    const pre = container.querySelector<HTMLElement>("pre")!;
+    expect(pre.hidden).toBe(false);
+    expect(pre.textContent).toBe("const a = 1;");
+    expect(container.querySelector("[data-fake-preview]")).toBeNull();
     expect(container.querySelector("select")).not.toBeNull();
+    expect(buttons(container)).toContain("Copy code");
+    expect(buttons(container)).not.toContain("Edit code");
+    expect(buttons(container)).not.toContain("Done editing code");
   });
-  it("shows only while the block is being edited, writes the fence's language, and writes none for Plain text", async () => {
+  it("writes the fence's language, and writes none for Plain text", async () => {
     const markdown = "```js\nconst a = 1;\n```\n\nSee [[Target]]\n";
     const { container, built } = mount(markdown);
     const editor = await built;
     await flush();
-    expect(container.querySelector("select")).toBeNull();
-    act(() => { [...container.querySelectorAll("button")].find(b => b.textContent === "Edit code")!.click(); });
-    await flush();
     const select = container.querySelector("select")!;
-    expect(select).not.toBeNull();
     const options = [...select.options].map(option => option.value);
     expect(options[0]).toBe("");
     expect(select.options[0].textContent).toBe("Plain text");
@@ -206,11 +207,65 @@ describe("code language field (19)", () => {
     change("");
     expect(editor.getMarkdown()).toContain("```\nconst a = 1;\n```");
     expect(links(editor.getMarkdown())).toEqual(links(markdown));
-    // Done editing, with the caret out of the block, as a click on the button leaves it.
+  });
+  it("colours the code as the reader nests it, and leaves the Markdown as it was (decision 2)", async () => {
+    const markdown = "```js\nconst a = `x${b}`;\n```\n";
+    const { container, built } = mount(markdown, codeColour);
+    const editor = await built;
+    await flush();
+    const code = container.querySelector("pre code")!;
+    expect(code.querySelector(".hljs-keyword")?.textContent).toBe("const");
+    // The reader's nesting: the substitution inside the string, as `rehypeCodeHighlight` draws it.
+    expect(code.querySelector(".hljs-string .hljs-subst")?.textContent).toBe("${b}");
+    expect(code.textContent).toBe("const a = `x${b}`;");
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+  it("is plain until the highlighter arrives, and coloured once it does (decision 3)", async () => {
+    const { container, built, colour } = mount("```python\ndef f(): pass\n```\n");
+    await built;
+    await flush();
+    expect(container.querySelector("pre code span")).toBeNull();
+    colour(codeColour);
+    await flush();
+    expect(container.querySelector("pre code .hljs-keyword")?.textContent).toBe("def");
+  });
+  it("leaves a block plain past the reader's limits and in a language it does not have", async () => {
+    const { container, built } = mount(`\`\`\`js\n${"x;\n".repeat(7000)}\`\`\`\n\n\`\`\`klingon\nqapla\n\`\`\`\n`, codeColour);
+    await built;
+    await flush();
+    expect(container.querySelectorAll("pre code span")).toHaveLength(0);
+  });
+  it("a diagram keeps its two states: drawn, then its code on a press, then drawn again on Done (decision 5)", async () => {
+    const { container, built } = mount("```mermaid\nflowchart LR\nA --> B\n```\n\nAfter\n");
+    const editor = await built;
+    await flush();
+    expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(true);
+    expect(container.querySelector("select")).toBeNull();
+    const preview = container.querySelector<HTMLElement>("[data-fake-preview]")!;
+    act(() => { preview.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })); });
+    await flush();
+    expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(false);
+    expect(container.querySelector("select")).not.toBeNull();
+    // With the caret out of the block, as a click on the button leaves it.
     const v = editor.action(ctx => ctx.get(editorViewCtx));
     act(() => { v.dispatch(v.state.tr.setSelection(TextSelection.atEnd(v.state.doc))); [...container.querySelectorAll("button")].find(b => b.textContent === "Done editing code")!.click(); });
     await flush();
-    expect(container.querySelector("select")).toBeNull();
+    expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(true);
+    expect(buttons(container)).toContain("Edit code");
+  });
+  it("a block made a diagram stays open until it is closed, and one made code again is its code", async () => {
+    const { container, built } = mount("```js\nflowchart LR\n```\n");
+    const editor = await built;
+    await flush();
+    const change = (language: string) => act(() => { const v = editor.action(ctx => ctx.get(editorViewCtx)); v.dispatch(v.state.tr.setNodeMarkup(0, undefined, { ...v.state.doc.firstChild!.attrs, language })); });
+    change("mermaid");
+    await flush();
+    expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(false);
+    expect(buttons(container)).toContain("Done editing code");
+    change("js");
+    await flush();
+    expect(container.querySelector<HTMLElement>("pre")!.hidden).toBe(false);
+    expect(buttons(container)).not.toContain("Done editing code");
   });
 });
 
@@ -288,7 +343,7 @@ it("leaves a control inside the rendered code block alone", async () => {
   act(() => root.render(createElement(RenderedEditor, {
     workspaceId: "00000000-0000-4000-8000-000000000001", markdown, editable: true,
     renderCode: code => createElement("details", null, createElement("summary", null, "Source"), createElement("pre", null, code)),
-    renderLanguage: (language, onChange) => createElement(CodeLanguageField, { language, onChange }),
+    renderCorner: (code, language, onLanguage, extra) => createElement(CodeCorner, { code, language, onLanguage }, extra),
     onReady: editor => ready(editor), onFail() {}, onUserEdit() {}, onMarkdown() {},
   })));
   await built;
