@@ -34,14 +34,15 @@ no new token.
   After a machine is bound the Agent skills rows are compact (one line, summary a disclosure away). The Terminal
   rows are one line too, but with no disclosure: the commands are what a person selects and copies, and inside a
   `<summary>` a double-click folds the row instead. The summaries are in the Agent skills view.
-- **The prefix is said once.** A line above the Terminal list reads "Each command starts with `knowledge-hub`",
-  and each row shows only the command and its arguments (`search <words> [--tasks]`). With the prefix on every
-  row a command wrapped to two or three lines in the page's narrow column (about 20rem); without it every
-  row but the two-command ones is one line, as in the Agent skills view.
+- **Every row starts with `kh`.** The CLI ships a second bin name, `kh`, for `knowledge-hub`
+  (`tools/knowledge-hub/package.json`, same file), and each Terminal row shows `kh search <words> [--tasks]`, so a
+  copied row runs as it is. A line above the list says `kh` is short for `knowledge-hub` and either name works.
+  (Amended 2026-12-10: the prefix was said once because `knowledge-hub` on every row wrapped a command to two or three
+  lines in the page's narrow column, about 20rem; `kh ` is three characters, so that reason is gone.)
 - A row with no terminal command, `hub-revise` (the agent edits a local file; no CLI command does that),
   stays in place and says "Agent only" where the command would be, so the two views line up row for row.
 - Under the Terminal list, one line names the commands that have no skill: `status`, `doc list`,
-  `doc pull` and `doc attach` (`configure` and `install-agent` are the setup line's), and says that `knowledge-hub --help` lists
+  `doc pull` and `doc attach` (`configure` and `install-agent` are the setup line's), and says that `kh --help` lists
   every command and flag. A link, "Terminal guide", goes to `/help#tasks`, the public in-app guide.
 - The switch state lives in component state only. Nothing is written to `localStorage`, a cookie or the
   URL; a reload returns to Agent skills.
