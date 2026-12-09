@@ -30,13 +30,21 @@ async function openEditor(page: Page, documentUrl: string) {
   return surface;
 }
 
-/** Waits for the autosave, then reads the document's exported Markdown. */
-async function save(page: Page) {
+/**
+ * Waits for the autosave, then reads the document's exported Markdown. The status reads "saved" until the
+ * debounce notices the edit, so a slow run can see it before the write starts: `until`, a text the saved
+ * Markdown must hold, makes the read wait for that write instead of returning the revision before it.
+ */
+async function save(page: Page, until?: string) {
   await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
   const documentId = new URL(page.url()).pathname.split("/").at(-1);
-  const exported = await page.request.get(`/api/documents/${documentId}/export`);
-  expect(exported.ok()).toBe(true);
-  return exported.text();
+  const read = async () => {
+    const exported = await page.request.get(`/api/documents/${documentId}/export`);
+    expect(exported.ok()).toBe(true);
+    return exported.text();
+  };
+  if (until !== undefined) await expect.poll(read, ROUND_TRIP).toContain(until);
+  return read();
 }
 
 /** The next successful write of the document, so a save after an undo is not read from a stale "saved". */
@@ -115,7 +123,7 @@ test.describe("pasting blocks into a toggle's title", () => {
     await expect(body.locator("p").first()).toHaveText("Pasted two.");
     await expect(body.getByText("Body", { exact: true })).toBeVisible();
     expect((await toggles(surface)).empty).toBe(0);
-    const markdown = await save(page);
+    const markdown = await save(page, "<summary>OuterPasted one.</summary>");
     expect(markdown).toContain("<summary>OuterPasted one.</summary>");
     expect(markdown.indexOf("Pasted two.")).toBeLessThan(markdown.indexOf("Body"));
   });
@@ -129,7 +137,7 @@ test.describe("pasting blocks into a toggle's title", () => {
     const body = surface.locator("details [data-details-body]");
     await expect(body.locator("li")).toHaveText("y");
     expect((await toggles(surface)).empty).toBe(0);
-    const markdown = await save(page);
+    const markdown = await save(page, "<summary>Outerx</summary>");
     expect(markdown).toContain("<summary>Outerx</summary>");
     expect(markdown).toContain("- y");
   });
@@ -147,7 +155,7 @@ test.describe("a selection from a title through its toggle", () => {
     expect(rendered.empty).toBe(0);
     await expect(surface.getByText("Body", { exact: true })).toHaveCount(0);
     await expect(surface.getByText("After", { exact: true })).toHaveCount(0);
-    const pasted = await save(page);
+    const pasted = await save(page, "<summary>Pasted toggle</summary>");
     expect(pasted).toContain("<summary>Pasted toggle</summary>");
 
     await surface.focus();
@@ -217,7 +225,7 @@ test.describe("an in-cell copy, a whole title and a closed paragraph pasted into
     const rendered = await toggles(surface);
     expect(rendered.count).toBe(1);
     expect(rendered.empty).toBe(0);
-    expect(await save(page)).toContain("<summary>Outerd1</summary>");
+    expect(await save(page, "<summary>Outerd1</summary>")).toContain("<summary>Outerd1</summary>");
   });
 
   test("the whole title of a toggle with an empty body, pasted over, is replaced; the toggle stays", async ({ page }) => {
@@ -238,7 +246,7 @@ test.describe("an in-cell copy, a whole title and a closed paragraph pasted into
     await expect(surface.locator("details summary")).toHaveText("New title");
     await expect(surface.locator("details")).toHaveCount(1);
     await expect(surface.getByText("After", { exact: true })).toBeVisible();
-    expect(await save(page)).toContain("<summary>New title</summary>");
+    expect(await save(page, "<summary>New title</summary>")).toContain("<summary>New title</summary>");
   });
 
   test("a closed single paragraph runs into a toggle's title as text", async ({ page }) => {
@@ -250,6 +258,6 @@ test.describe("an in-cell copy, a whole title and a closed paragraph pasted into
     const rendered = await toggles(surface);
     expect(rendered.count).toBe(1);
     expect(rendered.empty).toBe(0);
-    expect(await save(page)).toContain("<summary>OuterClosed one.</summary>");
+    expect(await save(page, "<summary>OuterClosed one.</summary>")).toContain("<summary>OuterClosed one.</summary>");
   });
 });
