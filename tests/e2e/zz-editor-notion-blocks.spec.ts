@@ -132,15 +132,19 @@ test.describe("blocks in the rendered editor", () => {
 
   test("a new code block starts in the language chosen last (live code block spec, decision 14)", async ({ page }) => {
     const workspaceId = await mySpace(page);
-    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Last language"), "```js\nconst a = 1;\n```\n\nAfter"));
+    const surface = await openEditor(page, await createNote(page, workspaceId, unique("Last language"), "```js\nfunc main() {}\n```\n\nAfter"));
     const language = surface.getByRole("combobox", { name: "Language" });
     await language.fill("go");
     await language.press("Enter");
     await expect(language).toHaveValue("go");
-    // The new language's colours are drawn 150ms later (RECOLOUR_AFTER_MS); a transaction that lands while the mouse is
-    // down puts ProseMirror's caret back over the one the click placed, so the click waits for it, as no hand is faster.
-    await page.waitForTimeout(250);
+    // The new language's colours are drawn a moment later (RECOLOUR_AFTER_MS): `func` is a keyword in Go, not in JavaScript.
+    await expect(surface.locator("pre code .hljs-keyword", { hasText: "func" })).toBeVisible();
+    // Enter took the caret back to the code's one line; the corner marks it there from ProseMirror's own selection.
+    const block = surface.locator("[data-caret-first-line]");
+    await expect(block).toHaveCount(1);
     await surface.locator("p").last().click();
+    // ProseMirror learns of the click on `selectionchange`, a task later: the keys wait until the caret has left the code.
+    await expect(block).toHaveCount(0);
     await page.keyboard.press("End");
     await page.keyboard.press("Enter");
     await page.keyboard.type("```");
