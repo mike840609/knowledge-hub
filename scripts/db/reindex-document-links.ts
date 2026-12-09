@@ -22,26 +22,36 @@ import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links"
  * The index is derived data: this reads Markdown and writes only the two index
  * tables, and it decides nothing about who can read what.
  */
-export type ReindexResult = { indexed: number; skipped: number };
+export type ReindexResult = { indexed: number; skipped: number; failed: number };
 
 export async function reindexDocumentLinks(pool: Pool, options: { batchSize?: number } = {}): Promise<ReindexResult> {
   const batchSize = options.batchSize ?? 200;
   const unitOfWork = new MariaDbUnitOfWork(pool);
   let indexed = 0;
   let skipped = 0;
+  let failed = 0;
   let after: string | undefined;
   for (;;) {
     const ids = await unitOfWork.run((repositories) => repositories.links.listStaleDocumentIds(batchSize, after));
     if (ids.length === 0) break;
     for (const documentId of ids) {
-      const done = await unitOfWork.run(async (repositories) => {
-        const document = await repositories.documents.lockById(documentId);
-        if (!document) return false;
-        const current = await repositories.revisions.findCurrent(documentId);
-        if (!current) return false;
-        await repositories.links.replaceForDocument({ documentId, revisionId: current.id, links: extractDocumentLinks(current.markdown) });
-        return true;
-      });
+      // One document that fails (a lock wait, a row the schema refuses) is counted and passed over: it stays stale,
+      // and every document after it is still repaired, so a failure that repeats cannot hold the rest back.
+      let done: boolean;
+      try {
+        done = await unitOfWork.run(async (repositories) => {
+          const document = await repositories.documents.lockById(documentId);
+          if (!document) return false;
+          const current = await repositories.revisions.findCurrent(documentId);
+          if (!current) return false;
+          await repositories.links.replaceForDocument({ documentId, revisionId: current.id, links: extractDocumentLinks(current.markdown) });
+          return true;
+        });
+      } catch (error) {
+        failed += 1;
+        console.error(`Link index: document ${documentId} failed: ${error instanceof Error ? error.message : String(error)}`);
+        continue;
+      }
       if (done) indexed += 1;
       else skipped += 1;
     }
@@ -49,7 +59,7 @@ export async function reindexDocumentLinks(pool: Pool, options: { batchSize?: nu
     // indexed stays stale and would otherwise be listed forever.
     after = ids[ids.length - 1];
   }
-  return { indexed, skipped };
+  return { indexed, skipped, failed };
 }
 
 const HELP = `Usage: npx tsx scripts/db/reindex-document-links.ts [--target dev|test|e2e] [--batch-size N]
@@ -79,7 +89,10 @@ async function main(): Promise<void> {
   const pool = createDatabasePool(databaseConfig(target));
   try {
     const result = await reindexDocumentLinks(pool, { batchSize });
-    console.log(`Link index up to date: ${result.indexed} document(s) indexed, ${result.skipped} skipped.`);
+    if (result.failed > 0) {
+      console.error(`Link index: ${result.indexed} document(s) indexed, ${result.skipped} skipped, ${result.failed} failed and still stale.`);
+      process.exitCode = 1;
+    } else console.log(`Link index up to date: ${result.indexed} document(s) indexed, ${result.skipped} skipped.`);
   } finally {
     await pool.end();
   }

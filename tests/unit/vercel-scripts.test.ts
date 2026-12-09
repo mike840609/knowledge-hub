@@ -211,7 +211,8 @@ describe("vercel-build.mjs ordering", () => {
     const build = join(dir, "build.mjs");
     const npm = join(dir, "npm");
     // The stub `npm` names the script it was asked to run, the URL it was given, and fails a script listed in FAIL.
-    const stub = (fail: string) => `#!/bin/sh\necho "NPM $2 $KM_DB_URL"\ncase "$2" in ${fail}) exit 4;; esac\nexit 0\n`;
+    // `exec sleep` for a script listed in SLOW: the build's SIGKILL then ends the sleep itself, not a shell around it.
+    const stub = (fail: string, slow = "none") => `#!/bin/sh\necho "NPM $2 $KM_DB_URL"\ncase "$2" in ${fail}) exit 4;; ${slow}) exec sleep 20;; esac\nexit 0\n`;
     try {
       writeFileSync(build, 'console.log("BUILD"); process.exit(0);\n');
       chmodSync(build, 0o755);
@@ -223,8 +224,8 @@ describe("vercel-build.mjs ordering", () => {
         KM_DB_URL: "mysql://pooled/db",
         KM_VERCEL_BUILD_SCRIPT: build,
       };
-      const go = (fail: string, extra: Record<string, string> = {}) => {
-        writeFileSync(npm, stub(fail));
+      const go = (fail: string, extra: Record<string, string> = {}, slow?: string) => {
+        writeFileSync(npm, stub(fail, slow));
         chmodSync(npm, 0o755);
         return spawnSync(process.execPath, ["scripts/vercel-build.mjs"], { encoding: "utf8", env: { ...env, ...extra } });
       };
@@ -234,13 +235,23 @@ describe("vercel-build.mjs ordering", () => {
       const order = ["BUILD", "NPM db:migrate mysql://direct/db", "NPM db:reindex-document-links mysql://direct/db"].map(line => ok.stdout.indexOf(line));
       expect(order.every(index => index >= 0)).toBe(true);
       expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(ok.stderr).not.toContain("did not finish");
 
       const repairFails = go("db:reindex-document-links");
       expect(repairFails.status).toBe(0);
+      expect(repairFails.stderr).toContain("did not finish (exit 4)");
       expect(repairFails.stderr).toContain("npm run db:reindex-document-links");
+
+      // A repair that hangs is stopped at its limit, and the deploy still goes ahead.
+      const started = Date.now();
+      const hangs = go("none", { KM_REINDEX_TIMEOUT_MS: "500" }, "db:reindex-document-links");
+      expect(hangs.status).toBe(0);
+      expect(hangs.stderr).toContain("stopped after 500 ms");
+      expect(Date.now() - started).toBeLessThan(15_000);
 
       const migrationFails = go("db:migrate");
       expect(migrationFails.status).toBe(4);
+      expect(migrationFails.stdout).not.toContain("repairing the link index");
       expect(migrationFails.stdout).not.toContain("db:reindex-document-links");
 
       const off = go("none", { KM_REINDEX_ON_BUILD: "0" });

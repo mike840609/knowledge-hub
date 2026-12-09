@@ -47,6 +47,9 @@ are simply found stale by the next pass.
   document, read its current revision under the lock, replace its edges. A save
   that lands mid-run waits for the lock and then indexes itself; the script
   never writes an older revision's links over a newer one.
+- **One failing document does not stop the rest.** It is logged and counted as failed, the run
+  goes on, and the script exits non-zero at the end; the document stays stale until a later run
+  succeeds.
 - **Every document, archived included**, so restoring a document needs no
   index write.
 - Cost is one Markdown parse and three statements per document; a vault of a

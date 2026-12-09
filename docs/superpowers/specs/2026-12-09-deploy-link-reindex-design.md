@@ -71,12 +71,23 @@ everything before the repair.
 
 ### 2. Failure policy
 
-A non-zero exit from the repair **does not fail the deployment**. The build logs a warning naming
-the manual command (`npm run db:reindex-document-links`) and the runbook, then exits 0.
+The repair **never fails the deployment**. That holds when it exits non-zero, when it cannot be
+started, and when it runs out of time. The build logs a warning naming the manual command
+(`KM_DB_URL="<direct URL>" npm run db:reindex-document-links`) and the runbook, then exits 0.
+
+- **Time limit.** The repair runs under a limit, `KM_REINDEX_TIMEOUT_MS`, 15 minutes by default.
+  When the limit is reached the build kills it (SIGKILL). A half-open connection or a vault too
+  large for one build therefore cannot run into Vercel's build limit. Only the `npm` process is
+  killed. A script it started may run on until the build container ends; that is harmless, since
+  the work is idempotent and per document.
+- **One document that keeps failing.** The script counts it as failed, logs its id, and goes on to
+  the documents after it. It ends with a non-zero exit, so the build warns. Without this, a
+  document that failed every time would stop every run at the same place, and the documents after
+  it would never be repaired.
 
 The reason is in the anti-goals above. The script indexes each document in its own transaction,
-so a failure part-way keeps everything it finished. The next deploy, or a manual run, resumes
-from the documents still stale.
+so a failure part-way keeps everything it finished. The next deploy, or a manual run, repairs the
+documents still stale.
 
 ### 3. Dry run
 
@@ -101,8 +112,11 @@ the same time, and the previous deployment keeps serving meanwhile. Vercel's bui
   `LINK_EXTRACTOR_VERSION`, so it is stale again. That is a handful of documents at most, saved
   within seconds to minutes. The note counts them truthfully. They are repaired by their next
   save, the next deploy, or a manual run. Approach 3 is the upgrade path if this ever matters.
-- **Skipped repairs.** If migrations are off (`KM_MIGRATE_ON_BUILD=0`), the repair is off too. The
-  deployer runs both by hand, as the runbook already says.
+- **Skipped repairs.** If migrations are off (`KM_MIGRATE_ON_BUILD=0`), the repair is off too, and
+  the build log says both were skipped. The deployer runs both by hand, as the runbook already
+  says.
+- **Review record.** The branch review found three Medium issues, all resolved here: no time limit,
+  a spawn error or timeout that failed the build, and one failing document that stopped the rest.
 
 ## Tests
 
@@ -113,7 +127,11 @@ the same time, and the previous deployment keeps serving meanwhile. Vercel's bui
 - The ordering test (its stub `npm` records each `run` argument) sees `BUILD`, then `db:migrate`,
   then `db:reindex-document-links`, with the migration URL as `KM_DB_URL`.
 - A failing repair (the stub `npm` exits non-zero for `db:reindex-document-links` only) leaves the
-  build exit 0 and logs the warning.
+  build exit 0 and logs the warning. A hanging one (the stub sleeps) is stopped at
+  `KM_REINDEX_TIMEOUT_MS` with the same result. A successful one logs no warning.
+- `tests/integration/link-index-reindex.test.ts`: a document the database refuses (a test trigger)
+  is counted as failed. The documents after it are still indexed, and the next run repairs it once
+  the cause is gone.
 - A failing migration never reaches the repair.
 
 ## Documentation

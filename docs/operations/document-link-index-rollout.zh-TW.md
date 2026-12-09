@@ -28,6 +28,7 @@ Migration 012 新增 `knowledge_link_index` 與 `knowledge_document_links` 兩�
 
 - **冪等、可恢復。** 只索引缺少 index row、來自舊 revision 或舊規則版本（`LINK_EXTRACTOR_VERSION`）的文件。重跑會顯示 `0 document(s) indexed`。
 - **可與流量並行。** 每份文件使用獨立交易：鎖住文件，在鎖內讀取 current revision 並取代 edges。執行中到達的 save 會等鎖後自行索引；腳本不會用舊 revision 的 links 覆寫新版。
+- **單一文件失敗不會中斷其他文件。** 會記錄並計為 failed，繼續處理後續文件，最後以非零 exit 結束；該文件保持 stale，直到之後某次執行成功。
 - **包含全部文件與封存文件**，所以還原不需額外 index write。
 - 每篇成本為一次 Markdown parse 與三個 statements；數千篇筆記約需數秒至一分鐘。
 
