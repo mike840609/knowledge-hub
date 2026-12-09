@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
  * on the pages people open to write, where the reader's Markdown stack is of no use. Its stand-in
  * while the editor loads arrives as a server-rendered prop from the page (`standIn`), so the client
  * graph must not reach the reader's renderer, the Markdown stack, the highlighter or the copy
- * button. It reads the imports, so it fails when the import is added rather than when someone
- * measures. (`authored-title` still parses one line with mdast for the H1 rule — that is the only
+ * button — except through the code block's module (`inline-code-preview.tsx`), which it loads on
+ * demand once a draft holds a fence (live code block spec, decision 9). It reads the imports, so it
+ * fails when the import is added rather than when someone measures. (`authored-title` still parses one line with mdast for the H1 rule — that is the only
  * Markdown parsing the composer ships, and it is small.)
  */
 const IMPORT = /(?:^|\n)\s*(?:import|export)\s+(?!type\b)[^;]*?\sfrom\s+["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)|(?:^|\n)\s*import\s+["']([^"']+)["']/g;
@@ -23,7 +24,7 @@ function resolve(specifier: string, from: string): string | null {
 }
 
 /** Every source file reachable from `entry` through imports that are not type-only, and every package name they name. */
-function reachable(entry: string, followDynamic = true): { files: Set<string>; packages: Set<string> } {
+function reachable(entry: string, followDynamic = true, past: string[] = []): { files: Set<string>; packages: Set<string> } {
   const files = new Set<string>();
   const packages = new Set<string>();
   const pending = [entry];
@@ -31,6 +32,8 @@ function reachable(entry: string, followDynamic = true): { files: Set<string>; p
     const file = pending.pop()!;
     if (files.has(file)) continue;
     files.add(file);
+    // A file named in `past` is reached, and the walk goes no further into it.
+    if (past.includes(path.basename(file))) continue;
     for (const match of readFileSync(file, "utf8").matchAll(IMPORT)) {
       // match[2] is `import()`: the editor chunk, loaded on demand. First-load
       // assertions walk static imports only; the full walk covers both.
@@ -46,9 +49,11 @@ function reachable(entry: string, followDynamic = true): { files: Set<string>; p
 
 describe("what the composer sends to the browser", () => {
   // The full walk follows `import()` into the on-demand editor chunk: the reader's renderer, the
-  // highlighter and the copy button must be in neither. The Markdown stack must not even be in the
-  // static first-load walk — the stand-in arrives as a server-rendered prop.
-  const full = reachable(path.join("src", "components", "knowledge", "document-composer.tsx"));
+  // highlighter and the copy button must be in neither, outside the code block's own module, which a
+  // draft with a fence loads. The Markdown stack must not even be in the static first-load walk —
+  // the stand-in arrives as a server-rendered prop.
+  const CODE_MODULE = "inline-code-preview.tsx";
+  const full = reachable(path.join("src", "components", "knowledge", "document-composer.tsx"), true, [CODE_MODULE]);
   const firstLoad = reachable(path.join("src", "components", "knowledge", "document-composer.tsx"), false);
   const names = [...firstLoad.files].map((file) => path.basename(file));
 
@@ -58,6 +63,11 @@ describe("what the composer sends to the browser", () => {
     expect(names).toContain("persistent-draft.ts");
     expect(firstLoad.files.size).toBeGreaterThan(10);
     expect([...full.files].map((file) => path.basename(file))).toContain("editor-core.ts");
+    expect([...full.files].map((file) => path.basename(file))).toContain(CODE_MODULE);
+  });
+
+  it("reaches the code block's module only on demand, never in the first load", () => {
+    expect(names).not.toContain(CODE_MODULE);
   });
 
   it("sends no Markdown stack in the first load", () => {
@@ -69,18 +79,18 @@ describe("what the composer sends to the browser", () => {
     }
   });
 
-  it("does not reach the reader's renderer, the highlighter or the copy button at all", () => {
+  it("does not reach the reader's renderer, the highlighter or the copy button but through the code block's module", () => {
     const allNames = [...full.files].map((file) => path.basename(file));
     for (const forbidden of ["markdown-renderer.tsx", "code-highlight.ts", "copy-code-button.tsx"]) {
       expect(allNames, forbidden).not.toContain(forbidden);
     }
   });
 
-  it("does not reach lowlight or highlight.js", () => {
+  it("does not reach lowlight or highlight.js but through the code block's module", () => {
     expect([...full.packages].filter((name) => /^(lowlight|highlight\.js)(\/|$)/.test(name))).toEqual([]);
   });
 
-  it("does not reach the diagram block, its queue or mermaid at all", () => {
+  it("does not reach the diagram block, its queue or mermaid but through the code block's module", () => {
     const allNames = [...full.files].map((file) => path.basename(file));
     for (const forbidden of ["mermaid-block.tsx", "mermaid-queue.ts"]) expect(allNames, forbidden).not.toContain(forbidden);
     expect([...full.packages].filter((name) => /^mermaid(\/|$)/.test(name))).toEqual([]);

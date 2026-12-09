@@ -266,7 +266,8 @@ test.describe("code on a shared page", () => {
 });
 
 test.describe("code in the composer", () => {
-  test("stays as it was: not coloured, and no copy button", async ({ page }) => {
+  // The new note's code block is the document page's (live code block spec, decision 9): coloured, with Copy.
+  test("is coloured and has the copy button, as on the document page", async ({ page }) => {
     const note = await createNote(page, unique("Composer code"), MARKDOWN);
     await page.goto(`/w/${note.url.split("/")[2]}/knowledge/new?compose`);
     await (await showMarkdown(page.locator("main"))).fill(MARKDOWN);
@@ -274,7 +275,8 @@ test.describe("code in the composer", () => {
     const surface = page.locator("main").getByRole("textbox", { name: "Content" });
     await expect(surface).toBeEditable(ROUND_TRIP);
     await expect(surface.locator("pre")).toHaveCount(3);
-    await expect(page.locator("main .hljs-keyword")).toHaveCount(0);
-    await expect(page.locator("main").getByRole("button", { name: "Copy code" })).toHaveCount(0);
+    await expect(surface.locator("pre").nth(0).locator(".hljs-keyword").first()).toHaveText("select", ROUND_TRIP);
+    await expect(surface.locator("pre").nth(1).locator("[class*=hljs-]")).toHaveCount(0);
+    await expect(surface.getByRole("button", { name: "Copy code" })).toHaveCount(3);
   });
 });
