@@ -15,5 +15,14 @@ describe("user guide: agent read access", () => {
       expect(text).toContain("KM_REVIEW_WRITES_ENABLED");
       expect(text).not.toContain(locale === "en" ? "only reads" : "只能讀");
     });
+
+    // The Agents page's "Terminal guide" link opens this section, so the terminal use is its visible text, not a disclosure's.
+    it(`${locale} Tasks section says in plain view that the token works from a terminal`, () => {
+      const tasks = userGuideContent(locale).sections.find(section => section.id === "tasks");
+      const text = JSON.stringify(tasks?.body);
+      expect(text).toContain("knowledge-hub --help");
+      expect(text).toContain("knowledge-hub search <words>");
+      expect(JSON.stringify(tasks?.details)).not.toContain("knowledge-hub --help");
+    });
   }
 });

@@ -6,64 +6,11 @@ import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
 import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
 import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
 import { RecentAgentDocuments, type AgentDocumentsView } from "@/components/task-knowledge/recent-agent-documents";
-import { AGENT_SKILLS, SKILL_FLOWS, type SkillName } from "@/components/task-knowledge/agent-skills";
+import { SkillsWithTerminal } from "@/components/task-knowledge/skills-list";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
 import { buttonClasses } from "@/components/ui/button";
 import { applicationServices } from "@/server/composition";
 import { DomainError } from "@/shared/domain/errors";
-
-function SkillStep({ name }: { name: SkillName }) {
-  const skill = pick(name);
-  return (
-    <div className="min-w-0 flex-1">
-      <div className="flex items-center justify-between gap-3"><SkillCommand name={name} /><span className="text-caption text-kh-text-muted">{skill.access}</span></div>
-      <p className="mt-1 text-caption text-kh-text-secondary">{skill.summary}</p>
-    </div>
-  );
-}
-
-function SkillCommand({ name }: { name: SkillName }) {
-  return <code className="rounded-md border border-kh-border px-2 font-mono text-body-sm text-kh-text">/{name}</code>;
-}
-
-/** One line a skill once it is familiar: command and access, the summary a disclosure away (native, so keys and screen readers work). */
-function CompactSkill({ name }: { name: SkillName }) {
-  const skill = pick(name);
-  return (
-    <details className="min-w-0 flex-1">
-      <summary className="kh-focus-ring flex items-center gap-1 rounded-md"><SkillCommand name={name} /><span className="ml-auto text-caption text-kh-text-muted">{skill.access}</span></summary>
-      <p className="mt-1 pl-5 text-caption text-kh-text-secondary">{skill.summary}</p>
-    </details>
-  );
-}
-
-function pick(name: SkillName) {
-  const skill = AGENT_SKILLS.find((candidate) => candidate.name === name);
-  if (!skill) throw new Error(`unknown skill: ${name}`);
-  return skill;
-}
-
-/**
- * The skills grouped by how they are used together: a reference list. The document cycle is taught in `DocumentFlow`.
- * Before a machine is bound each row says what the skill does; after, rows are one line, so the reference does not
- * outgrow the activity beside it.
- */
-function Skills({ compact }: { compact: boolean }) {
-  return (
-    <div className="space-y-4">
-      {SKILL_FLOWS.map((flow, index) => (
-        <div key={flow.title} className="space-y-1">
-          <h3 id={`skill-flow-${index}`} className="text-caption font-medium text-kh-text-secondary">{flow.title}</h3>
-          <ul aria-labelledby={`skill-flow-${index}`} className="divide-y divide-kh-border">
-            {flow.steps.map((step) => (
-              <li key={step} className="flex py-2">{compact ? <CompactSkill name={step} /> : <SkillStep name={step} />}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-    </div>
-  );
-}
 
 /**
  * The document cycle's order, apart from the Skills list: what each skill does and needs is said there, once. The
@@ -116,7 +63,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
           workspaceId={workspaceId}
           bindings={bindings.map((binding) => ({ ...binding, createdAt: binding.createdAt.toISOString(), revokedAt: binding.revokedAt?.toISOString() ?? null }))}
           diagram={<AgentDiagram />}
-          skills={<Skills compact={bindings.length > 0} />} documentFlow={<DocumentFlow />}
+          skills={<SkillsWithTerminal compact={bindings.length > 0} />} documentFlow={<DocumentFlow />}
           recent={<><RecentTaskResults workspaceId={workspaceId} items={recent} /><RecentAgentDocuments workspaceId={workspaceId} view={agentDocuments} /></>}
         />
       </div>

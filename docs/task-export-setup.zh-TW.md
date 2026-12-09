@@ -79,6 +79,9 @@ Agent 寫出的內容長這樣，完成時間由指令補上：
 同一把 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。當你要求時，
 Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，不會改變文件。寫入文件見下一節。
 
+以下每個指令也可以不經過 Agent，由你自己在終端機執行。Agents 頁的 Skills 清單切到 **Terminal**
+會列出每個 skill 對應的指令，`knowledge-hub --help` 則列出全部指令與旗標。
+
 - `knowledge-hub search <words>` 搜尋使用中的文件。加上 `--tasks` 則改為搜尋你的任務結果。
   每筆結果會印出 ID、路徑（沒有路徑時為 `-`）、標題，以及縮排的摘要；`No results.`
   是正常結果，結束碼仍是 0。

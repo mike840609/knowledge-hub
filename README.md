@@ -299,6 +299,7 @@ make test-e2e          # production build and Playwright on an isolated database
 English is the primary documentation language. Each project Markdown guide links to its Traditional Chinese companion (`*.zh-TW.md`). Some originally English historical documents keep their full English technical text beneath a Chinese reading guide; those companions say so explicitly. Historical records preserve the technical context of their original date; consult the current canonical documents for present behavior.
 
 - [Operations guides](docs/operations/) — database upgrades, Team availability, deployment, and index maintenance
+- [Agent and CLI setup](docs/task-export-setup.md) — bind a machine, install the `knowledge-hub` command and agent skills, and use them from an agent or a terminal
 - [Design specifications](docs/superpowers/specs/) and [implementation plans](docs/superpowers/plans/) — behavior contracts and design decisions
 - [Verification records](docs/superpowers/verification/) — testing and inspection evidence for individual features
 - [Phase roadmap](docs/superpowers/roadmaps/2026-09-10-knowledge-hub-phase-roadmap.md), [action model](docs/superpowers/specs/2026-09-21-action-model-spec.md), [keyboard shortcuts](docs/superpowers/specs/2026-09-24-keyboard-shortcuts-design.md), [row keyboard actions](docs/superpowers/specs/2026-10-02-row-keyboard-actions-design.md), and the undated [frontend design language](docs/superpowers/specs/frontend-design-language.md), updated in place

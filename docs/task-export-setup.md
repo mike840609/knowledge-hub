@@ -107,6 +107,9 @@ The same token also reads your My Space: every active document and task result
 in it. The Agent uses these commands when you ask it to (`/hub-search` and
 `/hub-read`). They only read; they never change a document. Writing documents is the next section.
 
+You can also run every command below yourself, without an agent. The Agents page lists each skill's command
+(switch its Skills list to **Terminal**), and `knowledge-hub --help` lists every command and flag.
+
 - `knowledge-hub search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
   title, and an indented snippet; `No results.` is a normal answer and still

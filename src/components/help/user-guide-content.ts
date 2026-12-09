@@ -107,6 +107,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("tasks","Tasks：代理完成的任務",[
         "在 Claude Code 或 OpenCode 完成任務後執行 /hub-export，再到側欄的 Agents 開啟 Task results。",
         "第一次使用：側欄的 Agents → 建立 binding → 複製一次性指令，在自己的機器執行。每台機器一個 binding；token 只顯示一次。",
+        "同一把 token 也能在終端機直接使用，不經過代理：knowledge-hub search <words>、read <path-or-id>、feedback <documentId>、doc new|update --file <path>。Agents 頁的 Skills 清單切到 Terminal 會列出每個 skill 的指令；knowledge-hub --help 列出全部。",
         "清單分 Active／Archived。每列顯示 Agent 與完成時間，超過一個版本時才顯示 revision；點開詳情會標明是哪個 binding 匯出的。",
         "詳情包含 Summary、Verification、Findings／Decisions／Changes、References 與 Revisions。Verification 是代理回報的結果，不是 Hub 的認證。",
         ...(taskSearch?["啟用搜尋時，每列還會顯示 verification 標記與命中的摘要片段。"]:[]),
@@ -253,6 +254,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("tasks","Tasks: results from coding agents",[
         "Finish a task in Claude Code or OpenCode, run /hub-export, then open Agents in the sidebar and choose Task results.",
         "First use: Agents in the sidebar → create a binding → copy the one-time line and run it on your own machine. One binding per machine; the token is shown once.",
+        "The same token works from a terminal without an agent: knowledge-hub search <words>, read <path-or-id>, feedback <documentId>, doc new|update --file <path>. On the Agents page, switch the Skills list to Terminal to see each skill's command; knowledge-hub --help lists every command.",
         "The list has Active / Archived. Each row shows the agent and completion time, plus the revision when a task has more than one; it opens the detail that names the binding.",
         "The detail shows Summary, Verification, Findings / Decisions / Changes, References and Revisions. Verification is what the agent reported, not a Hub certification.",
         ...(taskSearch?["With search enabled, each result also shows the verification badge and a matched excerpt."]:[]),
