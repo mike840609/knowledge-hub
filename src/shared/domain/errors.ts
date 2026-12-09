@@ -23,6 +23,18 @@ export class WorkspaceBusyError extends DomainError {
 }
 
 /**
+ * The database refused another connection (its plan's cap: ER_CON_COUNT_ERROR, 1040) and this process holds
+ * none to wait for. Nothing was written. It is answered at once as a 503 rather than after the pool's
+ * full acquire timeout, so a page does not spin for half a minute before failing.
+ */
+export class DatabaseBusyError extends DomainError {
+  constructor() {
+    super("DATABASE_BUSY", "The database has no free connections right now. Nothing was saved; try again in a moment.");
+    this.name = "DatabaseBusyError";
+  }
+}
+
+/**
  * A statement larger than the database accepts at once (its max_allowed_packet): nothing was written,
  * and the same request would fail again, so it is not retried. Any write can meet this — a Hub
  * document, a draft, an import — so it carries no feature's name.
