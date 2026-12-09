@@ -45,6 +45,9 @@ The Markdown source view is raw text being edited and is unchanged.
 
 ## 2. Heading scale
 
+> **Superseded (2026-12-10)** by `2026-12-10-reader-typography-notion-design.md` §3: 30 / 24 / 20 / 17 / 16, all
+> semibold, with body text 16/26. The measure (§1) stands.
+
 | Element | Before | After |
 | --- | --- | --- |
 | `h1` | `display` 24px | unchanged |

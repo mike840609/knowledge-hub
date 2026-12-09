@@ -1,6 +1,6 @@
 # Reader typography: a Notion reading rhythm
 
-**Status:** Proposed. Amends `2026-10-20-reader-measure-and-heading-scale-design.md` §2 (heading scale),
+**Status:** Implemented. Amends `2026-10-20-reader-measure-and-heading-scale-design.md` §2 (heading scale),
 `2026-11-25-editor-page-polish-design.md` decision 4 (H2/H3 told apart) and the frontend-design-language
 contract's Type (document) row. Nothing stored changes; no route, service or authorization rule is touched.
 
