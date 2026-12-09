@@ -99,6 +99,19 @@ test("collapsing while the pointer rests on the rail does not peek it back open"
   await expect(panel).toHaveAttribute("data-nav-peek", "closed");
 });
 
+test("a workspace menu keeps the peek up while the pointer is on the menu", async ({ page }) => {
+  const { aside, panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await aside.getByRole("button", { name: /^Workspace:/ }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await menu.getByRole("menuitem").first().hover();
+  await page.waitForTimeout(600);
+  await expect(menu).toBeVisible();
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 

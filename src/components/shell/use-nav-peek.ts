@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 export const NAV_PEEK_INTENT_MS = 180;
 /** How long the pointer may leave before the peek closes again. */
 export const NAV_PEEK_GRACE_MS = 220;
+/** A menu or dialog is where the reader went, not where they are leaving to. */
+const POPUP_SELECTOR = '[role="menu"], [role="dialog"], [role="alertdialog"]';
 
 type NavPeekInput = {
   /** A peek may only happen on the collapsed desktop rail, after storage has been read. */
@@ -28,6 +30,12 @@ function cancelTimer(timer: RefObject<number | null>) {
   timer.current = null;
 }
 
+function stopWatching(watcher: RefObject<((event: PointerEvent) => void) | null>) {
+  if (!watcher.current) return;
+  document.removeEventListener("pointermove", watcher.current);
+  watcher.current = null;
+}
+
 /**
  * The hover peek's clock. The DOM's own enter/leave edges are the state machine: a pin, a route
  * change or Escape never fires a new entry while the pointer rests on the rail, so one boolean and
@@ -44,6 +52,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   const [canHover, setCanHover] = useState(false);
   const intentTimer = useRef<number | null>(null);
   const graceTimer = useRef<number | null>(null);
+  const watcher = useRef<((event: PointerEvent) => void) | null>(null);
   const beforeOpen = useRef(onBeforeOpen);
 
   useEffect(() => {
@@ -60,6 +69,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   }, []);
 
   const close = useCallback(() => {
+    stopWatching(watcher);
     cancelTimer(intentTimer);
     cancelTimer(graceTimer);
     setPeeking(false);
@@ -70,6 +80,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   }, [canHover, close, enabled]);
 
   useEffect(() => () => {
+    stopWatching(watcher);
     cancelTimer(intentTimer);
     cancelTimer(graceTimer);
   }, []);
@@ -97,10 +108,23 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
       const { clientX, clientY } = event;
       graceTimer.current = window.setTimeout(() => {
         graceTimer.current = null;
-        // A menu portaled outside the rail is where the reader went, not where they are leaving to;
-        // the grace simply does not fire while the pointer still rests on what it opened.
         const under = document.elementFromPoint(clientX, clientY);
         if (under && railRef.current?.contains(under)) return;
+        // The reader moved onto a menu this rail opened: hold the panel, and close on the first
+        // move that is neither on the rail nor on an open popup. The trigger would otherwise
+        // unmount under the menu and take the menu with it.
+        if (document.querySelector(POPUP_SELECTOR)) {
+          stopWatching(watcher);
+          const onMove = (move: PointerEvent) => {
+            if (railRef.current?.contains(move.target as Node)) return;
+            if (document.querySelector(POPUP_SELECTOR)) return;
+            stopWatching(watcher);
+            setPeeking(false);
+          };
+          watcher.current = onMove;
+          document.addEventListener("pointermove", onMove);
+          return;
+        }
         setPeeking(false);
       }, NAV_PEEK_GRACE_MS);
     };
@@ -110,6 +134,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     return () => {
       rail.removeEventListener("pointerenter", onEnter);
       rail.removeEventListener("pointerleave", onLeave);
+      stopWatching(watcher);
     };
   }, [canHover, enabled, peeking, railRef]);
 
