@@ -247,31 +247,43 @@ export function AppShell({
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
-                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
-                  <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
-                    {!compact && (
-                      <>
-                        <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
-                        <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Knowledge Hub</span>
-                        {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
-                      </>
-                    )}
-                    <Tooltip label={desktopToggleLabel} shortcut={NAV_TOGGLE_SHORTCUT} side={compact ? "right" : "bottom"}>
-                      <button
-                        ref={desktopTrigger}
-                        type="button"
-                        onClick={() => toggleNav()}
-                        aria-label={desktopToggleLabel}
-                        aria-keyshortcuts={NAV_TOGGLE_SHORTCUT}
-                        aria-expanded={!compact}
-                        aria-controls={desktopNavId}
-                        className={buttonClasses({ variant: "ghost", icon: true, size: compact ? "md" : "sm" })}
-                      >
-                        {compact ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
-                      </button>
-                    </Tooltip>
+                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                  {/* One panel holds the header and the tree. Collapsed, it leaves the layout and grows
+                      over the document instead of pushing it; the aside keeps the 48px the row reserved. */}
+                  <div className={navCollapsed
+                    ? "absolute inset-y-0 left-0 z-30 w-12 overflow-hidden transition-[width] duration-160 ease-out"
+                    : "flex min-h-0 w-full flex-1 flex-col"}>
+                    <div className={`flex h-full min-h-0 flex-col ${compact ? "w-12" : "w-[17rem]"}`}>
+                      <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
+                        {!compact && (
+                          <>
+                            <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
+                            <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Knowledge Hub</span>
+                            {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
+                          </>
+                        )}
+                        <Tooltip label={desktopToggleLabel} shortcut={NAV_TOGGLE_SHORTCUT} side={compact ? "right" : "bottom"}>
+                          <button
+                            ref={desktopTrigger}
+                            type="button"
+                            onClick={() => toggleNav()}
+                            aria-label={desktopToggleLabel}
+                            aria-keyshortcuts={NAV_TOGGLE_SHORTCUT}
+                            aria-expanded={!compact}
+                            aria-controls={desktopNavId}
+                            className={buttonClasses({
+                              variant: "ghost", icon: true, size: compact ? "md" : "sm",
+                              // Collapsed, the control waits for the pointer (or focus, or a device without hover).
+                              className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100" : "",
+                            })}
+                          >
+                            {compact ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+                          </button>
+                        </Tooltip>
+                      </div>
+                      <WorkspaceSidebarContent model={model} knowledgeSlot={setDesktopKnowledgeSlot} compact={compact} inboxUnread={compact ? inboxUnread : undefined} id={desktopNavId} />
+                    </div>
                   </div>
-                  <WorkspaceSidebarContent model={model} knowledgeSlot={setDesktopKnowledgeSlot} compact={compact} inboxUnread={compact ? inboxUnread : undefined} id={desktopNavId} />
                 </aside>
                 {authorization.revoked ? content : <PeekHost>{content}</PeekHost>}
               </div>
