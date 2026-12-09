@@ -38,12 +38,14 @@ function CompactSkill({ name, view }: { name: SkillName; view: View }) {
 
 /**
  * A compact row in the Terminal view: command and access, and no disclosure. The commands are what a person selects
- * and copies, and inside a <summary> a double-click would fold the row instead; the summary is in the Agent skills view.
- * The left padding is the Agent skills row's disclosure marker, so a command does not move when the tab changes.
+ * and copies, and inside a disclosure's summary a double-click would fold the row instead; the summary is in the Agent skills view.
+ * The empty span is the room the Agent skills row's disclosure marker takes (`summary::before`: 14px and a 4px
+ * margin, then this row's gap), so a command does not move sideways when the tab changes.
  */
 function CompactTerminalSkill({ name }: { name: SkillName }) {
   return (
-    <div className="flex min-w-0 flex-1 items-start gap-1 pl-5">
+    <div className="flex min-w-0 flex-1 items-start gap-1">
+      <span aria-hidden="true" className="mr-1 h-3.5 w-3.5 shrink-0" />
       <SkillCommand name={name} view="terminal" /><span className="ml-auto shrink-0 text-caption text-kh-text-muted">{pick(name).access}</span>
     </div>
   );
