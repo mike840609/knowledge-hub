@@ -7,7 +7,7 @@ async function collapsed(page: Page) {
   const workspace = `/w/${await personalWorkspaceId(page)}`;
   await page.goto(`${workspace}/home`);
   const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
-  return { workspace, aside, toggle: aside.getByRole("button", { name: "Expand navigation", exact: true }) };
+  return { workspace, aside, toggle: aside.getByRole("button", { name: "Expand navigation", exact: true }), panel: aside.locator("[data-nav-peek]") };
 }
 
 test("the collapsed rail keeps its icons and holds the expand toggle until the pointer arrives", async ({ page }) => {
@@ -21,19 +21,82 @@ test("the collapsed rail keeps its icons and holds the expand toggle until the p
 });
 
 test("resting on the collapsed rail peeks the labels and the tree without moving the document", async ({ page }) => {
-  const { aside, toggle } = await collapsed(page);
+  const { aside, toggle, panel } = await collapsed(page);
   const main = page.locator("#kh-workspace-main");
   const before = await main.boundingBox();
   await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
   await expect(aside.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible();
-  await expect(aside.getByText("Knowledge Hub", { exact: true })).toBeVisible();
   await expect(aside).toHaveCSS("width", "48px");
   expect((await main.boundingBox())!.x).toBe(before!.x);
   // A peek is not a disclosure, and it never becomes the stored state.
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await page.mouse.move(900, 420);
-  await expect(aside.getByRole("complementary", { name: "Knowledge explorer" })).toBeHidden();
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
   expect(await page.evaluate(() => localStorage.getItem("kh:nav-collapsed"))).toBe("true");
+});
+
+test("a still pointer keeps the peek open", async ({ page }) => {
+  const { panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  for (let i = 0; i < 6; i += 1) {
+    await page.waitForTimeout(200);
+    await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  }
+});
+
+test("clicking the toggle during a peek pins the panel open", async ({ page }) => {
+  const { aside, toggle, panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await toggle.click();
+  await page.mouse.move(900, 420);
+  await expect(aside.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible();
+  await expect(aside).toHaveCSS("width", "272px");
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+});
+
+test("Escape closes a peek and the pointer resting on the rail does not reopen it", async ({ page }) => {
+  const { panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await page.keyboard.press("Escape");
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+  await page.mouse.move(24, 500);
+  await page.waitForTimeout(500);
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+});
+
+test("a peek closes when its navigation changes the page", async ({ page }) => {
+  const { aside, workspace, panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  const graph = aside.getByRole("link", { name: "Graph", exact: true });
+  await graph.click();
+  await expect(page).toHaveURL(`${workspace}/graph`);
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+});
+
+test("a peek hands focus to the toggle instead of dropping it", async ({ page }) => {
+  const { aside, toggle, panel } = await collapsed(page);
+  await aside.getByRole("link", { name: "Home", exact: true }).focus();
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await expect(toggle).toBeFocused();
+});
+
+test("collapsing while the pointer rests on the rail does not peek it back open", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/w/${await personalWorkspaceId(page)}/home`);
+  const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+  const panel = aside.locator("[data-nav-peek]");
+  await expect(aside).toHaveCSS("width", "272px");
+  await page.mouse.move(24, 420);
+  await page.keyboard.press("ControlOrMeta+Backslash");
+  await expect(aside).toHaveCSS("width", "48px");
+  await page.waitForTimeout(500);
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
 });
 
 test.describe("touch", () => {

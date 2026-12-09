@@ -101,9 +101,17 @@ export function AppShell({
   const restoreNavFocus = useRef(true);
   const desktop = useIsWide();
   const inboxHref = `/w/${workspaceId}/inbox`;
-  const peek = useNavPeek({ enabled: navCollapsed && navReady && desktop, railRef: asideRef });
+  // The peek swaps the rail's rows under the pointer; a focused row would go with them, so the
+  // toggle takes focus first — same corner, still in the rail, not `focus-visible` after a mouse move.
+  const holdRailFocus = useCallback(() => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active !== desktopTrigger.current && asideRef.current?.contains(active)) {
+      desktopTrigger.current?.focus({ preventScroll: true });
+    }
+  }, []);
+  const navPeek = useNavPeek({ enabled: navCollapsed && navReady && desktop, railRef: asideRef, onBeforeOpen: holdRailFocus });
   // A peek is a visit, not a state: `compact` only says what the rail is rendering right now.
-  const compact = navCollapsed && !peek.peeking;
+  const compact = navCollapsed && !navPeek.peeking;
   const sidebarWidth = navCollapsed ? "w-12" : "w-[17rem]";
   // Keep the first-paint width current for a later shell remount in this tab.
   useEffect(() => {
@@ -201,8 +209,16 @@ export function AppShell({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || !matchesShortcut(event, NAV_TOGGLE_SHORTCUT)) return;
       const dialogOrMenu = event.target instanceof Element && event.target.closest('[role="dialog"], [role="menu"]');
+      // A tooltip or another popover may have claimed Escape already; the peek still answers it, as
+      // long as a menu or dialog of its own is not the thing that is open.
+      if (event.key === "Escape" && navPeek.peeking) {
+        if (dialogOrMenu && dialogOrMenu.id !== drawerId) return;
+        event.preventDefault();
+        navPeek.close();
+        return;
+      }
+      if (event.defaultPrevented || !matchesShortcut(event, NAV_TOGGLE_SHORTCUT)) return;
       if (dialogOrMenu && dialogOrMenu.id !== drawerId) return;
       event.preventDefault();
       toggleNavigation();
@@ -213,7 +229,12 @@ export function AppShell({
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener(TOGGLE_NAV_EVENT, toggleNavigation);
     };
-  }, [drawerId, toggleNavigation]);
+  }, [drawerId, navPeek.close, navPeek.peeking, toggleNavigation]);
+
+  // A peek belongs to the page it opened on: choosing a destination ends it.
+  useEffect(() => {
+    navPeek.close();
+  }, [navPeek.close, pathname]);
 
   const desktopToggleLabel = navCollapsed ? "Expand navigation" : "Collapse navigation";
   const content = (
@@ -251,13 +272,13 @@ export function AppShell({
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
-                <aside ref={asideRef} aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} onPointerEnter={peek.handlers.onPointerEnter} onPointerLeave={peek.handlers.onPointerLeave} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                <aside ref={asideRef} aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   {/* One panel holds the header and the tree. Collapsed, it leaves the layout and grows
                       over the document instead of pushing it; the aside keeps the 48px the row reserved. */}
                   <div
-                    data-nav-peek={peek.peeking ? "open" : undefined}
+                    data-nav-peek={navPeek.peeking ? "open" : "closed"}
                     className={navCollapsed
-                      ? `absolute inset-y-0 left-0 z-30 overflow-hidden transition-[width] duration-160 ease-out ${peek.peeking ? "w-[17rem] border-r border-kh-border bg-kh-bg-sunken shadow-popover" : "w-12"}`
+                      ? `absolute inset-y-0 left-0 z-30 overflow-hidden transition-[width] duration-160 ease-out ${navPeek.peeking ? "w-[17rem] border-r border-kh-border bg-kh-bg-sunken shadow-popover" : "w-12"}`
                       : "flex min-h-0 w-full flex-1 flex-col"}>
                     <div className={`flex h-full min-h-0 flex-col ${compact ? "w-12" : "w-[17rem]"}`}>
                       <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
