@@ -20,6 +20,22 @@ test("the collapsed rail keeps its icons and holds the expand toggle until the p
   await expect(aside).toHaveCSS("width", "48px");
 });
 
+test("resting on the collapsed rail peeks the labels and the tree without moving the document", async ({ page }) => {
+  const { aside, toggle } = await collapsed(page);
+  const main = page.locator("#kh-workspace-main");
+  const before = await main.boundingBox();
+  await page.mouse.move(24, 420);
+  await expect(aside.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible();
+  await expect(aside.getByText("Knowledge Hub", { exact: true })).toBeVisible();
+  await expect(aside).toHaveCSS("width", "48px");
+  expect((await main.boundingBox())!.x).toBe(before!.x);
+  // A peek is not a disclosure, and it never becomes the stored state.
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.mouse.move(900, 420);
+  await expect(aside.getByRole("complementary", { name: "Knowledge explorer" })).toBeHidden();
+  expect(await page.evaluate(() => localStorage.getItem("kh:nav-collapsed"))).toBe("true");
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 

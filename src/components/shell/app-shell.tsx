@@ -26,6 +26,7 @@ import { Topbar } from "./topbar";
 import { useInboxUnread } from "./use-inbox-unread";
 import { UserMenu } from "./user-menu";
 import { isBoolean, readStored, removeStored, usePersistedJson } from "./use-persisted-state";
+import { useNavPeek } from "./use-nav-peek";
 import { WorkspaceAuthorizationContext, useWorkspaceAuthorizationRefresh } from "./use-workspace-authorization";
 import { WorkspaceSelector } from "./workspace-selector";
 
@@ -95,11 +96,14 @@ export function AppShell({
   const desktopTrigger = useRef<HTMLButtonElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const asideRef = useRef<HTMLElement | null>(null);
   const navOpener = useRef<HTMLElement | null>(null);
   const restoreNavFocus = useRef(true);
   const desktop = useIsWide();
   const inboxHref = `/w/${workspaceId}/inbox`;
-  const compact = navCollapsed;
+  const peek = useNavPeek({ enabled: navCollapsed && navReady && desktop, railRef: asideRef });
+  // A peek is a visit, not a state: `compact` only says what the rail is rendering right now.
+  const compact = navCollapsed && !peek.peeking;
   const sidebarWidth = navCollapsed ? "w-12" : "w-[17rem]";
   // Keep the first-paint width current for a later shell remount in this tab.
   useEffect(() => {
@@ -211,7 +215,7 @@ export function AppShell({
     };
   }, [drawerId, toggleNavigation]);
 
-  const desktopToggleLabel = compact ? "Expand navigation" : "Collapse navigation";
+  const desktopToggleLabel = navCollapsed ? "Expand navigation" : "Collapse navigation";
   const content = (
     <main ref={mainRef} id="kh-workspace-main" tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kh-bg outline-none has-[[data-document-pane]]:overflow-hidden">
       {authorization.revoked ? <p role="status">Workspace access changed. Returning to My Space…</p> : children}
@@ -247,12 +251,14 @@ export function AppShell({
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
-                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                <aside ref={asideRef} aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} onPointerEnter={peek.handlers.onPointerEnter} onPointerLeave={peek.handlers.onPointerLeave} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   {/* One panel holds the header and the tree. Collapsed, it leaves the layout and grows
                       over the document instead of pushing it; the aside keeps the 48px the row reserved. */}
-                  <div className={navCollapsed
-                    ? "absolute inset-y-0 left-0 z-30 w-12 overflow-hidden transition-[width] duration-160 ease-out"
-                    : "flex min-h-0 w-full flex-1 flex-col"}>
+                  <div
+                    data-nav-peek={peek.peeking ? "open" : undefined}
+                    className={navCollapsed
+                      ? `absolute inset-y-0 left-0 z-30 overflow-hidden transition-[width] duration-160 ease-out ${peek.peeking ? "w-[17rem] border-r border-kh-border bg-kh-bg-sunken shadow-popover" : "w-12"}`
+                      : "flex min-h-0 w-full flex-1 flex-col"}>
                     <div className={`flex h-full min-h-0 flex-col ${compact ? "w-12" : "w-[17rem]"}`}>
                       <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
                         {!compact && (
@@ -269,7 +275,7 @@ export function AppShell({
                             onClick={() => toggleNav()}
                             aria-label={desktopToggleLabel}
                             aria-keyshortcuts={NAV_TOGGLE_SHORTCUT}
-                            aria-expanded={!compact}
+                            aria-expanded={!navCollapsed}
                             aria-controls={desktopNavId}
                             className={buttonClasses({
                               variant: "ghost", icon: true, size: compact ? "md" : "sm",
