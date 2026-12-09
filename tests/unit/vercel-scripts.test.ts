@@ -33,6 +33,7 @@ describe("vercel-build.mjs --dry-run", () => {
       build: true,
       buildScript: "scripts/build.mjs",
       migrate: true,
+      reindex: true,
       migrationUrlSource: "direct",
       authProvider: "local",
       authErrors: [],
@@ -41,6 +42,12 @@ describe("vercel-build.mjs --dry-run", () => {
   it("skips migrations outside production or when disabled", () => {
     expect(JSON.parse(run("scripts/vercel-build.mjs", ["--dry-run"], { VERCEL_ENV: "preview", KM_DB_URL: "mysql://pooled/db" }).stdout)).toMatchObject({ migrate: false });
     expect(JSON.parse(run("scripts/vercel-build.mjs", ["--dry-run"], { VERCEL_ENV: "production", KM_MIGRATE_ON_BUILD: "0", KM_DB_URL: "mysql://pooled/db" }).stdout)).toMatchObject({ migrate: false });
+  });
+  it("repairs the link index only after a migration, unless disabled (deploy link reindex spec §1, §3)", () => {
+    const dry = (env: Record<string, string>) => JSON.parse(run("scripts/vercel-build.mjs", ["--dry-run"], { KM_DB_URL: "mysql://pooled/db", ...env }).stdout);
+    expect(dry({ VERCEL_ENV: "production", KM_REINDEX_ON_BUILD: "0" })).toMatchObject({ migrate: true, reindex: false });
+    expect(dry({ VERCEL_ENV: "production", KM_MIGRATE_ON_BUILD: "0" })).toMatchObject({ migrate: false, reindex: false });
+    expect(dry({ VERCEL_ENV: "preview" })).toMatchObject({ migrate: false, reindex: false });
   });
   it("reports the application-URL fallback", () => {
     const out = JSON.parse(run("scripts/vercel-build.mjs", ["--dry-run"], { VERCEL_ENV: "production", KM_DB_URL: "mysql://pooled/db" }).stdout);
@@ -193,6 +200,54 @@ describe("vercel-build.mjs ordering", () => {
       const failed = spawnSync(process.execPath, ["scripts/vercel-build.mjs"], { encoding: "utf8", env });
       expect(failed.status).toBe(3);
       expect(failed.stdout).not.toContain("MIGRATE");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  // Deploy link reindex spec §1–§2: build, migrate, then repair the link index; a failed repair never fails the deploy.
+  it.skipIf(process.platform === "win32")("repairs the link index after the migration, and a failed repair leaves the deploy green", () => {
+    const dir = mkdtempSync(join(tmpdir(), "km-vercel-build-"));
+    const build = join(dir, "build.mjs");
+    const npm = join(dir, "npm");
+    // The stub `npm` names the script it was asked to run, the URL it was given, and fails a script listed in FAIL.
+    const stub = (fail: string) => `#!/bin/sh\necho "NPM $2 $KM_DB_URL"\ncase "$2" in ${fail}) exit 4;; esac\nexit 0\n`;
+    try {
+      writeFileSync(build, 'console.log("BUILD"); process.exit(0);\n');
+      chmodSync(build, 0o755);
+      const env = {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH ?? ""}`,
+        VERCEL_ENV: "production",
+        KM_DB_MIGRATE_URL: "mysql://direct/db",
+        KM_DB_URL: "mysql://pooled/db",
+        KM_VERCEL_BUILD_SCRIPT: build,
+      };
+      const go = (fail: string, extra: Record<string, string> = {}) => {
+        writeFileSync(npm, stub(fail));
+        chmodSync(npm, 0o755);
+        return spawnSync(process.execPath, ["scripts/vercel-build.mjs"], { encoding: "utf8", env: { ...env, ...extra } });
+      };
+
+      const ok = go("none");
+      expect(ok.status).toBe(0);
+      const order = ["BUILD", "NPM db:migrate mysql://direct/db", "NPM db:reindex-document-links mysql://direct/db"].map(line => ok.stdout.indexOf(line));
+      expect(order.every(index => index >= 0)).toBe(true);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+
+      const repairFails = go("db:reindex-document-links");
+      expect(repairFails.status).toBe(0);
+      expect(repairFails.stderr).toContain("npm run db:reindex-document-links");
+
+      const migrationFails = go("db:migrate");
+      expect(migrationFails.status).toBe(4);
+      expect(migrationFails.stdout).not.toContain("db:reindex-document-links");
+
+      const off = go("none", { KM_REINDEX_ON_BUILD: "0" });
+      expect(off.status).toBe(0);
+      expect(off.stdout).toContain("NPM db:migrate");
+      expect(off.stdout).not.toContain("NPM db:reindex-document-links");
+      expect(off.stdout).toContain("KM_REINDEX_ON_BUILD=0");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -1,6 +1,6 @@
 # Link index repair on deploy
 
-Status: draft for review. Amends
+Status: approved 2026-12-09. Amends
 [`2026-10-24-vercel-layerbase-deployment-design.md`](2026-10-24-vercel-layerbase-deployment-design.md)
 §3 (migrations during production builds) and the rollout runbook
 [`docs/operations/document-link-index-rollout.md`](../../operations/document-link-index-rollout.md).

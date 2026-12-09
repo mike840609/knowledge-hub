@@ -62,7 +62,8 @@ Build-only：
 | 變數 | 值 |
 | --- | --- |
 | `KM_DB_MIGRATE_URL` | Layerbase **direct** URL |
-| `KM_MIGRATE_ON_BUILD` | 選用；設 `0` 可跳過 migration |
+| `KM_MIGRATE_ON_BUILD` | 選用；設 `0` 可跳過 migration（以及其後的連結索引修復） |
+| `KM_REINDEX_ON_BUILD` | 選用；設 `0` 可跳過 migration 後的連結索引修復 |
 
 站台密碼不是登入系統。設定後，除了 `/s/*`、`/api/share-review/*`、`/api/health` 之外，所有頁面與 API 都需要密碼；分享連結對收件者仍可公開開啟。
 
@@ -133,7 +134,7 @@ dump 請放在 repository 之外：它包含整份本機知識庫；`.verceligno
 vercel --prod
 ```
 
-或 push `main`（若已接上 GitHub integration）。Build log 應該先出現 `next build`，再出現 `applying database migrations`。migration 失敗會讓部署失敗，前一個部署會繼續服務。因此 migration 應保持 expand-only。
+或 push `main`（若已接上 GitHub integration）。Build log 應該依序出現 `next build`、`applying database migrations`、`repairing the link index`。migration 失敗會讓部署失敗，前一個部署會繼續服務。因此 migration 應保持 expand-only。連結索引修復失敗只會警告：索引是衍生資料，下一次部署或 `npm run db:reindex-document-links` 會接續完成（[deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)）。
 
 ## 7. Smoke tests
 

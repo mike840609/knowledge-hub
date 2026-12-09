@@ -72,7 +72,8 @@ Build-only:
 | Variable | Value |
 | --- | --- |
 | `KM_DB_MIGRATE_URL` | Layerbase **direct** URL |
-| `KM_MIGRATE_ON_BUILD` | optional; set `0` to skip migrations |
+| `KM_MIGRATE_ON_BUILD` | optional; set `0` to skip migrations (and the link index repair after them) |
+| `KM_REINDEX_ON_BUILD` | optional; set `0` to skip the link index repair after migrations |
 
 The site password is not a sign-in system. When set, it protects every page and API route except
 `/s/*`, `/api/share-review/*`, and `/api/health`, so share links keep working for recipients.
@@ -162,8 +163,11 @@ vercel --prod
 ```
 
 or push to `main` if the GitHub integration is connected. The build log must show `next build`
-first and `applying database migrations` second. A migration failure fails the deployment; the
-previous deployment keeps serving. Migrations are expected to be expand-only for that reason.
+first, `applying database migrations` second and `repairing the link index` third. A migration
+failure fails the deployment; the previous deployment keeps serving. Migrations are expected to be
+expand-only for that reason. A link index repair failure only warns: the index is derived data, and
+the next deploy or `npm run db:reindex-document-links` resumes it
+([deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)).
 
 ## 7. Smoke tests
 
