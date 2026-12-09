@@ -134,6 +134,9 @@ New `scripts/vercel-build.mjs`, referenced from `vercel.json`:
    - run `npm run db:migrate` with that URL exported as `KM_DB_URL`;
    - any non-zero exit fails the deployment.
 3. When `VERCEL_ENV` is `preview`/`development`, skip migrations and log why.
+4. After a successful migration, repair the link index (`db:reindex-document-links`) unless
+   `KM_REINDEX_ON_BUILD=0`; a failed repair warns and does not fail the deployment. Amended by
+   [`2026-12-09-deploy-link-reindex-design.md`](2026-12-09-deploy-link-reindex-design.md).
 
 Migration runs **after** the build on purpose. Vercel keeps the previous deployment serving until
 the new one is promoted, so building first removes the long "new schema + old code" window. The
@@ -247,6 +250,7 @@ Build-only (Production):
 | --- | --- |
 | `KM_DB_MIGRATE_URL` | Layerbase **direct** MariaDB URL |
 | `KM_MIGRATE_ON_BUILD` | optional `0` to disable |
+| `KM_REINDEX_ON_BUILD` | optional `0` to disable the link index repair after migrations |
 
 `.env.example` gains commented templates for all of the above, using placeholders rather than real
 credentials.

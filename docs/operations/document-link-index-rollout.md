@@ -26,6 +26,11 @@ one pass of the repair script.
 3. deploy / enable the release that reads the index
 ```
 
+On Vercel the production build runs steps 1 and 2 itself, in that order, after a green build
+(`scripts/vercel-build.mjs`; `KM_REINDEX_ON_BUILD=0` turns step 2 off). A failed step 2 warns and
+does not block the release; run it by hand then
+([deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)).
+
 Steps 1 and 2 can run before the new release is deployed; the old release
 neither reads nor writes the tables, so documents saved by it in that window
 are simply found stale by the next pass.
@@ -42,6 +47,12 @@ are simply found stale by the next pass.
   document, read its current revision under the lock, replace its edges. A save
   that lands mid-run waits for the lock and then indexes itself; the script
   never writes an older revision's links over a newer one.
+- **One failing document does not stop the rest.** It is logged and counted as failed, the run
+  goes on, and the script exits non-zero at the end; the document stays stale until a later run
+  succeeds.
+- **An optional time limit.** With `KM_REINDEX_TIMEOUT_MS` set, the script stops itself at that
+  many milliseconds, keeps what it indexed, and exits non-zero. The production build always sets
+  it (15 minutes unless configured).
 - **Every document, archived included**, so restoring a document needs no
   index write.
 - Cost is one Markdown parse and three statements per document; a vault of a
@@ -61,7 +72,9 @@ Bump `LINK_EXTRACTOR_VERSION` in
 `src/modules/knowledge/domain/document-links.ts` in the same change. Every
 existing row then reads as stale, and the same script brings them up to date.
 Run the repair script in the same release window as the deploy, not as a later
-cleanup. Version 2 (a toggle list's title link) is the first bump that makes
+cleanup; on Vercel the production build does this. A document the old release
+saves between the repair and promotion is stale again until its next save, the
+next deploy or a manual run. Version 2 (a toggle list's title link) is the first bump that makes
 every document stale, not only those with a title link; until it has run, the UI
 says "Link index is updating (N documents)" rather than showing an empty list as
 a fact (`docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md`,

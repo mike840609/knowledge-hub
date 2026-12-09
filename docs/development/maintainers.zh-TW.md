@@ -99,7 +99,7 @@ make test-mermaid-assumptions
 | 範例知識庫與匯入指南 | [規格](../../docs/superpowers/specs/2026-10-06-sample-wiki-import-guide-design.md) | [計畫](../../docs/superpowers/plans/2026-10-06-sample-wiki-import-guide.md) | 內附雙語範例知識庫，以及顯示即時限制的站內匯入指南。 |
 | 檢索優先版型 | [規格](../../docs/superpowers/specs/2026-10-28-retrieval-first-shell-design.md) | — | 1024–1279px 時文件瀏覽器改為抽屜；Favorites 與 Recent 預設展開；搜尋仍是主要入口。 |
 | Google demo login | [規格](../../docs/superpowers/specs/2026-10-25-google-login-design.md) | [計畫](../../docs/superpowers/plans/2026-10-25-google-login.md) | 公開 demo 的額外 Google provider。 |
-| Vercel + Layerbase 部署 | [規格](../../docs/superpowers/specs/2026-10-24-vercel-layerbase-deployment-design.md) | [計畫](../../docs/superpowers/plans/2026-10-24-vercel-layerbase-deployment.md) | 單人操作部署，使用站台密碼與 build-time migrations。 |
+| Vercel + Layerbase 部署 | [規格](../../docs/superpowers/specs/2026-10-24-vercel-layerbase-deployment-design.md) | [計畫](../../docs/superpowers/plans/2026-10-24-vercel-layerbase-deployment.md) | 單人操作部署，使用站台密碼、build-time migrations 及其後的連結索引修復（[修訂](../../docs/superpowers/specs/2026-12-09-deploy-link-reindex-design.md)）。 |
 | 來源重新命名 | [規格](../../docs/superpowers/specs/2026-10-26-source-rename-design.md) | [計畫](../../docs/superpowers/plans/2026-10-26-source-rename.md) | 只改來源顯示名稱，不改變資料夾身分。 |
 | Inbox 分割檢視 | [規格](../../docs/superpowers/specs/2026-10-29-inbox-split-view-design.md) | — | 視窗達 75rem 時，列表與選取的討論並排；較窄時維持列表。 |
 | 使用者 account | [規格](../../docs/superpowers/specs/2026-10-29-users-account-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-users-account.md) | 儲存 Company SSO 的 account 與選填英文名稱，供未來的 mention autocomplete 使用。 |

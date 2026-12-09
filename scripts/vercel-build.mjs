@@ -3,6 +3,13 @@ import { spawnSync } from "node:child_process";
 const dryRun = process.argv.slice(2).includes("--dry-run");
 const isProduction = process.env.VERCEL_ENV === "production";
 const migrate = isProduction && process.env.KM_MIGRATE_ON_BUILD !== "0";
+// The link index repair follows a migration only: the tables it writes may not exist before one
+// (docs/superpowers/specs/2026-12-09-deploy-link-reindex-design.md).
+const reindex = migrate && process.env.KM_REINDEX_ON_BUILD !== "0";
+// A repair that hangs (a half-open connection) or outgrows the build must not run into Vercel's build limit. The
+// script keeps this limit itself; anything but a positive whole number of milliseconds is the default.
+const requestedTimeout = Number(process.env.KM_REINDEX_TIMEOUT_MS);
+const reindexTimeoutMs = Number.isSafeInteger(requestedTimeout) && requestedTimeout > 0 && requestedTimeout <= 2 ** 30 ? requestedTimeout : 15 * 60_000;
 const directUrl = (process.env.KM_DB_MIGRATE_URL ?? "").trim();
 const appUrl = (process.env.KM_DB_URL ?? "").trim();
 const migrateUrl = directUrl || appUrl;
@@ -58,6 +65,7 @@ if (dryRun) {
     build: true,
     buildScript,
     migrate,
+    reindex,
     migrationUrlSource,
     authProvider: identityProvider,
     authErrors,
@@ -88,7 +96,7 @@ if (buildStatus !== 0) process.exit(buildStatus);
 
 if (!migrate) {
   const reason = isProduction ? "KM_MIGRATE_ON_BUILD=0" : `VERCEL_ENV=${process.env.VERCEL_ENV ?? "unset"}`;
-  console.log(`vercel-build: migrations skipped (${reason}).`);
+  console.log(`vercel-build: migrations and link index repair skipped (${reason}).`);
   process.exit(0);
 }
 
@@ -100,4 +108,33 @@ if (!directUrl) {
   console.warn("vercel-build: KM_DB_MIGRATE_URL is unset; falling back to KM_DB_URL. Session locks may not hold through a pooler.");
 }
 console.log("vercel-build: applying database migrations.");
-process.exit(run("npm", ["run", "db:migrate"], { ...process.env, KM_DB_URL: migrateUrl }));
+const migrateStatus = run("npm", ["run", "db:migrate"], { ...process.env, KM_DB_URL: migrateUrl });
+if (migrateStatus !== 0) process.exit(migrateStatus);
+
+if (!reindex) {
+  console.log("vercel-build: link index repair skipped (KM_REINDEX_ON_BUILD=0).");
+  process.exit(0);
+}
+// Derived data that decides no access: a repair that fails, cannot start or runs out of time warns and never blocks
+// the release. Each document is its own transaction, so what was done is kept and the next run takes the rest.
+console.log("vercel-build: repairing the link index.");
+let repair;
+try {
+  repair = spawnSync("npm", ["run", "db:reindex-document-links"], {
+    stdio: "inherit",
+    env: { ...process.env, KM_DB_URL: migrateUrl, KM_REINDEX_TIMEOUT_MS: String(reindexTimeoutMs) },
+    // A backstop only, should the script not keep its own limit: SIGTERM, which npm passes on to the script it runs.
+    timeout: reindexTimeoutMs * 2,
+    killSignal: "SIGTERM",
+  });
+} catch (error) {
+  repair = { error, status: null, signal: null };
+}
+if (repair.error || repair.status !== 0) {
+  const why = repair.error?.code === "ETIMEDOUT" ? `still running after ${reindexTimeoutMs * 2} ms, stopped`
+    : repair.error ? repair.error.message
+      : repair.signal ? `signal ${repair.signal}` : `exit ${repair.status}`;
+  console.warn(`vercel-build: link index repair did not finish (${why}). The release is unaffected; backlinks say the index is behind. `
+    + 'Run `KM_DB_URL="<direct URL>" npm run db:reindex-document-links` (docs/operations/document-link-index-rollout.md).');
+}
+process.exit(0);

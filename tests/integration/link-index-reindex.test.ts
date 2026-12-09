@@ -39,6 +39,7 @@ describe("db:reindex-document-links (graph spec §7.4)", () => {
     const result = await reindexDocumentLinks(pool, { batchSize: 2 });
 
     expect(result.skipped).toBe(0);
+    expect(result.failed).toBe(0);
     expect(result.indexed).toBe(written.index.length);
     const rebuilt = await snapshot();
     // indexed_at is when it ran, so it is not part of the comparison; everything that says what the index means is.
@@ -52,7 +53,7 @@ describe("db:reindex-document-links (graph spec §7.4)", () => {
     await wipeIndex();
     expect((await reindexDocumentLinks(pool)).indexed).toBeGreaterThan(0);
     const before = await snapshot();
-    expect(await reindexDocumentLinks(pool)).toEqual({ indexed: 0, skipped: 0 });
+    expect(await reindexDocumentLinks(pool)).toEqual({ indexed: 0, skipped: 0, failed: 0 });
     expect(await snapshot()).toEqual(before);
   });
 
@@ -64,6 +65,31 @@ describe("db:reindex-document-links (graph spec §7.4)", () => {
     await reindexDocumentLinks(pool);
     const rows = await pool.query<{ link_count: unknown }[]>("SELECT link_count FROM knowledge_link_index WHERE document_id = ?", [documentId]);
     expect(rows.map((row) => Number(row.link_count))).toEqual([1]);
+  });
+
+  it("passes over a document that fails and still repairs every one after it (deploy link reindex spec §2)", async () => {
+    const scope = await setupLinkScope(pool);
+    for (const title of ["F1", "F2", "F3"]) await hubDocument(pool, scope, title, `[[${title} target]]`);
+    await wipeIndex();
+    // The first document in the script's order fails every time, as a row the schema refused would.
+    const [first] = await pool.query<{ id: string }[]>("SELECT MIN(id) AS id FROM knowledge_documents WHERE current_revision_id IS NOT NULL");
+    await pool.query(
+      `CREATE TRIGGER reindex_fails_one BEFORE INSERT ON knowledge_link_index FOR EACH ROW
+       BEGIN IF NEW.document_id = ? THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'refused'; END IF; END`.replace("?", pool.escape(first.id)),
+    );
+    try {
+      const result = await reindexDocumentLinks(pool, { batchSize: 1 });
+      expect(result.failed).toBe(1);
+      expect(result.indexed).toBeGreaterThanOrEqual(3);
+      const [stale] = await pool.query<{ stale: unknown }[]>(
+        "SELECT COUNT(*) AS stale FROM knowledge_documents d LEFT JOIN knowledge_link_index i ON i.document_id = d.id WHERE d.current_revision_id IS NOT NULL AND i.document_id IS NULL",
+      );
+      expect(Number(stale.stale)).toBe(1);
+    } finally {
+      await pool.query("DROP TRIGGER IF EXISTS reindex_fails_one");
+    }
+    // Once whatever refused it is gone, the next run repairs it.
+    expect(await reindexDocumentLinks(pool)).toMatchObject({ indexed: 1, failed: 0 });
   });
 
   it("repairs rows extracted under older rules", async () => {
