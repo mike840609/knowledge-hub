@@ -109,6 +109,16 @@ describe("the last language (decision 14)", () => {
     expect(rememberedCodeLanguage()).toBe("rust");
   });
 
+  it("a toggle dissolved around an empty block leaves the block's language as it was", async () => {
+    rememberCodeLanguage("rust");
+    const { editor, view } = await open("<details>\n<summary></summary>\n\n```\n```\n\n</details>\n");
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)));
+    expect(view.state.selection.$from.parent.type.name).toBe("details_summary");
+    press(view, "Backspace");
+    expect(view.state.selection.$from.parent.type.name).toBe("code_block");
+    expect(editor.getMarkdown()).toBe("```\n```\n");
+  });
+
   it("Plain text is a choice: the next block has no language", async () => {
     rememberCodeLanguage("");
     const { view } = await open("Intro\n");
