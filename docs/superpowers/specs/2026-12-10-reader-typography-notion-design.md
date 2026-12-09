@@ -86,8 +86,12 @@ replaces `page-title` wherever the title is the name of the page the reader is o
 - the opening-H1 rule in `globals.css` (`.kh-editor > h1:first-child`, `.kh-reading-column article > div >
   h1:first-child`, `.kh-share-page article > div > h1:first-child`), which today hard-codes 32/40.
 
-`page-title` (32/40) stays for a title shown inside another page: `search-preview.tsx`,
-`inbox-discussion.tsx`, and the folder heading in `shared-folder-page.tsx`.
+`page-title` (32/40) stays for a title shown inside another page: `search-preview.tsx` and the folder heading
+in `shared-folder-page.tsx`.
+
+> **Amended at review (2026-12-10).** The Inbox discussion pane shows the whole document in a reading column, where
+> the opening-H1 rule already draws an opening `#` at the document-title scale; its fallback title for a document
+> without one (`inbox-discussion.tsx`) takes the same scale, so the pane never shows two title sizes.
 
 - The opening-H1 rule sets `font-weight: 700` as well as the size; `MARKDOWN_PROSE` gives every `h1`
   semibold, so without it the title would stay 600.

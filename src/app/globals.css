@@ -234,13 +234,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply relative pl-5;
   }
   summary.kh-toggle-heading:has(> h1) {
-    @apply text-display;
+    @apply text-display-lg;
   }
   summary.kh-toggle-heading:has(> h2) {
-    @apply text-heading;
+    @apply text-display;
   }
   summary.kh-toggle-heading:has(> h3) {
-    @apply text-subheading;
+    @apply text-heading;
   }
   summary.kh-toggle-heading::before {
     @apply absolute left-0 top-0 mr-0 block w-3.5;
@@ -256,7 +256,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply mt-6;
   }
   details:has(> summary.kh-toggle-heading > h3) {
-    @apply mt-4;
+    @apply mt-5;
   }
 
   /* A checkbox is the native input, drawn: `sm` radius (inline chrome), the control boundary while empty,
@@ -346,11 +346,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     -webkit-mask: url("/icons/external-link.svg") center / contain no-repeat;
     mask: url("/icons/external-link.svg") center / contain no-repeat;
   }
-  /* A [[wikilink]] is one node, read as the reader reads it: the link colour and underline. It is
+  /* A [[wikilink]] is one node, read as the reader reads it: a link in prose (`PROSE_LINK_CLASS`). It is
      not followed from here — a draft has no resolutions, so only the reader can say where it goes —
      so it does not take the pointer. Selected as a whole, since a caret is never inside it. */
   .kh-editor .kh-wikilink {
-    @apply cursor-default font-medium text-kh-link underline decoration-kh-link underline-offset-2;
+    @apply cursor-default text-inherit underline decoration-kh-text-muted underline-offset-2;
   }
   /* What the reader will make of a callout and of the inline HTML subset, hinted (`reader-hints.ts`).
      The marker and the tags stay in the text; these are decorations and the colours are the reader's
