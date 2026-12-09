@@ -314,6 +314,33 @@ const selectAllInSteps = (state: EditorState, dispatch?: (tr: never) => void) =>
   return true;
 };
 
+/** A fence's opening line: three backticks and an optional info word, as the language field takes one. */
+const FENCE_LINE = /^```([A-Za-z0-9+#._-]{0,32})$/;
+
+/**
+ * Enter at the end of a paragraph holding nothing but ``` and a language word: a code block of that language, the caret
+ * in it (live code block spec, decision 10). ``` and a space is Milkdown's input rule; Enter fires no input rule. Where a
+ * code block cannot stand (a list item's first paragraph, a table cell), Enter is left as it is.
+ */
+const fenceOnEnter = (state: EditorState, dispatch?: (tr: never) => void, view?: EditorView) => {
+  const { selection } = state;
+  if (!view?.editable || !(selection instanceof TextSelection) || !selection.$cursor) return false;
+  const { $cursor } = selection;
+  const paragraph = $cursor.parent;
+  if (paragraph.type.name !== "paragraph" || paragraph.childCount !== 1 || $cursor.parentOffset !== paragraph.content.size) return false;
+  const match = FENCE_LINE.exec(paragraph.textContent);
+  const codeBlock = state.schema.nodes.code_block;
+  const parent = $cursor.node(-1);
+  const index = $cursor.index(-1);
+  if (!match || !parent.canReplaceWith(index, index + 1, codeBlock)) return false;
+  if (dispatch) {
+    const from = $cursor.before();
+    const tr = state.tr.replaceWith(from, $cursor.after(), codeBlock.create({ language: match[1] }));
+    dispatch(tr.setSelection(TextSelection.create(tr.doc, from + 1)).scrollIntoView() as never);
+  }
+  return true;
+};
+
 // ---- Tab in a table and in code being edited (18, 19) ---------------------------------------------
 
 /** Tab in the last cell: a row below with the same columns, and the caret in its first cell. Any other cell is left to Milkdown's own Tab. */
@@ -488,6 +515,7 @@ const notionKeymap = $useKeymap("khNotionKeys", {
   Indent: { shortcuts: "Tab", priority: 70, command: () => ((state: EditorState, dispatch: never, view: EditorView) => tabInLastCell(state, dispatch, view) || indentCode(state, dispatch, view)) as never },
   CodeShiftTab: { shortcuts: "Shift-Tab", priority: 70, command: () => outdentCode as never },
   SelectAllInSteps: { shortcuts: "Mod-a", priority: 70, command: () => selectAllInSteps as never },
+  FenceOnEnter: { shortcuts: "Enter", priority: 70, command: () => fenceOnEnter as never },
 });
 
 // ---- Keys spec (2026-11-19): Tab stays, and the top of the document leads to the title -----------

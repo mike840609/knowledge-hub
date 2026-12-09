@@ -9,7 +9,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $ctx, $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { readerHints } from "./reader-hints";
-import { liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
+import { codeBlockBackspace, liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
 import { flipNearestDetails, handleDetailsDeleteKey, inToggleTitle } from "./details-toggle";
 import { handleCalloutBackspace } from "./reader-hints";
 import { configureEmptyQuoteStringify } from "./empty-quote";
@@ -284,6 +284,8 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
           // Backspace at the start of a callout body would merge visible text into the hidden
           // marker paragraph instead. Drop the marker: the callout becomes a plain quote.
           if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && handleCalloutBackspace(view)) return true;
+          // Backspace at a code block's start: an empty one becomes a paragraph, one with code stays put (live code block spec, decision 12).
+          if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && codeBlockBackspace(view)) return true;
           // Milkdown's Backspace only joins textblocks: a list item holding nested items, and a quote
           // opening the document, would otherwise stay put or leave an empty bullet behind.
           if (event.key === "Backspace" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.isComposing && event.keyCode !== 229 && (liftListItemOverNested(view) || liftFirstListItem(view) || liftAtDocumentStart(view))) return true;
