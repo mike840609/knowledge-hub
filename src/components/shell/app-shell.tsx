@@ -272,7 +272,7 @@ export function AppShell({
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
-                <aside ref={asideRef} aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`group relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                <aside ref={asideRef} aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`group/nav relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   {/* One panel holds the header and the tree. Collapsed, it leaves the layout and grows
                       over the document instead of pushing it; the aside keeps the 48px the row reserved. */}
                   <div
@@ -301,7 +301,7 @@ export function AppShell({
                             className={buttonClasses({
                               variant: "ghost", icon: true, size: compact ? "md" : "sm",
                               // Collapsed, the control waits for the pointer (or focus, or a device without hover).
-                              className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100" : "",
+                              className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover/nav:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100" : "",
                             })}
                           >
                             {compact || navPeek.peeking ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}

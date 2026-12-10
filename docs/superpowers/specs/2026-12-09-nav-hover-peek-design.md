@@ -71,8 +71,10 @@ because neither a pin, a route change nor `Esc` fires a new entry while the
 pointer rests on the rail.
 
 1. **When a peek may start:** viewport is `lg`+, storage has been read
-   (`navReady`), the panel is collapsed, the pointer is fine and the device
-   hovers.
+   (`navReady`), the panel is collapsed, and the pointer that enters is a mouse
+   or a pen. A tap is a pointer too, so the event's `pointerType` — not a
+   `matchMedia` capability report — decides; headless Chromium on Linux reports
+   `hover: none` while still delivering a real mouse.
 2. **Enter the rail** → after **180ms** of intent, peek.
 3. **Leave the rail** → after **220ms** grace, close. A fresh entry peeks again.
 4. **Click the toggle during a peek** → pin: `kh:nav-collapsed = false`, peek

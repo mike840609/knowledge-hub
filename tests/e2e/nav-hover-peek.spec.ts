@@ -14,8 +14,11 @@ async function collapsed(page: Page) {
 
 test("the collapsed rail keeps its icons and holds the expand toggle until the pointer arrives", async ({ page }) => {
   const { aside, toggle } = await collapsed(page);
+  // A browser that reports no hover capability (headless Linux) gets the standing control instead;
+  // the reveal rule itself can only be observed where the media query matches.
+  const hovers = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
   await expect(aside).toHaveCSS("width", "48px");
-  await expect(toggle).toHaveCSS("opacity", "0");
+  await expect(toggle).toHaveCSS("opacity", hovers ? "0" : "1");
   await expect(aside.getByRole("link", { name: "Home", exact: true })).toBeVisible();
   await toggle.hover();
   await expect(toggle).toHaveCSS("opacity", "1");

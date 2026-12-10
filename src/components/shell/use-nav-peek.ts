@@ -53,7 +53,6 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   // re-subscribes them runs after paint, and a leave inside that frame would meet the old value
   // and never close.
   const peekingRef = useRef(false);
-  const [canHover, setCanHover] = useState(false);
   const intentTimer = useRef<number | null>(null);
   const graceTimer = useRef<number | null>(null);
   const watcher = useRef<((event: PointerEvent) => void) | null>(null);
@@ -62,15 +61,6 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   useEffect(() => {
     beforeOpen.current = onBeforeOpen;
   }, [onBeforeOpen]);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(hover: hover) and (pointer: fine)");
-    const update = () => setCanHover(query.matches);
-    update();
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
 
   const close = useCallback(() => {
     peekingRef.current = false;
@@ -81,8 +71,8 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
   }, []);
 
   useEffect(() => {
-    if (!enabled || !canHover) close();
-  }, [canHover, close, enabled]);
+    if (!enabled) close();
+  }, [close, enabled]);
 
   useEffect(() => () => {
     stopWatching(watcher);
@@ -94,8 +84,10 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     const rail = railRef.current;
     if (!rail) return;
 
-    const onEnter = () => {
-      if (!enabled || !canHover) return;
+    const onEnter = (event: PointerEvent) => {
+      // A tap puts the pointer on the rail too; only a mouse or a pen can rest and ask.
+      if (event.pointerType === "touch") return;
+      if (!enabled) return;
       cancelTimer(graceTimer);
       if (peekingRef.current) return;
       cancelTimer(intentTimer);
@@ -147,7 +139,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
       rail.removeEventListener("pointerleave", onLeave);
       stopWatching(watcher);
     };
-  }, [canHover, enabled, railRef]);
+  }, [enabled, railRef]);
 
   return { peeking, close };
 }
