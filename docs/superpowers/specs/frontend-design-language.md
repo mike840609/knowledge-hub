@@ -268,6 +268,11 @@ text — and only as far as leaves 16px to the pane's or window's edge
 side stands empty is what made the page feel crowded, not the gap's few
 pixels. The slots (224px in a pane, 208px on a shared page) and the
 breakpoints derived from them do not change, nor does the rail on the right.
+
+A list longer than the pane scrolls inside the rail (2026-12-10), and the rail keeps its own scrollbar out of the
+reader's eye: the thumb is transparent until the pointer is over the rail (`.kh-outline-scroll`), and the wheel,
+trackpad and keyboard scroll it all the same. The entry being read is kept inside the rail's box as the reader goes
+down the page, by moving the rail's own scroll, never the page's.
 The shared page measures its room by the window, so a classic, non-overlay
 scrollbar takes up to half its width from that 16px.
 
