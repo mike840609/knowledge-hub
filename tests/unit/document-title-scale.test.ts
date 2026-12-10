@@ -18,6 +18,7 @@ describe("the page's own title", () => {
   ])("is drawn at the document-title scale in %s", (path) => {
     const source = readFileSync(path, "utf8");
     expect(source).toContain(PAGE_TITLE);
-    expect(source).not.toMatch(/text-page-title font-semibold/);
+    // Every page-title in these files is the narrow half of the pair, so no second title falls back alone.
+    expect(source.match(/text-page-title(?! sm:text-document-title font-bold)/g)).toBeNull();
   });
 });

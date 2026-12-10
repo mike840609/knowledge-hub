@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import config from "../../tailwind.config";
 import { MARKDOWN_PROSE } from "@/components/knowledge/markdown-prose";
@@ -93,4 +94,15 @@ it("uses only margin and padding steps the replaced scales define", () => {
   const spacing = classes.map(name => name.split(":").pop()!).map(name => /^-?(m|p)[trblxy]?-(.+)$/.exec(name)).filter(match => match !== null);
   expect(spacing.length).toBeGreaterThan(10);
   for (const [name, kind, step] of spacing) expect(Object.keys(kind === "m" ? theme.margin : theme.padding), name).toContain(step);
+});
+
+// A toggle heading's summary takes its heading's size, so the chevron's 1lh is the heading's line; the two lists
+// drifted apart once (reader typography spec, 2026-12-10, review), so they are read side by side here.
+it("sizes a toggle heading's summary as the prose sizes its heading", () => {
+  const css = readFileSync("src/app/globals.css", "utf8");
+  for (const level of ["h1", "h2", "h3"]) {
+    const summary = new RegExp(`summary\\.kh-toggle-heading:has\\(> ${level}\\) \\{\\s*@apply (text-[\\w-]+);`).exec(css)?.[1];
+    expect(summary, level).toBeDefined();
+    expect(classes, level).toContain(`[&_${level}]:${summary}`);
+  }
 });

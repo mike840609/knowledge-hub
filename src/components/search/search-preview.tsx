@@ -122,7 +122,7 @@ export function SearchPreview({ documentId, terms, onLeave }: { documentId: stri
         <p className="text-body text-kh-text-muted">This document cannot be previewed.</p>
       ) : preview && Renderer ? (
         <>
-          {/* The same size as a document's own H1, which most documents open with. */}
+          {/* A title inside another page (`page-title`); a document's own opening H1 is drawn by the prose instead. */}
           {markdownOpensWithHeading(preview.markdown) ? null : <h2 className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
           <Renderer markdown={preview.markdown} unresolvedAsText />
         </>

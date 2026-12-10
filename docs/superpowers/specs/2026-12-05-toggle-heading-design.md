@@ -79,7 +79,8 @@ body. Nothing is stored but Markdown; no field, table or column is added.
    padding, centred on the heading's first line; the summary takes the heading's
    type scale so the chevron's line is the heading's; the heading keeps its
    weight, and its own margins go to the disclosure (24px above an H1 or H2,
-   16px above an H3, as the prose gives a heading). The body is indented on the
+   16px above an H3, as the prose gives a heading; 20px above an H3 since
+   `2026-12-10-reader-typography-notion-design.md` §3). The body is indented on the
    2px `border` line, as a toggle list's is. No token is added; the design
    language §8 "HTML in a document" lists the variant.
 
