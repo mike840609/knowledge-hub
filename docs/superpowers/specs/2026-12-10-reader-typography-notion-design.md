@@ -47,10 +47,16 @@ does not widen it.
 
 ### 2. Block rhythm
 
-- `p`: `my-3` → `my-1` (4px).
-- `ul`, `ol`: `my-3` → `my-1`.
+- `p`: `my-3` → `my-2` (8px).
+- `ul`, `ol`: `my-3` → `my-2`.
 - `li` keeps `my-1`; `hr` keeps `my-6`. Tables, code blocks and diagrams keep the margins their own
   components give them.
+- **Amended after merge (2026-12-10, paragraph spacing):** this section first set `p`, `ul` and `ol` at
+  `my-1` (4px), copying Notion's ~2px block margin but not its 3px block padding. On a 26px line that left
+  a block pitch of 30px against a 26px line pitch, so a wrapped paragraph and two one-line paragraphs
+  looked alike and the page read as one wall of text. What carries over from Notion is the ratio, not the
+  pixels: its block pitch is about a third more than its 24px line (≈32/24). `my-2` gives 34/26, the same
+  ratio. List items stay at `my-1`, so a list still reads as one block.
 
 ### 3. Heading scale and room
 
@@ -67,8 +73,8 @@ does not widen it.
   large as body text (the 2026-10-20 rule stands).
 - `h3` returns to semibold. The 2026-11-25 amendment made it `font-medium` because 20 and 17 read as one
   level. At 24 and 20, size and room tell them apart. That amendment is superseded.
-- Margins below a heading collapse with the next paragraph's 4px, so a heading sits 4px above its text
-  and 16–24px below the previous block.
+- Margins below a heading collapse with the next paragraph's 8px, so a heading sits 8px above its text
+  and 16–24px below the previous block (4px before the paragraph spacing amendment in §2).
 - **Amended while planning (2026-12-10):** the first draft put 32px above `h1` and 28px above `h2`.
   The margin scale is replaced and stops at `6` (24px), and `design/contract` forbids arbitrary margins,
   so those steps do not exist. The ratio that attaches a heading to its section (room above six times
@@ -165,7 +171,7 @@ underline turning to the text colour on hover:
 ## Verification
 
 - Unit `tests/unit/markdown-prose.test.ts`: the mapping in decision 3 (sizes, all semibold, the margins);
-  `p`/`ul`/`ol` at `my-1`; `blockquote` with `border-current` and `text-kh-text`; no heading smaller than
+  `p`/`ul`/`ol` at `my-2`; `blockquote` with `border-current` and `text-kh-text`; no heading smaller than
   body text (existing). `tests/unit/design-tokens.test.ts`: `reading` 16/26, `display-lg` 30/38,
   `document-title` 40/48.
 - E2E at 1440 and 390, in the reader, the editor and the shared page (extend `zz-reader-measure.spec.ts`):
