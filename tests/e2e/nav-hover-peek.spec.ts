@@ -145,6 +145,38 @@ test("a pointer already on the rail opens the peek once it moves", async ({ page
   await expect(panel).toHaveAttribute("data-nav-peek", "open");
 });
 
+// A document page mounts the block editor's menus at rest, hidden and with role="menu"; they must not hold the peek
+// shut (PR #439 critique, 2026-12-10).
+test("the peek opens on a document page and closes when the pointer leaves", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("kh:nav-collapsed", "true"));
+  const workspaceId = await personalWorkspaceId(page);
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Peek ${Date.now().toString(36)}`, markdown: "A paragraph to read.\n" } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+  await page.goto(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
+  const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+  const panel = aside.locator("[data-nav-peek]");
+  await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
+  expect(await page.locator('[role="menu"]').count()).toBeGreaterThan(0);
+  await page.mouse.move(720, 450);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await page.mouse.move(900, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+});
+
+test("during a peek the toggle offers to keep the panel open, and is still named Expand navigation", async ({ page }) => {
+  const { toggle, panel } = await collapsed(page);
+  await page.mouse.move(24, 420);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
+  await expect(toggle).toHaveAccessibleName("Expand navigation");
+  await expect(toggle).toHaveAttribute("data-peeking", "");
+  await toggle.hover();
+  await expect(page.getByText("Keep navigation open", { exact: true })).toBeVisible();
+});
+
 test.describe("touch", () => {
   test.use({ hasTouch: true, viewport: { width: 1280, height: 900 } });
 

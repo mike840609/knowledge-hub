@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, Pin } from "lucide-react";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { WorkspaceShellModel } from "@/server/knowledge-read";
 import { NAV_TOGGLE_SHORTCUT } from "@/components/actions/action-registry";
@@ -293,7 +293,7 @@ export function AppShell({
                             {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
                           </>
                         )}
-                        <Tooltip label={desktopToggleLabel} shortcut={NAV_TOGGLE_SHORTCUT} side={compact ? "right" : "bottom"}>
+                        <Tooltip label={navPeek.peeking ? "Keep navigation open" : desktopToggleLabel} shortcut={NAV_TOGGLE_SHORTCUT} side={compact ? "right" : "bottom"}>
                           <button
                             ref={desktopTrigger}
                             type="button"
@@ -301,6 +301,7 @@ export function AppShell({
                             aria-label={desktopToggleLabel}
                             aria-keyshortcuts={NAV_TOGGLE_SHORTCUT}
                             aria-expanded={!navCollapsed}
+                            data-peeking={navPeek.peeking ? "" : undefined}
                             aria-controls={desktopNavId}
                             className={buttonClasses({
                               variant: "ghost", icon: true, size: compact ? "md" : "sm",
@@ -308,7 +309,7 @@ export function AppShell({
                               className: compact ? "opacity-0 transition-[opacity,background-color,color] duration-120 group-hover/nav:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(pointer:coarse)]:opacity-100" : "",
                             })}
                           >
-                            {compact || navPeek.peeking ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+                            {navPeek.peeking ? <Pin className="h-4 w-4" aria-hidden="true" /> : compact ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
                           </button>
                         </Tooltip>
                       </div>

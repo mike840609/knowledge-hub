@@ -9,6 +9,16 @@ export const NAV_PEEK_GRACE_MS = 220;
 /** A menu or dialog is where the reader went, not where they are leaving to. */
 const POPUP_SELECTOR = '[role="menu"], [role="dialog"], [role="alertdialog"]';
 
+/**
+ * Whether a popup is drawn right now. The block editor mounts its menus when it starts, hidden and with
+ * `role="menu"`, so on every document page a bare `querySelector` would find one and hold the peek shut. A popup
+ * that is not drawn is not where the reader went.
+ */
+export function popupIsOpen(root: ParentNode = document): boolean {
+  // `checkVisibility` sees a hidden ancestor and `display: none`; jsdom has none, so the attribute stands in.
+  return Array.from(root.querySelectorAll(POPUP_SELECTOR)).some((popup) => popup.checkVisibility?.() ?? !popup.closest("[hidden]"));
+}
+
 type NavPeekInput = {
   /** A peek may only happen on the collapsed desktop rail, after storage has been read. */
   enabled: boolean;
@@ -106,7 +116,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
         intentTimer.current = null;
         // The rows below may be anchoring a menu the reader just opened; swapping them would leave
         // the popup pointing at a node that no longer exists.
-        if (document.querySelector(POPUP_SELECTOR)) return;
+        if (popupIsOpen()) return;
         beforeOpen.current?.();
         peekingRef.current = true;
         setPeeking(true);
@@ -126,11 +136,11 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
         // The reader moved onto a menu this rail opened: hold the panel, and close on the first
         // move that is neither on the rail nor on an open popup. The trigger would otherwise
         // unmount under the menu and take the menu with it.
-        if (document.querySelector(POPUP_SELECTOR)) {
+        if (popupIsOpen()) {
           stopWatching(watcher);
           const onMove2 = (move: PointerEvent) => {
             if (railRef.current?.contains(move.target as Node)) return;
-            if (document.querySelector(POPUP_SELECTOR)) return;
+            if (popupIsOpen()) return;
             stopWatching(watcher);
             peekingRef.current = false;
             setPeeking(false);

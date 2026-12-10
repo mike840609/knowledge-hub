@@ -65,10 +65,12 @@ design copies those rules; the numbers are ours.
 
 ## Behaviour
 
-The peek is one boolean (`peeking`) in a small hook. The DOM's own `pointerenter`
-/ `pointerleave` edges are the state machine: no extra "armed" flag is needed,
-because neither a pin, a route change nor `Esc` fires a new entry while the
-pointer rests on the rail.
+The peek is one boolean (`peeking`) in a small hook, `use-nav-peek.ts`.
+
+**Amended after the first implementation (2026-12-10):** the trigger is `pointermove` inside the rail, not
+`pointerenter`, and an `armed` flag holds the rail shut after an explicit close (`Esc`, a pin, a route change) until
+the pointer leaves and comes back. The pointer can already be over the rail when the panel collapses or before React
+has hydrated, and an enter that never fires would leave the peek unreachable. The rest of this section reads as written.
 
 1. **When a peek may start:** viewport is `lg`+, storage has been read
    (`navReady`), the panel is collapsed, and the pointer that enters is a mouse
@@ -87,7 +89,10 @@ pointer rests on the rail.
    would otherwise lose its trigger when the pointer travels onto it. While
    peeking, a document-level `pointermove` closes the peek only once the pointer
    is outside the rail *and* no `[role="menu"]`, `[role="dialog"]` or
-   `[role="alertdialog"]` is in the document.
+   `[role="alertdialog"]` is drawn. **Drawn** matters: the block editor mounts its
+   menus at rest, hidden and with `role="menu"`, so a document page always has some,
+   and counting them held the peek shut on every document page (PR #439 critique,
+   2026-12-10). `popupIsOpen()` skips what is hidden or inside a hidden container.
 8. **Peeking never writes `kh:nav-collapsed`.** It is transient; a refresh
    starts from the stored state.
 9. **Focus is not dropped by the swap.** The peek replaces compact rows with
@@ -123,12 +128,14 @@ pointer rests on the rail.
   `focus-visible:opacity-100`, and always visible under `[@media(hover:none)]`
   so a touch device can still expand. The header keeps the 48×48 slot, so
   nothing shifts when it fades in.
-- Peeking: visible with the panel.
+- Peeking: visible with the panel, drawn as a pin (`Pin`) and its tooltip reads "Keep navigation open", because a
+  click pins the panel. A sighted reader sees "keep this", and the pinned panel is told from a peek by the same
+  mark. The control carries `data-peeking`.
 - Its name and `aria-expanded` describe the pinned state, never the peek:
   "Expand navigation" / false while collapsed (even mid-peek), "Collapse
   navigation" / true while pinned. A pointer peek is not a disclosure a screen
   reader can be in, and a name that changes mid-hover breaks the pointer's
-  target.
+  target. Only the icon and the tooltip change while peeking; the name does not.
 
 ## Accessibility
 
