@@ -99,6 +99,16 @@ it("uses only margin and padding steps the replaced scales define", () => {
   for (const [name, kind, step] of spacing) expect(Object.keys(kind === "m" ? theme.margin : theme.padding), name).toContain(step);
 });
 
+// Full width lifts the measure with a rule in globals.css that names the same elements (page-chrome spec §2, amended
+// 2026-12-10); a tag added to one list and not the other would stay at 640px under Full width.
+it("lifts the measure under Full width from the same elements it is set on", () => {
+  const list = (source: string, pattern: RegExp) => pattern.exec(source)?.[1].replace(/\s+/g, "");
+  const css = readFileSync("src/app/globals.css", "utf8");
+  const measured = list(MARKDOWN_PROSE, /\[&_:is\(([^)]*)\)\]:max-w-measure/);
+  expect(measured).toBeDefined();
+  expect(list(css, /\[data-full-width\][^{]*\.kh-reading-column :is\(([^)]*)\)/)).toBe(measured);
+});
+
 // A toggle heading's summary takes its heading's size, so the chevron's 1lh is the heading's line; the two lists
 // drifted apart once (reader typography spec, 2026-12-10, review), so they are read side by side here.
 it("sizes a toggle heading's summary as the prose sizes its heading", () => {

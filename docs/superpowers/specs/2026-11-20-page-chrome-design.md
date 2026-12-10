@@ -43,7 +43,8 @@ Notion's. Two of them are decided here. Nothing stored in a document changes.
    images filled it and the setting looked like it did nothing. A rule in `globals.css` sets those elements to
    `max-width: none` under `[data-full-width]`, with the same guard as the column's (from `sm` up, and not while the
    discussions rail is open). Off, the measure is unchanged. The "On this page" disclosure, which stands in for the rail under 60rem and is held to the
-   text's width, follows the text. In a 1800px window (a 1528px pane) lines run about 75 CJK characters; the
+   text's width, follows the text, keeping the 40px end margin a passage marker gives the article so the two still
+   end together. In a 1800px window (a 1528px pane) lines run about 75 CJK characters; the
    reader chose that.
 
 ## Out of scope, recorded
