@@ -702,7 +702,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
           else leaveTitle();
         } else if (event.key === "ArrowDown" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && caretOnLastLine(event.currentTarget)) { event.preventDefault(); leaveTitle(); }
       }}
-      className="mt-2 block w-full resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title font-semibold tracking-tight text-kh-text outline-none"
+      className="mt-2 block w-full resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none"
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
       onCompositionEnd={() => { composing.current = false; writer?.pause(!editable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>

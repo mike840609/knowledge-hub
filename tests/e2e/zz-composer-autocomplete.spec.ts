@@ -92,6 +92,16 @@ test.describe("the `[[` list", () => {
     await page.keyboard.press("Enter");
     await expect(listboxOf(page)).toBeHidden();
     await expect(surface.locator("span.kh-wikilink")).toHaveText(`${stamp} Kubernetes upgrade`);
+    // A draft's [[wikilink]] is a link in prose: the text's colour and weight, underlined (reader typography spec §6).
+    const drawn = await surface.locator("span.kh-wikilink").evaluate((element) => ({
+      color: getComputedStyle(element).color,
+      text: getComputedStyle(element.closest("p")!).color,
+      weight: getComputedStyle(element).fontWeight,
+      line: getComputedStyle(element).textDecorationLine,
+    }));
+    expect(drawn.color).toBe(drawn.text);
+    expect(drawn.weight).toBe("400");
+    expect(drawn.line).toContain("underline");
     await expect(editor).not.toHaveAttribute("role", "combobox");
     await expect(editor).not.toHaveAttribute("aria-expanded", /.*/);
     // The caret is after the link: what is typed next goes on from there.

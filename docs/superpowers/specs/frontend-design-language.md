@@ -102,7 +102,7 @@ together, and say what job the new token does that no existing one covers.
 | Scale | Tokens | Job |
 | --- | --- | --- |
 | Type (UI) | `micro`, `caption`, `body-sm`, `body`, `title`, `heading` | `body` is the ~14px default the UI spends most of its time in |
-| Type (document) | `reading`, `subheading`, `display`, `page-title` | rendered Markdown uses `display` 24 / `heading` 20 / `subheading` 17 / `reading` 15 semibold for `h4`–`h6` (`h6` muted): none smaller than the text under it; `h2` has `mt-6` (24px) above it, `h3` `mt-4` (16px) and `font-medium`, so the two levels are told apart by room and weight as well as by 3px (2026-11-25, no token added) (`2026-10-20-reader-measure-and-heading-scale-design.md`). `page-title` (32/40) is the page's own name — the document title in its header, the composer title field and the public share header — never a heading inside the article, so the page reads as a page and lists keep their 14px titles. |
+| Type (document) | `reading`, `subheading`, `display`, `display-lg`, `page-title`, `document-title` | body text is `reading` 16/26, with `p`, `ul` and `ol` 4px apart (`my-1`). Rendered Markdown sets `h1` in `display-lg` 30 / `h2` `display` 24 / `h3` `heading` 20 / `h4` `subheading` 17 / `h5` and `h6` `reading` 16 (`h6` muted), all semibold, none smaller than the text under it; a heading has more room above than below (`mt-6`, `mt-6`, `mt-5`, then `mt-4`; `mb-1` under each), so it sits on its own section (`2026-12-10-reader-typography-notion-design.md`, superseding the 24/20/17/15 scale of `2026-10-20-reader-measure-and-heading-scale-design.md`). `document-title` (40/48, bold; `page-title` 32/40 under `sm`) is the name of the page being read or written — the document title in its header, the title fields, the public share header and the opening H1 that is the page's title — never a heading inside the article. `page-title` (32/40) is a title inside another page: a search preview, a shared folder's heading. Lists keep their 14px titles. A quote that is not a callout draws a 3px rule in the text colour and keeps the text colour. |
 | Radius | `sm`, `md`, `lg`, `xl` | see §5 |
 | Elevation | `popover`, `modal` | floating surfaces only |
 | Border | `border`, `border-strong` | see §6 |
@@ -386,6 +386,12 @@ fill behind white text (`on-primary`), so it stays mid-tone; in dark it is 3.7:1
 canvas, too low to read as text. A word in the accent colour (a diagram's Write label,
 the current entry of a list on `bg-selected`) uses `link`, or `selected-text` on
 `bg-selected`. Icons and illustration marks may keep `primary`: they need 3:1.
+
+**A link in prose is not the accent.** A link inside rendered Markdown (the reader, the editor, a shared page) is the
+text's colour and weight with a `text-muted` underline that turns to the text colour on hover (`PROSE_LINK_CLASS` in
+`markdown-base.tsx`, matched by `.kh-editor a` in `globals.css`); the underline, and an external link's glyph, tell it
+apart. An unresolved link stays grey and dashed. The `link` colour is for links in UI chrome (a meta line, a banner)
+(`2026-12-10-reader-typography-notion-design.md` §6).
 
 A group label in a navigation rail (Documents, Favorites, Recent, and in the
 Knowledge sidebar Agent and Synced folders) is

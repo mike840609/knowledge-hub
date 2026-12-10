@@ -234,13 +234,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply relative pl-5;
   }
   summary.kh-toggle-heading:has(> h1) {
-    @apply text-display;
+    @apply text-display-lg;
   }
   summary.kh-toggle-heading:has(> h2) {
-    @apply text-heading;
+    @apply text-display;
   }
   summary.kh-toggle-heading:has(> h3) {
-    @apply text-subheading;
+    @apply text-heading;
   }
   summary.kh-toggle-heading::before {
     @apply absolute left-0 top-0 mr-0 block w-3.5;
@@ -256,7 +256,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply mt-6;
   }
   details:has(> summary.kh-toggle-heading > h3) {
-    @apply mt-4;
+    @apply mt-5;
   }
 
   /* A checkbox is the native input, drawn: `sm` radius (inline chrome), the control boundary while empty,
@@ -300,14 +300,24 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     position: absolute;
   }
   /* A page whose title is the H1 it opens with has no title field; that H1 is
-     the page's name, not a section heading, so it wears the page-title scale
-     (32/40) in the reader, the composer and the shared page alike. */
+     the page's name, not a section heading, so it wears the page's title scale in the reader, the composer
+     and the shared page alike: page-title (32/40) on a phone, document-title (40/48) from sm up, bold
+     (reader typography spec §4). */
   .kh-editor > h1:first-child,
   .kh-reading-column article > div > h1:first-child,
   .kh-share-page article > div > h1:first-child {
     font-size: 32px;
     line-height: 40px;
     letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+  @media (min-width: 640px) {
+    .kh-editor > h1:first-child,
+    .kh-reading-column article > div > h1:first-child,
+    .kh-share-page article > div > h1:first-child {
+      font-size: 40px;
+      line-height: 48px;
+    }
   }
   /* While a node (an image, a rule) is selected, ProseMirror marks the editor with this and
      keeps the browser's text selection only as a carrier: it must not show. */
@@ -325,7 +335,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
   /* Not a link the reader could not resolve: that draws itself (grey, dashed) and must stay as it does there. */
   .kh-editor a:not([data-unresolved-link], [data-outline-link]) {
-    @apply cursor-text font-medium text-kh-link underline decoration-kh-link underline-offset-2;
+    @apply cursor-text text-inherit underline decoration-kh-text-muted underline-offset-2; /* PROSE_LINK_CLASS (markdown-base.tsx) */
   }
   /* An external link says it leaves the Hub, as the reader's does with lucide's ExternalLink (the
      same glyph). A pseudo-element, so neither the Markdown written back nor the caret sees it. The
@@ -336,17 +346,18 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     -webkit-mask: url("/icons/external-link.svg") center / contain no-repeat;
     mask: url("/icons/external-link.svg") center / contain no-repeat;
   }
-  /* A [[wikilink]] is one node, read as the reader reads it: the link colour and underline. It is
+  /* A [[wikilink]] is one node, read as the reader reads it: a link in prose (`PROSE_LINK_CLASS`). It is
      not followed from here — a draft has no resolutions, so only the reader can say where it goes —
      so it does not take the pointer. Selected as a whole, since a caret is never inside it. */
   .kh-editor .kh-wikilink {
-    @apply cursor-default font-medium text-kh-link underline decoration-kh-link underline-offset-2;
+    @apply cursor-default text-inherit underline decoration-kh-text-muted underline-offset-2;
   }
   /* What the reader will make of a callout and of the inline HTML subset, hinted (`reader-hints.ts`).
      The marker and the tags stay in the text; these are decorations and the colours are the reader's
      (design language §8, "Callouts" and "HTML in a document"). */
+  /* Its 2px rule is its own: the prose quote rule (3px, the text colour) skips a callout (reader typography spec §5). */
   .kh-editor blockquote[data-callout] {
-    @apply border-kh-border-strong text-kh-text;
+    @apply border-l-2 border-kh-border-strong text-kh-text;
   }
   .kh-editor blockquote[data-callout="tip"] {
     @apply border-kh-success;
@@ -464,7 +475,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     content: "";
     @apply absolute h-3.5 w-3.5 rounded-sm border border-kh-border-strong bg-kh-bg;
     left: var(--kh-task-left);
-    top: 7px;
+    top: 6px; /* centred on the 26px line: (26 - 14) / 2 */
   }
   .kh-editor li[data-item-type="task"][data-checked="true"]::before {
     @apply border-kh-primary bg-kh-primary;
@@ -473,7 +484,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     content: "";
     @apply absolute h-2.5 w-2.5 bg-kh-on-primary;
     left: calc(var(--kh-task-left) + 2px);
-    top: 9px;
+    top: 8px; /* (26 - 10) / 2 */
     -webkit-mask: url("/icons/check.svg") center / contain no-repeat;
     mask: url("/icons/check.svg") center / contain no-repeat;
   }
@@ -482,7 +493,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor .kh-task-toggle {
     @apply absolute h-3.5 w-3.5 rounded-sm border-0 bg-transparent p-0;
     left: var(--kh-task-left);
-    top: 7px;
+    top: 6px; /* over the drawn box */
   }
   /* Only the live control points; a read-only page's inert span does not. */
   .kh-editor button.kh-task-toggle {

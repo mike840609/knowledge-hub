@@ -146,7 +146,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
           event.preventDefault();
           if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAtEnd(bodyField.current);
         }}
-        className="mt-14 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-page-title font-semibold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted" />
+        className="mt-14 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted" />
       <textarea ref={bodyField} aria-label="Content" placeholder="Write here" value={body} rows={4}
         onFocus={() => { entered.current = true; if (carry.current) carry.current.entered = true; }}
         onChange={event => {

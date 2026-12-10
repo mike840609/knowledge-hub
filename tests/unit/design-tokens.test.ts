@@ -48,4 +48,11 @@ describe("token scales", () => {
     // would keep passing, which is why the first case exists as well.
     expect(Object.keys(theme.fontSize as object)).toContain("body");
   });
+
+  it("names the page's own title apart from a title inside another page", () => {
+    // Reader typography spec (2026-12-10) §4: 40/48 for the page being read or written; page-title stays 32/40.
+    const sizes = theme.fontSize as Record<string, [string, { lineHeight: string }]>;
+    expect(sizes["document-title"]).toEqual(["40px", expect.objectContaining({ lineHeight: "48px" })]);
+    expect(sizes["page-title"]).toEqual(["32px", expect.objectContaining({ lineHeight: "40px" })]);
+  });
 });
