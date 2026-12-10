@@ -35,9 +35,12 @@ describe("the heading scale", () => {
     expect(classes).not.toContain("[&_h3]:font-medium");
   });
 
-  it("keeps 4px between blocks of text", () => {
-    for (const tag of ["p", "ul", "ol"]) expect(classes).toContain(`[&_${tag}]:my-1`);
-    expect(classes).not.toContain("[&_p]:my-3");
+  // Paragraph spacing amendment (2026-12-10): a paragraph break has to read larger than a line break. Notion's
+  // block pitch is a third more than its 24px line; on our 26px line that is 8px between blocks, not 4.
+  it("keeps 8px between blocks of text and 4px between list items", () => {
+    for (const tag of ["p", "ul", "ol"]) expect(classes).toContain(`[&_${tag}]:my-2`);
+    expect(classes).toContain("[&_li]:my-1");
+    expect(classes).not.toContain("[&_p]:my-1");
   });
 
   it("centres a to-do's native box on a 26px line", () => {
