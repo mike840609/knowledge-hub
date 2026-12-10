@@ -86,6 +86,37 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
   });
 }
 
+// Page-chrome spec (2026-11-20), amended 2026-12-11: Full width lifts the measure too. A stored choice is set before the
+// page loads, as a reader who chose it has it; the column is the pane, so running text is as wide as the table.
+test("with Full width on, running text fills the column as tables do", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.addInitScript(() => { if (localStorage.getItem("kh.document-full-width") === null) localStorage.setItem("kh.document-full-width", "true"); });
+  const workspaceId = await mySpace(page);
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Wide ${Date.now().toString(36)}`, markdown: MARKDOWN } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+  const url = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+  const expectWide = (measured: Measured) => {
+    expect(measured.maxText).toBeGreaterThan(900);
+    // Text and table share the column: neither is wider than the other by more than the table's own borders.
+    expect(Math.abs(measured.maxText - measured.table)).toBeLessThan(80);
+  };
+
+  await page.goto(url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
+  expectWide(await measure(page, '[role="textbox"][aria-label="Content"]'));
+
+  await page.goto(`${url}?revision=1`);
+  await expect(page.locator("article table")).toBeVisible({ timeout: 15_000 });
+  expectWide(await measure(page, "article"));
+
+  // Turned off again, the measure is back.
+  await page.evaluate(() => localStorage.setItem("kh.document-full-width", "false"));
+  await page.reload();
+  await expect(page.locator("article table")).toBeVisible({ timeout: 15_000 });
+  expect((await measure(page, "article")).maxText).toBeLessThanOrEqual(640);
+});
+
 // Reader typography spec (2026-12-10) §4: the page's own title is 40/700 from sm up and 32/700 below it, in the
 // editor, the reader and on a shared page alike.
 for (const [width, height, size] of [[1440, 900, "40px"], [390, 844, "32px"]] as const) {

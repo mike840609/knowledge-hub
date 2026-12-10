@@ -38,6 +38,12 @@ Notion's. Two of them are decided here. Nothing stored in a document changes.
    choice cannot change a narrow window. While the
    discussions rail is open the existing layout, which makes room for it, wins,
    and full width waits. No colour, radius or elevation token is added.
+   **Amended 2026-12-11:** Full width lifts the prose measure as well. The column opened but `max-w-measure`
+   (40rem, `markdown-prose.ts`) still held every paragraph, list, quote and heading to 640px, so only tables, code and
+   images filled it and the setting looked like it did nothing. A rule in `globals.css` sets those elements to
+   `max-width: none` under `[data-full-width]`, with the same guard as the column's (from `sm` up, and not while the
+   discussions rail is open). Off, the measure is unchanged. A 1800px pane gives lines of about 75 CJK characters; the
+   reader chose that.
 
 ## Out of scope, recorded
 

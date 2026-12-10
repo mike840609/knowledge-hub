@@ -1169,6 +1169,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     margin-inline: 0;
   }
 }
+/* Full width lifts the prose measure as well (`max-w-measure` in markdown-prose.ts), or only tables, code and
+   images would fill the column and the setting would look like it did nothing. Same guard as the column rule: with
+   the discussions rail open the narrow layout stands, and so does the measure. */
+@media (min-width: 640px) {
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6) {
+    max-width: none;
+  }
+}
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-inline { display: block; }
 .kh-document-pane .kh-review-document[data-review-inline][data-review-open] ~ * { max-width: calc(100% - 320px); }
 /* The editor's 56px block gutter hangs left of the text (`.kh-editor-blocks`), into the column's 24px padding
