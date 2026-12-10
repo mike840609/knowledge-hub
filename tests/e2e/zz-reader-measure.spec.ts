@@ -86,7 +86,7 @@ for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
   });
 }
 
-// Page-chrome spec (2026-11-20), amended 2026-12-11: Full width lifts the measure too. A stored choice is set before the
+// Page-chrome spec (2026-11-20), amended 2026-12-10: Full width lifts the measure too. A stored choice is set before the
 // page loads, as a reader who chose it has it; the column is the pane, so running text is as wide as the table.
 test("with Full width on, running text fills the column as tables do", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 });
@@ -106,15 +106,37 @@ test("with Full width on, running text fills the column as tables do", async ({ 
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
   expectWide(await measure(page, '[role="textbox"][aria-label="Content"]'));
 
+  // The revision page is server-rendered narrow; the pane takes `data-full-width` once the page has hydrated.
   await page.goto(`${url}?revision=1`);
-  await expect(page.locator("article table")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator(".kh-document-pane[data-full-width]")).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator("article table")).toBeVisible();
   expectWide(await measure(page, "article"));
 
-  // Turned off again, the measure is back.
-  await page.evaluate(() => localStorage.setItem("kh.document-full-width", "false"));
-  await page.reload();
-  await expect(page.locator("article table")).toBeVisible({ timeout: 15_000 });
+  // Turned off again (what the menu item writes, and the event it raises), the measure is back.
+  await page.evaluate(() => { localStorage.setItem("kh.document-full-width", "false"); window.dispatchEvent(new Event("kh:full-width")); });
+  await expect(page.locator(".kh-document-pane[data-full-width]")).toHaveCount(0);
   expect((await measure(page, "article")).maxText).toBeLessThanOrEqual(640);
+});
+
+// In a pane under 60rem the outline is a disclosure above the text, held to the text's width, so with Full width on it
+// is as wide as the text and not 640px short of it.
+test("with Full width on, the outline disclosure ends where the text does", async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("kh.document-full-width", "true"));
+  const workspaceId = await mySpace(page);
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Disclosure ${Date.now().toString(36)}`, markdown: MARKDOWN } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
+
+  await page.goto(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}?revision=1`);
+  await expect(page.locator(".kh-document-pane[data-full-width]")).toBeAttached({ timeout: 15_000 });
+  const widths = await page.evaluate(() => {
+    const width = (element: Element | null) => element!.getBoundingClientRect().width;
+    const text = Array.from(document.querySelectorAll("article p")).find((element) => width(element) > 0);
+    return { disclosure: width(document.querySelector(".kh-outline-inline > details")), text: width(text!) };
+  });
+  expect(widths.text).toBeGreaterThan(640);
+  expect(Math.abs(widths.disclosure - widths.text)).toBeLessThan(2);
 });
 
 // Reader typography spec (2026-12-10) §4: the page's own title is 40/700 from sm up and 32/700 below it, in the

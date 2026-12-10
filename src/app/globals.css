@@ -1170,10 +1170,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
 }
 /* Full width lifts the prose measure as well (`max-w-measure` in markdown-prose.ts), or only tables, code and
-   images would fill the column and the setting would look like it did nothing. Same guard as the column rule: with
-   the discussions rail open the narrow layout stands, and so does the measure. */
+   images would fill the column and the setting would look like it did nothing. The "On this page" disclosure, which
+   shows below 60rem and ends where the text does, follows the text. Same guard as the column rule: with the
+   discussions rail open the narrow layout stands, and so does the measure. */
 @media (min-width: 640px) {
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6) {
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
     max-width: none;
   }
 }
