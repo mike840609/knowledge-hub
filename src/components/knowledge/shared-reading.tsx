@@ -41,7 +41,7 @@ export function SharedReading({ document, links, contentId }: { document: Shared
       <div className="kh-share-outline"><SharedOutline entries={outline} placement="disclosure" /></div>
       {outline.length > 0 ? <div className="kh-share-outline-rail kh-reading-column sticky top-[4.5rem] z-10 h-0"><div className="kh-outline-hang absolute right-full top-0 w-52"><SharedOutline entries={outline} placement="rail" /></div></div> : null}
       {contentOwnsTitle && pageIcon ? <div className="kh-reading-column pt-6">{pageIcon}</div> : null}
-      {contentOwnsTitle ? null : <header className="kh-reading-column pt-6">{pageIcon}<h1 id={contentId} tabIndex={contentId ? -1 : undefined} className="scroll-mt-14 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{document.title}</h1>{byline}</header>}
+      {contentOwnsTitle ? null : <header className="kh-reading-column pt-6">{pageIcon}<h1 id={contentId} tabIndex={contentId ? -1 : undefined} className="scroll-mt-14 text-page-title font-semibold tracking-tight text-kh-text">{document.title}</h1>{byline}</header>}
       {/* The skip target is the article only when the article owns the title; otherwise it is the
           page's own <h1>, so the link never skips the title and byline. The article stays a direct
           child of the panel's reading column either way (its comment-marker gutter depends on that). */}

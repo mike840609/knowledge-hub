@@ -53,9 +53,6 @@ same function as the reader's, so a future divergence fails a test.
 
 ### 4. H2 and H3 (P3)
 
-> **Superseded (2026-12-10)** by `2026-12-10-reader-typography-notion-design.md` §3: H2 24 and H3 20, both semibold;
-> size and room tell them apart.
-
 The editor and the reader already share `MARKDOWN_PROSE`, whose headings are `display` 24 /
 `heading` 20 / `subheading` 17 / `reading` 15, as the contract says: there is no mapping bug. The two
 levels read as one because both were semibold with 24px and 20px above. Within the existing tokens:

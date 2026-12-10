@@ -103,14 +103,18 @@ test.describe("wikilinks in the rendered editor", () => {
     await expect(links.nth(0)).toHaveText(target);
     await expect(links.nth(1)).toHaveText("the alias");
     await expect(links.nth(0).getByRole("link")).toHaveCSS("text-decoration-line", "underline");
-    // A link in prose takes the text's weight (reader typography spec, 2026-12-10, §6).
-    await expect(links.nth(0).getByRole("link")).toHaveCSS("font-weight", "400");
-    // The reader's link colour, which for a link in prose is the text's (reader typography spec, 2026-12-10, §6);
-    // the underline above is what tells it apart.
-    const colours = await links.nth(0).getByRole("link").evaluate((element) => (
-      { shown: getComputedStyle(element).color, text: getComputedStyle(element.closest("p")!).color }
-    ));
-    expect(colours.shown).toBe(colours.text);
+    await expect(links.nth(0).getByRole("link")).toHaveCSS("font-weight", "500");
+    // The reader's link colour, and not the text's.
+    const colours = await links.nth(0).getByRole("link").evaluate((element) => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--kh-link)";
+      document.body.appendChild(probe);
+      const link = getComputedStyle(probe).color;
+      probe.remove();
+      return { shown: getComputedStyle(element).color, link, text: getComputedStyle(element.closest("p")!).color };
+    });
+    expect(colours.shown).toBe(colours.link);
+    expect(colours.shown).not.toBe(colours.text);
 
     // Edit the text beside them, and save.
     await surface.locator("p").first().click();
