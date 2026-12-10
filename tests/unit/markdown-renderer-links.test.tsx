@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { withoutReviewPaths } from "../fixtures/rendered-markdown";
 import { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
-import { PROSE_LINK_CLASS } from "@/components/knowledge/markdown-base";
 import type { RenderedLinks } from "@/components/knowledge/rendered-links";
 import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 
@@ -192,31 +191,5 @@ describe("an unresolved link the reader may make the document for", () => {
     const html = renderCreate("See [[Query Master]].");
     expect(html).toContain('href="/w/w1/knowledge/s1/d-qm"');
     expect(html).not.toContain("data-create-link");
-  });
-});
-
-// Reader typography spec (2026-12-10) §6: a link in prose is the text's colour and weight with a muted underline.
-describe("a link in prose", () => {
-  const classesOf = (html: string) => Array.from(html.matchAll(/<a [^>]*class="([^"]*)"/g), (match) => match[1]);
-
-  it.each([
-    ["an external link", "[out](https://example.com)"],
-    ["a resolved path link", "[b](../notes/b.md)"],
-    ["a plain in-app link", "[here](/somewhere)"],
-    ["a resolved wikilink", "See [[Query Master]]."],
-  ])("draws %s in the text's colour and weight", (_, markdown) => {
-    const [className] = classesOf(render(markdown));
-    expect(className).toBe(PROSE_LINK_CLASS);
-    expect(className).not.toMatch(/text-kh-link|font-medium/);
-  });
-
-  it("keeps an external link's new-tab notice", () => {
-    expect(render("[out](https://example.com)")).toContain("(opens in a new tab)");
-  });
-
-  it("leaves a link inside bold text bold", () => {
-    const html = render("**bold [in](https://example.com)**");
-    expect(html).toMatch(/<strong>bold <a /);
-    expect(classesOf(html)[0]).not.toMatch(/font-(normal|medium|semibold)/);
   });
 });

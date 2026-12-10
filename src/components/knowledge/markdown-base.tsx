@@ -47,15 +47,8 @@ type AnchorProps = DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorElement>, HT
   [WIKILINK_ANCHOR]?: string;
 };
 
-/**
- * A link in prose: the text's colour and weight, told apart by its underline (and an external one by its glyph), so a
- * link does not pull the eye out of a paragraph (reader typography spec, 2026-12-10, §6). The editor's `.kh-editor a`
- * rule in globals.css matches it.
- */
-export const PROSE_LINK_CLASS =
-  "rounded-md text-inherit underline decoration-kh-text-muted underline-offset-2 hover:decoration-kh-text kh-focus-ring";
-
-const INTERNAL_LINK_CLASS = PROSE_LINK_CLASS;
+const INTERNAL_LINK_CLASS =
+  "rounded-md font-medium text-kh-link underline decoration-kh-link underline-offset-2 hover:decoration-kh-link kh-focus-ring";
 
 /**
  * A link to a document that is not there. Dashed rather than absent, so the
@@ -184,7 +177,7 @@ function MarkdownLink(props: DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorEl
         href={href}
         target="_blank"
         rel="noreferrer noopener"
-        className={PROSE_LINK_CLASS}
+        className="rounded-md font-medium text-kh-link underline decoration-kh-link underline-offset-2 hover:decoration-kh-link kh-focus-ring"
       >
         {children}
         <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0" aria-hidden="true" />
@@ -196,7 +189,7 @@ function MarkdownLink(props: DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorEl
     <a
       {...rest}
       href={href}
-      className={PROSE_LINK_CLASS}
+      className="rounded-md font-medium text-kh-link underline decoration-kh-link underline-offset-2 hover:decoration-kh-link kh-focus-ring"
     >
       {children}
     </a>
