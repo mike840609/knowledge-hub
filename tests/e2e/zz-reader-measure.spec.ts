@@ -192,6 +192,13 @@ test("a link in prose takes the text's colour and weight", async ({ page }) => {
   await page.goto(url);
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable({ timeout: 15_000 });
   expectLinks(await read('[role="textbox"][aria-label="Content"]'), true);
+  // On hover the underline takes the text colour, in the editor as in the reader (§6).
+  const editorLink = page.getByRole("textbox", { name: "Content", exact: true }).locator('a[href="https://example.com"]').first();
+  const underline = () => editorLink.evaluate((element) => [getComputedStyle(element).textDecorationColor, getComputedStyle(element).color]);
+  const [restingLine, text] = await underline();
+  expect(restingLine).not.toBe(text);
+  await editorLink.hover();
+  await expect.poll(async () => (await underline())[0]).toBe(text);
 
   await page.goto(`${url}?revision=1`);
   await expect(page.locator('article a[href="https://example.com"]').first()).toBeVisible({ timeout: 15_000 });
