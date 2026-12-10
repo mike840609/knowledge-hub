@@ -128,14 +128,14 @@ has hydrated, and an enter that never fires would leave the peek unreachable. Th
   `focus-visible:opacity-100`, and always visible under `[@media(hover:none)]`
   so a touch device can still expand. The header keeps the 48×48 slot, so
   nothing shifts when it fades in.
-- Peeking: visible with the panel, drawn as a pin (`Pin`) and its tooltip reads "Keep navigation open", because a
-  click pins the panel. A sighted reader sees "keep this", and the pinned panel is told from a peek by the same
-  mark. The control carries `data-peeking`.
+- Peeking: visible with the panel, and its tooltip reads "Keep navigation open", because a click pins the panel.
+  The icon stays the expand glyph (a pin was tried and dropped: one more icon state for a tooltip to explain).
+  The control carries `data-peeking`.
 - Its name and `aria-expanded` describe the pinned state, never the peek:
   "Expand navigation" / false while collapsed (even mid-peek), "Collapse
   navigation" / true while pinned. A pointer peek is not a disclosure a screen
   reader can be in, and a name that changes mid-hover breaks the pointer's
-  target. Only the icon and the tooltip change while peeking; the name does not.
+  target. Only the tooltip changes while peeking; the name and the icon do not.
 
 ## Accessibility
 
