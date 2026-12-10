@@ -22,13 +22,16 @@
 2. **A tree row's star shows on hover and focus, as its other row actions do.** Favourite or not, the star is a
    `kh-row-action` in `text-kh-text-muted`. A favourite's star stays filled, so a hovered or focused row still says
    whether the document is a favourite. Its accessible name ("Remove from favorites: …") is unchanged, and so are
-   the click and the `F` row key.
+   the click and the row menu's Add/Remove from favorites. On a coarse pointer, where there is no hover, every
+   row action is already shown at rest, the star included.
 
 ## Unchanged
 
 - Home's own star stays filled in `text-kh-selected-text`. The home-continue spec names it as one of Home's
   accents, and Home lists only a handful of rows.
 - The Favorites menu, the document's overflow item and the narrow topbar's star.
+- Search results and the ⌘K palette keep a synced document's file path: there a result may need its file to be
+  told apart from another with the same title, and a search reads row by row rather than at a glance.
 
 ## Verification
 
