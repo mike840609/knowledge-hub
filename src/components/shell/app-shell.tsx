@@ -231,8 +231,12 @@ export function AppShell({
     };
   }, [drawerId, navPeek.close, navPeek.peeking, toggleNavigation]);
 
-  // A peek belongs to the page it opened on: choosing a destination ends it.
+  // A peek belongs to the page it opened on: choosing a destination ends it. The ref keeps the
+  // mount-time run (which would disarm the rail before a pointer ever arrived) out of it.
+  const peekPage = useRef(pathname);
   useEffect(() => {
+    if (peekPage.current === pathname) return;
+    peekPage.current = pathname;
     navPeek.close();
   }, [navPeek.close, pathname]);
 

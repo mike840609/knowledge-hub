@@ -37,22 +37,25 @@ function stopWatching(watcher: RefObject<((event: PointerEvent) => void) | null>
 }
 
 /**
- * The hover peek's clock. The DOM's own enter/leave edges are the state machine: a pin, a route
- * change or Escape never fires a new entry while the pointer rests on the rail, so one boolean and
- * two timers cover every case.
+ * The hover peek's clock. A peek is what "the pointer has come to rest on the rail" means, so the
+ * trigger is movement inside the rail rather than one `pointerenter`: the pointer can already be
+ * over the rail when the panel collapses, or before React has hydrated, and an enter that never
+ * happens would leave the peek unreachable until the pointer left and came back.
+ *
+ * `armed` makes it an approach, not a state: an explicit close (Escape, a pin, a route change) holds
+ * it shut until the pointer leaves the rail and comes back, and a pass-through that exits inside the
+ * intent window never opens it at all.
  *
  * The listeners are native, not React's. Opening the panel replaces the compact rows with wide
  * ones, and React's synthetic enter/leave reads that swap as the pointer leaving the rail — a
  * leave that never repeats for the real departure, so the panel could only ever close by mistake.
- * A native `pointerenter`/`pointerleave` on the rail fires when, and only when, the pointer crosses
- * its edge.
  */
 export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): NavPeek {
   const [peeking, setPeeking] = useState(false);
   // The handlers must see the new value in the same tick that opens the panel: the effect that
-  // re-subscribes them runs after paint, and a leave inside that frame would meet the old value
-  // and never close.
+  // re-subscribes them runs after paint, and a leave inside that frame would meet the old value.
   const peekingRef = useRef(false);
+  const armedRef = useRef(true);
   const intentTimer = useRef<number | null>(null);
   const graceTimer = useRef<number | null>(null);
   const watcher = useRef<((event: PointerEvent) => void) | null>(null);
@@ -62,7 +65,9 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     beforeOpen.current = onBeforeOpen;
   }, [onBeforeOpen]);
 
-  const close = useCallback(() => {
+  // Going away for a reason the rail did not cause (pinned, narrowed, unmounted) drops the panel but
+  // keeps the rail armed: the pointer is still resting where it was.
+  const reset = useCallback(() => {
     peekingRef.current = false;
     stopWatching(watcher);
     cancelTimer(intentTimer);
@@ -70,9 +75,15 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     setPeeking(false);
   }, []);
 
+  // An explicit close holds the panel shut until the pointer leaves the rail and comes back.
+  const close = useCallback(() => {
+    armedRef.current = false;
+    reset();
+  }, [reset]);
+
   useEffect(() => {
-    if (!enabled) close();
-  }, [close, enabled]);
+    if (!enabled) reset();
+  }, [enabled, reset]);
 
   useEffect(() => () => {
     stopWatching(watcher);
@@ -84,13 +95,13 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
     const rail = railRef.current;
     if (!rail) return;
 
-    const onEnter = (event: PointerEvent) => {
+    const onMove = (event: PointerEvent) => {
       // A tap puts the pointer on the rail too; only a mouse or a pen can rest and ask.
       if (event.pointerType === "touch") return;
       if (!enabled) return;
       cancelTimer(graceTimer);
       if (peekingRef.current) return;
-      cancelTimer(intentTimer);
+      if (!armedRef.current || intentTimer.current !== null) return;
       intentTimer.current = window.setTimeout(() => {
         intentTimer.current = null;
         // The rows below may be anchoring a menu the reader just opened; swapping them would leave
@@ -104,6 +115,7 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
 
     const onLeave = (event: PointerEvent) => {
       cancelTimer(intentTimer);
+      armedRef.current = true;
       if (!peekingRef.current) return;
       cancelTimer(graceTimer);
       const { clientX, clientY } = event;
@@ -116,15 +128,15 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
         // unmount under the menu and take the menu with it.
         if (document.querySelector(POPUP_SELECTOR)) {
           stopWatching(watcher);
-          const onMove = (move: PointerEvent) => {
+          const onMove2 = (move: PointerEvent) => {
             if (railRef.current?.contains(move.target as Node)) return;
             if (document.querySelector(POPUP_SELECTOR)) return;
             stopWatching(watcher);
             peekingRef.current = false;
             setPeeking(false);
           };
-          watcher.current = onMove;
-          document.addEventListener("pointermove", onMove);
+          watcher.current = onMove2;
+          document.addEventListener("pointermove", onMove2);
           return;
         }
         peekingRef.current = false;
@@ -132,10 +144,10 @@ export function useNavPeek({ enabled, railRef, onBeforeOpen }: NavPeekInput): Na
       }, NAV_PEEK_GRACE_MS);
     };
 
-    rail.addEventListener("pointerenter", onEnter);
+    rail.addEventListener("pointermove", onMove);
     rail.addEventListener("pointerleave", onLeave);
     return () => {
-      rail.removeEventListener("pointerenter", onEnter);
+      rail.removeEventListener("pointermove", onMove);
       rail.removeEventListener("pointerleave", onLeave);
       stopWatching(watcher);
     };

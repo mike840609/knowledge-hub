@@ -9,6 +9,8 @@ async function collapsed(page: Page) {
   const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
   // The peek is off until storage has been read; hovering earlier would be ignored by design.
   await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
+  // Start from a pointer that is not on the rail, so "at rest" means what it says.
+  await page.mouse.move(720, 450);
   return { workspace, aside, toggle: aside.getByRole("button", { name: "Expand navigation", exact: true }), panel: aside.locator("[data-nav-peek]") };
 }
 
@@ -127,6 +129,20 @@ test("a menu opened before the intent lands keeps its trigger mounted", async ({
   await page.waitForTimeout(500);
   await expect(panel).toHaveAttribute("data-nav-peek", "closed");
   await expect(menu).toBeVisible();
+});
+
+test("a pointer already on the rail opens the peek once it moves", async ({ page }) => {
+  // The pointer can be resting on the rail before the page loads — the CI browser starts there.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => localStorage.setItem("kh:nav-collapsed", "true"));
+  await page.mouse.move(24, 420);
+  await page.goto(`/w/${await personalWorkspaceId(page)}/home`);
+  const aside = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
+  const panel = aside.locator("[data-nav-peek]");
+  await expect(aside).not.toHaveAttribute("data-nav-restoring", "");
+  await expect(panel).toHaveAttribute("data-nav-peek", "closed");
+  await page.mouse.move(24, 430);
+  await expect(panel).toHaveAttribute("data-nav-peek", "open");
 });
 
 test.describe("touch", () => {
