@@ -22,7 +22,7 @@ function SkillCommand({ name, view }: { name: SkillName; view: View }) {
   if (view === "agent") return slash;
   const { cli } = pick(name);
   if (cli.length === 0) return <span className="flex flex-wrap items-center gap-2">{slash}<span className="text-caption text-kh-text-muted">Agent only</span></span>;
-  return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full break-words ${commandPill}`}>{line}</code>)}</span>;
+  return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full break-words ${commandPill}`}>kh {line}</code>)}</span>;
 }
 
 /** One line a skill once it is familiar: command and access, the summary a disclosure away (native, so keys and screen readers work). */
@@ -82,9 +82,9 @@ export function Skills({ compact, view }: { compact: boolean; view: View }) {
 /** The command's own words, without its arguments: `doc pull <documentId> --out <path>` is `doc pull`. */
 const commandName = (line: string) => line.split(/ (?=<|--)/)[0];
 
-/** The Terminal list says its prefix once, so each row is the command and its arguments and nothing else. */
+/** Every Terminal row starts with `kh`; this says it is the short name, so a person who finds `knowledge-hub` elsewhere knows it is the same command. */
 function TerminalLead() {
-  return <p className="text-caption text-kh-text-muted">Each command starts with <code className="font-mono">knowledge-hub</code>.</p>;
+  return <p className="text-body-sm text-kh-text-secondary">Each command starts with <code className={`${commandPill} bg-kh-bg-subtle font-semibold`}>kh</code>, short for <code className="font-mono">knowledge-hub</code>. Either name works.</p>;
 }
 
 /** What the Terminal list leaves out: the commands no skill wraps, and where the rest are written down. */
@@ -92,7 +92,7 @@ function TerminalMore() {
   return (
     <p className="text-caption text-kh-text-muted">
       Also in a terminal: {TERMINAL_ONLY.map((line, index) => <span key={line}>{index > 0 ? ", " : ""}<code className="font-mono">{commandName(line)}</code></span>)}.
-      {" "}<code className="font-mono">knowledge-hub --help</code> lists every command and flag.{" "}
+      {" "}<code className="font-mono">kh --help</code> lists every command and flag.{" "}
       <Link href="/help#tasks" className="kh-focus-ring rounded-md text-kh-link hover:underline">Terminal guide</Link>
     </p>
   );
