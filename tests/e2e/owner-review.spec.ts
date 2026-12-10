@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/test";
+import { expect, test, type Page } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
 import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
 import { projectReviewBlocks } from "../../src/modules/knowledge/domain/review-anchor";
@@ -379,4 +379,50 @@ test("opening and closing the owner's discussions moves nothing under the pointe
     await expect.poll(where).toEqual(closed);
     expect(await page.getByRole("region", { name: "Document content" }).evaluate((pane) => pane.scrollWidth <= pane.clientWidth)).toBe(true);
   }
+});
+
+// Page-chrome spec (2026-11-20), amended 2026-12-10: Full width waits while the discussions rail is open, and when the
+// rail is closed it widens the text and, in a pane under 60rem, the outline disclosure with it, marker margin and all.
+const fullWidthStored = () => localStorage.getItem("kh.document-full-width") === null && localStorage.setItem("kh.document-full-width", "true");
+/** The column's margin slides for 120ms when Full width or the rail changes it; a measure taken mid-slide proves nothing.
+ *  Only the pane's finite animations are waited for: a spinner or skeleton never finishes, and a cancelled one rejects. */
+const settled = (page: Page) => page.evaluate(() => Promise.all(
+  document.querySelector(".kh-document-pane")!.getAnimations({ subtree: true })
+    .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.catch(() => undefined)),
+));
+const paragraphWidth = (page: Page) => page.locator("[data-review-document] p").first().evaluate((element) => element.getBoundingClientRect().width);
+
+test("Full width waits for the discussions rail, and widens the text once it is closed", async ({ page, request }) => {
+  const doc = await documentWithDiscussion(request);
+  await page.addInitScript(fullWidthStored);
+  await page.setViewportSize({ width: 1488, height: 900 });
+  await page.goto(doc.href);
+  const rail = page.getByRole("complementary", { name: "Document comments" });
+  await expect(rail).toBeVisible();
+  // The page has hydrated (it holds the stored choice) and the rail is open: the measure stands.
+  await expect(page.locator(".kh-document-pane[data-full-width]")).toBeAttached({ timeout: 15_000 });
+  await settled(page);
+  expect(await paragraphWidth(page)).toBeLessThanOrEqual(640);
+  await page.getByRole("button", { name: "Close comments" }).click();
+  await expect(rail).toBeHidden();
+  await expect.poll(() => paragraphWidth(page)).toBeGreaterThan(640);
+});
+
+test("with Full width on and a marker on the page, the outline disclosure still ends where the text does", async ({ page, request }) => {
+  const doc = await documentWithDiscussion(request);
+  await page.addInitScript(fullWidthStored);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.goto(doc.href);
+  await expect(page.locator(".kh-document-pane[data-full-width]")).toBeAttached({ timeout: 15_000 });
+  await expect(page.locator("[data-review-marker]").first()).toBeAttached({ timeout: 15_000 });
+  const rail = page.getByRole("complementary", { name: "Document comments" });
+  await expect(rail).toBeVisible();
+  await page.getByRole("button", { name: "Close comments" }).click();
+  await expect(rail).toBeHidden();
+  await expect.poll(() => paragraphWidth(page)).toBeGreaterThan(640);
+  const disclosure = page.locator(".kh-outline-inline.kh-reading-column > details");
+  await expect(disclosure).toBeVisible();
+  const [box, text] = [(await disclosure.boundingBox())!, await page.locator("[data-review-document] p").first().boundingBox()];
+  expect(Math.abs(box.x + box.width - (text!.x + text!.width))).toBeLessThan(2);
 });

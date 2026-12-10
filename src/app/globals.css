@@ -1174,6 +1174,24 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     margin-inline: 0;
   }
 }
+/* Full width lifts the prose measure as well (`max-w-measure` in markdown-prose.ts), or only tables, code and
+   images would fill the column and the setting would look like it did nothing. The "On this page" disclosure, which
+   shows below 60rem and ends where the text does, follows the text. The selector is the whole column, deliberately:
+   the measure is set on the same elements wherever they sit in it (`tests/unit/markdown-prose.test.ts` keeps the two
+   lists equal). Same guard as the column rule: with the discussions rail open the narrow layout stands, and so does
+   the measure. */
+@media (min-width: 640px) {
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
+    max-width: none;
+  }
+  /* A page with a passage marker pads the article's end by 40px for it (`.kh-review-reading:has([data-review-marker])`
+     above); the disclosure above the article, a column of its own, keeps that margin so its box still ends where the
+     text does. The bare disclosure is inside the article and has the padding already. */
+  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])):has(.kh-review-reading [data-review-marker]) .kh-outline-inline.kh-reading-column > details {
+    margin-inline-end: 40px;
+  }
+}
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-inline { display: block; }
 .kh-document-pane .kh-review-document[data-review-inline][data-review-open] ~ * { max-width: calc(100% - 320px); }
 /* The editor's 56px block gutter hangs left of the text (`.kh-editor-blocks`), into the column's 24px padding

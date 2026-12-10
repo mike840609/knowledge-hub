@@ -257,6 +257,11 @@ rule in `MARKDOWN_PROSE`, not a fourth page width
 disclosure above the text is held to the same measure: it lists the text's
 headings, so its box ends where the text does.
 
+**Amended 2026-12-10:** Full width lifts the measure too. The reader chose a column as wide as the pane, so running
+text fills it as tables and code do, and the outline disclosure above it, which is held to the text's width, widens
+with it. With it off, below `sm` (where the setting is not offered), or while the discussions rail is open, the
+measure stands (`2026-11-20-page-chrome-design.md` §2).
+
 The outline rail stays quiet beside the article (2026-10-28): a `border`
 track line with the current entry's `primary` mark on it; up to two lines per
 entry (`2026-10-20-share-page-outline-design.md` §5); a plain `caption` "On

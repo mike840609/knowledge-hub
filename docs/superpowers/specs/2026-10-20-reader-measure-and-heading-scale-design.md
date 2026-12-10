@@ -42,6 +42,9 @@ The Markdown source view is raw text being edited and is unchanged.
   ends nowhere the text does, holding a narrow list. It is a list of the text's headings,
   so it is held to the text's width, not to the tables'. Where the column is narrower than
   the measure nothing changes. Evidence: `tests/e2e/zz-share-outline.spec.ts`.
+- **Amended (2026-12-10): Full width lifts the measure.** The 640px is the default, not a limit on a reader who has
+  chosen a column as wide as the pane. `globals.css` sets running text, and the outline disclosure that follows it,
+  to `max-width: none` under `[data-full-width]` (`2026-11-20-page-chrome-design.md` §2).
 
 ## 2. Heading scale
 
