@@ -3,9 +3,10 @@
  * composer's rendered editor both put these on the element that holds the
  * content, so they cannot drift apart. Composer spec §11.4.
  *
- * Running text is held to the measure while tables and code keep the whole column, and the
- * headings step 24 / 20 / 17 / 15, none smaller than the text under it (reader-measure spec). H2 has 24px above it, H3 16px, and
- * H3 is medium, not semibold, so two steps of 3px read as two levels (editor page polish spec, decision 4).
+ * Running text (16/26, blocks 4px apart) is held to the measure while tables and code keep the whole column, and the
+ * headings step 30 / 24 / 20 / 17 / 16, all semibold and none smaller than the text under it, with more room above a
+ * heading than below it (reader typography spec, 2026-12-10, §1–3). A toggle heading's summary in globals.css takes the
+ * same sizes (tests/unit/markdown-prose.test.ts reads both).
  * A to-do's native box hangs in the gutter like the editor's drawn one (`li.task-list-item` is styled in globals.css; the
  * input is here because Tailwind drops a component rule whose only class is one no source names).
  * Inline code's chip is for inline code only: on a block's <code> its padding indented the first line.

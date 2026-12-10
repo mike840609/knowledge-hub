@@ -349,9 +349,9 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     -webkit-mask: url("/icons/external-link.svg") center / contain no-repeat;
     mask: url("/icons/external-link.svg") center / contain no-repeat;
   }
-  /* A [[wikilink]] is one node, read as the reader reads it: a link in prose (`PROSE_LINK_CLASS`). It is
-     not followed from here — a draft has no resolutions, so only the reader can say where it goes —
-     so it does not take the pointer. Selected as a whole, since a caret is never inside it. */
+  /* A [[wikilink]] is one node, read at rest as the reader reads it: a link in prose (`PROSE_LINK_CLASS`). It is
+     not followed from here — a draft has no resolutions, so only the reader can say where it goes — so it
+     takes neither the pointer nor the hover. Selected as a whole, since a caret is never inside it. */
   .kh-editor .kh-wikilink {
     @apply cursor-default text-inherit underline decoration-kh-text-muted underline-offset-2;
   }
