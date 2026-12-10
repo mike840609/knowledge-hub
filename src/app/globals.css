@@ -129,6 +129,11 @@
    platform's 15px gutter was the widest element in the chrome. */
 :root { scrollbar-color: var(--kh-border-strong) transparent; }
 
+/* The outline rail scrolls when its list outgrows the pane, but a thumb standing beside the page's text the whole
+   time is noise: it shows while the pointer is over the rail, and the rail still scrolls without it. */
+.kh-outline-scroll { scrollbar-color: transparent transparent; }
+.kh-outline-scroll:hover { scrollbar-color: var(--kh-border-strong) transparent; }
+
 /* One icon weight. Lucide's default 2px line at 14–16px drew heavier than
    the 13–14px text beside it; the reference's icons sit lighter. Beats the
    element's own stroke-width attribute, so no call site sets one. */

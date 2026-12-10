@@ -76,6 +76,36 @@ test.describe("document outline", () => {
     await expect(rail.getByRole("link", { name: "Usage" })).toHaveAttribute("aria-current", "location");
   });
 
+  test("a long outline keeps the heading being read in view, and shows its scrollbar only under the pointer", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 560 });
+    const headings = Array.from({ length: 40 }, (_, index) => `## Section ${index + 1}\n\n${filler(6)}`).join("\n\n");
+    await createMySpaceDocument(page, `Long outline ${Date.now()}`, headings);
+
+    const rail = page.getByRole("complementary", { name: "On this page" });
+    await expect(rail).toBeVisible();
+    expect(await rail.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+
+    const thumb = () => rail.evaluate((element) => getComputedStyle(element).scrollbarColor);
+    await page.mouse.move(700, 20);
+    const rest = await thumb();
+    await rail.hover();
+    expect(await thumb()).not.toBe(rest);
+    await page.mouse.move(700, 20);
+    await expect.poll(thumb).toBe(rest);
+
+    await page.getByRole("region", { name: "Document content" }).evaluate((pane) => pane.scrollTo({ top: pane.scrollHeight }));
+    const last = rail.getByRole("link", { name: "Section 40" });
+    await expect(last).toHaveAttribute("aria-current", "location");
+    // Inside the rail's own box, not merely scrolled to by the page.
+    await expect
+      .poll(() => rail.evaluate((box) => {
+        const link = box.querySelector("[aria-current]")!.getBoundingClientRect();
+        const frame = box.getBoundingClientRect();
+        return link.top >= frame.top && link.bottom <= frame.bottom;
+      }))
+      .toBe(true);
+  });
+
   test("is a disclosure above the content when the pane is narrow, and a tab in the inspector", async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 900 });
     await createMySpaceDocument(page, `Outline narrow ${Date.now()}`, longDocument);
