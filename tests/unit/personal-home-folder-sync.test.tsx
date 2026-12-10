@@ -156,7 +156,19 @@ it("names a document's source only when Home spans more than one source", () => 
   expect(one).not.toContain("Continue writing");
   const two = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { sourceName: "Notes" }), doc("b", { sourceId: "team", sourceName: "Team wiki", sourcePath: "guides/setup.md" })]} drafts={[]} />);
   expect(two).toContain(">Notes<");
-  expect(two).toContain(">Team wiki · guides/setup.md<");
+  expect(two).toContain(">Team wiki · guides<");
+});
+
+// Home path and tree star spec (2026-12-10) §1: provenance names the folder that holds a document, never its file.
+it("shows the folder that holds a synced document, not its file", () => {
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[
+    doc("a", { sourceName: "Notes" }),
+    doc("b", { sourceId: "team", sourceName: "Team wiki", sourcePath: "development/guides/local-setup.zh-TW.md" }),
+    doc("c", { sourceId: "root", sourceName: "Root wiki", sourcePath: "readme.md" }),
+  ]} drafts={[]} />);
+  expect(html).toContain(">Team wiki · development/guides<");
+  expect(html).toContain(">Root wiki<");
+  expect(html).not.toContain(".md");
 });
 
 it("names a source only where it changes from the row above", () => {
