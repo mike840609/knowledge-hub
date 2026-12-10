@@ -1,5 +1,4 @@
-import { expect, test } from "./fixtures/test";
-import type { Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
 import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
 import { projectReviewBlocks } from "../../src/modules/knowledge/domain/review-anchor";
@@ -385,8 +384,13 @@ test("opening and closing the owner's discussions moves nothing under the pointe
 // Page-chrome spec (2026-11-20), amended 2026-12-10: Full width waits while the discussions rail is open, and when the
 // rail is closed it widens the text and, in a pane under 60rem, the outline disclosure with it, marker margin and all.
 const fullWidthStored = () => localStorage.getItem("kh.document-full-width") === null && localStorage.setItem("kh.document-full-width", "true");
-/** The column's margin slides for 120ms when Full width or the rail changes it; a measure taken mid-slide proves nothing. */
-const settled = (page: Page) => page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
+/** The column's margin slides for 120ms when Full width or the rail changes it; a measure taken mid-slide proves nothing.
+ *  Only the pane's finite animations are waited for: a spinner or skeleton never finishes, and a cancelled one rejects. */
+const settled = (page: Page) => page.evaluate(() => Promise.all(
+  document.querySelector(".kh-document-pane")!.getAnimations({ subtree: true })
+    .filter((animation) => animation.effect?.getTiming().iterations !== Infinity)
+    .map((animation) => animation.finished.catch(() => undefined)),
+));
 const paragraphWidth = (page: Page) => page.locator("[data-review-document] p").first().evaluate((element) => element.getBoundingClientRect().width);
 
 test("Full width waits for the discussions rail, and widens the text once it is closed", async ({ page, request }) => {
@@ -413,7 +417,8 @@ test("with Full width on and a marker on the page, the outline disclosure still 
   await expect(page.locator(".kh-document-pane[data-full-width]")).toBeAttached({ timeout: 15_000 });
   await expect(page.locator("[data-review-marker]").first()).toBeAttached({ timeout: 15_000 });
   const rail = page.getByRole("complementary", { name: "Document comments" });
-  if (await rail.isVisible()) await page.getByRole("button", { name: "Close comments" }).click();
+  await expect(rail).toBeVisible();
+  await page.getByRole("button", { name: "Close comments" }).click();
   await expect(rail).toBeHidden();
   await expect.poll(() => paragraphWidth(page)).toBeGreaterThan(640);
   const disclosure = page.locator(".kh-outline-inline.kh-reading-column > details");
