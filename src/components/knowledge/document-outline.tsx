@@ -1,6 +1,6 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { useEffect, useRef, type MouseEvent } from "react";
 import type { OutlineEntry } from "@/shared/markdown/outline";
 import { findHeading, openAncestorDetails } from "./use-active-heading";
 
@@ -75,12 +75,25 @@ export function OutlineList({
  * variable share of the viewport.
  */
 export function OutlineRail({ entries, activeSlug }: { entries: readonly OutlineEntry[]; activeSlug: string | null }) {
+  const rail = useRef<HTMLElement>(null);
+  // A long outline scrolls inside the rail, so the heading being read can sit out of view. Only the rail's own
+  // scroll moves: scrollIntoView would also move the page.
+  useEffect(() => {
+    const box = rail.current;
+    const link = box?.querySelector<HTMLElement>("[aria-current]");
+    if (!box || !link) return;
+    const above = link.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    const below = link.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom;
+    if (above < 0) box.scrollTop += above;
+    else if (below > 0) box.scrollTop += below;
+  }, [activeSlug]);
   if (entries.length === 0) return null;
   return (
     // Stuck clear of the document's breadcrumb, which a wide screen pins to the top of the pane (48px).
     <aside
+      ref={rail}
       aria-label="On this page"
-      className="sticky top-8 max-h-[calc(100vh-8rem)] supports-[max-height:100dvh]:max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain py-6 pr-4"
+      className="kh-outline-scroll sticky top-8 max-h-[calc(100vh-8rem)] supports-[max-height:100dvh]:max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain py-6 pr-4"
     >
       <h2 className="mb-2 text-caption text-kh-text-muted">On this page</h2>
       <OutlineList entries={entries} activeSlug={activeSlug} />
