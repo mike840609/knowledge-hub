@@ -65,8 +65,9 @@ it("puts drafts above Recent, counted in the accent, and edits in muted text", (
   const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   expect(recent).toContain('href="/w/ws/knowledge/src/b"');
   expect(recent).not.toContain('href="/w/ws/knowledge/src/a"');
-  // The event is read out and shown in the time's tooltip; the column holds only the short time.
-  expect(recent).toContain('<span class="sr-only">Edited </span>');
+  // The event is visible text beside the short time, not tooltip-only.
+  expect(recent).toContain('>Edited </span>');
+  expect(recent).not.toContain('sr-only">Edited');
   expect(recent).toMatch(/<time [^>]*title="Edited Oct 1, 2026/);
 });
 

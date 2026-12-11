@@ -67,10 +67,11 @@ function EmptyLine({ children }: { children: React.ReactNode }) {
  * it, so it is its own target and a click on it never navigates.
  */
 function EventTime({ timestamp, eventLabel }: { timestamp?: string; eventLabel?: string }) {
-  // A short time ("23h") with the event in its tooltip; untimed, the event is all there is to say.
+  // The event is visible text, not tooltip-only: a sighted keyboard reader cannot reach the title,
+  // and "23h" alone does not say whether the reader or a sync touched the document.
   if (!timestamp) return eventLabel ? <span className="text-kh-text-muted">{eventLabel}</span> : null;
   return <>
-    {eventLabel ? <span className="sr-only">{eventLabel} </span> : null}
+    {eventLabel ? <span>{eventLabel} </span> : null}
     <Timestamp value={timestamp} variant="short" label={eventLabel} className="tabular-nums" />
   </>;
 }
