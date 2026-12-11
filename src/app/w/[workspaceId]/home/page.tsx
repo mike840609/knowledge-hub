@@ -34,6 +34,6 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const paths=new Map(locations.map(e=>[e.documentId,e.sourcePath]));
   const sourceNames=new Map(folderModel?.items.map(i=>[i.source.id,i.source.name])??[]);
   const reminders = knowledgeFreshness(folderModel?.items ?? [], freshnessThreshold(freshness.value), new Date());
-  const notices = await unreadHomeNotices(s.reviews, caller);
-  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={notices} />;
+  const queue = await unreadHomeNotices(s.reviews, caller);
+  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={queue.notices} noticesTotal={queue.total} />;
 }

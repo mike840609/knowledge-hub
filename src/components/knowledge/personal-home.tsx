@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
 import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attention";
+import { isProposalEntry } from "./notification-href";
 import type { FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
 
 import Link from "next/link";
@@ -130,7 +131,7 @@ export function isNewNoteKey(event: KeyEventLike & { defaultPrevented: boolean }
   return !(typeof target?.closest === "function" && target.closest("[data-home-search]"));
 }
 
-export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; notices?: HomeNotice[] }) {
+export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], noticesTotal, slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; notices?: HomeNotice[]; noticesTotal?: number }) {
   const [dismissed, setDismissed] = useState(guidanceDismissed);
   const router = useRouter();
   const newNoteHref = `/w/${workspaceId}/knowledge/new`;
@@ -163,6 +164,8 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const shown = [...lists.drafts.flatMap(item => item.doc ? [item.doc] : []), ...recentShown.map(item => item.doc), ...favorites];
   const manySources = new Set(shown.map(doc => doc.sourceId)).size > 1;
   const sourceChanges = (docs: readonly Doc[], i: number) => manySources && docs[i - 1]?.sourceId !== docs[i].sourceId;
+  // Temporary until the queue replaces Discussions: proposals have no Home row yet, so they stay out of the strip.
+  const discussionNotices = notices.filter(n => !isProposalEntry(n.kind));
 
   function documentRow(doc: Doc, { timestamp, eventLabel, showSource, stackProvenance = false }: { timestamp?: string; eventLabel?: string; showSource: boolean; stackProvenance?: boolean }) {
     const key = keyOf(doc);
@@ -278,8 +281,8 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           </Section>
         </div>
         <div className="min-w-0 space-y-6">
-          <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/inbox`}>Open Inbox</Link>}>
-            {notices.length ? <UnreadDiscussions notices={notices} /> : <EmptyLine>No new comments or replies.</EmptyLine>}
+          <Section title="Discussions" count={noticesTotal ?? notices.length} action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/inbox`}>Open Inbox</Link>}>
+            {discussionNotices.length ? <UnreadDiscussions notices={discussionNotices} /> : <EmptyLine>No new comments or replies.</EmptyLine>}
           </Section>
           <Section title="Favorites">
             {favorites.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{favorites.map((doc, i) => documentRow(doc, { showSource: sourceChanges(favorites, i), stackProvenance: true }))}</ul>
