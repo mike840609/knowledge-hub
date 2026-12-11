@@ -275,9 +275,16 @@ pixels. The slots (224px in a pane, 208px on a shared page) and the
 breakpoints derived from them do not change, nor does the rail on the right.
 
 A list longer than the pane scrolls inside the rail (2026-12-10), and the rail keeps its own scrollbar out of the
-reader's eye: the thumb is transparent until the pointer is over the rail (`.kh-outline-scroll`), and the wheel,
+reader's eye: the thumb is transparent until the pointer is over the rail (`.kh-scroll-hover`), and the wheel,
 trackpad and keyboard scroll it all the same. The entry being read is kept inside the rail's box as the reader goes
 down the page, by moving the rail's own scroll, never the page's.
+
+**Scrollbars (2026-12-12).** The same class (`.kh-scroll-hover`) goes on every pane that stands beside the page's
+text for as long as the page is open: the navigation tree and the navigation list above it, the document details,
+the Inbox's list and thread, and a shared folder's tree. Only the thumb's colour changes, so the pane's width and
+the text beside it never move. It does not go on the page's own scroll (the thumb there says where in the page
+the reader is), on horizontal overflow (code, tables, images: the thumb is the only sign something is cut off), or
+on a popup's list (it opens at the pointer and goes again, and its thumb says there are more items).
 The shared page measures its room by the window, so a classic, non-overlay
 scrollbar takes up to half its width from that 16px.
 

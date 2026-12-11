@@ -119,7 +119,7 @@ export function SharedFolderTree({ token, nodes, currentDocumentId, rootName, ro
       id={navId}
       tabIndex={-1}
       aria-label={rootName}
-      className={`kh-shared-folder-tree fixed inset-x-0 top-14 z-30 max-h-[70vh] overflow-y-auto border-b border-kh-border bg-kh-bg p-3 shadow-popover sm:bottom-0 sm:right-auto sm:max-h-none sm:w-[var(--kh-tree-rail)] sm:border-b-0 sm:border-r sm:bg-kh-bg-explorer sm:shadow-none ${open ? "" : "max-sm:hidden"}`}
+      className={`kh-shared-folder-tree kh-scroll-hover fixed inset-x-0 top-14 z-30 max-h-[70vh] overflow-y-auto border-b border-kh-border bg-kh-bg p-3 shadow-popover sm:bottom-0 sm:right-auto sm:max-h-none sm:w-[var(--kh-tree-rail)] sm:border-b-0 sm:border-r sm:bg-kh-bg-explorer sm:shadow-none ${open ? "" : "max-sm:hidden"}`}
     >
       <p className="flex kh-rail-row min-w-0 items-center gap-2 px-2 kh-rail-text font-semibold text-kh-text">
         {rootKind === "SOURCE" ? <Database size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" /> : <Folder size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}

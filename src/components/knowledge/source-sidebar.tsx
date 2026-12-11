@@ -293,7 +293,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
       {/* `relative`: the tree's absolutely placed boxes (its `sr-only` live regions) are placed against this
           scroller and clipped by it. Placed against the page they made it taller than the window, and a
           scrollIntoView the pane could not satisfy scrolled the whole shell away. */}
-      <nav aria-label="Document tree" className="relative min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
+      <nav aria-label="Document tree" className="kh-scroll-hover relative min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
         <span id={readOnlyDescriptionId} hidden>{READ_ONLY_DESCRIPTION}</span>
         {getStarted ? <SidebarGetStarted actions={getStarted} compact={pathname === `/w/${workspaceId}/knowledge`} /> : null}
         {!getStarted && !hasNotes && canCreate && (!needle || "notes".includes(needle)) ? (

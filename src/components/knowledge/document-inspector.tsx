@@ -318,7 +318,7 @@ export function DocumentInspector({
           </button>
         </div>
         <div key={data.documentId} role="region" aria-label="Document details content" tabIndex={0}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain break-words px-4 py-3 kh-focus-ring">
+          className="kh-scroll-hover min-h-0 flex-1 overflow-y-auto overscroll-contain break-words px-4 py-3 kh-focus-ring">
           <InspectorTabs data={data} outline={outline} activeSlug={activeSlug} requestedTab={requestedTab} onKeepVersion={onKeepVersion} />
         </div>
       </aside>

@@ -96,7 +96,7 @@ function FollowedDiscussion({ entry, onChanged }: { entry: InboxDiscussionView; 
   if (!loaded) return <p role="status" className="px-6 text-body-sm text-kh-text-muted">Loading discussion…</p>;
   if (!loaded.thread) return <p className="px-6 text-body-sm text-kh-text-muted">This discussion is no longer available here.</p>;
   const share = async (threadId: string, path: string, body: object) => { await reviewRequest(`/api/share-review/threads/${path}`, { token, documentId, ...body }); await load(); onChanged?.(threadId); };
-  return <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
+  return <div className="kh-scroll-hover min-h-0 flex-1 overflow-y-auto px-6 py-4">
     <ReviewThreadList threads={[loaded.thread]} activeThreadId={loaded.thread.id} filter="ALL" onFilterChange={() => {}} writesEnabled={loaded.writesEnabled}
       linkTo={threadId => new URL(shareDiscussionLink(token, threadId, { documentId, named: !entry.href.startsWith("/s/") }), window.location.origin).href}
       mentionScope={loaded.writesEnabled && loaded.signedIn ? (documentId ? { token, documentId } : { token }) : undefined}
