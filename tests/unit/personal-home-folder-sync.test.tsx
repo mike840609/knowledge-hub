@@ -103,22 +103,34 @@ it("still offers the getting-started guide when every document is archived", () 
   expect(html).toContain("Show getting started guide");
 });
 
-it("points at the rail star menu with the favourites count instead of listing them", () => {
+it("lists favourites in the rail, in favourites order, counted in the header", () => {
   shortcuts.value = { favorites: ["src:b", "src:a"], recent: [] };
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { ownership: "SOURCE_MANAGED" }), doc("b", { ownership: "SOURCE_MANAGED" })]} drafts={[]} favoritesCount={2} />);
   const favorites = html.slice(html.indexOf('id="home-favorites"'));
-  expect(favorites).toContain("2 favorites");
-  expect(favorites).not.toContain("Doc b");
+  expect(favorites.indexOf("Doc b")).toBeLessThan(favorites.indexOf("Doc a"));
+  expect(favorites).toContain("Remove favorite: Doc b");
+  expect(favorites).toContain("> 2<");
   expect(favorites).not.toContain("Star a document to keep it here.");
+  expect(favorites).not.toContain("Starred documents open from the star menu");
+});
+
+it("caps the favourites rail at five rows behind an inline expand", () => {
+  shortcuts.value = { favorites: Array.from({ length: 7 }, (_, n) => `src:d${n}`), recent: [] };
+  const docs = Array.from({ length: 7 }, (_, n) => doc(`d${n}`, { ownership: "SOURCE_MANAGED" }));
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={docs} drafts={[]} />);
+  const favorites = html.slice(html.indexOf('id="home-favorites"'));
+  expect(favorites.match(/data-list-row/g)).toHaveLength(5);
+  expect(favorites).toContain(">Show 2 more<");
+  expect(favorites).toContain("> 7<");
 });
 
 it("counts favourites from the server until this device's shortcuts are ready, then live", () => {
   shortcuts.value = { favorites: ["src:a"], recent: [] };
   const pending = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a")]} drafts={[]} favoritesCount={3} />);
-  expect(pending.slice(pending.indexOf('id="home-favorites"'))).toContain("3 favorites");
+  expect(pending.slice(pending.indexOf('id="home-favorites"'))).toContain("> 3<");
   shortcuts.value = { favorites: ["src:a"], recent: [], ready: true };
   const live = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a")]} drafts={[]} favoritesCount={3} />);
-  expect(live.slice(live.indexOf('id="home-favorites"'))).toContain("1 favorite");
+  expect(live.slice(live.indexOf('id="home-favorites"'))).toContain("> 1<");
 });
 
 it("offers inline guide recovery only when dismissed and the workspace has no documents", () => {
@@ -150,14 +162,13 @@ it("labels an untimed recent as Opened without a time", () => {
   expect(html).toMatch(/text-kh-text-muted[^"]*">Opened/);
 });
 
-it("shows the document's page icon in Recent and counts favourites in the pointer", () => {
+it("shows the document's page icon in Recent and Favorites", () => {
   shortcuts.value = { favorites: ["src:b"], recent: ["src:a"] };
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { pageIcon: "📌" }), doc("b", { pageIcon: "🧭" })]} drafts={[]} favoritesCount={1} />);
   const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   const favorites = html.slice(html.indexOf('id="home-favorites"'));
   expect(recent).toContain("📌");
-  expect(favorites).toContain("1 favorite");
-  expect(favorites).not.toContain("🧭");
+  expect(favorites).toContain("🧭");
 });
 
 it("names a document's source only when Home spans more than one source", () => {

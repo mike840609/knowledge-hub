@@ -121,3 +121,14 @@ honesty failures and no stable hierarchy (critique above).
 Exact query wiring for task preview on the server page, proposal decide wiring
 reuse, expand-fetch state handling, and screenshot verification at 1440/390 in
 empty and populated states.
+
+## Addendum (2026-12-12, after PR screenshot review)
+
+Owner feedback: the single-column after layout underused the screen. Superseded:
+goal 4 (Favorites pointer line) and the single-column layout decision. New
+topology: queue full-width on top; below it the original two-column arrangement
+(Drafts/Recent in a 2fr column, Favorites list capped at 5 plus Agent results in
+a 1fr rail), switched by a container query on the page's own width (`.kh-home`,
+mirroring `.kh-agents`), single column below 50rem. The Favorites header count
+keeps its server-first-then-live precedence; `manySources` still excludes
+Favorites rows (the folder path alone carries provenance there).

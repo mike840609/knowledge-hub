@@ -143,7 +143,7 @@ export function NeedsYouQueue({ workspaceId, notices: initialNotices, noticesTot
         <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={expanded} onClick={() => void showMore()}>Show more</Button>
       ) : null}
       {reminders.length ? (
-        <div className="flex justify-end px-3 pb-1 pt-1">
+        <div className="flex justify-end px-3 pb-1">
           <Link className={QUEUE_LINK} href={`/w/${workspaceId}/updates`}>View all updates</Link>
         </div>
       ) : null}

@@ -41,6 +41,9 @@ const SECTION_LINK = "kh-focus-ring inline-flex min-h-8 items-center rounded-md 
 /** Drafts visible before the inline expand, like Recent's first screenful. */
 const DRAFTS_SHOWN = 5;
 
+/** Favourites visible in the rail before the inline expand. */
+const FAVORITES_SHOWN = 5;
+
 /** A labelled group of rows; the label is the rail's group-label style, not a heading-size title. The section takes its accessible name from the heading, once. */
 function Section({ id, title, count, action, children }: { id: string; title: string; count?: number; action?: ReactNode; children: React.ReactNode }) {
   return (
@@ -165,7 +168,6 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const favorites = shortcuts.favorites
     .map(key => documents.find(doc => keyOf(doc) === key))
     .filter((doc): doc is Doc => !!doc && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE");
-  // ponytail: every favourite is listed; add the rail's "show all" cut-off if lists grow past a screen.
   const recentShown = showAllRecent ? lists.recent : lists.recent.slice(0, RECENT_SHOWN);
   // A source name every visible row shares tells the reader nothing; name it only when the rows differ,
   // and then only where it changes from the row above, as a repeated name says nothing either.
@@ -175,7 +177,10 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const [showAllDrafts, setShowAllDrafts] = useState(false);
   const draftsShown = showAllDrafts ? lists.drafts : lists.drafts.slice(0, DRAFTS_SHOWN);
   const hiddenDrafts = lists.drafts.length - DRAFTS_SHOWN;
-  // The pointer count is the server's until this device's own favourites are ready, then live — as the rail's star menu counts.
+  const [showAllFavorites, setShowAllFavorites] = useState(false);
+  const favoritesShown = showAllFavorites ? favorites : favorites.slice(0, FAVORITES_SHOWN);
+  const hiddenFavorites = favorites.length - FAVORITES_SHOWN;
+  // The header count is the server's until this device's own favourites are ready, then live — as the rail's star menu counts.
   const favoriteCount = ready ? favorites.length : (favoritesCountProp ?? favorites.length);
 
   function documentRow(doc: Doc, { timestamp, eventLabel, showSource, stackProvenance = false }: { timestamp?: string; eventLabel?: string; showSource: boolean; stackProvenance?: boolean }) {
@@ -240,7 +245,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
 
   return (
     <GuidanceVisibilityContext.Provider value={{ dismissed, setDismissed }}>
-    <div className="kh-page space-y-6 pb-6">
+    <div className="kh-page kh-home space-y-6 pb-6">
       <PageHeader
         location="My Space"
         locationHref={`/w/${workspaceId}/home`}
@@ -275,29 +280,40 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
       </div>
       {slots?.guidance}
       <NeedsYouQueue workspaceId={workspaceId} notices={notices} noticesTotal={noticesTotal ?? notices.length} reminders={reminders} />
-      {lists.drafts.length ? <Section id="home-drafts" title="Drafts" count={lists.drafts.length}>
-        <ul onKeyDown={navigateListRows} className="space-y-0.5">{draftsShown.map(draftRow)}</ul>
-        {hiddenDrafts > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllDrafts} onClick={() => setShowAllDrafts(!showAllDrafts)}>
-          {showAllDrafts ? "Show fewer" : `Show ${hiddenDrafts} more`}
-        </Button> : null}
-      </Section> : null}
-      <Section id="home-recent" title="Recent">
-        {lists.recent.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{recentShown.map(recentRow)}</ul>
-          : <EmptyLine>Documents you edit or open will appear here.{activeDocumentCount === 0 && dismissed ? <ReopenGuidanceMenuItem workspaceId={workspaceId} surface="empty" /> : null}</EmptyLine>}
-        {hiddenRecent > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllRecent} onClick={() => setShowAllRecent(!showAllRecent)}>
-          {showAllRecent ? "Show fewer" : `Show ${hiddenRecent} more`}
-        </Button> : null}
-        {showAllRecent && lists.recent.length === RECENT_LIMIT ? <Link className={`${SECTION_LINK} mx-3 mt-1`} href={`/w/${workspaceId}/knowledge`}>Browse all documents</Link> : null}
-      </Section>
-      {tasks.length ? <Section id="home-agent-results" title="Agent results" action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/tasks`}>Open Tasks</Link>}>
-        <ul onKeyDown={navigateListRows} className="space-y-0.5">{tasks.slice(0, 3).map(task => (
-          <Row key={task.taskResultId} href={`/w/${workspaceId}/tasks/${task.taskResultId}`} icon={<ListChecks size={14} aria-hidden="true" />} title={task.title} timestamp={task.completedAt} provenance={`${agentName(task.agent)} · ${verificationLabel(task.verificationStatus)}`} />
-        ))}</ul>
-      </Section> : null}
-      <Section id="home-favorites" title="Favorites">
-        {favoriteCount ? <p className="px-3 py-1 text-caption text-kh-text-muted">{favoriteCount === 1 ? "1 favorite" : `${favoriteCount} favorites`} · Starred documents open from the star menu in the Knowledge sidebar.</p>
-          : <EmptyLine>Star a document to keep it here.</EmptyLine>}
-      </Section>
+      {/* Below the queue the work lists keep the original two-column topology — Drafts/Recent left,
+          Favorites and Agent results in the rail — following the page's own width (kh-home). */}
+      <div className="kh-home-grid -mx-3 grid gap-6">
+        <div className="min-w-0 space-y-6">
+          {lists.drafts.length ? <Section id="home-drafts" title="Drafts" count={lists.drafts.length}>
+            <ul onKeyDown={navigateListRows} className="space-y-0.5">{draftsShown.map(draftRow)}</ul>
+            {hiddenDrafts > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllDrafts} onClick={() => setShowAllDrafts(!showAllDrafts)}>
+              {showAllDrafts ? "Show fewer" : `Show ${hiddenDrafts} more`}
+            </Button> : null}
+          </Section> : null}
+          <Section id="home-recent" title="Recent">
+            {lists.recent.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{recentShown.map(recentRow)}</ul>
+              : <EmptyLine>Documents you edit or open will appear here.{activeDocumentCount === 0 && dismissed ? <ReopenGuidanceMenuItem workspaceId={workspaceId} surface="empty" /> : null}</EmptyLine>}
+            {hiddenRecent > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllRecent} onClick={() => setShowAllRecent(!showAllRecent)}>
+              {showAllRecent ? "Show fewer" : `Show ${hiddenRecent} more`}
+            </Button> : null}
+            {showAllRecent && lists.recent.length === RECENT_LIMIT ? <Link className={`${SECTION_LINK} mx-3 mt-1`} href={`/w/${workspaceId}/knowledge`}>Browse all documents</Link> : null}
+          </Section>
+        </div>
+        <div className="min-w-0 space-y-6">
+          <Section id="home-favorites" title="Favorites" count={favoriteCount || undefined}>
+            {favorites.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{favoritesShown.map((doc, i) => documentRow(doc, { showSource: sourceChanges(favorites, i), stackProvenance: true }))}</ul>
+              : <EmptyLine>Star a document to keep it here.</EmptyLine>}
+            {hiddenFavorites > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllFavorites} onClick={() => setShowAllFavorites(!showAllFavorites)}>
+              {showAllFavorites ? "Show fewer" : `Show ${hiddenFavorites} more`}
+            </Button> : null}
+          </Section>
+          {tasks.length ? <Section id="home-agent-results" title="Agent results" action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/tasks`}>Open Tasks</Link>}>
+            <ul onKeyDown={navigateListRows} className="space-y-0.5">{tasks.slice(0, 3).map(task => (
+              <Row key={task.taskResultId} href={`/w/${workspaceId}/tasks/${task.taskResultId}`} icon={<ListChecks size={14} aria-hidden="true" />} title={task.title} timestamp={task.completedAt} provenance={`${agentName(task.agent)} · ${verificationLabel(task.verificationStatus)}`} />
+            ))}</ul>
+          </Section> : null}
+        </div>
+      </div>
     </div>
     </GuidanceVisibilityContext.Provider>
   );
