@@ -1,63 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AttentionList, UnreadDiscussions, type HomeNotice } from "@/components/knowledge/home-attention";
+import { NeedsYouQueue, type HomeNotice } from "@/components/knowledge/home-attention";
 import type { FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
 
 const reminder = (status: FreshnessReminder["status"], sourceId = "s1"): FreshnessReminder => ({ sourceId, sourceName: `Folder ${sourceId}`, status, previewId: status === "pending" ? "p1" : null, lastImportedAt: null });
-const notice = { id: "n1", workspaceId: "ws", sourceId: "s", documentId: "d", threadId: "t1", documentTitle: "Plan", authorName: "Ana", excerpt: "Looks good", createdAt: "2026-10-18T00:00:00.000Z" } as unknown as HomeNotice;
-const render = (reminders: FreshnessReminder[]) =>
-  renderToStaticMarkup(<AttentionList workspaceId="ws" reminders={reminders} />);
+const notice = { id: "n1", workspaceId: "ws", sourceId: "s", documentId: "d", threadId: "t1", commentId: "c1", documentTitle: "Plan", authorName: "Ana", excerpt: "Looks good", createdAt: "2026-10-18T00:00:00.000Z", readAt: null, threadStatus: "OPEN" } as unknown as HomeNotice;
+const proposal = { ...notice, id: "p1", kind: "PROPOSAL_REQUEST", proposalStatus: "PENDING", linkAvailable: true, shareLinkId: "l1", proposalId: "pr1", personName: "Priya", targetKind: "DOCUMENT", threadId: "", excerpt: "" } as unknown as HomeNotice;
 
-describe("AttentionList", () => {
+const render = (over: Partial<React.ComponentProps<typeof NeedsYouQueue>> = {}) =>
+  renderToStaticMarkup(<NeedsYouQueue workspaceId="ws" notices={[notice]} noticesTotal={1} reminders={[]} {...over} />);
+
+describe("NeedsYouQueue", () => {
   it("renders nothing when nothing needs the user", () => {
-    expect(render([])).toBe("");
+    expect(render({ notices: [], noticesTotal: 0 })).toBe("");
   });
 
-  it("names the region and links to all updates when it has items", () => {
-    const html = render([reminder("old")]);
-    expect(html).toContain('aria-label="Needs attention"');
+  it("names the queue, counts badge-equal, and links the reminder group to all updates", () => {
+    const html = render({ reminders: [reminder("old")] });
+    expect(html).toContain('aria-labelledby="home-needs-you"');
     expect(html).toContain('href="/w/ws/updates"');
     expect(html).toContain("View all updates");
+    expect(html).toContain("Open Inbox");
   });
 
-  it("keeps a failed import in warning tokens, not the accent", () => {
-    const html = render([reminder("failed")]);
-    expect(html).toContain("Import failed · Retry import");
-    expect(html).toContain("text-kh-warning");
-    expect(html).not.toContain("bg-kh-primary");
+  it("puts a failed import above the notice rows", () => {
+    const html = render({ reminders: [reminder("failed"), reminder("old", "s2")] });
+    expect(html.indexOf("Import failed")).toBeGreaterThan(-1);
+    expect(html.indexOf("Import failed")).toBeLessThan(html.indexOf("Plan"));
   });
 
-  it("sends several reminders to the sources list", () => {
-    const html = render([reminder("old", "a"), reminder("never", "b")]);
-    expect(html).toContain("2 sources need attention");
-    expect(html).toContain('href="/w/ws/sources"');
-  });
-});
-
-describe("UnreadDiscussions", () => {
-  it("renders nothing without unread comments", () => {
-    expect(renderToStaticMarkup(<UnreadDiscussions notices={[]} />)).toBe("");
+  it("shows the server total and a numberless Show more", () => {
+    const html = render({ noticesTotal: 42 });
+    expect(html).toContain(">42<");
+    expect(html).toContain("Show more");
+    expect(html).not.toMatch(/Show \d+ more/);
   });
 
-  it("lists unread comments with an accent dot and a link to the thread", () => {
-    const html = renderToStaticMarkup(<UnreadDiscussions notices={[notice]} />);
-    expect(html).toContain('aria-label="Unread discussions"');
+  it("renders a decidable proposal with Approve and Decline naming the person", () => {
+    const html = render({ notices: [proposal] });
+    expect(html).toContain('aria-label="Approve adding Priya"');
+    expect(html).toContain('aria-label="Decline adding Priya"');
+    expect(html).toContain("wants to add Priya");
+  });
+
+  it("lists a discussion row linking to its thread at the two-line tier", () => {
+    const html = render();
     expect(html).toContain('href="/w/ws/knowledge/s/d?thread=t1"');
-    expect(html).toContain("bg-kh-primary");
     expect(html).toContain("Ana: Looks good");
-    expect(html).toContain("data-list-row");
-  });
-
-  it("shows at most five comments", () => {
-    const many = Array.from({ length: 7 }, (_, n) => ({ ...notice, id: `n${n}` }));
-    expect(renderToStaticMarkup(<UnreadDiscussions notices={many} />).match(/data-list-row/g)).toHaveLength(5);
+    expect(html).toContain("min-h-11");
   });
 });
 
-// Launcher audit (WCAG 2.5.8, target size): the caption link was 16px tall — smaller than a
-// pointer can reliably hit. It is not inside a sentence, so the inline exception does not apply.
-describe("the all-updates link's target", () => {
-  it("is at least 24px tall", () => {
-    expect(render([reminder("old")])).toMatch(/<a[^>]*class="[^"]*min-h-6[^"]*"[^>]*>View all updates</);
+// Launcher audit (WCAG 2.5.8, target size): section links use the shared control contract.
+describe("the queue footer link's target", () => {
+  it("is at least 32px tall", () => {
+    expect(render({ reminders: [reminder("old")] })).toMatch(/<a[^>]*class="[^"]*min-h-8[^"]*"[^>]*>View all updates</);
   });
 });

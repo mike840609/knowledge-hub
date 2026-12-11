@@ -29,41 +29,40 @@ beforeEach(() => { shortcuts.value = { favorites: [], recent: [] }; authorizatio
 
 const doc = (id: string, over = {}) => ({ sourceId: "src", documentId: id, title: `Doc ${id}`, ownership: "HUB_MANAGED" as const, status: "ACTIVE" as const, sourceStatus: "ACTIVE" as const, updatedAt: "2026-10-09T00:00:00.000Z", ...over });
 
-it("leads with Recent and Favorites, searches through ⌘K and leaves the change feed to /updates", () => {
+it("leads with the work lists, searches through ⌘K and leaves the change feed to /updates", () => {
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} />);
   // The search bar is a button that opens the ⌘K palette, never a second search field.
   expect(html).not.toContain('role="search"');
   expect(html).not.toContain("<input");
   expect(html).toContain('aria-label="Search articles and notes ⌘K"');
-  expect(html.indexOf('aria-label="Search articles and notes ⌘K"')).toBeLessThan(html.indexOf('aria-label="Recent"'));
+  expect(html.indexOf('aria-label="Search articles and notes ⌘K"')).toBeLessThan(html.indexOf('id="home-recent"'));
   // The ⌘K hint takes 13px in the 40px search bar, not the 11px default.
   expect(html).toMatch(/<kbd class="[^"]*text-body-sm[^"]*">⌘K<\/kbd>/);
   expect(html).not.toContain("/sources/import");
   expect(html).toContain("Create document");
-  expect(html).toContain('aria-label="Recent"');
-  expect(html).toContain('aria-label="Favorites"');
-  expect(html.indexOf('aria-label="Recent"')).toBeLessThan(html.indexOf('aria-label="Favorites"'));
-  expect(html).not.toContain('aria-label="Drafts"');
+  expect(html).toContain('aria-labelledby="home-recent"');
+  expect(html).toContain('aria-labelledby="home-favorites"');
+  expect(html.indexOf('id="home-recent"')).toBeLessThan(html.indexOf('id="home-favorites"'));
+  expect(html).not.toContain('id="home-drafts"');
   expect(html).not.toContain('aria-label="Updates"');
   expect(html).not.toContain('role="tablist"');
   expect(html).not.toContain("Needs attention");
   expect(html).not.toContain("Browse knowledge");
   expect(html).toContain("Documents you edit or open will appear here.");
   expect(html).toContain("Star a document to keep it here.");
-  expect(html).toContain('aria-label="Discussions"');
-  expect(html).toMatch(/<p class="[^"]*text-caption[^"]*">No new comments or replies\.<\/p>/);
-  expect(html).toContain('href="/w/ws/inbox"');
-  expect(html).toContain("Open Inbox");
-  expect(html.indexOf('aria-label="Discussions"')).toBeLessThan(html.indexOf('aria-label="Favorites"'));
+  // An empty queue renders no section at all: silence, not a sentence about silence.
+  expect(html).not.toContain("home-needs-you");
+  expect(html).not.toContain("No new comments or replies.");
+  expect(html).not.toContain("Open Inbox");
 });
 
 it("puts drafts above Recent, counted in the accent, and edits in muted text", () => {
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a"), doc("b", { updatedAt: "2026-10-01T00:00:00.000Z" })]} drafts={[{ key: "draft:a", title: "Doc a", sourceId: "src", updatedAt: "2026-10-02T00:00:00.000Z" }]} />);
-  const drafts = html.slice(html.indexOf('aria-label="Drafts"'), html.indexOf('aria-label="Recent"'));
-  expect(html.indexOf('aria-label="Drafts"')).toBeGreaterThan(-1);
+  const drafts = html.slice(html.indexOf('id="home-drafts"'), html.indexOf('id="home-recent"'));
+  expect(html.indexOf('id="home-drafts"')).toBeGreaterThan(-1);
   expect(drafts).toContain('href="/w/ws/knowledge/src/a"');
   expect(drafts).toMatch(/text-kh-selected-text[^"]*">1</);
-  const recent = html.slice(html.indexOf('aria-label="Recent"'), html.indexOf('aria-label="Favorites"'));
+  const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   expect(recent).toContain('href="/w/ws/knowledge/src/b"');
   expect(recent).not.toContain('href="/w/ws/knowledge/src/a"');
   // The event is read out and shown in the time's tooltip; the column holds only the short time.
@@ -79,7 +78,7 @@ it("links an archived document's draft to recovery, not the editor", () => {
       drafts={[{ key: "draft:a", title: "Doc a", sourceId: "src", updatedAt: "2026-10-02T00:00:00.000Z" }]}
     />,
   );
-  const drafts = html.slice(html.indexOf('aria-label="Drafts"'), html.indexOf('aria-label="Recent"'));
+  const drafts = html.slice(html.indexOf('id="home-drafts"'), html.indexOf('id="home-recent"'));
   expect(drafts).toContain('href="/w/ws/knowledge/drafts/src/a"');
   expect(drafts).toContain("Original document archived");
   expect(drafts).not.toContain("/edit");
@@ -103,12 +102,12 @@ it("still offers the getting-started guide when every document is archived", () 
   expect(html).toContain("Show getting started guide");
 });
 
-it("lists favourites in favourites order with a filled star", () => {
+it("points at the rail star menu with the favourites count instead of listing them", () => {
   shortcuts.value = { favorites: ["src:b", "src:a"], recent: [] };
-  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { ownership: "SOURCE_MANAGED" }), doc("b", { ownership: "SOURCE_MANAGED" })]} drafts={[]} />);
-  const favorites = html.slice(html.indexOf('aria-label="Favorites"'));
-  expect(favorites.indexOf("Doc b")).toBeLessThan(favorites.indexOf("Doc a"));
-  expect(favorites).toContain("Remove favorite: Doc b");
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { ownership: "SOURCE_MANAGED" }), doc("b", { ownership: "SOURCE_MANAGED" })]} drafts={[]} favoritesCount={2} />);
+  const favorites = html.slice(html.indexOf('id="home-favorites"'));
+  expect(favorites).toContain("2 favorites");
+  expect(favorites).not.toContain("Doc b");
   expect(favorites).not.toContain("Star a document to keep it here.");
 });
 
@@ -120,18 +119,18 @@ it("offers inline guide recovery only when dismissed and the workspace has no do
   expect(render(true, [{ sourceId: "source", documentId: "doc", title: "Unread note", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE", updatedAt: "2026-10-09T00:00:00Z" }])).not.toContain("Show getting started guide");
 });
 
-it("puts source reminders in the attention strip and unread comments in Discussions", () => {
+it("puts source reminders and unread comments in the Needs you queue, before Recent", () => {
   const reminders = [{ sourceId: "s1", sourceName: "Folder", status: "old" as const, previewId: null, lastImportedAt: null }];
   const notices = [{ id: "n1", workspaceId: "ws", sourceId: "src", documentId: "a", threadId: "t1", commentId: "c1", documentTitle: "Plan", authorName: "Ana", excerpt: "Looks good", createdAt: "2026-10-18T00:00:00.000Z", readAt: null, threadStatus: "OPEN" as const }];
   const withReminders = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} reminders={reminders} />);
-  expect(withReminders).toContain('aria-label="Needs attention"');
-  const withNotices = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} notices={notices} />);
-  expect(withReminders.indexOf('aria-label="Needs attention"')).toBeLessThan(withReminders.indexOf('aria-label="Recent"'));
+  expect(withReminders).toContain('aria-labelledby="home-needs-you"');
+  const withNotices = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} notices={notices} noticesTotal={1} />);
+  expect(withReminders.indexOf('id="home-needs-you"')).toBeLessThan(withReminders.indexOf('id="home-recent"'));
   expect(withNotices).not.toContain("Needs attention");
   expect(withNotices).not.toContain("No new comments or replies.");
-  const discussions = withNotices.slice(withNotices.indexOf('aria-label="Discussions"'), withNotices.indexOf('aria-label="Favorites"'));
-  expect(discussions).toContain('aria-label="Unread discussions"');
-  expect(discussions).toContain(">1<");
+  const queue = withNotices.slice(withNotices.indexOf('id="home-needs-you"'), withNotices.indexOf('id="home-recent"'));
+  expect(queue).toContain("Ana: Looks good");
+  expect(queue).toMatch(/>1</);
 });
 
 it("labels an untimed recent as Opened without a time", () => {
@@ -141,13 +140,14 @@ it("labels an untimed recent as Opened without a time", () => {
   expect(html).toMatch(/text-kh-text-muted[^"]*">Opened/);
 });
 
-it("shows the document's page icon in Recent and Favorites", () => {
+it("shows the document's page icon in Recent and counts favourites in the pointer", () => {
   shortcuts.value = { favorites: ["src:b"], recent: ["src:a"] };
-  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { pageIcon: "📌" }), doc("b", { pageIcon: "🧭" })]} drafts={[]} />);
-  const recent = html.slice(html.indexOf('aria-label="Recent"'), html.indexOf('aria-label="Discussions"'));
-  const favorites = html.slice(html.indexOf('aria-label="Favorites"'));
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a", { pageIcon: "📌" }), doc("b", { pageIcon: "🧭" })]} drafts={[]} favoritesCount={1} />);
+  const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
+  const favorites = html.slice(html.indexOf('id="home-favorites"'));
   expect(recent).toContain("📌");
-  expect(favorites).toContain("🧭");
+  expect(favorites).toContain("1 favorite");
+  expect(favorites).not.toContain("🧭");
 });
 
 it("names a document's source only when Home spans more than one source", () => {
@@ -178,7 +178,7 @@ it("names a source only where it changes from the row above", () => {
     doc("c", { sourceId: "team", sourceName: "Team wiki", updatedAt: "2026-10-07T00:00:00.000Z" }),
     doc("d", { sourceName: "Notes", updatedAt: "2026-10-06T00:00:00.000Z" }),
   ]} drafts={[]} />);
-  const recent = html.slice(html.indexOf('aria-label="Recent"'), html.indexOf('aria-label="Discussions"'));
+  const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   // a names Notes, b repeats it and stays quiet, c changes to Team wiki, d changes back.
   expect(recent.match(/>Notes</g)).toHaveLength(2);
   expect(recent.match(/>Team wiki</g)).toHaveLength(1);
@@ -187,11 +187,35 @@ it("names a source only where it changes from the row above", () => {
 it("shows the first eight recent rows and offers the rest behind Show more", () => {
   const many = Array.from({ length: 11 }, (_, n) => doc(`d${n}`, { updatedAt: `2026-10-${String(n + 1).padStart(2, "0")}T00:00:00.000Z` }));
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={many} drafts={[]} />);
-  const recent = html.slice(html.indexOf('aria-label="Recent"'), html.indexOf('aria-label="Favorites"'));
+  const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   expect(recent.match(/data-list-row/g)).toHaveLength(8);
   expect(recent).toContain(">Show 3 more<");
   const few = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={many.slice(0, 8)} drafts={[]} />);
   expect(few).not.toContain("Show ");
+});
+
+it("caps Drafts at five rows behind an inline expand and shows no Tasks placeholder", () => {
+  const seven = Array.from({ length: 7 }, (_, n) => doc(`d${n}`));
+  const drafts = seven.map((d, n) => ({ key: `draft:d${n}`, title: `Doc d${n}`, sourceId: "src", updatedAt: `2026-10-0${n + 1}T00:00:00.000Z` }));
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={seven} drafts={drafts} />);
+  const section = html.slice(html.indexOf('id="home-drafts"'), html.indexOf('id="home-recent"'));
+  expect(section.match(/data-list-row/g)).toHaveLength(5);
+  expect(section).toContain(">Show 2 more<");
+  expect(section).toMatch(/text-kh-selected-text[^"]*">7</);
+  expect(html).not.toContain("Browse results from coding agents.");
+});
+
+it("shows agent results when the server passes tasks, and none otherwise", () => {
+  const tasks = [{ taskResultId: "t1", title: "Migrate config", agent: "claude-code", verificationStatus: "failed", completedAt: "2026-10-18T00:00:00.000Z" }];
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} tasks={tasks} />);
+  expect(html).toContain('aria-labelledby="home-agent-results"');
+  expect(html).toContain('href="/w/ws/tasks/t1"');
+  expect(html).toContain("Migrate config");
+  expect(html).toContain("Failed");
+  expect(html).toContain("Open Tasks");
+  const bare = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} />);
+  expect(bare).not.toContain("home-agent-results");
+  expect(bare).not.toContain("Open Tasks");
 });
 
 describe("C on Home opens a new note", () => {
@@ -237,15 +261,23 @@ describe("C on Home opens a new note", () => {
     expect(html).toMatch(/<button [^>]*data-home-search/);
   });
 
-  // Launcher audit (WCAG 2.5.8, target size): the caption link was 16px tall.
-  it("gives the Open Inbox link a 24px target", () => {
-    const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} />);
-    expect(html).toMatch(/<a[^>]*class="[^"]*min-h-6[^"]*"[^>]*>Open Inbox</);
+  // Launcher audit (WCAG 2.5.8, target size): section links use the shared control contract.
+  const withQueueAndTasks = () => renderToStaticMarkup(
+    <PersonalHome
+      workspaceId="ws" documents={[]} drafts={[]}
+      notices={[{ id: "n1", workspaceId: "ws", sourceId: "src", documentId: "a", threadId: "t1", commentId: "c1", documentTitle: "Plan", authorName: "Ana", excerpt: "Looks good", createdAt: "2026-10-18T00:00:00.000Z", readAt: null, threadStatus: "OPEN" as const }]}
+      noticesTotal={1}
+      tasks={[{ taskResultId: "t1", title: "Migrate config", agent: "claude-code", verificationStatus: "passed", completedAt: "2026-10-18T00:00:00.000Z" }]}
+    />,
+  );
+
+  it("gives the Open Inbox link a 32px target", () => {
+    expect(withQueueAndTasks()).toMatch(/<a[^>]*class="[^"]*min-h-8[^"]*"[^>]*>Open Inbox</);
   });
 
-  // The section links beside Discussions and Tasks were two sizes (caption and body); they are one look.
+  // The section links were two sizes (caption and body); they are one look.
   it("sets Open Inbox and Open Tasks in the same class", () => {
-    const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} />);
+    const html = withQueueAndTasks();
     const classOf = (label: string) => new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${label}<`).exec(html)?.[1];
     expect(classOf("Open Inbox")).toBeDefined();
     expect(classOf("Open Tasks")).toBe(classOf("Open Inbox"));
