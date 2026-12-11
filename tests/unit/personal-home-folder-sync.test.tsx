@@ -243,6 +243,14 @@ describe("C on Home opens a new note", () => {
     expect(html).toMatch(/<a[^>]*class="[^"]*min-h-6[^"]*"[^>]*>Open Inbox</);
   });
 
+  // The section links beside Discussions and Tasks were two sizes (caption and body); they are one look.
+  it("sets Open Inbox and Open Tasks in the same class", () => {
+    const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} />);
+    const classOf = (label: string) => new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${label}<`).exec(html)?.[1];
+    expect(classOf("Open Inbox")).toBeDefined();
+    expect(classOf("Open Tasks")).toBe(classOf("Open Inbox"));
+  });
+
   // Launcher audit (axe `label-content-name-mismatch`): the field is announced as "Search
   // articles and notes", so an ellipsis and a ⌘K badge drawn beside that text are visible
   // characters the name does not contain. The shortcut is exposed as a key shortcut too, and the
