@@ -173,7 +173,8 @@ the only colour Home adds to the neutral ramp.
   the rows on screen come from more than one source, and then only on a row
   whose source differs from the row above it in the same list: a name every
   row shares, or one printed again on the next row, tells the reader nothing. A folder path is
-  always shown. Draft rows carry no provenance; their section names them.
+  always shown: the folder that holds the document, never its file, and none for a document at the Source's root
+  (`2026-12-10-home-path-and-tree-star-design.md` §1). Draft rows carry no provenance; their section names them.
 - **Accent, and only here:**
   - the **Drafts and unread Discussions counts** in `text-kh-selected-text` —
     unfinished work and waiting replies are what Home emphasises; times stay

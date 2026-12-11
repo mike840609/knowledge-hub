@@ -177,3 +177,15 @@ describe("j and k", () => {
     expect(document.activeElement).toBe(rowFor("A"));
   });
 });
+
+// Home path and tree star spec (2026-12-10) §2: a favourite's star is a row action, shown on hover and focus, muted.
+describe("the favourite star", () => {
+  it("is a muted row action for a favourite too, and stays filled", () => {
+    render({ favoriteDocumentIds: new Set(["d:A"]) });
+    const star = rowFor("A").querySelector<HTMLButtonElement>('button[aria-label="Remove from favorites: A"]')!;
+    expect(star.className).toContain("kh-row-action");
+    expect(star.className).toContain("text-kh-text-muted");
+    expect(star.className).not.toContain("text-kh-selected-text");
+    expect(star.querySelector("svg")!.getAttribute("fill")).toBe("currentColor");
+  });
+});

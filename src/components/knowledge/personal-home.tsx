@@ -64,6 +64,9 @@ function EventTime({ timestamp, eventLabel }: { timestamp?: string; eventLabel?:
   </>;
 }
 
+/** The folder that holds a synced file: its path without the file (home path and tree star spec, 2026-12-10). */
+const folderOf = (path: string | null | undefined) => path?.split("/").slice(0, -1).join("/");
+
 function Row({ href, icon, title, timestamp, eventLabel, provenance, stackProvenance = false, trailing, actions = [], onRun = () => {} }: {
   href: string;
   icon: React.ReactNode;
@@ -172,7 +175,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
         icon={doc.pageIcon ? <span className="text-body leading-none" aria-hidden="true">{doc.pageIcon}</span> : <FileText size={14} aria-hidden="true" />}
         title={doc.title}
         timestamp={timestamp} eventLabel={eventLabel}
-        provenance={[showSource ? doc.sourceName : undefined, doc.sourcePath].filter(Boolean).join(" · ")}
+        provenance={[showSource ? doc.sourceName : undefined, folderOf(doc.sourcePath)].filter(Boolean).join(" · ")}
         stackProvenance={stackProvenance}
         actions={actions}
         onRun={runAction}
