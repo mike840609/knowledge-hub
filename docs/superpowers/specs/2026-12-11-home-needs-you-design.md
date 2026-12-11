@@ -15,7 +15,7 @@ honesty failures and no stable hierarchy (critique above).
 
 1. One "Needs you" queue leads the page: pending proposals, unread discussions/
    shares/mentions, and source reminders, in one counted block whose count equals
-   the rail Inbox badge (same predicate, `listUnreadForOwner` total).
+   the rail Inbox badge (same total, from `countUnreadForOwner`).
 2. Every count on the page reconciles with the rows shown: show-first-N + explicit
    "Show N more" (fetch or expand) + destination link. No silent truncation.
 3. Agent results become real preview rows (title, agent, verification status,

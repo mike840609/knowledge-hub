@@ -31,7 +31,7 @@ describe("NeedsYouQueue", () => {
 
   it("shows the server total and a numberless Show more", () => {
     const html = render({ noticesTotal: 42 });
-    expect(html).toContain(">42<");
+    expect(html).toContain("> 42<");
     expect(html).toContain("Show more");
     expect(html).not.toMatch(/Show \d+ more/);
   });
@@ -41,6 +41,26 @@ describe("NeedsYouQueue", () => {
     expect(html).toContain('aria-label="Approve adding Priya"');
     expect(html).toContain('aria-label="Decline adding Priya"');
     expect(html).toContain("wants to add Priya");
+  });
+
+  it("links a proposal the owner cannot decide here to the Inbox", () => {
+    const pending = { ...proposal, kind: "PROPOSAL_PENDING", proposalStatus: undefined, shareLinkId: undefined, proposalId: undefined } as unknown as HomeNotice;
+    const html = render({ notices: [pending] });
+    // The row itself is the link (the header's Open Inbox alone does not count).
+    expect(html).toMatch(/<a[^>]*href="\/w\/ws\/inbox"[^>]*>[\s\S]*?Ana mentioned you/);
+    expect(html).not.toContain('aria-label="Approve adding');
+  });
+
+  it("keeps a failed import in warning tokens, not the accent", () => {
+    const html = render({ reminders: [reminder("failed")] });
+    expect(html).toContain("Import failed · Retry import");
+    expect(html).toContain("text-kh-warning");
+  });
+
+  it("sends several reminders to the sources list", () => {
+    const html = render({ reminders: [reminder("old", "a"), reminder("never", "b")] });
+    expect(html).toContain("2 sources need attention");
+    expect(html).toContain('href="/w/ws/sources"');
   });
 
   it("lists a discussion row linking to its thread at the two-line tier", () => {

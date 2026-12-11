@@ -88,14 +88,15 @@ export function NeedsYouQueue({ workspaceId, notices: initialNotices, noticesTot
   const noticeRow = (notice: HomeNotice) => {
     if (isProposalEntry(notice.kind)) {
       const label = notificationLabel(notice);
-      return (
-        <li key={notice.id} className="flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5">
+      const decidable = canDecideProposal(notice);
+      const body = (
+        <>
           <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-kh-primary" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-body font-medium text-kh-text">{notificationTitle(notice)}</span>
             <span className="mt-0.5 block truncate text-caption text-kh-text-muted">{notificationLine(notice)}{label ? ` · ${label}` : ""}</span>
           </span>
-          {canDecideProposal(notice) ? (
+          {decidable ? (
             <span className="flex shrink-0 items-center gap-2">
               <Button variant="secondary" size="sm" type="button" disabled={busy} aria-label={`Approve adding ${notice.personName ?? "someone"}`} onClick={() => void decide(notice, "approve")}>Approve</Button>
               <Button variant="ghost" size="sm" type="button" disabled={busy} aria-label={`Decline adding ${notice.personName ?? "someone"}`} onClick={() => void decide(notice, "decline")}>Decline</Button>
@@ -103,8 +104,12 @@ export function NeedsYouQueue({ workspaceId, notices: initialNotices, noticesTot
           ) : (
             <span className="shrink-0 text-caption text-kh-text-muted"><Timestamp value={notice.createdAt} variant="relative" /></span>
           )}
-        </li>
+        </>
       );
+      // A proposal only the Inbox can settle still navigates there; the owner-decided row keeps its buttons.
+      return decidable
+        ? <li key={notice.id} className="flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5">{body}</li>
+        : <li key={notice.id}><Link data-list-row className="kh-interactive-row kh-focus-ring flex min-h-11 items-center gap-3 rounded-md px-3 py-1.5" href={`/w/${workspaceId}/inbox`}>{body}</Link></li>;
     }
     return (
       <li key={notice.id}>
@@ -124,7 +129,7 @@ export function NeedsYouQueue({ workspaceId, notices: initialNotices, noticesTot
     <section aria-labelledby="home-needs-you" className="min-w-0 rounded-md border border-kh-border py-1">
       <div className="flex items-baseline justify-between gap-3 px-3 pb-1 pt-2">
         <h2 id="home-needs-you" className="text-caption font-medium text-kh-text-muted">
-          Needs you{total ? <span className="ml-1.5 text-kh-selected-text">{total}</span> : null}
+          Needs you{total ? <span className="ml-1.5 text-kh-selected-text"> {total}</span> : null}
         </h2>
         {total > 0 ? <Link className={QUEUE_LINK} href={`/w/${workspaceId}/inbox`}>Open Inbox</Link> : null}
       </div>

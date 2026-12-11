@@ -38,7 +38,7 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   // A failed task read yields no preview: it never blocks Home, as with the queue above.
   let tasks: TaskPreviewItem[] = [];
   try {
-    const taskPage = await s.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE" });
+    const taskPage = await s.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", limit: 3 });
     tasks = taskPage.items.slice(0, 3).map(item => ({ taskResultId: item.taskResultId, title: item.title, agent: item.agent, verificationStatus: item.verificationStatus, completedAt: item.completedAt }));
   } catch {
     tasks = [];

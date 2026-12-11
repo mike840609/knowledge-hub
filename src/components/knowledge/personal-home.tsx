@@ -47,7 +47,7 @@ function Section({ id, title, count, action, children }: { id: string; title: st
     <section aria-labelledby={id} className="min-w-0">
       <div className="flex items-baseline justify-between gap-3 px-3 pb-2">
         <h2 id={id} className="text-caption font-medium text-kh-text-muted">
-          {title}{count ? <span className="ml-1.5 text-kh-selected-text">{count}</span> : null}
+          {title}{count ? <span className="ml-1.5 text-kh-selected-text"> {count}</span> : null}
         </h2>
         {action}
       </div>

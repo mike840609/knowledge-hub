@@ -57,6 +57,17 @@ describe("Tasks list with task search off: completion order", () => {
     expect(page.nextCursor).toBeNull();
   });
 
+  it("reads only the requested preview size when a limit is given", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "false");
+    // Home previews three rows; it must not pay for a full page of artifacts to get them.
+    const rows = Array.from({ length: 4 }, (_, i) => row(i + 1, `2026-12-04T0${9 - i}:00:00Z`));
+    const f = service(rows);
+    const page = await f.reads.list(caller, workspaceId, { lifecycle: "ACTIVE", limit: 3 });
+    expect(f.listTasks).toHaveBeenCalledWith(workspaceId, { lifecycle: "ACTIVE", cursor: null, limit: 4 });
+    expect(page.items).toHaveLength(3);
+    expect(page.nextCursor).not.toBeNull();
+  });
+
   it("cuts a full page at 50 and points the next page at the last row shown, by completion time and id", async () => {
     vi.stubEnv("TASK_SEARCH_READ_ENABLED", "false");
     // Rows 50 and 51 (1-based) complete in the same millisecond: the boundary falls inside a tie.

@@ -42,7 +42,7 @@ test("home lists the unread discussion and jumps to its thread; a bogus thread i
   expect(created.status()).toBe(201);
   const thread = await created.json();
   await page.goto(`${owner}/w/${doc.workspaceId}/home`);
-  const row = page.getByRole("list", { name: "Unread discussions" }).getByRole("link").first();
+  const row = page.getByRole("list", { name: "Items needing you" }).getByRole("link").first();
   await expect(row).toContainText("Holder observation");
   await row.click();
   await expect(page).toHaveURL(new RegExp(`thread=${thread.id}`));

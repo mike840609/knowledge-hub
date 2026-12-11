@@ -1,10 +1,10 @@
 import { describe, beforeEach, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PersonalHome, isNewNoteKey } from "@/components/knowledge/personal-home";
-const shortcuts = vi.hoisted(() => ({ value: { favorites: [] as string[], recent: [] as string[] } as { favorites: string[]; recent: string[]; openedAt?: Record<string, string> } }));
+const shortcuts = vi.hoisted(() => ({ value: { favorites: [] as string[], recent: [] as string[] } as { favorites: string[]; recent: string[]; openedAt?: Record<string, string>; ready?: boolean } }));
 const authorization = vi.hoisted(() => ({ canWrite: true, lifecycleState: "ACTIVE" }));
 vi.mock("@/components/knowledge/use-document-shortcuts", () => ({
-  useDocumentShortcuts: () => ({ shortcuts: shortcuts.value, update: () => {} }),
+  useDocumentShortcuts: () => ({ shortcuts: shortcuts.value, update: () => {}, ready: shortcuts.value.ready }),
   documentShortcutKey: (a: string, b: string) => `${a}:${b}`,
 }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
@@ -61,7 +61,7 @@ it("puts drafts above Recent, counted in the accent, and edits in muted text", (
   const drafts = html.slice(html.indexOf('id="home-drafts"'), html.indexOf('id="home-recent"'));
   expect(html.indexOf('id="home-drafts"')).toBeGreaterThan(-1);
   expect(drafts).toContain('href="/w/ws/knowledge/src/a"');
-  expect(drafts).toMatch(/text-kh-selected-text[^"]*">1</);
+  expect(drafts).toMatch(/text-kh-selected-text[^"]*"> 1</);
   const recent = html.slice(html.indexOf('id="home-recent"'), html.indexOf('id="home-favorites"'));
   expect(recent).toContain('href="/w/ws/knowledge/src/b"');
   expect(recent).not.toContain('href="/w/ws/knowledge/src/a"');
@@ -112,6 +112,15 @@ it("points at the rail star menu with the favourites count instead of listing th
   expect(favorites).not.toContain("Star a document to keep it here.");
 });
 
+it("counts favourites from the server until this device's shortcuts are ready, then live", () => {
+  shortcuts.value = { favorites: ["src:a"], recent: [] };
+  const pending = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a")]} drafts={[]} favoritesCount={3} />);
+  expect(pending.slice(pending.indexOf('id="home-favorites"'))).toContain("3 favorites");
+  shortcuts.value = { favorites: ["src:a"], recent: [], ready: true };
+  const live = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[doc("a")]} drafts={[]} favoritesCount={3} />);
+  expect(live.slice(live.indexOf('id="home-favorites"'))).toContain("1 favorite");
+});
+
 it("offers inline guide recovery only when dismissed and the workspace has no documents", () => {
   const render = (dismissed: boolean, documents: React.ComponentProps<typeof PersonalHome>["documents"] = []) =>
     renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={documents} drafts={[]} guidanceDismissed={dismissed} />);
@@ -131,7 +140,7 @@ it("puts source reminders and unread comments in the Needs you queue, before Rec
   expect(withNotices).not.toContain("No new comments or replies.");
   const queue = withNotices.slice(withNotices.indexOf('id="home-needs-you"'), withNotices.indexOf('id="home-recent"'));
   expect(queue).toContain("Ana: Looks good");
-  expect(queue).toMatch(/>1</);
+  expect(queue).toMatch(/> 1</);
 });
 
 it("labels an untimed recent as Opened without a time", () => {
@@ -202,7 +211,7 @@ it("caps Drafts at five rows behind an inline expand and shows no Tasks placehol
   const section = html.slice(html.indexOf('id="home-drafts"'), html.indexOf('id="home-recent"'));
   expect(section.match(/data-list-row/g)).toHaveLength(5);
   expect(section).toContain(">Show 2 more<");
-  expect(section).toMatch(/text-kh-selected-text[^"]*">7</);
+  expect(section).toMatch(/text-kh-selected-text[^"]*"> 7</);
   expect(html).not.toContain("Browse results from coding agents.");
 });
 
