@@ -129,10 +129,13 @@
    platform's 15px gutter was the widest element in the chrome. */
 :root { scrollbar-color: var(--kh-border-strong) transparent; }
 
-/* The outline rail scrolls when its list outgrows the pane, but a thumb standing beside the page's text the whole
-   time is noise: it shows while the pointer is over the rail, and the rail still scrolls without it. */
-.kh-outline-scroll { scrollbar-color: transparent transparent; }
-.kh-outline-scroll:hover { scrollbar-color: var(--kh-border-strong) transparent; }
+/* A pane that stands beside the page's text the whole time (the outline rail, the navigation tree, the document
+   details, the Inbox's list and thread) scrolls when its content outgrows it, but a thumb beside the text the
+   whole time is noise: it shows while the pointer is over the pane, and the pane still scrolls without it. Only
+   the colour changes, so nothing moves. Not for the page's own scroll, nor horizontal overflow, nor a popup's
+   list: there the thumb is the only sign that more is out of view. */
+.kh-scroll-hover { scrollbar-color: transparent transparent; }
+.kh-scroll-hover:hover { scrollbar-color: var(--kh-border-strong) transparent; }
 
 /* One icon weight. Lucide's default 2px line at 14–16px drew heavier than
    the 13–14px text beside it; the reference's icons sit lighter. Beats the
