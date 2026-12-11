@@ -5,7 +5,7 @@ import { FRESHNESS_KEY, freshnessThreshold, knowledgeFreshness } from "@/modules
 import { resolveAuthoredTitle } from "@/lib/authored-title";
 import { documentsForHome } from "@/lib/home-continue";
 import { applicationServices } from "@/server/composition";
-import { PersonalHome } from "@/components/knowledge/personal-home";
+import { PersonalHome, type TaskPreviewItem } from "@/components/knowledge/personal-home";
 import { notFound } from "next/navigation";
 import { FirstUseGuidance } from "@/components/knowledge/first-use-guidance";
 import { getHomeOnboardingState } from "@/server/onboarding-state";
@@ -35,5 +35,13 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const sourceNames=new Map(folderModel?.items.map(i=>[i.source.id,i.source.name])??[]);
   const reminders = knowledgeFreshness(folderModel?.items ?? [], freshnessThreshold(freshness.value), new Date());
   const queue = await unreadHomeNotices(s.reviews, caller);
-  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={queue.notices} noticesTotal={queue.total} />;
+  // A failed task read yields no preview: it never blocks Home, as with the queue above.
+  let tasks: TaskPreviewItem[] = [];
+  try {
+    const taskPage = await s.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE" });
+    tasks = taskPage.items.slice(0, 3).map(item => ({ taskResultId: item.taskResultId, title: item.title, agent: item.agent, verificationStatus: item.verificationStatus, completedAt: item.completedAt }));
+  } catch {
+    tasks = [];
+  }
+  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={queue.notices.slice(0, 5)} noticesTotal={queue.total} tasks={tasks} favoritesCount={profile.counts.favorites} />;
 }
