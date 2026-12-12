@@ -1454,3 +1454,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
   width: theme("spacing.12");
   overflow: hidden;
 }
+
+/* The reader can leave focus mode without changing the saved navigation or width settings. */
+aside[aria-label="Workspace navigation"]:has(~ * [data-focus-mode]),
+.kh-document-pane:has([data-focus-mode]) :is(.kh-outline-rail, .kh-outline-rail-left, .kh-outline-inline) {
+  display: none !important;
+}

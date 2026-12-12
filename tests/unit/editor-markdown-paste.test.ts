@@ -6,6 +6,7 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+import { insertTemplate } from "@/components/knowledge/editor/insert-template";
 import { vscodeCodeLanguage } from "@/components/knowledge/editor/markdown-paste";
 import { selectionToolbar } from "@/components/knowledge/editor/selection-toolbar";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
@@ -635,4 +636,39 @@ describe("code copied in VS Code pastes as a code block (live code block spec, d
     paste(view, { "text/plain": "\r\n  \r\n", "text/html": html, "vscode-editor-data": vscode("python") });
     expect(editor.getMarkdown()).not.toContain("```");
   });
+});
+
+describe("spreadsheet ranges", () => {
+  it("pastes plain TSV as a single table with literal cells and quoted breaks", async () => {
+    const { view, editor } = await open("");
+    paste(view, { "text/plain": 'Item\tValue\r\n**a**\t"one\ntwo"\r\n' });
+    const table = view.state.doc.firstChild!;
+    expect(table.type.name).toBe("table");
+    expect(table.child(1).firstChild!.textContent).toBe("**a**");
+    expect(editor.getMarkdown()).toContain("<br");
+    undo(view.state, view.dispatch);
+    expect(view.state.doc.textContent).toBe("");
+  });
+
+  it("expands rows and columns in a single undo without replacing neighbours", async () => {
+    const { view, editor } = await open("| A | B |\n|---|---|\n| keep | old |");
+    const original = editor.getMarkdown();
+    caretAtEnd(view);
+    paste(view, { "text/plain": "a\tb\nc\td" });
+    const table = view.state.doc.firstChild!;
+    expect(table.childCount).toBe(3);
+    expect(table.child(1).textContent).toBe("keepab");
+    expect(table.child(2).child(2).textContent).toBe("d");
+    undo(view.state, view.dispatch);
+    expect(editor.getMarkdown()).toBe(original);
+  });
+});
+
+it("inserts a template as a single undoable edit and never overwrites typed content", async () => {
+  const { editor, view } = await open("");
+  expect(insertTemplate(editor, "## Goals\n\n- [ ] Test")).toBe(true);
+  expect(editor.getMarkdown()).toContain("## Goals");
+  expect(insertTemplate(editor, "overwrite")).toBe(false);
+  undo(view.state, view.dispatch);
+  expect(view.state.doc.textContent).toBe("");
 });

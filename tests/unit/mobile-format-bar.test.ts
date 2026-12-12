@@ -42,7 +42,7 @@ describe("when the bar shows", () => {
     expect(bar().getAttribute("role")).toBe("toolbar");
     expect(bar().getAttribute("aria-label")).toBe("Text formatting");
     const names = [...bar().querySelectorAll("button")].map((item) => item.getAttribute("aria-label"));
-    expect(names).toEqual(["Block commands", "Block actions", "Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Hide keyboard"]);
+    expect(names).toEqual(["Block commands", "Block actions", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Pin shortcut", "Hide keyboard"]);
     for (const item of bar().querySelectorAll("button")) expect(item.type).toBe("button");
   });
 
@@ -394,7 +394,7 @@ describe("keyboard", () => {
     const { view } = await open("Some text");
     caretAfter(view, "Some text");
     // Plain text: Outdent, Indent, Undo and Redo are disabled; Block commands, the marks, the lists and Hide keyboard are not.
-    const enabled = ["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Bulleted list", "Numbered list", "To-do list", "Hide keyboard"];
+    const enabled = ["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Bulleted list", "Numbered list", "To-do list", "Hide keyboard"];
     button("Bold").focus();
     expect(bar().hidden).toBe(false);
     press("ArrowRight");
@@ -573,4 +573,19 @@ describe("placement", () => {
     expect(caretClearance(560, 500, 8)).toBe(68);
     expect(caretClearance(560.2, 500, 0)).toBe(61);
   });
+});
+
+it("toggles a heading and pins it without changing the text while choosing", async () => {
+  const { view } = await open("Section");
+  button("Heading 2").click();
+  expect(view.state.doc.firstChild?.attrs.level).toBe(2);
+  button("Pin shortcut").click();
+  button("Heading 2").click();
+  expect(button("Heading 2").style.order).toBe("-1");
+  expect(view.state.doc.firstChild?.attrs.level).toBe(2);
+  button("Heading 2").click();
+  expect(view.state.doc.firstChild?.type.name).toBe("paragraph");
+  expect(button("Link").disabled).toBe(true);
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 4)));
+  expect(button("Link").disabled).toBe(false);
 });

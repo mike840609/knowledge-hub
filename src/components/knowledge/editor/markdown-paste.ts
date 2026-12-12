@@ -5,6 +5,7 @@ import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
+import { pasteSpreadsheet } from "./spreadsheet";
 import { FENCE_WORD } from "./code-language-memory";
 import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
 
@@ -110,7 +111,15 @@ const markdownPaste = $prose(
           const { state } = view;
           // A table cell holds one line of text; a pasted block has nowhere to go in it.
           const inCell = state.selection.$from.node(-1)?.type.spec.tableRole !== undefined;
-          if (codeAt(state) || inCell) return false;
+          if (codeAt(state)) return false;
+          // Native HTML tables keep their formatting. Spreadsheet applications also supply
+          // TSV, which lets us extend a destination table without inserting a nested table.
+          const html = data.getData("text/html");
+          if (!editorData && (!html || (inCell && /<table\b/i.test(html))) && pasteSpreadsheet(view, text, pasteBlocks)) {
+            event.preventDefault();
+            return true;
+          }
+          if (inCell) return false;
           // Lines of code copied in VS Code: one code block in its language, the code exactly as copied (decision 13).
           const language = editorData ? vscodeCodeLanguage(editorData) : null;
           const code = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");
@@ -119,7 +128,7 @@ const markdownPaste = $prose(
             pasteBlocks(view, new Slice(Fragment.from(state.schema.nodes.code_block.create({ language }, state.schema.text(code))), 0, 0));
             return true;
           }
-          if (data.getData("text/html") && !fromCode) return false;
+          if (html && !fromCode) return false;
           // Plain text with an address in it: one paragraph per line as ProseMirror pastes it, the addresses linked
           // (2026-11-20 decision 4). An address alone is the link toolbar's paste, and keeps that path.
           if (!MARKDOWN_SIGN.test(text)) {
