@@ -16,6 +16,7 @@ import { readStored, writeStored } from "@/components/shell/use-persisted-state"
 import { governanceFailure, governanceRequest, GovernanceError, transientSaveFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeText } from "@/lib/merge-text";
+import { RecoveryComparison } from "./recovery-comparison";
 import { NoteTemplates } from "./note-templates";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { DocumentPosition } from "./document-position";
@@ -101,6 +102,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   // goes on saving as it opens (inline-editing spec, "Leaving and failures").
   const [recovery, setRecovery] = useState<"stale" | null>(null);
   const [recoveryMetadata, setRecoveryMetadata] = useState<"ready" | "loading" | "unavailable">("ready");
+  const [comparison, setComparison] = useState<DocumentContent | null>(null);
+  const comparing = useRef(false);
   const [discarding, setDiscarding] = useState(false);
   const [, render] = useState(0);
   const editor = useRef<MarkdownEditor | null>(null);
@@ -241,7 +244,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       try {
         theirs = await governanceRequest(`/api/documents/${detail.inspectorData.documentId}/peek?brief`);
       } catch { return; }
-      if (!live || composing.current || !writer.error || writer.revisionId !== expected || theirs.revisionId === expected) return;
+      if (!live || comparing.current || composing.current || !writer.error || writer.revisionId !== expected || theirs.revisionId === expected) return;
       flushRef.current();
       const base = writer.saved, mine = writer.current;
       const markdown = mergeText(base.markdown, mine.markdown, theirs.markdown);
@@ -619,20 +622,39 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       <FileCode2 className="h-4 w-4" aria-hidden="true" />
     </Button>
   </Tooltip>;
+  function loadSavedVersion() {
+    discardingRef.current = true;
+    queue.current?.dispose();
+    clearDraft(browserDraftStorage(), keyRef.current);
+    void persistent.current?.clear().then(() => window.location.reload());
+    if (!persistent.current) window.location.reload();
+  }
+
+  function compareChanges() {
+    if (!writer || composing.current) return;
+    flushEditor();
+    comparing.current = true;
+    const mine = writer.current;
+    setComparison({ title: resolve(mine).title || "Untitled", markdown: mine.markdown });
+  }
+
   const article = <>
     {recovery && <p role="status" className="mb-3 text-body-sm">
-      This document changed while you were away. Your recovered text is kept here; download it before loading the latest version.
+      This document changed while you were away. Saving is paused until you review your recovered draft.
       <Button variant="link" onClick={() => setDiscarding(true)}>Discard recovered changes</Button>
     </p>}
     {recovery === "stale" && recoveryMetadata === "loading" ? <p role="status" className="mb-3 text-body-sm">Loading the draft's original metadata…</p> : null}
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
     {error && <div className="mb-3"><GovernanceError error={error} />
-      {conflict ? <p className="text-body-sm">Someone updated this document. Your text is still here. Download your changes before loading the latest version.</p> : null}
+      {conflict ? <p className="text-body-sm">Someone updated this document. Your text is still here. Compare the two versions before saving.</p> : null}
       {lockedOut ? <p className="text-body-sm">This page was locked while you were editing. Your text is still here and has not been saved. Download your changes, or unlock the page and retry.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
       {!conflict && <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>}
       <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
     </div>}
+    {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>
+      {recovery ? "Preview draft" : "Compare changes"}
+    </Button>}
     {(error || recovery) && <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
       flushEditor();
       const value = queue.current!.current;
@@ -721,14 +743,11 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>
+    {comparison && <RecoveryComparison documentId={detail.inspectorData.documentId} workspaceId={detail.inspectorData.workspaceId}
+      draft={!!recovery} mine={comparison} metadata={currentMetadata.current} writable={writable} onSaved={loadSavedVersion}
+      onClose={() => { comparing.current = false; setComparison(null); }} />}
     <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard your unsaved changes?"
       description="Download your changes first if you want to keep them. Loading the latest version will discard the text in this editor."
-      confirmLabel="Discard and load latest" cancelLabel="Keep editing" onConfirm={() => {
-        discardingRef.current = true;
-        queue.current?.dispose();
-        clearDraft(browserDraftStorage(), keyRef.current);
-        void persistent.current?.clear().then(() => window.location.reload());
-        if (!persistent.current) window.location.reload();
-      }} />
+      confirmLabel="Discard and load latest" cancelLabel="Keep editing" onConfirm={loadSavedVersion} />
   </DocumentDetailClient>;
 }
