@@ -21,7 +21,7 @@ export function Topbar({
   onSearchOpen: () => HTMLElement | null;
 }) {
   return (
-    <header className="flex h-12 shrink-0 items-center border-b border-kh-border bg-kh-bg-raised lg:hidden">
+    <header data-workspace-topbar className="flex h-12 shrink-0 items-center border-b border-kh-border bg-kh-bg-raised lg:hidden">
       <div className="flex shrink-0 items-center gap-2 px-3">
         {menuTrigger}
         <div className="hidden items-center gap-1 sm:flex">

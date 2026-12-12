@@ -108,6 +108,9 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
             case "document.toggle-favorite":
               onToggleFavorite(effect.sourceId, effect.documentId);
               return;
+            case "document.toggle-focus-mode":
+              window.dispatchEvent(new Event("kh:toggle-focus-mode"));
+              return;
             case "document.open-details":
               // The inspector belongs to the document pane, which owns whether
               // it is open; asking is the only thing a detached surface can do.

@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { type Ref, type ReactNode } from "react";
-import { MessageSquare, MoreHorizontal, PanelRight } from "lucide-react";
+import { Minimize2, MessageSquare, MoreHorizontal, PanelRight } from "lucide-react";
 import { toggleFullWidth, useFullWidth } from "./use-full-width";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { ActionMenuItems } from "@/components/actions/action-menu";
-import type { Action } from "@/components/actions/action-registry";
+import { FOCUS_MODE_SHORTCUT, type Action } from "@/components/actions/action-registry";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { MenuCheckboxItem, MenuContent, MenuRoot, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
@@ -94,7 +94,13 @@ export function DocumentHeader({
       <div data-focus-mode={focusMode?.active || undefined} data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
       <div className="kh-reading-column kh-document-toolbar flex min-h-12 min-w-0 items-center justify-between gap-1 py-2 sm:gap-3">
         {focusMode?.active
-          ? <button type="button" className={buttonClasses({ variant: "ghost", size: "sm" })} onClick={focusMode.toggle}>Exit focus mode</button>
+          ? <Tooltip label="Exit focus mode" shortcut={FOCUS_MODE_SHORTCUT}>
+              <button type="button" aria-label="Exit focus mode" aria-keyshortcuts={FOCUS_MODE_SHORTCUT}
+                className={buttonClasses({ variant: "ghost", icon: true, className: "max-lg:size-11" })}
+                onPointerDown={event => event.preventDefault()} onClick={focusMode.toggle}>
+                <Minimize2 className="size-4" aria-hidden="true" />
+              </button>
+            </Tooltip>
           : <DocumentBreadcrumb segments={breadcrumb} />}
         <div className="flex shrink-0 items-center gap-1">
           {editorActions}
@@ -145,14 +151,14 @@ export function DocumentHeader({
             </button>
           </Tooltip>
           ) : null}
-          {hasActions || showFullWidth ? (
+          {hasActions || showFullWidth || focusMode ? (
             <MenuRoot>
-              <MenuTrigger aria-label="Document actions" className={buttonClasses({ variant: "ghost", icon: true, className: hasActions ? "" : "hidden sm:inline-flex" })}>
+              <MenuTrigger aria-label="Document actions" className={buttonClasses({ variant: "ghost", icon: true, className: hasActions || focusMode ? "" : "hidden sm:inline-flex" })}>
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
               </MenuTrigger>
               <MenuContent align="end" className="w-56">
                 {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
-                {focusMode && <MenuCheckboxItem checked={focusMode.active} onCheckedChange={focusMode.toggle}>Focus mode</MenuCheckboxItem>}
+                {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle}>Focus mode</MenuCheckboxItem>}
                 {showFullWidth ? <>
                   {hasActions ? <MenuSeparator className="hidden sm:block" /> : null}
                   <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth}>Full width</MenuCheckboxItem>

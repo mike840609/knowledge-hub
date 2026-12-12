@@ -38,6 +38,7 @@ export type ActionId =
   | "document.duplicate"
   | "document.share"
   | "document.favorite"
+  | "document.focus-mode"
   | "document.details"
   | "document.backlinks"
   | "document.move"
@@ -103,6 +104,7 @@ export type ActionIconName =
 
 export type ActionCommand =
   | "document.toggle-favorite"
+  | "document.toggle-focus-mode"
   | "document.open-details"
   | "document.open-share"
   | "document.open-links"
@@ -153,6 +155,8 @@ export const NAV_TOGGLE_SHORTCUT = "Meta+\\ Control+\\";
  * No editor keymap uses Mod-Alt-M (`notion-keys.ts` takes Mod-Alt-0…8).
  */
 export const COMMENT_SHORTCUT = "Meta+Alt+M Control+Alt+M";
+
+export const FOCUS_MODE_SHORTCUT = "Meta+Shift+F Control+Shift+F";
 
 export type Action = {
   id: ActionId;
@@ -472,6 +476,16 @@ export function availableActions(context: ActionContext): readonly Action[] {
         effect: { kind: "command", command: "document.duplicate", documentId: target.documentId, sourceId: target.sourceId, label: target.label },
       });
     }
+    actions.push({
+      id: "document.focus-mode",
+      label: "Toggle focus mode",
+      group: "document",
+      icon: "expand",
+      keywords: ["focus mode", "distraction free", "專注模式"],
+      shortcut: FOCUS_MODE_SHORTCUT,
+      surfaces: ["palette"],
+      effect: { kind: "command", command: "document.toggle-focus-mode", documentId: target.documentId, sourceId: target.sourceId },
+    });
     actions.push({
       id: "document.details",
       label: "Open details",
