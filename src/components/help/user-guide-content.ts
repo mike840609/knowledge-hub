@@ -65,7 +65,13 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "用 Search 找文章；同名時對照來源與原始路徑。Graph 可探索文章連結。",
         "在文件列的 ⋯ 選單選 Add to favorites 收藏（Home 列表也可點星號）；回 Home 的 Drafts 繼續寫作、Recent 繼續閱讀。",
         "選 Create document 建立個人筆記；從文章選單使用封存、還原與歷史版本。",
-      ],[{title:"未讀、裝置紀錄與草稿的差別",items:[
+      ],[{title:"接續工作與快捷操作",items:[
+        "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
+        "瀏覽器會記住閱讀與游標位置。文章選單的 Focus mode 可暫時隱藏側欄與大綱。",
+        "在空白筆記選 Start from a template，也能把自訂 Markdown 模板存到這個瀏覽器。Home 的 Empty notes 可逐篇檢查、封存未使用的筆記。",
+        "在表格儲存格貼上試算表範圍會自動擴充列與欄。手機工具列可用 Pin shortcut 將常用按鈕移到最前面。",
+        "移動文件時可選 New folder… 建立目的地。最近用過的資料夾會排在前面。",
+      ]},{title:"未讀、裝置紀錄與草稿的差別",items:[
         "開啟目前版本會更新閱讀紀錄，不代表已讀完；文章再次同步更新後可能重新出現未讀。",
         "收藏、草稿與編輯紀錄保存到帳號；Recent 裡的最近開啟保存在裝置，換瀏覽器可能不同。",
         "未保存草稿不列入文章統計或匯出。",
@@ -212,7 +218,13 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Find articles with Search; use source and original path to distinguish identical titles. Explore links in Graph.",
         "Save a favorite with Add to favorites in a document row's ⋯ menu (on Home, the star does the same); Drafts holds unfinished writing and Recent picks up where you left off.",
         "Create a personal note with Create document. Use article actions for archive, restore and revision history.",
-      ],[{title:"Unread updates, device history and drafts",items:[
+      ],[{title:"Resume work and use shortcuts",items:[
+        "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
+        "This browser remembers your reading and cursor positions. Choose Focus mode in Document actions to hide navigation and the outline.",
+        "Choose Start from a template in a blank note. Custom Markdown templates stay in this browser. On Home, open Empty notes to review and archive unused notes.",
+        "Paste a spreadsheet range into a table cell to extend the table. On a phone, use Pin shortcut to move a favorite tool to the front.",
+        "Choose New folder… while moving a document to create a destination. Recently used folders appear first.",
+      ]},{title:"Unread updates, device history and drafts",items:[
         "Opening the current revision updates its read record, not whether you finished reading. A later synced revision may become unread again.",
         "Favorites, drafts and edits follow your account. Recently opened articles in Recent are stored on this device and may differ in another browser.",
         "Unsaved drafts are excluded from article counts and export.",

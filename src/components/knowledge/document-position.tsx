@@ -25,12 +25,13 @@ export function DocumentPosition({ documentId, userId }: { documentId: string; u
     const pane = marker.current?.closest<HTMLElement>(".kh-document-pane");
     if (!pane) return;
     const key = "kh:reading:" + userId + ":" + documentId;
-    let top = readPosition(key);
+    const initialTop = readPosition(key);
+    let top = initialTop;
     let timer: number | undefined;
     let clear: number | undefined;
     let frame: number;
     const highlight = "search-arrival";
-    const persist = () => savePosition(key, top);
+    const persist = () => { if (timer !== undefined) savePosition(key, top); };
     const record = () => {
       top = pane.scrollTop;
       window.clearTimeout(timer);
@@ -47,7 +48,7 @@ export function DocumentPosition({ documentId, userId }: { documentId: string; u
           CSS.highlights.set(highlight, new Highlight(...ranges));
           clear = window.setTimeout(() => CSS.highlights.delete(highlight), 3500);
         }
-      } else if (initial && !window.location.hash) pane.scrollTop = top;
+      } else if (initial && !window.location.hash) pane.scrollTop = initialTop;
     };
     const match = () => {
       cancelAnimationFrame(frame);
@@ -62,7 +63,7 @@ export function DocumentPosition({ documentId, userId }: { documentId: string; u
       window.clearTimeout(timer);
       window.clearTimeout(clear);
       if (clear !== undefined) CSS.highlights.delete(highlight);
-      if (timer !== undefined) persist();
+      persist();
       pane.removeEventListener("scroll", record);
       window.removeEventListener("pagehide", persist);
       window.removeEventListener(MATCH_REQUEST, match);

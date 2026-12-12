@@ -209,31 +209,35 @@ function MoveDialog({ userId, workspaceId, request, collections, onClose, loadin
                   </label>
                   <Button type="button" variant="ghost" disabled={busy} onClick={() => setNewFolder(null)}>Choose another destination</Button>
                 </div> : <>
-                <Input type="search" aria-label="Find a folder" placeholder="Find a folder" value={query} disabled={busy} onChange={event => {
-                  setQuery(event.target.value);
-                  setSelected(null);
-                  setProblem(null);
-                }} className="mb-3" />
-                <fieldset
-                  className="max-h-72 min-w-0 space-y-0.5 overflow-y-auto rounded-md border border-kh-border p-1"
-                  // A radio does not submit the form on Enter in every browser; a reader who has arrowed to
-                  // a folder expects Enter to move there, so it is said here rather than left to the browser.
-                  onKeyDown={(event) => {
-                    if (event.key !== "Enter") return;
-                    event.preventDefault();
-                    void submit();
-                  }}
-                >
-                  <legend className="sr-only">Destination</legend>
-                  {showTop ? option(TOP, "Top level", 0, found.item.parentId === null) : null}
-                  {ranked.map(destination => option(destination.id, destination.label, recentIds.includes(destination.id) ? 0 : destination.depth + 1, destination.id === found.item.parentId, destination.displayPath + (recentIds.includes(destination.id) ? " · Recent" : "")))}
-                  {needle && !showTop && visibleDestinations.length === 0 ? <p role="status" className="px-2 py-2 text-body-sm text-kh-text-muted">No folders match.</p> : null}
-                </fieldset>
-                {visibleDestinations.some(destination => destination.displayPath !== destination.path && destination.displayPath !== "Folder: Top level") ? <p className="mt-2 text-caption text-kh-text-muted">Matching paths are numbered in tree order.</p> : null}
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => {
-                  setProblem(null);
-                  setNewFolder(query.trim());
-                }}>New folder…</Button>
+                  <Input type="search" aria-label="Find a folder" placeholder="Find a folder" value={query} disabled={busy} onChange={event => {
+                    setQuery(event.target.value);
+                    setSelected(null);
+                    setProblem(null);
+                  }} className="mb-3" />
+                  <fieldset
+                    className="max-h-72 min-w-0 space-y-0.5 overflow-y-auto rounded-md border border-kh-border p-1"
+                    // A radio does not submit the form on Enter in every browser; a reader who has arrowed to
+                    // a folder expects Enter to move there, so it is said here rather than left to the browser.
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter") return;
+                      event.preventDefault();
+                      void submit();
+                    }}
+                  >
+                    <legend className="sr-only">Destination</legend>
+                    {showTop ? option(TOP, "Top level", 0, found.item.parentId === null) : null}
+                    {ranked.map(destination => {
+                      const recent = recentIds.includes(destination.id);
+                      return option(destination.id, destination.label, recent ? 0 : destination.depth + 1,
+                        destination.id === found.item.parentId, destination.displayPath + (recent ? " · Recent" : ""));
+                    })}
+                    {needle && !showTop && visibleDestinations.length === 0 ? <p role="status" className="px-2 py-2 text-body-sm text-kh-text-muted">No folders match.</p> : null}
+                  </fieldset>
+                  {visibleDestinations.some(destination => destination.displayPath !== destination.path && destination.displayPath !== "Folder: Top level") ? <p className="mt-2 text-caption text-kh-text-muted">Matching paths are numbered in tree order.</p> : null}
+                  <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+                    setProblem(null);
+                    setNewFolder(query.trim());
+                  }}>New folder…</Button>
                 </>}
                 {problem ? (
                   <p id={errorId} role="alert" className="mt-2 text-body text-kh-danger">

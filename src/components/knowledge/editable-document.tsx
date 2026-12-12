@@ -690,10 +690,10 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     {editable && ready && !recovery && !failed && !source && !content.markdown && (
       <NoteTemplates key={detail.inspectorData.documentId} userId={userId} workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} />
     )}
-      {editable && ready && !recovery && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
-        savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
-        <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
-          sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
+    {editable && ready && !recovery && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
+      savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
+      <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+        sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
   </>;
   return <DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
     inspectorData={{ ...detail.inspectorData, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}

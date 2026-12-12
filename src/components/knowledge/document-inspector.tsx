@@ -406,7 +406,8 @@ export function DocumentDetailClient({
   // The header has scrolled away under the pinned breadcrumb.
   const [scrolledPast, setScrolledPast] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  useScrollRestoration(contentRef, inspectorData.documentId);
+  // Current pages restore once their final article is ready (DocumentPosition).
+  useScrollRestoration(contentRef, revisionBanner ? inspectorData.documentId + ":" + revisionBanner.viewingNo : null);
   useScrollToHash(inspectorData.documentId);
   const activeSlug = useActiveHeading(outline.map((entry) => entry.slug), contentRef);
   const [requestedTab, setRequestedTab] = useState<RequestedInspectorTab | null>(null);
