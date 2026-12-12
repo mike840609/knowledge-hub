@@ -474,6 +474,11 @@ test("inline: a conflict on different paragraphs merges and saves; on the same p
   await page.keyboard.type(" Mine.");
   await saved(page);
   await expect(editor).toContainText("Third, from elsewhere.");
+  await expect(editor).toBeFocused();
+  await expect.poll(() => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection?.focusNode?.textContent, selection?.focusOffset];
+  })).toEqual(["First. Mine.", "First. Mine.".length]);
   await expect(page.getByText("Someone updated this document.", { exact: false })).toHaveCount(0);
   await page.reload();
   const reloaded = page.getByRole("textbox", { name: "Content", exact: true });
@@ -639,4 +644,25 @@ test("preview a stale draft without writing, then explicitly restore its title a
   await saved(page);
   expect(await read()).toMatchObject({ title: draft.title, markdown: draft.markdown });
   await expect(preview).toHaveCount(0);
+});
+
+test("Markdown source keeps the caret when another tab inserts earlier text", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const created = await (await page.request.post(`/api/workspaces/${workspace}/documents`, {
+    data: { title: "Source merge", markdown: "First.\n\nLast." },
+  })).json();
+  await surface(page, `/w/${workspace}/knowledge/${created.sourceId}/${created.documentId}`);
+  await page.getByRole("button", { name: "Markdown source" }).click();
+  const source = page.getByRole("textbox", { name: "Markdown", exact: true });
+  await expect(source).toBeFocused();
+  expect((await page.request.patch(`/api/documents/${created.documentId}`, {
+    data: { title: "Source merge", markdown: "New.\n\nFirst.\n\nLast.", expectedCurrentRevisionId: created.revisionId },
+  })).ok()).toBe(true);
+  await source.press("ArrowLeft");
+  await page.keyboard.insertText(" edit");
+  await saved(page);
+  await expect(source).toHaveValue("New.\n\nFirst.\n\nLast edit.");
+  await page.keyboard.insertText(" here");
+  await expect(source).toHaveValue("New.\n\nFirst.\n\nLast edit here.");
+  await saved(page);
 });

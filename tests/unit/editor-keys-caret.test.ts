@@ -340,7 +340,7 @@ it("Backspace at the start of a top-level list's first item makes it a paragraph
 
 it("continues a handed-over Markdown body in its last paragraph", async () => {
   const { editor, view } = await open();
-  editor.replaceMarkdown("Visit [[Plan]]\n\nWrite ", true);
+  editor.replaceMarkdown("Visit [[Plan]]\n\nWrite ", { preserveTrailingInput: true });
   editor.focusEnd(false);
   type(view, "more");
   expect(view.state.doc.childCount).toBe(2);
@@ -350,7 +350,7 @@ it("continues a handed-over Markdown body in its last paragraph", async () => {
 
 it("continues in a new paragraph after a handed-over return", async () => {
   const { editor, view } = await open();
-  editor.replaceMarkdown("First line\n", true);
+  editor.replaceMarkdown("First line\n", { preserveTrailingInput: true });
   editor.focusEnd(false);
   type(view, "Next line");
   expect(editor.getMarkdown()).toBe("First line\n\nNext line\n");
@@ -397,4 +397,26 @@ it("Tab is the page's to claim: outside data-tab-stays it goes on to the next co
   view.dom.closest("[data-tab-stays]")!.removeAttribute("data-tab-stays");
   caretAt(view, 2);
   expect(press(view, "Tab").defaultPrevented).toBe(false);
+});
+
+it("keeps both ends of a backwards selection when changes surround a nested list", async () => {
+  const { editor, view } = await open("Intro\n\n- first\n- second\n\nEnd");
+  let start = 0;
+  view.state.doc.descendants((node, pos) => { if (node.isText && node.text === "second") start = pos; });
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, start + 5, start + 1)));
+  expect(view.hasFocus()).toBe(true);
+  editor.replaceMarkdown("Earlier\n\nIntro\n\n- first\n- second\n\nLater", { preserveSelection: true });
+  const { $anchor, $head } = view.state.selection;
+  expect($anchor.parent.textContent).toBe("second");
+  expect([$anchor.parentOffset, $head.parentOffset]).toEqual([5, 1]);
+  expect(view.hasFocus()).toBe(true);
+  expect(undo(view.state, view.dispatch)).toBe(false);
+});
+
+it("keeps a caret on its line inside code when another writer inserts a line", async () => {
+  const { editor, view } = await open("~~~\nfirst\nsecond\n~~~");
+  caretAt(view, 1 + "first\nsec".length);
+  editor.replaceMarkdown("~~~\nnew\nfirst\nsecond\n~~~", { preserveSelection: true });
+  type(view, "!");
+  expect(view.state.doc.firstChild?.textContent).toBe("new\nfirst\nsec!ond");
 });

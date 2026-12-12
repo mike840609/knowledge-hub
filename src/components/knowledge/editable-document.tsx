@@ -15,6 +15,7 @@ import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-auth
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
 import { governanceFailure, governanceRequest, GovernanceError, transientSaveFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
+import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
 import { RecoveryComparison } from "./recovery-comparison";
 import { NoteTemplates } from "./note-templates";
@@ -96,6 +97,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   // page-level key all go through this, so none can run a second updater over the same press.
   const toggleSource = useRef<(flush?: boolean) => void>(() => {});
   const sourceTextarea = useRef<HTMLTextAreaElement>(null);
+  const sourceSelection = useRef<{ start: number; end: number; direction: "forward" | "backward" | "none" } | null>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
   const [Editor, setEditor] = useState<ComponentType<RenderedEditorProps>>();
   // Only a draft written over an older version waits for a decision: one over the current version
@@ -253,9 +255,12 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       const title = mine.title === base.title ? theirsTitle : theirsTitle === base.title || theirsTitle === mine.title ? mine.title : null;
       if (markdown === null || title === null) return;
       if (!writer.rebase({ title: theirsTitle, markdown: theirs.markdown }, theirs.revisionId, { title, markdown })) return;
-      // ponytail: the whole document is replaced, so the caret moves; map the selection if merges become common.
-      if (editor.current && !sourceRef.current && editor.current.getMarkdown() !== markdown) {
-        try { editor.current.replaceMarkdown(markdown); } catch { setFailed(true); }
+      const field = sourceTextarea.current;
+      if (field && field.value !== markdown) {
+        const range = mergeSelection(field.value, markdown, field.selectionStart, field.selectionEnd);
+        if (range) sourceSelection.current = { start: range.anchor, end: range.head, direction: field.selectionDirection };
+      } else if (!field && editor.current && !sourceRef.current && editor.current.getMarkdown() !== markdown) {
+        try { editor.current.replaceMarkdown(markdown, { preserveSelection: true }); } catch { setFailed(true); }
       }
       setContent(writer.current);
       keepRecovery();
@@ -461,6 +466,11 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   useEffect(() => {
     const textarea = sourceTextarea.current;
     if (!textarea) return;
+    const selection = sourceSelection.current;
+    if (selection) {
+      sourceSelection.current = null;
+      textarea.setSelectionRange(selection.start, selection.end, selection.direction);
+    }
     // `scrollHeight` includes padding but not the field's border: a border-box height of it alone
     // would leave the last two pixels of text behind the border.
     const fit = () => { textarea.style.height = "auto"; textarea.style.height = `${textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight}px`; };
@@ -553,7 +563,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const next = { title: arrived.text || previous.title, markdown: arrived.body || previous.markdown };
     if (next.title !== previous.title || next.markdown !== previous.markdown) change(next);
     if (arrived.body && !source && !failed) {
-      try { editor.current?.replaceMarkdown(next.markdown, true); }
+      try { editor.current?.replaceMarkdown(next.markdown, { preserveTrailingInput: true }); }
       catch {
         focusDraftMarkdown.current = arrived.entered;
         setFailed(true);
