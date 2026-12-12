@@ -56,8 +56,10 @@ test("selecting text shows the toolbar, and Bold writes ** into the Markdown", a
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
   await expect(toolbar).toBeHidden();
 
-  await surface.locator("p").click();
-  await surface.locator("p").selectText();
+  // Let ProseMirror select the paragraph in one gesture. A scripted selectText immediately
+  // after a click can be undone when the browser delivers that click's selectionchange.
+  await surface.locator("p").click({ clickCount: 3 });
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe("hello world");
   await expect(toolbar).toBeVisible(ROUND_TRIP);
   const box = await toolbar.boundingBox();
   const viewport = page.viewportSize()!;
@@ -128,14 +130,7 @@ test("the toolbar adds a link from an address typed into it", async ({ page }) =
   const url = await createNote(page, unique("Link"), "hello world\n");
   const surface = await openEditor(page, url);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
-  // ProseMirror learns of a click's selection on `selectionchange`, a task later: a selection made before then can be
-  // lost, and no toolbar shows. Wait for the toolbar, and select again if it did not (as zz-editor-notion-keys does).
-  for (let attempt = 0; attempt < 3 && !(await toolbar.isVisible()); attempt++) {
-    await surface.locator("p").click();
-    await page.waitForTimeout(150);
-    await surface.locator("p").selectText();
-    await expect(toolbar).toBeVisible({ timeout: 3_000 }).catch(() => {});
-  }
+  await surface.locator("p").click({ clickCount: 3 });
   await expect(toolbar).toBeVisible();
   await toolbar.getByRole("button", { name: "Link" }).click();
   const address = toolbar.getByLabel("Link address");
@@ -166,8 +161,7 @@ test("the toolbar goes away when focus leaves the editor", async ({ page }) => {
   const url = await createNote(page, unique("Blur"), "hello world\n");
   const surface = await openEditor(page, url);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
-  await surface.locator("p").click();
-  await surface.locator("p").selectText();
+  await surface.locator("p").click({ clickCount: 3 });
   await expect(toolbar).toBeVisible(ROUND_TRIP);
   await composer(page).getByLabel("Title", { exact: true }).click();
   await expect(toolbar).toBeHidden();
@@ -177,8 +171,7 @@ test("Turn into wraps a paragraph into a list and turns it back into text", asyn
   const url = await createNote(page, unique("List Toggle"), "item\n");
   const surface = await openEditor(page, url);
   const toolbar = page.getByRole("toolbar", { name: "Formatting" });
-  await surface.locator("p").click();
-  await surface.locator("p").selectText();
+  await surface.locator("p").click({ clickCount: 3 });
   // The list buttons became entries of the toolbar's Turn into menu (2026-11-21 list-commands spec, decision 5).
   await toolbar.getByRole("button", { name: /^Turn into/ }).click();
   await toolbar.getByRole("menuitemradio", { name: "Bulleted list" }).click();
