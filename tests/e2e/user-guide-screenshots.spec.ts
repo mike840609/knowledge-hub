@@ -46,34 +46,34 @@ test("capture user guide screenshots",async({page,request})=>{
   const ws=nav.items.find((w:{type:string})=>w.type==="PERSONAL").id;
   const content=page.locator(".kh-page").first();
 
-  if(wanted("existing")) {
+  if(wanted("existing") || wanted("share")) {
     await page.goto(`/w/${ws}/sources/import`);
-    await capture(page,"import",content,[page.getByRole("button",{name:"Choose folder"})]);
+    if (wanted("existing")) await capture(page,"import",content,[page.getByRole("button",{name:"Choose folder"})]);
     await page.getByRole("group",{name:"Try with a sample wiki"}).getByRole("button",{name:"繁體中文",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Summary"})).toBeVisible(ROUND_TRIP);
-    await capture(page,"preview",content,[page.getByRole("region",{name:/^Warnings \(1\)/}),page.getByRole("button",{name:"Apply changes"})],{maxHeight:800});
+    if (wanted("existing")) await capture(page,"preview",content,[page.getByRole("region",{name:/^Warnings \(1\)/}),page.getByRole("button",{name:"Apply changes"})],{maxHeight:800});
     await page.getByRole("button",{name:"Apply changes"}).click();
     await expect(page).toHaveURL(/\/runs\//,ROUND_TRIP);
     const sourceId=page.url().match(/sources\/([^/]+)\//)![1];
 
     await page.goto(`/w/${ws}/sources/${sourceId}`);
-    await capture(page,"sync",content,[page.getByRole("link",{name:"Update from folder"})],{maxHeight:340});
+    if (wanted("existing")) await capture(page,"sync",content,[page.getByRole("link",{name:"Update from folder"})],{maxHeight:340});
 
     await page.getByRole("link",{name:"Browse documents"}).click();
     await expect(page).toHaveURL(new RegExp(`/knowledge/${sourceId}/[a-f0-9-]+$`),ROUND_TRIP);
     const tree=page.getByRole("tree",{name:"Knowledge tree"});
     await expect(tree).toHaveAttribute("aria-busy","false",ROUND_TRIP);
     const article=page.getByRole("region",{name:"Document content",exact:true}).getByRole("heading",{level:1}).first();
-    await capture(page,"reading",page.locator("main"),[tree.getByRole("treeitem",{name:"連結",exact:true}),article],{maxHeight:520,margin:0});
+    if (wanted("existing")) await capture(page,"reading",page.locator("main"),[tree.getByRole("treeitem",{name:"連結",exact:true}),article],{maxHeight:520,margin:0});
 
     await page.locator("main").getByRole("button",{name:"Share link…"}).click();
     const dialog=page.getByRole("dialog",{name:"Share link"});
-    await dialog.getByRole("button", { name: "Allow anyone with the link" }).click();
     await dialog.getByRole("textbox",{name:/^Label/}).fill("給專案夥伴");
     await dialog.getByRole("button",{name:"Create link"}).click();
     await expect(dialog.getByRole("button",{name:"Copy link"})).toBeVisible(ROUND_TRIP);
     await capture(page,"share",dialog,[dialog.getByRole("button",{name:"Switch to Restricted"}),dialog.getByRole("button",{name:"Copy link"})],{maxHeight:800});
 
+    if (only?.length === 1 && wanted("share")) return;
     await page.goto(`/w/${ws}/profile?days=30`);
     await capture(page,"insights",content,[page.getByRole("navigation",{name:"Statistics period"})],{maxHeight:660});
 

@@ -62,7 +62,8 @@ async function openShareDialog(page: Page) {
 
 async function chooseSpecificPeople(page: Page) {
   const dialog = await openShareDialog(page);
-  await expect(dialog.getByRole("heading", { name: "People with access" })).toBeVisible(ROUND_TRIP);
+  await dialog.locator("label", { hasText: "Specific people" }).click();
+  await expect(dialog.getByRole("radio", { name: /Specific people/ })).toBeChecked();
   return dialog;
 }
 
@@ -81,10 +82,15 @@ test.describe("named-recipient share, end to end", () => {
     const paths = [await create({ expiresInDays: 1 }), await create({ expiresInDays: 7 })];
     await page.goto(`${owner}/w/${workspace}/knowledge/${doc.sourceId}/${doc.documentId}`);
     const dialog = await openShareDialog(page);
+    const access = dialog.getByRole("region", { name: "Current access" });
+    await expect(access.locator("[data-share-link]")).toHaveCount(3);
+    await dialog.locator("label", { hasText: "Specific people" }).click();
+    await expect(access.getByText("Anyone with the link (2)")).toBeVisible();
+    await expect(access.locator("[data-share-link]")).toHaveCount(3);
     await expect(dialog.getByRole("note")).toContainText("even after you remove them");
     await dialog.getByRole("button", { name: "Switch to Restricted" }).click();
     await dialog.getByRole("button", { name: "Confirm restriction" }).click();
-    await expect(dialog.getByRole("button", { name: "Allow anyone with the link" })).toBeVisible(ROUND_TRIP);
+    await expect(dialog.getByText("Restricted", { exact: true })).toBeVisible(ROUND_TRIP);
     await expect(dialog.locator(`[data-share-link="${named}"]`)).toContainText("Phase3 nonCreator");
     for (const path of paths) expect((await request.get(phase3UnconfiguredOrigin() + path)).status()).toBe(404);
     expect((await request.get(phase3Origin(A) + named + "/open")).status()).toBe(200);
@@ -106,7 +112,7 @@ test.describe("named-recipient share, end to end", () => {
     // keeps every row inside the dialog, which would otherwise clip them.
     // Measured once the links below have loaded, since the centred dialog moves while they do.
     await expect(dialog.getByText("Restricted")).toBeVisible(ROUND_TRIP);
-    const create = dialog.getByRole("button", { name: "Add people" });
+    const create = dialog.getByRole("button", { name: "Create link" });
     const before = (await create.boundingBox())!;
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("Phase3");
     const suggestions = dialog.getByRole("listbox", { name: "People matching your search" });
@@ -120,12 +126,13 @@ test.describe("named-recipient share, end to end", () => {
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("");
     await pickRecipient(dialog, "P3-102", "Phase3 nonCreator");
     await pickRecipient(dialog, "P3-105", "Phase3 viewer");
-    await dialog.getByLabel(/Group label/).fill("named flow");
-    await dialog.getByRole("button", { name: "Add people" }).click();
+    await dialog.getByLabel(/^Label/).fill("named flow");
+    await dialog.getByRole("button", { name: "Create link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("2 people", ROUND_TRIP);
     const token = (await item.getAttribute("data-share-link"))!.slice("/s/".length);
     expect(token).toMatch(/^[0-9a-f-]{36}$/);
+    await item.getByText(/Link details/).click();
     await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveValue(`${owner}/s/${token}/open`);
 
     // A's Inbox says so, and the entry opens the share in the Hub.

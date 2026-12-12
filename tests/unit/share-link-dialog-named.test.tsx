@@ -110,10 +110,12 @@ const click = (label: string) => act(async () => { byText<HTMLButtonElement>("bu
 
 it("starts restricted and explains each grant before creating it", async () => {
   await open();
-  expect(document.body.textContent).toMatch(/download.*Markdown.*frontmatter.*People with access.*after signing in.*no expiry.*General access.*Restricted/i);
-  expect(createButton()).toBeUndefined();
-  await click("Allow anyone with the link");
-  expect(document.body.textContent).toMatch(/without signing in.*expires after 30 days/i);
+  expect(createSummary()).toMatch(/without signing in.*expires after 30 days.*download.*Markdown.*frontmatter/i);
+  expect(document.body.textContent).toContain("Current access");
+  expect(document.body.textContent).toContain("Restricted");
+  await act(async () => { mode("Specific people").click(); });
+  expect(createSummary()).toMatch(/after signing in.*no expiry.*download.*Markdown.*frontmatter/i);
+  await act(async () => { mode("Anyone with the link").click(); });
   await click("Create link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
   expect(document.body.textContent).toContain("Switch to Restricted");
@@ -122,7 +124,14 @@ it("starts restricted and explains each grant before creating it", async () => {
 it("confirms restriction once for all general links and keeps the named group", async () => {
   existingLinks = [link({id:"a"}), link({id:"b"}), link({id:"c", audience:"NAMED", recipientCount:0})];
   await open();
-  expect(document.body.textContent).toContain("even after you remove them");
+  const current = document.querySelector('section[aria-label="Current access"]')!;
+  expect(current.textContent).toContain("Anyone with the link (2)");
+  expect(current.textContent).toContain("Specific people");
+  expect(current.textContent).toContain("even after you remove them");
+  const before = current.textContent;
+  await act(async () => { mode("Specific people").click(); });
+  expect(current.textContent).toBe(before);
+  expect(posts()).toHaveLength(0);
   await click("Switch to Restricted");
   await click("Cancel");
   expect(calls.some(call => call.method === "PATCH")).toBe(false);
@@ -132,7 +141,7 @@ it("confirms restriction once for all general links and keeps the named group", 
   expect(document.body.textContent).toContain("Expired or revoked (2)");
   expect(document.body.textContent).toContain("No one yet");
   expect(document.body.textContent).not.toContain("even after you remove them");
-  expect(document.body.textContent).toContain("Allow anyone with the link");
+  expect(document.body.textContent).toContain("No general links to this document.");
 });
 
 it("shows general access after a failed restriction", async () => {
@@ -158,16 +167,18 @@ it.each([
 
 it("cannot add an empty group", async () => {
   await open();
-  expect(byText<HTMLButtonElement>("button", "Add people")!.disabled).toBe(true);
+  await act(async () => { mode("Specific people").click(); });
+  expect(createButton().disabled).toBe(true);
   await submit();
   expect(posts()).toEqual([]);
 });
 
 it("a named create posts the chosen ids and no expiry key at all", async () => {
   await open();
+  await act(async () => { mode("Specific people").click(); });
   await pick("a", "愛麗絲");
   await pick("b", "鮑勃");
-  expect(byText<HTMLButtonElement>("button", "Add people")!.disabled).toBe(false);
+  expect(createButton().disabled).toBe(false);
   await submit();
   await flush();
   expect(posts()).toHaveLength(1);
@@ -175,11 +186,12 @@ it("a named create posts the chosen ids and no expiry key at all", async () => {
   expect("expiresInDays" in (posts()[0].body as object)).toBe(false);
   // The people are cleared once the link exists, so the next create starts empty.
   expect(document.querySelectorAll('ul[aria-label="Selected people"] li')).toHaveLength(0);
-  expect(byText("button", "Add people")).toBeUndefined();
+  expect(createButton().disabled).toBe(true);
 });
 
 it("a named link's row says no expiry and how many people, and copies the /open address", async () => {
   await open();
+  await act(async () => { mode("Specific people").click(); });
   await pick("a", "愛麗絲");
   await submit();
   await flush();
@@ -289,7 +301,7 @@ it("drops an older expiry response if a new general link was created meanwhile",
   }
 });
 
-it("returns to Restricted at expiry without changing confirmation into a creation form", async () => {
+it("returns to Restricted at expiry and clears the pending confirmation", async () => {
   existingLinks = [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })];
   vi.useFakeTimers();
   try {
@@ -297,10 +309,24 @@ it("returns to Restricted at expiry without changing confirmation into a creatio
     await click("Switch to Restricted");
     existingLinks = [];
     await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
-    expect(document.body.textContent).toContain("Allow anyone with the link");
-    expect(createButton()).toBeUndefined();
+    expect(document.body.textContent).toContain("No general links to this document.");
+    expect(createButton().disabled).toBe(false);
     expect(byText("button", "Confirm restriction")).toBeUndefined();
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("reveals the correct URL for manual copying when clipboard access fails", async () => {
+  existingLinks = [link({ id: "one", path: "/s/one" }), link({ id: "two", path: "/s/two" })];
+  await open();
+  writeText.mockRejectedValue(new Error("blocked"));
+  await click("Copy link");
+  expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')?.open).toBe(true);
+  expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/two"] details')?.open).toBe(false);
+  const details = document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')!;
+  await act(async () => { details.open = false; });
+  await flush();
+  await click("Copy link");
+  expect(details.open).toBe(true);
 });

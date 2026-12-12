@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe, LockKeyhole, Users } from "lucide-react";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { SHARE_REQUEST_EVENT, writeLinkToClipboard, type ShareTarget } from "@/components/actions/action-menu";
 import { Button } from "@/components/ui/button";
@@ -110,8 +111,7 @@ export function ShareLinkDialog({
   const toast = useToast();
   const [links, setLinks] = useState<ShareLink[] | null>(null);
   const [labels, setLabels] = useState({ LINK: "", NAMED: "" });
-  const [editingGeneral, setEditingGeneral] = useState(false);
-  const [addingGroup, setAddingGroup] = useState(false);
+  const [confirmingRestriction, setConfirmingRestriction] = useState(false);
   const isDocument = target !== null && "documentId" in target;
   const [expiresInDays, setExpiresInDays] = useState<number>(DEFAULT_EXPIRY_DAYS);
   const [mode, setMode] = useState<Mode>("LINK");
@@ -120,6 +120,7 @@ export function ShareLinkDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState<string | null>(null);
+  const [manualCopy, setManualCopy] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [created, setCreated] = useState<string | null>(null);
   const [reviewCapability, setReviewCapability] = useState({ read: false, write: false });
@@ -165,14 +166,14 @@ export function ShareLinkDialog({
     setViaSources([]);
     setReviewCapability({ read: false, write: false });
     setLabels({ LINK: "", NAMED: "" });
-    setEditingGeneral(false);
-    setAddingGroup(false);
+    setConfirmingRestriction(false);
     setExpiresInDays(DEFAULT_EXPIRY_DAYS);
     setMode("LINK");
     setRecipients([]);
     setManaging(null);
     setError(null);
     setConfirmingRevoke(null);
+    setManualCopy(null);
     setCopied(null);
     setCreated(null);
     if (targetRef.current) void load(targetRef.current);
@@ -182,9 +183,12 @@ export function ShareLinkDialog({
   // clipboard write that has outlived its click is refused by some browsers.
   const copy = async (link: ShareLink) => {
     if (await writeLinkToClipboard(sharePath(link))) {
+      setError(previous => previous?.code === "COPY_FAILED" ? null : previous);
       setCopied(link.id);
     } else {
-      setError({ code: "COPY_FAILED", message: "The browser blocked the clipboard. Select the link above and copy it instead." });
+      setCopied(null);
+      setManualCopy(link.id);
+      setError({ code: "COPY_FAILED", message: "The browser blocked the clipboard. Select the URL and copy it manually." });
     }
   };
 
@@ -205,7 +209,7 @@ export function ShareLinkDialog({
   const publicAccess = general.length > 0;
 
   useEffect(() => {
-    setEditingGeneral(false);
+    setConfirmingRestriction(false);
   }, [publicAccess]);
 
   // Ask the server again at expiry, including for a dialog left open overnight.
@@ -228,7 +232,7 @@ export function ShareLinkDialog({
       await governanceRequest(linksUrl(target), "PATCH", { generalAccess: "RESTRICTED" });
       announceShareLinksChanged();
       if (current.current !== key) return;
-      setEditingGeneral(false);
+      setConfirmingRestriction(false);
       setConfirmingRevoke(null);
       await load(target);
     } catch (failure) {
@@ -241,7 +245,6 @@ export function ShareLinkDialog({
   const creationForm = (audience: Mode) => {
     const named = audience === "NAMED";
     const label = labels[audience];
-    const Description = isDocument ? "p" : Dialog.Description;
     const audienceSummary = named
       ? "Only the people you choose can open this link after signing in. It has no expiry."
       : `Anyone with this link can open it without signing in. It expires after ${expiresInDays} ${expiresInDays === 1 ? "day" : "days"}.`;
@@ -251,7 +254,7 @@ export function ShareLinkDialog({
         onSubmit={async (event) => {
           event.preventDefault();
           const id = key;
-          if (!target || busy || (named && recipients.length === 0)) return;
+          if (!target || busy || (isDocument && !links) || (named && recipients.length === 0)) return;
           if (isDocument) readGeneration.current += 1;
           setBusy(true);
           setError(null);
@@ -264,8 +267,7 @@ export function ShareLinkDialog({
             announceShareLinksChanged();
             if (current.current !== id) return;
             setLabels((previous) => ({ ...previous, [audience]: "" }));
-            if (named) setAddingGroup(false);
-            else setEditingGeneral(false);
+            setConfirmingRestriction(false);
             if (named) setRecipients([]);
             setLinks((existing) => [link, ...(existing ?? [])]);
             setCreated(link.id);
@@ -277,7 +279,7 @@ export function ShareLinkDialog({
         }}
       >
         <Label className="min-w-0 flex-1">
-          {isDocument && named ? "Group label" : "Label"} <span className="text-kh-text-muted">(optional)</span>
+          Label <span className="text-kh-text-muted">(optional)</span>
           <Input className="mt-1" value={label} maxLength={200} disabled={busy} placeholder="For the backend team" onChange={(event) => setLabels({ ...labels, [audience]: event.target.value })} />
         </Label>
         {named ? (
@@ -299,15 +301,25 @@ export function ShareLinkDialog({
           </Label>
         )}
         <div className="flex w-full flex-col items-end gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <Description className="min-w-0 text-body-sm text-kh-text-muted">
-            {audienceSummary}{!isDocument && <> Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
+          <Dialog.Description className="min-w-0 text-body-sm text-kh-text-muted">
+            {audienceSummary} {isDocument ? "Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
             {!named && reviewCapability.read && <> Anyone with a valid link can read existing comments.{reviewCapability.write ? " Sign in to add comments and replies." : " Adding comments is currently disabled."}</>}
-          </Description>
-          <Button variant={isDocument ? "secondary" : "primary"} type="submit" disabled={busy || !target || (named && recipients.length === 0)}>{busy ? "Creating…" : isDocument && named ? "Add people" : "Create link"}</Button>
+          </Dialog.Description>
+          <Button type="submit" disabled={busy || !target || (isDocument && !links) || (named && recipients.length === 0)}>{busy ? "Creating…" : "Create link"}</Button>
         </div>
       </form>
     );
   };
+
+  const address = (link: ShareLink) => (
+    <Input
+      size="sm"
+      readOnly
+      aria-label={`Link for ${link.label ?? "untitled link"}`}
+      value={`${origin}${sharePath(link)}`}
+      onFocus={(event) => event.currentTarget.select()}
+    />
+  );
 
   const linkRows = (items: ShareLink[]) => items.length > 0 && (
     <ul className="divide-y divide-kh-border rounded-md border border-kh-border">
@@ -316,12 +328,12 @@ export function ShareLinkDialog({
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1">
               <p className="truncate text-body text-kh-text">
-                {link.label ?? "Untitled link"}
-                {created === link.id ? <span className="ml-2 text-caption text-kh-text-muted">Created</span> : null}
+                {link.label ?? (isDocument ? <><span>Created </span><Timestamp value={link.createdAt} /></> : "Untitled link")}
+                {created === link.id && (!isDocument || link.label) ? <span className="ml-2 text-caption text-kh-text-muted">Created</span> : null}
               </p>
               <p className="text-caption text-kh-text-muted">
-                {link.expiresAt ? <>Expires <Timestamp value={link.expiresAt} variant="date" /></> : "No expiry"}
-                {link.audience === "NAMED" && link.recipientCount !== null ? <> · {peopleCount(link.recipientCount)}</> : null} · {link.totalViews} {link.totalViews === 1 ? "view" : "views"}
+                {link.expiresAt ? <>Expires <Timestamp value={link.expiresAt} variant={isDocument ? "datetime" : "date"} /></> : "No expiry"}
+                {link.audience === "NAMED" && link.recipientCount !== null ? <> · {peopleCount(link.recipientCount)}</> : null}{!isDocument && <> · {link.totalViews} {link.totalViews === 1 ? "view" : "views"}</>}
               </p>
             </div>
             {!isDocument && link.audience === "NAMED" ? (
@@ -365,15 +377,18 @@ export function ShareLinkDialog({
               <Button variant="ghost" size="sm" type="button" onClick={() => setConfirmingRevoke(link.id)}>Revoke</Button>
             )}
           </div>
-          {/* Spec §4 shows the full link, which also leaves a way to
-              copy it by hand when the clipboard is refused. */}
-          <Input
-            size="sm"
-            readOnly
-            aria-label={`Link for ${link.label ?? "untitled link"}`}
-            value={`${origin}${sharePath(link)}`}
-            onFocus={(event) => event.currentTarget.select()}
-          />
+          {isDocument ? (
+            <details
+              open={manualCopy === link.id}
+              onToggle={event => {
+                if (!event.currentTarget.open && manualCopy === link.id) setManualCopy(null);
+              }}
+              className="text-caption text-kh-text-muted"
+            >
+              <summary className="cursor-pointer kh-focus-ring">Link details · {link.totalViews} {link.totalViews === 1 ? "view" : "views"}</summary>
+              {address(link)}
+            </details>
+          ) : address(link)}
           {(isDocument ? link.audience === "NAMED" : managing === link.id) ? <NamedShareRecipients linkId={link.id} onCount={onRecipientCount} /> : null}
         </li>
       ))}
@@ -386,90 +401,87 @@ export function ShareLinkDialog({
         <Dialog.Backdrop className={dialogBackdropClasses()} />
         <Dialog.Popup className={dialogPopupClasses("max-h-[85vh] w-[min(36rem,92vw)] overflow-y-auto")}>
           <Dialog.Title className="text-title font-semibold">{isSource ? (sourceName ? `Share source ${sourceName}` : "Share source") : isFolder ? (folderName ? `Share folder ${folderName}` : "Share folder") : "Share link"}</Dialog.Title>
+          <fieldset className="mt-4 flex gap-1 rounded-md border border-kh-border p-1" disabled={busy}>
+            <legend className="sr-only">{isDocument ? "Create a link for" : "Who can open it"}</legend>
+            {MODES.map((option) => (
+              <label
+                key={option.value}
+                className="relative flex flex-1 cursor-pointer flex-col rounded-sm border border-transparent px-3 py-2 text-body hover:bg-kh-bg-hover has-[:checked]:border-kh-primary has-[:checked]:bg-kh-bg-selected has-[:checked]:font-medium has-[:checked]:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus has-[:disabled]:cursor-default has-[:disabled]:text-kh-text-muted has-[:disabled]:hover:bg-transparent"
+              >
+                <input type="radio" name="share-audience" value={option.value} className="sr-only" checked={mode === option.value} onChange={() => setMode(option.value)} />
+                <span>{option.label}</span>
+                <span className="text-caption font-normal text-kh-text-muted">{option.hint}</span>
+              </label>
+            ))}
+          </fieldset>
+
+          {creationForm(mode)}
           <div className="mt-3"><GovernanceError error={error} /></div>
 
-          {viaFolders.length > 0 ? (
-            // A reminder, not a gate: nothing here asks for confirmation or stops the link below.
-            <ul aria-label="Also shared through folders" className="mt-3 space-y-1">
-              {viaFolders.map((folder) => (
-                <li key={folder.folderNodeId} className="text-body-sm text-kh-text-muted">
-                  Also visible through the shared folder{" "}
-                  <button type="button" aria-label={`${folder.name} — open share links for this folder`} disabled={busy} onClick={() => onRetarget?.({ folderNodeId: folder.folderNodeId, name: folder.name })} className="rounded-sm font-medium text-kh-text underline kh-focus-ring">{folder.name}</button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          {viaSources.length > 0 ? <ul aria-label="Also shared through sources" className="mt-3 space-y-1">
-            {viaSources.map((source) => <li key={source.sourceId} className="text-body-sm text-kh-text-muted">Also visible through the shared source{" "}<button type="button" aria-label={`${source.name} — open share links for this source`} disabled={busy} onClick={() => onRetarget?.({ sourceId: source.sourceId, name: source.name })} className="rounded-sm font-medium text-kh-text underline kh-focus-ring">{source.name}</button>.</li>)}
-          </ul> : null}
-
           {isDocument ? (
-            <>
-              <Dialog.Description className="mt-2 text-body-sm text-kh-text-muted">
-                Viewers can read and download the latest Markdown, including frontmatter.
-              </Dialog.Description>
-              {links === null ? (error ? <Button variant="secondary" onClick={() => { setError(null); void load(target); }}>Retry</Button> : <ShareLinksSkeleton />) : (
+            <section aria-label="Current access" className="mt-5 space-y-3 border-t border-kh-border pt-4">
+              <h3 className="font-semibold">Current access</h3>
+              {links === null ? (
+                error ? <Button variant="secondary" onClick={() => { setError(null); void load(target); }}>Retry</Button> : <ShareLinksSkeleton />
+              ) : (
                 <>
-                  <section aria-label="People with access" className="mt-4 space-y-3">
-                    <h3 className="font-medium">People with access</h3>
-                    {publicAccess && <p role="note" className="rounded-md bg-kh-bg-hover px-3 py-2 text-body-sm">
-                      Anyone with a general link can still read this document, even after you remove them from a group.
-                    </p>}
-                    {groups.length > 0 && <p className="text-body-sm text-kh-text-muted">Sign-in required · No expiry. Removing someone affects only that group.</p>}
-                    {linkRows(groups)}
-                    {groups.length > 0 && <Button variant="ghost" size="sm" disabled={busy} aria-expanded={addingGroup} onClick={() => setAddingGroup(!addingGroup)}>
-                      {addingGroup ? "Cancel new group" : "Create separate group"}
-                    </Button>}
-                    {(groups.length === 0 || addingGroup) && creationForm("NAMED")}
-                  </section>
-                  <section aria-label="General access" className="mt-5 space-y-3 border-t border-kh-border pt-4">
-                    <h3 className="font-medium">General access</h3>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span role="status" className="text-body">{publicAccess ? "Anyone with the link" : "Restricted"}</span>
-                      <Button variant="secondary" size="sm" disabled={busy} aria-expanded={editingGeneral} onClick={() => setEditingGeneral(!editingGeneral)}>
-                        {editingGeneral ? "Cancel" : publicAccess ? "Switch to Restricted" : "Allow anyone with the link"}
-                      </Button>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {publicAccess ? <Globe size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
+                      <span role="status" className="text-body font-medium">
+                        {publicAccess ? `Anyone with the link (${general.length})` : "Restricted"}
+                      </span>
                     </div>
-                    {editingGeneral && publicAccess && <div className="space-y-2 text-body-sm">
-                      <p>Revoke all general links for this document? People in named groups keep access. Folder and source links stay active.</p>
-                      <Button variant="danger" disabled={busy} onClick={() => void restrict()}>Confirm restriction</Button>
-                    </div>}
-                    {!publicAccess && !editingGeneral && <p className="text-body-sm text-kh-text-muted">No general links to this document. Folder and source access still applies.</p>}
-                    {linkRows(general)}
-                    {publicAccess ? <details><summary className="cursor-pointer text-body-sm kh-focus-ring">Create another general link</summary>{creationForm("LINK")}</details>
-                      : editingGeneral && creationForm("LINK")}
-                  </section>
+                    {publicAccess && <Button variant="secondary" size="sm" disabled={busy} aria-expanded={confirmingRestriction} onClick={() => setConfirmingRestriction(!confirmingRestriction)}>
+                      {confirmingRestriction ? "Cancel" : "Switch to Restricted"}
+                    </Button>}
+                  </div>
+                  {publicAccess && confirmingRestriction && <div className="space-y-2 text-body-sm">
+                    <p>Revoke all general links for this document? Named recipients keep access. Folder and source links stay active.</p>
+                    <Button variant="danger" disabled={busy} onClick={() => void restrict()}>Confirm restriction</Button>
+                  </div>}
+                  {!publicAccess && <p className="text-body-sm text-kh-text-muted">No general links to this document.</p>}
+                  {linkRows(general)}
+                  {groups.length > 0 && (
+                    <>
+                      <h4 className="flex items-center gap-2 text-body font-medium">
+                        <Users size={16} aria-hidden /> Specific people
+                        <span className="text-caption font-normal text-kh-text-muted">Sign-in required</span>
+                      </h4>
+                      {publicAccess && <p role="note" className="text-body-sm text-kh-text-muted">
+                        Anyone with a general link can still read this document, even after you remove them below.
+                      </p>}
+                      {linkRows(groups)}
+                    </>
+                  )}
                 </>
               )}
-            </>
-          ) : (
-            <>
-                <fieldset className="mt-4 flex gap-1 rounded-md border border-kh-border p-1" disabled={busy}>
-                  <legend className="sr-only">Who can open it</legend>
-                  {MODES.map((option) => (
-                    <label
-                      key={option.value}
-                      className="relative flex flex-1 cursor-pointer flex-col rounded-sm border border-transparent px-3 py-2 text-body hover:bg-kh-bg-hover has-[:checked]:border-kh-primary has-[:checked]:bg-kh-bg-selected has-[:checked]:font-medium has-[:checked]:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus has-[:disabled]:cursor-default has-[:disabled]:text-kh-text-muted has-[:disabled]:hover:bg-transparent"
-                    >
-                      <input type="radio" name="share-audience" value={option.value} className="sr-only" checked={mode === option.value} onChange={() => setMode(option.value)} />
-                      <span>{option.label}</span>
-                      <span className="text-caption font-normal text-kh-text-muted">{option.hint}</span>
-                    </label>
+              {viaFolders.length > 0 ? (
+                <ul aria-label="Also shared through folders" className="mt-3 space-y-1">
+                  {viaFolders.map((folder) => (
+                    <li key={folder.folderNodeId} className="text-body-sm text-kh-text-muted">
+                      Also visible through the shared folder{" "}
+                      <button type="button" aria-label={`${folder.name} — open share links for this folder`} disabled={busy} onClick={() => onRetarget?.({ folderNodeId: folder.folderNodeId, name: folder.name })} className="rounded-sm font-medium text-kh-text underline kh-focus-ring">{folder.name}</button>
+                    </li>
                   ))}
-                </fieldset>
+                </ul>
+              ) : null}
 
-                {creationForm(mode)}
-                <section aria-label="Active links" className="mt-5">
-                  {links === null ? (
-                    <ShareLinksSkeleton />
-                  ) : active.length === 0 ? (
-                    <p className="text-body-sm text-kh-text-muted">No active links.</p>
-                  ) : (
-                    linkRows(active)
-                  )}
-                </section>
-            </>
+              {viaSources.length > 0 ? <ul aria-label="Also shared through sources" className="mt-3 space-y-1">
+                {viaSources.map((source) => <li key={source.sourceId} className="text-body-sm text-kh-text-muted">Also visible through the shared source{" "}<button type="button" aria-label={`${source.name} — open share links for this source`} disabled={busy} onClick={() => onRetarget?.({ sourceId: source.sourceId, name: source.name })} className="rounded-sm font-medium text-kh-text underline kh-focus-ring">{source.name}</button>.</li>)}
+              </ul> : null}
+
+            </section>
+          ) : (
+            <section aria-label="Active links" className="mt-5">
+              {links === null ? (
+                <ShareLinksSkeleton />
+              ) : active.length === 0 ? (
+                <p className="text-body-sm text-kh-text-muted">No active links.</p>
+              ) : (
+                linkRows(active)
+              )}
+            </section>
           )}
 
           {inactive.length > 0 ? (
