@@ -620,6 +620,14 @@ const escapeSelection = $prose(
           if (event.target instanceof Element && event.target.closest("input, select, textarea, [contenteditable='false']")) return false;
           const { selection, doc } = view.state;
           if (selection instanceof AllSelection) return false;
+          // Let the document handle Escape at a plain caret. Existing block selections,
+          // code editing and open editor popups keep their own Escape behavior.
+          if (selection instanceof TextSelection && selection.empty && selection.$from.parent.type.name !== "code_block" &&
+              view.dom.closest("[data-focused-reading]")) {
+            // ProseMirror also consumes unhandled Escape before it reaches window.
+            view.dom.dispatchEvent(new Event("kh:toggle-focus-mode", { bubbles: true }));
+            return true;
+          }
           let tr;
           if (selection instanceof TextSelection && selection.$from.parent.type.name === "code_block") {
             // The caret in code being edited: Escape leaves the editing state (the block view closes it when its

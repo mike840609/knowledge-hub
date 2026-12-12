@@ -852,6 +852,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
       "document.share",
       "document.favorite",
       "document.duplicate",
+      "document.focus-mode",
       "document.details",
       "document.backlinks",
       "document.move",

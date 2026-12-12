@@ -67,7 +67,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "選 Create document 建立個人筆記；從文章選單使用封存、還原與歷史版本。",
       ],[{title:"接續工作與快捷操作",items:[
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
-        "瀏覽器會記住閱讀與游標位置。文章選單的 Focus mode 可暫時隱藏側欄與大綱。",
+        "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
         "在空白筆記選 Start from a template，也能把自訂 Markdown 模板存到這個瀏覽器。Home 的 Empty notes 可逐篇檢查、封存未使用的筆記。",
         "在表格儲存格貼上試算表範圍會自動擴充列與欄。手機工具列可用 Pin shortcut 將常用按鈕移到最前面。",
         "移動文件時可選 New folder… 建立目的地。最近用過的資料夾會排在前面。",
@@ -220,7 +220,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Create a personal note with Create document. Use article actions for archive, restore and revision history.",
       ],[{title:"Resume work and use shortcuts",items:[
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
-        "This browser remembers your reading and cursor positions. Choose Focus mode in Document actions to hide navigation and the outline.",
+        "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
         "Choose Start from a template in a blank note. Custom Markdown templates stay in this browser. On Home, open Empty notes to review and archive unused notes.",
         "Paste a spreadsheet range into a table cell to extend the table. On a phone, use Pin shortcut to move a favorite tool to the front.",
         "Choose New folder… while moving a document to create a destination. Recently used folders appear first.",

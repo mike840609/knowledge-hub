@@ -1461,3 +1461,34 @@ aside[aria-label="Workspace navigation"]:has(~ * [data-focus-mode]),
 .kh-document-pane:has([data-focus-mode]) :is(.kh-outline-rail, .kh-outline-rail-left, .kh-outline-inline) {
   display: none !important;
 }
+
+/* The focus column has a 760px text area and the normal 24px inset on either side. */
+body:has([data-focused-reading]) [data-workspace-topbar],
+[data-focused-reading] [data-document-meta] > time,
+[data-focused-reading] [data-document-meta] > time ~ span {
+  display: none;
+}
+.kh-document-pane[data-focused-reading]:not(:has([data-review-inline][data-review-open])) .kh-reading-column {
+  max-inline-size: 808px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.kh-document-pane[data-focused-reading] .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6) {
+  max-width: none;
+}
+.kh-document-pane[data-focus-switch] .kh-reading-column {
+  transition: none !important;
+}
+[data-focus-mode] {
+  position: sticky;
+  top: 0;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  [data-focus-mode] {
+    transition: opacity 150ms ease-out;
+  }
+  [data-focus-mode]:not(:hover):not(:focus-within):not(:has([data-autosave-status]:not([data-autosave-status="saved"]))) {
+    opacity: 0;
+    transition-delay: 2s;
+  }
+}

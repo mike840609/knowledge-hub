@@ -1,4 +1,5 @@
 "use client";
+import { useFocusMode } from "./use-focus-mode";
 import { PageLockChip, type PageLock } from "./page-lock-chip";
 import {CopySourcePath} from "./copy-source-path";
 
@@ -411,15 +412,15 @@ export function DocumentDetailClient({
   useScrollToHash(inspectorData.documentId);
   const activeSlug = useActiveHeading(outline.map((entry) => entry.slug), contentRef);
   const [requestedTab, setRequestedTab] = useState<RequestedInspectorTab | null>(null);
-  const [focusMode, setFocusMode] = useState(false);
-  const inspectorOpen = !focusMode && (inspector?.open ?? false);
+  const focus = useFocusMode(contentRef);
+  const inspectorOpen = !focus.active && (inspector?.open ?? false);
   const setInspectorOpen = inspector?.setOpen;
   const openInspector = useCallback(() => {
-    setFocusMode(false);
+    if (focus.active) focus.toggle();
     onInspect?.();
     setInspectorOpen?.(true);
     window.dispatchEvent(new CustomEvent("kh:open-inspector"));
-  }, [setInspectorOpen, onInspect]);
+  }, [setInspectorOpen, onInspect, focus.active, focus.toggle]);
   const toggleInspector = useCallback(() => {
     if (inspectorOpen) {
       setInspectorOpen?.(false);
@@ -543,6 +544,7 @@ export function DocumentDetailClient({
     <ReviewEntryProvider>
       <DocumentPane
         contentRef={contentRef}
+        focusMode={focus.active}
         outline={outline.length ? <OutlineRail entries={outline} activeSlug={activeSlug} /> : null}
         inspectorOpen={inspectorOpen}
         inspector={<DocumentInspector open={inspectorOpen} onOpenChange={(open) => setInspectorOpen?.(open)} data={inspectorData} outline={outline} activeSlug={activeSlug} requestedTab={requestedTab} onKeepVersion={onKeepVersion} />}
@@ -550,7 +552,7 @@ export function DocumentDetailClient({
           <DocumentHeader
             titleControl={titleControl}
             editorActions={editorActions}
-            focusMode={{ active: focusMode, toggle: () => setFocusMode(value => !value) }}
+            focusMode={focus}
             editHint={editHint}
             wordCount={wordCount}
             readOnlyReason={shownReason}
