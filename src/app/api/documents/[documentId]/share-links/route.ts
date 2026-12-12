@@ -24,3 +24,14 @@ export async function GET(_request: Request, context: ShareLinksRouteContext) {
     return { links, viaFolders, viaSources, reviewReadAvailable: services.reviewReadAvailable, reviewWritesEnabled: reviewWritesEnabled() };
   });
 }
+
+export async function PATCH(request: Request, context: ShareLinksRouteContext) {
+  return workspaceHttp(async (services, caller) => {
+    const { documentId } = await context.params;
+    const body: unknown = await request.json().catch(() => null);
+    if (!body || typeof body !== "object" || !("generalAccess" in body) || body.generalAccess !== "RESTRICTED") {
+      throw new DomainError("INVALID_REQUEST", "Choose Restricted to revoke general access.");
+    }
+    await services.shares.restrictDocument(caller, documentId);
+  }, 204);
+}

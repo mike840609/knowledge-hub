@@ -17,7 +17,7 @@ vi.mock("@/server/composition", () => ({
   applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: injected.caller }), shares: injected.shares }),
 }));
 
-import { GET as listLinks, POST as createLink } from "@/app/api/documents/[documentId]/share-links/route";
+import { GET as listLinks, POST as createLink, PATCH as restrictAccess } from "@/app/api/documents/[documentId]/share-links/route";
 import { GET as sharedFolders } from "@/app/api/workspaces/[workspaceId]/shared-folders/route";
 import { POST as revokeLink } from "@/app/api/share-links/[linkId]/revoke/route";
 import { GET as listFolderLinks, POST as createFolderLink } from "@/app/api/tree-nodes/[nodeId]/share-links/route";
@@ -81,6 +81,24 @@ describe("share-link API (share-link spec §9.4)", () => {
     const { documentId } = await mySpaceDocument();
     as(fixtureCaller());
     expect((await listLinks(new Request("http://hub.test"), documentParams(documentId))).status).toBe(404);
+  });
+
+  it("requires explicit restriction by the owner before revoking general access", async () => {
+    const { caller, documentId } = await mySpaceDocument();
+    const params = documentParams(documentId);
+    const patch = (generalAccess: string) => restrictAccess(new Request("http://hub.test/api", {
+      method: "PATCH", body: JSON.stringify({ generalAccess }),
+    }), params);
+    as(caller);
+    expect((await createLink(post({}), params)).status).toBe(201);
+    expect((await patch("LINK")).status).toBe(400);
+    as(fixtureCaller());
+    expect((await patch("RESTRICTED")).status).toBe(404);
+    as(caller);
+    const list = async () => (await (await listLinks(new Request("http://hub.test"), params)).json()).links;
+    expect(await list()).toMatchObject([{ active: true }]);
+    expect((await patch("RESTRICTED")).status).toBe(204);
+    expect(await list()).toMatchObject([{ active: false }]);
   });
 
   it("revokes with 204 and the list then shows the link inactive", async () => {

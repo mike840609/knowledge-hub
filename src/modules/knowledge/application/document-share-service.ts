@@ -448,21 +448,36 @@ export class DocumentShareService {
     await this.unitOfWork.run(async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const { link, workspace } = await lockOwnedLink(repositories, caller, linkId);
-      if (link.revokedAt !== null) return;
+      await revokeLink(repositories, caller, link, workspace.id, this.clock());
+    });
+  }
+
+  /** Preserve named grants and links on containers. Use the same lock order and audit trail as single revocation. */
+  async restrictDocument(caller: CallerContext, documentId: string): Promise<void> {
+    await this.unitOfWork.run(async (repositories) => {
+      await syncCallerIdentity(repositories.users, caller);
+      const { document } = await requireOwnedDocument(repositories, caller, documentId);
+      const candidates = await repositories.shareLinks.listByDocument(document.id);
+      const start = this.clock();
+      const ids = candidates.filter(link => link.audience === "LINK" && isActiveShareLink(link, start)).map(link => link.id).sort();
+      // Lock all rows before Source/Workspace, in the same order for simultaneous restrictions.
+      const locked = new Set<string>();
+      for (const id of ids) {
+        const link = await repositories.shareLinks.lockById(id);
+        if (!link || link.createdBy !== caller.identity.id || link.audience !== "LINK" ||
+            link.target.kind !== "DOCUMENT" || link.target.documentId !== document.id) throw new ShareLinkNotFoundError();
+        locked.add(id);
+      }
+      const { workspace } = await lockOwnedScope(repositories, caller, document.id);
+      if (workspace.personalOwnerUserId !== caller.identity.id) throw new DocumentNotFoundError();
+      // Creation also takes the Source lock. Never take a newly discovered link lock while holding it.
       const now = this.clock();
-      await repositories.shareLinks.revoke(link.id, caller.identity.id, now);
-      await repositories.auditEvents.append({
-        id: uuidv7(),
-        workspaceId: workspace.id,
-        actorUserId: caller.identity.id,
-        actorKind: "USER",
-        eventType: SHARE_LINK_REVOKED_EVENT,
-        targetType: "DOCUMENT_SHARE_LINK",
-        targetId: link.id,
-        payload: targetPayload(link.target),
-        correlationId: null,
-        createdAt: now,
-      });
+      const current = await repositories.shareLinks.listByDocument(document.id);
+      for (const link of current) {
+        if (link.audience !== "LINK" || !isActiveShareLink(link, now)) continue;
+        if (!locked.has(link.id)) throw new DomainError("SHARE_ACCESS_CHANGED", "A new general link was created. Refresh and try again.");
+        await revokeLink(repositories, caller, link, workspace.id, now);
+      }
     });
   }
 
@@ -919,4 +934,21 @@ function toView(link: DocumentShareLink, now: Date, totals: { totalViews: number
     audience: link.audience,
     recipientCount,
   };
+}
+
+async function revokeLink(repositories: KnowledgeRepositories, caller: CallerContext, link: DocumentShareLink, workspaceId: string, now: Date) {
+  if (link.revokedAt !== null) return;
+  await repositories.shareLinks.revoke(link.id, caller.identity.id, now);
+  await repositories.auditEvents.append({
+    id: uuidv7(),
+    workspaceId,
+    actorUserId: caller.identity.id,
+    actorKind: "USER",
+    eventType: SHARE_LINK_REVOKED_EVENT,
+    targetType: "DOCUMENT_SHARE_LINK",
+    targetId: link.id,
+    payload: targetPayload(link.target),
+    correlationId: null,
+    createdAt: now,
+  });
 }

@@ -364,3 +364,55 @@ describe("share links and the rest of the system (share-link spec §6.2, §9.3, 
     await expect(new KnowledgeQueryServiceImpl(unitOfWork).getDocument(holderCaller, documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
   });
 });
+
+it("restricts only live general links on the owner's document, preserving named access and history", async () => {
+  const { caller, documentId, workspaceId } = await mySpaceDocument();
+  const other = await mySpaceDocument();
+  const shares = service();
+  const expired = await service(undefined, () => new Date(Date.now() - 2 * 86400000)).create(caller, { documentId, expiresInDays: 1 });
+  const named = await shares.create(caller, { documentId, recipients: [other.owner.id] });
+  const first = await shares.create(caller, { documentId });
+  const second = await shares.create(caller, { documentId });
+  await expect(shares.restrictDocument(other.caller, documentId)).rejects.toThrow();
+  expect((await shares.list(caller, documentId)).filter(item => item.active)).toHaveLength(3);
+  await shares.restrictDocument(caller, documentId);
+  await shares.restrictDocument(caller, documentId);
+  const links = await shares.list(caller, documentId);
+  expect(links.filter(item => item.active).map(item => item.id)).toEqual([named.id]);
+  expect(links.filter(item => item.revokedAt).map(item => item.id).sort()).toEqual([first.id, second.id].sort());
+  expect(links.find(item => item.id === expired.id)?.revokedAt).toBeNull();
+  expect(await auditRows(workspaceId, "DOCUMENT_SHARE_LINK_REVOKED")).toBe(2);
+});
+
+it("rolls back all restrictions when the second audit write fails", async () => {
+  const { caller, documentId, workspaceId } = await mySpaceDocument();
+  const shares = service();
+  await shares.create(caller, { documentId });
+  await shares.create(caller, { documentId });
+  let writes = 0;
+  const failing = service(overriding(repositories => ({
+    auditEvents: replacing(repositories.auditEvents, "append", async (event: Parameters<typeof repositories.auditEvents.append>[0]) => {
+      if (++writes === 2) throw new Error("audit unavailable");
+      await repositories.auditEvents.append(event);
+    }),
+  })));
+  await expect(failing.restrictDocument(caller, documentId)).rejects.toThrow();
+  expect(writes).toBe(2);
+  expect((await shares.list(caller, documentId)).filter(item => item.active)).toHaveLength(2);
+  expect(await auditRows(workspaceId, "DOCUMENT_SHARE_LINK_REVOKED")).toBe(0);
+});
+
+it("serializes simultaneous restrictions and single revocation without duplicate audit events", async () => {
+  const { caller, documentId, workspaceId } = await mySpaceDocument();
+  const synced = { ...caller, identitySynced: true as const };
+  const shares = service();
+  const first = await shares.create(synced, { documentId });
+  await shares.create(synced, { documentId });
+  await Promise.all([
+    shares.restrictDocument(synced, documentId),
+    shares.revoke(synced, first.id),
+    shares.restrictDocument(synced, documentId),
+  ]);
+  expect((await shares.list(synced, documentId)).every(item => !item.active)).toBe(true);
+  expect(await auditRows(workspaceId, "DOCUMENT_SHARE_LINK_REVOKED")).toBe(2);
+});

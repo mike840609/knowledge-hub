@@ -43,7 +43,7 @@ const SHOTS:Record<string,Shot[]>={
     {light:syncLight,dark:syncDark,path:["Sources › your source","Sources › 你的來源"],en:"① Update from folder picks the folder again. If this browser remembers the folder, Check for changes appears beside it.",zh:"① 按 Update from folder 重新選資料夾；若這個瀏覽器記得該資料夾，旁邊會多一個 Check for changes。"}],
   reading:[{light:readingLight,dark:readingDark,path:["Knowledge › article","Knowledge › 文章"],en:"① Pick an article in the tree, ② read it on the right; synced articles are read only.",zh:"① 在左側文件樹選文章，② 右側閱讀；資料夾同步的文章為唯讀。"}],
   insights:[{light:insightsLight,dark:insightsDark,path:["Insights","Insights"],en:"① 7 days / 30 days changes only reading activity and recent changes.",zh:"① 切換 7 days／30 days，只影響閱讀活動與近期變更。"}],
-  "sharing-export":[{light:shareLight,dark:shareDark,path:["Knowledge › article › Share link","Knowledge › 文章 › Share link"],en:"① Set a label and expiry, then Create link; ② Copy link.",zh:"① 設定標籤與期限後按 Create link，② 按 Copy link 複製連結。"}],
+  "sharing-export":[{light:shareLight,dark:shareDark,path:["Knowledge › article › Share link","Knowledge › 文章 › Share link"],en:"Choose Anyone with the link, set expiry and choose Create link. Review active links under Current access. ① Copy link copies the URL. ② Revoke disables this link after confirmation.",zh:"選 Anyone with the link，設定期限後按 Create link。到下方 Current access 查看有效連結。① 按 Copy link 複製網址。② 按 Revoke 並確認可撤銷這條連結。"}],
   inbox:[
     {light:inboxLight,dark:inboxDark,path:["My Space › Inbox","My Space › 收件匣"],
       en:"① Switch relationship with All / My documents / Following / Mentions; ② select a discussion to read it in the pane; ③ reply or Resolve, and Open document opens the article.",
