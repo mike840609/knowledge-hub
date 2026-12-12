@@ -10,7 +10,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { setBlockType } from "@milkdown/kit/prose/commands";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
-import { Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
+import { Ellipsis, Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "./block-gutter";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
@@ -73,6 +73,9 @@ function heading(view: EditorView) {
   const active = selection.$from.parent.type === schema.nodes.heading && selection.$from.parent.attrs.level === 2;
   return active ? setBlockType(schema.nodes.paragraph) : setBlockType(schema.nodes.heading, { level: 2 });
 }
+
+// Two rows at 320px leave room for nine frequent commands, a pin, Hide keyboard and More.
+const frequent = new Set(["Block commands", "Block actions", "Bold", "Italic", "Heading 2", "Link", "Bulleted list", "To-do list", "Undo"]);
 
 const BUTTONS: (Button | "separator")[] = [
   { label: "Block commands", Icon: Slash, run: (_ctx, view) => { openBlockListAtCaret(view); }, disabled: (view) => !canOpenBlockListAtCaret(view.state) },
@@ -144,14 +147,42 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     bar.setAttribute("aria-label", "Text formatting");
     const pressers: { item: Button; button: HTMLButtonElement }[] = [];
     const pinKey = "kh:format-bar:pin";
-    const original = readStored("local", pinKey);
+    let pinned = readStored("local", pinKey);
+    const narrow = window.matchMedia?.("(max-width: 403px)");
+    let expanded = false;
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "kh-format-bar-button";
+    more.title = "More formatting";
+    more.setAttribute("aria-label", more.title);
+    more.append(glyph(Ellipsis, "size-5 shrink-0"));
+    more.addEventListener("click", () => {
+      expanded = !expanded;
+      layout();
+      sync();
+    });
     let choosing = false;
     const hint = document.createElement("span");
-    hint.className = "shrink-0 px-2 text-caption";
+    hint.className = "absolute bottom-full left-1 rounded-md border border-kh-border bg-kh-bg-raised px-2 py-1 text-caption";
+    hint.setAttribute("role", "status");
     hint.textContent = "Tap a tool to pin or unpin";
     hint.hidden = true;
     bar.append(hint);
+    function layout() {
+      const compact = !!narrow?.matches;
+      if (!compact) expanded = false;
+      if (compact && !more.parentElement) bar.append(more);
+      if (!compact) more.remove();
+      more.setAttribute("aria-expanded", String(expanded));
+      for (const { item, button } of pressers) {
+        const primary = frequent.has(item.label) || item.label === pinned;
+        button.hidden = compact && item.label !== "Hide keyboard" && primary === expanded;
+      }
+    }
     function arrange(pin: string | null) {
+      pinned = pin;
+      expanded = false;
+      layout();
       pressers.sort((a, b) => (a.item.label === pin ? -1 : BUTTONS.indexOf(a.item)) - (b.item.label === pin ? -1 : BUTTONS.indexOf(b.item)));
       for (const entry of pressers) entry.button.style.order = entry.item.label === pin ? "-1" : "";
       bar.scrollLeft = 0;
@@ -178,6 +209,7 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
           if (choosing && item.label !== "Pin shortcut") {
             const pin = readStored("local", pinKey) === item.label ? "" : item.label;
             writeStored("local", pinKey, pin);
+            if (button === document.activeElement) view.focus();
             arrange(pin);
           }
           choosing = !choosing;
@@ -194,20 +226,34 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       bar.append(button);
       pressers.push({ item, button });
     }
-    arrange(original);
+    arrange(pinned);
     // One tab stop (roving tabindex) and Left/Right/Home/End inside it, as a toolbar does; Escape returns to the text.
     // Disabled buttons cannot be focused, so they are skipped, and the stop moves off one that becomes disabled.
-    const enabled = () => pressers.map(({ button }) => button).filter((button) => !button.disabled);
+    const enabled = () => {
+      const buttons = pressers.map(({ button }) => button).filter(button => !button.disabled && !button.hidden);
+      if (more.parentElement) buttons.push(more);
+      return buttons;
+    };
     let stop: HTMLButtonElement | undefined;
     function roving(focus?: HTMLButtonElement) {
       const buttons = enabled();
       stop = focus && buttons.includes(focus) ? focus : stop && buttons.includes(stop) ? stop : buttons[0];
+      more.tabIndex = more === stop ? 0 : -1;
       for (const { button } of pressers) button.tabIndex = button === stop ? 0 : -1;
     }
     bar.addEventListener("focusin", (event) => { if (event.target instanceof HTMLButtonElement) roving(event.target); });
     bar.addEventListener("keydown", (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
-      if (event.key === "Escape") { event.preventDefault(); view.focus(); return; }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        choosing = false;
+        hint.hidden = true;
+        expanded = false;
+        layout();
+        view.focus();
+        sync();
+        return;
+      }
       const buttons = enabled();
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
       if (at < 0) return;
@@ -265,6 +311,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       } else {
         choosing = false;
         hint.hidden = true;
+        expanded = false;
+        layout();
         dom.removeAttribute("data-format-bar");
         // The room the bar asked for goes with it, so the text is not left short of space it cannot use.
         dom.style.removeProperty("--kh-format-bar-height");
@@ -280,6 +328,12 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       sync();
     };
     const barBlur = (event: FocusEvent) => { if (event.relatedTarget instanceof Node && (bar.contains(event.relatedTarget) || dom.contains(event.relatedTarget))) return; queueMicrotask(sync); };
+    const resize = () => {
+      if (bar.contains(document.activeElement)) view.focus();
+      layout();
+      sync();
+    };
+    narrow?.addEventListener?.("change", resize);
     dom.addEventListener("focus", sync);
     dom.addEventListener("blur", blur);
     bar.addEventListener("focusout", barBlur);
@@ -292,6 +346,7 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       update: sync,
       destroy: () => {
         cancelAnimationFrame(frame);
+        narrow?.removeEventListener?.("change", resize);
         dom.removeEventListener("focus", sync);
         dom.removeEventListener("blur", blur);
         window.visualViewport?.removeEventListener("resize", schedule);

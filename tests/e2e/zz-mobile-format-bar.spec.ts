@@ -46,6 +46,37 @@ test.describe("on a phone", () => {
   const { defaultBrowserType, ...phone } = devices["Pixel 7"];
   test.use(phone);
 
+  test("narrow phones keep every tool within two rows across both toolbar pages", async ({ page }) => {
+    const { surface } = await openNote(page, "Plain line\n");
+    await caretAtEnd(page, surface.locator("p").filter({ hasText: /^Plain line$/ }), "Plain line");
+    const toolbar = bar(page);
+    const more = toolbar.getByRole("button", { name: "More formatting" });
+    for (const width of [320, 360, 375, 390, 393, 403]) {
+      await page.setViewportSize({ width, height: 700 });
+      await expect(more).toBeVisible();
+      const labels = new Set<string>();
+      for (const expanded of [false, true]) {
+        await expect(more).toHaveAttribute("aria-expanded", String(expanded));
+        const controls = await toolbar.getByRole("button").evaluateAll(buttons => buttons.map(button => ({
+          ...button.getBoundingClientRect().toJSON(), label: button.getAttribute("aria-label"),
+        })));
+        expect(new Set(controls.map(item => item.top)).size).toBeLessThanOrEqual(2);
+        for (const item of controls) {
+          expect(item.width).toBeGreaterThanOrEqual(44);
+          expect(item.height).toBeGreaterThanOrEqual(44);
+          expect(item.right).toBeLessThanOrEqual(width);
+          labels.add(item.label);
+        }
+        await more.tap();
+        await expect(surface).toBeFocused();
+      }
+      expect(labels.size).toBe(18);
+    }
+    await page.setViewportSize({ width: 412, height: 700 });
+    await expect(more).toBeHidden();
+    await expect(toolbar.getByRole("button")).toHaveCount(17);
+  });
+
   test("shows above the keyboard while the text has focus, and follows the visual viewport", async ({ page }) => {
     const { surface } = await openNote(page, "Plain line\n");
     await expect(bar(page)).toBeHidden();
