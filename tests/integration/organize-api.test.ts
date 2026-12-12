@@ -926,3 +926,18 @@ describe("a new document's folder", () => {
     await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: folder.treeNodeId }), inWorkspace(w.workspaceId)), 404, "NOT_FOUND");
   });
 });
+
+it("refuses an empty-note archive if another tab has already written to the note", async () => {
+  const w = await world();
+  const { documentId } = await makeDocument(w, "Untitled", "");
+  const summaries = () => queries.listDocumentSummaries(w.owner, w.workspaceId);
+  const original = (await summaries()).find(doc => doc.documentId === documentId);
+  expect(original?.emptyRevisionId).toBeTruthy();
+  const expectedCurrentRevisionId = original!.emptyRevisionId!;
+  await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId, title: "Untitled", markdown: "Keep this", metadata: {} });
+  const stale = new Request("http://hub.test/api?expectedRevisionId=" + expectedCurrentRevisionId, { method: "POST" });
+  await expectError(await archiveDocument(stale, ofDocument(documentId)), 409, "REVISION_CONFLICT");
+  const current = (await summaries()).find(doc => doc.documentId === documentId);
+  expect(current?.status).toBe("ACTIVE");
+  expect(current?.emptyRevisionId).toBeUndefined();
+});
