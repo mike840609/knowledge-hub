@@ -589,3 +589,24 @@ it("toggles a heading and pins it without changing the text while choosing", asy
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 4)));
   expect(button("Link").disabled).toBe(false);
 });
+
+it("keeps narrow toolbar pages accessible, including a pinned secondary command", async () => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  const { view } = await open("Section");
+  const more = button("More formatting");
+  expect(more).toBeTruthy();
+  expect(button("Strikethrough").hidden).toBe(true);
+  more.click();
+  expect(button("Strikethrough").hidden).toBe(false);
+  expect(button("Bold").hidden).toBe(true);
+  button("Pin shortcut").click();
+  button("Strikethrough").click();
+  expect(button("Bold").hidden).toBe(false);
+  expect(button("Strikethrough").hidden).toBe(false);
+  expect(button("Strikethrough").style.order).toBe("-1");
+  more.focus();
+  more.click();
+  more.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  expect(more.getAttribute("aria-expanded")).toBe("false");
+  expect(view.hasFocus()).toBe(true);
+});

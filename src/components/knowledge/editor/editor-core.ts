@@ -7,6 +7,7 @@ import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule 
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $ctx, $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
+import { mergeSelection } from "./merge-selection";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { readerHints } from "./reader-hints";
 import { codeBlockBackspace, liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
@@ -213,7 +214,7 @@ export type MarkdownEditor = {
    * Replaces the whole document. Emits no `onUserEdit` and no `onMarkdown` — not even for an edit still waiting out its debounce — and clears the undo history.
    * Throws `EditorParseError` when non-empty Markdown comes out as nothing (the open path's rule); the editor then holds that empty document and should be discarded.
    */
-  replaceMarkdown: (markdown: string, preserveTrailingInput?: boolean) => void;
+  replaceMarkdown: (markdown: string, options?: { preserveTrailingInput?: boolean; preserveSelection?: boolean }) => void;
   setEditable: (editable: boolean) => void;
   /** Focus with the selection where it is. */
   focus: () => void;
@@ -360,11 +361,23 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
 
   return {
     getMarkdown: () => editor.action(getMarkdown()),
-    replaceMarkdown: (markdown, preserveTrailingInput = false) => {
+    replaceMarkdown: (markdown, { preserveTrailingInput, preserveSelection } = {}) => {
+      const previous = preserveSelection ? editor.action(ctx => {
+        const view = ctx.get(editorViewCtx);
+        return { selection: view.state.selection, focused: view.hasFocus() };
+      }) : null;
       editor.action(replaceAll(markdown, true));
       if (!parsedIntact(markdown, editor.action(getMarkdown()))) {
         throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
       }
+      if (previous?.selection instanceof TextSelection) editor.action(ctx => {
+        const view = ctx.get(editorViewCtx);
+        const { doc } = view.state;
+        const { $anchor, anchor, head } = previous.selection;
+        const range = mergeSelection($anchor.doc, doc, anchor, head);
+        if (range) view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, range.anchor, range.head)).setMeta("addToHistory", false));
+        if (previous.focused && !view.hasFocus()) view.focus();
+      });
       const suffix = preserveTrailingInput ? markdown.match(/[ \t\n]+$/)?.[0] : undefined;
       if (!suffix) return;
       // Markdown parsing drops terminal whitespace, but the starter's writer is still at that caret.

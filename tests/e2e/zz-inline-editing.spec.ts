@@ -474,6 +474,11 @@ test("inline: a conflict on different paragraphs merges and saves; on the same p
   await page.keyboard.type(" Mine.");
   await saved(page);
   await expect(editor).toContainText("Third, from elsewhere.");
+  await expect(editor).toBeFocused();
+  await expect.poll(() => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection?.focusNode?.textContent, selection?.focusOffset];
+  })).toEqual(["First. Mine.", "First. Mine.".length]);
   await expect(page.getByText("Someone updated this document.", { exact: false })).toHaveCount(0);
   await page.reload();
   const reloaded = page.getByRole("textbox", { name: "Content", exact: true });
@@ -582,5 +587,87 @@ test("inline: inserting code reveals the caret and a press on the code returns t
   await page.keyboard.type("// edited ");
   await expect(editor.locator("pre:visible")).toContainText("// edited const answer = 42;");
   await editor.press("ControlOrMeta+Enter");
+  await saved(page);
+});
+
+test("compare a conflict, save a separate copy and refuse to overwrite a newer revision", async ({ page }) => {
+  const { url, id } = await note(page);
+  const editor = await surface(page, url);
+  const path = `/api/documents/${id}`;
+  const read = async () => (await page.request.get(path + "/peek?brief")).json();
+  const elsewhere = async (markdown: string) => {
+    const current = await read();
+    expect((await page.request.patch(path, { data: { title: current.title, markdown, expectedCurrentRevisionId: current.revisionId } })).ok()).toBe(true);
+  };
+  await elsewhere("Their version");
+  await editor.fill("My version");
+  await page.getByRole("button", { name: "Compare changes" }).click({ timeout: 15000 });
+  const dialog = page.getByRole("dialog", { name: "Compare changes" });
+  await expect(dialog).toContainText("Their version");
+  await expect(dialog).toContainText("My version");
+  await dialog.getByRole("button", { name: "Save a copy" }).click();
+  const href = await dialog.getByRole("link", { name: "Open copy" }).getAttribute("href");
+  expect(href).not.toBe(url);
+  const copy = await (await page.request.get(`/api/documents/${href!.split("/").pop()}/peek?brief`)).json();
+  expect(copy.markdown).toContain("My version");
+  expect(copy.title).toBe((await read()).title + " copy");
+  expect((await read()).markdown).toBe("Their version");
+  await elsewhere("Another update");
+  await dialog.getByRole("button", { name: "Keep my version" }).click();
+  await page.getByRole("button", { name: "Replace saved version" }).click();
+  await expect(dialog).toContainText("Another update");
+  expect((await read()).markdown).toBe("Another update");
+  await dialog.getByRole("button", { name: "Keep my version" }).click();
+  await page.getByRole("button", { name: "Replace saved version" }).click();
+  await saved(page);
+  expect((await read()).markdown).toContain("My version");
+});
+
+test("preview a stale draft without writing, then explicitly restore its title and text", async ({ page }) => {
+  const { url, id } = await note(page);
+  const workspace = await personalWorkspaceId(page);
+  const path = `/api/documents/${id}`;
+  const read = async () => (await page.request.get(path + "/peek?brief")).json();
+  const original = await read();
+  const draft = { title: "Recovered title", markdown: "Recovered body", baseRevisionId: original.revisionId };
+  expect((await page.request.put(`/api/workspaces/${workspace}/personal`, { data: { key: `draft:${id}`, value: draft, version: 0 } })).ok()).toBe(true);
+  expect((await page.request.patch(path, { data: { title: "Latest title", markdown: "Latest body", expectedCurrentRevisionId: original.revisionId } })).ok()).toBe(true);
+  await surface(page, url);
+  await page.route(`**${path}/peek?brief`, route => route.fulfill({ status: 503 }), { times: 1 });
+  const preview = page.getByRole("button", { name: "Preview draft" });
+  await preview.click();
+  const dialog = page.getByRole("dialog", { name: "Preview draft" });
+  await expect(dialog.getByRole("button", { name: "Restore draft" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Retry comparison" }).click();
+  for (const text of ["Latest title", "Latest body", draft.title, draft.markdown]) await expect(dialog).toContainText(text);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  expect((await read()).markdown).toBe("Latest body");
+  await preview.click();
+  await dialog.getByRole("button", { name: "Restore draft" }).click();
+  await page.getByRole("button", { name: "Replace saved version" }).click();
+  await saved(page);
+  expect(await read()).toMatchObject({ title: draft.title, markdown: draft.markdown });
+  await expect(preview).toHaveCount(0);
+});
+
+test("Markdown source keeps the caret when another tab inserts earlier text", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const created = await (await page.request.post(`/api/workspaces/${workspace}/documents`, {
+    data: { title: "Source merge", markdown: "First.\n\nLast." },
+  })).json();
+  await surface(page, `/w/${workspace}/knowledge/${created.sourceId}/${created.documentId}`);
+  await page.getByRole("button", { name: "Markdown source" }).click();
+  const source = page.getByRole("textbox", { name: "Markdown", exact: true });
+  await expect(source).toBeFocused();
+  expect((await page.request.patch(`/api/documents/${created.documentId}`, {
+    data: { title: "Source merge", markdown: "New.\n\nFirst.\n\nLast.", expectedCurrentRevisionId: created.revisionId },
+  })).ok()).toBe(true);
+  await source.press("ArrowLeft");
+  await page.keyboard.insertText(" edit");
+  await saved(page);
+  await expect(source).toHaveValue("New.\n\nFirst.\n\nLast edit.");
+  await page.keyboard.insertText(" here");
+  await expect(source).toHaveValue("New.\n\nFirst.\n\nLast edit here.");
   await saved(page);
 });

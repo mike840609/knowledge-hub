@@ -1376,7 +1376,7 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
 }
-.kh-format-bar[hidden] { display: none; }
+.kh-format-bar[hidden], .kh-format-bar-button[hidden] { display: none; }
 .kh-format-bar-button {
   @apply flex size-11 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text disabled:opacity-50 kh-focus-ring;
   touch-action: manipulation;
