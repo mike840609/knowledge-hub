@@ -10,7 +10,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { setBlockType } from "@milkdown/kit/prose/commands";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
-import { Ellipsis, Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
+import { ChevronLeft, Ellipsis, Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "./block-gutter";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
@@ -155,7 +155,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     more.className = "kh-format-bar-button";
     more.title = "More formatting";
     more.setAttribute("aria-label", more.title);
-    more.append(glyph(Ellipsis, "size-5 shrink-0"));
+    const moreIcon = glyph(Ellipsis, "size-5 shrink-0");
+    const backIcon = glyph(ChevronLeft, "size-5 shrink-0");
     more.addEventListener("click", () => {
       expanded = !expanded;
       layout();
@@ -174,6 +175,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       if (compact && !more.parentElement) bar.append(more);
       if (!compact) more.remove();
       more.setAttribute("aria-expanded", String(expanded));
+      more.replaceChildren(expanded ? backIcon : moreIcon);
+      more.title = expanded ? "Back to common tools" : "More formatting";
       for (const { item, button } of pressers) {
         const primary = frequent.has(item.label) || item.label === pinned;
         button.hidden = compact && item.label !== "Hide keyboard" && primary === expanded;

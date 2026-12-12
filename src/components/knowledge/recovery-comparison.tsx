@@ -8,6 +8,7 @@ import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialo
 import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { governanceFailure, governanceRequest } from "@/components/workspaces/governance-error";
 import type { DocumentContent } from "@/lib/document-autosave";
+import { duplicateMarkdown, duplicateTitle } from "@/lib/duplicate-document";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { RevisionChanges } from "./revision-changes";
 import { documentPath } from "./rendered-links";
@@ -28,6 +29,7 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
 }) {
   const [latest, setLatest] = useState<Latest>();
   const [attempt, setAttempt] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [message, setMessage] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,7 +40,7 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
     void governanceRequest<Latest>(endpoint + "/peek?brief").then(result => {
       if (live) setLatest(result);
     }).catch(() => {
-      if (live) setMessage("Could not load the saved version. Your text is still in the editor.");
+      if (live) setLoadFailed(true);
     });
     return () => { live = false; };
   }, [endpoint, attempt]);
@@ -46,6 +48,7 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
   async function replace() {
     if (!latest || busy || !writable) return;
     setBusy(true);
+    setMessage("");
     try {
       await governanceRequest(endpoint, "PATCH", {
         title: mine.title, markdown: mine.markdown, expectedCurrentRevisionId: latest.revisionId, updateMetadataTitle: true,
@@ -65,9 +68,13 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
   async function saveCopy() {
     if (busy || !writable || copy) return;
     setBusy(true);
+    setMessage("");
     try {
       // Use the existing recovery import so frontmatter survives along with the body.
-      const output = await buildRecoveryMarkdown({ ...mine, metadata });
+      const title = duplicateTitle(mine.title);
+      const metadataTitle = typeof metadata.title === "string" && metadata.title.trim();
+      const markdown = metadataTitle ? mine.markdown : duplicateMarkdown(mine.markdown, title);
+      const output = await buildRecoveryMarkdown({ title, markdown, metadata });
       const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
         filename: "copy.kh-recovery.md", markdown: output.markdown,
       });
@@ -87,7 +94,10 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
         {message && <p role="alert" className="text-body-sm text-kh-danger">{message}</p>}
         <div className="min-h-0 overflow-auto [overflow-wrap:anywhere]">
           {latest ? <RevisionChanges historical={latest} current={mine} beforeLabel="Saved version" afterLabel={draft ? "Draft" : "My version"} />
-            : message ? <Button variant="secondary" onClick={() => { setMessage(""); setAttempt(value => value + 1); }}>Retry comparison</Button>
+            : loadFailed ? <div className="space-y-2">
+              <p role="alert" className="text-body-sm">Could not load the saved version. Your text is still in the editor.</p>
+              <Button variant="secondary" onClick={() => { setLoadFailed(false); setAttempt(value => value + 1); }}>Retry comparison</Button>
+            </div>
               : <p role="status">Loading saved version…</p>}
         </div>
         {copy && <p role="status" className="text-body-sm">Copy saved in Notes. The original is unchanged.{" "}
@@ -98,10 +108,10 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
           {!copy && <Button variant="secondary" disabled={busy || !writable} onClick={() => void saveCopy()}>Save a copy</Button>}
           <Button disabled={busy || !latest || !writable} onClick={() => setConfirming(true)}>{draft ? "Restore draft" : "Keep my version"}</Button>
         </div>
-        <DialogCloseButton disabled={busy} />
         <ConfirmDialog open={confirming} onOpenChange={setConfirming} title="Replace the saved version?"
           description="Your title and text will replace the saved version shown here. This creates a new revision."
           confirmLabel="Replace saved version" onConfirm={() => void replace()} />
+        <DialogCloseButton disabled={busy} />
       </Dialog.Popup>
     </Dialog.Portal>
   </Dialog.Root>;

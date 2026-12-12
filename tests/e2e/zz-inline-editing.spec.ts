@@ -608,7 +608,9 @@ test("compare a conflict, save a separate copy and refuse to overwrite a newer r
   await dialog.getByRole("button", { name: "Save a copy" }).click();
   const href = await dialog.getByRole("link", { name: "Open copy" }).getAttribute("href");
   expect(href).not.toBe(url);
-  expect((await (await page.request.get(`/api/documents/${href!.split("/").pop()}/peek?brief`)).json()).markdown).toContain("My version");
+  const copy = await (await page.request.get(`/api/documents/${href!.split("/").pop()}/peek?brief`)).json();
+  expect(copy.markdown).toContain("My version");
+  expect(copy.title).toBe((await read()).title + " copy");
   expect((await read()).markdown).toBe("Their version");
   await elsewhere("Another update");
   await dialog.getByRole("button", { name: "Keep my version" }).click();
@@ -631,9 +633,12 @@ test("preview a stale draft without writing, then explicitly restore its title a
   expect((await page.request.put(`/api/workspaces/${workspace}/personal`, { data: { key: `draft:${id}`, value: draft, version: 0 } })).ok()).toBe(true);
   expect((await page.request.patch(path, { data: { title: "Latest title", markdown: "Latest body", expectedCurrentRevisionId: original.revisionId } })).ok()).toBe(true);
   await surface(page, url);
+  await page.route(`**${path}/peek?brief`, route => route.fulfill({ status: 503 }), { times: 1 });
   const preview = page.getByRole("button", { name: "Preview draft" });
   await preview.click();
   const dialog = page.getByRole("dialog", { name: "Preview draft" });
+  await expect(dialog.getByRole("button", { name: "Restore draft" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Retry comparison" }).click();
   for (const text of ["Latest title", "Latest body", draft.title, draft.markdown]) await expect(dialog).toContainText(text);
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

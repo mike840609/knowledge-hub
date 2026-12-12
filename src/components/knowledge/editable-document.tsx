@@ -146,6 +146,17 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     writer.change(next);
     keepRecovery();
   }
+  // A passive refresh and a conflict merge both replace the editor's document.
+  function applyExternalText(markdown: string) {
+    const field = sourceTextarea.current;
+    if (field && field.value !== markdown) {
+      const range = mergeSelection(field.value, markdown, field.selectionStart, field.selectionEnd);
+      if (range) sourceSelection.current = { start: range.anchor, end: range.head, direction: field.selectionDirection };
+    } else if (!field && editor.current && !sourceRef.current && editor.current.getMarkdown() !== markdown) {
+      try { editor.current.replaceMarkdown(markdown, { preserveSelection: true }); } catch { setFailed(true); }
+    }
+  }
+
   function flushEditor() {
     if (!pending.current || !editor.current || sourceRef.current || discardingRef.current || failed) return;
     const next = editor.current.getMarkdown();
@@ -255,13 +266,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       const title = mine.title === base.title ? theirsTitle : theirsTitle === base.title || theirsTitle === mine.title ? mine.title : null;
       if (markdown === null || title === null) return;
       if (!writer.rebase({ title: theirsTitle, markdown: theirs.markdown }, theirs.revisionId, { title, markdown })) return;
-      const field = sourceTextarea.current;
-      if (field && field.value !== markdown) {
-        const range = mergeSelection(field.value, markdown, field.selectionStart, field.selectionEnd);
-        if (range) sourceSelection.current = { start: range.anchor, end: range.head, direction: field.selectionDirection };
-      } else if (!field && editor.current && !sourceRef.current && editor.current.getMarkdown() !== markdown) {
-        try { editor.current.replaceMarkdown(markdown, { preserveSelection: true }); } catch { setFailed(true); }
-      }
+      applyExternalText(markdown);
       setContent(writer.current);
       keepRecovery();
     };
@@ -394,7 +399,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     let cancelled = false;
     return () => { cancelled = true; clearTimeout(timer); };
   }, [content.markdown]);
-  // Loading and source-mode changes are the only external replacements. Autosave never replaces DOM.
+  // Ordinary autosaves never replace the editor DOM.
   useEffect(() => {
     if (ready && !source && editor.current && sourceRef.current) {
       try { editor.current.replaceMarkdown(content.markdown); sourceRef.current = false; }
@@ -411,9 +416,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     const next = { title: detail.title, markdown };
     if (!writer.adopt(next, revisionId)) return;
     currentMetadata.current = metadata;
-    if (editor.current && editor.current.getMarkdown() !== markdown) {
-      try { editor.current.replaceMarkdown(markdown); } catch { setFailed(true); }
-    }
+    applyExternalText(markdown);
     setContent(next);
     setSavedTitle(detail.title);
     setSavedAt(detail.updatedAt);
@@ -633,10 +636,11 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     </Button>
   </Tooltip>;
   function loadSavedVersion() {
+    if (!alive.current) return;
     discardingRef.current = true;
     queue.current?.dispose();
     clearDraft(browserDraftStorage(), keyRef.current);
-    void persistent.current?.clear().then(() => window.location.reload());
+    void persistent.current?.clear().then(() => { if (alive.current) window.location.reload(); });
     if (!persistent.current) window.location.reload();
   }
 
@@ -650,7 +654,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
 
   const article = <>
     {recovery && <p role="status" className="mb-3 text-body-sm">
-      This document changed while you were away. Saving is paused until you review your recovered draft.
+      This document changed while you were away. Saving is paused. Preview the draft to restore it or save a copy.
       <Button variant="link" onClick={() => setDiscarding(true)}>Discard recovered changes</Button>
     </p>}
     {recovery === "stale" && recoveryMetadata === "loading" ? <p role="status" className="mb-3 text-body-sm">Loading the draft's original metadata…</p> : null}
