@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
+import { requestMatch } from "./search-arrival";
+
 const ROW = "a[data-search-result]";
 
 /**
@@ -20,7 +22,7 @@ export function SearchResultList({ label, children }: { label: string; children:
   // reachable without tabbing past the scope and source selects.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "ArrowDown") return;
+      if (event.isComposing || event.keyCode === 229 || event.key !== "ArrowDown") return;
       if ((event.target as HTMLElement | null)?.id !== "search-q") return;
       const first = rows()[0];
       if (!first) return;
@@ -72,7 +74,11 @@ export function SearchResultList({ label, children }: { label: string; children:
   }
 
   return (
-    <ul ref={listRef} aria-label={label} onKeyDown={handleKeyDown} className="-mx-3 flex flex-col gap-0.5">
+    <ul ref={listRef} aria-label={label} onKeyDown={handleKeyDown} onClickCapture={event => {
+      if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      const data = (event.target as Element).closest<HTMLElement>(ROW)?.dataset;
+      if (data?.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
+    }} className="-mx-3 flex flex-col gap-0.5">
       {children}
     </ul>
   );

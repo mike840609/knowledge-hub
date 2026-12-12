@@ -95,7 +95,7 @@ export function RecipientPicker({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Enter") {
       // The picker sits inside the dialog's form: Enter picks, it never submits.
       event.preventDefault();

@@ -7,6 +7,7 @@ import { documentLocation } from "@/server/document-location";
 import { getDocumentLinkModel } from "@/server/link-graph-read";
 import { DocumentDetailClient } from "@/components/knowledge/document-inspector";
 import { documentInspectorData } from "@/server/document-inspector-data";
+import { DocumentPosition } from "@/components/knowledge/document-position";
 import { DocumentViewer } from "@/components/knowledge/document-viewer";
 import { BacklinksFooter } from "@/components/knowledge/backlinks-footer";
 import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
@@ -160,6 +161,7 @@ export default async function KnowledgeDocumentPage({
       outline={extractOutline(selectedRevision.markdown)}
     >
       <div className="kh-reading-column py-6">
+        {shell && !isHistorical && <DocumentPosition userId={shell.identityId} documentId={documentId} />}
         {isHistorical && <RevisionRestore documentId={documentId} href={`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}

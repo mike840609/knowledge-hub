@@ -18,6 +18,7 @@ import {
 } from "@/components/actions/action-registry";
 import { prioritizePaletteActions } from "@/lib/palette-actions";
 import { HighlightedSearchText } from "./highlighted-search-text";
+import { requestMatch } from "./search-arrival";
 import { SearchPreview } from "./search-preview";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
@@ -80,6 +81,7 @@ export function QuickSearch({
   const { shortcuts, update: updateShortcuts } = useDocumentShortcuts(workspaceId);
   const enabled = confirmed && access.actions.canSearch;
   const [open, setOpen] = useState(false);
+  const [composing, setComposing] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<QuickHit[]>([]);
   // What was opened lately, listed while nothing is typed; found out from the server (see the effect below).
@@ -239,6 +241,7 @@ export function QuickSearch({
   }, [enabled, open, typing, recentIdsKey, workspaceId]);
 
   useEffect(() => {
+    if (composing) return;
     if (!enabled || !open || !trimmed) {
       queryStarted.current = false;
       setHits([]);
@@ -277,10 +280,11 @@ export function QuickSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, open, trimmed, workspaceId]);
+  }, [enabled, open, trimmed, workspaceId, composing]);
 
   const openDocument = (hit: QuickHit) => {
     setOpen(false);
+    requestMatch(hit.documentId, terms);
     router.push(`/w/${workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}`);
   };
   const openAll = () => {
@@ -364,7 +368,10 @@ export function QuickSearch({
                   setQuery(next);
                   setActiveIndex(0);
                 }}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
                 onKeyDown={(event) => {
+                  if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === "ArrowDown" && activeRow) {
                     event.preventDefault();
                     setActiveIndex((index) => Math.min(index + 1, rows.length - 1));

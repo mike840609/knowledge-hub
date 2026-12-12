@@ -184,7 +184,7 @@ export function useMentionAutocomplete(scope: MentionScope | undefined, body: st
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // Only what is shown takes a key: with nothing drawn, Esc is the form's as before.
-    if (!(listed || hint) || event.nativeEvent.isComposing) return;
+    if (!(listed || hint) || event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape") {
       // The list's, not the form's: closing it leaves the comment being written.
       event.preventDefault(); event.stopPropagation();
