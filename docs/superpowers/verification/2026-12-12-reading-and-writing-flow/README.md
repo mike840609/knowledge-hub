@@ -1,6 +1,6 @@
 # Reading and writing in PR #450
 
-Chromium screenshots from production builds of `main` at `7fb4f279` and the PR at `fbed375a`. Both use synthetic notes in an isolated workspace, light mode and matching viewports. Desktop captures use 1280 × 800 with matching crops for details. Mobile uses touch emulation at 412 × 654. Select any screenshot to see its original resolution.
+Chromium screenshots from production builds of `main` at `7fb4f279` and the PR at `fbed375a` (desktop) and `479d40de` (mobile). Both use synthetic notes in an isolated workspace, light mode and matching viewports. Desktop captures use 1280 × 800 with matching crops for details. Mobile uses touch emulation at 412 × 654. Select any screenshot to see its original resolution.
 
 ## Search result
 
@@ -60,7 +60,7 @@ Reopening Quick Search shows the last query with a remove button.
 
 ## Touch formatting
 
-The mobile toolbar adds Heading 2, Link and a button to pin a shortcut.
+The mobile toolbar adds Heading 2, Link and a pin shortcut. All 17 controls fit in two rows on a 412px phone with 44px touch targets.
 
 | Before | After |
 | --- | --- |
