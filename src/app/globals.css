@@ -1369,8 +1369,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
    viewport; it wraps onto as many rows as the phone needs, 44px buttons, under the lists and menus drawn at 50. */
 .kh-format-bar {
   position: fixed; left: 0; right: 0; z-index: 30;
-  /* Wraps when the phone cannot fit every control: a hidden row of actions was four swipes away. */
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  /* Nine 44px targets fit across a 412px phone when only the rows have a gap.
+     The visually hidden separators also participate in flex spacing. */
+  display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px;
   padding: 0 4px env(safe-area-inset-bottom);
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");

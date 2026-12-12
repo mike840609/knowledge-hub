@@ -17,13 +17,18 @@ export function savePosition(key: string, value: number) {
   } catch { /* Private browsing can disable storage. */ }
 }
 
-// Mount alongside the final article. The layout and the loading stand-in can both be shorter
-// than the destination and would clamp the saved offset before the editor was ready.
-export function DocumentPosition({ documentId, userId }: { documentId: string; userId: string }) {
+// Record the starting offset while the stand-in is visible, but wait for the final
+// article before restoring. A reader can already scroll while the editor loads.
+export function DocumentPosition({ documentId, userId, ready = true }: { documentId: string; userId: string; ready?: boolean }) {
   const marker = useRef<HTMLSpanElement>(null);
+  const startingOffset = useRef(0);
+  useLayoutEffect(() => {
+    startingOffset.current = marker.current?.closest<HTMLElement>(".kh-document-pane")?.scrollTop ?? 0;
+  }, [userId, documentId]);
+
   useLayoutEffect(() => {
     const pane = marker.current?.closest<HTMLElement>(".kh-document-pane");
-    if (!pane) return;
+    if (!pane || !ready) return;
     const key = "kh:reading:" + userId + ":" + documentId;
     const initialTop = readPosition(key);
     let top = initialTop;
@@ -48,7 +53,11 @@ export function DocumentPosition({ documentId, userId }: { documentId: string; u
           CSS.highlights.set(highlight, new Highlight(...ranges));
           clear = window.setTimeout(() => CSS.highlights.delete(highlight), 3500);
         }
-      } else if (initial && !window.location.hash) pane.scrollTop = initialTop;
+      } else if (initial && !window.location.hash) {
+        // scrollTop can change before the browser delivers its first scroll event.
+        if (pane.scrollTop !== startingOffset.current) record();
+        else pane.scrollTop = initialTop;
+      }
     };
     const match = () => {
       cancelAnimationFrame(frame);
@@ -68,6 +77,6 @@ export function DocumentPosition({ documentId, userId }: { documentId: string; u
       window.removeEventListener("pagehide", persist);
       window.removeEventListener(MATCH_REQUEST, match);
     };
-  }, [userId, documentId]);
+  }, [userId, documentId, ready]);
   return <span ref={marker} hidden />;
 }

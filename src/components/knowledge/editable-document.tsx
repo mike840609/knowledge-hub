@@ -663,7 +663,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         flushEditor(); void writer?.flush();
       }
     }}>
-      {ready && !source && !failed && <DocumentPosition userId={userId} documentId={detail.inspectorData.documentId} />}
+      {!source && !failed && <DocumentPosition ready={ready} userId={userId} documentId={detail.inspectorData.documentId} />}
       {!ready && !source && !failed && !recovery ? standIn : null}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
         {loaded && Editor && !failed && <Editor caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}

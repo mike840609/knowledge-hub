@@ -49,3 +49,23 @@ it("tolerates denied browser storage", () => {
   savePosition("reading", 22);
   expect(readPosition("reading")).toBe(0);
 });
+
+it.each(["stand-in", "editor"])("keeps a scroll made on the %s before the first restoration frame", phase => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let frame = () => {};
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { frame = callback; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const pane = document.createElement("div");
+  pane.className = "kh-document-pane";
+  const root = createRoot(pane);
+  savePosition("kh:reading:u:note", 120);
+  const render = (ready: boolean) => act(() => root.render(<DocumentPosition documentId="note" userId="u" ready={ready} />));
+  render(phase === "editor");
+  // The browser can deliver the scroll event after the animation frame.
+  pane.scrollTop = 400;
+  if (phase === "stand-in") render(true);
+  frame();
+  expect(pane.scrollTop).toBe(400);
+  act(() => root.unmount());
+  expect(readPosition("kh:reading:u:note")).toBe(400);
+});
