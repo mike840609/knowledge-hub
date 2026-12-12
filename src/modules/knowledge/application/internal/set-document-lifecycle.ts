@@ -1,5 +1,5 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
-import { DocumentNotFoundError, TreeNodeNotFoundError } from "../../domain/errors";
+import { RevisionConflictError, DocumentNotFoundError, TreeNodeNotFoundError } from "../../domain/errors";
 import type { KnowledgeTreeNode } from "../../domain/tree-node";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { assertActiveDocumentPlacement } from "../tree-validation";
@@ -38,6 +38,7 @@ export async function archiveDocumentInTransaction(
   repositories: KnowledgeRepositories,
   caller: CallerContext,
   documentId: string,
+  expectedRevisionId?: string,
 ): Promise<void> {
   const existing = await repositories.documents.findById(documentId);
   if (!existing) throw new DocumentNotFoundError();
@@ -45,6 +46,7 @@ export async function archiveDocumentInTransaction(
   const document = await repositories.documents.lockById(documentId);
   if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
   if (document.status === "ARCHIVED") return;
+  if (expectedRevisionId !== undefined && document.currentRevisionId !== expectedRevisionId) throw new RevisionConflictError();
   // A locked page is not archived by accident; it is unlocked first (page lock design).
   assertDocumentUnlocked(document);
   await requireLockedDocumentNode(repositories, source.id, document.id);

@@ -291,6 +291,7 @@ export function AppShell({
               </Drawer>
               {!authorization.revoked && (
                 <WorkspaceKnowledgeNavigation
+                  userId={model.identityId}
                   workspaceId={workspaceId}
                   sources={sources}
                   target={drawerOpen && drawerKnowledgeSlot ? drawerKnowledgeSlot : desktopKnowledgeSlot}

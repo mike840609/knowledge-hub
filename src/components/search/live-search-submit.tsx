@@ -28,8 +28,12 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>) {
       // Only the fields travel, so a new query starts again at page 1.
       router.replace(`${form.getAttribute("action")}${params.size ? `?${params}` : ""}`, { scroll: false });
     };
+    let composing = false;
+    const start = () => { composing = true; window.clearTimeout(timer); };
+    const end = () => { composing = false; window.clearTimeout(timer); timer = window.setTimeout(search, LIVE_SEARCH_DEBOUNCE_MS); };
     const later = (event: Event) => {
       window.clearTimeout(timer);
+      if (composing || (event as InputEvent).isComposing) return;
       // A native choice is made in one act, so it applies at once; only typing waits for a pause.
       const target = event.target;
       if (target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && (target.type === "checkbox" || target.type === "radio"))) {
@@ -40,13 +44,20 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>) {
     };
     const now = (event: Event) => {
       event.preventDefault();
+      if (composing) return;
+      const query = form.querySelector<HTMLInputElement>("#search-q")?.value;
+      if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
       search();
     };
-    form.addEventListener("input", later);
+    form.addEventListener("compositionstart", start);
+      form.addEventListener("compositionend", end);
+      form.addEventListener("input", later);
     form.addEventListener("submit", now);
     form.dataset.liveSearchReady = "true";
     return () => {
       window.clearTimeout(timer);
+      form.removeEventListener("compositionstart", start);
+      form.removeEventListener("compositionend", end);
       form.removeEventListener("input", later);
       form.removeEventListener("submit", now);
       delete form.dataset.liveSearchReady;

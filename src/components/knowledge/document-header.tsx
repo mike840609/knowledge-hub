@@ -32,6 +32,7 @@ export function DocumentHeader({
   pinned = false,
   titleControl,
   editorActions,
+  focusMode,
   editHint,
   wordCount,
   showFullWidth = true,
@@ -48,6 +49,7 @@ export function DocumentHeader({
   beforeTitle?: ReactNode;
   /** The editor's own: its save status and the Markdown toggle, before Share. */
   editorActions?: ReactNode;
+  focusMode?: { active: boolean; toggle: () => void };
   /** A first-visit cue that the text itself is the editor; kept in the metadata row, not the article. */
   editHint?: ReactNode;
   /** Words on the page, shown beside when it was updated, always, ahead of the edit hint (the hint is not drawn below `sm`, where both would wrap, and its going moves nothing); omitted where it is not counted. */
@@ -89,11 +91,14 @@ export function DocumentHeader({
           the rest of the header scrolls away. It is 48px tall, centred on the same line as the rail's and the
           explorer's first rows, so the three columns share one top edge. It sits outside <header> so that sticky is bounded by the whole
           document rather than by the header's own height. */}
-      <div data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
+      <div data-focus-mode={focusMode?.active || undefined} data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
       <div className="kh-reading-column kh-document-toolbar flex min-h-12 min-w-0 items-center justify-between gap-1 py-2 sm:gap-3">
-        <DocumentBreadcrumb segments={breadcrumb} />
+        {focusMode?.active
+          ? <button type="button" className={buttonClasses({ variant: "ghost", size: "sm" })} onClick={focusMode.toggle}>Exit focus mode</button>
+          : <DocumentBreadcrumb segments={breadcrumb} />}
         <div className="flex shrink-0 items-center gap-1">
           {editorActions}
+          {!focusMode?.active && <>
           {onShareClick ? (
             <Tooltip label="Share link…">
               <button
@@ -147,6 +152,7 @@ export function DocumentHeader({
               </MenuTrigger>
               <MenuContent align="end" className="w-56">
                 {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
+                {focusMode && <MenuCheckboxItem checked={focusMode.active} onCheckedChange={focusMode.toggle}>Focus mode</MenuCheckboxItem>}
                 {showFullWidth ? <>
                   {hasActions ? <MenuSeparator className="hidden sm:block" /> : null}
                   <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth}>Full width</MenuCheckboxItem>
@@ -154,6 +160,7 @@ export function DocumentHeader({
               </MenuContent>
             </MenuRoot>
           ) : null}
+          </>}
         </div>
       </div>
       </div>

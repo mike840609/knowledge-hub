@@ -29,7 +29,7 @@ export function Topbar({
           <span className="whitespace-nowrap text-caption font-semibold text-kh-text">Knowledge Hub</span>
         </div>
       </div>
-      <QuickSearch workspaceId={model.workspace.id} onOpen={onSearchOpen} />
+      <QuickSearch userId={model.identityId} workspaceId={model.workspace.id} onOpen={onSearchOpen} />
       <DocumentContextBar workspaceId={model.workspace.id} className="flex-1 px-3" />
     </header>
   );

@@ -29,7 +29,7 @@ export function SearchResultRow({
           narrow-viewport reader would lose the source and date entirely.
           Below sm it wraps under the title; from sm it becomes aligned
           right-hand columns a reader can scan straight down. */}
-      <Link href={href} data-search-result className="kh-interactive-row flex items-start gap-3 px-3 py-2">
+      <Link href={href} data-search-result data-document={hit.documentId} data-terms={JSON.stringify(terms)} className="kh-interactive-row flex items-start gap-3 px-3 py-2">
         {hit.pageIcon ? <span className="mt-0.5 shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-kh-text-muted" />}
         <span className="min-w-0 flex-1 sm:flex sm:items-start sm:gap-3">
           <span className="block min-w-0 sm:flex-1">

@@ -26,10 +26,10 @@ function remember(key: string, top: number): void {
  * starting at the top. Going somewhere new still starts at the top; a hash
  * target is left alone so in-page anchors keep working.
  */
-export function useScrollRestoration(ref: RefObject<HTMLElement | null>, key: string): void {
+export function useScrollRestoration(ref: RefObject<HTMLElement | null>, key: string | null): void {
   useEffect(() => {
     const element = ref.current;
-    if (!element) return;
+    if (!element || key === null) return;
     if (window.location.hash) return;
 
     const top = positions.get(key) ?? 0;

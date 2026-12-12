@@ -173,6 +173,10 @@ type SelectedLink =
   | { kind: "one"; from: number; to: number; mark: Mark };
 
 /** Some textblock the selection reaches may carry a link, as `toggleMark` asks (a code block may not). */
+export function canEditSelectedLink(view: EditorView) {
+  return view.editable && view.state.selection instanceof TextSelection && !view.state.selection.empty && selectedLink(view).kind !== "multiple" && linkAllowed(view);
+}
+
 function linkAllowed(view: EditorView): boolean {
   const type = view.state.schema.marks.link;
   if (!type) return false;
@@ -878,14 +882,18 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           function openLinkOnModK(event: KeyboardEvent) {
             if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "k") return;
             if (event.isComposing || event.keyCode === 229) return;
+            showSelectedLink(event);
+          }
+          function showSelectedLink(event: Event) {
+            if (!canEditSelectedLink(editorView)) return;
             const { selection } = editorView.state;
-            if (!editorView.editable || !(selection instanceof TextSelection) || selection.empty || selectedLink(editorView).kind === "multiple" || !linkAllowed(editorView)) return;
             event.preventDefault();
             hideCard();
             if (element.dataset.show !== "true") provider.show({ getBoundingClientRect: () => posToDOMRect(editorView, selection.from, selection.to), contextElement: editorView.dom }, editorView);
             openLink();
           }
           editorView.dom.addEventListener("keydown", openLinkOnModK);
+          editorView.dom.addEventListener("kh:edit-link", showSelectedLink);
           // The same action as the toolbar's Clear formatting. Shift is required: Cmd/Ctrl-\ is the
           // app's navigation toggle, and the editor must not take it (keyboard-shortcuts spec §10).
           function clearOnModShiftBackslash(event: KeyboardEvent) {
@@ -1015,6 +1023,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
               editorView.dom.removeEventListener("focus", showOnFocus);
               editorView.dom.removeEventListener("keydown", closeCardOnEscape, true);
               editorView.dom.removeEventListener("keydown", openLinkOnModK);
+              editorView.dom.removeEventListener("kh:edit-link", showSelectedLink);
               editorView.dom.removeEventListener("keydown", clearOnModShiftBackslash);
               editorView.dom.removeEventListener("keydown", commentOnShortcut);
               editorView.dom.removeEventListener("blur", hideCardOnBlur);

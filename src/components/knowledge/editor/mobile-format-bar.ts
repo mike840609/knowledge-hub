@@ -8,10 +8,12 @@ import { liftListItem, sinkListItem } from "@milkdown/kit/prose/schema-list";
 import { Plugin } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
+import { setBlockType } from "@milkdown/kit/prose/commands";
+import { readStored, writeStored } from "@/components/shell/use-persisted-state";
+import { Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "./block-gutter";
 import { listKindAt, toggleList } from "./notion-keys";
-import { markActive } from "./selection-toolbar";
+import { markActive, canEditSelectedLink } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
 import { typingCode } from "./typing-code";
 
@@ -66,6 +68,12 @@ const list = (kind: "bullet" | "ordered" | "task"): Pick<Button, "run" | "presse
   pressed: (view) => listKindAt(view.state) === kind,
 });
 
+function heading(view: EditorView) {
+  const { schema, selection } = view.state;
+  const active = selection.$from.parent.type === schema.nodes.heading && selection.$from.parent.attrs.level === 2;
+  return active ? setBlockType(schema.nodes.paragraph) : setBlockType(schema.nodes.heading, { level: 2 });
+}
+
 const BUTTONS: (Button | "separator")[] = [
   { label: "Block commands", Icon: Slash, run: (_ctx, view) => { openBlockListAtCaret(view); }, disabled: (view) => !canOpenBlockListAtCaret(view.state) },
   // The fixed gutter is hidden on touch (it covered the first characters); this is its menu, at a 44px target.
@@ -76,6 +84,11 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Strikethrough", Icon: Strikethrough, run: call(toggleStrikethroughCommand), pressed: (view) => markActive(view, "strike_through") },
   { label: "Inline code", Icon: Code, run: inlineCode, pressed: (view) => markActive(view, "inlineCode"), disabled: (view) => !inlineCodeAllowed(view) },
   "separator",
+  { label: "Heading 2", Icon: Heading2, run: (_ctx, view) => { heading(view)(view.state, view.dispatch); },
+    pressed: view => view.state.selection.$from.parent.type.name === "heading" && view.state.selection.$from.parent.attrs.level === 2,
+    disabled: view => !heading(view)(view.state) },
+  { label: "Link", Icon: Link2, noRefocus: true, run: (_ctx, view) => { view.dom.dispatchEvent(new Event("kh:edit-link")); },
+    disabled: view => !canEditSelectedLink(view) },
   { label: "Bulleted list", Icon: List, ...list("bullet") },
   { label: "Numbered list", Icon: ListOrdered, ...list("ordered") },
   { label: "To-do list", Icon: ListTodo, ...list("task") },
@@ -85,6 +98,7 @@ const BUTTONS: (Button | "separator")[] = [
   { label: "Undo", Icon: Undo2, run: call(undoCommand), disabled: (view) => undoDepth(view.state) === 0 },
   { label: "Redo", Icon: Redo2, run: call(redoCommand), disabled: (view) => redoDepth(view.state) === 0 },
   "separator",
+  { label: "Pin shortcut", Icon: Pin, run: () => {} },
   { label: "Hide keyboard", Icon: KeyboardOff, noRefocus: true, run: (_ctx, view) => {
     // The keyboard belongs to the text: blur the text itself, wherever a hardware Tab has since left the focus (this
     // bar's button, a control a node view drew in the text), so the keyboard goes and the bar is left with nothing.
@@ -129,6 +143,19 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     bar.setAttribute("role", "toolbar");
     bar.setAttribute("aria-label", "Text formatting");
     const pressers: { item: Button; button: HTMLButtonElement }[] = [];
+    const pinKey = "kh:format-bar:pin";
+    const original = readStored("local", pinKey);
+    let choosing = false;
+    const hint = document.createElement("span");
+    hint.className = "shrink-0 px-2 text-caption";
+    hint.textContent = "Tap a tool to pin or unpin";
+    hint.hidden = true;
+    bar.append(hint);
+    function arrange(pin: string | null) {
+      pressers.sort((a, b) => (a.item.label === pin ? -1 : BUTTONS.indexOf(a.item)) - (b.item.label === pin ? -1 : BUTTONS.indexOf(b.item)));
+      for (const entry of pressers) entry.button.style.order = entry.item.label === pin ? "-1" : "";
+      bar.scrollLeft = 0;
+    }
     for (const item of BUTTONS) {
       if (item === "separator") {
         const rule = document.createElement("div");
@@ -147,6 +174,18 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       button.append(glyph(item.Icon, "size-5 shrink-0"));
       button.addEventListener("click", () => {
         if (!view.editable || button.disabled) return;
+        if (item.label === "Pin shortcut" || choosing) {
+          if (choosing && item.label !== "Pin shortcut") {
+            const pin = readStored("local", pinKey) === item.label ? "" : item.label;
+            writeStored("local", pinKey, pin);
+            arrange(pin);
+          }
+          choosing = !choosing;
+          hint.hidden = !choosing;
+          bar.scrollLeft = 0;
+          sync();
+          return;
+        }
         item.run(ctx, view);
         // Block actions hands the focus to its menu and Hide keyboard puts it away; a press that finds it elsewhere returns it.
         if (!item.noRefocus && !view.hasFocus() && !bar.contains(document.activeElement)) view.focus();
@@ -155,6 +194,7 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       bar.append(button);
       pressers.push({ item, button });
     }
+    arrange(original);
     // One tab stop (roving tabindex) and Left/Right/Home/End inside it, as a toolbar does; Escape returns to the text.
     // Disabled buttons cannot be focused, so they are skipped, and the stop moves off one that becomes disabled.
     const enabled = () => pressers.map(({ button }) => button).filter((button) => !button.disabled);
@@ -206,7 +246,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
       if (show) {
         for (const { item, button } of pressers) {
           if (item.pressed) button.setAttribute("aria-pressed", String(item.pressed(view)));
-          const disabled = item.disabled?.(view) ?? false;
+          if (item.label === "Pin shortcut") button.setAttribute("aria-pressed", String(choosing));
+          const disabled = !choosing && (item.disabled?.(view) ?? false);
           // A focused button that is about to be disabled hands its focus back to the text, so the bar is not lost with it.
           if (disabled && button === document.activeElement) view.focus();
           button.disabled = disabled;
@@ -222,6 +263,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
         place();
         schedule();
       } else {
+        choosing = false;
+        hint.hidden = true;
         dom.removeAttribute("data-format-bar");
         // The room the bar asked for goes with it, so the text is not left short of space it cannot use.
         dom.style.removeProperty("--kh-format-bar-height");
@@ -254,6 +297,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
         window.visualViewport?.removeEventListener("resize", schedule);
         window.visualViewport?.removeEventListener("scroll", schedule);
         window.removeEventListener("resize", schedule);
+        choosing = false;
+        hint.hidden = true;
         dom.removeAttribute("data-format-bar");
         dom.style.removeProperty("--kh-format-bar-height");
         bar.removeEventListener("focusout", barBlur);

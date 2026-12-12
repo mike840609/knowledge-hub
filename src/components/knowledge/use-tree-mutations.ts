@@ -28,7 +28,7 @@ const sourceArrangements = new Set<string>();
 // on stale tree positions. A full page reload clears this browser-local guard.
 const staleArrangements = new Set<string>();
 
-export type OrganizeResult = { ok: true } | { ok: false; message: string };
+export type OrganizeResult = { ok: true; treeNodeId?: string } | { ok: false; message: string };
 
 export type MoveNodeInput = {
   sourceId: string;
@@ -39,7 +39,7 @@ export type MoveNodeInput = {
 };
 
 export type TreeMutations = {
-  archiveDocument(input: { documentId: string; sourceId: string; title: string }): Promise<void>;
+  archiveDocument(input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }): Promise<void>;
   restoreDocument(input: { documentId: string; sourceId: string; title: string }): Promise<void>;
   /** Creates a copy beside the original and opens it; Undo archives the copy. */
   duplicateDocument(input: { documentId: string; sourceId: string; title: string }): Promise<void>;
@@ -93,12 +93,13 @@ export function useTreeMutations(workspace?: string): TreeMutations {
     const documentHref = (sourceId: string, documentId: string) => `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
     const isOpen = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
-    async function setDocument(action: "archive" | "restore", input: { documentId: string; sourceId: string; title: string }) {
+    async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
       const href = documentHref(input.sourceId, input.documentId);
       // Archiving the document that is open leaves the reader on a page that no longer exists for them.
       const viewing = action === "archive" && isOpen(href);
       try {
-        const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}`, "POST");
+        const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
+        const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
         const undo = {
           label: UNDO_LABEL,
           run: async () => {
@@ -261,10 +262,10 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       restoreFolder: (input) => setFolder("restore", input),
       async createFolder({ name, parentId, sourceId }) {
         try {
-          await governanceRequest(`/api/workspaces/${workspaceId}/folders`, "POST", { name, parentId, ...(sourceId ? { sourceId } : {}) });
+          const created = await governanceRequest<{ treeNodeId: string }>(`/api/workspaces/${workspaceId}/folders`, "POST", { name, parentId, ...(sourceId ? { sourceId } : {}) });
           toast({ message: createdFolder(name.trim()) });
           refresh();
-          return { ok: true };
+          return { ok: true, treeNodeId: created?.treeNodeId };
         } catch (failure) {
           return { ok: false, message: organizeFailure(governanceFailure(failure)) };
         }

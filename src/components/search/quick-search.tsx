@@ -18,6 +18,8 @@ import {
 } from "@/components/actions/action-registry";
 import { prioritizePaletteActions } from "@/lib/palette-actions";
 import { HighlightedSearchText } from "./highlighted-search-text";
+import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
+import { requestMatch } from "./search-arrival";
 import { SearchPreview } from "./search-preview";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
@@ -66,10 +68,12 @@ const SEARCH_DEBOUNCE_MS = 180;
  * reader can actually do. It does not invent commands that do not exist.
  */
 export function QuickSearch({
+  userId,
   workspaceId,
   onOpen,
 }: {
   workspaceId: string;
+  userId?: string;
   /** The navigation drawer's trigger if opening search dismisses that drawer. */
   onOpen?: () => HTMLElement | null;
 }) {
@@ -80,6 +84,11 @@ export function QuickSearch({
   const { shortcuts, update: updateShortcuts } = useDocumentShortcuts(workspaceId);
   const enabled = confirmed && access.actions.canSearch;
   const [open, setOpen] = useState(false);
+  const [searches, setSearches, restored] = usePersistedJson<string[]>(
+    "kh:searches:" + userId + ":" + workspaceId, [], isStringArray,
+  );
+  const field = useRef<HTMLInputElement>(null);
+  const [composing, setComposing] = useState(false);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<QuickHit[]>([]);
   // What was opened lately, listed while nothing is typed; found out from the server (see the effect below).
@@ -94,6 +103,9 @@ export function QuickSearch({
   const openPalette = useCallback(() => {
     const active = document.activeElement;
     opener.current = onOpen?.() ?? (active instanceof HTMLElement ? active : null);
+    setComposing(false);
+    setQuery("");
+    setActiveIndex(0);
     setOpen(true);
   }, [onOpen]);
   const trimmed = query.trim();
@@ -239,6 +251,7 @@ export function QuickSearch({
   }, [enabled, open, typing, recentIdsKey, workspaceId]);
 
   useEffect(() => {
+    if (composing) return;
     if (!enabled || !open || !trimmed) {
       queryStarted.current = false;
       setHits([]);
@@ -277,14 +290,27 @@ export function QuickSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [enabled, open, trimmed, workspaceId]);
+  }, [enabled, open, trimmed, workspaceId, composing]);
+
+  const remember = useCallback((value: string) => {
+    if (!value || !userId || value.length > 200) return;
+    setSearches(list => [value, ...list.filter(item => item !== value)].slice(0, 5));
+  }, [userId, setSearches]);
+  useEffect(() => {
+    const search = (event: Event) => remember((event as CustomEvent<string>).detail.trim());
+    window.addEventListener("kh:search-used", search);
+    return () => window.removeEventListener("kh:search-used", search);
+  }, [remember]);
 
   const openDocument = (hit: QuickHit) => {
     setOpen(false);
+    remember(trimmed);
+    requestMatch(hit.documentId, terms);
     router.push(`/w/${workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}`);
   };
   const openAll = () => {
     setOpen(false);
+    remember(trimmed);
     router.push(allHref);
   };
   // Closing first: an action that opens the inspector or navigates should not
@@ -351,6 +377,7 @@ export function QuickSearch({
             <div className="flex items-center gap-3 border-b border-kh-border px-4">
               <Search className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
               <input
+                ref={field}
                 autoFocus
                 type="search"
                 value={query}
@@ -364,7 +391,10 @@ export function QuickSearch({
                   setQuery(next);
                   setActiveIndex(0);
                 }}
+                onCompositionStart={() => setComposing(true)}
+                onCompositionEnd={() => setComposing(false)}
                 onKeyDown={(event) => {
+                  if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === "ArrowDown" && activeRow) {
                     event.preventDefault();
                     setActiveIndex((index) => Math.min(index + 1, rows.length - 1));
@@ -392,6 +422,22 @@ export function QuickSearch({
             </div>
             <div className="flex min-h-0 flex-1">
             <div className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
+              {!typing && restored && searches.length > 0 && (
+                <div role="group" aria-label="Recent searches" className="mb-2 flex flex-wrap gap-1 px-2">
+                  {searches.map(value => <div key={value} className="flex max-w-full items-center rounded-md bg-kh-bg-subtle text-caption">
+                    <button className="kh-focus-ring max-w-40 truncate px-2 py-1" type="button" onClick={() => {
+                      setQuery(value);
+                      setActiveIndex(0);
+                      setLoading(true);
+                      field.current?.focus();
+                    }}>{value}</button>
+                    <button type="button" className="kh-focus-ring p-1" aria-label={"Remove search: " + value} onClick={() => {
+                      setSearches(items => items.filter(item => item !== value));
+                      field.current?.focus();
+                    }}><X size={14} /></button>
+                  </div>)}
+                </div>
+              )}
               <ul id="quick-search-results" role="listbox" aria-label="Actions and documents" aria-busy={recentsPending} className="space-y-0.5">
                 {recentRows.map((row, position) => {
                   if (row.kind !== "hit") return null;

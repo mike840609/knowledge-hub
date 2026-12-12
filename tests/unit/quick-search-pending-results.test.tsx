@@ -198,3 +198,35 @@ it("does not shift the default document when arrowing before an approximate quer
   await answer("rec", [hit("doc-a", "Recent A"), hit("doc-b", "Recent B")]);
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain("Recent A");
 });
+
+it("leaves IME candidate selection to the input, including Safari's final Enter", async () => {
+  const input = await openPalette();
+  await act(async () => { input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+  await type(input, "筆");
+  expect(pending.has("筆")).toBe(false);
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+    input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true }));
+  });
+  await wait(250);
+  await answer("筆", [hit("note", "筆記")]);
+  await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true })); });
+  expect(navigation.push).not.toHaveBeenCalled();
+});
+
+it("remembers completed searches per user and allows deleting individual entries", async () => {
+  await act(async () => root.render(<QuickSearch workspaceId="ws-1" userId="me" />));
+  const open = async () => {
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    return document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  };
+  const input = await open();
+  await type(input, "ship");
+  await answer("ship", [hit("one", "Shipping")]);
+  await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  await open();
+  const remove = document.querySelector<HTMLButtonElement>('[aria-label="Remove search: ship"]');
+  expect(remove).toBeTruthy();
+  await act(async () => remove!.click());
+  expect(localStorage.getItem("kh:searches:me:ws-1")).toBe("[]");
+});

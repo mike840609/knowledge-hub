@@ -16,7 +16,9 @@ export async function POST(_request: Request, context: DocumentRouteContext) {
       .getDocumentLinks(caller, documentId)
       .then((view) => view.backlinkTotal)
       .catch(() => null);
-    await services.hub.archiveDocument(caller, documentId);
+    const expected = new URL(_request.url).searchParams.get("expectedRevisionId");
+    if (expected !== null) await services.hub.archiveDocument(caller, documentId, requireRouteId(expected, "the revision"));
+    else await services.hub.archiveDocument(caller, documentId);
     return { backlinks };
   });
 }

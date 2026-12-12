@@ -406,13 +406,16 @@ export function DocumentDetailClient({
   // The header has scrolled away under the pinned breadcrumb.
   const [scrolledPast, setScrolledPast] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
-  useScrollRestoration(contentRef, inspectorData.documentId);
+  // Current pages restore once their final article is ready (DocumentPosition).
+  useScrollRestoration(contentRef, revisionBanner ? inspectorData.documentId + ":" + revisionBanner.viewingNo : null);
   useScrollToHash(inspectorData.documentId);
   const activeSlug = useActiveHeading(outline.map((entry) => entry.slug), contentRef);
   const [requestedTab, setRequestedTab] = useState<RequestedInspectorTab | null>(null);
-  const inspectorOpen = inspector?.open ?? false;
+  const [focusMode, setFocusMode] = useState(false);
+  const inspectorOpen = !focusMode && (inspector?.open ?? false);
   const setInspectorOpen = inspector?.setOpen;
   const openInspector = useCallback(() => {
+    setFocusMode(false);
     onInspect?.();
     setInspectorOpen?.(true);
     window.dispatchEvent(new CustomEvent("kh:open-inspector"));
@@ -547,6 +550,7 @@ export function DocumentDetailClient({
           <DocumentHeader
             titleControl={titleControl}
             editorActions={editorActions}
+            focusMode={{ active: focusMode, toggle: () => setFocusMode(value => !value) }}
             editHint={editHint}
             wordCount={wordCount}
             readOnlyReason={shownReason}

@@ -26,6 +26,7 @@ import { codeLanguageMemory, rememberCodeLanguage } from "./code-language-memory
 import { editorViewCtx } from "@milkdown/kit/core";
 import { editorReviewBlockElement, editorReviewPathsPlugin, preserveEditorSelection, updateEditorReviewPaths } from "./review-paths";
 import { createPortal } from "react-dom";
+import { caretMemory } from "./caret-memory";
 import { NodeSelection, Plugin, TextSelection } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { DocumentMetaSlot } from "../document-meta";
@@ -42,6 +43,7 @@ const isDiagram = (language: string) => language === "mermaid";
 const doneButton = (entry: { setEditing: (value: boolean) => void }, place: string) => <button type="button" className={`whitespace-nowrap text-caption text-kh-text-muted hover:text-kh-text ${place}`} onClick={() => entry.setEditing(false)}>Done editing code</button>;
 
 export type RenderedEditorProps = {
+  caretKey?: string;
   /** The Workspace whose documents `[[` offers. */
   workspaceId: string;
   links?: RenderedLinks;
@@ -303,6 +305,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       view: () => ({ update: () => codeControllers.forEach(sync => sync()) }),
     }));
     const colour = $prose(() => codeColourPlugin(() => latest.current.colourCode));
+    const caretKey = latest.current.caretKey;
     const languageMemory = $prose(codeLanguageMemory);
     const openedWith = latest.current.markdown;
     createMarkdownEditor({
@@ -314,7 +317,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onUserEdit: () => latest.current.onUserEdit(),
       onMarkdown: (markdown) => latest.current.onMarkdown(markdown),
       allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
-      extraPlugins: [editorReviewPathsPlugin, ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
+      extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
       configure: (ctx) => {
         toolbar.configure(ctx);
         suggest.configure(ctx);

@@ -12,6 +12,7 @@ import { isNotesSource } from "./sidebar-source-groups";
 import { useSourceTrees } from "./use-source-trees";
 
 type WorkspaceKnowledgeNavigationProps = {
+  userId?: string;
   workspaceId: string;
   sources: SourceView[] | null;
   target: HTMLElement | null;
@@ -24,7 +25,7 @@ export function WorkspaceKnowledgeNavigation(props: WorkspaceKnowledgeNavigation
   return <WorkspaceKnowledge key={props.workspaceId} {...props} />;
 }
 
-function WorkspaceKnowledge({ workspaceId, sources, target, onClick }: WorkspaceKnowledgeNavigationProps) {
+function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: WorkspaceKnowledgeNavigationProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
@@ -81,7 +82,7 @@ function WorkspaceKnowledge({ workspaceId, sources, target, onClick }: Workspace
         portal,
       )}
       <FolderNameDialogHost workspaceId={workspaceId} />
-      <MoveDialogHost workspaceId={workspaceId} collections={trees.collections} ensureTree={trees.ensure} retryTree={trees.retry} treeStates={trees.states} />
+      <MoveDialogHost userId={userId} workspaceId={workspaceId} collections={trees.collections} ensureTree={trees.ensure} retryTree={trees.retry} treeStates={trees.states} />
       <ShareLinkDialogHost />
     </>
   );

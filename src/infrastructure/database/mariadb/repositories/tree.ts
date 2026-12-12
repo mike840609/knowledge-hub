@@ -18,6 +18,7 @@ function mapNode(row: DbRow): KnowledgeTreeNode {
 function mapDocumentSummary(row: DbRow): DocumentSummary {
   return {
     documentId: String(row.document_id), sourceId: String(row.source_id),
+    ...(row.empty_revision_id ? { emptyRevisionId: String(row.empty_revision_id) } : {}),
     title: asRequiredString(row.title, "document summary title"), updatedAt: asDate(row.updated_at),
     ownership: String(row.ownership) as DocumentSummary["ownership"],
     status: String(row.status) as DocumentSummary["status"], sourceStatus: String(row.source_status) as DocumentSummary["sourceStatus"],
@@ -51,6 +52,8 @@ export class MariaDbTreeRepository implements TreeRepository {
     )` : "";
     const rows = await this.connection.query<DbRow[]>(
       `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon,
+              CASE WHEN s.ownership = 'HUB_MANAGED' AND r.revision_no = 1 AND BINARY r.title = 'Untitled'
+                AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0 THEN r.id END AS empty_revision_id,
               s.ownership, s.status AS source_status, d.status
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id

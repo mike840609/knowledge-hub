@@ -9,7 +9,7 @@ import { icon } from "./block-gutter";
 interface CellLocation { table: ProseNode; tablePos: number; row: number; column: number; cellPos: number }
 
 /** The table cell containing `pos` (or the cell node at `pos`), and where it sits. GFM rows have one cell per column. */
-function locateCell(doc: ProseNode, pos: number): CellLocation | null {
+export function locateCell(doc: ProseNode, pos: number): CellLocation | null {
   if (pos < 0 || pos > doc.content.size) return null;
   const $pos = doc.resolve(pos);
   let cellDepth = -1;
@@ -38,7 +38,7 @@ function columnAlignment(cell: CellLocation): string {
  * How many columns the table has. Rows can disagree for a moment — a header row emptied by a deletion, or a
  * table loaded with uneven rows — and the menu must keep offering the actions the table still allows.
  */
-function columnCount(table: ProseNode): number {
+export function columnCount(table: ProseNode): number {
   let count = 0;
   table.forEach((row) => { count = Math.max(count, row.childCount); });
   return count;

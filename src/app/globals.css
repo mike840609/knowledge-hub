@@ -927,6 +927,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 }
 
 /* The ⌘K preview's query terms, drawn like the result rows' <mark> (HighlightedSearchText). */
+::highlight(search-arrival),
 ::highlight(search-preview) {
   background-color: var(--kh-highlight);
   color: var(--kh-text);
@@ -1368,8 +1369,9 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
    viewport; it wraps onto as many rows as the phone needs, 44px buttons, under the lists and menus drawn at 50. */
 .kh-format-bar {
   position: fixed; left: 0; right: 0; z-index: 30;
-  /* Wraps when the phone cannot fit every control: a hidden row of actions was four swipes away. */
-  display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+  /* Nine 44px targets fit across a 412px phone when only the rows have a gap.
+     The visually hidden separators also participate in flex spacing. */
+  display: flex; flex-wrap: wrap; align-items: center; row-gap: 2px;
   padding: 0 4px env(safe-area-inset-bottom);
   @apply border-t border-kh-border bg-kh-bg-raised shadow-popover;
   animation: kh-fade-in theme("transitionDuration.120") theme("transitionTimingFunction.out");
@@ -1452,4 +1454,10 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 :root[data-nav-collapsed="true"] [data-nav-restoring] {
   width: theme("spacing.12");
   overflow: hidden;
+}
+
+/* The reader can leave focus mode without changing the saved navigation or width settings. */
+aside[aria-label="Workspace navigation"]:has(~ * [data-focus-mode]),
+.kh-document-pane:has([data-focus-mode]) :is(.kh-outline-rail, .kh-outline-rail-left, .kh-outline-inline) {
+  display: none !important;
 }
