@@ -207,10 +207,11 @@ export function ShareLinkDialog({
   const general = active.filter(link => link.audience === "LINK");
   const groups = active.filter(link => link.audience === "NAMED");
   const publicAccess = general.length > 0;
+  const canRevokeAll = general.length > 1;
 
   useEffect(() => {
     setConfirmingRestriction(false);
-  }, [publicAccess]);
+  }, [general.length]);
 
   // Ask the server again at expiry, including for a dialog left open overnight.
   useEffect(() => {
@@ -224,7 +225,7 @@ export function ShareLinkDialog({
   }, [links, isDocument, load, busy]);
 
   const restrict = async () => {
-    if (!target || !isDocument || busy) return;
+    if (!target || !isDocument || busy || !canRevokeAll) return;
     readGeneration.current += 1;
     setBusy(true);
     setError(null);
@@ -429,18 +430,17 @@ export function ShareLinkDialog({
                     <div className="flex items-center gap-2">
                       {publicAccess ? <Globe size={16} aria-hidden /> : <LockKeyhole size={16} aria-hidden />}
                       <span role="status" className="text-body font-medium">
-                        {publicAccess ? `Anyone with the link (${general.length})` : "Restricted"}
+                        {publicAccess ? `Anyone with the link (${general.length})` : "No active public links"}
                       </span>
                     </div>
-                    {publicAccess && <Button variant="secondary" size="sm" disabled={busy} aria-expanded={confirmingRestriction} onClick={() => setConfirmingRestriction(!confirmingRestriction)}>
-                      {confirmingRestriction ? "Cancel" : "Switch to Restricted"}
+                    {canRevokeAll && <Button variant="secondary" size="sm" disabled={busy} aria-expanded={confirmingRestriction} onClick={() => setConfirmingRestriction(!confirmingRestriction)}>
+                      {confirmingRestriction ? "Cancel" : "Revoke all public links"}
                     </Button>}
                   </div>
-                  {publicAccess && confirmingRestriction && <div className="space-y-2 text-body-sm">
-                    <p>Revoke all general links for this document? Named recipients keep access. Folder and source links stay active.</p>
-                    <Button variant="danger" disabled={busy} onClick={() => void restrict()}>Confirm restriction</Button>
+                  {canRevokeAll && confirmingRestriction && <div className="space-y-2 text-body-sm">
+                    <p>Revoke all {general.length} public links for this document? Named recipients keep access. Folder and source links stay active.</p>
+                    <Button variant="danger" disabled={busy} onClick={() => void restrict()}>Confirm revoke all</Button>
                   </div>}
-                  {!publicAccess && <p className="text-body-sm text-kh-text-muted">No general links to this document.</p>}
                   {linkRows(general)}
                   {groups.length > 0 && (
                     <>
@@ -449,7 +449,7 @@ export function ShareLinkDialog({
                         <span className="text-caption font-normal text-kh-text-muted">Sign-in required</span>
                       </h4>
                       {publicAccess && <p role="note" className="text-body-sm text-kh-text-muted">
-                        Anyone with a general link can still read this document, even after you remove them below.
+                        Anyone with a public link can still read this document, even after you remove them below.
                       </p>}
                       {linkRows(groups)}
                     </>

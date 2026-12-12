@@ -88,9 +88,9 @@ test.describe("named-recipient share, end to end", () => {
     await expect(access.getByText("Anyone with the link (2)")).toBeVisible();
     await expect(access.locator("[data-share-link]")).toHaveCount(3);
     await expect(dialog.getByRole("note")).toContainText("even after you remove them");
-    await dialog.getByRole("button", { name: "Switch to Restricted" }).click();
-    await dialog.getByRole("button", { name: "Confirm restriction" }).click();
-    await expect(dialog.getByText("Restricted", { exact: true })).toBeVisible(ROUND_TRIP);
+    await dialog.getByRole("button", { name: "Revoke all public links" }).click();
+    await dialog.getByRole("button", { name: "Confirm revoke all" }).click();
+    await expect(dialog.getByText("No active public links", { exact: true })).toBeVisible(ROUND_TRIP);
     await expect(dialog.locator(`[data-share-link="${named}"]`)).toContainText("Phase3 nonCreator");
     for (const path of paths) expect((await request.get(phase3UnconfiguredOrigin() + path)).status()).toBe(404);
     expect((await request.get(phase3Origin(A) + named + "/open")).status()).toBe(200);
@@ -111,7 +111,7 @@ test.describe("named-recipient share, end to end", () => {
     // The suggestions float over the form, so the Create button stays put; and they open whichever way
     // keeps every row inside the dialog, which would otherwise clip them.
     // Measured once the links below have loaded, since the centred dialog moves while they do.
-    await expect(dialog.getByText("Restricted")).toBeVisible(ROUND_TRIP);
+    await expect(dialog.getByText("No active public links")).toBeVisible(ROUND_TRIP);
     const create = dialog.getByRole("button", { name: "Create link" });
     const before = (await create.boundingBox())!;
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("Phase3");

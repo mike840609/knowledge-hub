@@ -108,17 +108,20 @@ function createSummary() {
 
 const click = (label: string) => act(async () => { byText<HTMLButtonElement>("button", label)!.click(); });
 
-it("starts restricted and explains each grant before creating it", async () => {
+it("shows an empty public list, then only per-link revocation for one public link", async () => {
   await open();
   expect(createSummary()).toMatch(/without signing in.*expires after 30 days.*download.*Markdown.*frontmatter/i);
   expect(document.body.textContent).toContain("Current access");
-  expect(document.body.textContent).toContain("Restricted");
+  expect(document.body.textContent).toContain("No active public links");
+  expect(byText("button", "Revoke all public links")).toBeUndefined();
   await act(async () => { mode("Specific people").click(); });
   expect(createSummary()).toMatch(/after signing in.*no expiry.*download.*Markdown.*frontmatter/i);
   await act(async () => { mode("Anyone with the link").click(); });
   await click("Create link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
-  expect(document.body.textContent).toContain("Switch to Restricted");
+  expect(byText("button", "Revoke")).toBeTruthy();
+  expect(byText("button", "Revoke all public links")).toBeUndefined();
+  expect(document.body.textContent).not.toContain("No active public links");
 });
 
 it("confirms restriction once for all general links and keeps the named group", async () => {
@@ -132,27 +135,28 @@ it("confirms restriction once for all general links and keeps the named group", 
   await act(async () => { mode("Specific people").click(); });
   expect(current.textContent).toBe(before);
   expect(posts()).toHaveLength(0);
-  await click("Switch to Restricted");
+  await click("Revoke all public links");
+  expect(current.textContent).toContain("Revoke all 2 public links for this document?");
   await click("Cancel");
   expect(calls.some(call => call.method === "PATCH")).toBe(false);
-  await click("Switch to Restricted");
-  await click("Confirm restriction");
+  await click("Revoke all public links");
+  await click("Confirm revoke all");
   expect(calls.filter(call => call.method === "PATCH")).toEqual([{url:"/api/documents/doc-1/share-links", method:"PATCH", body:{generalAccess:"RESTRICTED"}}]);
   expect(document.body.textContent).toContain("Expired or revoked (2)");
   expect(document.body.textContent).toContain("No one yet");
   expect(document.body.textContent).not.toContain("even after you remove them");
-  expect(document.body.textContent).toContain("No general links to this document.");
+  expect(document.body.textContent).toContain("No active public links");
 });
 
-it("shows general access after a failed restriction", async () => {
-  existingLinks = [link({})];
+it("keeps public access visible after bulk revocation fails", async () => {
+  existingLinks = [link({id:"one"}), link({id:"two"})];
   await open();
-  await click("Switch to Restricted");
+  await click("Revoke all public links");
   vi.mocked(fetch).mockResolvedValueOnce(json({ error: { code: "INTERNAL_ERROR", message: "Failed" } }, 500));
-  await click("Confirm restriction");
+  await click("Confirm revoke all");
   expect(document.querySelector('[role="alert"]')).toBeTruthy();
   expect(document.body.textContent).toContain("Anyone with the link");
-  expect(document.body.textContent).toContain("Confirm restriction");
+  expect(document.body.textContent).toContain("Confirm revoke all");
 });
 
 it.each([
@@ -295,26 +299,41 @@ it("drops an older expiry response if a new general link was created meanwhile",
     await click("Create link");
     await act(async () => { release(json({ links: [] })); });
     expect(document.querySelector('[data-share-link="/s/tok-new"]')).toBeTruthy();
-    expect(document.body.textContent).toContain("Switch to Restricted");
+    expect(document.body.textContent).toContain("Revoke all public links");
   } finally {
     vi.useRealTimers();
   }
 });
 
-it("returns to Restricted at expiry and clears the pending confirmation", async () => {
-  existingLinks = [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })];
+it.each([0, 1])("clears bulk confirmation when expiry leaves %i public links", async remaining => {
+  const other = link({ id: "other", path: "/s/other" });
+  existingLinks = [other, link({ expiresAt: new Date(Date.now() + 10000).toISOString() })];
   vi.useFakeTimers();
   try {
     await open();
-    await click("Switch to Restricted");
-    existingLinks = [];
+    await click("Revoke all public links");
+    existingLinks = remaining ? [other] : [];
     await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
-    expect(document.body.textContent).toContain("No general links to this document.");
+    expect(document.body.textContent).toContain(remaining ? "Anyone with the link (1)" : "No active public links");
     expect(createButton().disabled).toBe(false);
-    expect(byText("button", "Confirm restriction")).toBeUndefined();
+    expect(byText("button", "Confirm revoke all")).toBeUndefined();
+    expect(byText("button", "Revoke all public links")).toBeUndefined();
+    expect(calls.some(call => call.method === "PATCH")).toBe(false);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("excludes named and inactive links from the public bulk action threshold", async () => {
+  existingLinks = [
+    link({ id: "public" }),
+    link({ id: "inactive", active: false }),
+    link({ id: "named", audience: "NAMED", recipientCount: 0 }),
+  ];
+  await open();
+  expect(document.body.textContent).toContain("Anyone with the link (1)");
+  expect(document.body.textContent).toContain("even after you remove them");
+  expect(byText("button", "Revoke all public links")).toBeUndefined();
 });
 
 it("reveals the correct URL for manual copying when clipboard access fails", async () => {
