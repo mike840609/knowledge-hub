@@ -4,6 +4,7 @@ import type { KnowledgeTreeNode } from "../domain/tree-node";
 export type TreeViewNode = KnowledgeTreeNode & { title: string | null; pageIcon?: string | null; documentStatus: "ACTIVE" | "ARCHIVED" | null; currentRevisionId: string | null };
 
 export type DocumentSummary = {
+  emptyRevisionId?: string;
   documentId: string; sourceId: string; title: string; updatedAt: Date;
   ownership: "SOURCE_MANAGED" | "HUB_MANAGED";
   status: "ACTIVE" | "ARCHIVED"; sourceStatus: "ACTIVE" | "ARCHIVED";

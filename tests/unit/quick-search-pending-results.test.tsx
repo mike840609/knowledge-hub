@@ -213,3 +213,20 @@ it("leaves IME candidate selection to the input, including Safari's final Enter"
   await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true })); });
   expect(navigation.push).not.toHaveBeenCalled();
 });
+
+it("remembers completed searches per user and allows deleting individual entries", async () => {
+  await act(async () => root.render(<QuickSearch workspaceId="ws-1" userId="me" />));
+  const open = async () => {
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    return document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  };
+  const input = await open();
+  await type(input, "ship");
+  await answer("ship", [hit("one", "Shipping")]);
+  await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  await open();
+  const remove = document.querySelector<HTMLButtonElement>('[aria-label="Remove search: ship"]');
+  expect(remove).toBeTruthy();
+  await act(async () => remove!.click());
+  expect(localStorage.getItem("kh:searches:me:ws-1")).toBe("[]");
+});

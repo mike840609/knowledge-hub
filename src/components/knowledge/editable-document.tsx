@@ -16,6 +16,7 @@ import { readStored, writeStored } from "@/components/shell/use-persisted-state"
 import { governanceFailure, governanceRequest, GovernanceError, transientSaveFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeText } from "@/lib/merge-text";
+import { ArchiveEmptyNote } from "./archive-empty-note";
 import { DocumentPosition } from "./document-position";
 import { hasNewNoteDraft, takeNewNote } from "./new-note-starter";
 import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
@@ -661,6 +662,10 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         flushEditor(); void writer?.flush();
       }
     }}>
+      {editable && ready && !recovery && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
+        savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
+        <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+          sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
       {ready && !source && !failed && <DocumentPosition userId={userId} documentId={detail.inspectorData.documentId} />}
       {!ready && !source && !failed && !recovery ? standIn : null}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>

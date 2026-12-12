@@ -44,7 +44,10 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>) {
     };
     const now = (event: Event) => {
       event.preventDefault();
-      if (!composing) search();
+      if (composing) return;
+      const query = form.querySelector<HTMLInputElement>("#search-q")?.value;
+      if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
+      search();
     };
     form.addEventListener("compositionstart", start);
       form.addEventListener("compositionend", end);

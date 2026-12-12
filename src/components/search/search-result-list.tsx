@@ -77,6 +77,8 @@ export function SearchResultList({ label, children }: { label: string; children:
     <ul ref={listRef} aria-label={label} onKeyDown={handleKeyDown} onClickCapture={event => {
       if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const data = (event.target as Element).closest<HTMLElement>(ROW)?.dataset;
+      const query = new URLSearchParams(window.location.search).get("q");
+      if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
       if (data?.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
     }} className="-mx-3 flex flex-col gap-0.5">
       {children}

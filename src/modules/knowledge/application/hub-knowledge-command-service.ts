@@ -35,7 +35,7 @@ export interface HubKnowledgeCommandService {
   createFolder(caller: CallerContext, input: { sourceId: string; parentId: string | null; name: string; position?: number }): Promise<{ treeNodeId: string }>;
   moveTreeNode(caller: CallerContext, input: MoveTreeNodeInput): Promise<void>;
   reorderTreeNode(caller: CallerContext, input: { nodeId: string; newPosition: number }): Promise<void>;
-  archiveDocument(caller: CallerContext, documentId: string): Promise<void>;
+  archiveDocument(caller: CallerContext, documentId: string, expectedRevisionId?: string): Promise<void>;
   restoreDocument(caller: CallerContext, documentId: string): Promise<void>;
   archiveFolder(caller: CallerContext, treeNodeId: string): Promise<void>;
   restoreFolder(caller: CallerContext, treeNodeId: string): Promise<void>;
@@ -108,8 +108,8 @@ export class HubKnowledgeCommandServiceImpl implements HubKnowledgeCommandServic
     return this.unitOfWork.run((repositories) => reorderTreeNodeInTransaction(repositories, caller, input));
   }
 
-  async archiveDocument(caller: CallerContext, documentId: string): Promise<void> {
-    return this.unitOfWork.run((repositories) => archiveDocumentInTransaction(repositories, caller, documentId));
+  async archiveDocument(caller: CallerContext, documentId: string, expectedRevisionId?: string): Promise<void> {
+    return this.unitOfWork.run((repositories) => archiveDocumentInTransaction(repositories, caller, documentId, expectedRevisionId));
   }
 
   async restoreDocument(caller: CallerContext, documentId: string): Promise<void> {

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
 import type { TreeLoadState } from "./source-tree-cache";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Dialog } from "@base-ui-components/react/dialog";
@@ -25,7 +26,7 @@ const TOP = "top";
  * reader can see — and what it offers is only that: the server decides what happens, and refuses a
  * destination archived or gone since this list was made, in words beside the list.
  */
-export function MoveDialogHost({ workspaceId, collections, ensureTree, retryTree, treeStates }: { workspaceId: string; collections: Collections; ensureTree?: (id: string) => Promise<void>; retryTree?: (id: string) => Promise<void>; treeStates?: Record<string, TreeLoadState> }) {
+export function MoveDialogHost({ userId, workspaceId, collections, ensureTree, retryTree, treeStates }: { userId?: string; workspaceId: string; collections: Collections; ensureTree?: (id: string) => Promise<void>; retryTree?: (id: string) => Promise<void>; treeStates?: Record<string, TreeLoadState> }) {
   const [request, setRequest] = useState<MoveRequest | null>(null);
   useEffect(() => {
     const open = (event: Event) => {
@@ -37,20 +38,25 @@ export function MoveDialogHost({ workspaceId, collections, ensureTree, retryTree
   }, []);
   useEffect(() => { if (request) void ensureTree?.(request.sourceId); }, [request, ensureTree]);
   const state = request ? treeStates?.[request.sourceId] : undefined;
-  return <MoveDialog workspaceId={workspaceId} request={request} collections={collections} loading={!!ensureTree && !!request && (!state || state.status === "loading")} failed={state?.status === "error"} onRetry={() => { if (request) void retryTree?.(request.sourceId); }} onClose={() => setRequest(null)} />;
+  return <MoveDialog userId={userId} workspaceId={workspaceId} request={request} collections={collections} loading={!!ensureTree && !!request && (!state || state.status === "loading")} failed={state?.status === "error"} onRetry={() => { if (request) void retryTree?.(request.sourceId); }} onClose={() => setRequest(null)} />;
 }
 
-function MoveDialog({ workspaceId, request, collections, onClose, loading, failed, onRetry }: { workspaceId: string; request: MoveRequest | null; collections: Collections; onClose: () => void; loading?: boolean; failed?: boolean; onRetry?: () => void }) {
+function MoveDialog({ userId, workspaceId, request, collections, onClose, loading, failed, onRetry }: { userId?: string; workspaceId: string; request: MoveRequest | null; collections: Collections; onClose: () => void; loading?: boolean; failed?: boolean; onRetry?: () => void }) {
   const mutations = useTreeMutations(workspaceId);
   const errorId = useId();
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [recent, remember, restored] = usePersistedJson<string[]>(
+    "kh:move:" + userId + ":" + workspaceId + ":" + request?.sourceId, [], isStringArray,
+  );
+  const [newFolder, setNewFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
     setSelected(null);
     setQuery("");
+    setNewFolder(null);
     setProblem(null);
     setBusy(false);
   }, [request]);
@@ -102,13 +108,35 @@ function MoveDialog({ workspaceId, request, collections, onClose, loading, faile
   const showTop = "top level".includes(needle);
   const visibleDestinations = found?.destinations.filter(destination => destination.path.toLocaleLowerCase().includes(needle)) ?? [];
 
+  const recentIds = restored && !needle ? recent : [];
+  const ranked = [...visibleDestinations].sort((a, b) =>
+    (recentIds.includes(a.id) ? recentIds.indexOf(a.id) : Infinity) -
+    (recentIds.includes(b.id) ? recentIds.indexOf(b.id) : Infinity));
+  const chosen = found?.destinations.find(folder => folder.id === selected);
+  const creating = newFolder !== null;
+
   async function submit() {
-    if (!request || !found || selected === null || busy) return;
-    const toParentId = selected === TOP ? null : selected;
-    if (toParentId === found.item.parentId) return;
-    const destination = toParentId === null ? null : found.destinations.find((candidate) => candidate.id === toParentId)?.label ?? null;
+    if (!request || !found || busy || (selected && selected !== TOP && !chosen)) return;
+    let toParentId = chosen?.id ?? null;
+    let destination = chosen?.label ?? null;
+    if (creating ? !newFolder.trim() : !selected || toParentId === found.item.parentId) return;
     setBusy(true);
     setProblem(null);
+    if (creating) {
+      const name = newFolder.trim();
+      const created = await mutations.createFolder({ name, parentId: toParentId, sourceId: request.sourceId });
+      if (!created.ok || !created.treeNodeId) {
+        setBusy(false);
+        setProblem(created.ok ? "Refresh to see the new folder." : created.message);
+        return;
+      }
+      toParentId = created.treeNodeId;
+      destination = name;
+      // A retry after a refused move must never create the folder twice.
+      setNewFolder(null);
+      setSelected(toParentId);
+      setQuery("");
+    }
     const result = await mutations.moveNode({
       sourceId: request.sourceId,
       nodeId: found.item.id,
@@ -119,9 +147,13 @@ function MoveDialog({ workspaceId, request, collections, onClose, loading, faile
     setBusy(false);
     if (result.ok) {
       // Where it went is shown open, not behind a folder that was collapsed.
-      if (toParentId !== null) requestRevealFolder(toParentId);
+      if (toParentId !== null) {
+        const id = toParentId;
+        remember(list => [id, ...list.filter(item => item !== id)].slice(0, 4));
+        requestRevealFolder(id);
+      }
       onClose();
-    } else setProblem(result.message);
+    } else setProblem(creating ? "Folder created. " + result.message : result.message);
   }
 
   const option = (id: string, name: string, depth: number, disabled: boolean, path = name) => (
@@ -171,6 +203,12 @@ function MoveDialog({ workspaceId, request, collections, onClose, loading, faile
                   void submit();
                 }}
               >
+                {creating ? <div className="mb-3 space-y-2">
+                  <label className="block text-body-sm">New folder in {chosen?.displayPath ?? "Top level"}
+                    <Input autoFocus maxLength={255} value={newFolder} disabled={busy} onChange={event => setNewFolder(event.target.value)} />
+                  </label>
+                  <Button type="button" variant="ghost" disabled={busy} onClick={() => setNewFolder(null)}>Choose another destination</Button>
+                </div> : <>
                 <Input type="search" aria-label="Find a folder" placeholder="Find a folder" value={query} disabled={busy} onChange={event => {
                   setQuery(event.target.value);
                   setSelected(null);
@@ -188,10 +226,15 @@ function MoveDialog({ workspaceId, request, collections, onClose, loading, faile
                 >
                   <legend className="sr-only">Destination</legend>
                   {showTop ? option(TOP, "Top level", 0, found.item.parentId === null) : null}
-                  {visibleDestinations.map(destination => option(destination.id, destination.label, destination.depth + 1, destination.id === found.item.parentId, destination.displayPath))}
+                  {ranked.map(destination => option(destination.id, destination.label, recentIds.includes(destination.id) ? 0 : destination.depth + 1, destination.id === found.item.parentId, destination.displayPath + (recentIds.includes(destination.id) ? " · Recent" : "")))}
                   {needle && !showTop && visibleDestinations.length === 0 ? <p role="status" className="px-2 py-2 text-body-sm text-kh-text-muted">No folders match.</p> : null}
                 </fieldset>
                 {visibleDestinations.some(destination => destination.displayPath !== destination.path && destination.displayPath !== "Folder: Top level") ? <p className="mt-2 text-caption text-kh-text-muted">Matching paths are numbered in tree order.</p> : null}
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => {
+                  setProblem(null);
+                  setNewFolder(query.trim());
+                }}>New folder…</Button>
+                </>}
                 {problem ? (
                   <p id={errorId} role="alert" className="mt-2 text-body text-kh-danger">
                     {problem}
@@ -201,8 +244,8 @@ function MoveDialog({ workspaceId, request, collections, onClose, loading, faile
                   <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
                     Cancel
                   </Button>
-                  <Button type="submit" disabled={busy || selected === null}>
-                    {busy ? "Moving…" : "Move"}
+                  <Button type="submit" disabled={busy || (creating ? !newFolder.trim() : selected === null)}>
+                    {busy ? "Moving…" : creating ? "Create and move" : "Move"}
                   </Button>
                 </div>
               </form>

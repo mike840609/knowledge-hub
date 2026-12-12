@@ -1,5 +1,6 @@
 "use client";
 
+import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
@@ -150,6 +151,9 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const runAction = useActionRunner({ onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
   const keyOf = (doc: Doc) => documentShortcutKey(doc.sourceId, doc.documentId);
   const lists = homeLists({ documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt });
+  const draftIds = new Set(drafts.map(draft => draft.key));
+  const emptyNotes = documents.filter(doc => doc.emptyRevisionId && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE"
+    && !draftIds.has("draft:" + doc.documentId));
   const activeDocumentCount = documents.filter(doc => doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE").length;
   const [showAllRecent, setShowAllRecent] = useState(false);
   const hiddenRecent = lists.recent.length - RECENT_SHOWN;
@@ -269,6 +273,20 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           {lists.drafts.length ? <Section title="Drafts" count={lists.drafts.length}>
             <ul onKeyDown={navigateListRows} className="space-y-0.5">{lists.drafts.map(draftRow)}</ul>
           </Section> : null}
+          {confirmed && access.actions.canWrite && emptyNotes.length > 0 && (
+            <details className="px-3 text-body-sm">
+              <summary className="kh-focus-ring cursor-pointer text-kh-text-secondary">Empty notes ({emptyNotes.length})</summary>
+              <p className="py-2 text-caption text-kh-text-muted">Untitled notes with no edits. Open one to check it, or archive it here.</p>
+              <ul className="max-h-64 overflow-y-auto">
+                {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
+                  <Link className="kh-focus-ring truncate py-2" href={"/w/" + workspaceId + "/knowledge/" + doc.sourceId + "/" + doc.documentId}>
+                    {doc.sourceName} · {doc.title} · {new Date(doc.updatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC
+                  </Link>
+                  <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} />
+                </li>)}
+              </ul>
+            </details>
+          )}
           <Section title="Recent">
             {lists.recent.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{recentShown.map(recentRow)}</ul>
               : <EmptyLine>Documents you edit or open will appear here.{activeDocumentCount === 0 && dismissed ? <ReopenGuidanceMenuItem workspaceId={workspaceId} surface="empty" /> : null}</EmptyLine>}
