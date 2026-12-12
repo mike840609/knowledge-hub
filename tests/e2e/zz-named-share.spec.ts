@@ -62,12 +62,34 @@ async function openShareDialog(page: Page) {
 
 async function chooseSpecificPeople(page: Page) {
   const dialog = await openShareDialog(page);
-  await dialog.locator("label", { hasText: "Specific people" }).click();
-  await expect(dialog.getByRole("radio", { name: /Specific people/ })).toBeChecked();
+  await expect(dialog.getByRole("heading", { name: "People with access" })).toBeVisible(ROUND_TRIP);
   return dialog;
 }
 
 test.describe("named-recipient share, end to end", () => {
+  test("restricting general access disables both public URLs and keeps the signed-in reader", async ({ page, request }) => {
+    const owner = phase3Origin("reviewOwner");
+    const workspace = await personalWorkspace(request, owner);
+    await personalWorkspace(request, phase3Origin(A));
+    const doc = await apiDocument(request, owner, workspace, `Mixed access ${Date.now()}`, "Shared article.");
+    const create = async (data: object) => {
+      const response = await request.post(`${owner}/api/documents/${doc.documentId}/share-links`, { data });
+      expect(response.status()).toBe(201);
+      return (await response.json()).link.path as string;
+    };
+    const named = await create({ recipients: [phase3UserId(A)] });
+    const paths = [await create({ expiresInDays: 1 }), await create({ expiresInDays: 7 })];
+    await page.goto(`${owner}/w/${workspace}/knowledge/${doc.sourceId}/${doc.documentId}`);
+    const dialog = await openShareDialog(page);
+    await expect(dialog.getByRole("note")).toContainText("even after you remove them");
+    await dialog.getByRole("button", { name: "Switch to Restricted" }).click();
+    await dialog.getByRole("button", { name: "Confirm restriction" }).click();
+    await expect(dialog.getByRole("button", { name: "Allow anyone with the link" })).toBeVisible(ROUND_TRIP);
+    await expect(dialog.locator(`[data-share-link="${named}"]`)).toContainText("Phase3 nonCreator");
+    for (const path of paths) expect((await request.get(phase3UnconfiguredOrigin() + path)).status()).toBe(404);
+    expect((await request.get(phase3Origin(A) + named + "/open")).status()).toBe(200);
+  });
+
   test("the owner names two people; one reads and comments, a mention reaches the other, and removal ends it", async ({ page, request }) => {
     test.setTimeout(90_000);
     const owner = phase3Origin("reviewOwner"), reader = phase3Origin(A);
@@ -83,8 +105,8 @@ test.describe("named-recipient share, end to end", () => {
     // The suggestions float over the form, so the Create button stays put; and they open whichever way
     // keeps every row inside the dialog, which would otherwise clip them.
     // Measured once the links below have loaded, since the centred dialog moves while they do.
-    await expect(dialog.getByText("No active links.")).toBeVisible(ROUND_TRIP);
-    const create = dialog.getByRole("button", { name: "Create link" });
+    await expect(dialog.getByText("Restricted")).toBeVisible(ROUND_TRIP);
+    const create = dialog.getByRole("button", { name: "Add people" });
     const before = (await create.boundingBox())!;
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("Phase3");
     const suggestions = dialog.getByRole("listbox", { name: "People matching your search" });
@@ -98,8 +120,8 @@ test.describe("named-recipient share, end to end", () => {
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("");
     await pickRecipient(dialog, "P3-102", "Phase3 nonCreator");
     await pickRecipient(dialog, "P3-105", "Phase3 viewer");
-    await dialog.getByLabel(/Label/).fill("named flow");
-    await dialog.getByRole("button", { name: "Create link" }).click();
+    await dialog.getByLabel(/Group label/).fill("named flow");
+    await dialog.getByRole("button", { name: "Add people" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("2 people", ROUND_TRIP);
     const token = (await item.getAttribute("data-share-link"))!.slice("/s/".length);
@@ -145,7 +167,6 @@ test.describe("named-recipient share, end to end", () => {
     // The owner comes back to the dialog and removes A.
     await page.goto(`${owner}/w/${ownerWorkspace}/knowledge/${doc.sourceId}/${doc.documentId}`);
     const manage = (await openShareDialog(page)).locator(`[data-share-link="/s/${token}"]`);
-    await manage.getByRole("button", { name: "Manage people" }).click();
     await manage.getByRole("button", { name: "Remove Phase3 nonCreator from this link" }).click();
     await expect(manage).toContainText("1 person", ROUND_TRIP);
     await expect(manage.getByRole("list", { name: "People who can open this link" }).getByText(/Phase3 nonCreator/)).toHaveCount(0);

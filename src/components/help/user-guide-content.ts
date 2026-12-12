@@ -142,7 +142,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"開啟 Tasks"},{target:"taskSetup",label:"設定 Task export"}]),
       section("sharing-export","分享、匯出與使用範圍",[
-        "分享前確認內容可公開給連結持有人；對方免登入即可閱讀，也會看到文章後續變更。",
+        "在 People with access 指定需登入的對象。General access 的一般連結允許持有人免登入閱讀，即使已從指定名單移除。切回 Restricted 會撤銷文章的所有一般連結，保留指定名單、資料夾與來源分享。",
         "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Saved shares，或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
         "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，不含草稿、歷史版本或附件，不能當作完整備份。",
@@ -289,7 +289,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"Open Tasks"},{target:"taskSetup",label:"Set up export"}]),
       section("sharing-export","Share, export and workspace scope",[
-        "Before sharing, confirm the content is suitable for link holders. Anyone holding a link can read without signing in; a link to specific people opens only for them, after signing in. Either sees later article changes.",
+        "People with access lists signed-in recipients. General links allow anyone to read without signing in, even after removal from a group. Switching to Restricted revokes all general links for the article and preserves named groups, folder links and source links.",
         "Manage expiry and revocation in Share link. Open Shares for My shares, Saved shares, or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
         "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",

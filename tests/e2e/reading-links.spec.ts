@@ -339,6 +339,7 @@ test.describe("a shared document does not resolve links", () => {
     await page.goto(shared.url);
     await page.locator("main").getByRole("button", { name: "Share link…" }).click();
     const dialog = page.getByRole("dialog", { name: "Share link" });
+    await dialog.getByRole("button", { name: "Allow anyone with the link" }).click();
     await dialog.getByRole("button", { name: "Create link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toBeVisible(ROUND_TRIP);

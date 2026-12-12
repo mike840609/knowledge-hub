@@ -43,7 +43,7 @@ const SHOTS:Record<string,Shot[]>={
     {light:syncLight,dark:syncDark,path:["Sources › your source","Sources › 你的來源"],en:"① Update from folder picks the folder again. If this browser remembers the folder, Check for changes appears beside it.",zh:"① 按 Update from folder 重新選資料夾；若這個瀏覽器記得該資料夾，旁邊會多一個 Check for changes。"}],
   reading:[{light:readingLight,dark:readingDark,path:["Knowledge › article","Knowledge › 文章"],en:"① Pick an article in the tree, ② read it on the right; synced articles are read only.",zh:"① 在左側文件樹選文章，② 右側閱讀；資料夾同步的文章為唯讀。"}],
   insights:[{light:insightsLight,dark:insightsDark,path:["Insights","Insights"],en:"① 7 days / 30 days changes only reading activity and recent changes.",zh:"① 切換 7 days／30 days，只影響閱讀活動與近期變更。"}],
-  "sharing-export":[{light:shareLight,dark:shareDark,path:["Knowledge › article › Share link","Knowledge › 文章 › Share link"],en:"① Set a label and expiry, then Create link; ② Copy link.",zh:"① 設定標籤與期限後按 Create link，② 按 Copy link 複製連結。"}],
+  "sharing-export":[{light:shareLight,dark:shareDark,path:["Knowledge › article › Share link","Knowledge › 文章 › Share link"],en:"Under General access, choose Allow anyone with the link, set expiry and choose Create link. ① Switch to Restricted revokes all general links after confirmation. ② Copy link copies this URL.",zh:"在 General access 選 Allow anyone with the link，設定期限後按 Create link。① 按 Switch to Restricted 並確認可撤銷所有一般連結。② 按 Copy link 複製這條連結。"}],
   inbox:[
     {light:inboxLight,dark:inboxDark,path:["My Space › Inbox","My Space › 收件匣"],
       en:"① Switch relationship with All / My documents / Following / Mentions; ② select a discussion to read it in the pane; ③ reply or Resolve, and Open document opens the article.",

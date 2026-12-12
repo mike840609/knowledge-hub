@@ -40,8 +40,13 @@ beforeEach(() => {
     calls.push({ url, method, body });
     if (url === "/api/documents/doc-1/share-links" && method === "GET") return json({ links: existingLinks });
     if (/^\/api\/(tree-nodes\/folder-1|sources\/source-1)\/share-links$/.test(url) && method === "GET") return json({ links: [] });
-    if (url === "/api/documents/doc-1/share-links" && method === "POST") {
-      return json({ link: body.recipients ? link({ id: "link-new", path: "/s/tok-new", label: body.label ?? null, audience: "NAMED", recipientCount: body.recipients.length }) : link({ id: "link-new", path: "/s/tok-new", expiresAt: "2026-12-03T00:00:00.000Z" }) }, 201);
+    if (method === "POST" && url.endsWith("/share-links")) {
+      if (body.recipients) recipients = [ALICE, BOB].filter(person => body.recipients.includes(person.id)).map(person => ({ ...person, userId: person.id, addedAt: "" }));
+      return json({ link: body.recipients ? link({ id: "link-new", path: "/s/tok-new", label: body.label ?? null, audience: "NAMED", recipientCount: body.recipients.length }) : link({ id: "link-new", path: "/s/tok-new", expiresAt: "2099-12-03T00:00:00.000Z" }) }, 201);
+    }
+    if (url === "/api/documents/doc-1/share-links" && method === "PATCH") {
+      existingLinks = existingLinks.map(item => (item as { audience: string }).audience === "LINK" ? { ...(item as object), active: false } : item);
+      return new Response(null, { status: 204 });
     }
     if (url.startsWith("/api/share-recipients/candidates")) return json({ candidates: [ALICE, BOB] });
     if (/\/api\/share-links\/[^/]+\/recipients$/.test(url) && method === "GET") return json({ recipients });
@@ -73,14 +78,14 @@ afterEach(() => {
 
 async function open(target: ShareTarget = DOC) {
   await act(async () => { root.render(createElement(ToastProvider, null, createElement(ShareLinkDialog, { target, onOpenChange: () => {} }))); });
-  await flush();
+  if (vi.isFakeTimers()) await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+  else await flush();
 }
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const byText = <T extends HTMLElement>(selector: string, text: string) => [...document.querySelectorAll<T>(selector)].find((node) => node.textContent?.trim() === text);
 const createButton = () => byText<HTMLButtonElement>("button", "Create link")!;
 // The audience choice is a native radio group; a reader clicks its label.
 const mode = (name: string) => [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) => label.querySelector('input[type="radio"]') && label.querySelector("span")?.textContent === name)!;
-const chosen = (name: string) => mode(name).querySelector<HTMLInputElement>("input")!.checked;
 const combobox = () => document.querySelector<HTMLInputElement>('form input[role="combobox"]')!;
 
 async function pick(query: string, name: string) {
@@ -101,11 +106,44 @@ function createSummary() {
   return summary?.textContent;
 }
 
-it("summarizes audience, expiry and the downloadable file beside link creation", async () => {
+const click = (label: string) => act(async () => { byText<HTMLButtonElement>("button", label)!.click(); });
+
+it("starts restricted and explains each grant before creating it", async () => {
   await open();
-  expect(createSummary()).toMatch(/without signing in.*expires after 30 days.*download.*Markdown.*frontmatter/i);
-  await act(async () => { mode("Specific people").click(); });
-  expect(createSummary()).toMatch(/people you choose.*after signing in.*no expiry.*download.*Markdown.*frontmatter/i);
+  expect(document.body.textContent).toMatch(/download.*Markdown.*frontmatter.*People with access.*after signing in.*no expiry.*General access.*Restricted/i);
+  expect(createButton()).toBeUndefined();
+  await click("Allow anyone with the link");
+  expect(document.body.textContent).toMatch(/without signing in.*expires after 30 days/i);
+  await click("Create link");
+  expect(posts()[0].body).toEqual({ expiresInDays: 30 });
+  expect(document.body.textContent).toContain("Switch to Restricted");
+});
+
+it("confirms restriction once for all general links and keeps the named group", async () => {
+  existingLinks = [link({id:"a"}), link({id:"b"}), link({id:"c", audience:"NAMED", recipientCount:0})];
+  await open();
+  expect(document.body.textContent).toContain("even after you remove them");
+  await click("Switch to Restricted");
+  await click("Cancel");
+  expect(calls.some(call => call.method === "PATCH")).toBe(false);
+  await click("Switch to Restricted");
+  await click("Confirm restriction");
+  expect(calls.filter(call => call.method === "PATCH")).toEqual([{url:"/api/documents/doc-1/share-links", method:"PATCH", body:{generalAccess:"RESTRICTED"}}]);
+  expect(document.body.textContent).toContain("Expired or revoked (2)");
+  expect(document.body.textContent).toContain("No one yet");
+  expect(document.body.textContent).not.toContain("even after you remove them");
+  expect(document.body.textContent).toContain("Allow anyone with the link");
+});
+
+it("shows general access after a failed restriction", async () => {
+  existingLinks = [link({})];
+  await open();
+  await click("Switch to Restricted");
+  vi.mocked(fetch).mockResolvedValueOnce(json({ error: { code: "INTERNAL_ERROR", message: "Failed" } }, 500));
+  await click("Confirm restriction");
+  expect(document.querySelector('[role="alert"]')).toBeTruthy();
+  expect(document.body.textContent).toContain("Anyone with the link");
+  expect(document.body.textContent).toContain("Confirm restriction");
 });
 
 it.each([
@@ -118,37 +156,18 @@ it.each([
   expect(createSummary()).toMatch(scope);
 });
 
-it("offers anyone-with-the-link (with expiry) first and chosen, specific people second", async () => {
+it("cannot add an empty group", async () => {
   await open();
-  expect(chosen("Anyone with the link")).toBe(true);
-  expect(chosen("Specific people")).toBe(false);
-  expect(document.body.textContent).toContain("Expires after");
-  expect(combobox()).toBeNull();
-});
-
-it("a link-mode create still sends the expiry and no recipients", async () => {
-  await open();
-  await submit();
-  expect(posts()[0].body).toEqual({ expiresInDays: 30 });
-});
-
-it("named mode hides the expiry, asks for people, and cannot create with none", async () => {
-  await open();
-  await act(async () => { mode("Specific people").click(); });
-  expect(chosen("Specific people")).toBe(true);
-  expect(document.body.textContent).not.toContain("Expires after");
-  expect(combobox()).not.toBeNull();
-  expect(createButton().disabled).toBe(true);
+  expect(byText<HTMLButtonElement>("button", "Add people")!.disabled).toBe(true);
   await submit();
   expect(posts()).toEqual([]);
 });
 
 it("a named create posts the chosen ids and no expiry key at all", async () => {
   await open();
-  await act(async () => { mode("Specific people").click(); });
   await pick("a", "愛麗絲");
   await pick("b", "鮑勃");
-  expect(createButton().disabled).toBe(false);
+  expect(byText<HTMLButtonElement>("button", "Add people")!.disabled).toBe(false);
   await submit();
   await flush();
   expect(posts()).toHaveLength(1);
@@ -156,12 +175,11 @@ it("a named create posts the chosen ids and no expiry key at all", async () => {
   expect("expiresInDays" in (posts()[0].body as object)).toBe(false);
   // The people are cleared once the link exists, so the next create starts empty.
   expect(document.querySelectorAll('ul[aria-label="Selected people"] li')).toHaveLength(0);
-  expect(createButton().disabled).toBe(true);
+  expect(byText("button", "Add people")).toBeUndefined();
 });
 
 it("a named link's row says no expiry and how many people, and copies the /open address", async () => {
   await open();
-  await act(async () => { mode("Specific people").click(); });
   await pick("a", "愛麗絲");
   await submit();
   await flush();
@@ -175,23 +193,21 @@ it("a named link's row says no expiry and how many people, and copies the /open 
 });
 
 it("an anyone-with-the-link row copies the plain /s address", async () => {
-  existingLinks = [link({ id: "l1", path: "/s/tok-1", expiresAt: "2026-12-03T00:00:00.000Z" })];
+  existingLinks = [link({ id: "l1", path: "/s/tok-1", expiresAt: "2099-12-03T00:00:00.000Z" })];
   await open();
   await act(async () => { byText<HTMLButtonElement>("button", "Copy link")!.click(); });
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok-1`);
   expect(byText("button", "Manage people")).toBeUndefined();
 });
 
-it("Manage people lists who is named, says so plainly when no one is, and adds and removes people", async () => {
+it("An expanded group lists who is named, says so plainly when no one is, and adds and removes people", async () => {
   existingLinks = [link({ id: "n1", path: "/s/tok-n", audience: "NAMED", recipientCount: 0, label: "Plan" })];
   await open();
   expect(document.body.textContent).toContain("0 people");
-  await act(async () => { byText<HTMLButtonElement>("button", "Manage people")!.click(); });
   await flush();
   expect(calls.some((call) => call.url === "/api/share-links/n1/recipients" && call.method === "GET")).toBe(true);
   expect(document.body.textContent).toContain("No one yet — only you can open it");
 
-  // Add through the picker. The panel's picker is the second combobox: the create form's is hidden in link mode.
   const input = document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => { setter.call(input, "a"); input.dispatchEvent(new Event("input", { bubbles: true })); });
@@ -215,7 +231,6 @@ it("a failed removal shows the server's message and leaves the person listed", a
   recipients = [{ userId: ALICE.id, name: ALICE.name, nameEn: ALICE.nameEn, empId: ALICE.empId, addedAt: "2026-11-03T00:00:00.000Z" }];
   existingLinks = [link({ id: "n1", path: "/s/tok-n", audience: "NAMED", recipientCount: 1 })];
   await open();
-  await act(async () => { byText<HTMLButtonElement>("button", "Manage people")!.click(); });
   await flush();
   const original = globalThis.fetch;
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (init?.method === "DELETE" ? json({ error: { code: "SHARE_LINK_NOT_FOUND", message: "That link is gone." } }, 404) : original(url, init))));
@@ -228,7 +243,6 @@ it("a failed removal shows the server's message and leaves the person listed", a
 it("a revoked named link offers no Manage people, and revoking closes the people it had open", async () => {
   existingLinks = [link({ id: "l1", path: "/s/tok-1", audience: "NAMED", recipientCount: 0 })];
   await open();
-  await act(async () => { byText<HTMLButtonElement>("button", "Manage people")!.click(); });
   await flush();
   expect(document.querySelector('[data-share-link="/s/tok-1"]')!.textContent).toContain("No one yet — only you can open it.");
   await act(async () => { byText<HTMLButtonElement>("button", "Revoke")!.click(); });
@@ -240,7 +254,7 @@ it("a revoked named link offers no Manage people, and revoking closes the people
 });
 
 it("the audience is one native radio group, locked while a link is being created", async () => {
-  await open();
+  await open({ folderNodeId: "folder-1" });
   const group = document.querySelector("fieldset")!;
   expect(group.querySelector("legend")?.textContent).toBe("Who can open it");
   const radios = [...group.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
@@ -256,4 +270,37 @@ it("the audience is one native radio group, locked while a link is being created
   await act(async () => { release(); });
   await flush();
   expect(group.disabled).toBe(false);
+});
+
+it("drops an older expiry response if a new general link was created meanwhile", async () => {
+  existingLinks = [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })];
+  vi.useFakeTimers();
+  try {
+    await open();
+    let release!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+    await click("Create link");
+    await act(async () => { release(json({ links: [] })); });
+    expect(document.querySelector('[data-share-link="/s/tok-new"]')).toBeTruthy();
+    expect(document.body.textContent).toContain("Switch to Restricted");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("returns to Restricted at expiry without changing confirmation into a creation form", async () => {
+  existingLinks = [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })];
+  vi.useFakeTimers();
+  try {
+    await open();
+    await click("Switch to Restricted");
+    existingLinks = [];
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+    expect(document.body.textContent).toContain("Allow anyone with the link");
+    expect(createButton()).toBeUndefined();
+    expect(byText("button", "Confirm restriction")).toBeUndefined();
+  } finally {
+    vi.useRealTimers();
+  }
 });
