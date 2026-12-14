@@ -15,7 +15,10 @@ Write notes, bring in documents from AI agents and sync existing folders. Search
 
 [**Take a tour**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [Live demo (sign-in)](https://knowledge-hub-pied.vercel.app/) · [Quick start](#quick-start) · [Self-host](#deployment) · [Docs](#documentation)
 
-<img src="public/sample-wiki/tour/sources.png" width="100%" alt="Knowledge maps to Notes, Agent to Agent Documents, and Sync Folder to Synced folders in the same sidebar">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.png">
+  <img src="public/sample-wiki/tour/sources.png" width="100%" alt="Knowledge maps to Notes, Agent to Agent Documents, and Sync Folder to Synced folders in the same sidebar">
+</picture>
 
 </div>
 

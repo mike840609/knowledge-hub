@@ -15,7 +15,10 @@
 
 [**免登入導覽**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [線上試用（需登入）](https://knowledge-hub-pied.vercel.app/) · [快速開始](#快速開始) · [自行部署](#部署) · [文件](#文件)
 
-<img src="public/sample-wiki/tour/sources.png" width="100%" alt="Knowledge 對應 Notes，Agent 對應 Agent Documents，Sync Folder 對應 Synced folders">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.png">
+  <img src="public/sample-wiki/tour/sources.png" width="100%" alt="Knowledge 對應 Notes，Agent 對應 Agent Documents，Sync Folder 對應 Synced folders">
+</picture>
 
 </div>
 
