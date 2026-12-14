@@ -169,3 +169,26 @@ it("draws Share as an icon button with no visible word, named for assistive tech
     await act(async () => root.unmount());
   }
 });
+
+it("lists how the page is shown first, apart from the document's own actions", async () => {
+  const actions = [
+    { id: "document.copy-link", label: "Copy link", group: "document", icon: "copy-link", section: "keep", surfaces: ["row"], effect: { kind: "copy-link", href: "/w/w1/knowledge/s1/d1" } },
+    { id: "document.archive", label: "Archive document", group: "document", icon: "archive", section: "remove", surfaces: ["row"], effect: { kind: "command", command: "document.archive", documentId: "d1", sourceId: "s1" } },
+  ] as unknown as NonNullable<HeaderProps["actions"]>;
+  const focusMode = { active: false, toggle: vi.fn() } as unknown as HeaderProps["focusMode"];
+  const { root } = await renderHeader({ actions, onRunAction: vi.fn(), focusMode, showFullWidth: true });
+  try {
+    await act(async () => (document.querySelector('[aria-label="Document actions"]') as HTMLElement).click());
+    const rows = [...document.querySelectorAll('[role="menu"] [role^="menuitem"], [role="menu"] [role="separator"]')];
+    expect(rows.map((row) => (row.getAttribute("role") === "separator" ? "—" : row.textContent?.trim()))).toEqual([
+      "Focus mode",
+      "Full width",
+      "—",
+      "Copy link",
+      "—",
+      "Archive document",
+    ]);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

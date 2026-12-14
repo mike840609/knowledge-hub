@@ -556,7 +556,7 @@ describe("action registry — folder.share (folder share spec §8)", () => {
 
   it("is labelled Share link… and asks the share dialog for the folder, on the row menu only", () => {
     const share = availableActions(context({ workspaceType: "PERSONAL", folder: folder() })).find((action) => action.id === "folder.share");
-    expect(share).toMatchObject({ label: "Share link…", group: "folder", icon: "share", surfaces: ["row"], section: "edit" });
+    expect(share).toMatchObject({ label: "Share link…", group: "folder", icon: "share", surfaces: ["row"], section: "keep" });
     expect(share?.effect).toEqual({ kind: "folder-command", command: "folder.share", nodeId: "n1", sourceId: "s1", label: "Runbooks" });
   });
 
@@ -714,13 +714,13 @@ describe("action registry — the row menu's sections (frontend-design-language 
     expect(sectionById).toEqual({
       "document.open-side-peek": "open-in",
       "document.open-new-tab": "open-in",
-      "document.copy-link": "open",
-      "document.share": "edit",
-      "document.favorite": "edit",
+      "document.copy-link": "keep",
+      "document.share": "keep",
+      "document.favorite": "keep",
       "document.duplicate": "edit",
       "document.move": "edit",
-      "folder.share": "edit",
-      "source.share": "edit",
+      "folder.share": "keep",
+      "source.share": "keep",
       "folder.new-document": "edit",
       "folder.new-folder": "edit",
       "folder.rename": "edit",
@@ -734,22 +734,28 @@ describe("action registry — the row menu's sections (frontend-design-language 
     });
   });
 
-  it("groups an editable document: open, change, open in, export, remove, each in its own order", () => {
+  it("groups an editable document: open in, keep, export, change, remove, each in its own order", () => {
     expect(sectionsOf(context({ ...personal, target: target() }))).toEqual([
-      ["document.copy-link"],
-      ["document.share", "document.favorite", "document.duplicate", "document.move"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.share", "document.favorite"],
       ["document.agent-context", "document.export"],
+      ["document.duplicate", "document.move"],
       ["document.archive"],
     ]);
   });
 
+  it("puts Lock with the other changes, after export and before Archive", () => {
+    const sections = sectionsOf(context({ ...personal, target: target({ locked: false }) }));
+    expect(sections[3]).toEqual(["document.duplicate", "document.move", "document.lock"]);
+    expect(sections.at(-1)).toEqual(["document.archive"]);
+  });
+
   it("leaves out Copy for Agent where it is not offered, without leaving a hole", () => {
     expect(sectionsOf(context({ target: target() }))).toEqual([
-      ["document.copy-link"],
-      ["document.favorite", "document.duplicate", "document.move"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.favorite"],
       ["document.export"],
+      ["document.duplicate", "document.move"],
       ["document.archive"],
     ]);
   });
@@ -757,9 +763,8 @@ describe("action registry — the row menu's sections (frontend-design-language 
   it("has no change or remove section for a read-only (source-managed) document, and no empty section", () => {
     const sections = sectionsOf(context({ ...personal, target: target({ ownership: "SOURCE_MANAGED" }) }));
     expect(sections).toEqual([
-      ["document.copy-link"],
-      ["document.share", "document.favorite"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.share", "document.favorite"],
       ["document.agent-context", "document.export"],
     ]);
     expect(sections.every((section) => section.length > 0)).toBe(true);
@@ -768,18 +773,16 @@ describe("action registry — the row menu's sections (frontend-design-language 
   it("drops every section a caller who cannot write may not use, down to the one that is left", () => {
     const none = { canWrite: false, canImport: false, canSearch: false, canInspectSources: false, canOpenSettings: false };
     expect(sectionsOf(context({ can: none, confirmed: false, target: target({ status: "ARCHIVED", revision: "HISTORICAL" }) }))).toEqual([
-      ["document.copy-link"],
-      ["document.favorite"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.favorite"],
       ["document.export"],
     ]);
   });
 
   it("puts Restore alone at the end for an archived document", () => {
     expect(sectionsOf(context({ ...personal, target: target({ status: "ARCHIVED" }) }))).toEqual([
-      ["document.copy-link"],
-      ["document.favorite"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.favorite"],
       ["document.export"],
       ["document.restore"],
     ]);
@@ -787,6 +790,14 @@ describe("action registry — the row menu's sections (frontend-design-language 
 
   it("groups a folder: what to make or change, then Archive alone", () => {
     expect(sectionsOf(context({ folder: folder() }))).toEqual([
+      ["folder.new-document", "folder.new-folder", "folder.rename", "folder.move"],
+      ["folder.archive"],
+    ]);
+  });
+
+  it("puts a My Space folder's Share link apart from what changes the folder, as a document's is", () => {
+    expect(sectionsOf(context({ ...personal, folder: folder() }))).toEqual([
+      ["folder.share"],
       ["folder.new-document", "folder.new-folder", "folder.rename", "folder.move"],
       ["folder.archive"],
     ]);
@@ -808,8 +819,8 @@ describe("action registry — the row menu's sections (frontend-design-language 
     const unsectioned = { ...rows[0], id: "document.details", section: undefined } as const;
     const sections = rowMenuSections([...rows, unsectioned]).map(ids);
     expect(sections.flat()).toHaveLength(rows.length + 1);
-    expect(sections[1]).toContain("document.details");
-    expect(sections[0]).not.toContain("document.details");
+    expect(sections[3]).toContain("document.details");
+    expect(sections[3]).toContain("document.move");
   });
 
   it("keeps an action whose section is not one the menu knows, in the edit section", () => {
@@ -817,7 +828,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
     const unknown = { ...rows[0], id: "document.details", section: "bogus" } as unknown as (typeof rows)[number];
     const sections = rowMenuSections([...rows, unknown]).map(ids);
     expect(sections.flat()).toHaveLength(rows.length + 1);
-    expect(sections[1]).toContain("document.details");
+    expect(sections[3]).toContain("document.details");
   });
 
   it("returns no sections for no actions", () => {
@@ -828,8 +839,8 @@ describe("action registry — the row menu's sections (frontend-design-language 
     const rows = actionsFor("row", context({ ...personal, target: target() }));
     const shuffled = [...rows].reverse();
     const sections = rowMenuSections(shuffled).map(ids);
-    expect(sections.map((section) => section.length)).toEqual([1, 4, 2, 2, 1]);
-    expect(sections[0]).toEqual(["document.copy-link"]);
+    expect(sections.map((section) => section.length)).toEqual([2, 3, 2, 2, 1]);
+    expect(sections[1]).toEqual(["document.favorite", "document.share", "document.copy-link"]);
   });
 
   it("leaves the palette's own grouping and order alone", () => {

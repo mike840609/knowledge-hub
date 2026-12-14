@@ -168,12 +168,12 @@ export function DocumentHeader({
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
               </MenuTrigger>
               <MenuContent align="end" className="w-56">
-                {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
+                {/* How the page is shown comes first: it changes nothing in the document. Full width is
+                    hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
                 {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle}>Focus mode</MenuCheckboxItem>}
-                {showFullWidth ? <>
-                  {hasActions ? <MenuSeparator className="hidden sm:block" /> : null}
-                  <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth}>Full width</MenuCheckboxItem>
-                </> : null}
+                {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth}>Full width</MenuCheckboxItem> : null}
+                {hasActions && (focusMode || showFullWidth) ? <MenuSeparator className={focusMode ? undefined : "hidden sm:block"} /> : null}
+                {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
               </MenuContent>
             </MenuRoot>
           ) : null}

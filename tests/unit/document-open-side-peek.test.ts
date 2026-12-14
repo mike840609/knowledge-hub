@@ -56,19 +56,16 @@ describe("action registry — document.open-side-peek", () => {
     expect(action?.effect).toEqual({ kind: "side-peek", documentId: "d1", sourceId: "s1" });
   });
 
-  it("sits between Move document and Copy for Agent with a rule on each side", () => {
+  it("opens the menu with Open in new tab, in a section of their own", () => {
     const sections = rowMenuSections(
       actionsFor("row", context({ workspaceType: "PERSONAL", target: target() })),
     ).map(ids);
     expect(sections).toEqual([
-      ["document.copy-link"],
-      ["document.share", "document.favorite", "document.duplicate", "document.move"],
       ["document.open-side-peek", "document.open-new-tab"],
+      ["document.copy-link", "document.share", "document.favorite"],
       ["document.agent-context", "document.export"],
+      ["document.duplicate", "document.move"],
       ["document.archive"],
     ]);
-    const flat = sections.flat();
-    expect(flat.indexOf("document.open-side-peek")).toBe(flat.indexOf("document.move") + 1);
-    expect(flat.indexOf("document.open-new-tab")).toBe(flat.indexOf("document.agent-context") - 1);
   });
 });

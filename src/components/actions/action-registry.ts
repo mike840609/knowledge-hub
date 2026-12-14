@@ -60,8 +60,10 @@ export type ActionGroup = "navigate" | "create" | "document" | "folder";
 /**
  * What the reader is doing when they pick a row action: the row menu's own grouping. It is not
  * `ActionGroup`, which is the palette's (what an action is *about*); neither stands in for the other.
+ * `keep` keeps the document or passes it on (favorite, copy link, share) and changes nothing in it;
+ * `edit` changes where it is or what may be done to it.
  */
-export type ActionSection = "open" | "edit" | "open-in" | "export" | "remove";
+export type ActionSection = "open-in" | "keep" | "export" | "edit" | "remove";
 
 /**
  * Where an action may be offered. A surface renders nothing it did not ask for. `create` is the
@@ -415,7 +417,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       group: "document",
       icon: "copy-link",
       keywords: ["share", "url", "address"],
-      section: "open",
+      section: "keep",
       // The palette's target is the document being read, so this is also
       // "copy a link to this page" — which has no other home.
       surfaces: ["palette", "row"],
@@ -439,7 +441,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
         group: "document",
         icon: "share",
         keywords: ["link", "share", "copy link", "public"],
-        section: "edit",
+        section: "keep",
         surfaces: ["palette", "row"],
         effect: {
           kind: "command",
@@ -455,7 +457,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       group: "document",
       icon: "favorite",
       keywords: ["star", "bookmark"],
-      section: "edit",
+      section: "keep",
       surfaces: ["palette", "row"],
       effect: {
         kind: "command",
@@ -603,7 +605,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       group: "folder",
       icon: "share",
       keywords: ["link", "share", "copy link", "public", folder.label],
-      section: "edit",
+      section: "keep",
       surfaces: ["row"],
       effect: { kind: "folder-command", command: "folder.share", nodeId: folder.nodeId, sourceId: folder.sourceId, label: folder.label },
     });
@@ -617,7 +619,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       group: "folder",
       icon: "share",
       keywords: ["link", "share", "copy link", "public", source.label],
-      section: "edit",
+      section: "keep",
       surfaces: ["row"],
       effect: { kind: "share-source", sourceId: source.sourceId, label: source.label },
     });
@@ -698,8 +700,8 @@ export function actionsFor(surface: ActionSurface, context: ActionContext): read
   return availableActions(context).filter((action) => action.surfaces.includes(surface));
 }
 
-/** The row menu's sections, in the order they are drawn. */
-const rowSectionOrder: readonly ActionSection[] = ["open", "edit", "open-in", "export", "remove"];
+/** The row menu's sections, in the order they are drawn: what changes nothing first, what is hardest to undo last. */
+const rowSectionOrder: readonly ActionSection[] = ["open-in", "keep", "export", "edit", "remove"];
 
 /**
  * A row's actions as the menu draws them: sections in a fixed order, each action keeping the order it
