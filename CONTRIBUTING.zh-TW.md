@@ -16,7 +16,17 @@
 
 ## 本機開發
 
-依 [README](README.zh-TW.md#快速開始) 完成環境設定，從自己的 fork 建立功能分支。維持既有模組分層；HTTP 與 UI 應透過 application services 存取 domain，並遵守 Workspace policy 與 Source ownership 規則。
+依 [入門指南](docs/getting-started.zh-TW.md) 完成環境設定，從自己的 fork 建立功能分支。維持既有模組分層；HTTP 與 UI 應透過 application services 存取 domain，並遵守 Workspace policy 與 Source ownership 規則。
+
+## 開發與測試
+
+```bash
+make verify            # 單元測試、TypeScript、lint 與 build
+make test-integration  # 在隔離資料庫上執行 MariaDB 整合測試
+make test-e2e          # 在隔離資料庫上建置 production 並執行 Playwright
+```
+
+`make help` 列出所有指令。完整指令表、測試資料庫、E2E 模式與報告見[本機設定與驗證](docs/development/local-setup.zh-TW.md#make-指令)；工具鏈細節（[本機 pnpm](docs/development/maintainers.zh-TW.md#本機-pnpm)、[Next.js patch](docs/development/maintainers.zh-TW.md#nextjs-patch)、[Mermaid 版本](docs/development/maintainers.zh-TW.md#mermaid-版本)）見[維護者指南](docs/development/maintainers.zh-TW.md)。
 
 ## Pull Request
 

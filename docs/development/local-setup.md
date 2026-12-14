@@ -93,4 +93,4 @@ The test runner manages its own mode and required servers rather than inheriting
 
 The application currently provides the personal workspace (Home, Inbox with the selected discussion beside the list at wide widths, drafts, favorites, recent documents), folder import and sync, search and the command palette, wikilinks and backlinks, the knowledge graph, rendered and Markdown-source editing, revision history, sharing and discussions, saved shares, export, Copy for Agent, and the opt-in Team workspace surface.
 
-Known limits are listed in the [README](../../README.md#current-limitations-and-future-direction). In particular, attachments are metadata-only, search is keyword-based, Team workspaces remain opt-in, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.
+Known limits are listed in the [Features](../features.md#current-limitations-and-future-direction). In particular, attachments are metadata-only, search is keyword-based, Team workspaces remain opt-in, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.

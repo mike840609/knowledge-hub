@@ -16,7 +16,17 @@ Report security vulnerabilities privately as described in [SECURITY.md](SECURITY
 
 ## Local development
 
-Follow the [quick start](README.md#quick-start), then create a feature branch in your fork. Keep the existing module boundaries: HTTP and UI adapters should access the domain through application services and follow Workspace policy and Source ownership rules.
+Follow the [quick start](docs/getting-started.md), then create a feature branch in your fork. Keep the existing module boundaries: HTTP and UI adapters should access the domain through application services and follow Workspace policy and Source ownership rules.
+
+## Development and testing
+
+```bash
+make verify            # unit tests, TypeScript, lint, and build
+make test-integration  # MariaDB integration tests on an isolated database
+make test-e2e          # production build and Playwright on an isolated database
+```
+
+`make help` lists every command. [Local setup and verification](docs/development/local-setup.md#make-commands) has the full command list, test databases, E2E modes and reports; toolchain details ([local pnpm](docs/development/maintainers.md#local-pnpm), the [Next.js patch](docs/development/maintainers.md#nextjs-patch), the [Mermaid version](docs/development/maintainers.md#mermaid-version)) are in the [maintainer guide](docs/development/maintainers.md).
 
 ## Pull requests
 

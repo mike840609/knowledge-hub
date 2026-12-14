@@ -1,6 +1,6 @@
 # Knowledge Hub roadmap
 
-[Released features](CHANGELOG.md) · [Current limitations](README.md#current-limitations-and-future-direction) · [Propose a change](https://github.com/mike840609/knowledge-hub/issues/new/choose)
+[Released features](CHANGELOG.md) · [Current limitations](docs/features.md#current-limitations-and-future-direction) · [Propose a change](https://github.com/mike840609/knowledge-hub/issues/new/choose)
 
 These are areas for feedback. Priorities may change and there are no promised delivery dates.
 

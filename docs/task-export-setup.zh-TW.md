@@ -3,7 +3,7 @@
 把用 Claude Code 或 OpenCode 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
 匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Documents」來源中建立與更新文件，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-push`）才會送出。
 
-[English](task-export-setup.md)
+[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [文件](README.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md)
 
 ## 升級須知
 

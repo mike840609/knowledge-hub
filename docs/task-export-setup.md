@@ -7,7 +7,7 @@ and update documents in the `Agent Documents` Source of, only your own My Space;
 change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 `/hub-push`).
 
-[繁體中文](task-export-setup.zh-TW.md)
+[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Knowledge Hub](../README.md)
 
 ## Upgrade note
 

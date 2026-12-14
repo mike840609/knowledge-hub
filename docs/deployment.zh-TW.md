@@ -1,0 +1,47 @@
+# 部署
+
+[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+
+Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
+
+```bash
+npm ci
+npm run db:migrate
+npm run build
+npm run start
+```
+
+> [!IMPORTANT]
+> **在正式環境執行前，請先選擇身分驗證方式。** 正式環境預設不接受本機身分（Local provider），除非明確啟用 `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION`。這項覆寫設定僅供測試或下方所述的單人 Vercel 部署使用；共用部署請勿啟用。
+
+**部署方式**
+
+- **單人操作的 Vercel 部署**：參考 [Vercel + Layerbase runbook](operations/vercel-layerbase.zh-TW.md)。這條路徑使用一組預先設定的本機身分（Local identity），於 production build 時執行 migration，同時關閉 preview deployment。若網址對外公開，強烈建議加上站台密碼。這不是多人登入方案。
+- **線上示範**：需登入。若要在自己的站台使用同樣的示範登入方式，請依照 [Google 示範登入步驟](operations/vercel-layerbase.zh-TW.md#google-demo-login)設定，不要開啟 Local 覆寫。
+- **公司 SSO**：應用提供通用的 `company-sso` adapter contract。部署者須實作可信任的 [`CompanySsoSessionReader`](../src/modules/identity/ports/company-sso-session-reader.ts)，並在建立 application services 前以 [`configureCompanySsoSessionReader`](../src/server/composition.ts) 接入。單純設定 `KM_IDENTITY_PROVIDER=company-sso` 不會自動提供 OAuth／OIDC 登入頁面或身分服務。
+
+<details>
+<summary><b>公司 SSO 整合細節</b></summary>
+
+reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群組 ID 之外，一併回傳公司帳號名稱 `account` 與選填的英文顯示名稱 `name_en`。
+
+分享頁的 **Open in Knowledge Hub** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Hub 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
+
+</details>
+
+**上線檢查清單**
+
+- 配置獨立資料庫憑證、資料備份、HTTPS 與可信任的 session 整合。勿公開使用範例開發憑證或測試設定。
+- `start` script 綁定 `127.0.0.1`，可搭配同機 reverse proxy；容器部署需自行調整啟動指令的 bind address。
+- **Try with a sample wiki** 會從 `/sample-wiki/*` 取得靜態檔案（`manifest.json` 與各個 Markdown 檔），反向代理或 SSO 允許清單必須讓已登入的使用者存取這個路徑。這些網址是絕對路徑，因此不支援 Next.js `basePath`。
+- 既有資料庫升級前請先閱讀 [Workspace governance cutover](operations/phase3-workspace-governance-cutover.zh-TW.md)，部分 migration 有資料 readiness gate。文件連結索引可依 [rollout 文件](operations/document-link-index-rollout.zh-TW.md) 使用 `npm run db:reindex-document-links` 回填或修復；Team 開關操作見 [Team workspace availability](operations/team-workspaces-availability.zh-TW.md)。
+
+### 文件評論部署
+
+文件評論與 Markdown 分開儲存，不影響 Folder Sync。`KM_REVIEW_WRITES_ENABLED` 預設關閉；關閉時仍可讀取既有討論及由擁有者管理留言。部署在 Gateway 或反向代理之後時，必須將 `KM_PUBLIC_ORIGIN` 設為瀏覽器實際使用的 origin（例如 `https://km.example.com`），否則所有討論請求都會被視為跨來源而拒絕。公司 SSO／Gateway 與登入回跳尚待公司環境整合，不應只因本機測試通過就啟用正式環境寫入。隱藏留言不等同刪除資料。
+
+[Inline review design](superpowers/specs/2026-10-09-shared-personal-document-inline-review-design.md) · [Implementation plan](superpowers/plans/2026-10-09-shared-personal-document-inline-review.md) · [Verification](superpowers/verification/2026-10-09-shared-personal-document-inline-review.md)
+
+---
+
+[← 設定](configuration.zh-TW.md) · [文件](README.zh-TW.md) · [疑難排解 →](troubleshooting.zh-TW.md)

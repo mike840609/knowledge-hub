@@ -93,4 +93,4 @@ Migration runner 只向前執行。失敗或未知的 ledger row 是硬性錯誤
 
 應用目前提供個人工作空間（Home、Inbox（視窗夠寬時選取討論在列表旁）、草稿、收藏、最近文件）、folder 匯入與同步、搜尋與 command palette、wikilinks 與反向連結、知識圖譜、渲染編輯與 Markdown 原始碼編輯、版本歷史、分享與討論、已儲存的分享、匯出、Copy for Agent，以及需開啟的 Team workspace 介面。
 
-已知限制列於 [README](../../README.zh-TW.md#目前限制與未來方向)。特別是附件只存 metadata、搜尋以關鍵字為主、Team workspace 仍需開啟，且討論寫入由 `KM_REVIEW_WRITES_ENABLED` 另外控制。
+已知限制列於 [功能](../features.zh-TW.md#目前限制與未來方向)。特別是附件只存 metadata、搜尋以關鍵字為主、Team workspace 仍需開啟，且討論寫入由 `KM_REVIEW_WRITES_ENABLED` 另外控制。

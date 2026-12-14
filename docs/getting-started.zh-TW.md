@@ -1,0 +1,61 @@
+# 入門指南
+
+[English](getting-started.md) · [繁體中文](getting-started.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+
+## 快速開始
+
+### 前置需求
+
+| 需求 | 說明 |
+| --- | --- |
+| Node.js **≥ 20.19.0、< 25** | [`.node-version`](../.node-version) 指定 24.19.0 |
+| pnpm 12 | 本機開發預設；npm 為備援（見[本機 pnpm](development/maintainers.zh-TW.md#本機-pnpm)） |
+| Docker + Compose v2 | 需支援 `up --wait`；用來執行 MariaDB 10.11 |
+| `make`、Git | 沒有 `make` 時使用下方步驟 |
+
+```bash
+git clone https://github.com/mike840609/knowledge-hub.git
+cd knowledge-hub
+make bootstrap
+make dev
+```
+
+開啟 **http://127.0.0.1:3000/**，進入 My Space。
+
+`make bootstrap` 會在偵測到 pnpm 12 時使用 pnpm，否則退回 `npm ci`。它會安裝依賴、在 `.env` 不存在時複製 `.env.example`（既有 `.env` 會保留）、啟動資料庫、執行 migration 並載入開發 fixtures。範例資料庫憑證只供本機開發。
+
+<details>
+<summary><b>不使用 make</b></summary>
+
+```bash
+pnpm install
+cp .env.example .env  # 首次設定；已有 .env 時請保留並檢查內容
+docker compose up -d --wait mariadb
+pnpm run db:migrate
+pnpm run db:seed
+pnpm run dev
+```
+
+若 pnpm 無法使用，請改用 `rm -rf node_modules .next && npm ci` 取代 `pnpm install`。
+
+</details>
+
+想先用範例試試看？請參考[第一次使用](#第一次使用)。
+
+## 第一次使用
+
+1. 選擇 **Create document** 建立筆記，或 **Import folder** 匯入 Markdown 資料夾。匯入頁面附有資料夾格式指南，也提供 **Try with a sample wiki**：可匯入一份現成的資料夾（英文或繁體中文，位於 `public/sample-wiki/`），並走一般的 Preview → Apply 流程。
+2. 匯入時檢查 Preview 的新增、更新、封存與診斷，再套用變更。
+3. 在可編輯的筆記中使用 `[[文件標題]]` 連結其他文件，再從展開側欄選擇 **Knowledge ▾ → Graph** 查看關係。
+4. 儲存筆記後才能建立唯讀分享連結或下載 Markdown。
+5. 本機來源有變動時，重新選取資料夾並走 Preview → Apply 流程。
+
+### 使用者操作手冊
+
+從側欄底部的帳號選單選擇 **Help & guides**（`/help`，所有人共用同一個網址；資料夾格式參考位於 `/help#format-reference`）。站內手冊提供英文與繁體中文，涵蓋首次匯入、日常同步、授權與錯誤恢復、閱讀、搜尋、Insights、分享、討論與匯出。匯入預覽與同步錯誤會連到對應章節；**Import folder → Read the guide** 仍涵蓋 Markdown 結構、`knowledge_id` 與匯入限制。
+
+兩種語言都在 `src/components/help/user-guide-content.ts`；操作流程變更時請一併更新。
+
+---
+
+[文件](README.zh-TW.md) · [功能 →](features.zh-TW.md)

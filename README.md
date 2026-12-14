@@ -13,7 +13,7 @@ Write notes, bring in documents from AI agents and sync existing folders. Search
 
 **English** · [繁體中文](README.zh-TW.md)
 
-[**Take a tour**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [Live demo (sign-in)](https://knowledge-hub-pied.vercel.app/) · [Quick start](#quick-start) · [Self-host](#deployment) · [Docs](#documentation)
+[**Take a tour**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [Live demo (sign-in)](https://knowledge-hub-pied.vercel.app/) · [Quick start](#quick-start) · [Self-host](docs/deployment.md) · [Docs](docs/README.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.png">
@@ -22,17 +22,34 @@ Write notes, bring in documents from AI agents and sync existing folders. Search
 
 </div>
 
-| Source | How it fits into a research project |
-| --- | --- |
-| [**Knowledge**](public/sample-wiki/tour/editor.png) | Capture interview findings in **Notes** using the block editor or Markdown source. |
-| [**Agent**](public/sample-wiki/tour/agent.png) | Run `/hub-push` in Claude Code or OpenCode to send a design proposal to **Agent Documents**. |
-| [**Sync Folder**](public/sample-wiki/tour/folder.png) | Import a Markdown handbook into **Synced folders**. Edit the original files, then select the folder again to preview and apply updates. |
+## Quick start
+
+<a name="prerequisites"></a>
+
+Use Node.js 24, Git, make and Docker Compose v2. The bootstrap command uses pnpm 12 when installed and falls back to npm.
+
+```bash
+git clone https://github.com/mike840609/knowledge-hub.git
+cd knowledge-hub
+make bootstrap
+make dev
+```
+
+<a name="your-first-workflow"></a>
+
+Open [My Space](http://127.0.0.1:3000/) and choose **Import folder → Try with a sample wiki**. Preview the changes and click **Apply** to explore linked notes.
+
+[Full setup and alternatives without make](docs/getting-started.md)
+
+> [!IMPORTANT]
+> Local setup uses a demo identity. [Configure authentication](docs/deployment.md) before exposing a server.
 
 ## Highlights
 
 - **Write and revise.** Use Notion-style slash commands, switch to Markdown source, or enter focus mode with optional paragraph highlighting and typewriter scrolling.
 - **Connect your notes.** Type `[[` to link a document. Follow Obsidian-style backlinks or explore the graph to find a related idea.
 - **Discuss a passage.** Send a revocable read-only link. When review writes are enabled, readers can discuss individual passages.
+- **Keep your Markdown.** Import a folder, review changes before applying them and export notes as Markdown. Synced files stay read-only in the app.
 
 ## Screenshots
 
@@ -51,262 +68,40 @@ Write notes, bring in documents from AI agents and sync existing folders. Search
 
 ## Knowledge Hub for AI agents
 
-Use [Claude Code or OpenCode](docs/task-export-setup.md) to turn a local proposal into a reviewable document.
+Use [Claude Code or OpenCode](docs/task-export-setup.md) to review a Markdown proposal.
 
-1. Run `/hub-push docs/proposal.md`. Share the document yourself in Knowledge Hub.
-2. Ask a reviewer to comment on a passage, then use `/hub-feedback <documentId>` to read the discussion.
-3. Run `/hub-revise docs/proposal.md <documentId>`, inspect the local diff and push again when ready.
-
-Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result. A binding can read active documents and task results across your My Space. It can write documents only in **Agent Documents**. New comments require `KM_REVIEW_WRITES_ENABLED=true`.
-
-[Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
-
-> [!NOTE]
-> Knowledge Hub is at **0.1.0 and under active development**. **My Space** is available by default; administrators can opt in to Team workspaces. Local development uses a demo identity. For a hosted instance, choose an identity setup under [Deployment](#deployment).
-
-## Quick start
-
-### Prerequisites
-
-| Requirement | Notes |
-| --- | --- |
-| Node.js **≥ 20.19.0, < 25** | [`.node-version`](.node-version) specifies 24.19.0 |
-| pnpm 12 | Default for local development; npm is the fallback (see [Local pnpm](docs/development/maintainers.md#local-pnpm)) |
-| Docker + Compose v2 | Must support `up --wait`; runs MariaDB 10.11 |
-| `make`, Git | Without `make`, use the steps below |
-
-```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
-make bootstrap
-make dev
+```mermaid
+flowchart LR
+    A["/hub-push"] --> B["Share and invite comments"]
+    B --> C["/hub-feedback"] --> D["/hub-revise"]
 ```
 
-Open **http://127.0.0.1:3000/** to enter My Space.
+Inspect the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
 
-`make bootstrap` uses pnpm when pnpm 12 is installed and falls back to `npm ci`. It installs dependencies, copies `.env.example` to `.env` if none exists (an existing `.env` is preserved), starts the database, runs migrations, and loads development fixtures. The example database credentials are for local development only.
-
-<details>
-<summary><b>Without make</b></summary>
-
-```bash
-pnpm install
-cp .env.example .env  # First setup only; preserve and review an existing .env
-docker compose up -d --wait mariadb
-pnpm run db:migrate
-pnpm run db:seed
-pnpm run dev
-```
-
-If pnpm is unavailable, run `rm -rf node_modules .next && npm ci` instead of `pnpm install`.
-
-</details>
-
-See [your first workflow](#your-first-workflow) for a sample wiki to try.
-
-## Features
-
-| Feature | What it provides |
-| --- | --- |
-| **Personal workspace** | My Space, Home, Inbox, personal notes, drafts, favorites, and recently read documents; reading history stays on the device |
-| **Inbox** | Unread updates and activity; at wide widths the selected discussion opens beside the list for reply, resolve and hide |
-| **Markdown editing** | Rendered editing and Markdown source modes, slash insertions, tables, toggles, callouts, code blocks, an outline, and keyboard shortcuts |
-| **Drafts and revisions** | Account-backed autosave, local recovery on failure, immutable revision history, comparison and restore, and stale-editor conflict checks |
-| **Import and sync** | Import a Markdown folder through Preview → Apply; select the folder again to review later changes; exclude paths, inspect source health, and rename a source |
-| **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in the Hub |
-| **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette; saved searches |
-| **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs |
-| **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
-| **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
-| **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
-| **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
-| **Team workspaces** *(opt-in)* | Workspace administration, membership, roles and capabilities, external group mapping, and audit records |
-
-### Content ownership
-
-- **Folder Sync (`SOURCE_MANAGED`)** — the original folder is the source of truth. Edit the original Markdown files, generate a new preview, and apply it. The Hub does not edit synced content directly or watch your local folder in the background.
-- **Web Create / individual Upload (`HUB_MANAGED`)** — the Hub manages the content after creation or upload. Edit it in the browser; saving creates a new revision.
-
-A preview is a fixed, staged snapshot. Resolve blocking diagnostics before applying it. If the source version changes, Apply returns a conflict and you must generate a new preview.
-
-### Current limitations and future direction
-
-- Assets store metadata and references only; there is no binary attachment storage yet. Local images and attachments are not guaranteed to open online.
-- ZIP exports include the latest saved versions of archived documents, but exclude drafts, revision history, and attachment bytes. The limit is 64 MiB / 9,999 documents.
-- Documents use archive and restore for their lifecycle; there is no general end-user permanent deletion.
-- Search is keyword-based. An MCP server, semantic/hybrid retrieval, and advanced agent memory are future directions, not shipped features.
-- The default rollout opens My Space directly. Team workspaces and the workspace switcher appear when `KM_TEAM_WORKSPACES_ENABLED=true`. Production identity still requires its own configuration.
-- Discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`. Existing discussion reads and owner moderation remain available when writes are off.
-- Hiding a discussion does not physically erase stored data.
-
-## Your first workflow
-
-1. Choose **Create document** to write a note, or **Import folder** to bring in a Markdown folder. The import page links to the folder format guide and offers **Try with a sample wiki**, which imports a ready-made folder (English or Traditional Chinese, from `public/sample-wiki/`) through the normal Preview → Apply flow.
-2. For imports, review additions, updates, archives, and diagnostics in Preview before applying.
-3. Use `[[Document title]]` in editable notes to link documents, then choose **Knowledge ▾ → Graph** in the expanded sidebar to explore relationships.
-4. Save a note before creating a read-only share link or downloading its Markdown.
-5. When your local source changes, select the folder again and follow Preview → Apply.
-
-### User guide
-
-Open the account menu at the bottom of the sidebar and select **Help & guides** (`/help`, the same address for everyone; the folder format reference is at `/help#format-reference`). The in-app English and Traditional Chinese manual covers first import, repeat sync, permissions and recovery, reading, search, Insights, sharing, discussions and export. Preview and sync errors link to the relevant sections. The **Import folder → Read the guide** path continues to cover Markdown structure, `knowledge_id` and configured import limits.
-
-Both languages live in `src/components/help/user-guide-content.ts`; update them together when workflows change.
-
-## Configuration
-
-See [`.env.example`](.env.example) for local settings and import limits. Restart the application after changing server environment settings.
-
-| Setting | Purpose / default |
-| --- | --- |
-| `KM_DB_HOST` / `KM_DB_PORT` | MariaDB address; locally `127.0.0.1:3307` |
-| `KM_DB_USER` / `KM_DB_PASSWORD` / `KM_DB_NAME` | Application database credentials and database name |
-| `KM_DB_URL` / `KM_DB_SSL` | Deployed database URL and TLS mode; preferred over the individual `KM_DB_*` values |
-| `KM_LOCAL_IDENTITY_ENABLED` | Local development identity; `true` in the example |
-| `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | Server-configured local identity, rather than a login form |
-| `KM_TEAM_WORKSPACES_ENABLED` | Defaults to `false`; set to `true` to enable Team navigation and access |
-| `KM_IDENTITY_PROVIDER` | `local` by default; production uses `company-sso` with a session reader, or `google` for the demo login |
-| `KM_REVIEW_WRITES_ENABLED` | Defaults to `false`; enables new discussion threads and replies |
-| `KM_PUBLIC_ORIGIN` | Browser-facing origin when the Hub sits behind a Gateway or reverse proxy; required for discussion requests there |
-| `KM_SITE_PASSWORD` | Optional site password for a single-operator Vercel deployment |
-| `KM_IMPORT_*` | Import file counts, sizes, batch limits, and snapshot quotas |
-| `KM_TEST_DB_*` / `KM_E2E_DB_PREFIX` | Isolated test database settings; the test account must be able to create and drop databases with the designated prefixes |
-
-Default import limits include 20,000 manifest entries, 3.5 MiB per Markdown file, and 256 MiB of Markdown in total. Snapshot retention is 2 hours for `BUILDING`, 30 minutes for `READY`, and 24 hours for `STALE` / `APPLIED`. The server deletes expired staging data in the background when someone starts an import, at most once every 10 minutes per process. To clean up on demand (for example, on an instance nobody imports into):
-
-```bash
-npx tsx scripts/db/cleanup-import-snapshots.ts
-```
-
-This removes import staging data only and preserves canonical document history.
-
-## Deployment
-
-Knowledge Hub runs a Next.js server with MariaDB. `compose.yaml` provides a development database, not a complete production deployment.
-
-```bash
-npm ci
-npm run db:migrate
-npm run build
-npm run start
-```
-
-> [!IMPORTANT]
-> **Choose an identity setup before running in production.** The default Local provider is rejected in production unless `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` is explicitly enabled. That override is for testing or the documented single-operator Vercel setup only. Never enable it on a shared deployment.
-
-**Deployment paths**
-
-- **Single operator on Vercel** — follow the [Vercel + Layerbase runbook](docs/operations/vercel-layerbase.md). It uses one configured Local identity, runs migrations during production builds, and disables preview deployments. The runbook strongly recommends a site password for a public URL. This is not a multi-user login setup.
-- **Hosted demo** — the online demo requires sign-in. To run the same demo login on your own instance, follow the [Google demo login steps](docs/operations/vercel-layerbase.md#google-demo-login) instead of enabling the Local override.
-- **Company SSO** — the application provides a generic `company-sso` adapter contract. Implement a trusted [`CompanySsoSessionReader`](src/modules/identity/ports/company-sso-session-reader.ts) and register it through [`configureCompanySsoSessionReader`](src/server/composition.ts) before application services are created. Setting `KM_IDENTITY_PROVIDER=company-sso` alone does not provide an OAuth/OIDC login page or identity service.
-
-<details>
-<summary><b>Company SSO integration details</b></summary>
-
-The reader must return the company account name as `account` and the optional English display name as `name_en`, alongside the subject, employee id, name, org code, and group IDs.
-
-Shared-page **Open in Knowledge Hub** and **Get started** links navigate to `KM_PUBLIC_ORIGIN` with a full browser navigation when it is configured, so the company Gateway at that origin can challenge anonymous users for SSO. The entry URL carries `returnTo=/s/:token/open`; the Gateway must preserve this query string through SSO. After authentication, the Hub accepts only a share-opening path and resumes the existing link-validity and document-access checks. Invalid or absent continuation parameters fall back to the ordinary home destination. Without `KM_PUBLIC_ORIGIN`, these links keep the local `/s/:token/open` flow.
-
-</details>
-
-**Production checklist**
-
-- Separate database credentials, backups, HTTPS, and a trusted session integration. Never expose example development credentials or test settings.
-- The `start` script binds to `127.0.0.1`, suitable for a reverse proxy on the same host. Container deployments need an appropriate bind address in their startup command.
-- **Try with a sample wiki** fetches static files from `/sample-wiki/*` (`manifest.json` and the Markdown files), so a reverse proxy or SSO allow-list must serve that path to signed-in users. The URLs are absolute, so a Next.js `basePath` is not supported.
-- Before upgrading an existing database, read the [workspace governance cutover guide](docs/operations/phase3-workspace-governance-cutover.md); some migrations enforce data readiness gates. Use the [document link index rollout guide](docs/operations/document-link-index-rollout.md) to backfill or repair links with `npm run db:reindex-document-links`, and [Team workspace availability](docs/operations/team-workspaces-availability.md) for feature flag operations.
-
-### Document review deployment
-
-Discussions are stored separately from Markdown and Folder Sync. `KM_REVIEW_WRITES_ENABLED` defaults to off; existing discussion reads and owner moderation remain available while new threads and replies are disabled. Behind a Gateway or reverse proxy, set `KM_PUBLIC_ORIGIN` to the origin browsers use (for example `https://km.example.com`); without it every discussion request is refused as cross-origin. Company SSO/Gateway and login continuation require separate corporate integration evidence before production writes are enabled. Hiding content does not physically erase stored data.
-
-[Inline review design](docs/superpowers/specs/2026-10-09-shared-personal-document-inline-review-design.md) · [Implementation plan](docs/superpowers/plans/2026-10-09-shared-personal-document-inline-review.md) · [Verification](docs/superpowers/verification/2026-10-09-shared-personal-document-inline-review.md)
-
-## Architecture
-
-[![Node.js](https://img.shields.io/badge/node-20.19%E2%80%9324-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white)](package.json)
-<br>
-[![Next.js](https://img.shields.io/badge/Next.js-15-000000?style=flat-square&logo=nextdotjs&logoColor=white)](https://nextjs.org)
-[![React](https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![MariaDB](https://img.shields.io/badge/MariaDB-10.11-003545?style=flat-square&logo=mariadb&logoColor=white)](https://mariadb.org)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
-
-| Layer | Technology |
-| --- | --- |
-| Web application | Next.js 15, React 19, TypeScript |
-| UI | Tailwind CSS, Base UI, Lucide icons |
-| Markdown | Milkdown, react-markdown, remark-gfm |
-| Knowledge graph | d3-force |
-| Database | MariaDB 10.11 |
-| Testing | Vitest, Playwright |
-
-The application is a modular monolith. Its modules — `identity`, `workspaces`, `sources`, `knowledge`, `personal` and `task-knowledge` — keep domain rules free of I/O, and web pages and APIs share the same application services. Module boundaries are enforced by lint rules.
-
-```text
-User → WorkspaceMembership → Workspace
-                                └── KnowledgeSource
-                                      ├── Folder / Document tree
-                                      ├── Asset metadata / references
-                                      └── KnowledgeDocument (stable ID)
-                                            └── KnowledgeRevision (immutable)
-```
-
-A workspace is both a knowledge container and the basic access boundary. Organizational attributes do not grant access, and knowing a document ID does not authorize reading it. Public share links are explicitly created, revocable, read-only entry points.
-
-```text
-src/app/             Next.js pages and HTTP routes
-src/components/      UI, shell, composer, reader, review, and graph
-src/modules/         Domain, application services, and ports
-src/infrastructure/  MariaDB repositories and identity adapters
-src/server/          Request composition and server-side read models
-src/lib/             Shared client and server helpers
-src/shared/          Cross-module domain primitives
-scripts/             Migrations, seeds, maintenance, and test runners
-tests/               Unit, integration, E2E, and fixtures
-docs/                Design, operations, and verification records
-```
-
-## Development and testing
-
-```bash
-make verify            # unit tests, TypeScript, lint, and build
-make test-integration  # MariaDB integration tests on an isolated database
-make test-e2e          # production build and Playwright on an isolated database
-```
-
-`make help` lists every command. [Local setup and verification](docs/development/local-setup.md#make-commands) has the full command list, test databases, E2E modes and reports; toolchain details ([local pnpm](docs/development/maintainers.md#local-pnpm), the [Next.js patch](docs/development/maintainers.md#nextjs-patch), the [Mermaid version](docs/development/maintainers.md#mermaid-version)) are in the [maintainer guide](docs/development/maintainers.md).
-
-## Troubleshooting
-
-| Symptom | Fix |
-| --- | --- |
-| Database connection fails | Check Docker, `make db-logs`, and the credentials in `.env`. The local database uses port 3307, the dev server 3000, and E2E 3101 by default. |
-| Team navigation is unavailable | Personal-only mode hides the workspace switcher. Set `KM_TEAM_WORKSPACES_ENABLED=true` and restart to enable Team navigation. |
-| Production identity error | Local identity does not provide production login. Integrate an SSO session reader or use the documented Google demo provider. |
-| Import cannot be applied | Resolve blockers in Preview. A 409 version conflict requires a new preview; there is no Force Apply. |
-| Links or graph entries are missing | Ensure migrations are complete, then run `make db-reindex-links`. Fix wikilinks in synced documents at the original source. |
-| Comments cannot be added | Set `KM_REVIEW_WRITES_ENABLED=true` and restart. Behind a Gateway, also set `KM_PUBLIC_ORIGIN`. |
-| Resetting development data | `make db-reset` deletes the development database volume and all its contents. Back up anything you need first. |
+Bindings can read active documents and task results across My Space. Document writes are limited to **Agent Documents**. New comments require `KM_REVIEW_WRITES_ENABLED=true`.
 
 ## Documentation
 
-English is the primary documentation language. Each project Markdown guide links to its Traditional Chinese companion (`*.zh-TW.md`). Some originally English historical documents keep their full English technical text beneath a Chinese reading guide; those companions say so explicitly. Historical records preserve the technical context of their original date; consult the current canonical documents for present behavior.
+<a name="content-ownership"></a><a name="current-limitations-and-future-direction"></a>
 
-- [Operations guides](docs/operations/) — database upgrades, Team availability, deployment, and index maintenance
-- [Agent and CLI setup](docs/task-export-setup.md) — bind a machine, install the `knowledge-hub` command and agent skills, and use them from an agent or a terminal
-- [Design specifications](docs/superpowers/specs/) and [implementation plans](docs/superpowers/plans/) — behavior contracts and design decisions
-- [Verification records](docs/superpowers/verification/) — testing and inspection evidence for individual features
-- [Phase roadmap](docs/superpowers/roadmaps/2026-09-10-knowledge-hub-phase-roadmap.md), [action model](docs/superpowers/specs/2026-09-21-action-model-spec.md), [keyboard shortcuts](docs/superpowers/specs/2026-09-24-keyboard-shortcuts-design.md), [row keyboard actions](docs/superpowers/specs/2026-10-02-row-keyboard-actions-design.md), and the undated [frontend design language](docs/superpowers/specs/frontend-design-language.md), updated in place
-- [Current canonical documents](docs/development/maintainers.md#current-canonical-documents) — the design spec and plan that define each area's current behavior
+Knowledge Hub is under active development (v0.1.0). Search uses keywords and exports omit attachment bytes. [Check current limits](docs/features.md#current-limitations-and-future-direction).
 
-Historical designs and roadmaps preserve development context and may describe features that are unimplemented or have since changed. Current source code and tests define shipped behavior; the feature table above provides an overview for users.
+| Guide | What you can do |
+| --- | --- |
+| <a name="user-guide"></a>[Getting started](docs/getting-started.md) | Install locally and explore the sample wiki. |
+| <a name="features"></a>[Features](docs/features.md) | Explore editing, linking, sharing and export limits. |
+| <a name="configuration"></a>[Configuration](docs/configuration.md) | Set environment variables and import limits. |
+| <a name="deployment"></a><a name="document-review-deployment"></a>[Deployment](docs/deployment.md) | Choose an identity provider and prepare a production server. |
+| <a name="troubleshooting"></a>[Troubleshooting](docs/troubleshooting.md) | Diagnose startup, import and indexing problems. |
+| <a name="architecture"></a>[Architecture](docs/architecture.md) | Understand the data model and module boundaries. |
+
+[All documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
 
 ## Contributing
 
-Contributions are welcome. Read the [contributing guide](CONTRIBUTING.md) to report issues, propose features, and submit pull requests, and use [GitHub Issues](https://github.com/mike840609/knowledge-hub/issues) for general questions and feature requests.
+<a name="development-and-testing"></a>
 
-Please report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md), not in public issues; it also covers deployment considerations.
+[Development and testing](CONTRIBUTING.md#development-and-testing) · [Open an issue](https://github.com/mike840609/knowledge-hub/issues/new/choose) · [Report a vulnerability privately](SECURITY.md)
 
 ## License
 
