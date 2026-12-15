@@ -33,12 +33,17 @@ export function documentShortcutKey(sourceId: string, documentId: string): strin
 }
 
 type FavoriteItem = { key: string; sourceId: string };
+// A personal workspace belongs to one reader. Keep a successful list only
+// while that workspace still has a mounted subscriber.
+const recentFavorites = new Map<string, { items: FavoriteItem[]; until: number }>();
 const favoritesInFlight = new Map<string, Promise<FavoriteItem[]>>();
 const focusListeners = new Map<string, Set<() => void>>();
 const focusHandlers = new Map<string, () => void>();
 const lastFailureAt = new Map<string, number>();
 
 async function loadFavoriteItems(workspaceId: string): Promise<FavoriteItem[]> {
+  const recent = recentFavorites.get(workspaceId);
+  if (recent && recent.until > Date.now()) return recent.items;
   const existing = favoritesInFlight.get(workspaceId);
   if (existing) return existing;
   const promise: Promise<FavoriteItem[]> = (async () => {
@@ -47,7 +52,12 @@ async function loadFavoriteItems(workspaceId: string): Promise<FavoriteItem[]> {
     const response = await fetch(`/api/workspaces/${workspaceId}/personal?view=favorites`, { cache: "no-store" });
     if (!response.ok) throw new Error();
     return await response.json() as FavoriteItem[];
-  })().finally(() => {
+  })().then(items => {
+    if (favoritesInFlight.get(workspaceId) === promise && focusListeners.has(workspaceId)) {
+      recentFavorites.set(workspaceId, { items, until: Date.now() + 10_000 });
+    }
+    return items;
+  }).finally(() => {
     // A favorite change may have replaced this request; only remove our own entry.
     if (favoritesInFlight.get(workspaceId) === promise) favoritesInFlight.delete(workspaceId);
   });
@@ -60,7 +70,10 @@ function subscribeFavoritesFocus(workspaceId: string, listener: () => void): () 
   if (!listeners) {
     listeners = new Set();
     focusListeners.set(workspaceId, listeners);
-    const handler = () => { for (const notify of listeners!) notify(); };
+    const handler = () => {
+      recentFavorites.delete(workspaceId);
+      for (const notify of listeners!) notify();
+    };
     focusHandlers.set(workspaceId, handler);
     window.addEventListener("focus", handler);
   }
@@ -71,6 +84,8 @@ function subscribeFavoritesFocus(workspaceId: string, listener: () => void): () 
       window.removeEventListener("focus", focusHandlers.get(workspaceId)!);
       focusHandlers.delete(workspaceId);
       focusListeners.delete(workspaceId);
+      recentFavorites.delete(workspaceId);
+      favoritesInFlight.delete(workspaceId);
     }
   };
 }
@@ -168,7 +183,10 @@ export function useDocumentShortcuts(workspaceId: string): {
         const changed = [...new Set([...before.favorites, ...next.favorites])].filter(key => before.favorites.includes(key) !== next.favorites.includes(key));
         // A newly mounted hook must not reuse a list requested before this change;
         // the queued write below makes the next request read the new state.
-        if (changed.length) favoritesInFlight.delete(workspaceId);
+        if (changed.length) {
+          recentFavorites.delete(workspaceId);
+          favoritesInFlight.delete(workspaceId);
+        }
         for (const key of changed) {
           const selected = next.favorites.includes(key);
           void enqueueFavoriteWrite(workspaceId, async () => {

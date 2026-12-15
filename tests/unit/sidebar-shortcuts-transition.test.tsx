@@ -24,3 +24,26 @@ it.each([true,false])('defers background shortcut response (success=%s) so it ca
   if(success)expect(api.documents).toEqual([{documentId:'d',label:'Arrived'}]);else expect(api.error).toBe(true);
  }finally{await act(async()=>root.unmount());}
 });
+
+it("reads only added ids until the source snapshot changes", async () => {
+  const urls: string[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    urls.push(url);
+    const ids = new URL(url, "http://localhost").searchParams.get("ids")!.split(",");
+    return Response.json({ documents: ids.map(documentId => ({ documentId })) });
+  });
+  let api!: ReturnType<typeof useSidebarShortcuts>;
+  function Host({ ids, snapshot }: { ids: string; snapshot: number }) {
+    api = useSidebarShortcuts("w", ids, false, snapshot);
+    return null;
+  }
+  const root = createRoot(document.createElement("div"));
+  try {
+    for (const [ids, snapshot] of [["b", 1], ["a,b", 1], ["a,b", 2]] as const) {
+      await act(async () => root.render(<Host ids={ids} snapshot={snapshot} />));
+      await act(async () => transitions.splice(0).forEach(run => run()));
+      expect(api.documents.map(doc => doc.documentId)).toEqual(ids.split(","));
+    }
+    expect(urls.map(url => new URL(url, "http://localhost").searchParams.get("ids"))).toEqual(["b", "a", "a,b"]);
+  } finally { await act(async () => root.unmount()); }
+});

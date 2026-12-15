@@ -289,3 +289,21 @@ describe("workspace authorization refresh failures", () => {
     expect(container.textContent).toBe("confirmed active Workspace teams-closed");
   });
 });
+
+it("reuses only navigation on quick page changes and rechecks both reads on an access signal", async () => {
+  const fetcher = stubFetch({
+    "/api/workspaces": () => Response.json(initialNavigation),
+    "/api/workspaces/workspace": () => Response.json(initialAccess),
+  });
+  const original = navigationMock.pathname;
+  try {
+    await render();
+    navigationMock.pathname += "/another-note";
+    await render();
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual(["/api/workspaces", "/api/workspaces/workspace", "/api/workspaces/workspace"]);
+    await act(async () => { window.dispatchEvent(new Event("kh:workspace-access-check")); });
+    expect(fetcher.mock.calls.slice(3).map(([url]) => url)).toEqual(["/api/workspaces", "/api/workspaces/workspace"]);
+  } finally {
+    navigationMock.pathname = original;
+  }
+});

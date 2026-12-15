@@ -120,3 +120,17 @@ it("still shows what was stored and what was just opened once the state arrives"
   await act(async () => transitions.splice(0).forEach((run) => run()));
   expect(api.shortcuts.recent).toEqual(["s:b", "s:a"]);
 });
+
+it("reuses a settled list for another mounted reader until the short freshness window expires", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(100_000);
+  try {
+    await act(async () => root.render(<Host />));
+    await answerFavorites([{ key: "favorite:f", sourceId: "s" }]);
+    await act(async () => root.render(<><Host /><Host /></>));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(111_000);
+    await act(async () => root.render(<><Host /><Host /><Host /></>));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await answerFavorites([]);
+  } finally { now.mockRestore(); }
+});

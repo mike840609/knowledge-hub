@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
+import { useNotificationReads } from "@/components/shell/notification-reads";
 import { reviewRequest } from "./review-thread-list";
 
 /**
@@ -10,16 +10,16 @@ import { reviewRequest } from "./review-thread-list";
  * background, then leaves the badge until the next open.
  */
 export function useShareCommentUnread(documentId: string) {
-  const [unread, setUnread] = useState<ShareCommentNotificationView[]>([]);
-  const refresh = useCallback(async () => {
-    try {
-      const result = await reviewRequest<{ notifications: ShareCommentNotificationView[] }>("/api/review-notifications/unread");
-      setUnread(result.notifications.filter(notice => (notice.kind === "OWNER" || notice.kind === undefined) && notice.documentId === documentId));
-    } catch {
-      setUnread([]);
-    }
-  }, [documentId]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const reads = useNotificationReads();
+  const [result, setResult] = useState<{ reads: typeof reads; documentId: string; ids: string[] }>();
+  useEffect(() => {
+    let live = true;
+    void reads.ownerThreads().then(threads => {
+      if (live) setResult({ reads, documentId, ids: threads.get(documentId) ?? [] });
+    }, () => { if (live) setResult(undefined); });
+    return () => { live = false; };
+  }, [documentId, reads]);
+  const refresh = useCallback(() => { window.dispatchEvent(new Event("kh:notification-changed")); }, []);
   /** One discussion's notices with a thread; all of this document's without one. */
   const markRead = useCallback(async (threadId?: string) => {
     const send = () => reviewRequest("/api/review-notifications/mark-read", threadId ? { documentId, threadId } : { documentId });
@@ -32,9 +32,9 @@ export function useShareCommentUnread(documentId: string) {
         return;
       }
     }
-    await refresh();
-    window.dispatchEvent(new Event("kh:notification-changed"));
+    refresh();
   }, [documentId, refresh]);
-  const unreadThreadIds = useMemo(() => new Set(unread.map(notice => notice.threadId)), [unread]);
-  return { unreadCount: unread.length, unreadThreadIds, refresh, markRead };
+  const unread = result?.reads === reads && result.documentId === documentId ? result.ids : undefined;
+  const unreadThreadIds = useMemo(() => new Set(unread), [unread]);
+  return { unreadCount: unread?.length ?? 0, unreadThreadIds, refresh, markRead };
 }

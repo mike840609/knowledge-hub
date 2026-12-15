@@ -57,7 +57,12 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
   const currentNav = useRef(initialNavigation);
   const workspaceId = initialAccess.workspace.id;
 
-  const refresh = useCallback(async () => {
+  const navigationExpiry = useRef<{ workspaceId: string; until: number } | null>(null);
+  const revalidate = useCallback(async (pageChange = false) => {
+    // Only a page change may reuse the workspace picker. Access is always checked
+    // directly, and explicit refreshes invalidate the picker even if they fail.
+    const reuse = pageChange && navigationExpiry.current?.workspaceId === workspaceId && navigationExpiry.current.until > Date.now();
+    if (!reuse) navigationExpiry.current = null;
     const request = ++generation.current;
     controller.current?.abort();
     const abort = new AbortController();
@@ -69,11 +74,11 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
       // directly before treating an omission as revocation. Neither read
       // depends on the other, so issue both at once.
       const [navResponse, response] = await Promise.all([
-        fetch("/api/workspaces", { cache: "no-store", signal: abort.signal }),
+        reuse ? null : fetch("/api/workspaces", { cache: "no-store", signal: abort.signal }),
         fetch(`/api/workspaces/${workspaceId}`, { cache: "no-store", signal: abort.signal }),
       ]);
-      if (!navResponse.ok) throw new Error("Could not refresh workspace navigation.");
-      const nav = await navResponse.json() as WorkspaceNavigationModel;
+      if (navResponse && !navResponse.ok) throw new Error("Could not refresh workspace navigation.");
+      const nav = navResponse ? await navResponse.json() as WorkspaceNavigationModel : currentNav.current;
       const mySpace = nav.items.find((item) => item.type === "PERSONAL");
       if (!mySpace) throw new Error("Personal workspace unavailable.");
       if (!response.ok && response.status !== 404) throw new Error("Could not refresh workspace access.");
@@ -97,6 +102,7 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
         window.location.replace(`/w/${mySpace.id}/knowledge?notice=access-changed`);
         return;
       }
+      if (!reuse) navigationExpiry.current = { workspaceId, until: Date.now() + 10_000 };
       const changed = JSON.stringify(current.current) !== JSON.stringify(fresh);
       current.current = fresh;
       // Same race as above: an identical access view is the common case
@@ -118,8 +124,9 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
     }
   }, [workspaceId, pathname, router]);
 
+  const refresh = useCallback(() => revalidate(), [revalidate]);
   useEffect(() => {
-    void refresh();
+    void revalidate(true);
     let timer: ReturnType<typeof setInterval> | undefined;
     const schedule = () => {
       clearInterval(timer);
@@ -147,6 +154,6 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
       window.removeEventListener("kh:workspace-access-refresh", trigger);
       window.removeEventListener("kh:workspace-access-check", denied);
     };
-  }, [refresh]);
+  }, [refresh, revalidate]);
   return { access, navigation, confirmed, refresh, revoked };
 }

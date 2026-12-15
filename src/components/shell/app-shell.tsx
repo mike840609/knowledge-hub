@@ -23,6 +23,7 @@ import { DocumentTopbarContext, type DocumentTopbarState } from "./document-topb
 import { TOGGLE_NAV_EVENT } from "./nav-toggle";
 import { InboxHeaderLink, PrimaryNav } from "./primary-nav";
 import { Topbar } from "./topbar";
+import { NotificationReadsProvider } from "./notification-reads";
 import { useInboxUnread } from "./use-inbox-unread";
 import { UserMenu } from "./user-menu";
 import { isBoolean, readStored, removeStored, usePersistedJson } from "./use-persisted-state";
@@ -69,15 +70,22 @@ function WorkspaceSidebarContent({
   );
 }
 
-export function AppShell({
-  model,
-  sources,
-  children,
-}: {
+type ShellProps = {
   model: WorkspaceShellModel;
   sources: SourceView[] | null;
   children: ReactNode;
-}) {
+};
+
+export function AppShell(props: ShellProps) {
+  const { workspace, identityEmpId } = props.model;
+  return (
+    <NotificationReadsProvider key={JSON.stringify([workspace.id, identityEmpId])}>
+      <ShellContent {...props} />
+    </NotificationReadsProvider>
+  );
+}
+
+function ShellContent({ model, sources, children }: ShellProps) {
   const workspaceId = model.workspace.id;
   const pathname = usePathname();
   const authorization = useWorkspaceAuthorizationRefresh(model.access, model.navigation);
