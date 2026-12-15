@@ -53,6 +53,13 @@ Open [My Space](http://127.0.0.1:3000/) and choose **Import folder → Try with 
 
 ## Screenshots
 
+<a href="docs/images/note-links.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/note-connections-dark.png">
+    <img src="docs/images/note-connections.png" width="100%" alt="One note. A network of ideas. The Links panel shows the local graph and four backlinks for Designing a better search.">
+  </picture>
+</a>
+
 <details>
 <summary>Watch a heading and a wikilink take shape (10-second GIF)</summary>
 
@@ -60,11 +67,7 @@ Open [My Space](http://127.0.0.1:3000/) and choose **Import folder → Try with 
 
 </details>
 
-| Focus on one note | Explore linked notes |
-| --- | --- |
-| [![Focus mode](public/sample-wiki/tour/focus.png)](public/sample-wiki/tour/focus.png) | [![Knowledge graph](public/sample-wiki/tour/graph.png)](public/sample-wiki/tour/graph.png) |
-
-[Mobile editor](public/sample-wiki/tour/phone.png) · [How the screenshots were made](docs/images/README.md)
+[Focus mode](public/sample-wiki/tour/focus.png) · [Workspace graph](public/sample-wiki/tour/graph.png) · [Mobile editor](public/sample-wiki/tour/phone.png) · [How the screenshots were made](docs/images/README.md)
 
 ## Knowledge Hub for AI agents
 

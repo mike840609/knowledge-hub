@@ -4,6 +4,12 @@
 
 The [tour source](../../public/sample-wiki/tour.html) uses screenshots of a fictional design study captured on 2026-12-14 with Playwright and the production build of [2cbcfda0](https://github.com/mike840609/knowledge-hub/commit/2cbcfda02318cd58ba01d002ec4ee3cc1a314f69). The three-source workspace contains five notes, two documents uploaded through the agent API and three Markdown files imported through Preview and Apply. Both READMEs switch between [Mist Blue](../../public/sample-wiki/tour/sources.png) and [Minimal Dark](sources-dark.png) based on the reader’s color scheme. The tour uses Mist Blue. Each 2000 × 1040 image pairs the editor screenshot with Inter labels, Lucide icons and guide lines to the three source rows. The tour links to the full captures without annotations. The desktop viewport was 1440 × 880 and mobile was 390 × 844. The [GIF](blocks-and-links.gif) uses cropped frames from the slash menu and wikilink picker. The [Soft Glow social preview](social-preview.png) is a 1280 × 640 layout with the project mark and editor screenshot.
 
+### One note. A network of ideas.
+
+On 2026-12-15 we captured the same research note in [light mode](note-links.png) and [dark mode](note-links-dark.png) using the production build above and isolated test workspaces. Each workspace contains nine fictional notes. We collapsed the sidebar and selected **1 link** to show the eight directly connected notes. Playwright captured the 1180 × 760 viewport at 2× resolution.
+
+Both READMEs show the [Mist Blue banner](note-connections.png) by default and [the dark interface](note-connections-dark.png) for readers who prefer dark mode. Both 2000 × 1342 banners use a pale blue background and an Inter headline. Each pairs two crops from the same capture, enlarging the Links panel so the graph labels are easier to read.
+
 [Capture metadata and checksums](tour-capture.json)
 
 ## October 2026 archive

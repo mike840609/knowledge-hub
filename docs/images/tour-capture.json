@@ -18,5 +18,20 @@
     "docs/images/social-preview.png": "1d8c22047fe70fc5f0f44026de24133d23ad2db70703b0d4f1d5e2403cb5e21f",
     "docs/images/blocks-and-links.gif": "3be984b8446f80275f2308b8055d5b8c87c2aad5c18c042bbe5b701383f9e534",
     "docs/images/sources-dark.png": "5fb2114fb5e1014c2cbb23e7ba6895ae664e9c3e20318dd5abdce5d61dc5cac5"
+  },
+  "noteConnections": {
+    "capturedDate": "2026-12-15",
+    "commit": "2cbcfda02318cd58ba01d002ec4ee3cc1a314f69",
+    "buildId": "Y3YXIkto_1UBuzo9kaSG7",
+    "viewport": "1180x760",
+    "deviceScaleFactor": 2,
+    "account": "Local E2E user",
+    "dataset": "Nine fictional research notes in an isolated My Space. The central note has five outgoing links and four backlinks, with Design review linked in both directions.",
+    "sha256": {
+      "docs/images/note-connections.png": "03f65cc49e2ca490eb3fc1665bd83ca3b448a1996a253e0005f3c94c57c3aaf1",
+      "docs/images/note-connections-dark.png": "4ac1b42b597a24e5fe983598be6f163572a07d001cc2c24ff1788bd91c5747ab",
+      "docs/images/note-links.png": "e3527e8f47c7e6a6aca67d2264534092ddebb7a99336a18d8c3e49706d9d60c0",
+      "docs/images/note-links-dark.png": "0e7c8083090bdabec76389c9edd2140e810f8a36fe4055a7460d8858057e46b0"
+    }
   }
 }

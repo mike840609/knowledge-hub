@@ -53,6 +53,13 @@ make dev
 
 ## 介面預覽
 
+<a href="docs/images/note-links.png">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/note-connections-dark.png">
+    <img src="docs/images/note-connections.png" width="100%" alt="一篇筆記串起多個想法。右側 Links 面板顯示「Designing a better search」的局部圖譜與四個反向連結。">
+  </picture>
+</a>
+
 <details>
 <summary>觀看插入標題與連結筆記的操作（約 10 秒 GIF）</summary>
 
@@ -60,11 +67,7 @@ make dev
 
 </details>
 
-| 專注閱讀一篇筆記 | 探索筆記之間的連結 |
-| --- | --- |
-| [![專注模式](public/sample-wiki/tour/focus.png)](public/sample-wiki/tour/focus.png) | [![知識圖譜](public/sample-wiki/tour/graph.png)](public/sample-wiki/tour/graph.png) |
-
-[手機版編輯器](public/sample-wiki/tour/phone.png) · [截圖來源](docs/images/README.md)
+[專注模式](public/sample-wiki/tour/focus.png) · [全域知識圖譜](public/sample-wiki/tour/graph.png) · [手機版編輯器](public/sample-wiki/tour/phone.png) · [截圖來源](docs/images/README.md)
 
 ## AI Agent 工作流程
 
