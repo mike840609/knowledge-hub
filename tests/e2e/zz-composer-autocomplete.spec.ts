@@ -41,6 +41,16 @@ async function createNote(page: Page, workspaceId: string, title: string, markdo
 
 /** The new-document page, with the editor ready and the caret in it. */
 async function startWriting(page: Page, workspaceId: string, title: string) {
+  // The composer restores draft:new from the test account, even across browser
+  // contexts. An unfinished [[ from the previous case would request targets on mount.
+  const personal = `/api/workspaces/${workspaceId}/personal`;
+  const current = await page.request.get(`${personal}?key=draft:new`);
+  expect(current.ok()).toBe(true);
+  const { value, version } = await current.json();
+  if (value !== null) {
+    const cleared = await page.request.put(personal, { data: { key: "draft:new", value: null, version } });
+    expect(cleared.ok()).toBe(true);
+  }
   await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
   await composer(page).getByLabel("Title", { exact: true }).fill(title);
   const surface = surfaceOf(page);
