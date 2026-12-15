@@ -14,7 +14,8 @@ export type ReviewEntry = {
 };
 
 type Shared = {
-  entry: ReviewEntry | null;
+  /** Undefined until the panel reports whether it offers a comments button. */
+  entry: ReviewEntry | null | undefined;
   publish: (entry: ReviewEntry | null) => void;
   /** The header's control, so the panel can hand focus back to it on closing. */
   buttonRef: RefObject<HTMLButtonElement | null>;
@@ -44,7 +45,7 @@ const Context = createContext<Shared | null>(null);
  * is, and it is chrome that was already there, so a document's discussions arriving move nothing.
  */
 export function ReviewEntryProvider({ children }: { children: ReactNode }) {
-  const [entry, publish] = useState<ReviewEntry | null>(null);
+  const [entry, publish] = useState<ReviewEntry | null>();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const shared = useMemo(() => ({ entry, publish, buttonRef }), [entry]);
   return <Context value={shared}>{children}</Context>;

@@ -6,8 +6,8 @@ import { readStored, writeStored } from "@/components/shell/use-persisted-state"
 /**
  * Full width: the reader's own arrangement of a document page (2026-11-20 page-chrome spec), kept in this browser. One store for
  * every surface that draws a document pane and for the header's checked menu item, so no page of a kind that cannot toggle it sits at a
- * different width than the rest. Read synchronously on the client (the first server render is the narrow one), so a page opened
- * by a link in the app is drawn at its width at once.
+ * different width than the rest. Before hydration, undefined lets CSS use the pre-paint preference from the root layout.
+ * Once subscribed, the live preference always wins, including when the reader turns full width off.
  */
 const KEY = "kh.document-full-width";
 const EVENT = "kh:full-width";
@@ -21,8 +21,8 @@ function subscribe(listener: () => void) {
   return () => { window.removeEventListener(EVENT, listener); window.removeEventListener("storage", listener); };
 }
 
-export function useFullWidth(): boolean {
-  return useSyncExternalStore(subscribe, read, () => false);
+export function useFullWidth(): boolean | undefined {
+  return useSyncExternalStore<boolean | undefined>(subscribe, read, () => undefined);
 }
 
 export function toggleFullWidth() {

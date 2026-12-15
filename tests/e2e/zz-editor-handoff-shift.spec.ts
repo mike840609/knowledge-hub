@@ -42,9 +42,9 @@ function unique(label: string) {
   return `${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
-async function createNote(page: Page, markdown: string) {
+async function createNote(page: Page, markdown: string, title = unique("Handoff")) {
   const workspaceId = await mySpace(page);
-  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: unique("Handoff"), markdown } });
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
   expect(response.ok()).toBe(true);
   const created = (await response.json()) as { sourceId: string; documentId: string };
   return `/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`;
@@ -209,3 +209,60 @@ test("Chinese and Japanese IME keys leave the page in rendered editing mode", as
     await expect(editor.getByRole('checkbox')).not.toBeChecked();
   }
 });
+
+// Hold hydration so the first measurement is the streamed article, even on a fast machine.
+// At the normal 640px measure the last space on the first line falls just outside the line box.
+const WRAPPING_NOTE = [
+  "How do people find a note they wrote six months ago? We asked eight writers to walk us through their last search. The Research plan and Field notes cover the full study.",
+  "This paragraph should stay in place.",
+].join("\n\n");
+
+for (const mode of ["normal", "full width", "focus", "custom focus", "phone", "phone focus"] as const) {
+  test(`loading a note keeps its reading position in ${mode} mode`, async ({ page }) => {
+    await page.setViewportSize({ width: mode.startsWith("phone") ? 390 : 1600, height: 900 });
+    const title = unique("Loading a note with a wrapping title");
+    const url = await createNote(page, WRAPPING_NOTE, title);
+    if (mode === "phone" || mode === "normal") await createNote(page, `See [[${title}]].`);
+    await page.addInitScript(({ mode, id }) => {
+      if (mode === "full width") localStorage.setItem("kh.document-full-width", "true");
+      if (mode.endsWith("focus")) localStorage.setItem("kh.focus.note." + id, "true");
+      if (mode === "custom focus") {
+        localStorage.setItem("kh.focus.size", JSON.stringify("Large"));
+        localStorage.setItem("kh.focus.font", JSON.stringify("Mono"));
+        localStorage.setItem("kh.focus.narrow", "true");
+        localStorage.setItem("kh.focus.relaxed", "true");
+      }
+    }, { mode, id: url.split("/").at(-1)! });
+    let release!: () => void;
+    const hydration = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/_next/static/chunks/**", async route => {
+      await hydration;
+      await route.continue();
+    });
+    const paragraph = page.locator("main article:visible p").nth(1);
+    const actions = page.locator('main button[aria-label="Markdown source"], main [data-document-meta] button');
+    const positions = () => actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().left));
+    let before;
+    let buttons;
+    try {
+      await page.goto(url, { waitUntil: "commit" });
+      await expect(paragraph).toBeVisible(ROUND_TRIP);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      before = await paragraph.boundingBox();
+      if (mode === "normal") buttons = await positions();
+    } finally {
+      release();
+    }
+    await expect(page.locator("main .ProseMirror")).toBeEditable(ROUND_TRIP);
+    const after = await paragraph.boundingBox();
+    expect(before).not.toBeNull();
+    expect(after).not.toBeNull();
+    for (const field of ["x", "y", "width", "height"] as const) {
+      expect(Math.abs(after![field] - before![field]), field).toBeLessThanOrEqual(1);
+    }
+    if (buttons) {
+      expect(buttons).toHaveLength(2);
+      expect(await positions()).toEqual(buttons);
+    }
+  });
+}

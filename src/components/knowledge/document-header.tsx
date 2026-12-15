@@ -22,6 +22,7 @@ export function DocumentHeader({
   title,
   status,
   updatedAt,
+  initialNow,
   revisionBanner,
   onDetailsClick,
   linkSummary,
@@ -68,6 +69,7 @@ export function DocumentHeader({
   title: string;
   status: "ACTIVE" | "ARCHIVED";
   updatedAt: Date;
+  initialNow?: number;
   revisionBanner: { viewingNo: number; backHref: string } | null;
   onDetailsClick?: () => void;
   /** "3 backlinks" and the like; `null` when the document has no links worth announcing. */
@@ -86,7 +88,7 @@ export function DocumentHeader({
   pinned?: boolean;
 }) {
 
-  const fullWidth = useFullWidth();
+  const fullWidth = useFullWidth() ?? false;
   const review = useReviewEntry();
   const hasActions = !!actions?.length && !!onRunAction;
   return (
@@ -146,6 +148,9 @@ export function DocumentHeader({
                 {review.entry.unread > 0 ? <Badge variant="warning" aria-label={`${review.entry.unread} unread share comments`}>{review.entry.unread} new</Badge> : null}
               </button>
             </Tooltip>
+          ) : review && review.entry === undefined && onShareClick && !readOnly ? (
+            // The personal editor publishes its comments button after mounting.
+            <span aria-hidden="true" className="size-8" />
           ) : null}
           </>}
           {onDetailsClick ? (
@@ -198,7 +203,7 @@ export function DocumentHeader({
           )}
           {/* Under the title. A page whose own text opens with `# Title` has its title in the article, so the line goes
               right under that (DocumentMetaSlot) instead of above it. */}
-          {metaAfterTitle ? null : <div className="mt-1.5"><DocumentMeta status={status} updatedAt={updatedAt} readOnly={readOnly} syncHref={syncHref} readOnlyReason={readOnlyReason} wordCount={wordCount} editHint={editHint} linkSummary={linkSummary} onLinksClick={onLinksClick} /></div>}
+          {metaAfterTitle ? null : <div className="mt-1.5"><DocumentMeta status={status} initialNow={initialNow} updatedAt={updatedAt} readOnly={readOnly} syncHref={syncHref} readOnlyReason={readOnlyReason} wordCount={wordCount} editHint={editHint} linkSummary={linkSummary} onLinksClick={onLinksClick} /></div>}
           {revisionBanner ? (
             <p className="mt-2 rounded-md border border-kh-border bg-kh-bg-subtle px-3 py-2 text-body-sm text-kh-text">
               Viewing revision {revisionBanner.viewingNo} —{" "}

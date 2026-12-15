@@ -536,10 +536,10 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     setShowEditHint(false);
     writeStored("local", "kh:edit-hint-seen", "1");
   }, []);
-  // The title wraps on a phone instead of clipping at the edge; a textarea does not grow on its own.
+  // Older browsers need a fallback for CSS field-sizing.
   const resizeTitle = useCallback(() => {
     const element = titleInput.current;
-    if (!element) return;
+    if (!element || CSS.supports("field-sizing", "content")) return;
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
   }, []);
@@ -814,7 +814,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
           else leaveTitle();
         } else if (event.key === "ArrowDown" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && caretOnLastLine(event.currentTarget)) { event.preventDefault(); leaveTitle(); }
       }}
-      className="mt-2 block w-full resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none"
+      className="mt-2 block w-full min-h-[1lh] [field-sizing:content] resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none"
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
       onCompositionEnd={() => { composing.current = false; writer?.pause(!editable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>

@@ -128,12 +128,13 @@ export default async function KnowledgeDocumentPage({
   });
 
   inspectorData.headingAliases = readHeadingAliases(selectedRevision.metadata.khHeadingAliasesV1);
+  const initialNow = Date.now();
   const viewer = <DocumentViewer metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={selectedRevision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
   if (canEdit && shell && explorer) {
     return <EditableDocument key={documentId} markdown={selectedRevision.markdown} metadata={selectedRevision.metadata}
       revisionId={selectedRevision.id} userId={shell.identityId} personal={shell.workspace.type === "PERSONAL"}
       standIn={viewer} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
-      detail={{ breadcrumb, title: selectedRevision.title, status: view.status, pageIcon: view.pageIcon, updatedAt: selectedRevision.createdAt,
+      detail={{ initialNow, breadcrumb, title: selectedRevision.title, status: view.status, pageIcon: view.pageIcon, updatedAt: selectedRevision.createdAt,
         revisionBanner: null, inspectorData, sourceStatus: explorer.source.status, readOnly: false,
         syncHref: null, ownership: explorer.source.ownership, contentOwnsTitle, outline: extractOutline(selectedRevision.markdown) }} />;
   }
@@ -142,6 +143,7 @@ export default async function KnowledgeDocumentPage({
       breadcrumb={breadcrumb}
       title={selectedRevision.title}
       status={view.status}
+      initialNow={initialNow}
       updatedAt={selectedRevision.createdAt}
       revisionBanner={
         revisionNo !== undefined

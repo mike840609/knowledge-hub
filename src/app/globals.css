@@ -296,8 +296,8 @@ input[type="search"]::-webkit-search-cancel-button:hover {
      reads typed spaces back from the DOM, so they must not collapse, and it draws an
      <img class="ProseMirror-separator"> after inline nodes that the img rule below must miss. */
   .kh-editor {
+    /* Hang trailing spaces like the viewer so a space cannot push the last word to the next line. */
     white-space: pre-wrap;
-    white-space: break-spaces;
     overflow-wrap: break-word;
     font-variant-ligatures: none;
   }
@@ -1165,7 +1165,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    discussions rail is open the layout above is the one that makes room for it, so full width waits. The button is
    drawn from `sm` (640px) up, so the rule is too: below it a stored choice would change a page that cannot undo it. */
 @media (min-width: 640px) {
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column {
     max-width: none;
     margin-inline-start: 0;
     padding-inline-start: theme("spacing.14");
@@ -1173,7 +1173,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 }
 /* The article's own wrapper holds the same reading width; with the column open it opens too. */
 @media (min-width: 640px) {
-  .kh-document-pane[data-full-width] .kh-review-document:not([data-review-open]) {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])) .kh-review-document:not([data-review-open]) {
     max-width: none;
     margin-inline: 0;
   }
@@ -1185,14 +1185,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    lists equal). Same guard as the column rule: with the discussions rail open the narrow layout stands, and so does
    the measure. */
 @media (min-width: 640px) {
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
     max-width: none;
   }
   /* A page with a passage marker pads the article's end by 40px for it (`.kh-review-reading:has([data-review-marker])`
      above); the disclosure above the article, a column of its own, keeps that margin so its box still ends where the
      text does. The bare disclosure is inside the article and has the padding already. */
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])):has(.kh-review-reading [data-review-marker]) .kh-outline-inline.kh-reading-column > details {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])):has(.kh-review-reading [data-review-marker]) .kh-outline-inline.kh-reading-column > details {
     margin-inline-end: 40px;
   }
 }
@@ -1248,8 +1248,8 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 }
 @container kh-document (min-width: 88rem) {
   .kh-document-pane .kh-outline-rail-left { display: block; }
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-rail-left { display: none; }
-  .kh-document-pane[data-full-width]:not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-rail { display: block; }
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-rail-left { display: none; }
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-rail { display: block; }
   .kh-document-pane .kh-outline-rail,
   .kh-document-pane .kh-outline-inline,
   .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-inline { display: none; }
@@ -1464,8 +1464,8 @@ aside[aria-label="Workspace navigation"]:has(~ * [data-focus-mode]),
 
 /* The focus column has a 760px text area and the normal 24px inset on either side. */
 body:has([data-focused-reading]) [data-workspace-topbar],
-[data-focused-reading] [data-document-meta] > time,
-[data-focused-reading] [data-document-meta] > time ~ span {
+:is([data-focused-reading], html[data-initial-focus]) [data-document-meta] > time,
+:is([data-focused-reading], html[data-initial-focus]) [data-document-meta] > time ~ span {
   display: none;
 }
 .kh-document-pane[data-focused-reading]:not(:has([data-review-inline][data-review-open])) .kh-reading-column {
@@ -1473,6 +1473,7 @@ body:has([data-focused-reading]) [data-workspace-topbar],
   margin-inline: auto;
   padding-inline: 24px;
 }
+html[data-initial-focus] .kh-document-pane .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
 .kh-document-pane[data-focused-reading] .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6) {
   max-width: none;
 }
@@ -1496,6 +1497,7 @@ body:has([data-focused-reading]) [data-workspace-topbar],
 .kh-document-pane[data-focused-reading]:has([data-focus-narrow]) {
   --focus-column-width: 668px;
 }
+html[data-initial-focus~="relaxed"] article :is(p, li),
 .kh-document-pane[data-focused-reading]:has([data-focus-relaxed]) article :is(p, li) {
   line-height: 2;
 }
@@ -1512,14 +1514,23 @@ body:has([data-focused-reading]) [data-workspace-topbar],
 }
 
 /* Reserve the remembered focus layout through the streamed loading screen. */
+@media (max-width: 1023px) {
+  /* The touch-sized exit button takes 44px plus the toolbar's vertical padding. */
+  html[data-initial-focus] :is(.kh-document-toolbar, .kh-skeleton-toolbar) { min-height: 60px; }
+}
+html[data-initial-focus] .kh-document-pane[aria-busy] [data-document-meta] { display: none; }
 html[data-initial-focus] :is(aside[aria-label="Workspace navigation"], [data-workspace-topbar], .kh-outline-rail, .kh-outline-rail-left, .kh-outline-inline, [data-document-pane] > :last-child) { display: none !important; }
 html[data-initial-focus] .kh-document-pane .kh-reading-column {
   max-inline-size: 808px !important;
   margin-inline: auto !important;
   padding-inline: 24px !important;
 }
-html[data-initial-focus="narrow"] .kh-document-pane .kh-reading-column { max-inline-size: 668px !important; }
+html[data-initial-focus~="narrow"] .kh-document-pane .kh-reading-column { max-inline-size: 668px !important; }
+html[data-initial-focus~="Serif"] article :is(p,li,blockquote),
 [data-focused-reading]:has([data-focus-font="Serif"]) article :is(p,li,blockquote) { font-family: Georgia, serif; }
+html[data-initial-focus~="Mono"] article :is(p,li,blockquote),
 [data-focused-reading]:has([data-focus-font="Mono"]) article :is(p,li,blockquote) { font-family: ui-monospace, monospace; }
+html[data-initial-focus~="Small"] article :is(p,li),
 [data-focused-reading]:has([data-focus-size="Small"]) article :is(p,li) { font-size: 0.9375rem; }
+html[data-initial-focus~="Large"] article :is(p,li),
 [data-focused-reading]:has([data-focus-size="Large"]) article :is(p,li) { font-size: 1.25rem; }

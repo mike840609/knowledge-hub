@@ -15,6 +15,7 @@ import type { OutlineEntry } from "@/shared/markdown/outline";
 export type DocumentMetaProps = {
   status: "ACTIVE" | "ARCHIVED";
   updatedAt: Date;
+  initialNow?: number;
   readOnly: boolean;
   /** Where a read-only folder-synced document is updated from; null for any other source. */
   syncHref: string | null;
@@ -56,10 +57,9 @@ export function ReadOnlyBadge({ syncHref }: { syncHref: string | null }) {
 }
 
 /** The line under a page's title: read only, when it was updated, how many words, what links to it. */
-export function DocumentMeta({ status, updatedAt, readOnly, syncHref, readOnlyReason, wordCount, editHint, linkSummary, onLinksClick }: DocumentMetaProps) {
-  const [now, setNow] = useState<number | null>(null);
-  // Before mount there is no "now" and no zone; both arrive in the same tick,
-  // so the first render is the one the server also produced.
+export function DocumentMeta({ status, updatedAt, initialNow, readOnly, syncHref, readOnlyReason, wordCount, editHint, linkSummary, onLinksClick }: DocumentMetaProps) {
+  // Start with the same relative label on the server and client. An absolute date can wrap on phones.
+  const [now, setNow] = useState<number | null>(initialNow ?? null);
   const zone = useDisplayTimeZone();
   useEffect(() => {
     setNow(Date.now());
@@ -79,16 +79,6 @@ export function DocumentMeta({ status, updatedAt, readOnly, syncHref, readOnlyRe
         <span className="sr-only">, </span>
         <span className="tabular-nums">{wordCount.toLocaleString("en-US")} {wordCount === 1 ? "word" : "words"}</span>
       </> : null}
-      {editHint ? <span className="hidden items-center gap-x-2 sm:inline-flex">
-        {/* The meta line is a row of separate facts; without a separator "10 days ago"
-            and the hint after it read as one sentence. `gap` is not text, so copy/paste
-            and speech both need a real one: a dot for the eye, a comma for AT. The count
-            is always there and the hint follows it, so the hint going moves nothing already
-            on the line; below `sm` there is no room for both on one line, and the hint is not drawn. */}
-        <span aria-hidden="true" className="text-kh-text-faint">·</span>
-        <span className="sr-only">, </span>
-        <span>{editHint}</span>
-      </span> : null}
       {linkSummary ? (
         // The padding makes a 24px target (WCAG 2.5.8) and the negative
         // margins give it back, so a document with links is not a row taller
@@ -104,6 +94,12 @@ export function DocumentMeta({ status, updatedAt, readOnly, syncHref, readOnlyRe
           </button>
         </Tooltip>
       ) : null}
+      {editHint ? <span className="hidden items-center gap-x-2 sm:inline-flex">
+        {/* Keep the first-visit hint last so it cannot move the links button. */}
+        <span aria-hidden="true" className="text-kh-text-faint">·</span>
+        <span className="sr-only">, </span>
+        <span>{editHint}</span>
+      </span> : null}
     </div>
   );
 }

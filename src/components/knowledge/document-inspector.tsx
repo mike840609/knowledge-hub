@@ -350,6 +350,7 @@ export function DocumentDetailClient({
   title,
   status,
   updatedAt,
+  initialNow,
   revisionBanner,
   inspectorData,
   children,
@@ -381,6 +382,7 @@ export function DocumentDetailClient({
   title: string;
   status: "ACTIVE" | "ARCHIVED";
   updatedAt: Date;
+  initialNow?: number;
   revisionBanner: { viewingNo: number; backHref: string } | null;
   inspectorData: DocumentInspectorData;
   children: ReactNode;
@@ -545,7 +547,7 @@ export function DocumentDetailClient({
   const linkSummary = summariseLinks(inspectorData.links);
   // The one answer to "does the article draw the meta line": the header, the disclosure and the slot all follow it.
   const metaDrawnInArticle = metaInArticle ?? contentOwnsTitle;
-  const metaContext = !metaDrawnInArticle ? null : { meta: { status, updatedAt, readOnly, syncHref, readOnlyReason: shownReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
+  const metaContext = !metaDrawnInArticle ? null : { meta: { status, updatedAt, initialNow, readOnly, syncHref, readOnlyReason: shownReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
   return (
     <ReviewEntryProvider>
       <DocumentPane
@@ -570,6 +572,7 @@ export function DocumentDetailClient({
             breadcrumb={breadcrumb}
             title={title}
             status={status}
+            initialNow={initialNow}
             updatedAt={updatedAt}
             revisionBanner={revisionBanner}
             onDetailsClick={toggleInspector}

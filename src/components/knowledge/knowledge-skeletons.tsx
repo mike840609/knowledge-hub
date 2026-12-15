@@ -44,16 +44,18 @@ export function DocumentSkeleton() {
         </div>
       ) : null}
     >
-      <div className="kh-reading-column pb-6 pt-5">
+      <div className="kh-reading-column pb-6">
         <LoadingStatus>Loading document</LoadingStatus>
         <div aria-hidden="true">
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="mt-3 h-7 w-2/3" />
-          <div className="mt-3 flex gap-2">
-            <Skeleton className="h-5 w-16" />
-            <Skeleton className="h-5 w-44" />
+          {/* Match the toolbar, page icon slot and single-line title in DocumentHeader. */}
+          <div className="kh-skeleton-toolbar flex h-12 items-center"><Skeleton className="h-4 w-40" /></div>
+          <div className="h-8" />
+          <div className="mt-2 flex h-10 items-center sm:h-12"><Skeleton className="h-7 w-2/3" /></div>
+          <div className="mt-1.5 flex gap-2 pb-3" data-document-meta>
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="h-4 w-44" />
           </div>
-          <div className="mt-6 space-y-3">
+          <div className="space-y-2.5 pt-6">
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-5/6" />

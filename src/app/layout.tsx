@@ -27,8 +27,19 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `
           try {
             const parts = location.pathname.split("/").filter(Boolean);
-            if (parts.length === 5 && parts[2] === "knowledge" && localStorage.getItem("kh.focus.note." + parts[4]) === "true")
-              document.documentElement.dataset.initialFocus = localStorage.getItem("kh.focus.narrow") === "true" ? "narrow" : "normal";
+            const root = document.documentElement.dataset;
+            if (parts.length === 5 && parts[2] === "knowledge" && localStorage.getItem("kh.focus.note." + parts[4]) === "true") {
+              const focus = [localStorage.getItem("kh.focus.narrow") === "true" ? "narrow" : "normal"];
+              if (localStorage.getItem("kh.focus.relaxed") === "true") focus.push("relaxed");
+              for (const [key, choices] of [["font", ["Serif", "Mono"]], ["size", ["Small", "Large"]]]) {
+                const stored = localStorage.getItem("kh.focus." + key);
+                const choice = choices.find(value => JSON.stringify(value) === stored);
+                if (choice) focus.push(choice);
+              }
+              root.initialFocus = focus.join(" ");
+            } else if (localStorage.getItem("kh.document-full-width") === "true") {
+              root.initialFullWidth = "true";
+            }
           } catch {}
         ` }} />
       </head>
