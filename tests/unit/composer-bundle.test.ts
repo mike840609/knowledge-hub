@@ -143,7 +143,7 @@ describe("optional workspace tools", () => {
     it(`loads optional tools in ${entry} on demand`, () => {
       const file = path.join("src/components", entry.endsWith(".ts") ? entry : entry + ".tsx");
       const names = (dynamic: boolean) => [...reachable(file, dynamic).files].map(name => path.basename(name));
-      expect(names(true)).toEqual(expect.arrayContaining(deferred));
+      expect(names(true)).toEqual(expect.arrayContaining([...deferred]));
       const initial = names(false);
       for (const name of deferred) expect(initial).not.toContain(name);
     });
