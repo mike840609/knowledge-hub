@@ -75,7 +75,10 @@ make dev
 
 用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 起草 Markdown 提案，邀請審閱者在 Knowledge Hub 留言，再請 Agent 根據回饋修改本機檔案。
 
-![用 /hub-push 推送草稿，手動分享給審閱者。用 /hub-feedback 讀取留言，再用 /hub-revise 修改本機檔案。檢查差異後再推送。](docs/images/agent-review-cycle.png)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.png">
+  <img src="docs/images/agent-review-cycle.png" width="100%" alt="用 /hub-push 推送草稿，手動分享給審閱者。用 /hub-feedback 讀取留言，再用 /hub-revise 修改本機檔案。檢查差異後再推送。">
+</picture>
 
 每次推送前，請先檢查本機的修改。也可以用 `/hub-search` 和 `/hub-read` 查找資料，或用 `/hub-export` 儲存任務成果。
 

@@ -14,7 +14,7 @@ Both READMEs show the [Mist Blue banner](note-connections.png) by default and [t
 
 ### Agent review cycle
 
-The [review cycle](agent-review-cycle.png) uses Inter, Lucide icons and the [Knowledge Hub mark](../../src/app/icon.svg) on a Mist Blue background. It illustrates the manual sharing and local review steps between agent commands. The [agent setup guide](../task-export-setup.md#5-documents) includes the full Mermaid diagram and command reference.
+The [review cycle](agent-review-cycle.png) uses Inter, Lucide icons and the [Knowledge Hub mark](../../src/app/icon.svg) on a Mist Blue background. The four illustrations show a draft, a review invitation, comments and a local edit. The desktop layout reads from left to right and loops back after the diff check. At viewport widths of 640 px or less, the [two-column layout](agent-review-cycle-mobile.png) reads clockwise from the top left. The [agent setup guide](../task-export-setup.md#5-documents) includes the full Mermaid diagram and command reference.
 
 ## October 2026 archive
 

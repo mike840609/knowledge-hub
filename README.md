@@ -75,7 +75,10 @@ Open [My Space](http://127.0.0.1:3000/) and choose **Import folder → Try with 
 
 Draft a Markdown proposal with [Claude Code or OpenCode](docs/task-export-setup.md), invite reviewers in Knowledge Hub, then ask your agent to apply their feedback locally.
 
-![Push a draft with /hub-push and share it with reviewers in the Hub. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.](docs/images/agent-review-cycle.png)
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.png">
+  <img src="docs/images/agent-review-cycle.png" width="100%" alt="Push a draft with /hub-push and share it with reviewers in the Hub. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.">
+</picture>
 
 Check the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
 
