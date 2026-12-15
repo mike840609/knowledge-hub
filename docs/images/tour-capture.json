@@ -17,7 +17,10 @@
     "public/sample-wiki/tour/sources.png": "3d4f47b9a743a5cfff9cf2d90cc1e89b0a7e000f46fe754495ce3d8d481dd430",
     "docs/images/social-preview.png": "1d8c22047fe70fc5f0f44026de24133d23ad2db70703b0d4f1d5e2403cb5e21f",
     "docs/images/blocks-and-links.gif": "3be984b8446f80275f2308b8055d5b8c87c2aad5c18c042bbe5b701383f9e534",
-    "docs/images/sources-dark.png": "5fb2114fb5e1014c2cbb23e7ba6895ae664e9c3e20318dd5abdce5d61dc5cac5"
+    "docs/images/sources.webp": "0afd1d4dc9a0cadd40be709d3df9162465f16ba4b23149144e96e29b7046f76d",
+    "docs/images/sources-dark.webp": "3aa1dd4f80da05d8bb19a72e91e6a545cd2135abb942a1f230b06833b93aab24",
+    "docs/images/agent-review-cycle.webp": "06ae98aded715b04d7ebba33420e4e7d8a416aecabb4193502f892c8b487de11",
+    "docs/images/agent-review-cycle-mobile.webp": "f86df0ddd79da0e596f2ccb1f3b39af0da88c96fd7c557ff1a8bbc2f91bcdd11"
   },
   "noteConnections": {
     "capturedDate": "2026-12-15",
@@ -28,10 +31,10 @@
     "account": "Local E2E user",
     "dataset": "Nine fictional research notes in an isolated My Space. The central note has five outgoing links and four backlinks, with Design review linked in both directions.",
     "sha256": {
-      "docs/images/note-connections.png": "03f65cc49e2ca490eb3fc1665bd83ca3b448a1996a253e0005f3c94c57c3aaf1",
-      "docs/images/note-connections-dark.png": "4ac1b42b597a24e5fe983598be6f163572a07d001cc2c24ff1788bd91c5747ab",
       "docs/images/note-links.png": "e3527e8f47c7e6a6aca67d2264534092ddebb7a99336a18d8c3e49706d9d60c0",
-      "docs/images/note-links-dark.png": "0e7c8083090bdabec76389c9edd2140e810f8a36fe4055a7460d8858057e46b0"
+      "docs/images/note-links-dark.png": "0e7c8083090bdabec76389c9edd2140e810f8a36fe4055a7460d8858057e46b0",
+      "docs/images/note-connections.webp": "076f9559f8b020ac3e663359903f91eaf56e54df9e0cfb2ede000af70745e6e0",
+      "docs/images/note-connections-dark.webp": "3f9057c34e3c83c4402cac5bd52a71d4e4c350826f8d50464ea7ad506305fffa"
     }
   }
 }

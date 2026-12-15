@@ -2,9 +2,9 @@
 
 <h1>Knowledge Hub</h1>
 
-**三種知識來源，一個可自行部署的 Markdown 知識庫。**
+**為你和 AI Agent 打造的 Markdown 工作空間，可自行部署。**
 
-把自己寫的筆記、AI Agent 推送的文件和既有資料夾放在一起搜尋、連結與分享。
+撰寫筆記、串連想法，與團隊一起審閱 AI 草稿，整理成可分享的知識。
 
 [![CI](https://img.shields.io/github/actions/workflow/status/mike840609/knowledge-hub/phase2-dev-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/mike840609/knowledge-hub/actions/workflows/phase2-dev-gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
@@ -13,11 +13,13 @@
 
 [English](README.md) · **繁體中文**
 
-[**免登入導覽**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [線上試用（需登入）](https://knowledge-hub-pied.vercel.app/) · [快速開始](#快速開始) · [自行部署](docs/deployment.zh-TW.md) · [文件](docs/README.zh-TW.md)
+[**產品導覽 ↗**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [**線上試用 ↗**](https://knowledge-hub-pied.vercel.app/) · [快速開始](#快速開始) · [文件](docs/README.zh-TW.md)
+
+導覽免登入，線上試用需先登入。
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.png">
-  <img src="public/sample-wiki/tour/sources.png" width="100%" alt="Knowledge 對應 Notes，Agent 對應 Agent Documents，Sync Folder 對應 Synced folders">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.webp">
+  <img src="docs/images/sources.webp" width="100%" alt="Knowledge 對應 Notes，Agent 對應 Agent Documents，Sync Folder 對應 Synced folders">
 </picture>
 
 </div>
@@ -55,8 +57,8 @@ make dev
 
 <a href="docs/images/note-links.png">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/note-connections-dark.png">
-    <img src="docs/images/note-connections.png" width="100%" alt="一篇筆記串起多個想法。右側 Links 面板顯示「Designing a better search」的局部圖譜與四個反向連結。">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/note-connections-dark.webp">
+    <img src="docs/images/note-connections.webp" width="100%" alt="一篇筆記串起多個想法。右側 Links 面板顯示「Designing a better search」的局部圖譜與四個反向連結。">
   </picture>
 </a>
 
@@ -76,8 +78,8 @@ make dev
 用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 起草 Markdown 提案，邀請審閱者在 Knowledge Hub 留言，再請 Agent 根據回饋修改本機檔案。
 
 <picture>
-  <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.png">
-  <img src="docs/images/agent-review-cycle.png" width="100%" alt="用 /hub-push 推送草稿，手動分享給審閱者。用 /hub-feedback 讀取留言，再用 /hub-revise 修改本機檔案。檢查差異後再推送。">
+  <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.webp">
+  <img src="docs/images/agent-review-cycle.webp" width="100%" alt="用 /hub-push 推送草稿，手動分享給審閱者。用 /hub-feedback 讀取留言，再用 /hub-revise 修改本機檔案。檢查差異後再推送。">
 </picture>
 
 每次推送前，請先檢查本機的修改。也可以用 `/hub-search` 和 `/hub-read` 查找資料，或用 `/hub-export` 儲存任務成果。
