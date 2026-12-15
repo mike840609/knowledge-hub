@@ -18,7 +18,11 @@ async function surface(page: Page, url: string) {
   await expect(editor).toBeEditable({ timeout: 15000 });
   return editor;
 }
-const saved = (page: Page) => expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", { timeout: 15000 });
+// App Router can stream a hidden copy of the document during a restore.
+// Only the active document's status confirms that the edit reached the server.
+const saved = (page: Page) => expect(
+  page.getByRole("region", { name: "Document content", exact: true }).locator("[data-autosave-status]"),
+).toHaveAttribute("data-autosave-status", "saved", { timeout: 15000 });
 
 test("an opening heading is the title and is edited in place", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
