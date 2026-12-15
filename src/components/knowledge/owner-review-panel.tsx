@@ -165,7 +165,8 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not select this passage."); }
   }, [canRequest, prepareComment, selection.choose, changeOpen, savePrepared]);
   const canRequestBlock = canRequest && !selection.chosen;
-  const reviewContext = useMemo(() => prepareComment ? { available: canRequestSelection, blockAvailable: canRequestBlock, request: requestComment } : null, [prepareComment, canRequestSelection, canRequestBlock, requestComment]);
+  const needsPaths = count > 0 || open || !!selection.chosen;
+  const reviewContext = useMemo(() => prepareComment ? { needsPaths, available: canRequestSelection, blockAvailable: canRequestBlock, request: requestComment } : null, [prepareComment, needsPaths, canRequestSelection, canRequestBlock, requestComment]);
   const cancelComment = () => {
     const anchor = selection.chosen;
     const snapshot = prepared?.markdown ?? markdown;

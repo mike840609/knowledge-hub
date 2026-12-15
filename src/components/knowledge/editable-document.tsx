@@ -88,6 +88,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const [outline, setOutline] = useState(detail.outline);
   const [words, setWords] = useState(() => countWords(markdown));
   const measured = useRef(markdown);
+  const measuredHeadings = useRef<string | undefined>(undefined);
+  const editorSnapshot = useRef<{ markdown: string; headings: string } | null>(null);
   const [ready, setReady] = useState(false);
   // A press on the stand-in finishes on the stand-in. Swapping the editor in between its down and up
   // splits them across two elements, and the browser then clicks neither: a link pressed as the page
@@ -171,6 +173,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     clearTimeout(snapshotTimer.current);
     if (!pending.current || !editor.current || sourceRef.current || discardingRef.current || failed) return;
     const next = editor.current.getMarkdown();
+    editorSnapshot.current = { markdown: next, headings: editor.current.headingKey() };
     pending.current = false;
     const previous = queue.current!.current;
     const before = resolve(previous);
@@ -408,10 +411,20 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     // The server already supplied the initial outline. Coalesce source edits too.
     if (content.markdown === measured.current) return;
     const timer = setTimeout(() => {
+      // Compare with the last committed outline. The editor may already contain
+      // a later edit, and source or remote changes have no matching snapshot.
+      const snapshot = editorSnapshot.current;
+      const headings = snapshot?.markdown === content.markdown ? snapshot.headings : undefined;
+      if (headings !== undefined && headings === measuredHeadings.current) {
+        measured.current = content.markdown;
+        setWords(countWords(content.markdown));
+        return;
+      }
       void import("@/shared/markdown/outline").then(({ extractOutline }) => {
         if (cancelled) return;
         measured.current = content.markdown;
         setWords(countWords(content.markdown));
+        measuredHeadings.current = headings;
         setOutline(extractOutline(content.markdown));
       });
     }, 300);
@@ -748,6 +761,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
           markdown={content.markdown} editable={editable && !source} onReady={(instance, openedWith) => {
             editor.current = instance;
             if (openedWith !== queue.current!.current.markdown) instance.replaceMarkdown(queue.current!.current.markdown);
+            if (measured.current === queue.current!.current.markdown) measuredHeadings.current = instance.headingKey();
             if (standInPressed.current || pressArea.current?.querySelector(":active")) revealAfterPress.current = true;
             else setReady(true);
           }} onFail={() => setFailed(true)} onUserEdit={() => {

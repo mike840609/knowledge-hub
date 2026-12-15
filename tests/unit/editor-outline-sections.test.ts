@@ -42,3 +42,14 @@ it("inserts a portable /toc with disambiguated headings as one undoable change",
   undo(view.state, view.dispatch);
   expect(view.state.doc.textContent).toBe("/tocAA");
 });
+
+it("keeps the outline key across prose changes and invalidates nested, reordered and renamed headings", async () => {
+  await setup("Intro\n\n> ## A\n\n## A\n\n### B");
+  const initial = editor.headingKey();
+  editor.replaceMarkdown("A new paragraph\n\n> ## A\n\n## A\n\n### B");
+  expect(editor.headingKey()).toBe(initial);
+  for (const changed of ["> ## C\n\n## A\n\n### B", "> ## A\n\n### B\n\n## A", "> ## A\n\n## A\n\n## B", "No headings"]) {
+    editor.replaceMarkdown(changed);
+    expect(editor.headingKey()).not.toBe(initial);
+  }
+});

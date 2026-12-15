@@ -91,6 +91,7 @@ export type RenderedEditorProps = {
  */
 export function RenderedEditor(props: RenderedEditorProps) {
   const review = useContext(InlineReviewContext);
+  const preparePaths = useRef<(() => void) | undefined>(undefined);
   const reviewRef = useRef(review);
   reviewRef.current = review;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -150,6 +151,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       available: (view, pos) => {
         const markdown = latest.current.reviewMarkdown;
         if (!reviewRef.current?.blockAvailable || markdown === undefined) return false;
+        preparePaths.current?.();
         const element = editorReviewBlockElement(view, pos);
         return !!element && !!reviewBlockAnchor(element, markdown);
       },
@@ -386,19 +388,37 @@ export function RenderedEditor(props: RenderedEditorProps) {
     // their selection synchronously against the latest text.
     if (props.snapshotPending) return;
     let frame: number | undefined;
+    let prepared = false;
     function refresh() {
-      if (view.isDestroyed || view.state.doc !== doc) return;
+      if (prepared || view.isDestroyed || view.state.doc !== doc) return;
+      prepared = true;
       if (updateEditorReviewPaths(view, props.reviewMarkdown)) {
         frame = requestAnimationFrame(() => root?.dispatchEvent(new CustomEvent("kh:review-dom-ready", { bubbles: true })));
       }
     }
-    const timer = large ? setTimeout(refresh, 800) : undefined;
-    if (!large) refresh();
+    // In long notes without discussions, wait for a selection or a block menu.
+    // Capture runs before the review UI reads the selection's DOM paths.
+    const defer = doc.childCount >= 100 && review?.needsPaths === false;
+    const owner = view.dom.ownerDocument;
+    function onSelection() {
+      const selection = owner.getSelection();
+      if (selection && !selection.isCollapsed && view.dom.contains(selection.anchorNode)) refresh();
+    }
+    // Restore the per-paragraph hover buttons after typing settles, even
+    // when the reader never opens a menu or selects text.
+    const timer = defer || large ? setTimeout(refresh, defer ? 2000 : 800) : undefined;
+    if (defer || large) {
+      preparePaths.current = refresh;
+      owner.addEventListener("selectionchange", onSelection, true);
+      onSelection();
+    } else refresh();
     return () => {
+      preparePaths.current = undefined;
+      owner.removeEventListener("selectionchange", onSelection, true);
       clearTimeout(timer);
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
-  }, [props.reviewMarkdown, props.snapshotPending, props.renderCode, wikiViews, codeViews]);
+  }, [props.reviewMarkdown, props.snapshotPending, props.renderCode, wikiViews, codeViews, review?.needsPaths]);
 
   // A plain click on a link edits the text around it and never navigates, editable or not
   // (a non-editable anchor would follow itself); ⌘/Ctrl-click follows it, as the reader's links do.

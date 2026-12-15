@@ -215,6 +215,8 @@ export type EditorOptions = {  root: HTMLElement;
 export type MarkdownEditor = {
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
+  /** Includes nested headings since they also consume slugs. */
+  headingKey: () => string;
   sourceOffset: (markdown: string) => number;
   restoreSourceCaret: (markdown: string, offset: number) => void;
   /**
@@ -384,6 +386,14 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
 
   return {
     getMarkdown: () => editor.action(getMarkdown()),
+    headingKey: () => editor.action(ctx => {
+      const headings: unknown[] = [];
+      ctx.get(editorViewCtx).state.doc.descendants(node => {
+        if (node.type.name === "heading") headings.push(node.toJSON());
+        return !node.isTextblock;
+      });
+      return JSON.stringify(headings);
+    }),
     sourceOffset: markdown => editor.action(ctx => {
       const { doc, selection } = ctx.get(editorViewCtx).state;
       return sourceCaret(doc, markdown, ctx.get(remarkCtx).parse(markdown), "editor", selection.head);
