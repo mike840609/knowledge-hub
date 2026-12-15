@@ -4,6 +4,7 @@ import { useFocusMode } from "./use-focus-mode";
 import { PageLockChip, type PageLock } from "./page-lock-chip";
 import {CopySourcePath} from "./copy-source-path";
 
+
 import Link from "next/link";
 import { Input } from "@/components/ui/input";
 import { useRefreshOnArrival } from "@/components/shell/refresh-on-arrival";
@@ -23,7 +24,7 @@ import type { HeadingAlias } from "@/shared/markdown/heading-aliases";
 import { useScrollToHash } from "./use-scroll-to-hash";
 import { OutlineDisclosure, OutlineList, OutlineRail } from "./document-outline";
 import { DocumentMetaContext } from "./document-meta";
-import dynamic from "next/dynamic";
+import { DocumentLinksPanel } from "./document-links-panel";
 import { rememberedInspectorTab, rememberInspectorTab, resolveInspectorTab } from "./inspector-tab-memory";
 import { summariseLinks } from "./link-summary";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
@@ -40,8 +41,6 @@ import type { DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { buttonClasses } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { Timestamp } from "@/components/ui/timestamp";
-
-const DocumentLinksPanel = dynamic(() => import("./document-links-panel").then(module => module.DocumentLinksPanel));
 
 function revisionHref(input: {
   workspaceId: string;
@@ -219,7 +218,7 @@ function InspectorTabs({
         ]} />
       </TabsPanel>
       <TabsPanel value="links">
-        {tab === "links" && <DocumentLinksPanel view={data.links} localGraph={data.localGraph} focusId={data.documentId} createLinks={data.createLinks} />}
+        <DocumentLinksPanel view={data.links} localGraph={data.localGraph} focusId={data.documentId} createLinks={data.createLinks} />
       </TabsPanel>
       <TabsPanel value="history">
         {onKeepVersion ? <form className="mb-4 space-y-2" onSubmit={event => {

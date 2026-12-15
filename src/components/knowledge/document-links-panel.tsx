@@ -2,11 +2,15 @@
 
 import Link from "next/link";
 import type { DocumentLinkView, OutgoingLinkView } from "@/modules/knowledge/application/knowledge-link-service";
-import { GraphCanvas } from "./graph-canvas";
+import dynamic from "next/dynamic";
 import type { GraphViewData } from "./graph-model";
 import { documentPath } from "./rendered-links";
 import { LinkEditing } from "./link-editing";
 import { LinkIndexNote } from "./link-index-note";
+
+// Link repair and mention controls must be ready as soon as the tab opens.
+// Only connected documents need the canvas, which has a fixed-height container.
+const GraphCanvas = dynamic(() => import("./graph-canvas").then(module => module.GraphCanvas));
 
 export type LocalGraphData = {
   data: GraphViewData;
