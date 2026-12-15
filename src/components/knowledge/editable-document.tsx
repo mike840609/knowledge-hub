@@ -1,5 +1,4 @@
 "use client";
-
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
@@ -21,7 +20,7 @@ import { governanceFailure, governanceRequest, GovernanceError, transientSaveFai
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
-import { RecoveryComparison } from "./recovery-comparison";
+import dynamic from "next/dynamic";
 import { NoteTemplates } from "./note-templates";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { DocumentPosition } from "./document-position";
@@ -44,6 +43,8 @@ import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./page-lock-req
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
+
+const RecoveryComparison = dynamic(() => import("./recovery-comparison").then(module => module.RecoveryComparison));
 
 type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" | "titleControl" | "editorActions">;
 

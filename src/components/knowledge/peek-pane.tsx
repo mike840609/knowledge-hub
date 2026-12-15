@@ -116,6 +116,11 @@ export function PeekPane({
   /** A plain click on "Open as full page"; the link navigates either way. */
   onOpenFullPage?: (path: string) => void;
 }) {
+  // A keyboard request can arrive before this pane's chunk. Focus after the button mounts.
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (request.opener) closeButton.current?.focus({ preventScroll: true });
+  }, [request]);
   const [documentId, setDocumentId] = useState(request.documentId);
   const [peek, setPeek] = useState<PeekResult | null>(null);
   const [error, setError] = useState<GovernanceFailure | null>(null);
@@ -284,6 +289,7 @@ export function PeekPane({
             <button
               type="button"
               onClick={onClose}
+              ref={closeButton}
               aria-label="Close preview"
               className={buttonClasses({ variant: "ghost", icon: true })}
             >

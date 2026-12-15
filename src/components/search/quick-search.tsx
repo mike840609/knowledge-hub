@@ -1,5 +1,4 @@
 "use client";
-
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,7 +19,7 @@ import { prioritizePaletteActions } from "@/lib/palette-actions";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
 import { requestMatch } from "./search-arrival";
-import { SearchPreview } from "./search-preview";
+import dynamic from "next/dynamic";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
 import { plainSearchSnippet } from "@/lib/search-snippet";
@@ -32,6 +31,8 @@ import { matchesShortcut, shortcutLabel } from "@/lib/shortcut-keys";
 import { isBuffering } from "@/components/knowledge/typing-ahead";
 import { OPEN_SEARCH_EVENT } from "./search-nav-item";
 import { dialogBackdropClasses, dialogSurfaceClasses } from "@/components/ui/dialog";
+
+const SearchPreview = dynamic(() => import("./search-preview").then(module => module.SearchPreview));
 
 type QuickHit = {
   documentId: string;
@@ -124,7 +125,7 @@ export function QuickSearch({
   const reading = topbar?.pathname === pathname ? topbar.target : undefined;
   const actions = useMemo(
     () =>
-      actionsFor("palette", {
+      open ? actionsFor("palette", {
         workspaceId,
         workspaceType: access.workspace.type,
         isPersonalOwner: access.isPersonalOwner,
@@ -138,8 +139,8 @@ export function QuickSearch({
               ),
             }
           : undefined,
-      }),
-    [workspaceId, access.workspace.type, access.isPersonalOwner, access.actions, confirmed, reading, shortcuts.favorites],
+      }) : [],
+    [open, workspaceId, access.workspace.type, access.isPersonalOwner, access.actions, confirmed, reading, shortcuts.favorites],
   );
 
   const matched = useMemo(() => prioritizePaletteActions(matchActions(actions, trimmed), pathname, trimmed), [actions, trimmed, pathname]);

@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { MoveDialogHost } from "@/components/knowledge/move-dialog";
+import { MoveDialogHost } from "@/components/knowledge/move-dialog-host";
 import { requestMove } from "@/components/knowledge/move-request";
 
 const createFolder = vi.fn(async () => ({ ok: true, treeNodeId: "new" }));
@@ -18,6 +18,7 @@ it("moves into the created id and remembers the successful destination", async (
   try {
     await act(async () => root.render(<MoveDialogHost userId="me" workspaceId="w" collections={collections as never} />));
     await act(async () => requestMove({ sourceId: "s", node: { type: "document", documentId: "d" }, label: "Note" }));
+    await act(async () => { await vi.dynamicImportSettled(); });
     const input = document.querySelector<HTMLInputElement>('input[type="search"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Research");

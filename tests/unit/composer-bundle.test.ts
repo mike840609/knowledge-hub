@@ -117,8 +117,9 @@ describe("what the ⌘K palette sends to every workspace page", () => {
   const firstLoad = reachable(entry, false);
   const names = [...firstLoad.files].map((file) => path.basename(file));
 
-  it("is really being read: the static walk reaches the preview, and the full walk the renderer", () => {
-    expect(names).toContain("search-preview.tsx");
+  it("is really being read: the full walk reaches the preview and renderer on demand", () => {
+    expect(names).not.toContain("search-preview.tsx");
+    expect([...reachable(entry).files].map((file) => path.basename(file))).toContain("search-preview.tsx");
     expect([...reachable(entry).files].map((file) => path.basename(file))).toContain("markdown-renderer.tsx");
   });
 
@@ -128,4 +129,23 @@ describe("what the ⌘K palette sends to every workspace page", () => {
     }
     expect([...firstLoad.packages].filter((name) => /^(react-markdown|remark-gfm|lowlight|highlight\.js|mermaid)(\/|$)/.test(name))).toEqual([]);
   });
+});
+
+describe("optional workspace tools", () => {
+  for (const [entry, deferred] of [
+    ["shell/app-shell", ["peek-pane.tsx", "peek-dialog.tsx", "feedback-report.tsx", "code-highlight.ts"]],
+    ["knowledge/workspace-knowledge-navigation", ["move-dialog.tsx", "share-link-dialog.tsx"]],
+    ["knowledge/document-inspector", ["graph-canvas.tsx"]],
+    ["knowledge/editable-document", ["recovery-comparison.tsx"]],
+    ["knowledge/revision-restore", ["revision-changes.tsx"]],
+    ["knowledge/editor/selection-toolbar.ts", ["agent-dialog.tsx"]],
+  ] as const) {
+    it(`loads optional tools in ${entry} on demand`, () => {
+      const file = path.join("src/components", entry.endsWith(".ts") ? entry : entry + ".tsx");
+      const names = (dynamic: boolean) => [...reachable(file, dynamic).files].map(name => path.basename(name));
+      expect(names(true)).toEqual(expect.arrayContaining(deferred));
+      const initial = names(false);
+      for (const name of deferred) expect(initial).not.toContain(name);
+    });
+  }
 });

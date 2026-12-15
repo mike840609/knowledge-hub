@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { requestShare } from "@/components/actions/action-menu";
 import { KnowledgeTree } from "@/components/knowledge/knowledge-tree";
-import { ShareLinkDialogHost } from "@/components/knowledge/share-link-dialog";
+import { ShareLinkDialogHost } from "@/components/knowledge/share-link-dialog-host";
 import { SHARE_LINKS_CHANGED_EVENT, useSharedTargets } from "@/components/knowledge/shared-folders";
 import { ToastProvider } from "@/components/ui/toast";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
@@ -186,6 +186,7 @@ describe("the share dialog", () => {
   async function open(target: Parameters<typeof requestShare>[0]) {
     act(() => root.render(createElement(ToastProvider, null, createElement(ShareLinkDialogHost))));
     await act(async () => { requestShare(target); });
+    await act(async () => { await vi.dynamicImportSettled(); });
     await flush();
   }
   const dialogText = () => document.body.textContent ?? "";

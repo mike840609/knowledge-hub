@@ -1,7 +1,6 @@
 "use client";
 
 import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
-import type { TreeLoadState } from "./source-tree-cache";
 import { useEffect, useId, useMemo, useState } from "react";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { Folder } from "lucide-react";
@@ -10,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { moveDestinations } from "@/lib/knowledge-navigation";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import { organizeFailure } from "./organize-messages";
-import { MOVE_REQUEST_EVENT, requestRevealFolder, type MoveRequest } from "./move-request";
+import { requestRevealFolder, type MoveRequest } from "./move-request";
 import { useTreeMutations } from "./use-tree-mutations";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { DialogCloseButton } from "@/components/ui/dialog-close";
@@ -20,28 +19,7 @@ type Collections = { source: SourceView; tree: KnowledgeTreeItem[] }[];
 /** The top level has no ID; a radio needs a value. Never a real ID: those are UUIDs. */
 const TOP = "top";
 
-/**
- * Mounted once in the workspace, beside the share and folder-name dialogs, and asked for the
- * same way (`requestMove`). It has the sidebar's own trees, so the folders it lists are the ones the
- * reader can see — and what it offers is only that: the server decides what happens, and refuses a
- * destination archived or gone since this list was made, in words beside the list.
- */
-export function MoveDialogHost({ userId, workspaceId, collections, ensureTree, retryTree, treeStates }: { userId?: string; workspaceId: string; collections: Collections; ensureTree?: (id: string) => Promise<void>; retryTree?: (id: string) => Promise<void>; treeStates?: Record<string, TreeLoadState> }) {
-  const [request, setRequest] = useState<MoveRequest | null>(null);
-  useEffect(() => {
-    const open = (event: Event) => {
-      const detail = (event as CustomEvent<MoveRequest | undefined>).detail;
-      if (detail && typeof detail.sourceId === "string" && detail.node) setRequest(detail);
-    };
-    window.addEventListener(MOVE_REQUEST_EVENT, open);
-    return () => window.removeEventListener(MOVE_REQUEST_EVENT, open);
-  }, []);
-  useEffect(() => { if (request) void ensureTree?.(request.sourceId); }, [request, ensureTree]);
-  const state = request ? treeStates?.[request.sourceId] : undefined;
-  return <MoveDialog userId={userId} workspaceId={workspaceId} request={request} collections={collections} loading={!!ensureTree && !!request && (!state || state.status === "loading")} failed={state?.status === "error"} onRetry={() => { if (request) void retryTree?.(request.sourceId); }} onClose={() => setRequest(null)} />;
-}
-
-function MoveDialog({ userId, workspaceId, request, collections, onClose, loading, failed, onRetry }: { userId?: string; workspaceId: string; request: MoveRequest | null; collections: Collections; onClose: () => void; loading?: boolean; failed?: boolean; onRetry?: () => void }) {
+export function MoveDialog({ userId, workspaceId, request, collections, onClose, loading, failed, onRetry }: { userId?: string; workspaceId: string; request: MoveRequest | null; collections: Collections; onClose: () => void; loading?: boolean; failed?: boolean; onRetry?: () => void }) {
   const mutations = useTreeMutations(workspaceId);
   const errorId = useId();
   const [selected, setSelected] = useState<string | null>(null);

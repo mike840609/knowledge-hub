@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe, LockKeyhole, Users } from "lucide-react";
 import { Dialog } from "@base-ui-components/react/dialog";
-import { SHARE_REQUEST_EVENT, writeLinkToClipboard, type ShareTarget } from "@/components/actions/action-menu";
+import { writeLinkToClipboard, type ShareTarget } from "@/components/actions/action-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -64,39 +64,6 @@ type ViaSource = { sourceId: string; name: string };
 
 const targetKey = (target: ShareTarget | null) => (target === null ? null : "documentId" in target ? `document:${target.documentId}` : "folderNodeId" in target ? `folder:${target.folderNodeId}` : `source:${target.sourceId}`);
 const linksUrl = (target: ShareTarget) => ("documentId" in target ? `/api/documents/${target.documentId}/share-links` : "folderNodeId" in target ? `/api/tree-nodes/${target.folderNodeId}/share-links` : `/api/sources/${target.sourceId}/share-links`);
-
-function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknown; sourceId: unknown; name: unknown }> | null | undefined): ShareTarget | null {
-  if (typeof detail?.documentId === "string") return { documentId: detail.documentId };
-  if (typeof detail?.folderNodeId === "string") return { folderNodeId: detail.folderNodeId, name: typeof detail.name === "string" ? detail.name : undefined };
-  if (typeof detail?.sourceId === "string") return { sourceId: detail.sourceId, name: typeof detail.name === "string" ? detail.name : undefined };
-  return null;
-}
-
-/**
- * Mounted once by the knowledge layout. Any surface — row menu, palette,
- * document header — opens it through requestShare(), the same way they ask
- * for the details panel.
- */
-export function ShareLinkDialogHost() {
-  const [target, setTarget] = useState<ShareTarget | null>(null);
-  useEffect(() => {
-    const open = (event: Event) => {
-      const next = parseTarget((event as CustomEvent<Parameters<typeof parseTarget>[0]>).detail);
-      if (next) setTarget(next);
-    };
-    window.addEventListener(SHARE_REQUEST_EVENT, open);
-    return () => window.removeEventListener(SHARE_REQUEST_EVENT, open);
-  }, []);
-  return (
-    <ShareLinkDialog
-      target={target}
-      onRetarget={setTarget}
-      onOpenChange={(next) => {
-        if (!next) setTarget(null);
-      }}
-    />
-  );
-}
 
 export function ShareLinkDialog({
   target,

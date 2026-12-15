@@ -1,11 +1,13 @@
 "use client";
-
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { PeekDialog } from "./peek-dialog";
-import { PeekPane } from "./peek-pane";
+import dynamic from "next/dynamic";
 import { PEEK_REQUEST_EVENT, type PeekRequest } from "./peek-request";
 import { useIsWide } from "./use-is-wide";
+
+const PeekPane = dynamic(() => import("./peek-pane").then(module => module.PeekPane));
+
+const PeekDialog = dynamic(() => import("./peek-dialog").then(module => module.PeekDialog));
 
 /**
  * Answers requestPeek() from the workspace's active page or shared sidebar:
@@ -25,7 +27,6 @@ export function PeekHost({ children }: { children: ReactNode }) {
   const [leaving, setLeaving] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
   const lastFocus = useRef<HTMLElement | null>(null);
-  const paneRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => {
     setRequest(null);
     setExpanding(null);
@@ -47,10 +48,6 @@ export function PeekHost({ children }: { children: ReactNode }) {
       : contentRef.current?.querySelector<HTMLElement>('[role="region"][aria-label="Document content"]');
     target?.focus({ preventScroll: true });
   }, [close]);
-
-  useEffect(() => {
-    if (isWide && request?.opener) paneRef.current?.querySelector<HTMLButtonElement>('[aria-label="Close preview"]')?.focus({ preventScroll: true });
-  }, [isWide, request]);
 
   const contentRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -95,7 +92,6 @@ export function PeekHost({ children }: { children: ReactNode }) {
         <div ref={contentRef} className="contents">{children}</div>
         {request && isWide ? (
           <div
-            ref={paneRef}
             data-testid="side-peek"
             className={`kh-peek-pane min-h-0 min-w-0 flex-1 border-l border-kh-border ${expanding ? "kh-peek-expanding" : leaving ? "kh-peek-leaving" : ""}`}
             onAnimationEnd={(event) => {
