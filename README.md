@@ -71,15 +71,13 @@ Open [My Space](http://127.0.0.1:3000/) and choose **Import folder → Try with 
 
 ## Knowledge Hub for AI agents
 
-Use [Claude Code or OpenCode](docs/task-export-setup.md) to review a Markdown proposal.
+**Draft. Review. Refine. Repeat.**
 
-```mermaid
-flowchart LR
-    A["/hub-push"] --> B["Share and invite comments"]
-    B --> C["/hub-feedback"] --> D["/hub-revise"]
-```
+Draft a Markdown proposal with [Claude Code or OpenCode](docs/task-export-setup.md), invite reviewers in Knowledge Hub, then ask your agent to apply their feedback locally.
 
-Inspect the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
+![Push a draft with /hub-push and share it with reviewers in the Hub. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.](docs/images/agent-review-cycle.png)
+
+Check the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
 
 Bindings can read active documents and task results across My Space. Document writes are limited to **Agent Documents**. New comments require `KM_REVIEW_WRITES_ENABLED=true`.
 

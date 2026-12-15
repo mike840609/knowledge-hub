@@ -71,15 +71,13 @@ make dev
 
 ## AI Agent 工作流程
 
-使用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 審閱 Markdown 提案。
+**起草、審閱、修改，再送審。**
 
-```mermaid
-flowchart LR
-    A["/hub-push"] --> B["手動分享並邀請留言"]
-    B --> C["/hub-feedback"] --> D["/hub-revise"]
-```
+用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 起草 Markdown 提案，邀請審閱者在 Knowledge Hub 留言，再請 Agent 根據回饋修改本機檔案。
 
-檢查本機檔案的變更後再推送。也可以用 `/hub-search` 和 `/hub-read` 查找資料，或用 `/hub-export` 儲存任務成果。
+![用 /hub-push 推送草稿，手動分享給審閱者。用 /hub-feedback 讀取留言，再用 /hub-revise 修改本機檔案。檢查差異後再推送。](docs/images/agent-review-cycle.png)
+
+每次推送前，請先檢查本機的修改。也可以用 `/hub-search` 和 `/hub-read` 查找資料，或用 `/hub-export` 儲存任務成果。
 
 綁定後可讀取 My Space 中所有使用中的文件與任務成果，文件寫入僅限 **Agent Documents**。新增留言需要啟用 `KM_REVIEW_WRITES_ENABLED=true`。
 

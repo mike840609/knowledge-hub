@@ -12,6 +12,10 @@ Both READMEs show the [Mist Blue banner](note-connections.png) by default and [t
 
 [Capture metadata and checksums](tour-capture.json)
 
+### Agent review cycle
+
+The [review cycle](agent-review-cycle.png) uses Inter, Lucide icons and the [Knowledge Hub mark](../../src/app/icon.svg) on a Mist Blue background. It illustrates the manual sharing and local review steps between agent commands. The [agent setup guide](../task-export-setup.md#5-documents) includes the full Mermaid diagram and command reference.
+
 ## October 2026 archive
 
 These screenshots were captured on **2026-10-29 (Asia/Taipei)** from a production build of commit [`ba699b4e37ed5fdc22f3633e468aff6ef5a1704d`](https://github.com/mike840609/knowledge-hub/commit/ba699b4e37ed5fdc22f3633e468aff6ef5a1704d). They replace the October 5 screenshots that showed the earlier shell.
