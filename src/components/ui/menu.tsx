@@ -148,16 +148,25 @@ export function MenuCheckboxItem({
   className = "",
   children,
   closeOnClick = true,
+  icon,
   ...props
-}: ComponentProps<typeof BaseMenu.CheckboxItem> & { children: ReactNode }) {
+}: ComponentProps<typeof BaseMenu.CheckboxItem> & {
+  children: ReactNode;
+  /** A leading icon, beside rows that have one; the check then moves to the row's end rather than sharing the icon's slot. */
+  icon?: ReactNode;
+}) {
+  const check = (
+    <span data-menu-check className="flex h-4 w-4 shrink-0 items-center justify-center">
+      <BaseMenu.CheckboxItemIndicator>
+        <Check className="h-4 w-4 text-kh-selected-text" aria-hidden="true" />
+      </BaseMenu.CheckboxItemIndicator>
+    </span>
+  );
   return (
     <BaseMenu.CheckboxItem className={`${menuRowClasses} ${className}`} closeOnClick={closeOnClick} {...props}>
-      <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-        <BaseMenu.CheckboxItemIndicator>
-          <Check className="h-4 w-4 text-kh-selected-text" aria-hidden="true" />
-        </BaseMenu.CheckboxItemIndicator>
-      </span>
+      {icon ?? check}
       <span className="min-w-0 flex-1 truncate">{children}</span>
+      {icon ? check : null}
     </BaseMenu.CheckboxItem>
   );
 }

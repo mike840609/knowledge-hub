@@ -849,6 +849,11 @@ is a quiet step against the popup, and a keyboard reader has less to see than
 the ring gave. `SelectMenu`'s rows are the same rows. The trigger that opens a
 menu keeps the ring.
 
+A checkbox row keeps its check in the slot where other rows have an icon. One in a
+menu whose rows carry icons takes an icon of its own there and moves the check to
+the row's end (amended 2026-12-15), so an unchecked toggle does not read as a row
+missing its icon. Focus mode and Full width, in the document's overflow, do this.
+
 Choosing an option closes the menu. The exception is a choice whose effect is
 visible in the menu itself — picking a theme is the one case — where staying
 open lets the reader see what they did.

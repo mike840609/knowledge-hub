@@ -188,6 +188,11 @@ it("lists how the page is shown first, apart from the document's own actions", a
       "—",
       "Archive document",
     ]);
+    // Each toggle leads with its icon, like the rows under it, and keeps its check at the row's end.
+    for (const toggle of document.querySelectorAll('[role="menuitemcheckbox"]')) {
+      expect(toggle.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+      expect(toggle.lastElementChild?.hasAttribute("data-menu-check")).toBe(true);
+    }
   } finally {
     await act(async () => root.unmount());
   }

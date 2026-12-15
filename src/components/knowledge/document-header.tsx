@@ -4,7 +4,7 @@ import { FocusSettings } from "./focus-settings";
 import type { useFocusMode } from "./use-focus-mode";
 import Link from "next/link";
 import { type Ref, type ReactNode } from "react";
-import { Minimize2, MessageSquare, MoreHorizontal, PanelRight } from "lucide-react";
+import { Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
 import { toggleFullWidth, useFullWidth } from "./use-full-width";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { ActionMenuItems } from "@/components/actions/action-menu";
@@ -170,8 +170,8 @@ export function DocumentHeader({
               <MenuContent align="end" className="w-56">
                 {/* How the page is shown comes first: it changes nothing in the document. Full width is
                     hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
-                {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle}>Focus mode</MenuCheckboxItem>}
-                {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth}>Full width</MenuCheckboxItem> : null}
+                {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
+                {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
                 {hasActions && (focusMode || showFullWidth) ? <MenuSeparator className={focusMode ? undefined : "hidden sm:block"} /> : null}
                 {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
               </MenuContent>
