@@ -199,3 +199,27 @@ export function selectVisibleLabels(
   }
   return shown;
 }
+
+type EdgeSegment = { from: string; to: string; path: string };
+
+/** Geometry changes with the data, independently of hover, search and viewport. */
+export function edgeSegments(edges: readonly GraphEdge[], at: ReadonlyMap<string, Pick<GraphViewNode, "x" | "y">>) {
+  const segments: EdgeSegment[] = [];
+  for (const edge of edges) {
+    const from = at.get(edge.from);
+    const to = at.get(edge.to);
+    if (from && to) segments.push({ from: edge.from, to: edge.to, path: `M${from.x} ${from.y}L${to.x} ${to.y}` });
+  }
+  return segments;
+}
+
+/** Partition in one pass, even if search highlights every edge. */
+export function edgePaths(segments: readonly EdgeSegment[], focus: string | null, matches: ReadonlySet<string> | null) {
+  const lit: string[] = [];
+  const rest: string[] = [];
+  for (const { from, to, path } of segments) {
+    if (from === focus || to === focus || (matches?.has(from) && matches.has(to))) lit.push(path);
+    else rest.push(path);
+  }
+  return { litPath: lit.join(""), restPath: rest.join("") };
+}

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
 import { buttonClasses } from "@/components/ui/button";
-import { adjacency, LABEL_PX, matchesQuery, nodeLabel, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
+import { adjacency, edgePaths, edgeSegments, LABEL_PX, matchesQuery, nodeLabel, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
 
 type View = { k: number; x: number; y: number };
 const HOME: View = { k: 1, x: 0, y: 0 };
@@ -23,17 +23,6 @@ function toDrawing(svg: SVGSVGElement, clientX: number, clientY: number): { x: n
 
 function plainClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
-
-/** One path for a set of edges: a thousand `<line>`s is a thousand elements to restyle on hover; this is one. */
-function edgePath(edges: readonly { from: string; to: string }[], at: ReadonlyMap<string, GraphViewNode>): string {
-  const parts: string[] = [];
-  for (const edge of edges) {
-    const from = at.get(edge.from);
-    const to = at.get(edge.to);
-    if (from && to) parts.push(`M${from.x} ${from.y}L${to.x} ${to.y}`);
-  }
-  return parts.join("");
 }
 
 /**
@@ -236,14 +225,101 @@ export function GraphCanvas({
     setCard({ left, top: below ? y + reach : y - reach, below });
   }, [hovered, positions, view, scale]);
 
-  const lit = (id: string) => emphasisedSet !== null && emphasisedSet.has(id);
-  const litEdges = data.edges.filter((edge) => (emphasised !== null && (edge.from === emphasised || edge.to === emphasised)) || (searching && matches.has(edge.from) && matches.has(edge.to)));
-  const restEdges = data.edges.filter((edge) => !litEdges.includes(edge));
-  const restPath = useMemo(() => edgePath(restEdges, positions), [restEdges, positions]);
-  const litPath = useMemo(() => edgePath(litEdges, positions), [litEdges, positions]);
+  const segments = useMemo(() => edgeSegments(data.edges, positions), [data.edges, positions]);
+  const { restPath, litPath } = useMemo(
+    () => edgePaths(segments, emphasised, searching ? matches : null),
+    [segments, emphasised, searching, matches],
+  );
   const stepBack = emphasisedSet !== null || searching;
 
   const labelSize = scale === null ? null : LABEL_PX / scale;
+  // Translation and hover-card measurement do not change node markup.
+  const nodeElements = useMemo(() => data.nodes.map((node) => {
+    const isFocus = node.id === focusId;
+    const isEmphasised = node.id === emphasised;
+    const inEmphasis = emphasisedSet !== null && emphasisedSet.has(node.id);
+    const found = searching && matches.has(node.id);
+    const dim = (emphasisedSet !== null && !inEmphasis && !found) || (searching && !found && !inEmphasis);
+    const unresolved = node.kind === "UNRESOLVED";
+    // Where a click goes: the page, or for a target nothing answers to, the form that makes it (when the reader may).
+    const destination = node.href ?? node.createHref;
+    const summary = `${node.title}${unresolved ? (node.createHref ? " (unresolved; click to create it)" : " (unresolved)") : ""}, ${node.inDegree} incoming, ${node.outDegree} outgoing`;
+    const accent = !unresolved && (inEmphasis || found);
+    const body = (
+      <>
+        {isFocus && !unresolved ? <circle cx={node.x} cy={node.y} r={node.radius + 6} className="fill-kh-highlight" /> : null}
+        <circle
+          cx={node.x}
+          cy={node.y}
+          r={node.radius + 3.5}
+          fill="none"
+          vectorEffect="non-scaling-stroke"
+          strokeWidth={1.5}
+          className={`stroke-kh-focus transition-opacity duration-120 ${isEmphasised ? "opacity-100" : "opacity-0 group-focus-visible:opacity-100"}`}
+        />
+        <circle
+          cx={node.x}
+          cy={node.y}
+          r={node.radius}
+          strokeDasharray={unresolved ? "2 1.5" : undefined}
+          vectorEffect="non-scaling-stroke"
+          strokeWidth={unresolved ? 1.25 : 0}
+          className={`transition-colors duration-120 ${
+            unresolved ? "fill-kh-bg stroke-kh-text-muted" : accent ? "fill-kh-primary" : "fill-kh-border-strong"
+          }`}
+        />
+        {labelSize !== null && visibleLabels.has(node.id) ? (
+          <text
+            x={node.x}
+            y={node.y + node.radius + 2 * (1 / (scale ?? 1)) + labelSize * 0.95}
+            textAnchor="middle"
+            fontSize={labelSize}
+            letterSpacing="-0.01em"
+            paintOrder="stroke"
+            strokeWidth={labelSize * 0.4}
+            strokeLinejoin="round"
+            className={`pointer-events-none stroke-kh-bg ${isEmphasised || isFocus ? "fill-kh-text font-medium" : inEmphasis || found ? "fill-kh-text" : "fill-kh-text-secondary"}`}
+          >
+            {nodeLabel(node.title)}
+          </text>
+        ) : null}
+      </>
+    );
+    const className = `group outline-none transition-opacity duration-120 ${dim ? "opacity-25" : ""} ${destination ? "cursor-pointer" : "cursor-default"}`;
+    return destination ? (
+      <a
+        key={node.id}
+        href={destination}
+        aria-label={summary}
+        className={className}
+        onMouseEnter={() => setHovered(node.id)}
+        onMouseLeave={() => setHovered(null)}
+        onFocus={() => setHovered(node.id)}
+        onBlur={() => setHovered(null)}
+        onClick={(event) => {
+          if (!plainClick(event)) return;
+          event.preventDefault();
+          router.push(destination);
+        }}
+      >
+        {body}
+      </a>
+    ) : (
+      // Not a link — there is no page — but still something in the graph
+      // that a screen reader must be able to say is there.
+      <g
+        key={node.id}
+        role="img"
+        aria-label={summary}
+        className={className}
+        onMouseEnter={() => setHovered(node.id)}
+        onMouseLeave={() => setHovered(null)}
+      >
+        {body}
+      </g>
+    );
+  }), [data.nodes, focusId, emphasised, emphasisedSet, searching, matches, visibleLabels, labelSize, scale, router]);
+
   const cardNode = hovered ? positions.get(hovered) : undefined;
 
   return (
@@ -283,91 +359,7 @@ export function GraphCanvas({
             </text>
           ) : null}
 
-          {data.nodes.map((node) => {
-            const isFocus = node.id === focusId;
-            const isEmphasised = node.id === emphasised;
-            const inEmphasis = lit(node.id);
-            const found = searching && matches.has(node.id);
-            const dim = (emphasisedSet !== null && !inEmphasis && !found) || (searching && !found && !inEmphasis);
-            const unresolved = node.kind === "UNRESOLVED";
-            // Where a click goes: the page, or for a target nothing answers to, the form that makes it (when the reader may).
-            const destination = node.href ?? node.createHref;
-            const summary = `${node.title}${unresolved ? (node.createHref ? " (unresolved; click to create it)" : " (unresolved)") : ""}, ${node.inDegree} incoming, ${node.outDegree} outgoing`;
-            const accent = !unresolved && (inEmphasis || found);
-            const body = (
-              <>
-                {isFocus && !unresolved ? <circle cx={node.x} cy={node.y} r={node.radius + 6} className="fill-kh-highlight" /> : null}
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={node.radius + 3.5}
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                  strokeWidth={1.5}
-                  className={`stroke-kh-focus transition-opacity duration-120 ${isEmphasised ? "opacity-100" : "opacity-0 group-focus-visible:opacity-100"}`}
-                />
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={node.radius}
-                  strokeDasharray={unresolved ? "2 1.5" : undefined}
-                  vectorEffect="non-scaling-stroke"
-                  strokeWidth={unresolved ? 1.25 : 0}
-                  className={`transition-colors duration-120 ${
-                    unresolved ? "fill-kh-bg stroke-kh-text-muted" : accent ? "fill-kh-primary" : "fill-kh-border-strong"
-                  }`}
-                />
-                {labelSize !== null && visibleLabels.has(node.id) ? (
-                  <text
-                    x={node.x}
-                    y={node.y + node.radius + 2 * (1 / (scale ?? 1)) + labelSize * 0.95}
-                    textAnchor="middle"
-                    fontSize={labelSize}
-                    letterSpacing="-0.01em"
-                    paintOrder="stroke"
-                    strokeWidth={labelSize * 0.4}
-                    strokeLinejoin="round"
-                    className={`pointer-events-none stroke-kh-bg ${isEmphasised || isFocus ? "fill-kh-text font-medium" : inEmphasis || found ? "fill-kh-text" : "fill-kh-text-secondary"}`}
-                  >
-                    {nodeLabel(node.title)}
-                  </text>
-                ) : null}
-              </>
-            );
-            const className = `group outline-none transition-opacity duration-120 ${dim ? "opacity-25" : ""} ${destination ? "cursor-pointer" : "cursor-default"}`;
-            return destination ? (
-              <a
-                key={node.id}
-                href={destination}
-                aria-label={summary}
-                className={className}
-                onMouseEnter={() => setHovered(node.id)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(node.id)}
-                onBlur={() => setHovered(null)}
-                onClick={(event) => {
-                  if (!plainClick(event)) return;
-                  event.preventDefault();
-                  router.push(destination);
-                }}
-              >
-                {body}
-              </a>
-            ) : (
-              // Not a link — there is no page — but still something in the graph
-              // that a screen reader must be able to say is there.
-              <g
-                key={node.id}
-                role="img"
-                aria-label={summary}
-                className={className}
-                onMouseEnter={() => setHovered(node.id)}
-                onMouseLeave={() => setHovered(null)}
-              >
-                {body}
-              </g>
-            );
-          })}
+          {nodeElements}
         </g>
       </svg>
 

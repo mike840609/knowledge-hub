@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, selectVisibleLabels, toGraphViewData } from "@/components/knowledge/graph-model";
+import { adjacency, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, selectVisibleLabels, toGraphViewData } from "@/components/knowledge/graph-model";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
 const doc = (id: string, title: string, sourceId = "s1"): GraphNode => ({ id, kind: "DOCUMENT", title, sourceId, inDegree: 1, outDegree: 1 });
@@ -165,4 +165,13 @@ describe("selectVisibleLabels", () => {
     expect(selectVisibleLabels([node("a", 0, 0)], { pxPerUnit: 0 }).size).toBe(0);
     expect(selectVisibleLabels([], { pxPerUnit: 1 }).size).toBe(0);
   });
+});
+
+it("partitions visible edges once across focus and search without duplicating overlaps", () => {
+  const positions = new Map(["a", "b", "c", "d"].map((key, x) => [key, { x, y: 0 }]));
+  const edges = ["ab", "bc", "cd", "de"].map(([from, to]) => ({ from, to, count: 1 }));
+  const segments = edgeSegments(edges, positions);
+  expect(edgePaths(segments, null, null)).toEqual({ litPath: "", restPath: "M0 0L1 0M1 0L2 0M2 0L3 0" });
+  expect(edgePaths(segments, "a", new Set(["a", "b", "c"]))).toEqual({ litPath: "M0 0L1 0M1 0L2 0", restPath: "M2 0L3 0" });
+  expect(edgePaths(segments, "b", new Set(positions.keys())).restPath).toBe("");
 });
