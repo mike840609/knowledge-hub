@@ -7,9 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * ⌘K on a wide window, laid out like a reading site's search: the results with their matched passage on the
  * left, the active result's document previewed on the right. Narrow windows keep the single list.
  */
-const navigation = vi.hoisted(() => ({ push: vi.fn() }));
+const navigation = vi.hoisted(() => ({ push: vi.fn(), prefetch: vi.fn() }));
+const onRender = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: navigation.push }),
+  useRouter: () => navigation,
   usePathname: () => "/w/ws-1/home",
 }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
@@ -31,15 +32,18 @@ vi.mock("@/components/actions/action-menu", () => ({ useActionRunner: () => () =
 // The reader's own rendering is tested elsewhere; here it is the document's text and one link of each kind
 // the reader writes: an in-page anchor, an external link (a new tab) and a document link.
 vi.mock("@/components/knowledge/markdown-renderer", () => ({
-  MarkdownRenderer: ({ markdown }: { markdown: string }) => (
-    <article>
-      <p>{markdown}</p>
-      <h2 id="part">Part</h2>
-      <a href="#part">anchor</a>
-      <a href="https://example.com/" target="_blank" rel="noreferrer">external</a>
-      <a href={"/w/ws-1/knowledge/src-1/other"}>document</a>
-    </article>
-  ),
+  MarkdownRenderer: ({ markdown }: { markdown: string }) => {
+    onRender(markdown);
+    return (
+      <article>
+        <p>{markdown}</p>
+        <h2 id="part">Part</h2>
+        <a href="#part">anchor</a>
+        <a href="https://example.com/" target="_blank" rel="noreferrer">external</a>
+        <a href={"/w/ws-1/knowledge/src-1/other"}>document</a>
+      </article>
+    );
+  },
 }));
 
 import { QuickSearch } from "@/components/search/quick-search";
@@ -65,6 +69,8 @@ function stubWidth(wide: boolean) {
 beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   navigation.push.mockClear();
+  navigation.prefetch.mockClear();
+  onRender.mockClear();
   failPeek = false;
   heldQuery = null;
   fetchMock = vi.fn(async (url: string) => {
@@ -85,6 +91,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -116,6 +123,24 @@ it("lists each result with its matched passage, and previews the first one on a 
   expect(rows[0]).toContain("the deploy runbook");
   expect(peeks()).toEqual(["/api/documents/doc-a/peek?brief"]);
   expect(preview()?.textContent).toContain("Alpha body about Deploy");
+});
+
+it("previews hovered hits promptly without prefetching navigation routes", async () => {
+  stubWidth(true);
+  await search("deploy");
+  const second = document.querySelectorAll('[role="option"] button')[1];
+  vi.useFakeTimers();
+  try {
+    await act(async () => {
+      second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(40));
+    expect(preview()?.textContent).toContain("Beta body");
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(navigation.prefetch).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("previews whichever result the arrow keys move to", async () => {
@@ -184,8 +209,12 @@ it("keeps the palette open for an in-page anchor, which scrolls the preview to i
 it("keeps the previewed document, and each row's passage, while the next answer is awaited", async () => {
   stubWidth(true);
   await search("deploy");
+  onRender.mockClear();
+  const scan = vi.spyOn(document, "createTreeWalker");
   heldQuery = "deploys";
   await search("deploys");
+  expect(onRender).not.toHaveBeenCalled();
+  expect(scan.mock.calls.some(([root]) => root === preview())).toBe(false);
   expect(preview()?.textContent).toContain("Alpha body about Deploy");
   expect(document.querySelectorAll("[data-stale-results] [data-stale-snippet]")).toHaveLength(2);
 });
@@ -260,6 +289,21 @@ describe("SearchPreview", () => {
     expect(preview()?.textContent).not.toContain("Alpha body");
     await wait(200);
     expect(preview()?.textContent).toContain("Beta body");
+  });
+
+  it("skips rows crossed by a quick pointer sweep", async () => {
+    vi.useFakeTimers();
+    try {
+      const hover = (documentId: string) =>
+        act(async () => root.render(<SearchPreview hovered documentId={documentId} terms={[]} onLeave={() => {}} />));
+      await hover("doc-a");
+      await act(async () => vi.advanceTimersByTimeAsync(10));
+      await hover("doc-b");
+      await act(async () => vi.advanceTimersByTimeAsync(40));
+      expect(peeks()).toEqual(["/api/documents/doc-b/peek?brief"]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("fetches only the row that is stopped on", async () => {

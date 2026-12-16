@@ -1,6 +1,5 @@
 "use client";
 
-import { scheduleNotePrefetch } from "@/components/knowledge/note-prefetch";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -59,7 +58,7 @@ type QuickResponse = { hits: QuickHit[]; tooLong: boolean; timedOut: boolean };
 type PaletteRow = { kind: "action"; action: Action } | { kind: "hit"; hit: QuickHit };
 
 /** Typing pause that ends a burst. The first character skips it. */
-const SEARCH_DEBOUNCE_MS = 180;
+const SEARCH_DEBOUNCE_MS = 100;
 
 /**
  * `⌘K`.
@@ -112,7 +111,10 @@ export function QuickSearch({
     setOpen(true);
   }, [onOpen]);
   const trimmed = query.trim();
-  const terms = useMemo(() => parseSearchQuery(trimmed).terms, [trimmed]);
+  // The preview still shows the last answer while typing. Scanning its DOM for
+  // every intermediate query can block input on a long document.
+  const [answeredQuery, setAnsweredQuery] = useState("");
+  const terms = useMemo(() => parseSearchQuery(answeredQuery).terms, [answeredQuery]);
   const allHref = `/w/${workspaceId}/search${trimmed ? `?q=${encodeURIComponent(trimmed)}` : ""}`;
 
   const runAction = useActionRunner({
@@ -194,20 +196,19 @@ export function QuickSearch({
   // not anything is previewable yet: a palette that resized itself as results came and went would move both
   // its edges on every keystroke.
   const split = useIsWide();
-  const activeHref = enabled && open && split && !composing && activeRow?.kind === "hit"
-    ? `/w/${workspaceId}/knowledge/${activeRow.hit.sourceId}/${activeRow.hit.documentId}`
-    : null;
+  // The brief preview is the only speculative read for a result. Warming a
+  // navigation route here competes with the preview on every row change.
+  const [preview, setPreview] = useState<{ id: string | null; hovered: boolean }>({ id: null, hovered: false });
   useEffect(() => {
-    if (!activeHref || !router?.prefetch) return;
-    return scheduleNotePrefetch(workspaceId, activeHref, (href, options) => router.prefetch(href, options));
-  }, [activeHref, router, workspaceId]);
-  // An action row previews nothing. With no row at all — a search in flight — the previewed document stays,
-  // rather than blanking on every keystroke.
-  const [previewId, setPreviewId] = useState<string | null>(null);
-  useEffect(() => {
-    if (activeRow?.kind === "hit") setPreviewId(activeRow.hit.documentId);
-    else if (activeRow || !loading) setPreviewId(null);
+    if (!activeRow && loading) return;
+    const id = activeRow?.kind === "hit" ? activeRow.hit.documentId : null;
+    setPreview(previous => previous.id === id ? previous : { id, hovered: false });
   }, [activeRow, loading]);
+
+  function hoverResult(hit: QuickHit, index: number) {
+    setActiveIndex(index);
+    if (split) setPreview({ id: hit.documentId, hovered: true });
+  }
 
   // Page actions use the palette or explicit controls; typing never invokes them.
   useEffect(() => {
@@ -264,13 +265,14 @@ export function QuickSearch({
     if (composing) return;
     if (!enabled || !open || !trimmed) {
       queryStarted.current = false;
+      setAnsweredQuery("");
       setHits([]);
       setLoading(false);
       setMessage("");
       return;
     }
     // The first character fires at once; only keystrokes after it wait, so a typing burst is one request
-    // and a single character is not 180ms slower than it has to be. Stale requests are aborted below.
+    // and a single character is not delayed longer than it has to be. Stale requests are aborted below.
     const wait = queryStarted.current ? SEARCH_DEBOUNCE_MS : 0;
     queryStarted.current = true;
     const controller = new AbortController();
@@ -285,6 +287,7 @@ export function QuickSearch({
         if (!response.ok) throw new Error("Search unavailable");
         const result = await response.json() as QuickResponse;
         if (controller.signal.aborted) return;
+        setAnsweredQuery(trimmed);
         setHits(result.hits);
         setMessage(result.tooLong ? "Use at most 200 characters." : result.timedOut ? "Search timed out. Try a shorter query." : "");
       } catch {
@@ -340,7 +343,7 @@ export function QuickSearch({
   // search, the line that matched).
   const location = (hit: QuickHit) => [hit.sourceName, hit.folderPath ?? hit.sourcePath].filter(Boolean).join(" › ");
   const documentRow = (hit: QuickHit, index: number) => (
-    <button type="button" onClick={() => choose({ kind: "hit", hit })} onMouseEnter={() => setActiveIndex(index)} className={`w-full rounded-md px-3 py-2 text-left kh-focus-ring ${index === activeIndex ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}>
+    <button type="button" onClick={() => choose({ kind: "hit", hit })} onMouseEnter={() => hoverResult(hit, index)} className={`w-full rounded-md px-3 py-2 text-left kh-focus-ring ${index === activeIndex ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}>
       <span className="flex min-w-0 items-center gap-2">
         {hit.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
         <span className="min-w-0 flex-1">
@@ -532,7 +535,7 @@ export function QuickSearch({
             </div>
             {split ? (
               <div className="min-w-0 flex-1">
-                <SearchPreview documentId={previewId} terms={terms} onLeave={() => setOpen(false)} />
+                <SearchPreview documentId={preview.id} hovered={preview.hovered} terms={terms} onLeave={() => setOpen(false)} />
               </div>
             ) : null}
             </div>

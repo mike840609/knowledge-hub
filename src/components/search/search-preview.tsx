@@ -1,7 +1,7 @@
 "use client";
 
 import { FileText } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import type { MarkdownRenderer as MarkdownRendererType } from "@/components/knowledge/markdown-renderer";
 import { termRanges, scrollToFirstShown } from "./search-ranges";
 export { termRanges } from "./search-ranges";
@@ -15,6 +15,8 @@ type Renderer = ComponentType<Parameters<typeof MarkdownRendererType>[0]>;
 const HIGHLIGHT = "search-preview";
 /** Arrow keys held down pass over rows faster than this; only the row that is stopped on is fetched. */
 const PREVIEW_DELAY_MS = 120;
+// Coalesce rows crossed in one fast mouse movement without the keyboard delay.
+const HOVER_DELAY_MS = 24;
 /** A link that leaves for another app (mail, phone) rather than another page. */
 const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
 
@@ -27,7 +29,7 @@ const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
  * The palette is on every workspace page, the reader's renderer (Markdown, highlighter, diagrams) is not:
  * it is imported when a preview is first mounted, so it stays out of every page's first load.
  */
-export function SearchPreview({ documentId, terms, onLeave }: { documentId: string | null; terms: readonly string[]; onLeave: () => void }) {
+export function SearchPreview({ documentId, hovered = false, terms, onLeave }: { hovered?: boolean; documentId: string | null; terms: readonly string[]; onLeave: () => void }) {
   const cache = useRef(new Map<string, Preview>());
   const [shown, setShown] = useState<Shown | null>(null);
   const [Renderer, setRenderer] = useState<Renderer | null>(null);
@@ -38,7 +40,8 @@ export function SearchPreview({ documentId, terms, onLeave }: { documentId: stri
   useEffect(() => {
     let live = true;
     void import("@/components/knowledge/markdown-renderer").then((module) => {
-      if (live) setRenderer(() => module.MarkdownRenderer);
+      // Palette state changes often. Reparse Markdown only when the text changes.
+      if (live) setRenderer(() => memo(module.MarkdownRenderer));
     }).catch(() => {
       if (live) setRendererFailed(true);
     });
@@ -54,17 +57,18 @@ export function SearchPreview({ documentId, terms, onLeave }: { documentId: stri
         const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/peek?brief`, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Preview unavailable");
         const { title, markdown } = await response.json() as Preview;
+        if (controller.signal.aborted) return;
         cache.current.set(documentId, { title, markdown });
         setShown({ id: documentId, preview: { title, markdown }, failed: false });
       } catch {
         if (!controller.signal.aborted) setShown({ id: documentId, preview: null, failed: true });
       }
-    }, PREVIEW_DELAY_MS);
+    }, hovered ? HOVER_DELAY_MS : PREVIEW_DELAY_MS);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [documentId]);
+  }, [documentId, hovered]);
 
   // Only what answers the row now selected; anything else is still loading, never the previous document.
   // A cached document is there at once. One object per arrival, so a document shown again is marked again.
