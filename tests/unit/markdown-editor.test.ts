@@ -605,3 +605,22 @@ describe("reopening an inline document", () => {
     expect(changed.editor.getMarkdown()).toContain("New revision");
   });
 });
+
+it("opens large worker-parsed documents using the editor's transforms and preserves later commands", async () => {
+  const { parseMarkdown } = await import("@/shared/markdown/parse");
+  const markdown = "# Start\n\n[[Target]] and **bold**\n\n- [x] test\n\n| A | B |\n|---|---|\n| 1 | 2 |\n\n" + "A long line. ".repeat(1000);
+  const direct = await open(markdown, { onMarkdown: undefined });
+  const terminate = vi.fn();
+  vi.stubGlobal("Worker", class {
+    onmessage?: (message: { data: unknown }) => void;
+    postMessage(text: string) { this.onmessage?.({ data: parseMarkdown(text) }); }
+    terminate = terminate;
+  });
+  try {
+    const prepared = await open(markdown, { onMarkdown: undefined, initialDocumentKey: "worker-test" });
+    expect(terminate).toHaveBeenCalledOnce();
+    expect(prepared.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
+    prepared.editor.replaceMarkdown("Second **page**");
+    expect(prepared.editor.getMarkdown()).toContain("Second **page**");
+  } finally { vi.unstubAllGlobals(); }
+});

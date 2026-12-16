@@ -1,5 +1,6 @@
-import { Editor, defaultValueCtx, editorViewCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
-import type { Ctx, MilkdownPlugin } from "@milkdown/kit/ctx";
+import { editorDocument, prepareMarkdown } from "./prepare-markdown";
+import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
+import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, paragraphSchema } from "@milkdown/kit/preset/commonmark";
@@ -189,6 +190,7 @@ export type EditorOptions = {
   root: HTMLElement;
   /** Per-reader document identity for inline editors with a stable schema. */
   initialDocumentKey?: string;
+  openingSignal?: AbortSignal;
   markdown: string;
   /** Classes for the editable element (the reader's prose classes). */
   className: string;
@@ -287,6 +289,30 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   const key = options.onMarkdown ? undefined : options.initialDocumentKey;
   const previous = key ? openings.get(key) : undefined;
   const opening = previous?.markdown === options.markdown ? previous : undefined;
+  const prepared = key && !opening && options.markdown.length >= 12000
+    ? await prepareMarkdown(options.markdown, options.openingSignal) : undefined;
+  options.openingSignal?.throwIfAborted();
+
+  // Gate the initial state only. All later commands still use the editor's
+  // normal parser. Yield between the schema transform and mounting the DOM.
+  const prepareOpening: MilkdownPlugin = ctx => {
+    const ready = createTimer("PreparedOpening");
+    ctx.record(ready);
+    ctx.update(editorStateTimerCtx, timers => [...timers, ready]);
+    return async () => {
+      await ctx.wait(ParserReady);
+      try {
+        if (prepared) {
+          const doc = editorDocument(ctx, prepared, options.markdown);
+          ctx.set(defaultValueCtx, { type: "json", value: doc.toJSON() });
+        }
+      } catch {
+        // Original Markdown is still the default. Let Milkdown parse it.
+      }
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      ctx.done(ready);
+    };
+  };
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, options.root);
@@ -393,6 +419,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(focusWriting)
     .use(history)
     .use(options.onMarkdown ? [listener] : [])
+    .use(prepared ? [prepareOpening] : [])
     .use(editWatcher)
     .use(options.extraPlugins ?? [])
     .create();

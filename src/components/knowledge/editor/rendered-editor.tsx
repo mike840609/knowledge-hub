@@ -329,7 +329,9 @@ export function RenderedEditor(props: RenderedEditorProps) {
     const caretKey = latest.current.caretKey;
     const languageMemory = $prose(codeLanguageMemory);
     const openedWith = latest.current.markdown;
+    const opening = new AbortController();
     createMarkdownEditor({
+      openingSignal: opening.signal,
       root: host,
       initialDocumentKey: caretKey ? JSON.stringify([latest.current.workspaceId, caretKey]) : undefined,
       markdown: openedWith,
@@ -366,6 +368,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     );
     return () => {
       cancelled = true;
+      opening.abort();
       stopWaiting();
       const editor = editorRef.current;
       editorRef.current = null;
