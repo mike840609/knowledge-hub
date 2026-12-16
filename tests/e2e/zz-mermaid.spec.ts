@@ -164,6 +164,12 @@ test.describe("mermaid in the reader", () => {
     await expect(expand).toBeFocused();
     expect((await figure.boundingBox())!.height).toBe(before);
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expand.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Close preview" }).click();
+    await expect(dialog).not.toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
   test("when the server sends the open page its source again, a diagram is drawn again only if the source is other than it was", async ({ page }) => {

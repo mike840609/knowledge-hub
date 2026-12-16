@@ -210,6 +210,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     grid-area: 2 / 1;
     min-width: 0;
   }
+  /* The editor overlays Edit code in the bottom right corner. */
+  [data-inline-code-preview] .kh-diagram-expand {
+    margin-right: 6rem;
+  }
   figure[data-mermaid]:has(code[data-large-diagram]) > details > summary {
     width: fit-content;
   }
