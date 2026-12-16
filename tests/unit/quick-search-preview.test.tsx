@@ -116,6 +116,9 @@ async function search(q: string) {
 }
 
 it("lists each result with its matched passage, and previews the first one on a wide window", async () => {
+  // Keep the neighbouring row cold until the idle callback runs.
+  vi.stubGlobal("requestIdleCallback", () => 1);
+  vi.stubGlobal("cancelIdleCallback", () => {});
   stubWidth(true);
   await search("deploy");
   const rows = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent);
@@ -315,6 +318,9 @@ describe("SearchPreview", () => {
 });
 
 it("shows the hovered result's highlighted passage without waiting for its Markdown", async () => {
+  // Keep the neighbouring row cold until the idle callback runs.
+  vi.stubGlobal("requestIdleCallback", () => 1);
+  vi.stubGlobal("cancelIdleCallback", () => {});
   stubWidth(true);
   await search("deploy");
   const next = document.querySelectorAll('[role="option"] button')[1];
@@ -330,6 +336,26 @@ it("shows the hovered result's highlighted passage without waiting for its Markd
     await act(async () => vi.advanceTimersByTimeAsync(200));
     expect(preview()?.textContent).toContain("Beta body");
     expect(preview()?.textContent).not.toContain("deploy on Friday");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("starts the first result immediately and warms only one neighbour while idle", async () => {
+  vi.useFakeTimers();
+  try {
+    const render = (id: string, next?: string) => act(async () => root.render(
+      <SearchPreview immediate documentId={id} adjacentId={next} terms={[]} onLeave={() => {}} />,
+    ));
+    await render("doc-a", "doc-b");
+    expect(peeks()).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(peeks()).toHaveLength(2);
+    await render("doc-b");
+    expect(preview()?.textContent).toContain("Beta body");
+    expect(peeks()).toHaveLength(2);
+    await act(async () => { window.dispatchEvent(new Event("kh:workspace-mutation")); });
+    expect(peeks()).toHaveLength(3);
   } finally {
     vi.useRealTimers();
   }

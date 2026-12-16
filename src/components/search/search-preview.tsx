@@ -1,11 +1,12 @@
 "use client";
 
+import { createPreviewCache, whenIdle } from "./preview-cache";
 import { plainSearchSnippet } from "@/lib/search-snippet";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { FileText } from "lucide-react";
-import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from "react";
+import { memo, useEffect, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import type { MarkdownRenderer as MarkdownRendererType } from "@/components/knowledge/markdown-renderer";
-import { PreviewWindow, type Preview } from "./preview-window";
+import { PreviewWindow } from "./preview-window";
 export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
@@ -16,7 +17,6 @@ type Summary = {
   snippet: string;
   snippetClipped?: { start: boolean; end: boolean };
 };
-type Shown = { id: string; preview: Preview | null; failed: boolean };
 type Renderer = ComponentType<Parameters<typeof MarkdownRendererType>[0]>;
 
 /** Arrow keys held down pass over rows faster than this; only the row that is stopped on is fetched. */
@@ -35,9 +35,18 @@ const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
  * The palette is on every workspace page, the reader's renderer (Markdown, highlighter, diagrams) is not:
  * it is imported when a preview is first mounted, so it stays out of every page's first load.
  */
-export function SearchPreview({ documentId, summary, hovered = false, terms, onLeave }: { summary?: Summary; hovered?: boolean; documentId: string | null; terms: readonly string[]; onLeave: () => void }) {
-  const cache = useRef(new Map<string, Preview>());
-  const [shown, setShown] = useState<Shown | null>(null);
+export function SearchPreview({ documentId, summary, hovered = false, immediate = false, adjacentId, terms, onLeave }: {
+  documentId: string | null;
+  summary?: Summary;
+  hovered?: boolean;
+  immediate?: boolean;
+  adjacentId?: string;
+  terms: readonly string[];
+  onLeave: () => void;
+}) {
+  const [cache] = useState(createPreviewCache);
+  const [version, setVersion] = useState(0);
+  const [failed, setFailed] = useState<string | null>(null);
   const [Renderer, setRenderer] = useState<Renderer | null>(null);
   // A chunk that cannot load (a page older than the latest deploy) would otherwise leave the pane loading.
   const [rendererFailed, setRendererFailed] = useState(false);
@@ -55,42 +64,46 @@ export function SearchPreview({ documentId, summary, hovered = false, terms, onL
   }, []);
 
   useEffect(() => {
-    if (!documentId || cache.current.has(documentId)) return;
-    const controller = new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/peek?preview`, { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error("Preview unavailable");
-        const { title, markdown } = await response.json() as Preview;
-        if (controller.signal.aborted) return;
-        const preview: Preview = { title, markdown };
-        if (markdown.length >= 12000) {
-          const analysis = await import("@/components/knowledge/editor/document-analysis").catch(() => null);
-          preview.offsets = await analysis?.analyze("preview", markdown, controller.signal);
-          if (controller.signal.aborted) return;
-        }
-        cache.current.set(documentId, preview);
-        if (cache.current.size > 12) cache.current.delete(cache.current.keys().next().value!);
-        setShown({ id: documentId, preview, failed: false });
-      } catch {
-        if (!controller.signal.aborted) setShown({ id: documentId, preview: null, failed: true });
-      }
-    }, hovered ? HOVER_DELAY_MS : PREVIEW_DELAY_MS);
-    return () => {
-      window.clearTimeout(timer);
-      controller.abort();
+    const reset = () => {
+      cache.reset();
+      setFailed(null);
+      setVersion(v => v + 1);
     };
-  }, [documentId, hovered]);
+    const saves = typeof BroadcastChannel === "function" ? new BroadcastChannel("kh:document-saved") : null;
+    if (saves) saves.onmessage = reset;
+    window.addEventListener("kh:workspace-mutation", reset);
+    return () => {
+      window.removeEventListener("kh:workspace-mutation", reset);
+      saves?.close();
+      cache.reset();
+    };
+  }, [cache]);
 
-  // Only what answers the row now selected; anything else is still loading, never the previous document.
-  // A cached document is there at once. One object per arrival, so a document shown again is marked again.
-  const cached = documentId ? cache.current.get(documentId) : undefined;
-  const current = useMemo<Shown | null>(() => {
-    if (!documentId) return null;
-    if (cached) return { id: documentId, preview: cached, failed: false };
-    return shown?.id === documentId ? shown : null;
-  }, [documentId, cached, shown]);
-  const preview = current?.preview ?? null;
+  const preview = documentId ? cache.get(documentId) : undefined;
+  const delay = immediate ? 0 : hovered ? HOVER_DELAY_MS : PREVIEW_DELAY_MS;
+  useEffect(() => {
+    cache.stopUnless(documentId);
+    setFailed(null);
+    if (!documentId || preview) return;
+    let active = true;
+    const start = () => {
+      void cache.read(documentId).then(
+        () => { if (active) setVersion(v => v + 1); },
+        () => { if (active) setFailed(documentId); },
+      );
+    };
+    const timer = delay ? window.setTimeout(start, delay) : undefined;
+    if (!delay) start();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [cache, documentId, delay, version, preview]);
+
+  useEffect(() => {
+    if (!preview || !adjacentId || cache.get(adjacentId)) return;
+    return whenIdle(() => { void cache.read(adjacentId).catch(() => {}); });
+  }, [cache, preview, adjacentId]);
 
   // An in-page anchor scrolls the preview. A link opened elsewhere — a new tab, a modified click, another
   // app — leaves everything as it is. Any other link navigates, and the palette closes first rather than
@@ -124,7 +137,7 @@ export function SearchPreview({ documentId, summary, hovered = false, terms, onL
           <FileText size={20} aria-hidden="true" />
           <p>Select a document to preview</p>
         </div>
-      ) : current?.failed || rendererFailed ? (
+      ) : failed === documentId || rendererFailed ? (
         <p className="text-body text-kh-text-muted">This document cannot be previewed.</p>
       ) : preview && Renderer ? (
         <>

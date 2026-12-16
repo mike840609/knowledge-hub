@@ -196,8 +196,8 @@ export function QuickSearch({
   // not anything is previewable yet: a palette that resized itself as results came and went would move both
   // its edges on every keystroke.
   const split = useIsWide();
-  // The brief preview is the only speculative read for a result. Warming a
-  // navigation route here competes with the preview on every row change.
+  // Warm at most the next result after the selected preview has settled.
+  const nextRow = rows[activeIndex + 1];
   const [preview, setPreview] = useState<{ id: string | null; hovered: boolean }>({ id: null, hovered: false });
   useEffect(() => {
     if (!activeRow && loading) return;
@@ -539,6 +539,9 @@ export function QuickSearch({
                   documentId={preview.id}
                   summary={(trimmed ? hits : recents).find(hit => hit.documentId === preview.id)}
                   hovered={preview.hovered}
+                  immediate={!!trimmed && activeIndex === 0 && !preview.hovered}
+                  adjacentId={!loading && trimmed && activeRow?.kind === "hit" && activeRow.hit.documentId === preview.id &&
+                    nextRow?.kind === "hit" ? nextRow.hit.documentId : undefined}
                   terms={terms}
                   onLeave={() => setOpen(false)}
                 />
