@@ -65,7 +65,7 @@ export function FindBar({ controller }: { controller: FindController }) {
             </Button>
           </Tooltip>
         ) : null}
-        <Input ref={queryRef} size="sm" type="text" className="kh-find-field" aria-label="Find" placeholder="Find" autoComplete="off" spellCheck={false} value={query} onChange={event => controller.setQuery(event.target.value)} onKeyDown={submitQuery} />
+        <Input ref={queryRef} size="sm" type="text" className="kh-find-field" aria-label="Find" placeholder="Find" autoComplete="off" spellCheck={false} value={query} onChange={event => controller.setQuery(event.target.value, true)} onBlur={controller.flushQuery} onKeyDown={submitQuery} />
         <span className="kh-find-count" aria-live="polite" aria-atomic="true">{notice || count}</span>
         <Tooltip label="Match case">
           <Button type="button" variant={matchCase ? "soft" : "ghost"} size="sm" aria-label="Match case" aria-pressed={matchCase} onClick={() => controller.setMatchCase(!matchCase)}>Aa</Button>

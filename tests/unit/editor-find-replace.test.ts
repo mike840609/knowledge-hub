@@ -483,3 +483,25 @@ it("paints dense matches outside the DOM and clears them on replace, undo and cl
     vi.unstubAllGlobals();
   }
 });
+
+it("shows long-note query counts now, coalesces painting, and flushes before stepping or replacing", async () => {
+  const { find, view, root } = await open("cat car cat " + "filler ".repeat(1800));
+  find.open();
+  vi.useFakeTimers();
+  try {
+    find.setQuery("ca", true);
+    find.setQuery("cat", true);
+    expect(find.getSnapshot()).toMatchObject({ query: "cat", total: 2 });
+    expect(root.querySelector(".kh-find-match")).toBeNull();
+    vi.advanceTimersByTime(140);
+    expect(root.querySelectorAll(".kh-find-match")).toHaveLength(2);
+    find.setQuery("car", true);
+    find.step(1);
+    expect(selected(view)).toBe("car");
+    find.setQuery("cat", true);
+    find.replaceAll("dog");
+    expect(view.state.doc.textContent.startsWith("dog car dog ")).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect(find.getSnapshot().total).toBe(0);
+  } finally { vi.useRealTimers(); }
+});

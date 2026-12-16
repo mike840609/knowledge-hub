@@ -86,7 +86,8 @@ export type FindController = {
   getSnapshot: () => FindSnapshot;
   open: (options?: { replace?: boolean }) => void;
   close: () => void;
-  setQuery: (query: string) => void;
+  setQuery: (query: string, typing?: boolean) => void;
+  flushQuery: () => void;
   setInSelection: (inSelection: boolean) => void;
   setMatchCase: (matchCase: boolean) => void;
   setReplaceOpen: (open: boolean) => void;
@@ -137,9 +138,20 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
     }
     CSS.highlights.set(name, group);
   };
+  // Counting hits does not require a view transaction. Show the field and
+  // count immediately, then select, scroll and paint once per typing burst.
+  let pending: Pick<FindSnapshot, "query" | "index" | "total" | "truncated"> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cancelQuery = () => {
+    clearTimeout(timer);
+    pending = undefined;
+  };
+  const flushQuery = () => {
+    if (pending) controller.setQuery(pending.query);
+  };
   const build = (): FindSnapshot => {
     const state = stateOf();
-    return { canScope: !!state.scope, inSelection: state.inSelection, open: state.open, query: state.query, matchCase: state.matchCase, replaceOpen, editable: !!view?.editable, total: state.matches.length, index: state.current, truncated: state.truncated, notice, focusToken };
+    return { canScope: !!state.scope, inSelection: state.inSelection, open: state.open, query: state.query, matchCase: state.matchCase, replaceOpen, editable: !!view?.editable, total: state.matches.length, index: state.current, truncated: state.truncated, notice, focusToken, ...pending };
   };
   let snapshot = build();
   const refresh = () => {
@@ -200,7 +212,9 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
     mount,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     getSnapshot: () => snapshot,
+    flushQuery,
     open(options) {
+      flushQuery();
       if (!view) return;
       ensureMounted();
       // A click that landed before the editor had focus is in the DOM's selection but not yet in the state's (ProseMirror
@@ -224,6 +238,7 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
       refresh();
     },
     close() {
+      flushQuery();
       if (!view || !stateOf().open) return;
       const match = stateOf().matches[stateOf().current];
       const tr = view.state.tr.setMeta(key, { open: false } satisfies FindMeta);
@@ -236,17 +251,32 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
       view.focus();
       refresh();
     },
-    setQuery(query) { notice = ""; dispatchMeta({ query }); showCurrent(); refresh(); },
+    setQuery(query, typing) {
+      cancelQuery();
+      notice = "";
+      if (typing && query && view && view.state.doc.content.size >= 12000) {
+        const { inSelection, scope, matchCase } = stateOf();
+        const { matches, truncated } = findMatches(view.state.doc, query, matchCase, inSelection ? scope : null);
+        pending = { query, total: matches.length, index: firstFrom(matches, view.state.selection.from), truncated };
+        timer = setTimeout(flushQuery, 140);
+      } else {
+        dispatchMeta({ query });
+        showCurrent();
+      }
+      refresh();
+    },
     setInSelection(inSelection) {
+      flushQuery();
       if (!stateOf().scope) return;
       notice = "";
       dispatchMeta({ inSelection });
       showCurrent();
       refresh();
     },
-    setMatchCase(matchCase) { notice = ""; dispatchMeta({ matchCase }); showCurrent(); refresh(); },
+    setMatchCase(matchCase) { flushQuery(); notice = ""; dispatchMeta({ matchCase }); showCurrent(); refresh(); },
     setReplaceOpen(open) { replaceOpen = open; refresh(); },
     step(direction) {
+      flushQuery();
       const { matches, current } = stateOf();
       if (!matches.length) return;
       notice = "";
@@ -254,6 +284,7 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
       refresh();
     },
     replace(text) {
+      flushQuery();
       if (!view?.editable) return;
       const match = stateOf().matches[stateOf().current];
       if (!match) return;
@@ -267,6 +298,7 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
       refresh();
     },
     replaceAll(text) {
+      flushQuery();
       if (!view?.editable) return;
       const { matches, truncated } = stateOf();
       if (!matches.length) return;
@@ -350,7 +382,7 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
         },
         // A whole-document replace recreates plugin views on the same EditorView: the subscription and the mount
         // (with the focused query field in it) must outlive this one. The host and the mount go with the editor.
-        destroy() { clearPaint(); previous = undefined; view = null; },
+        destroy() { cancelQuery(); clearPaint(); previous = undefined; view = null; },
       };
     },
   }));
