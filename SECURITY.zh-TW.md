@@ -6,7 +6,10 @@ Knowledge Hub 目前持續開發，尚未承諾獨立的長期維護版本。安
 
 ## 私下回報漏洞
 
-請勿在公開 issue 貼出可利用的漏洞細節、憑證或私人知識內容。請使用 [GitHub 私下漏洞回報](https://github.com/mike840609/knowledge-hub/security/advisories/new)；此入口需 repository 管理者啟用 private vulnerability reporting。若入口不可用，可先開不含漏洞細節的 issue，請維護者提供私下聯絡方式。
+請勿在公開的 Issue 或 PR 張貼漏洞細節、憑證或私人筆記。
+
+1. 若此專案有提供 [GitHub 私下漏洞回報](https://github.com/mike840609/knowledge-hub/security/advisories/new)，請透過該表單回報。
+2. 若表單無法使用，請[以公開 Issue 索取私下聯絡方式](https://github.com/mike840609/knowledge-hub/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.)，保留預填的標題與內容即可。取得私下管道後再提供細節。
 
 回報請包含受影響版本／commit、重現步驟、預期與實際行為、影響範圍，以及可使用合成資料驗證的案例。專案尚未承諾固定回覆或修復期限。
 

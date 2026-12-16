@@ -6,7 +6,10 @@ Knowledge Hub is under active development and does not currently promise a separ
 
 ## Reporting vulnerabilities privately
 
-Do not post exploitable vulnerability details, credentials, or private knowledge content in public issues. Use [GitHub private vulnerability reporting](https://github.com/mike840609/knowledge-hub/security/advisories/new), which requires repository administrators to enable private vulnerability reporting. If that entry point is unavailable, open an issue without vulnerability details and ask maintainers for a private contact method.
+Keep vulnerability details, credentials and private notes out of public issues and pull requests.
+
+1. Check whether GitHub offers [Report a vulnerability](https://github.com/mike840609/knowledge-hub/security/advisories/new) for this repository. If available, use that private form.
+2. If the form is unavailable, [request a private contact](https://github.com/mike840609/knowledge-hub/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.) in a public issue. Leave the prefilled text unchanged. Wait for a private channel before sharing any details.
 
 Include the affected version or commit, reproduction steps, expected and actual behavior, impact, and a case that can be verified using synthetic data. The project does not currently guarantee a response or remediation deadline.
 
