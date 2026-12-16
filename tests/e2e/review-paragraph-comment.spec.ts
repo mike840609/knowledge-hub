@@ -65,16 +65,24 @@ test("a paragraph in a closed disclosure has no button until it is opened", asyn
   await expect(button(page, "Inside the disclosure.")).toHaveCount(1);
 });
 
-test("a long document gets its buttons without holding the page up", async ({ page, request }) => {
+test("a long document uses one comment button for pointer and keyboard navigation", async ({ page, request }) => {
   const markdown = Array.from({ length: 300 }, (_, index) => `Paragraph number ${index} of a long document, with enough words to be a sentence.`).join("\n\n");
   const doc = await createReviewDocument(request, markdown);
   await page.setViewportSize({ width: 1680, height: 900 });
   await page.goto(doc.href);
   await ready(page);
-  const started = Date.now();
-  await expect(page.locator(".kh-block-comment-zone")).toHaveCount(300, { timeout: 5_000 });
-  // Projecting the document once per paragraph took seconds for this many; once for all does not.
-  expect(Date.now() - started).toBeLessThan(5_000);
+  const control = page.locator(".kh-block-comment-zone button");
+  await expect(control).toHaveCount(1, { timeout: 5_000 });
+  const paragraph = page.locator("[data-review-document] p").nth(150);
+  await paragraph.hover();
+  await expect(control).toHaveAccessibleName(/^Comment on paragraph: Paragraph number 150 /);
+  await expect(control).toHaveCSS("opacity", "1");
+  await control.focus();
+  await page.keyboard.press("End");
+  await expect(control).toHaveAccessibleName(/^Comment on paragraph: Paragraph number 299 /);
+  await expect(control).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("textbox", { name: "Add comment" })).toBeFocused();
 });
 
 test.describe("touch paragraph comments", () => {

@@ -156,3 +156,28 @@ test("while a paragraph's comment is open, the tab stop is that paragraph's butt
   const all = Array.from(host.querySelectorAll<HTMLButtonElement>("button"));
   expect(all.map(button => [button.disabled, button.tabIndex])).toEqual([[true, -1], [false, 0]]);
 });
+
+test("long notes reuse one control for hover, keyboard navigation and the chosen anchor", () => {
+  const lines = Array.from({ length: 150 }, (_, index) => `Paragraph ${index}`);
+  reading.querySelector("article")!.innerHTML = lines.map((line, i) => `<p data-review-path="${i}">${line}</p>`).join("");
+  const choose = vi.fn(() => true);
+  act(() => {
+    root = createRoot(host);
+    root.render(createElement(ReviewBlockComment, { readingRef: { current: reading }, markdown: lines.join("\n\n"), chosen: null, onChoose: choose }));
+  });
+  expect(host.querySelectorAll("button")).toHaveLength(1);
+  const control = host.querySelector("button")!;
+  const row = paragraphs()[77];
+  act(() => { row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); });
+  expect(control.getAttribute("aria-label")).toBe("Comment on paragraph: Paragraph 77");
+  act(() => control.focus());
+  for (const [key, target] of [["ArrowDown", 78], ["End", 149], ["Home", 0], ["ArrowDown", 1]] as const) {
+    act(() => { control.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+    expect(document.activeElement).toBe(control);
+    expect(control.dataset.reviewBlock).toBe(String(target));
+  }
+  act(() => { row.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); });
+  expect(control.dataset.reviewBlock).toBe("1");
+  act(() => control.click());
+  expect(choose).toHaveBeenCalledWith(expect.objectContaining({ exact: "Paragraph 1" }), paragraphs()[1]);
+});
