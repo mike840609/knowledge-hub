@@ -20,7 +20,8 @@ const teamTitles = [
   "real grant changes propagate between independent fixed server sessions",
   "owner shares, an anonymous reader follows the edits, and revoking ends it",
 ];
-describe("smoke catalog", () => {
+// Each case spawns `playwright test --list`, which transpiles every e2e spec: seconds, not ms.
+describe("smoke catalog", { timeout: 30_000 }, () => {
   test("Team smoke selects exactly the eight approved flows", () => {
     expect(catalog("@smoke-team").map(t => t.title).sort()).toEqual([...teamTitles].sort());
   });
