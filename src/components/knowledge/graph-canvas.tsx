@@ -236,15 +236,136 @@ export function GraphCanvas({
     setCard({ left, top: below ? y + reach : y - reach, below });
   }, [hovered, positions, view, scale]);
 
-  const lit = (id: string) => emphasisedSet !== null && emphasisedSet.has(id);
-  const litEdges = data.edges.filter((edge) => (emphasised !== null && (edge.from === emphasised || edge.to === emphasised)) || (searching && matches.has(edge.from) && matches.has(edge.to)));
-  const restEdges = data.edges.filter((edge) => !litEdges.includes(edge));
+  // One pass, memoised: rebuilt per render, these arrays made the two path memos below miss on every pan frame.
+  const { litEdges, restEdges } = useMemo(() => {
+    const lit: typeof data.edges = [];
+    const rest: typeof data.edges = [];
+    for (const edge of data.edges) {
+      const isLit = (emphasised !== null && (edge.from === emphasised || edge.to === emphasised)) || (searching && matches.has(edge.from) && matches.has(edge.to));
+      (isLit ? lit : rest).push(edge);
+    }
+    return { litEdges: lit, restEdges: rest };
+  }, [data.edges, emphasised, searching, matches]);
   const restPath = useMemo(() => edgePath(restEdges, positions), [restEdges, positions]);
   const litPath = useMemo(() => edgePath(litEdges, positions), [litEdges, positions]);
   const stepBack = emphasisedSet !== null || searching;
 
   const labelSize = scale === null ? null : LABEL_PX / scale;
   const cardNode = hovered ? positions.get(hovered) : undefined;
+
+  // Everything inside the pan/zoom group, memoised without `view.x`/`view.y`: a drag frame then
+  // moves one transform instead of re-rendering every node (zoom still redraws, labels depend on it).
+  const layer = useMemo(() => (
+    <>
+      <path
+        d={restPath}
+        fill="none"
+        vectorEffect="non-scaling-stroke"
+        strokeWidth={1}
+        className={`stroke-kh-border-strong transition-opacity duration-120 ${stepBack ? "opacity-10" : "opacity-40"}`}
+      />
+      <path d={litPath} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={1.25} className="stroke-kh-primary opacity-80 transition-opacity duration-120" />
+
+      {unlinkedCount > 0 && data.unlinked && labelSize !== null ? (
+        <text
+          x={data.unlinked.x}
+          y={data.unlinked.y}
+          textAnchor="middle"
+          fontSize={labelSize}
+          letterSpacing="0"
+          className="pointer-events-none fill-kh-text-muted font-medium"
+        >
+          Not linked · {unlinkedCount}
+        </text>
+      ) : null}
+
+      {data.nodes.map((node) => {
+        const isFocus = node.id === focusId;
+        const isEmphasised = node.id === emphasised;
+        const inEmphasis = emphasisedSet !== null && emphasisedSet.has(node.id);
+        const found = searching && matches.has(node.id);
+        const dim = (emphasisedSet !== null && !inEmphasis && !found) || (searching && !found && !inEmphasis);
+        const unresolved = node.kind === "UNRESOLVED";
+        // Where a click goes: the page, or for a target nothing answers to, the form that makes it (when the reader may).
+        const destination = node.href ?? node.createHref;
+        const summary = `${node.title}${unresolved ? (node.createHref ? " (unresolved; click to create it)" : " (unresolved)") : ""}, ${node.inDegree} incoming, ${node.outDegree} outgoing`;
+        const accent = !unresolved && (inEmphasis || found);
+        const body = (
+          <>
+            {isFocus && !unresolved ? <circle cx={node.x} cy={node.y} r={node.radius + 6} className="fill-kh-highlight" /> : null}
+            <circle
+              cx={node.x}
+              cy={node.y}
+              r={node.radius + 3.5}
+              fill="none"
+              vectorEffect="non-scaling-stroke"
+              strokeWidth={1.5}
+              className={`stroke-kh-focus transition-opacity duration-120 ${isEmphasised ? "opacity-100" : "opacity-0 group-focus-visible:opacity-100"}`}
+            />
+            <circle
+              cx={node.x}
+              cy={node.y}
+              r={node.radius}
+              strokeDasharray={unresolved ? "2 1.5" : undefined}
+              vectorEffect="non-scaling-stroke"
+              strokeWidth={unresolved ? 1.25 : 0}
+              className={`transition-colors duration-120 ${
+                unresolved ? "fill-kh-bg stroke-kh-text-muted" : accent ? "fill-kh-primary" : "fill-kh-border-strong"
+              }`}
+            />
+            {labelSize !== null && visibleLabels.has(node.id) ? (
+              <text
+                x={node.x}
+                y={node.y + node.radius + 2 * (1 / (scale ?? 1)) + labelSize * 0.95}
+                textAnchor="middle"
+                fontSize={labelSize}
+                letterSpacing="-0.01em"
+                paintOrder="stroke"
+                strokeWidth={labelSize * 0.4}
+                strokeLinejoin="round"
+                className={`pointer-events-none stroke-kh-bg ${isEmphasised || isFocus ? "fill-kh-text font-medium" : inEmphasis || found ? "fill-kh-text" : "fill-kh-text-secondary"}`}
+              >
+                {nodeLabel(node.title)}
+              </text>
+            ) : null}
+          </>
+        );
+        const className = `group outline-none transition-opacity duration-120 ${dim ? "opacity-25" : ""} ${destination ? "cursor-pointer" : "cursor-default"}`;
+        return destination ? (
+          <a
+            key={node.id}
+            href={destination}
+            aria-label={summary}
+            className={className}
+            onMouseEnter={() => setHovered(node.id)}
+            onMouseLeave={() => setHovered(null)}
+            onFocus={() => setHovered(node.id)}
+            onBlur={() => setHovered(null)}
+            onClick={(event) => {
+              if (!plainClick(event)) return;
+              event.preventDefault();
+              router.push(destination);
+            }}
+          >
+            {body}
+          </a>
+        ) : (
+          // Not a link — there is no page — but still something in the graph
+          // that a screen reader must be able to say is there.
+          <g
+            key={node.id}
+            role="img"
+            aria-label={summary}
+            className={className}
+            onMouseEnter={() => setHovered(node.id)}
+            onMouseLeave={() => setHovered(null)}
+          >
+            {body}
+          </g>
+        );
+      })}
+    </>
+  ), [restPath, litPath, stepBack, unlinkedCount, data.unlinked, labelSize, data.nodes, focusId, emphasised, emphasisedSet, searching, matches, visibleLabels, scale, router]);
 
   return (
     <div ref={frameRef} className="relative h-full w-full" onKeyDown={onKeyDown}>
@@ -261,113 +382,7 @@ export function GraphCanvas({
         onPointerCancel={endDrag}
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
-          <path
-            d={restPath}
-            fill="none"
-            vectorEffect="non-scaling-stroke"
-            strokeWidth={1}
-            className={`stroke-kh-border-strong transition-opacity duration-120 ${stepBack ? "opacity-10" : "opacity-40"}`}
-          />
-          <path d={litPath} fill="none" vectorEffect="non-scaling-stroke" strokeWidth={1.25} className="stroke-kh-primary opacity-80 transition-opacity duration-120" />
-
-          {unlinkedCount > 0 && data.unlinked && labelSize !== null ? (
-            <text
-              x={data.unlinked.x}
-              y={data.unlinked.y}
-              textAnchor="middle"
-              fontSize={labelSize}
-              letterSpacing="0"
-              className="pointer-events-none fill-kh-text-muted font-medium"
-            >
-              Not linked · {unlinkedCount}
-            </text>
-          ) : null}
-
-          {data.nodes.map((node) => {
-            const isFocus = node.id === focusId;
-            const isEmphasised = node.id === emphasised;
-            const inEmphasis = lit(node.id);
-            const found = searching && matches.has(node.id);
-            const dim = (emphasisedSet !== null && !inEmphasis && !found) || (searching && !found && !inEmphasis);
-            const unresolved = node.kind === "UNRESOLVED";
-            // Where a click goes: the page, or for a target nothing answers to, the form that makes it (when the reader may).
-            const destination = node.href ?? node.createHref;
-            const summary = `${node.title}${unresolved ? (node.createHref ? " (unresolved; click to create it)" : " (unresolved)") : ""}, ${node.inDegree} incoming, ${node.outDegree} outgoing`;
-            const accent = !unresolved && (inEmphasis || found);
-            const body = (
-              <>
-                {isFocus && !unresolved ? <circle cx={node.x} cy={node.y} r={node.radius + 6} className="fill-kh-highlight" /> : null}
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={node.radius + 3.5}
-                  fill="none"
-                  vectorEffect="non-scaling-stroke"
-                  strokeWidth={1.5}
-                  className={`stroke-kh-focus transition-opacity duration-120 ${isEmphasised ? "opacity-100" : "opacity-0 group-focus-visible:opacity-100"}`}
-                />
-                <circle
-                  cx={node.x}
-                  cy={node.y}
-                  r={node.radius}
-                  strokeDasharray={unresolved ? "2 1.5" : undefined}
-                  vectorEffect="non-scaling-stroke"
-                  strokeWidth={unresolved ? 1.25 : 0}
-                  className={`transition-colors duration-120 ${
-                    unresolved ? "fill-kh-bg stroke-kh-text-muted" : accent ? "fill-kh-primary" : "fill-kh-border-strong"
-                  }`}
-                />
-                {labelSize !== null && visibleLabels.has(node.id) ? (
-                  <text
-                    x={node.x}
-                    y={node.y + node.radius + 2 * (1 / (scale ?? 1)) + labelSize * 0.95}
-                    textAnchor="middle"
-                    fontSize={labelSize}
-                    letterSpacing="-0.01em"
-                    paintOrder="stroke"
-                    strokeWidth={labelSize * 0.4}
-                    strokeLinejoin="round"
-                    className={`pointer-events-none stroke-kh-bg ${isEmphasised || isFocus ? "fill-kh-text font-medium" : inEmphasis || found ? "fill-kh-text" : "fill-kh-text-secondary"}`}
-                  >
-                    {nodeLabel(node.title)}
-                  </text>
-                ) : null}
-              </>
-            );
-            const className = `group outline-none transition-opacity duration-120 ${dim ? "opacity-25" : ""} ${destination ? "cursor-pointer" : "cursor-default"}`;
-            return destination ? (
-              <a
-                key={node.id}
-                href={destination}
-                aria-label={summary}
-                className={className}
-                onMouseEnter={() => setHovered(node.id)}
-                onMouseLeave={() => setHovered(null)}
-                onFocus={() => setHovered(node.id)}
-                onBlur={() => setHovered(null)}
-                onClick={(event) => {
-                  if (!plainClick(event)) return;
-                  event.preventDefault();
-                  router.push(destination);
-                }}
-              >
-                {body}
-              </a>
-            ) : (
-              // Not a link — there is no page — but still something in the graph
-              // that a screen reader must be able to say is there.
-              <g
-                key={node.id}
-                role="img"
-                aria-label={summary}
-                className={className}
-                onMouseEnter={() => setHovered(node.id)}
-                onMouseLeave={() => setHovered(null)}
-              >
-                {body}
-              </g>
-            );
-          })}
+          {layer}
         </g>
       </svg>
 
