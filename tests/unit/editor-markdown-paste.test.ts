@@ -4,7 +4,7 @@ import { closeHistory, redo, undo } from "@milkdown/kit/prose/history";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { insertTemplate } from "@/components/knowledge/editor/insert-template";
 import { vscodeCodeLanguage } from "@/components/knowledge/editor/markdown-paste";
@@ -690,4 +690,57 @@ it("skips the temporary HTML slice for long Markdown and keeps adjacent typing o
   expect(view.state.doc.eq(before)).toBe(true);
   expect(redo(view.state, view.dispatch)).toBe(true);
   expect(view.state.doc.eq(pasted)).toBe(true);
+});
+
+describe("background Markdown paste", () => {
+  const text = "## Pasted\n\n" + "Example **formatted** paragraph. ".repeat(390);
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function mockWorker() {
+    let finish: ((tree: unknown) => void) | undefined;
+    const terminate = vi.fn();
+    vi.stubGlobal("Worker", class {
+      onmessage?: (message: { data: unknown }) => void;
+      postMessage() { finish = data => this.onmessage?.({ data }); }
+      terminate = terminate;
+    });
+    return { deliver: (tree: unknown) => finish!(tree), terminate };
+  }
+
+  it("applies the prepared document once and restores the original with one undo", async () => {
+    const { parseMarkdown } = await import("@/shared/markdown/parse");
+    const { view } = await open("original");
+    const worker = mockWorker();
+    const original = view.state.doc;
+    expect(paste(view, { "text/plain": text }).defaultPrevented).toBe(true);
+    expect(view.state.doc).toBe(original);
+    worker.deliver(parseMarkdown(text));
+    await vi.waitFor(() => expect(view.state.doc.textContent).toContain("Pasted"));
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(view.state.doc.eq(original)).toBe(true);
+    expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("cancels with Escape and ignores a late result", async () => {
+    const { view } = await open("original");
+    const worker = mockWorker();
+    paste(view, { "text/plain": text });
+    view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    worker.deliver(null);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(view.state.doc.textContent).toBe("original");
+    expect(worker.terminate).toHaveBeenCalledOnce();
+    expect(document.querySelector('[role="status"]')).toBeNull();
+  });
+
+  it("finishes before another paste without duplicating the first one", async () => {
+    const { view } = await open("original");
+    const worker = mockWorker();
+    paste(view, { "text/plain": text });
+    paste(view, { "text/plain": "**next**" });
+    worker.deliver(null);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    expect(view.state.doc.textContent.match(/Pasted/g)).toHaveLength(1);
+    expect(view.state.doc.textContent).toContain("next");
+  });
 });

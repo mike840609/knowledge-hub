@@ -1,3 +1,4 @@
+import { editorDocument, prepareMarkdown } from "./prepare-markdown";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { parserCtx } from "@milkdown/kit/core";
 import { InputRule } from "@milkdown/kit/prose/inputrules";
@@ -101,21 +102,82 @@ function pasteBlocks(view: EditorView, slice: Slice): void {
 
 const markdownPaste = $prose(
   (ctx) => {
-    function insertMarkdown(view: EditorView, event: ClipboardEvent, text: string) {
+    let cancelPending: (() => void) | undefined;
+
+    function insertMarkdown(view: EditorView, event: ClipboardEvent | null, text: string, prepared?: ProseNode) {
       const { state } = view;
-      const parsed = ctx.get(parserCtx)(text);
+      const parsed = prepared ?? ctx.get(parserCtx)(text);
       if (!parsed || typeof parsed === "string" || parsed.content.size === 0) return false;
       // The parser leaves an address in a sentence as text, which is written back `https\://…`: link it.
       const doc = /https?:\/\//.test(text) ? parsed.copy(linkAddresses(parsed.content, state.schema)) : parsed;
-      event.preventDefault();
+      event?.preventDefault();
       // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
       // stays the block it is, splitting that line, and takes the place of an empty one.
       const paragraph = state.schema.nodes.paragraph;
       pasteBlocks(view, new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0));
       return true;
     }
+    function preparePaste(view: EditorView, text: string) {
+      const { doc, selection } = view.state;
+      const owner = view.dom.ownerDocument;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const status = owner.createElement("div");
+      status.setAttribute("role", "status");
+      status.className = "fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-md bg-kh-bg px-3 py-2 text-body-sm text-kh-text shadow-popover";
+      status.textContent = "Preparing paste… Press Escape to cancel.";
+      owner.body.append(status);
+      let prepared: ProseNode | undefined;
+      function cancel() {
+        controller.abort();
+        status.remove();
+        cancelPending = undefined;
+      }
+      function commit() {
+        if (signal.aborted) return;
+        cancel();
+        if (view.isDestroyed || !view.editable) return;
+        if (view.state.doc !== doc || !view.state.selection.eq(selection)) {
+          // A remote replacement must never receive another document's paste.
+          status.textContent = "The document changed. Please paste again.";
+          owner.body.append(status);
+          setTimeout(() => status.remove(), 3500);
+          return;
+        }
+        if (!insertMarkdown(view, null, text, prepared)) {
+          view.dispatch(closeHistory(view.state.tr.insertText(text)).scrollIntoView());
+        }
+        view.dispatch(closeHistory(view.state.tr));
+      }
+      cancelPending = cancel;
+      // Preserve input order. If a new edit or navigation outruns the worker,
+      // finish the original paste first using the existing synchronous path.
+      const options = { capture: true, signal };
+      owner.addEventListener("keydown", event => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          cancel();
+        } else if (!["Control", "Alt", "Shift", "Meta"].includes(event.key)) commit();
+      }, options);
+      for (const type of ["pointerdown", "paste", "beforeinput", "compositionstart", "blur"]) {
+        view.dom.addEventListener(type, commit, options);
+      }
+      owner.defaultView?.addEventListener("pagehide", commit, options);
+      void prepareMarkdown(text, signal).then(tree => {
+        if (signal.aborted) return;
+        if (tree) {
+          try { prepared = editorDocument(ctx, tree, text); }
+          catch { /* Fall back to the regular editor parser. */ }
+        }
+        // Keep DOM insertion in one undoable transaction, after yielding.
+        setTimeout(commit, 0);
+      });
+    }
+
     return new Plugin({
       key: new PluginKey("khMarkdownPaste"),
+      view: () => ({ destroy: () => cancelPending?.() }),
       props: {
         // ProseMirror builds a temporary HTML document and parses every line
         // before handlePaste. Avoid constructing that unused slice when we
@@ -127,6 +189,11 @@ const markdownPaste = $prose(
             const text = data.getData("text/plain");
             if (text.length < 12000 || text.includes("\t") || !MARKDOWN_SIGN.test(text)) return false;
             if (codeAt(view.state) || view.state.selection.$from.node(-1)?.type.spec.tableRole !== undefined) return false;
+            if (typeof Worker !== "undefined") {
+              event.preventDefault();
+              preparePaste(view, text);
+              return true;
+            }
             const handled = insertMarkdown(view, event, text);
             if (handled) view.dispatch(closeHistory(view.state.tr));
             return handled;

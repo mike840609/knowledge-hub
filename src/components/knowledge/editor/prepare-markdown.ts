@@ -15,6 +15,7 @@ export function prepareMarkdown(text: string, signal?: AbortSignal): Promise<Roo
       clearTimeout(timer);
       signal?.removeEventListener("abort", cancel);
       worker?.terminate();
+      worker = undefined;
       resolve(tree);
     }
     try {
