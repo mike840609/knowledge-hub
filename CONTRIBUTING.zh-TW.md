@@ -4,6 +4,15 @@
 
 歡迎提交 bug report、文件修正、測試與功能改善。參與討論時請尊重彼此，聚焦可重現的行為與具體建議。
 
+## 第一次貢獻
+
+1. 先看[新手入口](https://github.com/mike840609/knowledge-hub/issues/488)，從[開放中的入門任務](https://github.com/mike840609/knowledge-hub/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)挑一項。確認留言和相關 PR 後，在 Issue 留下你的做法，方便其他人協調。
+2. Fork 專案，將自己的 fork 複製到本機，從上游最新的 `main` 建立分支。如果需要執行應用程式，請參閱[入門指南](docs/getting-started.zh-TW.md)。
+3. 一次處理一個小改動。修改文件時請預覽中英文兩版。修改程式碼時先執行 Issue 提到的測試，再依下方說明驗證。
+4. 向 `mike840609/knowledge-hub:main` 開 PR，連結對應 Issue 並說明驗證結果。範例和截圖請使用虛構資料。
+
+如有安裝問題或想分享使用流程，歡迎[提供回饋](https://github.com/mike840609/knowledge-hub/issues/new?template=feedback.yml)。
+
 ## 回報問題與建議
 
 請在 [GitHub Issues](https://github.com/mike840609/knowledge-hub/issues) 說明：

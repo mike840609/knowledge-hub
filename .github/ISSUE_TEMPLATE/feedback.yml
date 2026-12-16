@@ -1,6 +1,19 @@
 name: Feedback
 description: Tell us about your experience or ask a usage question
+labels: [question]
 body:
+  - type: dropdown
+    id: topic
+    attributes:
+      label: Which topic best fits your feedback?
+      options:
+        - Getting started
+        - Self-hosting
+        - Writing and linking notes
+        - AI agent workflows
+        - Folder sync
+        - Show and tell
+        - Other
   - type: textarea
     id: experience
     attributes:
