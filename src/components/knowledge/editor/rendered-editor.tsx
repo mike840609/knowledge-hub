@@ -230,8 +230,17 @@ export function RenderedEditor(props: RenderedEditorProps) {
               current = { ...current, editing };
               pre.hidden = isDiagram(current.language) && !editing;
               publish();
+              const pos = getPos();
+              if (!editing && pos !== undefined) {
+                // Done hides the caret's DOM. Leave the selection on the block,
+                // as Escape does, before focus can re-enter the stale text selection.
+                const { doc, selection, tr } = view.state;
+                const block = doc.nodeAt(pos);
+                if (block && selection.from > pos && selection.to < pos + block.nodeSize) {
+                  view.dispatch(tr.setSelection(NodeSelection.create(doc, pos)));
+                }
+              }
               if (editing) {
-                const pos = getPos();
                 if (pos !== undefined) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos + 1)));
                 view.focus();
               }

@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { codeAsWritten } from "./copy-code-button";
 import { DIAGRAM_REASONS, diagrams, readTheme, subscribeTheme, type DiagramOutcome } from "./mermaid-queue";
+
+// Keep measurements across reader/editor handoffs and short return visits.
+const heights = new Map<string, number>();
 
 /**
  * A `mermaid` code block, and its diagram once that is drawn (reader-mermaid spec).
@@ -17,13 +20,34 @@ import { DIAGRAM_REASONS, diagrams, readTheme, subscribeTheme, type DiagramOutco
  */
 export function MermaidBlock({ children }: { children?: ReactNode }) {
   const figure = useRef<HTMLElement>(null);
-  const source = useRef<HTMLDetailsElement>(null);
-  const wasDrawn = useRef(false);
   // What the queue was last asked for, and which request that was.
   const asked = useRef<{ theme: string; index: number; text: string } | null>(null);
   const request = useRef(0);
   const [outcome, setOutcome] = useState<DiagramOutcome | null>(null);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "");
+
+  useLayoutEffect(() => {
+    const element = figure.current;
+    if (!element) return;
+    if (outcome && "reason" in outcome) {
+      element.style.removeProperty("min-height");
+      return;
+    }
+    const text = codeAsWritten(element.querySelector("pre")?.textContent ?? "");
+    if (!outcome) {
+      const height = heights.get(text);
+      if (height) element.style.minHeight = height + "px";
+      return;
+    }
+    element.style.removeProperty("min-height");
+    if (element.querySelector("details")?.open) return;
+    const height = element.offsetHeight;
+    if (height) {
+      heights.delete(text);
+      heights.set(text, height);
+      if (heights.size > 32) heights.delete(heights.keys().next().value!);
+    }
+  }, [outcome]);
 
   // Runs when the theme changes, and when the server sends this place a code block again while the block stays
   // mounted (every `router.refresh()` does: `children` is a new element then, and not for the block's own
@@ -46,10 +70,6 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
       if (mine !== request.current) return;
       // Not an answer about this source: Mermaid may load next time, so the next refresh asks again.
       if ("reason" in result && result.reason === DIAGRAM_REASONS.unloaded) asked.current = null;
-      const isDrawn = "drawn" in result;
-      // Only when it changes: a redraw for a new theme must not close a source the reader opened.
-      if (isDrawn !== wasDrawn.current && source.current) source.current.open = !isDrawn;
-      wasDrawn.current = isDrawn;
       setOutcome(result);
     });
   }, [theme, children]);
@@ -65,14 +85,16 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
 
   const drawn = outcome && "drawn" in outcome ? outcome.drawn : null;
   return (
-    <figure ref={figure} data-mermaid>
+    <figure ref={figure} data-mermaid className={outcome ? "flow-root" : "flow-root min-h-60"}>
       {drawn && (
         <div className="my-4 w-full overflow-x-auto">
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL this page made; next/image has nothing to optimise. */}
           <img data-diagram src={drawn.url} width={drawn.width} height={drawn.height} alt={`Diagram (${drawn.type}). Its source follows.`} className="max-w-none" />
         </div>
       )}
-      <details ref={source} open>
+      {/* Commit the disclosure and image together. An unchanged open prop
+          leaves a manually opened source alone on refresh or theme changes. */}
+      <details open={!drawn}>
         <summary className={drawn ? "kh-focus-ring rounded-md text-body-sm font-medium text-kh-text-muted print:hidden" : "hidden"}>Source</summary>
         {children}
       </details>

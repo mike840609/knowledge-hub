@@ -294,3 +294,14 @@ describe("a drawing that is no longer wanted", () => {
     expect(stub.forgotten).toEqual([element]);
   });
 });
+
+it("reserves the last measured height across a reader-to-editor remount", async () => {
+  await show(code(FLOW));
+  Object.defineProperty(figure(), "offsetHeight", { value: 410 });
+  await answer(stub.calls[0], drawn("blob:one"));
+  await act(async () => root.render(null));
+  await show(code(FLOW));
+  expect(figure().style.minHeight).toBe("410px");
+  await answer(stub.calls[1], drawn("blob:two"));
+  expect(figure().style.minHeight).toBe("");
+});

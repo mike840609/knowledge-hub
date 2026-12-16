@@ -191,6 +191,23 @@ test.describe("mermaid in the reader", () => {
     expect(await page.evaluate(() => (window as unknown as { khLoaded?: boolean }).khLoaded)).toBe(true);
   });
 
+  test("Done keeps the diagram closed for editing when the preceding paragraph regains focus", async ({ page }) => {
+    const note = await createNote(page, unique("Diagram focus"), ["Before.", fence(FLOW), "After."].join("\n\n"));
+    await page.goto(note.url);
+    await settled(page);
+    const diagram = image(figures(page).first());
+    await diagram.click();
+    const done = page.getByRole("button", { name: "Done editing code" });
+    await expect(done).toBeVisible();
+    await done.click();
+    await expect(diagram).toBeVisible(DRAWN);
+    await page.locator("main .ProseMirror p").first().click();
+    await page.keyboard.type("More");
+    await expect(page.locator("main .ProseMirror p").first()).toContainText("More");
+    await expect(done).toHaveCount(0);
+    await expect(diagram).toBeVisible();
+  });
+
   test("a document with a diagram, edited in the rendered editor and saved, keeps the fence as written and is still drawn", async ({ page }) => {
     const note = await createNote(page, unique("Diagram edit"), ["Intro line.", "", fence(FLOW), "", "After."].join("\n"));
     await page.goto(`${note.url}/edit`);
