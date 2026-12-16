@@ -112,6 +112,12 @@ test("no diagram puts an element, a script, a request or a style of its own onto
   await visitor.goto(url);
   const figures = visitor.locator("article figure[data-mermaid]");
   await expect(figures).toHaveCount(CASES.length);
+  // Exercise every hostile fixture, including diagrams below the fold.
+  for (const figure of await figures.all()) {
+    await figure.scrollIntoViewIfNeeded();
+    await expect(figure.locator("img[data-diagram], [data-diagram-reason]")).toHaveCount(1, DRAWN);
+  }
+  await visitor.evaluate(() => window.scrollTo(0, 0));
   // Each has settled one way or the other; which way is Mermaid's business, and either is safe.
   await expect(visitor.locator("article figure[data-mermaid]:not(:has(img[data-diagram])):not(:has([data-diagram-reason]))")).toHaveCount(0, DRAWN);
 

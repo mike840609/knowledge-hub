@@ -43,6 +43,7 @@ export type DiagramEngine = {
 };
 /** What the queue needs of a browser, handed to it so that its rules can be read without one. */
 export type DiagramDeps = {
+  theme?(): string;
   load(): Promise<DiagramEngine>;
   toUrl(svg: string): string;
   /** Whether the browser can show what is at `url` as an image. */
@@ -110,6 +111,22 @@ export function createDiagramQueue(deps: DiagramDeps) {
     discard(url);
   }
 
+  // Only cache successful, validated drawings. Each consumer still owns its
+  // own decoded Blob URL. A superseded reader can finish work for the editor.
+  const drawings = new Map<string, { svg: string; type: string; width: number; height: number }>();
+  async function drawing(source: string, wanted: () => boolean) {
+    if (!deps.theme) return render(source, wanted);
+    const key = JSON.stringify([deps.theme(), source]);
+    const hit = drawings.get(key);
+    if (hit) return hit;
+    const result = await render(source, wanted);
+    if ("svg" in result && result.svg.length <= 250_000 && key === JSON.stringify([deps.theme(), source])) {
+      drawings.set(key, result);
+      if (drawings.size > 16) drawings.delete(drawings.keys().next().value!);
+    }
+    return result;
+  }
+
   /**
    * `wanted` is asked after each step that waits, before the next: a request that has been superseded or
    * forgotten returns at once with a reason nobody reads (`one` checks it again), so Mermaid is not asked to lay
@@ -163,7 +180,7 @@ export function createDiagramQueue(deps: DiagramDeps) {
     // URL, if it has one, is for whoever asked last (or `forget` has given it back).
     const wanted = () => newest.get(key) === request && !gone.has(key);
     if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
-    const result = await render(source, wanted);
+    const result = await drawing(source, wanted);
     if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
     if ("reason" in result) {
       release(key);
@@ -254,6 +271,7 @@ const SECURE = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppre
 const SANITIZER = { ALLOWED_TAGS: ["br"], ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false };
 
 const browser: DiagramDeps = {
+  theme: () => readTheme(),
   // `import()`, so a page with no diagram never fetches Mermaid; tests/unit/composer-bundle.test.ts holds that.
   async load() {
     const { default: mermaid } = await import("mermaid");
@@ -295,9 +313,40 @@ const browser: DiagramDeps = {
   pause: () => new Promise((resolve) => setTimeout(resolve)),
 };
 
-let shared: ReturnType<typeof createDiagramQueue> | undefined;
-/** The page's queue. One, so that the diagrams of one document are drawn in turn. */
-export const diagrams = () => (shared ??= createDiagramQueue(browser));
+/** Waiting for visibility must never block other diagrams in the serial queue. */
+export function nearViewport(queue: ReturnType<typeof createDiagramQueue>) {
+  const waiting = new WeakMap<object, () => void>();
+  function forget(key: object) {
+    waiting.get(key)?.();
+    queue.forget(key);
+  }
+  return {
+    forget,
+    draw(key: object, index: number, source: string): Promise<DiagramOutcome> {
+      waiting.get(key)?.();
+      if (typeof IntersectionObserver === "undefined" || !(key instanceof Element) ||
+        index >= MAX_DIAGRAMS || source.length > MAX_DIAGRAM_CHARS) return queue.draw(key, index, source);
+      return new Promise(resolve => {
+        const observer = new IntersectionObserver(entries => {
+          if (waiting.get(key) !== cancel || !entries.some(entry => entry.isIntersecting)) return;
+          observer.disconnect();
+          waiting.delete(key);
+          resolve(queue.draw(key, index, source));
+        }, { root: key.closest(".kh-document-pane"), rootMargin: "600px" });
+        const cancel = () => {
+          observer.disconnect();
+          waiting.delete(key);
+          resolve({ reason: DIAGRAM_REASONS.unsupported });
+        };
+        waiting.set(key, cancel);
+        observer.observe(key);
+      });
+    },
+  };
+}
+
+let shared: ReturnType<typeof nearViewport> | undefined;
+export const diagrams = () => (shared ??= nearViewport(createDiagramQueue(browser)));
 
 const themeListeners = new Set<() => void>();
 let themeObserver: MutationObserver | undefined;
