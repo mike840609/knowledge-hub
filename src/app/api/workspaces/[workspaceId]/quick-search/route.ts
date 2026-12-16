@@ -10,10 +10,10 @@ export async function GET(request: Request, context: { params: Promise<{ workspa
     sourceId: null,
     includeArchived: false,
     page: 1,
-  });
+  }, "palette");
 
   return NextResponse.json({
-    hits: model.result?.hits.slice(0, 8).map((hit) => ({
+    hits: model.result?.hits.map((hit) => ({
       documentId: hit.documentId,
       sourceId: hit.sourceId,
       title: hit.title,

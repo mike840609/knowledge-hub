@@ -8,6 +8,7 @@ import type { KnowledgeSearchRow } from "../ports/knowledge-search-repository";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
 export const SEARCH_PAGE_SIZE = 20;
+const PALETTE_SIZE = 8;
 export const SEARCH_MAX_PAGE = 50;
 
 export type SearchScope = { kind: "workspace"; workspaceId: string } | { kind: "all" };
@@ -18,6 +19,8 @@ export type KnowledgeSearchInput = SearchFilterInput & {
   sourceId?: string | null;
   includeArchived?: boolean;
   page?: number;
+  /** A fixed first page with no pagination or lookahead. */
+  palette?: boolean;
 };
 
 export type KnowledgeSearchResult = {
@@ -43,7 +46,7 @@ export class KnowledgeSearchService {
   async search(caller: CallerContext, input: KnowledgeSearchInput): Promise<KnowledgeSearchResult> {
     const parsed = parseSearchQuery(input.q);
     const filters = parseSearchFilters(input);
-    const page = Math.min(Math.max(input.page ?? 1, 1), SEARCH_MAX_PAGE);
+    const page = input.palette ? 1 : Math.min(Math.max(input.page ?? 1, 1), SEARCH_MAX_PAGE);
     const includeArchived = input.includeArchived ?? false;
     if (parsed.tooLong || (parsed.terms.length === 0 && !hasSearchFilters(filters) && !input.sourceId)) {
       return { terms: parsed.terms, hits: [], page, hasNext: false, tooLong: parsed.tooLong };
@@ -66,15 +69,15 @@ export class KnowledgeSearchService {
         workspaceIds,
         sourceId: input.sourceId ?? null,
         includeArchived,
-        limit: SEARCH_PAGE_SIZE + 1,
+        limit: input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE + 1,
         offset: (page - 1) * SEARCH_PAGE_SIZE,
       });
       return {
         terms: parsed.terms,
         filters,
-        hits: rows.slice(0, SEARCH_PAGE_SIZE),
+        hits: rows.slice(0, input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE),
         page,
-        hasNext: rows.length > SEARCH_PAGE_SIZE,
+        hasNext: !input.palette && rows.length > SEARCH_PAGE_SIZE,
         tooLong: false,
       };
     });

@@ -60,6 +60,7 @@ function fakeKnowledgeUnitOfWork(searchSpy: (criteria: KnowledgeSearchCriteria) 
   const repositories = {
     users: { upsertIdentity: vi.fn(async () => {}) },
     workspaceMemberships: { find: vi.fn() },
+    workspaceAccess: { requireWorkspaceRead: vi.fn() },
     groupMappings: { listByWorkspace: vi.fn() },
     search: {
       search: vi.fn(async (criteria: KnowledgeSearchCriteria) => {
@@ -91,4 +92,14 @@ describe("KnowledgeSearchService all-scope authorization filter (U5)", () => {
     expect(seenCriteria?.workspaceIds).not.toContain(DISCOVER_ONLY_WORKSPACE_ID);
     expect(result.hits).toEqual([]);
   });
+});
+
+it("limits a palette lookup in SQL without changing full search pagination", async () => {
+  const search = vi.fn();
+  const service = new KnowledgeSearchService(fakeKnowledgeUnitOfWork(search), new WorkspaceQueryService(fakeWorkspaceUnitOfWork()));
+  const input = { q: "needle", scope: { kind: "workspace" as const, workspaceId: READABLE_WORKSPACE_ID }, page: 2 };
+  await service.search(caller, { ...input, palette: true });
+  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 8, offset: 0 }));
+  await service.search(caller, input);
+  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 21, offset: 20 }));
 });

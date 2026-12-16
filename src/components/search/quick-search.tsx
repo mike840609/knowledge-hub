@@ -58,7 +58,7 @@ type QuickResponse = { hits: QuickHit[]; tooLong: boolean; timedOut: boolean };
 type PaletteRow = { kind: "action"; action: Action } | { kind: "hit"; hit: QuickHit };
 
 /** Typing pause that ends a burst. The first character skips it. */
-const SEARCH_DEBOUNCE_MS = 100;
+const SEARCH_DEBOUNCE_MS = 70;
 
 /**
  * `⌘K`.

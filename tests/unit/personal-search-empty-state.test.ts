@@ -51,3 +51,14 @@ it("does not inspect local content for all-workspace queries or search errors", 
   expect(await getSearchPageModel("ws", input)).toMatchObject({ timedOut: true });
   expect(listDocuments).not.toHaveBeenCalled();
 });
+
+it("skips the source menu and the document inventory on a palette miss", async () => {
+  const sources = vi.spyOn(applicationServices().queries, "listSources");
+  const model = await getSearchPageModel("ws", input, "palette");
+  expect(search).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    scope: { kind: "workspace", workspaceId: "ws" }, palette: true, includeArchived: false,
+  }));
+  expect(sources).not.toHaveBeenCalled();
+  expect(listDocuments).not.toHaveBeenCalled();
+  expect(model.result?.hits).toEqual([]);
+});

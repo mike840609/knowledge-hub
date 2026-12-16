@@ -35,7 +35,7 @@ export type SearchPageModel = SearchPageInput & {
  * Anything the caller may not see resolves to notFound(), matching the
  * existing settings read model.
  */
-export async function getSearchPageModel(workspaceId: string, input: SearchPageInput): Promise<SearchPageModel> {
+export async function getSearchPageModel(workspaceId: string, input: SearchPageInput, mode: "page" | "palette" = "page"): Promise<SearchPageModel> {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
   let workspace: { name: string; type?: string };
@@ -51,12 +51,14 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
     throw error;
   }
 
-  const sources = sortSourcesByName(
+  // The palette never displays filter choices or personal onboarding empty
+  // states. Keep both workspace gates above, including personal ownership.
+  const sources = mode === "palette" ? [] : sortSourcesByName(
     await services.queries.listSources(caller, workspaceId, { includeArchived: input.includeArchived }),
   );
   const base = { ...input, workspaceId, workspaceName: workspace.name, isPersonal: workspace.type === "PERSONAL", sources };
   // Content presence matters only for an empty personal search, not every live query.
-  const emptyState = async () => workspace.type === "PERSONAL" && input.scope === "workspace"
+  const emptyState = async () => mode === "page" && workspace.type === "PERSONAL" && input.scope === "workspace"
     ? { hasDocuments: (await services.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true })).length > 0 }
     : {};
   try {
@@ -69,6 +71,7 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
       sourceId: input.scope === "all" ? null : input.sourceId,
       includeArchived: input.includeArchived,
       page: input.page,
+      ...(mode === "palette" ? { palette: true } : {}),
     });
     if (input.scope === "workspace" && input.q.trim()) await recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search");
     if (!result.hits.length) return { ...base, ...(!result.tooLong ? await emptyState() : {}), result, timedOut: false };
