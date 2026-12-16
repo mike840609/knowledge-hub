@@ -1,3 +1,5 @@
+import { heavyLayout, inLayoutContainer, waitForQuiet } from "./diagram-layout";
+
 /**
  * What one diagram, and one document, may cost the tab that opened it (reader-mermaid spec, "When
  * a block is not drawn"). A drawing cannot be interrupted — Mermaid needs the DOM, so it cannot
@@ -39,6 +41,7 @@ export type DiagramEngine = {
    * Mermaid can tell none; `error` is what its parser said of a text it could not read.
    */
   inspect(source: string): Promise<{ type?: string; error?: unknown }>;
+  beforeLayout?(wanted: () => boolean): Promise<void>;
   render(id: string, source: string): Promise<{ svg: string; diagramType: string }>;
 };
 /** What the queue needs of a browser, handed to it so that its rules can be read without one. */
@@ -137,6 +140,10 @@ export function createDiagramQueue(deps: DiagramDeps) {
     if ("error" in seen) return { reason: `${DIAGRAM_REASONS.unparsed} ${said(seen.error)}` };
     let result: { svg: string; diagramType: string };
     try {
+      if (loaded.beforeLayout && heavyLayout(source)) {
+        await loaded.beforeLayout(wanted);
+        if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
+      }
       result = await loaded.render(`kh-diagram-${++serial}`, source);
     } catch (error) {
       return { reason: `${DIAGRAM_REASONS.unparsed} ${said(error)}` };
@@ -276,10 +283,11 @@ const browser: DiagramDeps = {
           try { return { type: mermaid.detectType(source), error }; } catch { return { error }; }
         }
       },
+      beforeLayout: waitForQuiet,
       async render(id, source) {
         configure();
         // `bindFunctions` is not taken: nothing in a diagram may be clicked.
-        const { svg, diagramType } = await mermaid.render(id, source);
+        const { svg, diagramType } = await inLayoutContainer(container => mermaid.render(id, source, container));
         return { svg, diagramType };
       },
     };
