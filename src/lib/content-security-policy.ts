@@ -27,7 +27,7 @@ export function contentSecurityPolicy({ nonce, pathname, development }: { nonce:
   const scripts = ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", `'${THEME_PRE_PAINT_SCRIPT_HASH}'`];
   // React's development build evaluates strings to rebuild stack traces; the production one does not.
   if (development) scripts.push("'unsafe-eval'");
-  const policy = [`script-src ${scripts.join(" ")}`, "img-src 'self' blob:", "media-src 'none'", "object-src 'none'", "base-uri 'self'"];
+  const policy = [`script-src ${scripts.join(" ")}`, "img-src 'self' blob:", "media-src 'none'", "worker-src 'self'", "object-src 'none'", "base-uri 'self'"];
   if (pathname.startsWith("/s/")) policy.push("frame-ancestors 'none'");
   return policy.join("; ");
 }

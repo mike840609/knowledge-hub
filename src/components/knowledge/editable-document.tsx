@@ -35,7 +35,7 @@ import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { countWords } from "@/shared/markdown/word-count";
-import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
+import { analyze, savedLinks } from "./editor/document-analysis";
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
@@ -76,8 +76,6 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const [localRevisions, setLocalRevisions] = useState<DetailProps["inspectorData"]["revisions"]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const metadataDirty = useRef(false);
-  const savedLinkTargets = useRef<string | undefined>(undefined);
-  savedLinkTargets.current ??= JSON.stringify(extractDocumentLinks(markdown).map(({ kind, target, fragment }) => [kind, target, fragment]));
   const refreshMetadata = useCallback(() => {
     if (!metadataDirty.current) return;
     clearTimeout(refreshTimer.current);
@@ -213,6 +211,8 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   useEffect(() => {
     alive.current = true;
     let live = true;
+    const analysis = new AbortController();
+    let targets = savedLinks(markdown, analysis.signal);
     let previousStatus: string | undefined;
     const writer = new DocumentAutosave({ title: initialTitle, markdown }, revisionId, {
       write: async (snapshot, expectedRevisionId, options) => {
@@ -257,13 +257,13 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         });
         savesRef.current?.postMessage({ documentId: detail.inspectorData.documentId, revisionId: revision.revisionId });
         metadataDirty.current = true;
-        const targets = JSON.stringify(extractDocumentLinks(snapshot.markdown).map(({ kind, target, fragment }) => [kind, target, fragment]));
-        if (targets !== savedLinkTargets.current) {
-          savedLinkTargets.current = targets;
-          refreshMetadata();
-        } else {
-          refreshTimer.current ??= setTimeout(refreshMetadata, 30_000);
-        }
+        const previous = targets;
+        targets = savedLinks(snapshot.markdown, analysis.signal);
+        void Promise.all([previous, targets]).then(([before, after]) => {
+          if (!live) return;
+          if (before !== after) refreshMetadata();
+          else refreshTimer.current ??= setTimeout(refreshMetadata, 30_000);
+        });
       },
     });
     // A conflict whose two sides changed different lines is merged and goes on saving, as Notion's
@@ -387,6 +387,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     return () => {
       persist();
       live = false;
+      analysis.abort();
       alive.current = false;
       clearTimeout(timer);
       clearTimeout(refreshTimer.current);
@@ -421,16 +422,18 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         setWords(countWords(content.markdown));
         return;
       }
-      void import("@/shared/markdown/outline").then(({ extractOutline }) => {
-        if (cancelled) return;
+      void analyze("outline", content.markdown, controller.signal).then(async outline => {
+        if (controller.signal.aborted) return;
+        outline ??= (await import("@/shared/markdown/outline")).extractOutline(content.markdown);
+        if (controller.signal.aborted) return;
         measured.current = content.markdown;
         setWords(countWords(content.markdown));
         measuredHeadings.current = headings;
-        setOutline(extractOutline(content.markdown));
+        setOutline(outline);
       });
     }, 300);
-    let cancelled = false;
-    return () => { cancelled = true; clearTimeout(timer); };
+    const controller = new AbortController();
+    return () => { controller.abort(); clearTimeout(timer); };
   }, [content.markdown]);
   // Ordinary autosaves never replace the editor DOM.
   useEffect(() => {

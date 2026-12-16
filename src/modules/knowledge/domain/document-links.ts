@@ -58,7 +58,7 @@ const URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
  * letter that `decodeURI` would undo — because a false positive only costs a
  * parse, while a false negative would be a link the index never sees.
  */
-const MAY_LINK_TO_A_DOCUMENT = /\[\[|\.md|\.markdown|%2e|\.%[46]d/i;
+export const MAY_LINK_TO_A_DOCUMENT = /\[\[|\.md|\.markdown|%2e|\.%[46]d/i;
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
 
 function truncate(value: string, maxCodePoints: number): string {

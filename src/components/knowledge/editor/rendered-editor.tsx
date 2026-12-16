@@ -1,5 +1,7 @@
 "use client";
 
+import { analyze } from "./document-analysis";
+import type { CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import { useContext, useLayoutEffect, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { InlineReviewContext } from "../inline-review-context";
 import { readReviewRange, reviewBlockAnchor, selectionAnchorInBlock } from "../review-selection";
@@ -396,10 +398,12 @@ export function RenderedEditor(props: RenderedEditorProps) {
     if (props.snapshotPending) return;
     let frame: number | undefined;
     let prepared = false;
+    const controller = new AbortController();
+    let projection: CanonicalReviewBlock[] | undefined;
     function refresh() {
       if (prepared || view.isDestroyed || view.state.doc !== doc) return;
       prepared = true;
-      if (updateEditorReviewPaths(view, props.reviewMarkdown)) {
+      if (updateEditorReviewPaths(view, props.reviewMarkdown, projection)) {
         frame = requestAnimationFrame(() => root?.dispatchEvent(new CustomEvent("kh:review-dom-ready", { bubbles: true })));
       }
     }
@@ -413,13 +417,20 @@ export function RenderedEditor(props: RenderedEditorProps) {
     }
     // Restore the per-paragraph hover buttons after typing settles, even
     // when the reader never opens a menu or selects text.
-    const timer = defer || large ? setTimeout(refresh, defer ? 2000 : 800) : undefined;
-    if (defer || large) {
+    const markdown = props.reviewMarkdown;
+    const background = markdown && markdown.length >= 12000;
+    const job = background ? analyze("review", markdown, controller.signal).then(blocks => { projection = blocks; }) : undefined;
+    const timer = defer || large || background ? setTimeout(async () => {
+      await job;
+      if (!controller.signal.aborted) refresh();
+    }, defer ? 2000 : large ? 800 : 0) : undefined;
+    if (defer || large || background) {
       preparePaths.current = refresh;
       owner.addEventListener("selectionchange", onSelection, true);
       onSelection();
     } else refresh();
     return () => {
+      controller.abort();
       preparePaths.current = undefined;
       owner.removeEventListener("selectionchange", onSelection, true);
       clearTimeout(timer);

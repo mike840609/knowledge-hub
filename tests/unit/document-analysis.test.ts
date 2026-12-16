@@ -1,0 +1,39 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { analyze, savedLinks } from "@/components/knowledge/editor/document-analysis";
+
+afterEach(() => {
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const long = "[[Page]]" + " ".repeat(12000);
+
+it("routes concurrent results by request and discards cancelled work", async () => {
+  vi.useFakeTimers();
+  const sent: { id: number }[] = [];
+  const mock = { terminate: vi.fn(), postMessage: (job: { id: number }) => sent.push(job), onmessage: vi.fn() };
+  vi.stubGlobal("Worker", class { constructor() { return mock; } });
+  const controller = new AbortController();
+  const obsolete = analyze("review", long, controller.signal);
+  const active = analyze("links", long);
+  controller.abort();
+  mock.onmessage({ data: { id: sent[0].id, result: "stale" } });
+  mock.onmessage({ data: { id: sent[1].id, result: "current" } });
+  expect(await obsolete).toBeUndefined();
+  expect(await active).toBe("current");
+  vi.advanceTimersByTime(60000);
+  expect(mock.terminate).toHaveBeenCalledOnce();
+});
+
+it("keeps link detection when workers are unavailable and skips short text", async () => {
+  vi.useFakeTimers();
+  const signal = new AbortController().signal;
+  const fail = vi.fn();
+  vi.stubGlobal("Worker", class { constructor() { fail(); throw new Error("blocked"); } });
+  const short = await savedLinks("[[Page]]", signal);
+  expect(fail).not.toHaveBeenCalled();
+  expect(short).toContain("Page");
+  expect(await savedLinks(long, signal)).toEqual(short);
+  expect(fail).toHaveBeenCalledOnce();
+});

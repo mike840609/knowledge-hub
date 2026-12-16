@@ -1,4 +1,4 @@
-import { projectReviewBlocks } from "@/modules/knowledge/domain/review-anchor";
+import { projectReviewBlocks, type CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import { htmlAsText } from "@/shared/markdown/remark-known-html";
 import { REVIEW_PATH, reviewPathKey } from "@/shared/markdown/remark-review-paths";
 
@@ -33,8 +33,8 @@ export function stampEditorReviewPaths(root: HTMLElement, markdown: string): boo
 // uniqueness are always re-proved, even when the DOM did not change.
 const richText = new WeakMap<HTMLElement, { markup: string; value: string }>();
 
-function provePaths(root: HTMLElement, markdown: string, stamp: (element: HTMLElement, path: string) => void) {
-  const blocks = projectReviewBlocks(markdown).filter(block => ["heading", "paragraph", "tableCell", "code"].includes(block.kind));
+function provePaths(root: HTMLElement, markdown: string, stamp: (element: HTMLElement, path: string) => void, projection?: CanonicalReviewBlock[]) {
+  const blocks = (projection ?? projectReviewBlocks(markdown)).filter(block => ["heading", "paragraph", "tableCell", "code"].includes(block.kind));
   const elements = Array.from(root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6,p,td,th,pre"))
     .filter(element => !element.closest('[aria-hidden="true"],[hidden],[data-diagram-reason]') && !element.parentElement?.closest("pre,td,th"));
   const kind = (element: HTMLElement) => /^H[1-6]$/.test(element.tagName) ? "heading" : element.tagName === "P" ? "paragraph" : element.tagName === "PRE" ? "code" : "tableCell";
@@ -152,7 +152,7 @@ export function editorReviewBlockElement(view: EditorView, pos: number): HTMLEle
   return null;
 }
 
-export function updateEditorReviewPaths(view: EditorView, markdown: string | undefined): boolean {
+export function updateEditorReviewPaths(view: EditorView, markdown: string | undefined, projection?: CanonicalReviewBlock[]): boolean {
   view.dom.querySelectorAll(`[data-inline-code-preview] [${REVIEW_PATH}]`).forEach(element => element.removeAttribute(REVIEW_PATH));
   const decorations: Decoration[] = [];
   const proven = markdown !== undefined && provePaths(view.dom, markdown, (original, path) => {
@@ -173,7 +173,7 @@ export function updateEditorReviewPaths(view: EditorView, markdown: string | und
     }
     const node = resolved.nodeAfter;
     if (node && matches(node.type.name)) decorations.push(Decoration.node(position, position + node.nodeSize, { [REVIEW_PATH]: path }));
-  });
+  }, projection);
   if (proven) decorations.push(...(reviewPathsKey.getState(view.state)?.find(undefined, undefined, spec => spec.reviewBlockSelected === true) ?? []));
   const transaction = view.state.tr.setMeta(reviewPathsKey, DecorationSet.create(view.state.doc, decorations));
   view.dispatch(preserveEditorSelection(view, transaction));
