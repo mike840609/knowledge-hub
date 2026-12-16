@@ -620,6 +620,13 @@ it("opens large worker-parsed documents using the editor's transforms and preser
     const prepared = await open(markdown, { onMarkdown: undefined, initialDocumentKey: "worker-test" });
     expect(terminate).toHaveBeenCalledOnce();
     expect(prepared.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
+    const takeOpening = () => ({ markdown, pending: Promise.resolve(parseMarkdown(markdown)) });
+    const early = await open(markdown, { onMarkdown: undefined, initialDocumentKey: "preloaded", takeOpening });
+    expect(early.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
+    expect(terminate).toHaveBeenCalledOnce();
+    const draft = await open(markdown + " Draft", { onMarkdown: undefined, initialDocumentKey: "recovered", takeOpening });
+    expect(draft.editor.getMarkdown()).toContain("Draft");
+    expect(terminate).toHaveBeenCalledTimes(2);
     prepared.editor.replaceMarkdown("Second **page**");
     expect(prepared.editor.getMarkdown()).toContain("Second **page**");
   } finally { vi.unstubAllGlobals(); }

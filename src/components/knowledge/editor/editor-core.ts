@@ -191,6 +191,7 @@ export type EditorOptions = {
   /** Per-reader document identity for inline editors with a stable schema. */
   initialDocumentKey?: string;
   openingSignal?: AbortSignal;
+  takeOpening?: () => { markdown: string; pending: ReturnType<typeof prepareMarkdown> } | undefined;
   markdown: string;
   /** Classes for the editable element (the reader's prose classes). */
   className: string;
@@ -289,8 +290,10 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   const key = options.onMarkdown ? undefined : options.initialDocumentKey;
   const previous = key ? openings.get(key) : undefined;
   const opening = previous?.markdown === options.markdown ? previous : undefined;
+  const early = options.takeOpening?.();
   const prepared = key && !opening && options.markdown.length >= 12000
-    ? await prepareMarkdown(options.markdown, options.openingSignal) : undefined;
+    ? await (early?.markdown === options.markdown ? early.pending : prepareMarkdown(options.markdown, options.openingSignal))
+    : undefined;
   options.openingSignal?.throwIfAborted();
 
   // Gate the initial state only. All later commands still use the editor's

@@ -48,6 +48,8 @@ const RecoveryComparison = dynamic(() => import("./recovery-comparison").then(mo
 
 type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" | "titleControl" | "editorActions">;
 
+let editorLoaded = false;
+
 /** The reader's frame stays mounted while its article edits and saves in place. */
 export function EditableDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, backlinks, links }: {
   detail: DetailProps;
@@ -108,6 +110,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const sourceTextarea = useRef<HTMLTextAreaElement>(null);
   const sourceSelection = useRef<{ start: number; end: number; direction: "forward" | "backward" | "none" } | null>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
+  const earlyParse = useRef<RenderedEditorProps["takeOpening"]>(undefined);
   const [Editor, setEditor] = useState<ComponentType<RenderedEditorProps>>();
   // Only a draft written over an older version waits for a decision: one over the current version
   // goes on saving as it opens (inline-editing spec, "Leaving and failures").
@@ -212,7 +215,19 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     alive.current = true;
     let live = true;
     const analysis = new AbortController();
-    let targets = savedLinks(markdown, analysis.signal);
+    // Start the first parse alongside the editor chunk. A recovered draft may
+    // supersede the server text, and remark transforms consume a tree once.
+    if (!editorLoaded && markdown.length >= 12000) {
+      const pending = import("./editor/prepare-markdown")
+        .then(({ prepareMarkdown }) => prepareMarkdown(markdown, analysis.signal))
+        .catch(() => undefined);
+      earlyParse.current = () => {
+        earlyParse.current = undefined;
+        return { markdown, pending };
+      };
+    }
+    // Link comparisons are only needed after a successful save.
+    let targets: Promise<string> | undefined;
     let previousStatus: string | undefined;
     const writer = new DocumentAutosave({ title: initialTitle, markdown }, revisionId, {
       write: async (snapshot, expectedRevisionId, options) => {
@@ -257,7 +272,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         });
         savesRef.current?.postMessage({ documentId: detail.inspectorData.documentId, revisionId: revision.revisionId });
         metadataDirty.current = true;
-        const previous = targets;
+        const previous = targets ?? savedLinks(markdown, analysis.signal);
         targets = savedLinks(snapshot.markdown, analysis.signal);
         void Promise.all([previous, targets]).then(([before, after]) => {
           if (!live) return;
@@ -328,6 +343,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     })();
     const timer = setTimeout(() => { if (live && !editor.current) setFailed(true); }, 15_000);
     void import("./editor/rendered-editor").then(module => {
+      editorLoaded = true;
       if (live) setEditor(() => module.RenderedEditor);
     }).catch(() => { if (live) setFailed(true); });
     const persist = () => {
@@ -388,6 +404,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       persist();
       live = false;
       analysis.abort();
+      earlyParse.current = undefined;
       alive.current = false;
       clearTimeout(timer);
       clearTimeout(refreshTimer.current);
@@ -746,7 +763,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
       {!source && !failed && <DocumentPosition ready={ready} userId={userId} documentId={detail.inspectorData.documentId} />}
       {!ready && !source && !failed && !recovery ? standIn : null}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
-        {loaded && Editor && !failed && <Editor caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} snapshotPending={pending.current} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+        {loaded && Editor && !failed && <Editor takeOpening={() => earlyParse.current?.()} caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} snapshotPending={pending.current} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
           transfer={{
             notify: showToast,
             sourceCurrent: id => !!writer && alive.current && authorization.current && !sourceRef.current &&
