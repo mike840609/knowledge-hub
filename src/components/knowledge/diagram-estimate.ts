@@ -5,7 +5,7 @@ function flowHeight(lines: string[], horizontal: boolean) {
   const incoming = new Map<string, number>();
   let diamonds = 0;
   for (const line of lines) {
-    const chain = line.split(/-->|---|==>|-\.->/);
+    const chain = line.split("-->").flatMap(part => part.split(/---|==>|-\.->/));
     if (chain.length < 2) continue;
     let previous: string | undefined;
     for (const part of chain) {
