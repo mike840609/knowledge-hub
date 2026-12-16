@@ -1,3 +1,4 @@
+import { diagramCache, type CachedDiagram, type DiagramCache } from "./diagram-cache";
 import { heavyLayout, inLayoutContainer, waitForQuiet } from "./diagram-layout";
 
 /**
@@ -47,6 +48,7 @@ export type DiagramEngine = {
 /** What the queue needs of a browser, handed to it so that its rules can be read without one. */
 export type DiagramDeps = {
   theme?(): string;
+  cache?: DiagramCache;
   load(): Promise<DiagramEngine>;
   toUrl(svg: string): string;
   /** Whether the browser can show what is at `url` as an image. */
@@ -116,18 +118,19 @@ export function createDiagramQueue(deps: DiagramDeps) {
 
   // Only cache successful, validated drawings. Each consumer still owns its
   // own decoded Blob URL. A superseded reader can finish work for the editor.
-  const drawings = new Map<string, { svg: string; type: string; width: number; height: number }>();
-  async function drawing(source: string, wanted: () => boolean) {
-    if (!deps.theme) return render(source, wanted);
-    const key = JSON.stringify([deps.theme(), source]);
-    const hit = drawings.get(key);
-    if (hit) return hit;
-    const result = await render(source, wanted);
-    if ("svg" in result && result.svg.length <= 250_000 && key === JSON.stringify([deps.theme(), source])) {
-      drawings.set(key, result);
-      if (drawings.size > 16) drawings.delete(drawings.keys().next().value!);
-    }
-    return result;
+  const drawings = new Map<string, CachedDiagram>();
+  const persisted = new WeakSet<CachedDiagram>();
+  function remember(key: string, drawing: CachedDiagram) {
+    drawings.set(key, drawing);
+    if (drawings.size > 16) drawings.delete(drawings.keys().next().value!);
+  }
+
+  // Treat storage as untrusted. Derive dimensions from the SVG again and
+  // only ever hand its contents to the image decoder, never to the DOM.
+  function valid(hit: CachedDiagram | undefined): hit is CachedDiagram {
+    if (!hit || typeof hit !== "object" || "reason" in hit || typeof hit.svg !== "string" || hit.svg.length > 250_000 || !DRAWN_TYPES.includes(hit.type)) return false;
+    const size = sizeOf(hit.svg);
+    return !!size && size.width === hit.width && size.height === hit.height && !/<foreignObject[\s>]/i.test(hit.svg);
   }
 
   /**
@@ -182,12 +185,21 @@ export function createDiagramQueue(deps: DiagramDeps) {
     }
   }
 
-  async function one(key: object, request: number, source: string): Promise<DiagramOutcome> {
+  async function one(key: object, request: number, source: string, retry = false): Promise<DiagramOutcome> {
     // Nobody is waiting for the drawing of a block that went or has been asked for again: its
     // URL, if it has one, is for whoever asked last (or `forget` has given it back).
     const wanted = () => newest.get(key) === request && !gone.has(key);
     if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
-    const result = await drawing(source, wanted);
+    const scope = deps.cache?.scope(key);
+    const theme = deps.theme?.();
+    const id = JSON.stringify([scope, theme, source]);
+    const memory = deps.theme ? drawings.get(id) : undefined;
+    const stored = !memory && scope && !retry ? await deps.cache?.read(id) : undefined;
+    if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
+    const cached = memory ?? (valid(stored) ? stored : undefined);
+    const result = cached ?? await render(source, wanted);
+    const reusable = "svg" in result && result.svg.length <= 250_000 && deps.theme && theme === deps.theme();
+    if (reusable && !cached) remember(id, result);
     if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
     if ("reason" in result) {
       release(key);
@@ -206,7 +218,18 @@ export function createDiagramQueue(deps: DiagramDeps) {
     if (url !== undefined && !(loads && wanted())) discard(url);
     if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
     release(key);
-    if (url === undefined || !loads) return { reason: DIAGRAM_REASONS.unsupported };
+    if (url === undefined || !loads) {
+      drawings.delete(id);
+      if (cached && !retry) return one(key, request, source, true);
+      return { reason: DIAGRAM_REASONS.unsupported };
+    }
+    if (reusable) {
+      if (cached) remember(id, result);
+      if (scope && !persisted.has(result)) {
+        persisted.add(result);
+        if (result !== stored) void deps.cache?.write(id, result);
+      }
+    }
     urls.set(key, url);
     return { drawn: { url, type: result.type, width: result.width, height: result.height } };
   }
@@ -278,6 +301,7 @@ const SECURE = ["secure", "securityLevel", "startOnLoad", "maxTextSize", "suppre
 const SANITIZER = { ALLOWED_TAGS: ["br"], ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false };
 
 const browser: DiagramDeps = {
+  cache: diagramCache,
   theme: () => readTheme(),
   // `import()`, so a page with no diagram never fetches Mermaid; tests/unit/composer-bundle.test.ts holds that.
   async load() {

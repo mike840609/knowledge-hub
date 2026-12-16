@@ -221,7 +221,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
 
   const desktopToggleLabel = compact ? "Expand navigation" : "Collapse navigation";
   const content = (
-    <main ref={mainRef} id="kh-workspace-main" tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kh-bg outline-none has-[[data-document-pane]]:overflow-hidden">
+    <main ref={mainRef} id="kh-workspace-main" data-diagram-scope={model.identityId ? JSON.stringify([model.identityId, workspaceId]) : undefined} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kh-bg outline-none has-[[data-document-pane]]:overflow-hidden">
       {authorization.revoked ? <p role="status">Workspace access changed. Returning to My Space…</p> : children}
     </main>
   );

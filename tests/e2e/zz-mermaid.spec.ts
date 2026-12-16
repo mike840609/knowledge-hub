@@ -326,3 +326,39 @@ test.describe("a comment on a diagram", () => {
     await expect.poll(() => page.evaluate(() => window.getSelection()!.toString())).toBe("folded");
   });
 });
+
+test("a workspace reload reuses the decoded SVG without laying it out again", async ({ page }) => {
+  await page.addInitScript(() => {
+    new MutationObserver(records => {
+      for (const record of records) for (const node of Array.from(record.addedNodes)) {
+        if (node instanceof HTMLDivElement && node.id.startsWith("dkh-diagram-")) {
+          document.documentElement.dataset.layoutSeen = "yes";
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  const note = await createNote(page, unique("Cached diagram"), fence(FLOW));
+  await page.goto(note.url);
+  await settled(page);
+  await expectDrawn(figures(page).first());
+  await expect(page.locator("html")).toHaveAttribute("data-layout-seen", "yes");
+  await expect.poll(() => page.evaluate(async () => {
+    if (!(await indexedDB.databases()).some(db => db.name === "kh-diagrams")) return 0;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open("kh-diagrams");
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      return await new Promise<number>((resolve, reject) => {
+        const count = db.transaction("drawings").objectStore("drawings").count();
+        count.onsuccess = () => resolve(count.result);
+        count.onerror = () => reject(count.error);
+      });
+    } finally { db.close(); }
+  })).toBeGreaterThan(0);
+  await page.reload();
+  await settled(page);
+  await expectDrawn(figures(page).first());
+  await expect(page.locator("html")).not.toHaveAttribute("data-layout-seen", "yes");
+});

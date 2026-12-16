@@ -1,5 +1,5 @@
 import { signOut } from "@/auth";
-import { buttonClasses } from "@/components/ui/button";
+import { SignOutButton } from "./sign-out-button";
 
 export function SignOutForm() {
   async function action() {
@@ -9,9 +9,7 @@ export function SignOutForm() {
 
   return (
     <form action={action}>
-      <button type="submit" className={buttonClasses({ variant: "secondary" })}>
-        Sign out
-      </button>
+      <SignOutButton />
     </form>
   );
 }
