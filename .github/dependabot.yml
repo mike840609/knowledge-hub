@@ -1,3 +1,5 @@
+# Version updates are disabled: Dependabot only opens PRs for critical
+# security alerts, via the auto-triage rule in Settings > Advanced Security.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -5,19 +7,10 @@ updates:
     schedule:
       interval: weekly
       day: monday
-    open-pull-requests-limit: 3
-    groups:
-      development:
-        dependency-type: development
-        update-types: [minor, patch]
-      runtime:
-        dependency-type: production
-        update-types: [minor, patch]
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
       day: monday
-    groups:
-      actions:
-        patterns: ["*"]
+    open-pull-requests-limit: 0
