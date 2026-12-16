@@ -3,10 +3,7 @@ import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 
 type Span = { source: number; editor: number; length: number };
 
-/** Pair inline runs with their spelling in the actual source (which may differ from the
- * serializer's output). Bound searches by paragraph so repeated text and link URLs
- * in earlier blocks cannot capture the caret. Markdown punctuation maps to nearby text. */
-export function sourceCaret(doc: ProseNode, markdown: string, tree: Root, from: "source" | "editor", position: number) {
+export function sourceBounds(tree: Root) {
   const bounds: { start: number; end: number }[] = [];
   function visit(node: Nodes) {
     if (["paragraph", "heading", "code", "tableCell"].includes(node.type)) {
@@ -16,6 +13,13 @@ export function sourceCaret(doc: ProseNode, markdown: string, tree: Root, from: 
     } else if ("children" in node) node.children.forEach(visit);
   }
   visit(tree);
+  return bounds;
+}
+
+/** Pair inline runs with their spelling in the actual source (which may differ from the
+ * serializer's output). Bound searches by paragraph so repeated text and link URLs
+ * in earlier blocks cannot capture the caret. Markdown punctuation maps to nearby text. */
+export function sourceCaret(doc: ProseNode, markdown: string, bounds: ReturnType<typeof sourceBounds>, from: "source" | "editor", position: number) {
   const blocks: { node: ProseNode; start: number }[] = [];
   doc.descendants((node, pos) => {
     if (!node.isTextblock) return;

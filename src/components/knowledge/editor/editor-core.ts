@@ -7,7 +7,7 @@ import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule 
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $ctx, $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
-import { sourceCaret } from "./source-caret";
+import { sourceBounds, sourceCaret } from "./source-caret";
 import { mergeSelection } from "./merge-selection";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { focusWriting } from "./focus-writing";
@@ -226,7 +226,7 @@ export type MarkdownEditor = {
    * Replaces the whole document. Emits no `onUserEdit` and no `onMarkdown` — not even for an edit still waiting out its debounce — and clears the undo history.
    * Throws `EditorParseError` when non-empty Markdown comes out as nothing (the open path's rule); the editor then holds that empty document and should be discarded.
    */
-  replaceMarkdown: (markdown: string, options?: { preserveTrailingInput?: boolean; preserveSelection?: boolean }) => void;
+  replaceMarkdown: (markdown: string, options?: { returningFromSource?: boolean; preserveTrailingInput?: boolean; preserveSelection?: boolean }) => void;
   setEditable: (editable: boolean) => void;
   /** Focus with the selection where it is. */
   focus: () => void;
@@ -402,6 +402,11 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // `root` and discards it on that path. Once created, every way out but success destroys the editor.
   if (!opening) {
     try {
+      // The document page keeps this editor hidden until validation completes.
+      // Let pending input run between mounting the long note and its first read.
+      if (key && options.markdown.length >= 12000 && options.root.closest("[hidden]")) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+      }
       const initial = editor.action(getMarkdown());
       if (!parsedIntact(options.markdown, initial)) throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
       if (key) rememberOpening(key, options.markdown, editor.action(ctx => ctx.get(editorViewCtx)));
@@ -411,6 +416,9 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     }
   }
 
+  // Keep offsets only while the source field is open. The immutable doc
+  // identity also catches a concurrent replacement in the hidden editor.
+  let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
     getMarkdown: () => editor.action(getMarkdown()),
     headingKey: () => editor.action(ctx => {
@@ -423,15 +431,19 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     }),
     sourceOffset: markdown => editor.action(ctx => {
       const { doc, selection } = ctx.get(editorViewCtx).state;
-      return sourceCaret(doc, markdown, ctx.get(remarkCtx).parse(markdown), "editor", selection.head);
+      source = { doc, markdown, bounds: sourceBounds(ctx.get(remarkCtx).parse(markdown)) };
+      return sourceCaret(doc, markdown, source.bounds, "editor", selection.head);
     }),
     restoreSourceCaret: (markdown, offset) => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
       const { doc, tr } = view.state;
-      const pos = sourceCaret(doc, markdown, ctx.get(remarkCtx).parse(markdown), "source", offset);
+      const bounds = source?.markdown === markdown ? source.bounds : sourceBounds(ctx.get(remarkCtx).parse(markdown));
+      source = undefined;
+      const pos = sourceCaret(doc, markdown, bounds, "source", offset);
       view.dispatch(tr.setSelection(Selection.near(doc.resolve(pos))).setMeta("addToHistory", false).scrollIntoView());
     }),
-    replaceMarkdown: (markdown, { preserveTrailingInput, preserveSelection } = {}) => {
+    replaceMarkdown: (markdown, { returningFromSource, preserveTrailingInput, preserveSelection } = {}) => {
+      if (returningFromSource && source?.markdown === markdown && source.doc === editor.action(ctx => ctx.get(editorViewCtx).state.doc)) return;
       const previous = preserveSelection ? editor.action(ctx => {
         const view = ctx.get(editorViewCtx);
         return { selection: view.state.selection, focused: view.hasFocus() };

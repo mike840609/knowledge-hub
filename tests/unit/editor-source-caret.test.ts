@@ -56,3 +56,21 @@ it("keeps a source caret on a heading marker in the heading", async () => {
   editor.restoreSourceCaret(markdown, markdown.indexOf("#"));
   expect(view.state.selection.$head.parent.textContent).toBe("Heading");
 });
+
+it("preserves the editor document on a source round trip unless either side changed", async () => {
+  const markdown = "Original **body**";
+  const { view } = await open(markdown);
+  const doc = view.state.doc;
+  const offset = editor.sourceOffset(markdown);
+  editor.replaceMarkdown(markdown, { returningFromSource: true });
+  editor.restoreSourceCaret(markdown, offset);
+  expect(view.state.doc).toBe(doc);
+
+  editor.sourceOffset(markdown);
+  editor.replaceMarkdown("Different", { returningFromSource: true });
+  expect(view.state.doc.textContent).toBe("Different");
+  editor.sourceOffset("Different");
+  view.dispatch(view.state.tr.insertText("x", 1));
+  editor.replaceMarkdown("Different", { returningFromSource: true });
+  expect(view.state.doc.textContent).toBe("Different");
+});

@@ -436,7 +436,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   useEffect(() => {
     if (ready && !source && editor.current && sourceRef.current) {
       try {
-        editor.current.replaceMarkdown(content.markdown);
+        editor.current.replaceMarkdown(content.markdown, { returningFromSource: true });
         sourceRef.current = false;
         if (returningCaret.current !== null) {
           editor.current.restoreSourceCaret(content.markdown, returningCaret.current);
