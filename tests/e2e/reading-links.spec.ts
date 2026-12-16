@@ -264,7 +264,15 @@ test.describe("wikilinks and backlinks in My Space", () => {
     const linker = await createMySpaceDocument(page, `Deferred Linker ${stamp}`, `Go to [[${title}#Local Setup|the setup]].`);
     let releaseMetadata!: () => void;
     const metadataHeld = new Promise<void>(resolve => { releaseMetadata = resolve; });
-    await page.route("**/sidebar-shortcuts?**", async route => { await metadataHeld; await route.continue(); });
+    const linkerId = new URL(linker.url).pathname.split("/").at(-1)!;
+    const isLinkerMetadata = (url: URL) =>
+      url.pathname.endsWith("/sidebar-shortcuts") && !!url.searchParams.get("ids")?.split(",").includes(linkerId);
+    let metadataRequested = false;
+    await page.route(isLinkerMetadata, async route => {
+      metadataRequested = true;
+      await metadataHeld;
+      await route.continue();
+    });
     let releaseNavigation!: () => void;
     const navigationHeld = new Promise<void>(resolve => { releaseNavigation = resolve; });
     let navigationStarted!: () => void;
@@ -275,9 +283,12 @@ test.describe("wikilinks and backlinks in My Space", () => {
     try {
       await page.goto(linker.url);
       await expect(page.locator(".ProseMirror")).toBeVisible(ROUND_TRIP);
+      // The lazy tree records this visit after the editor can already be visible.
+      // Starting navigation earlier can skip the very request this test needs.
+      await expect.poll(() => metadataRequested, ROUND_TRIP).toBe(true);
       const click = page.locator("article").first().getByRole("link", { name: "the setup" }).click();
       await started;
-      const response = page.waitForResponse(response => response.url().includes("/sidebar-shortcuts?"));
+      const response = page.waitForResponse(response => isLinkerMetadata(new URL(response.url())));
       releaseMetadata(); await (await response).finished();
       // Let the response update the sidebar while the destination is deliberately still pending.
       await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
