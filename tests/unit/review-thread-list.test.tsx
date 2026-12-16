@@ -101,9 +101,22 @@ test("a short lone remark that cannot be answered offers nothing to open", () =>
 test("a lone remark cut short by the preview can be opened", () => {
   vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+  // As a browser does: observing delivers a first notification, which is where the preview is measured.
+  vi.stubGlobal("ResizeObserver", class { constructor(private readonly notify: () => void) {} observe() { this.notify(); } unobserve() {} disconnect() {} });
   renderList([thread("t1", [0], "Para zero.", "A long remark.")], { writesEnabled: false });
   expect(buttons("Expand comment")).toHaveLength(1);
   vi.restoreAllMocks();
+});
+
+test("a re-render of the list does not measure its previews again (a forced layout of the page each time)", () => {
+  let observed = 0;
+  vi.stubGlobal("ResizeObserver", class { observe() { observed++; } unobserve() {} disconnect() {} });
+  const threads = [thread("t1", [0], "Para zero.", "One remark."), thread("t2", [1], "Para one.", "Another.")];
+  renderList(threads, { writesEnabled: false });
+  const first = observed;
+  act(() => root!.render(createElement(ReviewThreadList, { threads: threads as never, ...props, writesEnabled: false })));
+  expect(first).toBeGreaterThan(0);
+  expect(observed).toBe(first);
 });
 
 test("a reader who is not signed in is offered sign-in to reply on an open discussion", () => {
