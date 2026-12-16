@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
  * about 1 in 20, released only by some other re-render
  * (verification record §9, `scripts/diagnostics/router-stuck-transition.ts`).
  *
- * `patches/next+15.5.25.patch` records the missing line, the one React itself
+ * `patches/next+15.5.31.patch` records the missing line, the one React itself
  * has since added. It is applied by `postinstall`, which is easy to skip
  * (`npm ci --ignore-scripts`) and easy to lose (a Next upgrade that leaves the
  * patch behind, or that no longer needs it). This test is what notices either,
@@ -70,7 +70,7 @@ describe("the vendored React's ping handling", () => {
  * (status 6), and React commits the Router with only the hooks it ran before suspending. Its next
  * render throws "Rendered more hooks than during the previous render" (#310) — the whole page
  * becomes "Application error". React fixed it upstream by treating status 6 like an error there
- * (facebook/react#36911); `patches/next+15.5.25.patch` carries that one condition. Investigation:
+ * (facebook/react#36911); `patches/next+15.5.31.patch` carries that one condition. Investigation:
  * `tests/e2e/router-redirect-during-navigation.spec.ts`.
  *
  * Every build the patch touches is checked, so a re-made patch that misses one fails here.
@@ -114,7 +114,7 @@ describe("the vendored React's error recovery", () => {
 
   it("covers every react-dom build the patch touches", () => {
     let patch = "";
-    try { patch = readFileSync(join(process.cwd(), "patches/next+15.5.25.patch"), "utf8"); } catch { return; }
+    try { patch = readFileSync(join(process.cwd(), "patches/next+15.5.31.patch"), "utf8"); } catch { return; }
     const touched = [...patch.matchAll(/^diff --git a\/node_modules\/next\/dist\/compiled\/react-dom\/cjs\/(\S+)/gm)].map((m) => m[1]);
     expect(touched.length).toBeGreaterThan(0);
     for (const build of touched) expect(RECOVERY_BUILDS).toContain(build);

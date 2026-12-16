@@ -161,7 +161,7 @@ it("explicit comment saving rejects failure and cannot silently accept a paused 
 // its own, and what is unsaved when the editor goes is sent with a request that outlives the page.
 describe("transient failures", () => {
   const transient = (error: unknown) => error instanceof TypeError;
-  function retrying(write: ReturnType<typeof vi.fn>) {
+  function retrying(write: ConstructorParameters<typeof DocumentAutosave>[2]["write"]) {
     vi.useFakeTimers();
     const change = vi.fn();
     const queue = new DocumentAutosave(original, "r1", { write, saved: vi.fn(), change, retryable: transient });

@@ -5,7 +5,7 @@
  *
  * Why this exists. The cause is a hole in React's ping handling in the copy
  * vendored inside Next 15.5 (verification record §9), which
- * `patches/next+15.5.25.patch` closes. Unpatched it hits about 1–5% of these
+ * `patches/next+15.5.31.patch` closes. Unpatched it hits about 1–5% of these
  * navigations, which is too rare for an end-to-end test to tell a fix from luck:
  * 400 clean runs are needed to say anything. This script makes those runs
  * cheap, and says *why* a run failed rather than only that it did, so it can be

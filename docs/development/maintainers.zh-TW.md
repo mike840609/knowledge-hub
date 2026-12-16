@@ -37,13 +37,13 @@ allowBuilds:
 
 npm 備援需要 npm layout：`rm -rf node_modules .next && npm ci`。要切回 pnpm 則執行 `rm -rf node_modules .next && pnpm install`；兩種 layout 不能互換。
 
-**相依套件變更時**要讓兩個 lockfile 保持同步。CI、Vercel 與部署以 `package-lock.json` 解析，因此先以 `npm install --package-lock-only` 更新它，再以 `pnpm import && pnpm install` 產生 `pnpm-lock.yaml`，兩個 lockfile 一起提交。`pnpm import` 會優先採用 `package-lock.json` 記錄的版本；`patches/next+15.5.25.patch` 仍在使用時，請確認 `next` 仍解析為 15.5.25。
+**相依套件變更時**要讓兩個 lockfile 保持同步。CI、Vercel 與部署以 `package-lock.json` 解析，因此先以 `npm install --package-lock-only` 更新它，再以 `pnpm import && pnpm install` 產生 `pnpm-lock.yaml`，兩個 lockfile 一起提交。`pnpm import` 會優先採用 `package-lock.json` 記錄的版本；`patches/next+15.5.31.patch` 仍在使用時，請確認 `next` 仍解析為 15.5.31。
 
 **不要對 `pnpm install` 加上 `--ignore-scripts`**：它會同時跳過依賴的 build scripts 與套用 Next.js patch 的 `postinstall`。若已經加了，單純重跑 `pnpm install` 會回報「Already up to date」，不會重跑根目錄的 `postinstall`；請執行 `pnpm install --force`（或 `rm -rf node_modules .next && pnpm install`）。若只要分開補跑，先 `pnpm rebuild` 補回被跳過的依賴 build，再 `pnpm exec patch-package` 還原 patch。在已套用 patch 的安裝中，`pnpm store status` 會以非零狀態回報 `next`（`ERR_PNPM_MODIFIED_DEPENDENCY`）；這是預期行為，在 `clone-or-copy` 下共用的 store 本身沒有被改動。
 
 ## Next.js patch
 
-安裝時的 postinstall 會使用 `patch-package` 套用 [`patches/next+15.5.25.patch`](../../patches/next+15.5.25.patch)，修正 Next.js 內附 React（`19.2.0-canary-0bdb9206-20250818`）的兩個問題：
+安裝時的 postinstall 會使用 `patch-package` 套用 [`patches/next+15.5.31.patch`](../../patches/next+15.5.31.patch)，修正 Next.js 內附 React（`19.2.0-canary-0bdb9206-20250818`）的兩個問題：
 
 1. 頁面導覽時遺失 render ping。
 2. 另一個導覽仍在載入時，若有 redirect 或其他錯誤在 render 中送達（例如「Browse documents」還在轉址時就點了另一份文件），React 的錯誤復原會把 Next 的 `Router` 只 render 一半就 commit，下一次 render 拋出 React #310（Rendered more hooks than during the previous render），整頁變成「Application error」。此修正即 [facebook/react#36911](https://github.com/facebook/react/pull/36911) 的那一個條件，套用於四個 `react-dom` client 與 profiling build。

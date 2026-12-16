@@ -5,3 +5,10 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
+overrides:
+  # Mirrors package.json "overrides" (npm); pnpm reads only this one.
+  cross-spawn: ^7.1.1
+minimumReleaseAgeExclude:
+  - eslint-config-next@15.5.31
+  - next@15.5.31
+  - vite@8.4.4
