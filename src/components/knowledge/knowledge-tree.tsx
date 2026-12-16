@@ -27,6 +27,7 @@ import { RowPreviewButton } from "./row-preview-button";
 export type KnowledgeTreeProps = {
   items: KnowledgeTreeItem[];
   includeArchived?: boolean;
+  viewportPrefetch?: boolean;
   /** Workspace/Source scope for canonical `/w/:workspaceId/knowledge/:sourceId/:documentId` hrefs. */
   workspaceId: string;
   sourceId: string;
@@ -90,7 +91,7 @@ function TreeNodeRow({
   drag: ReturnType<typeof useTreeDrag>;
   node: KnowledgeTreeNode;
   depth: number;
-  scope: { workspaceId: string; sourceId: string };
+  scope: { workspaceId: string; sourceId: string; viewportPrefetch: boolean };
   includeArchived: boolean;
   selectedDocumentId: string | undefined;
   collapsedIds: ReadonlySet<string>;
@@ -132,7 +133,7 @@ function TreeNodeRow({
         <Link
           draggable={false}
           href={documentHref(item, scope, includeArchived)}
-          prefetch={false}
+          prefetch={selected || !scope.viewportPrefetch ? false : undefined}
           data-note-prefetch={selected || archived ? undefined : ""}
           title={item.label}
           className={`kh-tree-document-link kh-control flex kh-rail-row min-w-0 flex-1 items-center gap-2 rounded-md px-2 kh-rail-text kh-focus-ring ${
@@ -246,6 +247,7 @@ export type DocumentRenamed = { documentId: string; title: string };
 export function KnowledgeTree({
   items: given,
   includeArchived = false,
+  viewportPrefetch = false,
   workspaceId,
   sourceId,
   selectedDocumentId,
@@ -620,7 +622,7 @@ export function KnowledgeTree({
           drag={drag}
           node={node}
           depth={1}
-          scope={{ workspaceId, sourceId }}
+          scope={{ workspaceId, sourceId, viewportPrefetch }}
           includeArchived={includeArchived}
           selectedDocumentId={selectedDocumentId}
           collapsedIds={effectiveCollapsed}

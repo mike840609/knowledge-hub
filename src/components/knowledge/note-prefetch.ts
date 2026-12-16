@@ -2,9 +2,11 @@ import { PrefetchKind } from "next/dist/client/components/router-reducer/router-
 
 type Prefetch = (href: string, options: { kind: PrefetchKind }) => void;
 
+export const DESKTOP_NOTE_MEDIA = "(min-width: 1024px) and (hover: hover) and (pointer: fine)";
+
 function canWarmRoute() {
   const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
-  return window.matchMedia?.("(hover: hover) and (pointer: fine)").matches &&
+  return window.matchMedia?.(DESKTOP_NOTE_MEDIA).matches &&
     document.visibilityState === "visible" && navigator.onLine &&
     !connection?.saveData && !connection?.effectiveType?.includes("2g");
 }
