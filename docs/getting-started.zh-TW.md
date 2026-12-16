@@ -16,6 +16,7 @@
 ```bash
 git clone https://github.com/mike840609/knowledge-hub.git
 cd knowledge-hub
+make check-env
 make bootstrap
 make dev
 ```
@@ -36,11 +37,19 @@ pnpm run db:seed
 pnpm run dev
 ```
 
-若 pnpm 無法使用，請改用 `rm -rf node_modules .next && npm ci` 取代 `pnpm install`。
+若沒有 pnpm 12，請用 `npm ci` 安裝，後續套件指令依序使用 `npm run db:migrate`、`npm run db:seed` 和 `npm run dev`。
 
 </details>
 
 想先用範例試試看？請參考[第一次使用](#第一次使用)。
+
+### Codespaces 與 Dev Containers
+
+在 GitHub Codespaces 開啟專案，或在 VS Code 選擇 **Dev Containers: Reopen in Container**。容器會安裝指定版本的 Node、Docker 和 Compose，再執行 `make setup`。在容器終端機依序執行 `make check-env`、`make db-seed`、`make dev`，開啟轉送的 3000 連接埠。開發環境使用本機身分，請將連接埠保持為私人。MariaDB 在開發環境內執行，刪除或重建環境前請先匯出需要的資料。
+
+### 提交變更前
+
+安裝依賴後執行 `make check-project`。CI 會核對 Dev Container 的 Node 版本、兩份鎖定檔的直接依賴規格，以及根目錄與現行指南內的相對檔案連結。檢查略過外部網址、頁內錨點、網站路由和歷史設計紀錄。調整依賴時請查閱[維護者說明](development/maintainers.zh-TW.md#本機-pnpm)。
 
 ## 第一次使用
 

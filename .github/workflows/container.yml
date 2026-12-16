@@ -12,7 +12,7 @@ on:
       - next.config.ts
       - package*.json
   workflow_run:
-    workflows: [Phase 2 Dev Gate]
+    workflows: [CI]
     types: [completed]
     branches: [main]
 

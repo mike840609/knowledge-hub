@@ -16,6 +16,7 @@
 ```bash
 git clone https://github.com/mike840609/knowledge-hub.git
 cd knowledge-hub
+make check-env
 make bootstrap
 make dev
 ```
@@ -36,11 +37,19 @@ pnpm run db:seed
 pnpm run dev
 ```
 
-If pnpm is unavailable, run `rm -rf node_modules .next && npm ci` instead of `pnpm install`.
+Without pnpm 12, install with `npm ci` and use `npm run db:migrate`, `npm run db:seed` and `npm run dev` for the remaining package commands.
 
 </details>
 
 See [your first workflow](#your-first-workflow) for a sample wiki to try.
+
+### Codespaces and Dev Containers
+
+Open the repository in a GitHub Codespace or use **Dev Containers: Reopen in Container** in VS Code. The container installs the pinned Node version, Docker and Compose, then runs `make setup`. Run `make check-env`, `make db-seed` and `make dev` in its terminal. Open forwarded port 3000. Keep the port private because development uses a local identity. MariaDB runs inside the development environment. Export anything you need before deleting or rebuilding it.
+
+### Before submitting changes
+
+Run `make check-project` after installing dependencies. CI checks the Dev Container Node pin, direct dependency specifications in both lockfiles, and relative file links in the root and current guides. The link check skips external URLs, fragments, site routes and historical design records. See [maintainer notes](development/maintainers.md#local-pnpm) when changing dependencies.
 
 ## Your first workflow
 

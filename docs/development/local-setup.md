@@ -115,6 +115,8 @@ The test runner manages its own mode and required servers rather than inheriting
 | `make test-mermaid-assumptions` | Check in Chromium what the reader assumes of Mermaid; run before changing its version |
 | `make verify` | Unit tests, TypeScript, lint, and build |
 | `make help` | List all make commands |
+| `make check-env` | Check local prerequisites and Compose without starting services |
+| `make check-project` | Check local documentation links, Node pin and lockfiles after setup |
 
 ## Current scope
 

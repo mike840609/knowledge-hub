@@ -7,13 +7,16 @@
 COMPOSE := docker compose
 ENV_FILE := .env
 
-# pnpm is the default local package manager; npm is the fallback.
-PNPM := $(shell command -v pnpm 2>/dev/null)
-ifneq ($(PNPM),)
-RUN := pnpm
-else
-RUN := npm
-endif
+# Use the manager that installed the dependencies, including the npm fallback.
+RUN ?= $(if $(wildcard node_modules/.modules.yaml),pnpm,npm)
+
+.PHONY: check-env
+check-env: ## Diagnose development prerequisites without changing files or starting services.
+	@node scripts/check-env.mjs
+
+.PHONY: check-project
+check-project: ## Check the lockfiles, Dev Container Node version and local documentation links.
+	@node scripts/test/check-project.mjs
 
 .PHONY: help
 help: ## Show this help.
@@ -22,7 +25,7 @@ help: ## Show this help.
 .PHONY: setup
 setup: ## Install dependencies (pnpm 12 when present, npm otherwise) and create .env from example (first time).
 	@major=$$(pnpm --version 2>/dev/null | cut -d. -f1); \
-	if command -v pnpm >/dev/null 2>&1 && [ -n "$$major" ] && [ "$$major" -ge 12 ] 2>/dev/null; then \
+	if command -v pnpm >/dev/null 2>&1 && [ -n "$$major" ] && [ "$$major" -eq 12 ] 2>/dev/null; then \
 	  echo "Installing dependencies with pnpm $$(pnpm --version)"; \
 	  pnpm install; \
 	else \

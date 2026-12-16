@@ -1,4 +1,4 @@
-name: Phase 2 Dev Gate
+name: CI
 
 on:
   push:
@@ -26,6 +26,7 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      - run: make check-project
       - run: npm run test:unit
       - run: npm run typecheck
       - run: npm run lint

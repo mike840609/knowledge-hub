@@ -1,0 +1,12 @@
+documentation:
+  - changed-files:
+      - all-globs-to-all-files: ['{*.md,docs/**,public/sample-wiki/**}']
+dependencies:
+  - changed-files:
+      - any-glob-to-any-file: ['package-lock.json', 'pnpm-lock.yaml', 'tools/*/package-lock.json']
+github_actions:
+  - changed-files:
+      - any-glob-to-any-file: ['.github/workflows/**', '.github/dependabot.yml', '.github/labeler.yml']
+security:
+  - changed-files:
+      - any-glob-to-any-file: ['SECURITY*.md', 'src/auth*.ts', 'src/infrastructure/security/**', 'src/infrastructure/identity/**', '.github/workflows/security.yml']

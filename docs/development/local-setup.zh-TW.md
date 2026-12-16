@@ -115,6 +115,8 @@ Migration runner 只向前執行。失敗或未知的 ledger row 是硬性錯誤
 | `make test-mermaid-assumptions` | 在 Chromium 檢查 reader 對 Mermaid 的假設；變更版本前後都要跑 |
 | `make verify` | Unit tests、TypeScript、lint 與 build |
 | `make help` | 完整 make 指令列表 |
+| `make check-env` | 檢查開發環境與 Compose，不會啟動服務 |
+| `make check-project` | 安裝後檢查文件內部連結、Node 版本與鎖定檔 |
 
 ## 目前範圍
 

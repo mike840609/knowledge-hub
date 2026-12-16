@@ -8,7 +8,7 @@
 
 1. 在發版 PR 更新 `package.json` 和 `package-lock.json` 的專案版本、兩份 README，並在 `CHANGELOG.md` 的 `## Unreleased` 下方依前一版標題格式新增含日期的版本紀錄，註明升級步驟、資料庫遷移與相容性變更。
 2. 設定穩定版標籤，例如 `tag=v0.1.1`。用 `node scripts/release-notes.mjs "$tag"` 預覽。GitHub 會依合併 PR 的標籤及 [release.yml](../../.github/release.yml) 另外整理分類清單。
-3. 合併 PR 後，等待 main 上同一筆 commit 的 Phase 2 Dev Gate 與 Security 都通過。更新遠端 main 的追蹤資訊並核對 SHA，再執行 `git tag "$tag" origin/main` 和 `git push origin "refs/tags/$tag"`。
+3. 合併 PR 後，等待 main 上同一筆 commit 的 CI 與 Security 都通過。更新遠端 main 的追蹤資訊並核對 SHA，再執行 `git tag "$tag" origin/main` 和 `git push origin "refs/tags/$tag"`。
 4. 確認 [Publish release](../../.github/workflows/release.yml) 的結果和[公開版本](https://github.com/mike840609/knowledge-hub/releases)。若標籤推送得太早，待該 main commit 的兩組檢查都通過後，再重跑失敗的工作流程。已發布的標籤請勿移動。
 
 ## 本機 pnpm

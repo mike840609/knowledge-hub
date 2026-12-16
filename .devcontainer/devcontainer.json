@@ -1,0 +1,12 @@
+{
+  "name": "Knowledge Hub",
+  "image": "mcr.microsoft.com/devcontainers/base:bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "24.19.0" },
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": true, "dockerDashComposeVersion": "v2" }
+  },
+  "forwardPorts": [3000],
+  "portsAttributes": { "3000": { "label": "Knowledge Hub", "onAutoForward": "notify" } },
+  "postCreateCommand": "make setup",
+  "remoteUser": "vscode"
+}
