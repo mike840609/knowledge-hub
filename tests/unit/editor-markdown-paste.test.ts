@@ -672,3 +672,22 @@ it("inserts a template as a single undoable edit and never overwrites typed cont
   undo(view.state, view.dispatch);
   expect(view.state.doc.textContent).toBe("");
 });
+
+it("skips the temporary HTML slice for long Markdown and keeps adjacent typing out of undo", async () => {
+  const { view } = await open("start");
+  caretAtEnd(view);
+  view.dispatch(view.state.tr.insertText("!"));
+  const before = view.state.doc;
+  const input = "## Import\n\n" + "A **formatted** paragraph with some words. ".repeat(300) + "https://example.org";
+  expect(paste(view, { "text/plain": input }).defaultPrevented).toBe(true);
+  const pasted = view.state.doc;
+  expect(pasted.child(1).type.name).toBe("heading");
+  expect(pasted.lastChild?.lastChild?.marks[0]?.type.name).toBe("link");
+  view.dispatch(view.state.tr.insertText("x"));
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(pasted)).toBe(true);
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(before)).toBe(true);
+  expect(redo(view.state, view.dispatch)).toBe(true);
+  expect(view.state.doc.eq(pasted)).toBe(true);
+});

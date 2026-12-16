@@ -1,3 +1,4 @@
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { parserCtx } from "@milkdown/kit/core";
 import { InputRule } from "@milkdown/kit/prose/inputrules";
 import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from "@milkdown/kit/prose/model";
@@ -95,14 +96,42 @@ function pasteBlocks(view: EditorView, slice: Slice): void {
   const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
     ? state.tr.replaceRange($from.before(), $from.after(), slice)
     : state.tr.replaceSelection(slice);
-  view.dispatch(tr.setMeta("uiEvent", "paste").scrollIntoView());
+  view.dispatch(closeHistory(tr).setMeta("uiEvent", "paste").scrollIntoView());
 }
 
 const markdownPaste = $prose(
-  (ctx) =>
-    new Plugin({
+  (ctx) => {
+    function insertMarkdown(view: EditorView, event: ClipboardEvent, text: string) {
+      const { state } = view;
+      const parsed = ctx.get(parserCtx)(text);
+      if (!parsed || typeof parsed === "string" || parsed.content.size === 0) return false;
+      // The parser leaves an address in a sentence as text, which is written back `https\://…`: link it.
+      const doc = /https?:\/\//.test(text) ? parsed.copy(linkAddresses(parsed.content, state.schema)) : parsed;
+      event.preventDefault();
+      // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
+      // stays the block it is, splitting that line, and takes the place of an empty one.
+      const paragraph = state.schema.nodes.paragraph;
+      pasteBlocks(view, new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0));
+      return true;
+    }
+    return new Plugin({
       key: new PluginKey("khMarkdownPaste"),
       props: {
+        // ProseMirror builds a temporary HTML document and parses every line
+        // before handlePaste. Avoid constructing that unused slice when we
+        // already know the Markdown parser owns this paste.
+        handleDOMEvents: {
+          paste(view, event) {
+            const data = event.clipboardData;
+            if (!view.editable || view.composing || !data || data.files?.length || data.types?.includes("text/html") || data.types?.includes("vscode-editor-data")) return false;
+            const text = data.getData("text/plain");
+            if (text.length < 12000 || text.includes("\t") || !MARKDOWN_SIGN.test(text)) return false;
+            if (codeAt(view.state) || view.state.selection.$from.node(-1)?.type.spec.tableRole !== undefined) return false;
+            const handled = insertMarkdown(view, event, text);
+            if (handled) view.dispatch(closeHistory(view.state.tr));
+            return handled;
+          },
+        },
         handlePaste(view, event) {
           const data = event.clipboardData;
           if (!view.editable || !data) return false;
@@ -151,19 +180,11 @@ const markdownPaste = $prose(
             if (!pasteOverBlockRange(view, slice)) view.dispatch(state.tr.replaceSelection(slice).setMeta("uiEvent", "paste").scrollIntoView());
             return true;
           }
-          const parsed = ctx.get(parserCtx)(text);
-          if (!parsed || typeof parsed === "string" || parsed.content.size === 0) return false;
-          // The parser leaves an address in a sentence as text, which is written back `https\://…`: link it.
-          const doc = parsed.copy(linkAddresses(parsed.content, state.schema));
-          event.preventDefault();
-          // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
-          // stays the block it is, splitting that line, and takes the place of an empty one.
-          const paragraph = state.schema.nodes.paragraph;
-          pasteBlocks(view, new Slice(doc.content, doc.content.firstChild?.type === paragraph ? 1 : 0, doc.content.lastChild?.type === paragraph ? 1 : 0));
-          return true;
+          return insertMarkdown(view, event, text);
         },
       },
-    }),
+    });
+  },
 );
 
 /** A typed or pasted web address ends before trailing punctuation, as GFM's autolink literal does. */
