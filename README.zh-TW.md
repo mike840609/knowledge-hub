@@ -103,7 +103,7 @@ Knowledge Hub 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯�
 | <a name="疑難排解"></a>[疑難排解](docs/troubleshooting.zh-TW.md) | 排查啟動、匯入和索引問題。 |
 | <a name="架構"></a>[架構](docs/architecture.zh-TW.md) | 了解資料模型與模組分層。 |
 
-[全部文件](docs/README.zh-TW.md) · [開發方向](ROADMAP.md) · [版本紀錄](CHANGELOG.md) · [參與貢獻](CONTRIBUTING.zh-TW.md)
+[比較與遷移](docs/comparison.zh-TW.md) · [全部文件](docs/README.zh-TW.md) · [開發方向](ROADMAP.md) · [版本紀錄](CHANGELOG.md) · [參與貢獻](CONTRIBUTING.zh-TW.md)
 
 ## 參與貢獻
 

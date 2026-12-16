@@ -5,6 +5,7 @@
 ## Choose a guide
 
 - [Getting started](getting-started.md) — Install locally and explore the sample wiki.
+- [Compare tools and migrate](comparison.md) — Choose a workflow and bring notes from Markdown, Obsidian, Notion or another wiki.
 - [Features](features.md) — Explore editing, linking, sharing and export limits.
 - [AI agents and CLI](task-export-setup.md) — Connect Claude Code or OpenCode and review a proposal.
 - [Configuration](configuration.md) — Set environment variables and import limits.

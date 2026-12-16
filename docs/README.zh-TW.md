@@ -5,6 +5,7 @@
 ## 選擇指南
 
 - [入門指南](getting-started.zh-TW.md) — 安裝並匯入範例知識庫。
+- [比較工具與遷移](comparison.zh-TW.md) — 選擇工作方式，從 Markdown、Obsidian、Notion 或其他 Wiki 搬移筆記。
 - [功能](features.zh-TW.md) — 了解編輯、連結、分享和匯出的限制。
 - [AI Agent 與 CLI](task-export-setup.zh-TW.md) — 連接 Claude Code 或 OpenCode，審閱提案。
 - [設定](configuration.zh-TW.md) — 設定環境變數與匯入限制。

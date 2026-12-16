@@ -103,7 +103,7 @@ Knowledge Hub is under active development (v0.1.1). Search uses keywords and exp
 | <a name="troubleshooting"></a>[Troubleshooting](docs/troubleshooting.md) | Diagnose startup, import and indexing problems. |
 | <a name="architecture"></a>[Architecture](docs/architecture.md) | Understand the data model and module boundaries. |
 
-[All documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
+[Compare and migrate](docs/comparison.md) · [All documentation](docs/README.md) · [Roadmap](ROADMAP.md) · [Release notes](CHANGELOG.md) · [Contribute](CONTRIBUTING.md)
 
 ## Contributing
 
