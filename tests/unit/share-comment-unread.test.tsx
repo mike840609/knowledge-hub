@@ -83,3 +83,21 @@ it("coalesces badge reads, retries failures and expires successful counts", asyn
     expect(fetcher).toHaveBeenCalledTimes(3);
   } finally { now.mockRestore(); }
 });
+
+it("keeps the next unread thread available while the previous read refreshes", async () => {
+  const first = { kind: "OWNER", documentId: "doc-x", threadId: "t1" };
+  const second = { ...first, threadId: "t2" };
+  let finish!: (response: Response) => void;
+  const refresh = new Promise<Response>(resolve => { finish = resolve; });
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ notifications: [first, second] }))
+    .mockResolvedValueOnce(Response.json({}))
+    .mockReturnValueOnce(refresh));
+  let api!: ReturnType<typeof useShareCommentUnread>;
+  function Panel() { api = useShareCommentUnread("doc-x"); return null; }
+  await act(async () => root.render(<Panel />));
+  await act(async () => api.markRead("t1"));
+  expect([...api.unreadThreadIds]).toEqual(["t2"]);
+  await act(async () => finish(Response.json({ notifications: [second] })));
+  expect([...api.unreadThreadIds]).toEqual(["t2"]);
+});
