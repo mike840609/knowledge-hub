@@ -1,0 +1,52 @@
+# 單人自架的備份、復原與升級
+
+[English](self-hosting.md) · [繁體中文](self-hosting.zh-TW.md) · [Docker 安裝](../deployment.zh-TW.md#docker-compose)
+
+請在[自架版 Compose](../../compose.self-hosted.yaml) 使用的專案根目錄操作，全程維持相同的 Compose 專案名稱和設定。指令只處理這套自架資料庫。沒有 Make 時，可直接執行 `bash scripts/self-host-ops.sh doctor`，或把最後一個參數換成 `backup`、`restore 目錄`、`upgrade`。
+
+## 檢查服務
+
+```bash
+make doctor
+bash scripts/self-host.sh compose ps
+```
+
+檢查包含資料庫遷移紀錄、資料庫健康狀態，以及應用容器內的密碼驗證與登入後的工作區存取。請另從主機開啟網站，確認連接埠與 SSH 通道正常。啟動失敗可在本機執行 `bash scripts/self-host.sh compose logs --tail 60 app`，分享紀錄前請移除個資與憑證。
+
+## 備份
+
+```bash
+make backup
+```
+
+把指令輸出的整個目錄複製到主機以外的加密儲存空間。內容包括同一交易快照的 MariaDB 壓縮備份、SHA-256 校驗碼和已套用的最高遷移版本。請保留多個版本並定期演練復原。備份期間避免變更資料庫結構。缺少 schema 檔案代表備份未完成。
+
+- 資料庫包含私人筆記、已儲存的版本、存取紀錄與討論。Markdown ZIP 缺少資料庫歷史，無法還原整個服務。
+- 另行保存確切的應用程式 commit 或映像名稱、`.env.self-hosted`、同步資料夾原始檔和附件。瀏覽器內的本機草稿不在備份範圍。設定檔與資料庫備份請分開妥善保管。
+- 校驗碼可以偵測意外損毀。有能力同時替換備份與校驗碼的人仍能修改 SQL，因此只可還原可信來源的備份。
+
+## 還原與災難復原演練
+
+準備與備份版本相同的乾淨專案目錄，還原私人設定並設定權限為 600，或先執行 `bash scripts/self-host.sh init` 為新資料庫建立新密碼。匯入前請勿啟動應用程式。選用**全新的**專案名稱和未使用的本機連接埠。把備份目錄複製到 `backups/`，並替換下方的目錄名稱。
+
+```bash
+export COMPOSE_PROJECT_NAME=kh-recovery-01
+export KH_PORT=3100
+export KH_PUBLIC_ORIGIN=http://127.0.0.1:3100
+make restore BACKUP=backups/REPLACE_WITH_DIRECTORY
+bash scripts/self-host.sh up --build
+make doctor
+```
+
+使用遠端映像時，先拉取對應標籤，再改用 `up --no-build`。後續操作須沿用相同的環境設定。還原程式會先核對校驗碼與 gzip 完整性，再啟動 MariaDB。若應用容器已存在或資料庫非空，程式會拒絕匯入。若匯入中斷，請保留該磁碟區供診斷，另開新專案重試。
+
+抽查筆記、版本歷史與搜尋，確認復原前保留原始磁碟區。備份後才撤銷的分享連結或權杖需要再次撤銷。切換服務前停止舊站寫入，並確認如何處理備份後的變更。後續啟動請沿用復原專案的名稱及設定。
+
+## 升級與回復舊版
+
+1. 記下目前的映像或 commit。執行 `make doctor` 和 `make backup`，並將備份另存到主機以外。閱讀[版本紀錄](../../CHANGELOG.md)中的遷移要求。
+2. 切換至目標版本。如使用遠端映像，將 `KH_IMAGE` 改為已發布的 commit 標籤。請保留原有資料庫憑證。
+3. 執行 `make upgrade`。指令會檢查現行服務、建置或拉取映像、停止舊應用、再次備份，接著啟動新版、執行遷移並檢查服務。後半段需要安排停機時間。資料庫引擎維持原版本。
+4. 若啟動或遷移失敗，請檢查紀錄。不要清空遷移紀錄，或讓舊版應用直接連上部分遷移的資料庫。依照上方流程，以舊版應用和升級前備份在新專案復原，驗證後才切回。
+
+復原時請勿執行 `make db-reset` 或 `docker compose down -v`。

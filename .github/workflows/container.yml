@@ -54,6 +54,31 @@ jobs:
           bash scripts/self-host.sh compose down
           bash scripts/self-host.sh up --no-build --pull never
           node scripts/test/self-host.mjs "$path"
+      - name: Exercise backup, safe recovery and upgrade on disposable data
+        run: |
+          path=$(node scripts/test/self-host.mjs)
+          make doctor
+          snapshot=$(make -s backup)
+          test "$(stat -c '%a' "$snapshot/database.sql.gz")" = 600
+          cp -r "$snapshot" backups/broken
+          echo "corrupt" >> backups/broken/database.sql.gz
+          if make restore BACKUP=backups/broken >error.log 2>&1; then exit 1; fi
+          grep -F 'Backup checksum mismatch' error.log
+          (
+            export COMPOSE_PROJECT_NAME=kh-restore-test KH_PORT=3192
+            trap 'bash scripts/self-host.sh compose down -v' EXIT
+            make restore BACKUP="$snapshot"
+            if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
+            grep -F 'non-empty database' error.log
+            bash scripts/self-host.sh up --no-build --pull never
+            make doctor
+            node scripts/test/self-host.mjs "$path"
+            if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
+            grep -F 'no app container' error.log
+            KH_IMAGE=knowledge-hub:local make upgrade
+            node scripts/test/self-host.mjs "$path"
+          )
+          node scripts/test/self-host.mjs "$path"
       - name: Publish the tested main image
         if: github.event_name == 'workflow_run'
         env:

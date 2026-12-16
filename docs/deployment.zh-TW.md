@@ -6,6 +6,8 @@ Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發
 
 ## Docker Compose
 
+[備份、復原、升級與診斷](operations/self-hosting.zh-TW.md)
+
 單人使用時，請在可信任的電腦安裝 Docker、Compose v2.20 以上版本、Bash 與 Git，再執行以下指令。
 
 ```bash

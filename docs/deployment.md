@@ -6,6 +6,8 @@ Knowledge Hub runs a Next.js server with MariaDB. `compose.yaml` provides a deve
 
 ## Docker Compose
 
+[Backup, restore, upgrades and diagnostics](operations/self-hosting.md)
+
 For a single operator on a trusted machine, install Docker with Compose v2.20 or newer, Bash and Git. From a fresh checkout:
 
 ```bash

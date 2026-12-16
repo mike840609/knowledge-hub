@@ -9,6 +9,7 @@
 - [AI Agent 與 CLI](task-export-setup.zh-TW.md) — 連接 Claude Code 或 OpenCode，審閱提案。
 - [設定](configuration.zh-TW.md) — 設定環境變數與匯入限制。
 - [部署](deployment.zh-TW.md) — 選擇登入方式，準備正式環境。
+- [備份、復原、升級與診斷](operations/self-hosting.zh-TW.md)
 - [疑難排解](troubleshooting.zh-TW.md) — 排查啟動、匯入和索引問題。
 - [架構](architecture.zh-TW.md) — 了解資料模型與模組分層。
 - [開發與測試](../CONTRIBUTING.zh-TW.md) — 執行測試與提交修改。

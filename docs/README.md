@@ -9,6 +9,7 @@
 - [AI agents and CLI](task-export-setup.md) — Connect Claude Code or OpenCode and review a proposal.
 - [Configuration](configuration.md) — Set environment variables and import limits.
 - [Deployment](deployment.md) — Choose an identity provider and prepare a production server.
+- [Backup, restore, upgrades and diagnostics](operations/self-hosting.md)
 - [Troubleshooting](troubleshooting.md) — Diagnose startup, import and indexing problems.
 - [Architecture](architecture.md) — Understand the data model and module boundaries.
 - [Development and testing](../CONTRIBUTING.md) — Run tests and submit a change.

@@ -130,3 +130,16 @@ db-reset: ## DANGER: wipe the dev database volume, then re-migrate + reseed.
 	$(COMPOSE) up -d --wait mariadb
 	$(RUN) run db:migrate
 	$(RUN) run db:seed
+
+.PHONY: backup restore upgrade doctor
+backup: ## Back up the single-operator Compose database.
+	@bash scripts/self-host-ops.sh backup
+
+restore: ## Populate an empty Compose database from BACKUP=backups/...
+	@bash scripts/self-host-ops.sh restore "$${BACKUP:-}"
+
+upgrade: ## Build or pull the selected app, back up and migrate.
+	@bash scripts/self-host-ops.sh upgrade
+
+doctor: ## Check Compose, schema, database and workspace access.
+	@bash scripts/self-host-ops.sh doctor
