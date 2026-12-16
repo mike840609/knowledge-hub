@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -9,6 +9,7 @@ import { MoveDialogHost } from "./move-dialog-host";
 import { ShareLinkDialogHost } from "./share-link-dialog-host";
 import { SourceSidebar } from "./source-sidebar";
 import { isNotesSource } from "./sidebar-source-groups";
+import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { useSourceTrees } from "./use-source-trees";
 
 type WorkspaceKnowledgeNavigationProps = {
@@ -30,6 +31,7 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
   const router = useRouter();
   const [portal, setPortal] = useState<HTMLDivElement | null>(null);
   const headers = sources ?? EMPTY_SOURCES;
+  const { access, confirmed } = useWorkspaceAuthorization();
   const trees = useSourceTrees(workspaceId, headers);
   const lastSourceId = useRef<string | undefined>(undefined);
 
@@ -47,6 +49,41 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
   useLayoutEffect(() => {
     if (routeSourceId) lastSourceId.current = routeSourceId;
   }, [routeSourceId]);
+
+  // Warm only code, never document data. Do not compete with initial rendering
+  // or spend bandwidth on a read-only workspace, mobile or metered connection.
+  useEffect(() => {
+    if (!portal || !confirmed || !access.actions.canWrite || !window.matchMedia?.("(hover: hover) and (pointer: fine)").matches) return;
+    const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+    if (connection?.saveData || connection?.effectiveType?.includes("2g")) return;
+    let cancel: (() => void) | undefined;
+    const warm = () => {
+      if (document.visibilityState === "visible" && navigator.onLine) void import("./editor/rendered-editor").catch(() => {
+        // Opening the note always attempts its own load with the normal source fallback.
+      });
+    };
+    const intent = (event: Event) => {
+      if (cancel || !(event.target instanceof Element)) return;
+      const link = event.target.closest<HTMLAnchorElement>("a.kh-tree-document-link");
+      if (!link || !link.pathname.startsWith(prefix)) return;
+      const id = link.pathname.slice(prefix.length).split("/")[0];
+      if (!headers.some(source => source.id === id && source.ownership === "HUB_MANAGED" && source.status === "ACTIVE")) return;
+      if (window.requestIdleCallback) {
+        const idle = window.requestIdleCallback(warm);
+        cancel = () => window.cancelIdleCallback(idle);
+      } else {
+        const timer = window.setTimeout(warm, 150);
+        cancel = () => window.clearTimeout(timer);
+      }
+    };
+    portal.addEventListener("pointerover", intent);
+    portal.addEventListener("focusin", intent);
+    return () => {
+      portal.removeEventListener("pointerover", intent);
+      portal.removeEventListener("focusin", intent);
+      cancel?.();
+    };
+  }, [portal, confirmed, access.actions.canWrite, headers, prefix]);
 
   // Changing the container passed to createPortal remounts the explorer.
   // Move one container between slots to keep the scroll element and tree state.

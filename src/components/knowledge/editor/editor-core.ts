@@ -185,7 +185,10 @@ function breakInTable(view: EditorView): boolean {
   return true;
 }
 
-export type EditorOptions = {  root: HTMLElement;
+export type EditorOptions = {
+  root: HTMLElement;
+  /** Per-reader document identity for inline editors with a stable schema. */
+  initialDocumentKey?: string;
   markdown: string;
   /** Classes for the editable element (the reader's prose classes). */
   className: string;
@@ -244,6 +247,28 @@ async function destroyAfterFailure(editor: Editor): Promise<void> {
   }
 }
 
+// Keep only the validated opening document. Selections, plugins, undo history
+// and later edits always belong to the individual view. The authoritative
+// Markdown (including any recovered draft) must still match byte for byte.
+type Opening = { markdown: string; json: import("@milkdown/kit/transformer").JSONRecord; timer: ReturnType<typeof setTimeout> };
+const openings = new Map<string, Opening>();
+
+function forgetOpening(key: string) {
+  clearTimeout(openings.get(key)?.timer);
+  openings.delete(key);
+}
+
+function rememberOpening(key: string, markdown: string, view: EditorView) {
+  forgetOpening(key);
+  if (markdown.length > 250_000 || markdown.length < 1024) return;
+  if (openings.size >= 3) forgetOpening(openings.keys().next().value!);
+  openings.set(key, {
+    markdown,
+    json: view.state.doc.toJSON(),
+    timer: setTimeout(() => forgetOpening(key), 120_000),
+  });
+}
+
 export async function createMarkdownEditor(options: EditorOptions): Promise<MarkdownEditor> {
   let editable = options.editable;
   const editWatcher = $prose(
@@ -259,10 +284,13 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       }),
   );
 
+  const key = options.onMarkdown ? undefined : options.initialDocumentKey;
+  const previous = key ? openings.get(key) : undefined;
+  const opening = previous?.markdown === options.markdown ? previous : undefined;
   const editor = await Editor.make()
     .config((ctx) => {
       ctx.set(rootCtx, options.root);
-      ctx.set(defaultValueCtx, options.markdown);
+      ctx.set(defaultValueCtx, opening ? { type: "json", value: opening.json } : options.markdown);
       ctx.set(imagePolicyCtx.key, options.allowImage);
       // Milkdown's defaults are `*` and `***`; most documents here use `-` and `---`.
       ctx.update(remarkStringifyOptionsCtx, (previous) => ({ ...previous, bullet: "-" as const, rule: "-" as const }));
@@ -372,16 +400,15 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // A rejected `create()` propagates untouched and is not followed by `destroy()`: Milkdown then
   // stays in its "OnCreate" status and `destroy()` would wait for it forever. The caller owns
   // `root` and discards it on that path. Once created, every way out but success destroys the editor.
-  let initial: string;
-  try {
-    initial = editor.action(getMarkdown());
-  } catch (error) {
-    await destroyAfterFailure(editor);
-    throw error;
-  }
-  if (!parsedIntact(options.markdown, initial)) {
-    await destroyAfterFailure(editor);
-    throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
+  if (!opening) {
+    try {
+      const initial = editor.action(getMarkdown());
+      if (!parsedIntact(options.markdown, initial)) throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
+      if (key) rememberOpening(key, options.markdown, editor.action(ctx => ctx.get(editorViewCtx)));
+    } catch (error) {
+      await destroyAfterFailure(editor);
+      throw error;
+    }
   }
 
   return {

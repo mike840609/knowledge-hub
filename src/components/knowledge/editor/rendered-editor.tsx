@@ -171,7 +171,12 @@ export function RenderedEditor(props: RenderedEditorProps) {
       return documentId && documentIdInPath(pathname) === documentId ? pathname : undefined;
     }, () => latest.current.transfer);
     const find = findReplace();
-    queueMicrotask(() => { if (!cancelled) setFinder(find.controller); });
+    // Keep Mod-F available immediately, but mount the form only on first use.
+    const stopWaiting = find.controller.subscribe(() => {
+      if (cancelled || !find.controller.getSnapshot().open) return;
+      stopWaiting();
+      setFinder(find.controller);
+    });
     const emoji = emojiSuggest();
     const mention = atMentionSuggest({ targets: suggest.targets, excludeDocumentId: () => latest.current.documentId });
     const links = $prose(() => new Plugin({ props: { nodeViews: {
@@ -315,6 +320,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     const openedWith = latest.current.markdown;
     createMarkdownEditor({
       root: host,
+      initialDocumentKey: caretKey ? JSON.stringify([latest.current.workspaceId, caretKey]) : undefined,
       markdown: openedWith,
       className: `kh-editor ${MARKDOWN_PROSE}`,
       ariaLabel: "Content",
@@ -349,6 +355,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     );
     return () => {
       cancelled = true;
+      stopWaiting();
       const editor = editorRef.current;
       editorRef.current = null;
       if (editor) void editor.destroy().catch(() => undefined);

@@ -578,3 +578,30 @@ describe("a line break inside a table cell", () => {
     expect(cellOf(editor.getMarkdown())).toBe("one<u>two</u>");
   });
 });
+
+describe("reopening an inline document", () => {
+  it("reuses only validated content for the same reader and note, with fresh history", async () => {
+    const markdown = "## Title\n\n**One** and [[Two]].\n\n" + "Paragraph.\n\n".repeat(120);
+    const parse = vi.fn(() => undefined);
+    const options = {
+      onMarkdown: undefined,
+      initialDocumentKey: "reader:note",
+      configure: (ctx) => ctx.update(remarkPluginsCtx, plugins => [...plugins, { plugin: () => parse, options: {} }]),
+    } satisfies Partial<EditorOptions>;
+    const first = await open(markdown, options);
+    const initial = first.editor.getMarkdown();
+    expect(parse).toHaveBeenCalled();
+    first.editor.replaceMarkdown("An unsaved change.");
+    parse.mockClear();
+    const second = await open(markdown, options);
+    expect(second.editor.getMarkdown()).toBe(initial);
+    expect(parse).not.toHaveBeenCalled();
+    expect(second.calls.edits).toBe(0);
+    await open(markdown, { ...options, initialDocumentKey: "other:note" });
+    expect(parse).toHaveBeenCalled();
+    parse.mockClear();
+    const changed = await open(markdown + "New revision", options);
+    expect(parse).toHaveBeenCalled();
+    expect(changed.editor.getMarkdown()).toContain("New revision");
+  });
+});
