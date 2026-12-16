@@ -15,9 +15,23 @@ export function ExpandDiagram({ drawing }: { drawing: Drawing }) {
   const viewport = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
 
-  function resize(factor: number) {
+  // Keep the point currently under the viewport center in view on zoom.
+  const center = useRef({ x: 0.5, y: 0.5 });
+  useLayoutEffect(() => {
+    const box = viewport.current;
+    if (!box || zoom === null) return;
+    box.scrollLeft = box.scrollWidth * center.current.x - box.clientWidth / 2;
+    box.scrollTop = box.scrollHeight * center.current.y - box.clientHeight / 2;
+  }, [zoom]);
+
+  function resize(factor?: number) {
     const box = viewport.current;
     if (!box) return;
+    center.current = {
+      x: (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth,
+      y: (box.scrollTop + box.clientHeight / 2) / box.scrollHeight,
+    };
+    if (!factor) return setZoom(1);
     const fit = Math.min(box.clientWidth / drawing.width, box.clientHeight / drawing.height, 1);
     setZoom(value => Math.min(4, Math.max(Math.min(fit, 0.1), (value ?? fit) * factor)));
   }
@@ -41,7 +55,7 @@ export function ExpandDiagram({ drawing }: { drawing: Drawing }) {
                 <Button variant="ghost" size="sm" onClick={() => setZoom(null)}>Fit</Button>
                 <Button variant="ghost" icon size="sm" aria-label="Zoom out" disabled={zoom !== null && zoom <= 0.1}
                   onClick={() => resize(0.8)}><Minus size={16} /></Button>
-                <Button variant="ghost" size="sm" aria-label="Actual size" onClick={() => setZoom(1)}>
+                <Button variant="ghost" size="sm" aria-label="Actual size" onClick={() => resize()}>
                   {zoom === null ? "Actual size" : Math.round(zoom * 100) + "%"}
                 </Button>
                 <Button variant="ghost" icon size="sm" aria-label="Zoom in" disabled={zoom !== null && zoom >= 4}
@@ -50,10 +64,10 @@ export function ExpandDiagram({ drawing }: { drawing: Drawing }) {
               </div>
             </div>
             <p className="sr-only">Zoom or scroll to inspect the diagram. Press Escape to close.</p>
-            <div ref={viewport} className="min-h-0 flex-1 overflow-auto overscroll-contain rounded-md bg-kh-bg-subtle" tabIndex={0}>
+            <div ref={viewport} className="flex min-h-0 flex-1 flex-col overflow-auto overscroll-contain rounded-md bg-kh-bg-subtle" tabIndex={0}>
               {/* eslint-disable-next-line @next/next/no-img-element -- keep the SVG in an image context */}
-              <img src={drawing.url} alt={`Diagram (${drawing.type})`} className="mx-auto max-w-none"
-                style={zoom === null ? { width: "100%", height: "100%", objectFit: "scale-down" } : { width: drawing.width * zoom, height: "auto" }} />
+              <img src={drawing.url} alt={`Diagram (${drawing.type})`} className="m-auto max-w-none flex-none"
+                style={zoom === null ? { width: "100%", height: "100%", objectFit: "scale-down" } : { width: drawing.width * zoom, height: drawing.height * zoom }} />
             </div>
           </div>
         </dialog>, document.body

@@ -87,10 +87,24 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
   }, []);
 
   const drawn = outcome && "drawn" in outcome ? outcome.drawn : null;
+  const preview = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    // A two-dimensional graph can have an empty top-left corner. Keep the
+    // start of a single row or column, and center graphs that overflow both.
+    const box = preview.current;
+    if (!large || !drawn || !box) return;
+    const x = box.scrollWidth - box.clientWidth;
+    const y = box.scrollHeight - box.clientHeight;
+    if (x > 0 && y > 0) {
+      box.scrollLeft = x / 2;
+      box.scrollTop = y / 2;
+    }
+  }, [drawn, large]);
+
   return (
     <figure ref={figure} data-mermaid className={outcome ? "flow-root" : "flow-root min-h-60"}>
       {drawn && (
-        <div className="my-4 w-full overflow-x-auto">
+        <div ref={preview} className="my-4 w-full overflow-x-auto">
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL this page made; next/image has nothing to optimise. */}
           <img data-diagram src={drawn.url} width={drawn.width} height={drawn.height} alt={`Diagram (${drawn.type}). Its source follows.`} className="max-w-none" />
         </div>

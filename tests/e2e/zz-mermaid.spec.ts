@@ -157,7 +157,13 @@ test.describe("mermaid in the reader", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("img")).toHaveAttribute("src", original!);
     await dialog.getByRole("button", { name: "Actual size" }).click();
+    const viewport = dialog.locator("img").locator("xpath=..");
+    expect(await viewport.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
+    await viewport.evaluate(el => { el.scrollLeft = el.scrollWidth / 4; });
+    const center = () => viewport.evaluate(el => (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth);
+    const point = await center();
     await dialog.getByRole("button", { name: "Zoom in" }).click();
+    expect(await center()).toBeCloseTo(point, 2);
     await expect(dialog.getByRole("button", { name: "Actual size" })).toHaveText("125%");
     await page.keyboard.press("Escape");
     await expect(dialog).not.toBeVisible();
