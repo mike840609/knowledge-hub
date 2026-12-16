@@ -50,6 +50,7 @@ test("a letter typed into a field stays in the field", async ({ page }) => {
   await page.getByRole("button", { name: "Filter documents and sources" }).click();
   const filter = page.locator("#tree-filter");
   await filter.focus();
+  await expect(filter).toHaveAttribute("aria-keyshortcuts", "Escape");
   await page.keyboard.press("c");
   await expect(filter).toHaveValue("c");
   expect(page.url()).toBe(before);
