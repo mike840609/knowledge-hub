@@ -2,6 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  webpack(config, { isServer }) {
+    // Webpack shares Markdown chunks across the page and the analysis worker.
+    // The browser export creates a DOM element at module scope. Use the same
+    // table-based decoder that this package exports for workers and Node.
+    if (!isServer) config.resolve.alias["decode-named-character-reference$"] = require.resolve("decode-named-character-reference");
+    return config;
+  },
   ...(process.env.KM_DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
   // Keep the running dev server's chunks separate from `next build` output.
   // A production build can otherwise replace .next while dev still serves it.

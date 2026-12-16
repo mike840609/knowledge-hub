@@ -25,7 +25,7 @@ export function analyze<K extends keyof Results>(kind: K, markdown: string, sign
   const id = ++sequence;
   clearTimeout(idle);
   return new Promise(resolve => {
-    const timeout = setTimeout(stop, 30000);
+    const timeout = setTimeout(stop, 3000);
     const cancel = () => finish();
     function finish(result?: AnalysisResponse["result"]) {
       clearTimeout(timeout);
@@ -46,7 +46,6 @@ export function analyze<K extends keyof Results>(kind: K, markdown: string, sign
     } catch { stop(); }
   });
 }
-
 
 export async function savedLinks(markdown: string, signal: AbortSignal) {
   if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return "[]";

@@ -37,3 +37,13 @@ it("keeps link detection when workers are unavailable and skips short text", asy
   expect(await savedLinks(long, signal)).toEqual(short);
   expect(fail).toHaveBeenCalledOnce();
 });
+
+it("falls back in time for paragraph actions when worker startup stalls", async () => {
+  vi.useFakeTimers();
+  const terminate = vi.fn();
+  vi.stubGlobal("Worker", class { terminate = terminate; postMessage() {} });
+  const job = savedLinks(long, new AbortController().signal);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(await job).toContain("Page");
+  expect(terminate).toHaveBeenCalledOnce();
+});
