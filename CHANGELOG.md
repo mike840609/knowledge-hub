@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
+
+### Editing and navigation
+
+- Keep the reading column steady during loading and the handoff to the editor. Document menus put destructive actions last.
+- Reduce repeated outline and comment work on long notes. Long articles share one paragraph comment button with keyboard navigation.
+- Load optional tools on demand and reuse short-lived workspace data. Reopening an unchanged note can reuse its validated editor document.
+- On desktop, warm note routes after sustained hover or focus. Keep automatic loading in the mobile drawer.
+
+### Getting started and contributing
+
+- Explore the [public tour](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html), bilingual setup guides and illustrated agent review workflow.
+- Find starter issues through the [community guide](https://github.com/mike840609/knowledge-hub/issues/488). CI now uses the documented Node.js version and checks dependency changes and source code.
+
+### Upgrade from v0.1.0
+
+No database migration, new environment variable or breaking API change is required. Back up existing data, check out the tag, install dependencies, rebuild and restart the server using the [deployment guide](https://github.com/mike840609/knowledge-hub/blob/v0.1.1/docs/deployment.md). Local demo identity remains for development.
+
 ## [0.1.0](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.0) — 2026-12-14
 
 Knowledge Hub's first public release brings a Markdown editor, linked notes and a review workflow for people and AI agents into a self-hosted workspace.

@@ -90,7 +90,7 @@ make dev
 
 <a name="內容由誰管理"></a><a name="目前限制與未來方向"></a>
 
-Knowledge Hub 目前為 v0.1.0，仍在開發中。搜尋採用關鍵字，匯出內容不含附件檔案。[查看目前限制](docs/features.zh-TW.md#目前限制與未來方向)。
+Knowledge Hub 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯出內容不含附件檔案。[查看目前限制](docs/features.zh-TW.md#目前限制與未來方向)。
 
 | 指南 | 內容 |
 | --- | --- |
