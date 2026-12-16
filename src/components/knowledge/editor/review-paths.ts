@@ -1,3 +1,4 @@
+import { rememberReviewBlocks } from "../review-selection";
 import { projectReviewBlocks, type CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import { htmlAsText } from "@/shared/markdown/remark-known-html";
 import { REVIEW_PATH, reviewPathKey } from "@/shared/markdown/remark-review-paths";
@@ -34,7 +35,9 @@ export function stampEditorReviewPaths(root: HTMLElement, markdown: string): boo
 const richText = new WeakMap<HTMLElement, { markup: string; value: string }>();
 
 function provePaths(root: HTMLElement, markdown: string, stamp: (element: HTMLElement, path: string) => void, projection?: CanonicalReviewBlock[]) {
-  const blocks = (projection ?? projectReviewBlocks(markdown)).filter(block => ["heading", "paragraph", "tableCell", "code"].includes(block.kind));
+  const source = projection ?? projectReviewBlocks(markdown);
+  rememberReviewBlocks(markdown, source);
+  const blocks = source.filter(block => ["heading", "paragraph", "tableCell", "code"].includes(block.kind));
   const elements = Array.from(root.querySelectorAll<HTMLElement>("h1,h2,h3,h4,h5,h6,p,td,th,pre"))
     .filter(element => !element.closest('[aria-hidden="true"],[hidden],[data-diagram-reason]') && !element.parentElement?.closest("pre,td,th"));
   const kind = (element: HTMLElement) => /^H[1-6]$/.test(element.tagName) ? "heading" : element.tagName === "P" ? "paragraph" : element.tagName === "PRE" ? "code" : "tableCell";

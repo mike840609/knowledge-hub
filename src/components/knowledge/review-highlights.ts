@@ -21,7 +21,7 @@ export function useReviewHighlights(markdown: string, threads?: (ReviewThreadVie
   const domVersion = useReviewDomVersion();
   useEffect(() => {
     const root = document.querySelector<HTMLElement>("[data-review-document]");
-    if (!root || !threads) return;
+    if (!root || !threads?.length) return;
     const resolve = createReviewRangeResolver(root, markdown);
     const ranges = threads.flatMap(thread => {
       if (("visibility" in thread && thread.visibility === "HIDDEN") || thread.currentAnchor.match === "OUTDATED" || !thread.currentAnchor.anchor) return [];

@@ -45,7 +45,10 @@ export function ReviewPassageMarkers({ readingRef, markdown, threads }: {
   useLayoutEffect(() => {
     const reading = readingRef.current;
     const article = reading?.querySelector<HTMLElement>("[data-review-document]");
-    if (!reading || !article || !threads) { setMarkers([]); return; }
+    if (!reading || !article || !threads?.length) {
+      setMarkers(previous => previous.length ? [] : previous);
+      return;
+    }
     const resolve = createReviewRangeResolver(article, markdown);
     const groups = new Map<string, { id: string; count: number; quote: string; range: Range }>();
     for (const thread of threads) {
@@ -57,6 +60,10 @@ export function ReviewPassageMarkers({ readingRef, markdown, threads }: {
       const existing = groups.get(key);
       if (existing) existing.count++;
       else groups.set(key, { id: thread.id, count: 1, quote: anchor.exact, range });
+    }
+    if (!groups.size) {
+      setMarkers(previous => previous.length ? [] : previous);
+      return;
     }
     let frame = 0;
     const measure = () => {

@@ -120,9 +120,13 @@ export function ReviewBlockComment({ readingRef, markdown, chosen, onChoose }: {
   const active = (hovered && !chosen ? byElement.get(hovered) : undefined) ?? byKey.get(stop);
   const mounted = useMemo(() => floating ? (active ? [active] : []) : blocks, [floating, active, blocks]);
   const scrollOnMove = useRef(false);
+  const [focused, setFocused] = useState(false);
+  // The floating control has no pointer target until a paragraph is hovered.
+  // Avoid forcing layout for its invisible default position after every edit.
+  const needsPosition = !floating || focused || !!chosen || hovered === active?.element;
   useLayoutEffect(() => {
     const reading = readingRef.current;
-    if (!reading || !mounted.length) return;
+    if (!reading || !mounted.length || !needsPosition) return;
     const origin = reading.getBoundingClientRect().top;
     const rects = mounted.map(block => block.element.getBoundingClientRect());
     mounted.forEach(({ anchor }, index) => {
@@ -134,7 +138,7 @@ export function ReviewBlockComment({ readingRef, markdown, chosen, onChoose }: {
       if (scrollOnMove.current) button?.scrollIntoView?.({ block: "nearest" });
     });
     scrollOnMove.current = false;
-  }, [mounted, readingRef]);
+  }, [mounted, readingRef, needsPosition]);
   const move = (key: string) => {
     if (floating) {
       // The same focused button moves to the next paragraph.
@@ -157,7 +161,10 @@ export function ReviewBlockComment({ readingRef, markdown, chosen, onChoose }: {
     {mounted.map(({ element, anchor }) => <div key={floating ? "floating" : keyOf(anchor)}
       className="kh-block-comment-zone absolute" data-hovered={hovered === element ? "" : undefined}>
       <button type="button" ref={button => { if (button) buttons.current.set(keyOf(anchor), button); else buttons.current.delete(keyOf(anchor)); }} data-review-block={keyOf(anchor)}
-        tabIndex={floating || keyOf(anchor) === stop ? 0 : -1} onFocus={() => setCurrent(keyOf(anchor))}
+        tabIndex={floating || keyOf(anchor) === stop ? 0 : -1} onFocus={() => {
+          if (floating) { scrollOnMove.current = true; setFocused(true); }
+          setCurrent(keyOf(anchor));
+        }} onBlur={() => setFocused(false)}
         disabled={!!chosen && keyOf(chosen) !== keyOf(anchor)} aria-label={`Comment on paragraph: ${anchor.exact.slice(0, 80)}`}
         className="kh-block-comment-button kh-focus-ring flex size-6 items-center justify-center rounded-sm text-kh-text-muted hover:bg-kh-bg-selected hover:text-kh-selected-text"
         onPointerDown={event => event.preventDefault()}

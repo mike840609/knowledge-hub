@@ -73,3 +73,14 @@ it("is not drawn at all when no passage has a marker", async () => {
     }
   }
 });
+
+it("skips layout when there are no drawable passages", async () => {
+  const geometry = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  try {
+    for (const threads of [[], [{ ...thread, currentAnchor: { ...thread.currentAnchor, match: "OUTDATED" as const } }]]) {
+      const { root } = await renderMarkers(threads);
+      await act(async () => root.unmount());
+    }
+    expect(geometry).not.toHaveBeenCalled();
+  } finally { geometry.mockRestore(); }
+});

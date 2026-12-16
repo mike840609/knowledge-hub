@@ -19,8 +19,14 @@ function leafElement(root: HTMLElement, key: string): HTMLElement | null {
 // One document is asked about many times in a row (once per paragraph for its comment buttons), and
 // projecting it parses all of it: the last answer is kept.
 let projected: { markdown: string; blocks: Map<string, ReturnType<typeof projectReviewBlocks>[number]> } | null = null;
+// Reuse the exact projection that was used to verify the editor decorations.
+export function rememberReviewBlocks(markdown: string, blocks: CanonicalReviewBlock[]) {
+  projected = { markdown, blocks: new Map(blocks.map(block => [reviewPathKey(block.path), block])) };
+  return projected.blocks;
+}
+
 function blocksByPath(markdown: string) {
-  if (projected?.markdown !== markdown) projected = { markdown, blocks: new Map(projectReviewBlocks(markdown).map(block => [reviewPathKey(block.path), block])) };
+  if (projected?.markdown !== markdown) return rememberReviewBlocks(markdown, projectReviewBlocks(markdown));
   return projected.blocks;
 }
 
@@ -136,8 +142,8 @@ export function selectedReviewAnchor(root: HTMLElement, markdown: string, select
 /** Build a proven DOM range from canonical offsets, including collapsed soft whitespace.
  * Tight list text excludes nested lists, matching the AST paragraph leaf. */
 export function createReviewRangeResolver(root: HTMLElement, markdown: string) {
-  const blocks = blocksByPath(markdown);
   return (anchor: ReviewAnchor): Range | null => {
+  const blocks = blocksByPath(markdown);
   const key = reviewPathKey(anchor.blockPath);
   const block = blocks.get(key), element = leafElement(root, key);
   if (!element || !block?.selectable || leafText(element, block) !== shown(block) || anchor.startUtf16 < block.hidden || block.text.slice(anchor.startUtf16, anchor.endUtf16) !== anchor.exact) return null;
