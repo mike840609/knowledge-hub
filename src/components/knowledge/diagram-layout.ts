@@ -15,7 +15,7 @@ export async function inLayoutContainer<T>(draw: (container: HTMLElement) => Pro
 // A flowchart can put a whole chain on one line. Count edges as well as
 // lines, without trying to parse the diagram a second time.
 export function heavyLayout(source: string) {
-  return source.length >= 1000 || (source.match(/\n|-->|==>|-\.->|->>/g)?.length ?? 0) >= 24;
+  return source.length >= 1000 || (source.match(/\n|->|=>/g)?.length ?? 0) >= 24;
 }
 
 export async function waitForQuiet(wanted: () => boolean) {
