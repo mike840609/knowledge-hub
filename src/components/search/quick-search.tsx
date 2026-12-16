@@ -535,7 +535,13 @@ export function QuickSearch({
             </div>
             {split ? (
               <div className="min-w-0 flex-1">
-                <SearchPreview documentId={preview.id} hovered={preview.hovered} terms={terms} onLeave={() => setOpen(false)} />
+                <SearchPreview
+                  documentId={preview.id}
+                  summary={(trimmed ? hits : recents).find(hit => hit.documentId === preview.id)}
+                  hovered={preview.hovered}
+                  terms={terms}
+                  onLeave={() => setOpen(false)}
+                />
               </div>
             ) : null}
             </div>

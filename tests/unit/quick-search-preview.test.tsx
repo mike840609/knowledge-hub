@@ -313,3 +313,24 @@ describe("SearchPreview", () => {
     expect(peeks()).toEqual(["/api/documents/doc-b/peek?brief"]);
   });
 });
+
+it("shows the hovered result's highlighted passage without waiting for its Markdown", async () => {
+  stubWidth(true);
+  await search("deploy");
+  const next = document.querySelectorAll('[role="option"] button')[1];
+  vi.useFakeTimers();
+  try {
+    const before = peeks().length;
+    await act(async () => { next.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    expect(peeks()).toHaveLength(before);
+    expect(preview()?.querySelector("h2")?.textContent).toBe("Beta");
+    expect(preview()?.querySelector("mark")?.textContent).toBe("deploy");
+    expect(preview()?.textContent).toContain("deploy on Friday");
+    expect(preview()?.textContent).not.toContain("Alpha");
+    await act(async () => vi.advanceTimersByTimeAsync(200));
+    expect(preview()?.textContent).toContain("Beta body");
+    expect(preview()?.textContent).not.toContain("deploy on Friday");
+  } finally {
+    vi.useRealTimers();
+  }
+});

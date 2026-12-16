@@ -1,5 +1,7 @@
 "use client";
 
+import { plainSearchSnippet } from "@/lib/search-snippet";
+import { HighlightedSearchText } from "./highlighted-search-text";
 import { FileText } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import type { MarkdownRenderer as MarkdownRendererType } from "@/components/knowledge/markdown-renderer";
@@ -8,6 +10,12 @@ export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 
+type Summary = {
+  documentId: string;
+  title: string;
+  snippet: string;
+  snippetClipped?: { start: boolean; end: boolean };
+};
 type Shown = { id: string; preview: Preview | null; failed: boolean };
 type Renderer = ComponentType<Parameters<typeof MarkdownRendererType>[0]>;
 
@@ -27,7 +35,7 @@ const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
  * The palette is on every workspace page, the reader's renderer (Markdown, highlighter, diagrams) is not:
  * it is imported when a preview is first mounted, so it stays out of every page's first load.
  */
-export function SearchPreview({ documentId, hovered = false, terms, onLeave }: { hovered?: boolean; documentId: string | null; terms: readonly string[]; onLeave: () => void }) {
+export function SearchPreview({ documentId, summary, hovered = false, terms, onLeave }: { summary?: Summary; hovered?: boolean; documentId: string | null; terms: readonly string[]; onLeave: () => void }) {
   const cache = useRef(new Map<string, Preview>());
   const [shown, setShown] = useState<Shown | null>(null);
   const [Renderer, setRenderer] = useState<Renderer | null>(null);
@@ -125,6 +133,18 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
           {markdownOpensWithHeading(preview.markdown) ? null : <h2 className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
           <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} preview={preview} terms={terms} Renderer={Renderer} />
         </>
+      ) : summary?.documentId === documentId ? (
+        <div aria-busy="true">
+          <h2 className="mb-4 text-page-title font-semibold text-kh-text">
+            <HighlightedSearchText text={summary.title} terms={terms} />
+          </h2>
+          {summary.snippet ? (
+            <p className="break-words text-body leading-relaxed text-kh-text">
+              <HighlightedSearchText text={plainSearchSnippet(summary.snippet, summary.snippetClipped)} terms={terms} />
+            </p>
+          ) : <Skeleton className="h-4 w-5/6" />}
+          <p role="status" className="sr-only">Loading preview</p>
+        </div>
       ) : (
         <>
           <p role="status" className="sr-only">Loading preview</p>
