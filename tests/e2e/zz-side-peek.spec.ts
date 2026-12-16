@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./fixtures/test";
-import { ROUND_TRIP, mySpace, openKnowledge, row, unique } from "./fixtures/organize";
+import { ROUND_TRIP, mySpace, openKnowledge, revealAppendedNote, row, unique } from "./fixtures/organize";
 
 /**
  * Side peek split (Notion-style 50/50): a row's "Open in side peek" action
@@ -156,6 +156,7 @@ test("the workspace tree opens a side peek beside Sources", async ({ page }) => 
   const tree = page.getByRole("navigation", { name: "Document tree", exact: true });
   const notes = tree.getByRole("button", { name: "Notes", exact: true });
   if (await notes.getAttribute("aria-expanded") === "false") await notes.click();
+  await revealAppendedNote(page.getByRole("complementary", { name: "Knowledge explorer" }), title);
   await tree.getByRole("treeitem", { name: title, exact: true }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open in side peek" }).click();
 

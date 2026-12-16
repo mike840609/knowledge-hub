@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
-import { ROUND_TRIP, mySpace, openKnowledge, row, unique } from "./fixtures/organize";
+import { ROUND_TRIP, header, mySpace, openKnowledge, row, unique } from "./fixtures/organize";
 import { openPalette } from "./fixtures/palette";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS: a workspace with a SOURCE_MANAGED source in it, read here and never changed.
@@ -108,7 +108,7 @@ test("R is unbound; the folder menu opens Rename", async ({ page }) => {
   await row(page, folder).focus();
   await page.keyboard.press("r");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await row(page, folder).click({ button: "right" });
+  await header(page, folder).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Rename folder", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Rename folder" })).toBeVisible(ROUND_TRIP);
 });
@@ -237,7 +237,7 @@ test("the row menu offers actions without single-letter key hints", async ({ pag
 
 test("a folder row's menu is Share link, what changes the folder, then Archive alone", async ({ page }) => {
   const { folder } = await setUp(page);
-  await row(page, folder).click({ button: "right" });
+  await header(page, folder).click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible(ROUND_TRIP);
   const shape = await menuShape(page.getByRole("menu"));
   expect(shape).toEqual(["Share link…", RULE, "New document here", "New folder here", "Rename folder", "Move folder…", RULE, "Archive folder"]);

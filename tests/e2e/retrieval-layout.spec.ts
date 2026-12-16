@@ -1,3 +1,4 @@
+import { revealAppendedNote } from "./fixtures/organize";
 import { expect, test, type Page } from "./fixtures/test";
 import { personalWorkspaceId as mySpace, recordedAsRecent } from "./fixtures/my-space";
 
@@ -26,14 +27,15 @@ test("Knowledge stays in the desktop sidebar at 1024px and moves to Menu below i
   const sidebar = page.locator("aside").filter({ has: primary });
   await expect(sidebar.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible(ROUND_TRIP);
   await expect(sidebar).toHaveCSS("width", "272px");
-  await expect(explorer.getByRole("link", { name: title, exact: true })).toBeVisible(ROUND_TRIP);
+  await revealAppendedNote(explorer, title);
 
   await page.setViewportSize({ width: 1023, height: 800 });
   await expect(explorer).toBeHidden();
   await page.getByRole("button", { name: "Open menu", exact: true }).click();
   const menu = page.getByRole("dialog", { name: "Menu", exact: true });
   await expect(menu.getByRole("navigation", { name: "Primary", exact: true })).toBeVisible();
-  await menu.getByRole("link", { name: title, exact: true }).click();
+  const noteLink = await revealAppendedNote(menu, title);
+  await noteLink.click();
   await expect(page).toHaveURL(new RegExp(`${note.documentId}$`), ROUND_TRIP);
   await expect(menu).toHaveCount(0);
 
@@ -148,7 +150,8 @@ test("the drawer closes when the page changes from outside it", async ({ page })
   const menu = page.getByRole("dialog", { name: "Menu", exact: true });
   // Reach the second document from the drawer, so both history entries are client-side.
   await trigger.click();
-  await menu.getByRole("link", { name: secondTitle, exact: true }).click();
+  const noteLink = await revealAppendedNote(menu, secondTitle);
+  await noteLink.click();
   await expect(page).toHaveURL(new RegExp(`${second.documentId}$`), ROUND_TRIP);
 
   await trigger.click();

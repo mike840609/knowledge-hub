@@ -48,6 +48,20 @@ export async function openKnowledge(page: Page, workspaceId: string) {
 }
 
 export const row = (page: Page, name: string) => page.getByRole("treeitem", { name, exact: true });
+/** API-created notes are appended to Notes. Scroll there as a reader would
+ * so the link exists even when only a window of a large tree is mounted. */
+export async function revealAppendedNote(container: Locator, title: string) {
+  const link = container.getByRole("link", { name: title, exact: true });
+  const tree = container.getByRole("navigation", { name: "Document tree", exact: true });
+  await expect(async () => {
+    if (!await link.isVisible()) {
+      await tree.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    }
+    await expect(link).toBeVisible({ timeout: 1000 });
+  }).toPass(ROUND_TRIP);
+  return link;
+}
+
 /** A folder row's own header, which is where its menu is — the treeitem also holds everything inside it. */
 export const header = (page: Page, name: string) => row(page, name).locator(":scope > div").first();
 export const toast = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text });
