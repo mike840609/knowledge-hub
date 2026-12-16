@@ -1,4 +1,6 @@
 "use client";
+
+import { scheduleNotePrefetch } from "@/components/knowledge/note-prefetch";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -192,6 +194,13 @@ export function QuickSearch({
   // not anything is previewable yet: a palette that resized itself as results came and went would move both
   // its edges on every keystroke.
   const split = useIsWide();
+  const activeHref = enabled && open && split && !composing && activeRow?.kind === "hit"
+    ? `/w/${workspaceId}/knowledge/${activeRow.hit.sourceId}/${activeRow.hit.documentId}`
+    : null;
+  useEffect(() => {
+    if (!activeHref || !router?.prefetch) return;
+    return scheduleNotePrefetch(workspaceId, activeHref, (href, options) => router.prefetch(href, options));
+  }, [activeHref, router, workspaceId]);
   // An action row previews nothing. With no row at all — a search in flight — the previewed document stays,
   // rather than blanking on every keystroke.
   const [previewId, setPreviewId] = useState<string | null>(null);
