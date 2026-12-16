@@ -24,6 +24,7 @@ export function TreeFilter({ value, onChange, onClose }: { value: string; onChan
         ref={inputRef}
         id="tree-filter"
         type="search"
+        aria-keyshortcuts="Escape"
         placeholder="Filter documents and sources"
         autoComplete="off"
         value={value}
