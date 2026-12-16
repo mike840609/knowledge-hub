@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { OwnerReviewThreadView, ReviewAnchor, ReviewThreadView } from "@/modules/knowledge/domain/document-review";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -232,6 +232,8 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
 }) {
   // Which previews cut their remark short: only those have more to show when opened.
   const [clamped, setClamped] = useState<Record<string, boolean>>({});
+  // Stable, so a preview's measuring effect does not re-run (and reflow the page) on every render of the list.
+  const reportClamped = useCallback((threadId: string, value: boolean) => setClamped(previous => previous[threadId] === value ? previous : { ...previous, [threadId]: value }), []);
   const [pendingHide, setPendingHide] = useState<{ threadId: string; commentId?: string }>();
   const [pendingDelete, setPendingDelete] = useState<{ threadId: string; commentId: string }>();
   const [editing, setEditing] = useState<string>();
@@ -358,7 +360,7 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
             ? <p className="text-kh-text-muted">Comment deleted by author</p>
             : editing === comment.id && canEdit && !compact
               ? <ReviewReplyForm label="Edit comment" submitLabel="Save" signInHref={reauthHref} initial={comment.body} onCancel={() => setEditing(undefined)} onSubmit={async body => { await author!.edit(thread.id, comment.id, body); setEditing(undefined); }} />
-              : <CommentBody body={comment.body} compact={compact} mentions={comment.mentions} onClamped={index === 0 ? value => setClamped(previous => previous[thread.id] === value ? previous : { ...previous, [thread.id]: value }) : undefined} />}
+              : <CommentBody body={comment.body} compact={compact} mentions={comment.mentions} clampKey={thread.id} onClamped={index === 0 ? reportClamped : undefined} />}
           </div>
         </li>; })}</ol>
         {/* What follows the remarks starts on their column, past an empty avatar column; a ghost button's -ml-3 puts its label, not its box, there. */}
@@ -412,17 +414,20 @@ function Avatar({ name }: { name?: string | null }) {
 }
 
 /** A remark as text, its http(s) links made links; a preview is held to two lines and says whether it was cut. */
-function CommentBody({ body, compact, onClamped, mentions }: { body: string; compact: boolean; onClamped?: (clamped: boolean) => void; mentions?: readonly MentionedPerson[] }) {
+function CommentBody({ body, compact, clampKey, onClamped, mentions }: { body: string; compact: boolean; clampKey?: string; onClamped?: (key: string, clamped: boolean) => void; mentions?: readonly MentionedPerson[] }) {
   const ref = useRef<HTMLParagraphElement>(null);
   useLayoutEffect(() => {
     const element = ref.current;
-    if (!element || !onClamped) return;
-    const measure = () => onClamped(compact && element.scrollHeight > element.clientHeight + 1);
+    if (!element || !onClamped || clampKey === undefined) return;
+    // Re-run only when this preview changes (onClamped is stable): run on every render of the list, this
+    // synchronous read forced a layout of the whole page mid-commit, once per comment. Measured here, not
+    // only by the observer, so "Expand comment" is drawn in the same frame as the clamped preview.
+    const measure = () => onClamped(clampKey, compact && element.scrollHeight > element.clientHeight + 1);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [compact, body, onClamped]);
+  }, [compact, body, clampKey, onClamped]);
   return <p ref={ref} className={`whitespace-pre-wrap break-words ${compact ? "line-clamp-2" : ""}`}>
     {linkify(body).map((part, index) => part.href
       ? <a key={index} href={part.href} target="_blank" rel="noopener noreferrer" className="font-medium text-kh-link underline decoration-kh-link underline-offset-2 kh-focus-ring" onClick={event => event.stopPropagation()}>{part.text}</a>

@@ -106,6 +106,17 @@ test("a lone remark cut short by the preview can be opened", () => {
   vi.restoreAllMocks();
 });
 
+test("a re-render of the list does not measure its previews again (a forced layout of the page each time)", () => {
+  let observed = 0;
+  vi.stubGlobal("ResizeObserver", class { observe() { observed++; } unobserve() {} disconnect() {} });
+  const threads = [thread("t1", [0], "Para zero.", "One remark."), thread("t2", [1], "Para one.", "Another.")];
+  renderList(threads, { writesEnabled: false });
+  const first = observed;
+  act(() => root!.render(createElement(ReviewThreadList, { threads: threads as never, ...props, writesEnabled: false })));
+  expect(first).toBeGreaterThan(0);
+  expect(observed).toBe(first);
+});
+
 test("a reader who is not signed in is offered sign-in to reply on an open discussion", () => {
   renderList([thread("t1", [0], "Para zero."), { ...thread("t2", [1], "Para one."), status: "RESOLVED" as never }], { writesEnabled: false, signInHref: "/?returnTo=%2Fs%2Fabc%2Fopen" });
   const links = Array.from(host.querySelectorAll("a")).filter(link => link.textContent === "Sign in to reply");
