@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { ExpandDiagram } from "./expand-diagram";
 import { codeAsWritten } from "./copy-code-button";
 import { DIAGRAM_REASONS, diagrams, readTheme, subscribeTheme, type DiagramOutcome } from "./mermaid-queue";
 
@@ -24,6 +25,7 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
   const asked = useRef<{ theme: string; index: number; text: string } | null>(null);
   const request = useRef(0);
   const [outcome, setOutcome] = useState<DiagramOutcome | null>(null);
+  const [large, setLarge] = useState(false);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "");
 
   useLayoutEffect(() => {
@@ -70,6 +72,7 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
       if (mine !== request.current) return;
       // Not an answer about this source: Mermaid may load next time, so the next refresh asks again.
       if ("reason" in result && result.reason === DIAGRAM_REASONS.unloaded) asked.current = null;
+      setLarge(!!element.querySelector("code[data-large-diagram]"));
       setOutcome(result);
     });
   }, [theme, children]);
@@ -98,6 +101,7 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
         <summary className={drawn ? "kh-focus-ring rounded-md text-body-sm font-medium text-kh-text-muted print:hidden" : "hidden"}>Source</summary>
         {children}
       </details>
+      {drawn && large && <ExpandDiagram drawing={drawn} />}
       {outcome && "reason" in outcome && (
         <p data-diagram-reason className="-mt-2 mb-4 text-caption text-kh-text-muted">
           {outcome.reason}

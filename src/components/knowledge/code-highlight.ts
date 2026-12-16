@@ -1,3 +1,4 @@
+import { heavyLayout } from "./diagram-layout";
 import type { Element, ElementContent, Root, RootContent } from "hast";
 import dockerfile from "highlight.js/lib/languages/dockerfile";
 import groovy from "highlight.js/lib/languages/groovy";
@@ -197,7 +198,11 @@ export function rehypeCodeLines() {
   return (tree: Root) => {
     visit(tree, "element", (node, _index, parent) => {
       if (node.tagName !== "code" || parent?.type !== "element" || parent.tagName !== "pre") return;
-      node.properties.dataLines = lineCount(textOf(node));
+      const text = textOf(node);
+      node.properties.dataLines = lineCount(text);
+      // Mark large previews before the first paint, including the editor's
+      // read-only rendering. Keep the source in its original code element.
+      if (languageOf(node) === "mermaid" && heavyLayout(text.replace(/\n$/, ""))) node.properties.dataLargeDiagram = "true";
       return SKIP;
     });
   };

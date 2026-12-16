@@ -183,6 +183,38 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   background-color: var(--kh-text);
 }
 
+/* A stable viewport and a separate source/expand row. Only an explicit
+   disclosure may increase the row height. Printing retains the full SVG. */
+@media screen {
+  figure[data-mermaid]:has(code[data-large-diagram]):not(:has([data-diagram-reason])) {
+    --diagram-window: clamp(17rem, 50svh, 32rem);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--diagram-window) minmax(2rem, auto);
+    min-height: 0 !important;
+    height: auto !important;
+  }
+  figure[data-mermaid]:has(code[data-large-diagram]):not(:has(img[data-diagram], [data-diagram-reason])) {
+    height: calc(var(--diagram-window) + 2rem) !important;
+  }
+  figure[data-mermaid]:has(code[data-large-diagram]):not(:has(img[data-diagram], [data-diagram-reason])) > details {
+    grid-row: 1 / -1;
+    overflow: auto;
+  }
+  figure[data-mermaid]:has(code[data-large-diagram]):has(img[data-diagram]) > div {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior-x: contain;
+  }
+  figure[data-mermaid]:has(code[data-large-diagram]):has(img[data-diagram]) > details {
+    grid-area: 2 / 1;
+    min-width: 0;
+  }
+  figure[data-mermaid]:has(code[data-large-diagram]) > details > summary {
+    width: fit-content;
+  }
+}
+
 @layer components {
   /* The one focus idiom. Every interactive surface composes this instead of
      spelling out its own ring/outline pair. */

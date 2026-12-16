@@ -149,6 +149,21 @@ test.describe("mermaid in the reader", () => {
     const box = image(figure).locator("xpath=..");
     expect(await box.evaluate((element) => element.scrollWidth > element.clientWidth)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const expand = figure.getByRole("button", { name: "Expand diagram" });
+    const before = (await figure.boundingBox())!.height;
+    const original = await image(figure).getAttribute("src");
+    await expand.click();
+    const dialog = page.getByRole("dialog", { name: "Diagram preview" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator("img")).toHaveAttribute("src", original!);
+    await dialog.getByRole("button", { name: "Actual size" }).click();
+    await dialog.getByRole("button", { name: "Zoom in" }).click();
+    await expect(dialog.getByRole("button", { name: "Actual size" })).toHaveText("125%");
+    await page.keyboard.press("Escape");
+    await expect(dialog).not.toBeVisible();
+    await expect(expand).toBeFocused();
+    expect((await figure.boundingBox())!.height).toBe(before);
+
   });
 
   test("when the server sends the open page its source again, a diagram is drawn again only if the source is other than it was", async ({ page }) => {
