@@ -11,11 +11,11 @@ import { reviewRequest } from "./review-thread-list";
  */
 export function useShareCommentUnread(documentId: string) {
   const reads = useNotificationReads();
-  const [result, setResult] = useState<{ reads: typeof reads; documentId: string; ids: string[] }>();
+  const [result, setResult] = useState<{ documentId: string; ids: string[] }>();
   useEffect(() => {
     let live = true;
     void reads.ownerThreads().then(threads => {
-      if (live) setResult({ reads, documentId, ids: threads.get(documentId) ?? [] });
+      if (live) setResult({ documentId, ids: threads.get(documentId) ?? [] });
     }, () => { if (live) setResult(undefined); });
     return () => { live = false; };
   }, [documentId, reads]);
@@ -32,9 +32,14 @@ export function useShareCommentUnread(documentId: string) {
         return;
       }
     }
+    // The shared refresh swaps out its cache before the next fetch settles.
+    // Keep other discussions actionable throughout that interval.
+    setResult(current => current?.documentId === documentId
+      ? { documentId, ids: threadId ? current.ids.filter(id => id !== threadId) : [] }
+      : current);
     refresh();
   }, [documentId, refresh]);
-  const unread = result?.reads === reads && result.documentId === documentId ? result.ids : undefined;
+  const unread = result?.documentId === documentId ? result.ids : undefined;
   const unreadThreadIds = useMemo(() => new Set(unread), [unread]);
   return { unreadCount: unread?.length ?? 0, unreadThreadIds, refresh, markRead };
 }
