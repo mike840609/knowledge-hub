@@ -3,16 +3,14 @@
 import { FileText } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import type { MarkdownRenderer as MarkdownRendererType } from "@/components/knowledge/markdown-renderer";
-import { termRanges, scrollToFirstShown } from "./search-ranges";
+import { PreviewWindow, type Preview } from "./preview-window";
 export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 
-type Preview = { title: string; markdown: string };
 type Shown = { id: string; preview: Preview | null; failed: boolean };
 type Renderer = ComponentType<Parameters<typeof MarkdownRendererType>[0]>;
 
-const HIGHLIGHT = "search-preview";
 /** Arrow keys held down pass over rows faster than this; only the row that is stopped on is fetched. */
 const PREVIEW_DELAY_MS = 120;
 // Coalesce rows crossed in one fast mouse movement without the keyboard delay.
@@ -58,8 +56,15 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
         if (!response.ok) throw new Error("Preview unavailable");
         const { title, markdown } = await response.json() as Preview;
         if (controller.signal.aborted) return;
-        cache.current.set(documentId, { title, markdown });
-        setShown({ id: documentId, preview: { title, markdown }, failed: false });
+        const preview: Preview = { title, markdown };
+        if (markdown.length >= 12000) {
+          const analysis = await import("@/components/knowledge/editor/document-analysis").catch(() => null);
+          preview.offsets = await analysis?.analyze("preview", markdown, controller.signal);
+          if (controller.signal.aborted) return;
+        }
+        cache.current.set(documentId, preview);
+        if (cache.current.size > 12) cache.current.delete(cache.current.keys().next().value!);
+        setShown({ id: documentId, preview, failed: false });
       } catch {
         if (!controller.signal.aborted) setShown({ id: documentId, preview: null, failed: true });
       }
@@ -79,16 +84,6 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
     return shown?.id === documentId ? shown : null;
   }, [documentId, cached, shown]);
   const preview = current?.preview ?? null;
-
-  useEffect(() => {
-    const body = bodyRef.current;
-    if (!body || !current?.preview || !Renderer) return;
-    const ranges = termRanges(body, terms);
-    scrollToFirstShown(body, ranges);
-    if (!supportsHighlights()) return;
-    CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges));
-    return () => { CSS.highlights.delete(HIGHLIGHT); };
-  }, [current, terms, Renderer]);
 
   // An in-page anchor scrolls the preview. A link opened elsewhere — a new tab, a modified click, another
   // app — leaves everything as it is. Any other link navigates, and the palette closes first rather than
@@ -128,7 +123,7 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
         <>
           {/* A title inside another page (`page-title`); a document's own opening H1 is drawn by the prose instead. */}
           {markdownOpensWithHeading(preview.markdown) ? null : <h2 className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
-          <Renderer markdown={preview.markdown} unresolvedAsText />
+          <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} preview={preview} terms={terms} Renderer={Renderer} />
         </>
       ) : (
         <>
@@ -142,10 +137,6 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
       )}
     </div>
   );
-}
-
-function supportsHighlights(): boolean {
-  return typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
 }
 
 function decodeURIComponentSafe(value: string): string {

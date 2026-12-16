@@ -3,7 +3,7 @@ import { MAY_LINK_TO_A_DOCUMENT } from "@/modules/knowledge/domain/document-link
 import type { CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import type { OutlineEntry } from "@/shared/markdown/outline";
 
-type Results = { review: CanonicalReviewBlock[]; links: string; outline: OutlineEntry[] };
+type Results = { preview: number[]; review: CanonicalReviewBlock[]; links: string; outline: OutlineEntry[] };
 export type AnalysisRequest = { id: number; kind: keyof Results; markdown: string };
 export type AnalysisResponse = { id: number; result?: Results[keyof Results] };
 
