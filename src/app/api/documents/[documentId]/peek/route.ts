@@ -16,6 +16,12 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     // `?brief`: the document and what reading it needs, without the header's facts (the Inbox pane). An
     // archived document is still read there, read-only, so its discussions can be seen and settled.
     const query = new URL(request.url).searchParams;
+    // Search only shows active notes. getDocument checks membership and
+    // visibility of both the document and its source in the same read.
+    if (query.has("preview") && !query.has("paste")) {
+      const { currentRevision: { id, title, markdown } } = await services.queries.getDocument(caller, documentId);
+      return { title, markdown, revisionId: id };
+    }
     const brief = query.has("brief") && !query.has("paste");
     const view = brief ? await services.queries.getDocument(caller, documentId, { includeArchived: true }) : await services.queries.getDocument(caller, documentId);
     const source = brief ? await services.queries.getSource(caller, view.sourceId, { includeArchived: true }) : await services.queries.getSource(caller, view.sourceId);

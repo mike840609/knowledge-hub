@@ -503,3 +503,28 @@ it.each<[boolean, string[], boolean]>([
   expect(injected.listLinkTargets).toHaveBeenCalledWith(injected.caller, "w1");
   expect(await response.json()).toEqual({ documentId: "d1", sourceId: "s1", workspaceId: "w1", title: "Guide", pageIcon: "🌿", mention });
 });
+
+const preview = () => GET(new Request("http://hub.test/api/documents/d1/peek?preview"), {
+  params: Promise.resolve({ documentId: "d1" }),
+});
+
+it("reads only the current revision for a search preview, without the link graph or header", async () => {
+  injected.getDocument.mockResolvedValue({ currentRevision: { id: "r1", title: "Guide", markdown: "Notes", metadata: {} } });
+  const response = await preview();
+  expect(injected.getDocument).toHaveBeenCalledWith(injected.caller, "d1");
+  expect(await response.json()).toEqual({ revisionId: "r1", title: "Guide", markdown: "Notes" });
+  expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(injected.getSource).not.toHaveBeenCalled();
+  expect(injected.getDocumentLinks).not.toHaveBeenCalled();
+  expect(injected.getKnowledgeExplorerModel).not.toHaveBeenCalled();
+});
+
+it("does not opt into archived content when preview and brief are combined", async () => {
+  injected.getDocument.mockRejectedValue(new DocumentNotFoundError());
+  const response = await GET(new Request("http://hub.test/api/documents/d1/peek?preview&brief"), {
+    params: Promise.resolve({ documentId: "d1" }),
+  });
+  expect(injected.getDocument).toHaveBeenCalledWith(injected.caller, "d1");
+  expect(response.status).toBe(404);
+  expect(injected.getDocumentLinks).not.toHaveBeenCalled();
+});

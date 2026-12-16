@@ -121,7 +121,7 @@ it("lists each result with its matched passage, and previews the first one on a 
   const rows = [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent);
   expect(rows[0]).toContain("Alpha");
   expect(rows[0]).toContain("the deploy runbook");
-  expect(peeks()).toEqual(["/api/documents/doc-a/peek?brief"]);
+  expect(peeks()).toEqual(["/api/documents/doc-a/peek?preview"]);
   expect(preview()?.textContent).toContain("Alpha body about Deploy");
 });
 
@@ -278,7 +278,7 @@ describe("SearchPreview", () => {
     }
     // Each visit marks the terms afresh; the old marks went with the old text.
     expect(marksAfterVisit.every((count) => count > 0)).toBe(true);
-    expect(peeks()).toEqual(["/api/documents/doc-a/peek?brief"]);
+    expect(peeks()).toEqual(["/api/documents/doc-a/peek?preview"]);
   });
 
   it("never shows the previous document under a new selection", async () => {
@@ -300,7 +300,7 @@ describe("SearchPreview", () => {
       await act(async () => vi.advanceTimersByTimeAsync(10));
       await hover("doc-b");
       await act(async () => vi.advanceTimersByTimeAsync(40));
-      expect(peeks()).toEqual(["/api/documents/doc-b/peek?brief"]);
+      expect(peeks()).toEqual(["/api/documents/doc-b/peek?preview"]);
     } finally {
       vi.useRealTimers();
     }
@@ -310,6 +310,6 @@ describe("SearchPreview", () => {
     await show("doc-a");
     await show("doc-b");
     await wait(200);
-    expect(peeks()).toEqual(["/api/documents/doc-b/peek?brief"]);
+    expect(peeks()).toEqual(["/api/documents/doc-b/peek?preview"]);
   });
 });

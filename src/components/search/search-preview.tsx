@@ -51,8 +51,7 @@ export function SearchPreview({ documentId, hovered = false, terms, onLeave }: {
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        // `?brief`: title and Markdown only, without the breadcrumb and header facts the side peek needs.
-        const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/peek?brief`, { signal: controller.signal, cache: "no-store" });
+        const response = await fetch(`/api/documents/${encodeURIComponent(documentId)}/peek?preview`, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Preview unavailable");
         const { title, markdown } = await response.json() as Preview;
         if (controller.signal.aborted) return;
