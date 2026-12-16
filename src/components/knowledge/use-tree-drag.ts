@@ -24,15 +24,24 @@ export function useTreeDrag(input: Input) {
   latestItems.current = input.items;
   const [enabled, setEnabled] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
-  const [indicator, setIndicator] = useState<TreeDragIndicator>(null);
+  // Drawn straight into the DOM, not held as state: as state, each row the pointer crossed re-rendered
+  // every row of the tree (on a 2,000-row source, one full render per row crossed).
+  const lineRef = useRef<HTMLDivElement>(null);
+  const intoRow = useRef<HTMLElement | null>(null);
   const indicatorRef = useRef<TreeDragIndicator>(null);
-  const updateIndicator = (next: TreeDragIndicator) => {
+  const updateIndicator = (next: TreeDragIndicator, row?: HTMLElement) => {
     const previous = indicatorRef.current;
     if (previous === null && next === null) return;
     if (previous?.kind === "into" && next?.kind === "into" && previous.nodeId === next.nodeId) return;
     if (previous?.kind === "line" && next?.kind === "line" && previous.top === next.top && previous.left === next.left && previous.width === next.width) return;
     indicatorRef.current = next;
-    setIndicator(next);
+    intoRow.current?.classList.remove("kh-tree-drop-into");
+    intoRow.current = next?.kind === "into" ? row ?? null : null;
+    intoRow.current?.classList.add("kh-tree-drop-into");
+    const line = lineRef.current;
+    if (!line) return;
+    line.hidden = next?.kind !== "line";
+    if (next?.kind === "line") Object.assign(line.style, { top: `${next.top}px`, left: `${next.left}px`, width: `${next.width}px` });
   };
   const dragging = useRef<string | null>(null);
   const destinations = useRef<ReadonlySet<string>>(new Set());
@@ -151,7 +160,7 @@ export function useTreeDrag(input: Input) {
       event.preventDefault(); event.dataTransfer.dropEffect = "move";
       const rect = event.currentTarget.getBoundingClientRect();
       if (zone === "into") {
-        updateIndicator({ kind: "into", nodeId });
+        updateIndicator({ kind: "into", nodeId }, event.currentTarget);
         if (input.isCollapsed(nodeId) && expandFor.current !== nodeId) {
           clearExpand(); expandFor.current = nodeId;
           expandTimer.current = window.setTimeout(() => { input.expandFolder(nodeId); expandFor.current = null; }, 500);
@@ -228,6 +237,6 @@ export function useTreeDrag(input: Input) {
     },
     onDragEnd: () => cleanup(),
   });
-  return { rowProps, indicator, draggingId, isBusy: () => busy.current || dragging.current !== null,
+  return { rowProps, lineRef, draggingId, isBusy: () => busy.current || dragging.current !== null,
     invalidatePending: () => { operation.current++; focusWaiting.current = false; } };
 }

@@ -125,9 +125,41 @@ describe("tree dragging", () => {
       row.dispatchEvent(event);
     };
     act(() => { fire(rowFor("A"), "dragstart"); fire(target, "dragover"); });
-    expect(container.querySelector(".kh-tree-drop-line")).not.toBeNull();
+    expect(container.querySelector<HTMLElement>(".kh-tree-drop-line")!.hidden).toBe(false);
     act(() => { fire(target, "dragleave"); });
-    expect(container.querySelector(".kh-tree-drop-line")).toBeNull();
+    expect(container.querySelector<HTMLElement>(".kh-tree-drop-line")!.hidden).toBe(true);
+  });
+  it("draws the drop line and the folder target without re-rendering the tree", () => {
+    const folderItem = { type: "folder", id: "f:F", parentId: null, label: "F", position: 3, status: "ACTIVE" } as KnowledgeTreeItem;
+    let commits = 0;
+    render({ items: [...items, folderItem] }, () => { commits++; });
+    const box = (top: number) => () => ({ top, bottom: top + 20, height: 20, left: 0, right: 100, width: 100, x: 0, y: top, toJSON: () => ({}) });
+    const folderRow = container.querySelector<HTMLElement>('[data-row-node-id="f:F"]')!;
+    rowFor("B").getBoundingClientRect = box(20);
+    rowFor("C").getBoundingClientRect = box(40);
+    folderRow.getBoundingClientRect = box(60);
+    const transfer = { effectAllowed: "", dropEffect: "", setData: vi.fn() };
+    const fire = (row: HTMLElement, type: string, clientY: number) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperties(event, { dataTransfer: { value: transfer }, clientY: { value: clientY } });
+      row.dispatchEvent(event);
+    };
+    act(() => { fire(rowFor("A"), "dragstart", 0); });
+    const started = commits;
+    const line = container.querySelector<HTMLElement>(".kh-tree-drop-line")!;
+    act(() => { fire(rowFor("B"), "dragover", 35); });
+    expect(line.hidden).toBe(false);
+    expect(line.style.top).toBe("40px");
+    act(() => { fire(rowFor("C"), "dragover", 55); });
+    expect(line.style.top).toBe("60px");
+    act(() => { fire(folderRow, "dragover", 70); });
+    expect(line.hidden).toBe(true);
+    expect(folderRow.classList.contains("kh-tree-drop-into")).toBe(true);
+    act(() => { fire(rowFor("B"), "dragover", 35); });
+    expect(folderRow.classList.contains("kh-tree-drop-into")).toBe(false);
+    expect(line.hidden).toBe(false);
+    // Every row the pointer crossed used to re-render the whole tree.
+    expect(commits).toBe(started);
   });
   it("restores focus when the refreshed tree arrives before the request resolves", async () => {
     let finish: (value: boolean) => void = () => {};

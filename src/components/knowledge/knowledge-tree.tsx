@@ -177,7 +177,7 @@ function TreeNodeRow({
         {...drag.rowProps(item.id)}
         actions={actions}
         onRun={onRunAction}
-        className={`kh-interactive-row group relative flex kh-rail-row items-center ${drag.draggingId === item.id ? "kh-tree-drag-source" : ""} ${drag.indicator?.kind === "into" && drag.indicator.nodeId === item.id ? "kh-tree-drop-into" : ""}`}
+        className={`kh-interactive-row group relative flex kh-rail-row items-center ${drag.draggingId === item.id ? "kh-tree-drag-source" : ""}`}
       >
         <button
           type="button"
@@ -606,7 +606,8 @@ export function KnowledgeTree({
     <div aria-live="polite" aria-atomic="true" className="sr-only">
       <p key={announcement.sequence}>{announcement.text}</p>
     </div>
-    {drag.indicator?.kind === "line" ? <div className="kh-tree-drop-line" aria-hidden="true" style={{ top: drag.indicator.top, left: drag.indicator.left, width: drag.indicator.width }} /> : null}
+    {/* Shown, hidden and placed by the drag hook itself (use-tree-drag.ts). */}
+    <div ref={drag.lineRef} className="kh-tree-drop-line" aria-hidden="true" hidden />
     <ul
       ref={treeRef}
       role="tree"
