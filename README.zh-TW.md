@@ -26,6 +26,8 @@
 
 ## 快速開始
 
+單人自架可以[用 Docker Compose 啟動完整應用程式](docs/deployment.zh-TW.md#docker-compose)。本機開發請依照下方步驟。
+
 <a name="前置需求"></a>
 
 準備 Node.js 24、Git、make 和 Docker Compose v2。安裝時優先使用 pnpm 12，未安裝時自動改用 npm。

@@ -1,0 +1,69 @@
+name: Self-hosted container
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.self-hosted.yaml
+      - scripts/self-host*.sh
+      - scripts/test/self-host*
+      - .github/workflows/container.yml
+      - next.config.ts
+      - package*.json
+  workflow_run:
+    workflows: [Phase 2 Dev Gate]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  container:
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_sha == github.sha)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    env:
+      KH_IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+      KH_PORT: "3191"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Build and boot from an empty database
+        run: |
+          bash scripts/self-host.sh init
+          test "$(stat -c '%a' .env.self-hosted)" = 600
+          docker pull mariadb:10.11
+          bash scripts/self-host.sh compose build app
+          bash scripts/self-host.sh up --no-build --pull never
+      - name: Verify authentication, migrations and persistence
+        run: |
+          path=$(node scripts/test/self-host.mjs)
+          bash scripts/self-host.sh compose down
+          bash scripts/self-host.sh up --no-build --pull never
+          node scripts/test/self-host.mjs "$path"
+      - name: Publish the tested main image
+        if: github.event_name == 'workflow_run'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$KH_IMAGE"
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
+            docker tag "$KH_IMAGE" "${KH_IMAGE%:*}:main"
+            docker push "${KH_IMAGE%:*}:main"
+          fi
+      - if: always()
+        run: bash scripts/self-host.sh compose down -v

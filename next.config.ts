@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  ...(process.env.KM_DOCKER_BUILD === "1" ? { output: "standalone" as const } : {}),
   // Keep the running dev server's chunks separate from `next build` output.
   // A production build can otherwise replace .next while dev still serves it.
   // KM_NEXT_DIST_DIR lets a second dev server run beside the first without sharing its output

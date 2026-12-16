@@ -1,0 +1,27 @@
+# Only send build inputs. Exclude local settings, Git history and backups.
+**
+!package.json
+!package-lock.json
+!patches/
+!patches/**
+!src/
+!src/**
+!public/
+!public/**
+!scripts/
+!scripts/build.mjs
+!scripts/pack-cli.mjs
+!scripts/db/
+!scripts/db/migrate.ts
+!tools/
+!tools/knowledge-hub/
+!tools/knowledge-hub/**
+!*.config.*
+!tsconfig.json
+!next-env.d.ts
+!LICENSE
+**/node_modules
+**/.env*
+**/*.sql
+**/*.sql.gz
+public/cli

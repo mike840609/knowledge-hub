@@ -4,6 +4,29 @@
 
 Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
 
+## Docker Compose
+
+單人使用時，請在可信任的電腦安裝 Docker、Compose v2.20 以上版本、Bash 與 Git，再執行以下指令。
+
+```bash
+git clone https://github.com/mike840609/knowledge-hub.git
+cd knowledge-hub
+bash scripts/self-host.sh up --build
+```
+
+開啟 **http://127.0.0.1:3000**。使用者名稱可以任填，密碼為 `.env.self-hosted` 的 `KH_SITE_PASSWORD`。第一次啟動會建立此私人檔案，隨機產生網站與資料庫密碼。升級時請保留，切勿分享檔案內容或 `docker compose config` 的輸出。
+
+- 網站只綁定本機。所有登入者共用同一個 Local 身分，請勿公開。個人遠端連線可使用 SSH 通道。多人部署須設定可信任的身分驗證。公開分享及使用權杖的 Agent API 遵循[既有存取規則](operations/vercel-layerbase.zh-TW.md)。
+- MariaDB 10.11 使用獨立的具名磁碟區，不公開資料庫連接埠。應用程式在開始接收請求前檢查並執行資料庫遷移，不會寫入範例文件。
+- 如需更改連接埠，在 `.env.self-hosted` 加入 `KH_PORT=3100` 後重新啟動。可設 `KH_REVIEW_WRITES_ENABLED=true` 開放留言。只有瀏覽器使用不同來源時才需設定 `KH_PUBLIC_ORIGIN`。
+- 用 `bash scripts/self-host.sh compose ps` 和 `curl -fsS http://127.0.0.1:3000/api/health` 檢查服務。執行 `bash scripts/self-host.sh compose down` 停止並保留資料，正式環境請勿加上 `-v`。
+
+### 預先建置的映像
+
+main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/knowledge-hub`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
+
+## 不使用容器部署
+
 ```bash
 npm ci
 npm run db:migrate

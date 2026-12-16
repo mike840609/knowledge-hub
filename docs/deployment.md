@@ -4,6 +4,29 @@
 
 Knowledge Hub runs a Next.js server with MariaDB. `compose.yaml` provides a development database, not a complete production deployment.
 
+## Docker Compose
+
+For a single operator on a trusted machine, install Docker with Compose v2.20 or newer, Bash and Git. From a fresh checkout:
+
+```bash
+git clone https://github.com/mike840609/knowledge-hub.git
+cd knowledge-hub
+bash scripts/self-host.sh up --build
+```
+
+Open **http://127.0.0.1:3000**. Enter any username and the `KH_SITE_PASSWORD` value from `.env.self-hosted`. The first run creates this private file with random site and database passwords. Preserve it when updating. Avoid sharing its contents or the output of `docker compose config`.
+
+- The app binds to loopback. All signed-in visitors share one Local identity. Keep this setup private. For remote personal use, tunnel over SSH. Use a trusted identity provider for shared deployments. Public share links and token-protected agent APIs follow the [existing access rules](operations/vercel-layerbase.md).
+- MariaDB 10.11 stores data in a dedicated named volume with no published database port. The app checks the migration ledger and applies pending migrations before serving traffic. No demo documents are seeded.
+- To change the port, add `KH_PORT=3100` to `.env.self-hosted` and start again. Optional `KH_REVIEW_WRITES_ENABLED=true` enables comments. Set `KH_PUBLIC_ORIGIN` only if the browser uses a different origin.
+- Check `bash scripts/self-host.sh compose ps` and `curl -fsS http://127.0.0.1:3000/api/health`. Stop with `bash scripts/self-host.sh compose down`. Keep the volume. Never use `down -v` on a live installation.
+
+### Prebuilt image
+
+After main CI passes, the container workflow tests and publishes a Linux amd64 image to `ghcr.io/mike840609/knowledge-hub`. Pull a published `sha-<full commit SHA>` tag and set `KH_IMAGE` in `.env.self-hosted` to that full image reference before running `bash scripts/self-host.sh up --no-build`. Run `bash scripts/self-host.sh init` first to generate the file. If registry access is restricted or the platform differs, leave `KH_IMAGE` unset and build locally. Do not use `--build` with a registry tag.
+
+## Running without containers
+
 ```bash
 npm ci
 npm run db:migrate

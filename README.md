@@ -26,6 +26,8 @@ The tour is open to everyone. The live app requires sign-in.
 
 ## Quick start
 
+For a single operator with Docker Compose, [run the whole app in containers](docs/deployment.md#docker-compose). For local development, follow the steps below.
+
 <a name="prerequisites"></a>
 
 Use Node.js 24, Git, make and Docker Compose v2. The bootstrap command uses pnpm 12 when installed and falls back to npm.

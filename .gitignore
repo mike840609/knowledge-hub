@@ -73,3 +73,9 @@ docs/ui-comparisons/
 
 # The CLI tarball scripts/pack-cli.mjs builds before dev and build
 /public/cli/
+
+# Self-hosted database credentials and local snapshots
+.env.self-hosted
+.env.self-hosted.*
+/backups/
+*.sql.gz

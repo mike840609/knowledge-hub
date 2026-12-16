@@ -1,0 +1,52 @@
+name: knowledge-hub-self-hosted
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: knowledge_hub
+      MARIADB_USER: knowledge_hub
+      MARIADB_PASSWORD: ${KH_DB_PASSWORD:?Run bash scripts/self-host.sh init}
+      MARIADB_ROOT_PASSWORD: ${KH_ROOT_PASSWORD:?Run bash scripts/self-host.sh init}
+      MARIADB_ROOT_HOST: localhost
+    volumes:
+      - data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 20s
+
+  app:
+    image: ${KH_IMAGE:-knowledge-hub:local}
+    pull_policy: never
+    build: .
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${KH_PORT:-3000}:3000"
+    environment:
+      HOSTNAME: 0.0.0.0
+      KM_DB_HOST: db
+      KM_DB_PORT: "3306"
+      KM_DB_NAME: knowledge_hub
+      KM_DB_USER: knowledge_hub
+      KM_DB_PASSWORD: ${KH_DB_PASSWORD:?Run bash scripts/self-host.sh init}
+      KM_SITE_PASSWORD: ${KH_SITE_PASSWORD:?Run bash scripts/self-host.sh init}
+      KM_PUBLIC_ORIGIN: ${KH_PUBLIC_ORIGIN:-http://127.0.0.1:${KH_PORT:-3000}}
+      KM_REVIEW_WRITES_ENABLED: ${KH_REVIEW_WRITES_ENABLED:-false}
+      # Single operator only. Every authenticated request uses this same identity.
+      KM_IDENTITY_PROVIDER: local
+      KM_LOCAL_IDENTITY_ENABLED: "true"
+      KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION: "true"
+      KM_LOCAL_ID: 0199f000-0000-7000-8000-000000000001
+      KM_LOCAL_EMP_ID: LOCAL-0001
+      KM_LOCAL_NAME: Knowledge Hub Owner
+      KM_LOCAL_ORG_CODE: LOCAL
+    command: ["sh", "-ec", "node migrate.mjs && exec node server.js"]
+volumes:
+  data:
