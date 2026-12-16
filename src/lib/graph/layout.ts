@@ -83,6 +83,31 @@ const byId = <T extends { id: string }>(left: T, right: T) => (left.id < right.i
  * room for the part without. They are set on a tidy shelf below instead.
  */
 export function layoutGraph(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): GraphLayout {
+  // Small graphs (a document's local graph) settle in a few ms; caching them would only evict the large ones.
+  if (nodes.length < CACHE_MIN_NODES) return computeLayout(nodes, edges);
+  // The layout is a pure function of these fields (see above), so an identical input may share a result.
+  // JSON, not a joined string: an unresolved node's id carries link text, which may hold any separator.
+  const key = JSON.stringify([nodes.map((node) => [node.id, node.inDegree, node.outDegree]), edges.map((edge) => [edge.from, edge.to])]);
+  const hit = layoutCache.get(key);
+  if (hit) {
+    layoutCache.delete(key);
+    layoutCache.set(key, hit);
+    return hit;
+  }
+  const layout = computeLayout(nodes, edges);
+  layoutCache.set(key, layout);
+  // ponytail: in-process LRU by full key (a few hundred KB each at thousands of nodes); a shared cache if the app runs many replicas.
+  if (layoutCache.size > CACHE_ENTRIES) layoutCache.delete(layoutCache.keys().next().value!);
+  return layout;
+}
+
+/** Below this many nodes a layout is cheap enough to recompute (settleTicks' first band). */
+const CACHE_MIN_NODES = 200;
+const CACHE_ENTRIES = 8;
+/** Results are shared between callers, which only read them. */
+const layoutCache = new Map<string, GraphLayout>();
+
+function computeLayout(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): GraphLayout {
   if (nodes.length === 0) return { nodes: [], width: 2 * PADDING, height: 2 * PADDING, unlinked: null };
 
   const ordered = [...nodes].sort(byId);

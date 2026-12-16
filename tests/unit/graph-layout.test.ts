@@ -32,6 +32,16 @@ describe("settleTicks", () => {
 });
 
 describe("layoutGraph", () => {
+  it("reuses a large layout for an identical input, and recomputes when any input field changes", () => {
+    const { nodes, edges } = ring(250);
+    const first = layoutGraph(nodes, edges);
+    expect(layoutGraph(nodes.map((n) => ({ ...n })), edges.map((e) => ({ ...e })))).toBe(first);
+    const extraEdge = layoutGraph(nodes, [...edges, edge(nodes[0].id, nodes[100].id)]);
+    expect(extraEdge).not.toBe(first);
+    expect(extraEdge).not.toEqual(first);
+    expect(layoutGraph(nodes.map((n, i) => (i === 0 ? { ...n, inDegree: 9 } : n)), edges)).not.toBe(first);
+  });
+
   it("is empty for no nodes, and does not throw", () => {
     const layout = layoutGraph([], []);
     expect(layout.nodes).toEqual([]);
