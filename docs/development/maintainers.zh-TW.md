@@ -103,3 +103,11 @@ make test-mermaid-assumptions
 | 來源重新命名 | [規格](../../docs/superpowers/specs/2026-10-26-source-rename-design.md) | [計畫](../../docs/superpowers/plans/2026-10-26-source-rename.md) | 只改來源顯示名稱，不改變資料夾身分。 |
 | Inbox 分割檢視 | [規格](../../docs/superpowers/specs/2026-10-29-inbox-split-view-design.md) | — | 視窗達 75rem 時，列表與選取的討論並排；較窄時維持列表。 |
 | 使用者 account | [規格](../../docs/superpowers/specs/2026-10-29-users-account-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-users-account.md) | 儲存 Company SSO 的 account 與選填英文名稱，供未來的 mention autocomplete 使用。 |
+
+## GitHub 專案設定
+
+先執行 `bash scripts/github-profile.sh` 預覽英文簡介與 19 個主題。使用具備專案管理寫入權限的 GitHub CLI 帳號執行 `bash scripts/github-profile.sh --apply`，即可套用設定，啟用私人漏洞回報和 Discussions，並讀回驗證。若有清單以外的主題，腳本會在寫入前停止，保留原有網站和 Wiki 設定。
+
+啟用後請檢查[討論分類](https://github.com/mike840609/knowledge-hub/discussions)。保留 Announcements、Ideas、Q&A 和 Show and tell，新增 AI Agent Workflows 與 Self-hosting。Self-hosting 選用 Q&A 格式，方便提問者標記解答。
+
+分享連結的預覽圖使用 [social-preview.png](../images/social-preview.png)，可在 [Settings → General → Social preview](https://github.com/mike840609/knowledge-hub/settings) 上傳。

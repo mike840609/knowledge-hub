@@ -106,6 +106,8 @@ These documents define the core contracts and their implementation plans. Later 
 
 ## GitHub profile
 
-Use an authenticated GitHub CLI account with repository administration write access. Run `bash scripts/github-profile.sh` to preview the English description and 20 discovery topics. Run `bash scripts/github-profile.sh --apply` to apply them and enable Discussions on `mike840609/knowledge-hub`. The script stops before replacing unknown topics and preserves the existing website and Wiki settings.
+Use an authenticated GitHub CLI account with repository administration write access. Run `bash scripts/github-profile.sh` to preview the English description and 19 discovery topics. Run `bash scripts/github-profile.sh --apply` to apply them and enable private vulnerability reporting and Discussions on `mike840609/knowledge-hub`. The script stops before replacing unknown topics and preserves the existing website and Wiki settings.
+
+After enabling Discussions, check the [categories](https://github.com/mike840609/knowledge-hub/discussions). Keep Announcements, Ideas, Q&A and Show and tell, and add AI Agent Workflows and Self-hosting. Use the Q&A format for Self-hosting so authors can mark answers.
 
 For link cards, download [social-preview.png](../images/social-preview.png) and upload it in [Settings → General → Social preview](https://github.com/mike840609/knowledge-hub/settings). The README screenshots and the GitHub link card are separate assets.
