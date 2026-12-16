@@ -3,7 +3,13 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY patches/ patches/
 RUN npm ci --no-audit --no-fund
-COPY . .
+COPY next.config.ts tsconfig.json next-env.d.ts eslint.config.mjs postcss.config.mjs tailwind.config.ts LICENSE ./
+COPY scripts/build.mjs scripts/pack-cli.mjs scripts/
+COPY scripts/db/migrate.ts scripts/db/
+COPY scripts/eslint/ scripts/eslint/
+COPY tools/knowledge-hub/ tools/knowledge-hub/
+COPY src/ src/
+COPY public/ public/
 # Bundle the existing migration CLI (including its locked driver), leaving
 # TypeScript, build dependencies and the Next compiler cache in this stage.
 RUN node_modules/.bin/esbuild scripts/db/migrate.ts --bundle --platform=node --format=esm \

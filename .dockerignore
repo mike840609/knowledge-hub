@@ -9,11 +9,16 @@
 !public/
 !public/**
 !scripts/
+scripts/**
+!scripts/eslint/
+!scripts/eslint/**
 !scripts/build.mjs
 !scripts/pack-cli.mjs
 !scripts/db/
+scripts/db/**
 !scripts/db/migrate.ts
 !tools/
+tools/**
 !tools/knowledge-hub/
 !tools/knowledge-hub/**
 !*.config.*
