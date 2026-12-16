@@ -189,3 +189,20 @@ describe("the favourite star", () => {
     expect(star.querySelector("svg")!.getAttribute("fill")).toBe("currentColor");
   });
 });
+
+it("keeps nested selections and both keyboard neighbours mounted outside the initial tree window", () => {
+  const children = Array.from({ length: 180 }, (_, i) => ({ ...doc("Note " + i, i), parentId: folder.id }));
+  render({ items: [folder, ...children], selectedDocumentId: "d:Note 160", documentActions: () => [] });
+  expect(container.querySelectorAll('[role="treeitem"]').length).toBeLessThan(60);
+  expect(rowFor("Note 100")).toBeNull();
+  const selected = rowFor("Note 160");
+  expect(selected.getAttribute("aria-setsize")).toBe("180");
+  expect(selected.getAttribute("aria-posinset")).toBe("161");
+  act(() => selected.focus());
+  press(selected, "ArrowDown");
+  expect(document.activeElement).toBe(rowFor("Note 161"));
+  press(rowFor("Note 161"), "ArrowLeft");
+  expect(document.activeElement).toBe(rowFor("F"));
+  render({ items: [folder, ...children], query: "Note 100" });
+  expect(rowFor("Note 100").getAttribute("aria-level")).toBe("2");
+});

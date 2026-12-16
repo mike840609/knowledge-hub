@@ -22,6 +22,7 @@ import type { MoveNodeInput } from "./use-tree-mutations";
 import { matchesCommittedTreeView } from "./source-tree-cache";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
+import { renderTreeRows, useTreeWindow, type TreeWindow } from "./tree-window";
 import { RowPreviewButton } from "./row-preview-button";
 
 export type KnowledgeTreeProps = {
@@ -71,6 +72,7 @@ function documentHref(
 }
 
 function TreeNodeRow({
+  windowed, position, siblings,
   node,
   depth,
   scope,
@@ -88,6 +90,9 @@ function TreeNodeRow({
   onRunAction,
   drag,
 }: {
+  windowed?: TreeWindow;
+  position: number;
+  siblings: number;
   drag: ReturnType<typeof useTreeDrag>;
   node: KnowledgeTreeNode;
   depth: number;
@@ -122,6 +127,8 @@ function TreeNodeRow({
         role="treeitem"
         aria-label={item.label}
         aria-level={depth}
+        aria-posinset={windowed ? position + 1 : undefined}
+        aria-setsize={windowed ? siblings : undefined}
         aria-current={selected ? "page" : undefined}
         aria-selected={selected ? true : undefined}
         data-node-id={item.id}
@@ -165,11 +172,13 @@ function TreeNodeRow({
       role="treeitem"
       aria-label={item.label}
       aria-level={depth}
+        aria-posinset={windowed ? position + 1 : undefined}
+        aria-setsize={windowed ? siblings : undefined}
       aria-expanded={!collapsed}
       data-node-id={item.id}
       data-status={item.status}
       tabIndex={tabIndex}
-      onFocus={() => onFocusNode(item.id)}
+      onFocus={event => { if (event.target === event.currentTarget) onFocusNode(item.id); }}
       className="rounded-md kh-focus-ring"
     >
       <RowContextMenu
@@ -207,10 +216,11 @@ function TreeNodeRow({
         </div>
       </RowContextMenu>
       {!collapsed && node.children.length > 0 ? (
-        <ul role="group" className="ml-3 border-l border-kh-border pl-2">
-          {node.children.map((child) => (
+        <ul role="group" className={"ml-3 border-l border-kh-border pl-2" + (windowed ? " mt-0.5 space-y-0.5" : "")}>
+          {renderTreeRows(node.children, windowed, (child, index) => (
             <TreeNodeRow
               key={child.item.id}
+              windowed={windowed} position={index} siblings={node.children.length}
               drag={drag}
               node={child}
               depth={depth + 1}
@@ -232,7 +242,7 @@ function TreeNodeRow({
         </ul>
       ) : null}
       {!collapsed && node.children.length === 0 ? (
-        <p className="py-1 pl-6 text-caption text-kh-text-muted">No documents yet.</p>
+        <p className={"pl-6 text-caption text-kh-text-muted " + (windowed ? "mt-0.5 flex kh-rail-row items-center truncate" : "py-1")}>No documents yet.</p>
       ) : null}
     </li>
   );
@@ -500,6 +510,8 @@ export function KnowledgeTree({
     }
   }
 
+  const windowed = useTreeWindow(treeRef, roots, effectiveCollapsed, items.length >= 80,
+    selectedDocumentId, activeId, drag.draggingId);
   const toggle = (id: string) => {
     setCollapsedList((previous) =>
       previous.includes(id) ? previous.filter((entry) => entry !== id) : [...previous, id],
@@ -616,9 +628,10 @@ export function KnowledgeTree({
       onKeyDown={handleKeyDown}
       className="space-y-0.5"
     >
-      {roots.map((node) => (
+      {renderTreeRows(roots, windowed, (node, index) => (
         <TreeNodeRow
           key={node.item.id}
+          windowed={windowed} position={index} siblings={roots.length}
           drag={drag}
           node={node}
           depth={1}

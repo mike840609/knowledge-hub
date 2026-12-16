@@ -264,6 +264,8 @@ type RowProps = {
   onFocus?: () => void;
   "aria-label"?: string;
   "aria-level"?: number;
+  "aria-posinset"?: number;
+  "aria-setsize"?: number;
   "aria-expanded"?: boolean;
   "aria-current"?: "page";
   "aria-selected"?: boolean;
