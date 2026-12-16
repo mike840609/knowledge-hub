@@ -1535,3 +1535,18 @@ html[data-initial-focus~="Small"] article :is(p,li),
 [data-focused-reading]:has([data-focus-size="Small"]) article :is(p,li) { font-size: 0.9375rem; }
 html[data-initial-focus~="Large"] article :is(p,li),
 [data-focused-reading]:has([data-focus-size="Large"]) article :is(p,li) { font-size: 1.25rem; }
+
+/* Keep source available during loading. Fill only the reserved space below
+   it, without animating a large part of the page on every frame. */
+@media screen {
+  figure[data-diagram-pending] {
+    display: flex;
+    flex-direction: column;
+  }
+  figure[data-diagram-pending]::after {
+    content: "";
+    flex: 1;
+    background: linear-gradient(var(--kh-bg-subtle), var(--kh-bg-subtle)) center / 100% calc(100% - 2rem) no-repeat;
+    border-radius: 0.5rem;
+  }
+}

@@ -2,28 +2,31 @@ import { Children, isValidElement, type ReactNode } from "react";
 import { remarkCallouts } from "@/shared/markdown/remark-callouts";
 import { remarkHtmlSubset } from "@/shared/markdown/remark-html-subset";
 import { codeHighlightPlugins } from "./code-highlight";
+import { diagramHintId, estimateDiagramHeight } from "./diagram-estimate";
 import { CodeBlock } from "./code-block";
 import { MarkdownBase } from "./markdown-base";
 import { MermaidBlock } from "./mermaid-block";
 import type { RenderedLinks } from "./rendered-links";
 
-type CodeProps = { className?: string; "data-lines"?: number };
+type CodeProps = { children?: ReactNode; className?: string; "data-lines"?: number };
 
 /**
  * The language a `<pre>`'s fence names, as written (`language-x` on its `<code>`), and the lines
  * `rehypeCodeLines` counted. The reader does not guess a language.
  */
-function codeOf(children: ReactNode): { language?: string; lines: number } {
+function codeOf(children: ReactNode): { language?: string; lines: number; text?: string } {
   const code = Children.toArray(children).find((child) => isValidElement<CodeProps>(child));
   if (!isValidElement<CodeProps>(code)) return { lines: 0 };
   const language = (code.props.className ?? "").split(/\s+/).find((name) => name.startsWith("language-"))?.slice("language-".length);
-  return { language: language || undefined, lines: Number(code.props["data-lines"]) || 0 };
+  return { text: typeof code.props.children === "string" ? code.props.children : undefined, language: language || undefined, lines: Number(code.props["data-lines"]) || 0 };
 }
 
 function ReadingPre({ children }: { children?: ReactNode }) {
-  const { language, lines } = codeOf(children);
+  const { language, lines, text } = codeOf(children);
   const block = <CodeBlock language={language} lines={lines}>{children}</CodeBlock>;
-  return language === "mermaid" ? <MermaidBlock>{block}</MermaidBlock> : block;
+  if (language !== "mermaid") return block;
+  const hint = text && text.length <= 10001 ? { id: diagramHintId(text), height: estimateDiagramHeight(text) } : undefined;
+  return <MermaidBlock hint={hint}>{block}</MermaidBlock>;
 }
 
 const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];

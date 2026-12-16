@@ -28,6 +28,16 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           try {
             const parts = location.pathname.split("/").filter(Boolean);
             const root = document.documentElement.dataset;
+            if (parts[0] === "w" && parts[2] === "knowledge") {
+              try {
+                const rows = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v1") || "[]");
+                for (const [id, height] of rows.slice(-32)) {
+                  if (typeof id === "string" && /^[0-9a-f]{1,8}$/.test(id) && Number.isInteger(height) && height > 0 && height <= 4096) {
+                    document.documentElement.style.setProperty("--kh-diagram-" + id, height + "px");
+                  }
+                }
+              } catch {}
+            }
             if (parts.length === 5 && parts[2] === "knowledge" && localStorage.getItem("kh.focus.note." + parts[4]) === "true") {
               const focus = [localStorage.getItem("kh.focus.narrow") === "true" ? "narrow" : "normal"];
               if (localStorage.getItem("kh.focus.relaxed") === "true") focus.push("relaxed");

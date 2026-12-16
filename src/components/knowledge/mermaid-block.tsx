@@ -18,7 +18,7 @@ const heights = new Map<string, number>();
  * The diagram is an `<img>`. The SVG is never put into the page as markup: as an image it runs
  * no script, loads nothing, and its styles reach nothing outside it.
  */
-export function MermaidBlock({ children }: { children?: ReactNode }) {
+export function MermaidBlock({ children, hint }: { children?: ReactNode; hint?: { id: string; height: number } }) {
   const figure = useRef<HTMLElement>(null);
   // What the queue was last asked for, and which request that was.
   const asked = useRef<{ theme: string; index: number; text: string } | null>(null);
@@ -40,14 +40,22 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
       return;
     }
     element.style.removeProperty("min-height");
-    if (element.querySelector("details")?.open) return;
+    if (element.querySelector("details")?.open || asked.current?.text !== text) return;
     const height = element.offsetHeight;
     if (height) {
       heights.delete(text);
       heights.set(text, height);
       if (heights.size > 32) heights.delete(heights.keys().next().value!);
+      // Only measured, closed figures in workspace notes inform reloads.
+      if (hint && element.closest("#kh-workspace-main") && height <= 4096) {
+        try {
+          const entries = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v1") ?? "[]");
+          const kept = Array.isArray(entries) ? entries.filter(row => Array.isArray(row) && row[0] !== hint.id).slice(-31) : [];
+          sessionStorage.setItem("kh.diagram-heights.v1", JSON.stringify([...kept, [hint.id, height]]));
+        } catch { /* Storage is optional. */ }
+      }
     }
-  }, [outcome]);
+  }, [outcome, hint?.id]);
 
   // Runs when the theme changes, and when the server sends this place a code block again while the block stays
   // mounted (every `router.refresh()` does: `children` is a new element then, and not for the block's own
@@ -85,7 +93,14 @@ export function MermaidBlock({ children }: { children?: ReactNode }) {
 
   const drawn = outcome && "drawn" in outcome ? outcome.drawn : null;
   return (
-    <figure ref={figure} data-mermaid className={outcome ? "flow-root" : "flow-root min-h-60"}>
+    <figure ref={figure} data-mermaid
+      className={outcome ? "flow-root" : "flow-root min-h-60"}
+      data-diagram-pending={outcome ? undefined : ""}
+      style={!outcome && hint ? {
+        minHeight: `var(--kh-diagram-${hint.id}, ${hint.height}px)`,
+        height: `var(--kh-diagram-${hint.id}, auto)`,
+        overflow: "auto",
+      } : undefined}>
       {drawn && (
         <div className="my-4 w-full overflow-x-auto">
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL this page made; next/image has nothing to optimise. */}
