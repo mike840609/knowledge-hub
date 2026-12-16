@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import type { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
 import { termRanges, scrollToFirstShown } from "./search-ranges";
 
 export type Preview = { markdown: string; title: string; offsets?: number[] };
@@ -20,7 +21,7 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
   preview: Preview;
   terms: readonly string[];
   pane: RefObject<HTMLDivElement | null>;
-  Renderer: ComponentType<{ markdown: string; unresolvedAsText: boolean }>;
+  Renderer: ComponentType<Parameters<typeof MarkdownRenderer>[0]>;
 }) {
   const { markdown, offsets = [0] } = preview;
   const [range, setRange] = useState(() => {
