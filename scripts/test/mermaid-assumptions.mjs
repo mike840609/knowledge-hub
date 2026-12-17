@@ -192,7 +192,7 @@ await page.evaluate(async ({ secure, sanitizer }) => {
     seen.nodes = 0; seen.foreign = []; seen.made = new Set(); seen.violations = [];
     return out;
   };
-  const configure = () => mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base", fontFamily: "ui-sans-serif, system-ui, sans-serif" });
+  const configure = (type) => mermaid.initialize({ ...(type === "flowchart-v2" ? { layout: "dagre" } : {}), startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base", fontFamily: "ui-sans-serif, system-ui, sans-serif" });
   const said = (error) => `${error?.name ?? "Error"}: ${String(error?.message ?? error).split("\n")[0].slice(0, 120)}`;
   const loads = (svg) => new Promise((resolve) => {
     const image = new Image();
@@ -224,6 +224,8 @@ await page.evaluate(async ({ secure, sanitizer }) => {
       const out = { id };
       const before = document.body.children.length;
       try {
+        const parsed = await mermaid.parse(source).catch(() => undefined);
+        configure(parsed?.diagramType);
         const drawn = await mermaid.render(id, source);
         out.type = drawn.diagramType;
         out.svg = drawn.svg;
@@ -356,7 +358,7 @@ const OURS = {
   fontFamily: { fontFamily: `x; ${css}` },
   altFontFamily: { altFontFamily: `x; ${css}` },
   layout: { layout: "elk" },
-  // 12.2.0's default layout is ELK, so the line above changes nothing with or without the key; this one does (see report.layoutEngine).
+  // The app chooses Dagre for flowcharts. Neither setting may override it.
   layoutDagre: { layout: "dagre" },
   // At a depth: `secure` is applied to every object in the config, not to its top alone.
   nested: { flowchart: { themeCSS: css, fontFamily: `x; ${css}`, layout: "dagre", theme: "dark" } },
@@ -414,21 +416,20 @@ for (const [name, source] of Object.entries(IMAGE_POLICY)) {
   for (const each of laid.violations) if (!each.startsWith(`img-src http:${ELSEWHERE}/`) && !each.startsWith(`img-src https:${ELSEWHERE}/`)) fail(`${name}: a fetch the image policy does not cover: ${each}`);
 }
 
-// What `layout` in `secure` does and does not do. Not an assumption: nothing fails on this, it is what the script saw.
-// 12.2.0's default layout is ELK, so a plain flowchart loads ELK's chunk (elkjs, EPL-2.0) whatever a diagram says;
-// what `layout` in `secure` keeps a diagram from is choosing another engine (the `layoutDagre` case above).
+// A plain flowchart must not load the ELK layout bundle.
 report.layoutEngine = {};
 for (const [name, source] of Object.entries({ "flowchart": plain, "sequence": "sequenceDiagram\n  Alice->>Bob: Hello" })) {
   const fresh = await context.newPage();
   await fresh.goto(`${ORIGIN}/`);
   const before = served.length;
-  const seen = await fresh.evaluate(async ({ secure, sanitizer, text }) => {
+  const seen = await fresh.evaluate(async ({ secure, sanitizer, text, flowchart }) => {
     const { default: mermaid } = await import("/mermaid.esm.min.mjs");
-    mermaid.initialize({ startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base" });
+    mermaid.initialize({ ...(flowchart ? { layout: "dagre" } : {}), startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base" });
     await mermaid.render("check-engine", text);
     return { defaultLayout: mermaid.mermaidAPI.defaultConfig.layout };
-  }, { secure: SECURE, sanitizer: SANITIZER, text: source });
+  }, { secure: SECURE, sanitizer: SANITIZER, text: source, flowchart: name === "flowchart" });
   const elk = served.slice(before).filter((each) => /elk/i.test(each));
+  if (name === "flowchart" && elk.length) fail("Flowchart loaded the ELK layout bundle");
   const bytes = elk.length > 0 ? (await readFile(path.join(DIST, elk[0]))).length : 0;
   report.layoutEngine[name] = { defaultLayout: seen.defaultLayout, elkChunks: elk, elkChunkBytesOnDisk: bytes };
   await fresh.close();

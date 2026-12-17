@@ -24,6 +24,18 @@ function harness(
 }
 
 describe("a block that is drawn", () => {
+  it("passes the inspected diagram type to the layout engine for every drawing", async () => {
+    const render = vi.fn(async (_id: string, _source: string, type?: string) => ({ svg: svg(), diagramType: type! }));
+    const { queue } = harness(undefined, async () => ({
+      inspect: async source => ({ type: source === "one" ? "flowchart-v2" : "sequence" }),
+      render,
+    }));
+    await queue.draw({}, 0, "one");
+    await queue.draw({}, 1, "two");
+    expect(render.mock.calls.map(call => call[2])).toEqual(["flowchart-v2", "sequence"]);
+  });
+
+
   it("becomes a URL, with the type Mermaid names and the size its viewBox gives, rounded up", async () => {
     const { queue } = harness();
     expect(await queue.draw({}, 0, "flowchart LR\nA-->B")).toEqual({ drawn: { url: "blob:1", type: "flowchart-v2", width: 121, height: 60 } });

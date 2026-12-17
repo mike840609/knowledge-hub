@@ -12,7 +12,7 @@ const STORE = "drawings";
 const LIMIT = 24;
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 // Bump the format when changing renderer settings, validation or palette.
-const FORMAT = "mermaid-12.2.0:strict-svg:v1";
+const FORMAT = "mermaid-12.2.0:strict-svg:v2";
 let signedOut = false;
 
 async function digest(key: string) {

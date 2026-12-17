@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             const root = document.documentElement.dataset;
             if (parts[0] === "w" && parts[2] === "knowledge") {
               try {
-                const rows = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v1") || "[]");
+                const rows = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v2") || "[]");
                 for (const [id, height] of rows.slice(-32)) {
                   if (typeof id === "string" && /^[0-9a-f]{1,8}$/.test(id) && Number.isInteger(height) && height > 0 && height <= 4096) {
                     document.documentElement.style.setProperty("--kh-diagram-" + id, height + "px");

@@ -50,9 +50,9 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
       // Only measured, closed figures in workspace notes inform reloads.
       if (hint && element.closest("#kh-workspace-main") && height <= 4096) {
         try {
-          const entries = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v1") ?? "[]");
+          const entries = JSON.parse(sessionStorage.getItem("kh.diagram-heights.v2") ?? "[]");
           const kept = Array.isArray(entries) ? entries.filter(row => Array.isArray(row) && row[0] !== hint.id).slice(-31) : [];
-          sessionStorage.setItem("kh.diagram-heights.v1", JSON.stringify([...kept, [hint.id, height]]));
+          sessionStorage.setItem("kh.diagram-heights.v2", JSON.stringify([...kept, [hint.id, height]]));
         } catch { /* Storage is optional. */ }
       }
     }
