@@ -9,6 +9,8 @@ function html(language: string, nodes: number) {
 
 it("marks only large diagram code in server markup so space is reserved before hydration", () => {
   expect(html("mermaid", 32)).toContain('data-large-diagram="true"');
+  expect(html("mermaid", 32)).toContain('data-diagram-window="pending"');
+  expect(html("mermaid", 4)).not.toContain("data-diagram-window");
   expect(html("mermaid", 4)).not.toContain("data-large-diagram");
   expect(html("text", 32)).not.toContain("data-large-diagram");
 });

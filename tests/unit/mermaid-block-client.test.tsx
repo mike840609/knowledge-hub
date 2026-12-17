@@ -96,6 +96,18 @@ describe("a mermaid block, once its drawing arrives", () => {
     expect(reasonLine()).toBeNull();
   });
 
+  it("keeps the large window until a drawing fails and the source needs its full height", async () => {
+    await act(async () => { root.render(<MermaidBlock large>{code(FLOW)}</MermaidBlock>); });
+    expect(figure().dataset.diagramWindow).toBe("pending");
+    await answer(stub.calls[0], drawn("blob:large"));
+    expect(figure().dataset.diagramWindow).toBe("drawn");
+    expect(figure().querySelector('[aria-label="Expand diagram"]')).not.toBeNull();
+    await changeTheme("dark");
+    await answer(stub.calls[1], { reason: "Unavailable" });
+    expect(figure().dataset.diagramWindow).toBeUndefined();
+    expect(disclosure().open).toBe(true);
+  });
+
   it("is the code block it was until then: open, with its summary hidden", async () => {
     await show(code(FLOW));
     expect(picture()).toBeNull();
