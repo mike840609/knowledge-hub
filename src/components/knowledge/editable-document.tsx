@@ -23,6 +23,7 @@ import { mergeText } from "@/lib/merge-text";
 import dynamic from "next/dynamic";
 import { NoteTemplates } from "./note-templates";
 import { ArchiveEmptyNote } from "./archive-empty-note";
+import { DocumentSkeleton } from "./knowledge-skeletons";
 import { DocumentPosition, readPosition } from "./document-position";
 import { hasMatch } from "../search/search-arrival";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -52,8 +53,7 @@ type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" 
 
 let editorLoaded = false;
 
-/** The reader's frame stays mounted while its article edits and saves in place. */
-export function EditableDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: {
+type EditableDocumentProps = {
   detail: DetailProps;
   markdown: string;
   metadata: Record<string, unknown>;
@@ -64,7 +64,31 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   partialStandIn?: boolean;
   backlinks: ReactNode;
   links?: RenderedLinks;
-}) {
+};
+
+// A PATCH does not invalidate the client router cache. Remember only the
+// immutable revision IDs replaced in this tab, never the document contents.
+const replaced = new Set<string>();
+function rememberReplacement(previous: string, next: string) {
+  if (previous === next) return;
+  replaced.add(previous);
+  if (replaced.size > 256) replaced.delete(replaced.values().next().value!);
+}
+
+export function EditableDocument(props: EditableDocumentProps) {
+  const router = useRouter();
+  // Check only when entering a document. An active writer owns newer edits
+  // than its initial props and must keep its selection, draft and undo stack.
+  const [stale] = useState(() => replaced.has(props.revisionId) ? props.revisionId : null);
+  const waiting = stale === props.revisionId;
+  useEffect(() => {
+    if (waiting) router.refresh();
+  }, [waiting, router]);
+  return waiting ? <DocumentSkeleton /> : <CurrentDocument {...props} />;
+}
+
+/** The reader's frame stays mounted while its article edits and saves in place. */
+function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
   const { confirmed, access } = useWorkspaceAuthorization();
@@ -242,10 +266,13 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         if (!authorization.current) throw new Error("Editing is unavailable.");
         // An untitled page saves as "Untitled", as Notion's does; typing a title later replaces it.
         const title = resolve(snapshot).title || "Untitled";
-        return governanceRequest<SavedRevision>(`/api/documents/${detail.inspectorData.documentId}`, "PATCH", {
+        const saved = await governanceRequest<SavedRevision>(`/api/documents/${detail.inspectorData.documentId}`, "PATCH", {
           title, markdown: snapshot.markdown, expectedCurrentRevisionId: expectedRevisionId, autosave: true,
           ...(hasMetadataTitle() ? { updateMetadataTitle: true } : {}),
         }, { notifyMutation: false, keepalive: options?.keepalive });
+        // Also record writes that finish after the editor has unmounted.
+        rememberReplacement(expectedRevisionId, saved.revisionId);
+        return saved;
       },
       retryable: transientSaveFailure,
       change: () => {

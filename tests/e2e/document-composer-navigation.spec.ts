@@ -8,6 +8,40 @@ async function saveInline(page: Page) {
   await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
 }
 
+test("returning through the tree after autosave edits the latest revision", async ({ page }) => {
+  const title = unique("Saved return");
+  const first = await createNote(page, title, "Original text");
+  const other = await createNote(page, unique("Other note"), "Other page");
+  await page.goto(other);
+  const surface = surfaceOf(page);
+  const visit = async (href: string) => {
+    await page.locator(`a[data-note-prefetch][href="${href}"]`).first().click(ROUND_TRIP);
+    await expect(page).toHaveURL(new RegExp(href + "$"), ROUND_TRIP);
+  };
+  const append = async (text: string) => {
+    await surface.locator("p").first().click();
+    await surface.press("ControlOrMeta+End");
+    const saved = nextSave(page);
+    await page.keyboard.insertText(text);
+    const request = await saved;
+    const response = await request.response();
+    expect(response?.ok()).toBe(true);
+    await expect(page.locator('[data-autosave-status="saved"]')).toBeAttached(ROUND_TRIP);
+    return { expected: request.postDataJSON().expectedCurrentRevisionId, id: (await response!.json()).revisionId };
+  };
+
+  await visit(first);
+  await expect(surface).toContainText("Original text", ROUND_TRIP);
+  const saved = await append(" first change");
+  await visit(other);
+  await expect(surface).toContainText("Other page", ROUND_TRIP);
+  await visit(first);
+  await expect(surface).toContainText("first change", ROUND_TRIP);
+  expect((await append(" second change")).expected).toBe(saved.id);
+  await page.reload();
+  await expect(surface).toContainText("first change second change", ROUND_TRIP);
+});
+
 test("saving without a change keeps the Markdown exactly as it was", async ({ page }) => {
   const markdown = "* one\n* two\n";
   const url = await createNote(page, unique("Untouched"), markdown);
