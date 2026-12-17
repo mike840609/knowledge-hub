@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronRight, FileText, Plus, Share2, Star } from "lucide-react";
 import {
@@ -23,6 +23,7 @@ import { matchesCommittedTreeView } from "./source-tree-cache";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
 import { renderTreeRows, useTreeWindow, type TreeWindow } from "./tree-window";
+import { TreeSkeleton } from "./knowledge-skeletons";
 import { RowPreviewButton } from "./row-preview-button";
 
 export type KnowledgeTreeProps = {
@@ -254,7 +255,18 @@ const EMPTY_COLLAPSED: string[] = [];
 export const DOCUMENT_RENAMED = "kh:document-renamed";
 export type DocumentRenamed = { documentId: string; title: string };
 
-export function KnowledgeTree({
+const WINDOW_THRESHOLD = 80;
+
+export function KnowledgeTree(props: KnowledgeTreeProps) {
+  // The tree arrives from a synchronous external store. Keep the existing
+  // placeholder while React prepares the first window at interruptible priority.
+  // Once mounted, selection, filtering and drag updates stay immediate.
+  const ready = useDeferredValue(true, props.items.length < WINDOW_THRESHOLD);
+  if (!ready) return <TreeSkeleton />;
+  return <TreeRows {...props} />;
+}
+
+function TreeRows({
   items: given,
   includeArchived = false,
   viewportPrefetch = false,
@@ -286,7 +298,9 @@ export function KnowledgeTree({
   const collapsedIds = useMemo<ReadonlySet<string>>(() => new Set(collapsedList), [collapsedList]);
   // A title saved here is shown at once; the next server tree (a refresh, a navigation) replaces the overlay.
   const [renamed, setRenamed] = useState<ReadonlyMap<string, string>>(new Map());
-  useEffect(() => setRenamed(new Map()), [given]);
+  useEffect(() => {
+    setRenamed(previous => previous.size ? new Map() : previous);
+  }, [given]);
   useEffect(() => {
     const rename = (event: Event) => {
       const { documentId, title } = (event as CustomEvent<DocumentRenamed>).detail;
@@ -510,7 +524,7 @@ export function KnowledgeTree({
     }
   }
 
-  const windowed = useTreeWindow(treeRef, roots, effectiveCollapsed, items.length >= 80,
+  const windowed = useTreeWindow(treeRef, roots, effectiveCollapsed, items.length >= WINDOW_THRESHOLD,
     selectedDocumentId, activeId, drag.draggingId);
   const toggle = (id: string) => {
     setCollapsedList((previous) =>

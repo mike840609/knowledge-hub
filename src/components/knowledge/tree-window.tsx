@@ -58,7 +58,10 @@ export function useTreeWindow(
     const changes = new MutationObserver(schedule);
     changes.observe(nav, { childList: true, subtree: true, attributeFilter: ["hidden"] });
     nav.addEventListener("scroll", schedule, { passive: true });
-    measure();
+    // The initial range already covers a desktop viewport. Coalesce the
+    // first measurement with resize and selection reveal instead of forcing
+    // a second synchronous render of every row during the mount.
+    schedule();
     return () => {
       resize.disconnect();
       changes.disconnect();
