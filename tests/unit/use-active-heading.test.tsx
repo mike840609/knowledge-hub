@@ -101,3 +101,13 @@ it("uses the shared reviewed article for window scrolling and stops at a missing
   await flushFrame();
   expect(active).toBe("c");
 });
+
+it("does not remeasure the outline for syntax colour spans", async () => {
+  pane.innerHTML = '<article><h2 id="a">A</h2><pre><code>const</code></pre></article>';
+  mount(["a"]);
+  const measure = vi.spyOn(pane, "getBoundingClientRect");
+  pane.querySelector("code")!.innerHTML = '<span class="hljs-keyword">const</span>';
+  await Promise.resolve();
+  expect(frame).toBeUndefined();
+  expect(measure).not.toHaveBeenCalled();
+});

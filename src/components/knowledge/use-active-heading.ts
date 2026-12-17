@@ -122,19 +122,33 @@ export function useActiveHeading(slugs: readonly string[], rootRef: RefObject<HT
       if (frame === 0) frame = window.requestAnimationFrame(measure);
     };
     const scroller: HTMLElement | Window = root ?? window;
-    measure();
+    // Coalesce the initial read with the observer notifications. Avoid
+    // synchronously laying out the entire reader while it is handing off
+    // to the editor. Small outlines retain immediate initial selection.
+    if (slugs.length < 40) measure();
+    else schedule();
     scroller.addEventListener("scroll", schedule, { passive: true });
     const resize = new ResizeObserver(schedule);
     resize.observe(root ?? page);
     // Reader/editor swaps and same-slug replacements keep the effect key.
     // Ignore styling changes (including the outline's own active link).
     const changes = new MutationObserver(records => {
-      // Plain paragraph typing cannot change a heading's identity. Positions
-      // are read live on the next scroll even if the paragraph wraps.
-      if (records.every(record => record.type === "characterData" &&
-        !record.target.parentElement?.closest("h1,h2,h3,h4,h5,h6"))) return;
-      headings = null;
-      schedule();
+      // Portal controls and syntax highlighting add many text nodes and
+      // spans without moving or replacing headings. Don't rescan the
+      // document (or force layout) for every such update.
+      const selector = "h1,h2,h3,h4,h5,h6";
+      for (const record of records) {
+        const target = record.target instanceof Element ? record.target : record.target.parentElement;
+        if (record.type === "characterData" && !target?.closest(selector)) continue;
+        if (record.type === "childList" && !target?.closest(selector)) {
+          const structural = (node: Node) => node instanceof Element &&
+            (node.matches(selector + ",article,.kh-editor,[id]") || !!node.querySelector(selector + ",[id]"));
+          if (![...record.addedNodes, ...record.removedNodes].some(structural)) continue;
+        }
+        headings = null;
+        schedule();
+        break;
+      }
     });
     changes.observe(root ?? page, {
       subtree: true, childList: true, characterData: true,

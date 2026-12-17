@@ -5,7 +5,7 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { CodeCorner, codeColour } from "@/components/knowledge/editor/inline-code-preview";
 import { RECOLOUR_AFTER_MS, type CodeColour } from "@/components/knowledge/editor/code-colour";
@@ -285,6 +285,39 @@ describe("code language field (19), a block edited where it stands (live code bl
     colour(codeColour);
     await flush();
     expect(container.querySelector("pre code .hljs-keyword")?.textContent).toBe("def");
+  });
+  it("colours large documents one nearby fence at a time, leaving all text available", async () => {
+    const observers = new Map<Element, () => void>();
+    vi.stubGlobal("IntersectionObserver", class {
+      elements = new Set<Element>();
+      constructor(private notify: (entries: Partial<IntersectionObserverEntry>[]) => void) {}
+      observe(target: Element) {
+        this.elements.add(target);
+        observers.set(target, () => this.notify([{ target, isIntersecting: true }]));
+      }
+      disconnect() { this.elements.forEach(element => observers.delete(element)); }
+    });
+    try {
+      const text = "x".repeat(12_000) + "\n\n```js\nlet a = 1;\n```\n\n```js\nconst b = 2;\n```\n";
+      const { container, built } = mount(text, codeColour);
+      const editor = await built;
+      await flush();
+      const blocks = container.querySelectorAll("pre code");
+      expect(blocks).toHaveLength(2);
+      expect(container.querySelector("pre code span")).toBeNull();
+      const reveal = (block: Element) => act(() => {
+        const target = [...observers.keys()].find(element => element.contains(block))!;
+        observers.get(target)!();
+      });
+      reveal(blocks[1]);
+      expect(blocks[1].querySelector(".hljs-keyword")?.textContent).toBe("const");
+      expect(blocks[0].querySelector("span")).toBeNull();
+      reveal(blocks[0]);
+      expect(blocks[0].querySelector(".hljs-keyword")?.textContent).toBe("let");
+      expect(editor.getMarkdown()).toBe(text);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
   it("leaves a block plain past the reader's limits and in a language it does not have", async () => {
     const { container, built } = mount(`\`\`\`js\n${"x;\n".repeat(7000)}\`\`\`\n\n\`\`\`klingon\nqapla\n\`\`\`\n`, codeColour);
