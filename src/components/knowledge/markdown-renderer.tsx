@@ -1,7 +1,7 @@
 import { Children, isValidElement, type ReactNode } from "react";
 import { remarkCallouts } from "@/shared/markdown/remark-callouts";
 import { remarkHtmlSubset } from "@/shared/markdown/remark-html-subset";
-import { codeHighlightPlugins } from "./code-highlight";
+import { codeHighlightPlugins, rehypeCodeHighlight } from "./code-highlight";
 import { diagramHintId, estimateDiagramHeight } from "./diagram-estimate";
 import { CodeBlock } from "./code-block";
 import { MarkdownBase } from "./markdown-base";
@@ -29,6 +29,12 @@ function ReadingPre({ children }: { children?: ReactNode }) {
   return <MermaidBlock hint={hint}>{block}</MermaidBlock>;
 }
 
+// Hovering through search results should never start Mermaid layout. Keep
+// the source searchable and copyable, without a second vertical scroll area.
+function PreviewPre({ children }: { children?: ReactNode }) {
+  return <CodeBlock language={codeOf(children).language}>{children}</CodeBlock>;
+}
+
 const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];
 
 /**
@@ -40,6 +46,20 @@ const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];
  * `MarkdownBase`. `links` and `unresolvedAsText` are as there — a document link's shared page
  * passes no links, a folder page only those that land inside the folder.
  */
-export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText }: { markdown: string; links?: RenderedLinks; afterTitle?: ReactNode; unresolvedAsText?: boolean }) {
-  return <MarkdownBase markdown={markdown} links={links} unresolvedAsText={unresolvedAsText} remarkPlugins={readerRemarkPlugins} rehypePlugins={codeHighlightPlugins} pre={ReadingPre} afterTitle={afterTitle} />;
+export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText, quickPreview = false }: {
+  markdown: string;
+  links?: RenderedLinks;
+  afterTitle?: ReactNode;
+  unresolvedAsText?: boolean;
+  quickPreview?: boolean;
+}) {
+  return <MarkdownBase
+    markdown={markdown}
+    links={links}
+    unresolvedAsText={unresolvedAsText}
+    remarkPlugins={readerRemarkPlugins}
+    rehypePlugins={quickPreview ? [[rehypeCodeHighlight, { maxBlockChars: 1800, maxDocumentChars: 3600 }]] : codeHighlightPlugins}
+    pre={quickPreview ? PreviewPre : ReadingPre}
+    afterTitle={afterTitle}
+  />;
 }

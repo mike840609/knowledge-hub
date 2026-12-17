@@ -6,9 +6,10 @@ async function readPreview(id: string, signal: AbortSignal): Promise<Preview> {
   const { title, markdown } = await response.json() as Preview;
   signal.throwIfAborted();
   const preview: Preview = { title, markdown };
-  if (markdown.length >= 12000) {
+  // A compact table can contain hundreds of cells well below the usual cutoff.
+  if (markdown.length >= 12000 || (markdown.includes("|") && /^(?:[^\n]*\n){24}/.test(markdown))) {
     const analysis = await import("@/components/knowledge/editor/document-analysis").catch(() => null);
-    preview.offsets = await analysis?.analyze("preview", markdown, signal);
+    Object.assign(preview, await analysis?.analyze("preview", markdown, signal));
   }
   return preview;
 }

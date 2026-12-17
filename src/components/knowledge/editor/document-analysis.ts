@@ -2,8 +2,9 @@ import { linkSignature } from "./link-signature";
 import { MAY_LINK_TO_A_DOCUMENT } from "@/modules/knowledge/domain/document-links";
 import type { CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import type { OutlineEntry } from "@/shared/markdown/outline";
+import type { PreviewSections } from "@/components/search/preview-sections";
 
-type Results = { preview: number[]; review: CanonicalReviewBlock[]; links: string; outline: OutlineEntry[] };
+type Results = { preview: PreviewSections; review: CanonicalReviewBlock[]; links: string; outline: OutlineEntry[] };
 export type AnalysisRequest = { id: number; kind: keyof Results; markdown: string };
 export type AnalysisResponse = { id: number; result?: Results[keyof Results] };
 
@@ -21,7 +22,7 @@ function stop() {
 // Only plain values cross the boundary. The editor and selection stay on the
 // main thread. An unavailable worker returns undefined for local evaluation.
 export function analyze<K extends keyof Results>(kind: K, markdown: string, signal?: AbortSignal): Promise<Results[K] | undefined> {
-  if (markdown.length < 12000 || typeof Worker === "undefined" || signal?.aborted) return Promise.resolve(undefined);
+  if ((kind !== "preview" && markdown.length < 12000) || typeof Worker === "undefined" || signal?.aborted) return Promise.resolve(undefined);
   const id = ++sequence;
   clearTimeout(idle);
   return new Promise(resolve => {

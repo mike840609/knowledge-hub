@@ -13,6 +13,13 @@ export function scrollToFirstShown(body: HTMLElement, ranges: readonly Range[]):
   }
   const box = range.getBoundingClientRect();
   const pane = body.getBoundingClientRect();
+  const scroller = range.startContainer.parentElement?.closest<HTMLElement>('.kh-markdown-table, [data-code-block] [role="region"]');
+  if (scroller && scroller.scrollWidth > scroller.clientWidth) {
+    const bounds = scroller.getBoundingClientRect();
+    if (box.left < bounds.left || box.right > bounds.right) {
+      scroller.scrollLeft += box.left - bounds.left - Math.max(0, (scroller.clientWidth - box.width) / 2);
+    }
+  }
   body.scrollTop += box.top - pane.top - (body.clientHeight - box.height) / 2;
 }
 
@@ -20,7 +27,7 @@ export function scrollToFirstShown(body: HTMLElement, ranges: readonly Range[]):
 function visible(node: Node): boolean {
   const parent = node.parentElement;
   if (!parent) return true;
-  if (parent.closest(NOT_TEXT)) return false;
+  if (parent.closest(`${NOT_TEXT},[data-continued-table] thead`)) return false;
   return !(parent.closest("details:not([open])") && !parent.closest("summary"));
 }
 

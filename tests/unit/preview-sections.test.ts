@@ -7,7 +7,7 @@ const intro = "A paragraph with **emphasis**.\n\n".repeat(100);
 it("starts near a late match, keeps the full Markdown and never cuts through a code fence", () => {
   const code = "```ts\n" + "let a = 1;\n\n".repeat(300) + "```";
   const markdown = intro + code + "\n\nLate Target\n\n" + intro;
-  const offsets = previewSections(markdown);
+  const { offsets } = previewSections(markdown);
   const parts = offsets.map((offset, i) => markdown.slice(offset, offsets[i + 1]));
   expect(parts.join("")).toBe(markdown);
   expect(parts.some(part => part.includes(code))).toBe(true);
@@ -21,6 +21,6 @@ it("starts near a late match, keeps the full Markdown and never cuts through a c
 
 it("uses the intact reader for cross-section links, definitions and HTML containers", () => {
   for (const suffix of ["[Go](#anchor)", "[ref]: https://example.org", "<details>\n\nBody\n\n</details>"]) {
-    expect(previewSections(intro + suffix)).toEqual([0]);
+    expect(previewSections(intro + suffix)).toEqual({ offsets: [0], tableHeaders: {} });
   }
 });

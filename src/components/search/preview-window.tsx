@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import type { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
 import { termRanges, scrollToFirstShown } from "./search-ranges";
+import type { PreviewSections } from "./preview-sections";
 
-export type Preview = { markdown: string; title: string; offsets?: number[] };
+export type Preview = { markdown: string; title: string } & Partial<PreviewSections>;
 
 export function firstSection({ markdown, title, offsets }: Preview, terms: readonly string[]) {
   if (!offsets || offsets.length <= 1 || !terms.length) return 0;
@@ -80,9 +81,14 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
 
   return <div style={{ overflowAnchor: "none" }}>
     {start > 0 && <button ref={top} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={earlier}>Load earlier paragraphs</button>}
-    {offsets.slice(start, end).map((offset, index) => (
-      <Renderer key={offset} markdown={markdown.slice(offset, offsets[start + index + 1])} unresolvedAsText />
-    ))}
+    {offsets.slice(start, end).map((offset, index) => {
+      const header = preview.tableHeaders?.[offset];
+      const body = markdown.slice(offset, offsets[start + index + 1]);
+      const section = header ? markdown.slice(...header) + body : body;
+      return <div key={offset} data-continued-table={header ? "" : undefined}>
+        <Renderer markdown={section} unresolvedAsText quickPreview />
+      </div>;
+    })}
     {end < offsets.length && <button ref={bottom} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={later}>Load more paragraphs</button>}
   </div>;
 }

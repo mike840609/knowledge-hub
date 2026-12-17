@@ -30,3 +30,22 @@ it("aborts unrelated work and bounds the number of cached previews", async () =>
   expect(cache.get("1")?.title).toBe("Note");
   expect(cache.get("12")?.title).toBe("Note");
 });
+
+it("plans compact tables in the worker and keeps their continuation headers on a cache hit", async () => {
+  const markdown = "| Name |\n| --- |\n" + "| A |\n".repeat(60);
+  const plan = { offsets: [0, 161, 305], tableHeaders: { 161: [0, 17], 305: [0, 17] } };
+  const send = vi.fn();
+  vi.stubGlobal("Worker", class {
+    onmessage?: (event: unknown) => void;
+    postMessage(job: { id: number }) {
+      send(job);
+      this.onmessage?.({ data: { id: job.id, result: plan } });
+    }
+    terminate() {}
+  });
+  vi.stubGlobal("fetch", async () => ({ ok: true, json: async () => ({ title: "Notes", markdown }) }));
+  const cache = createPreviewCache();
+  await cache.read("compact");
+  expect(await cache.read("compact")).toMatchObject(plan);
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ kind: "preview", markdown }));
+});
