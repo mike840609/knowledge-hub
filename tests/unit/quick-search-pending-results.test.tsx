@@ -20,9 +20,10 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
     confirmed: true,
   }),
 }));
+const shortcuts = vi.hoisted(() => ({ recent: [] as string[], favorites: [] as string[] }));
 vi.mock("@/components/knowledge/use-document-shortcuts", () => ({
   documentShortcutKey: (sourceId: string, documentId: string) => `${sourceId}:${documentId}`,
-  useDocumentShortcuts: () => ({ shortcuts: { recent: [], favorites: [] }, update: () => {}, ready: true }),
+  useDocumentShortcuts: () => ({ shortcuts, update: () => {}, ready: true }),
 }));
 // Most cases isolate documents. One case introduces approximate action matches.
 vi.mock("@/components/actions/action-registry", () => ({
@@ -34,7 +35,7 @@ vi.mock("@/components/actions/action-menu", () => ({ useActionRunner: () => () =
 
 import { QuickSearch } from "@/components/search/quick-search";
 
-type Hit = { documentId: string; sourceId: string; title: string; sourceName: string; snippet: string };
+type Hit = { titleRank?: number; documentId: string; sourceId: string; title: string; sourceName: string; snippet: string };
 const hit = (id: string, title: string): Hit => ({ documentId: id, sourceId: "src-1", title, sourceName: "Notes", snippet: "" });
 
 // Each query's answer is held until the test releases it.
@@ -46,6 +47,7 @@ beforeEach(() => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   navigation.push.mockClear();
   navigation.matches = [];
+  shortcuts.favorites = [];
   pending = new Map();
   vi.stubGlobal("fetch", vi.fn((url: string) => {
     const q = new URL(url, "http://localhost").searchParams.get("q") ?? "";
@@ -93,6 +95,24 @@ async function answer(q: string, hits: Hit[]) {
 
 const options = () => [...document.querySelectorAll('[role="option"]')].map((el) => el.textContent ?? "");
 const stale = () => document.querySelector("[data-stale-results]");
+
+it("breaks title ties when hits arrive and keeps Enter on the same row after a favorites refresh", async () => {
+  shortcuts.favorites = ["src-1:doc-b"];
+  const input = await openPalette();
+  await type(input, "pro");
+  await answer("pro", [
+    { ...hit("doc-a", "Probe A"), titleRank: 3 },
+    { ...hit("doc-b", "Probe B"), titleRank: 3 },
+  ]);
+  expect(options()[0]).toContain("Probe B");
+
+  shortcuts.favorites = ["src-1:doc-a"];
+  await act(async () => root.render(<QuickSearch workspaceId="ws-1" />));
+  await act(async () => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  expect(navigation.push).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-b");
+});
 
 it("keeps the previous answer on screen while the next one is in flight", async () => {
   const input = await openPalette();

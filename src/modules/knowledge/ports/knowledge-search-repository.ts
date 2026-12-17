@@ -4,6 +4,8 @@ export type KnowledgeSearchRow = {
   sourceId: string;
   workspaceId: string;
   title: string;
+  /** Equal values tie on title relevance, including MariaDB's folded matches. */
+  titleRank?: number;
   pageIcon: string | null;
   sourceName: string;
   folderPath?: string;
@@ -19,6 +21,8 @@ export type KnowledgeSearchRow = {
 export type KnowledgeSearchCriteria = {
   /** Already parsed and de-duplicated; every term must match (AND). */
   terms: readonly string[];
+  /** The query before term deduplication and truncation, for title ranking only. */
+  phrase?: string;
   filters?: import("../domain/search-filters").SearchFilters;
   /** Workspaces the caller may READ. An empty list must produce no rows. */
   workspaceIds: readonly string[];

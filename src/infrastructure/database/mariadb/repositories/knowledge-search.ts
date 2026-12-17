@@ -27,6 +27,7 @@ function mapRow(row: DbRow): KnowledgeSearchRow {
     sourceId: String(row.source_id),
     workspaceId: String(row.workspace_id),
     title: asRequiredString(row.title, "search title"),
+    titleRank: Number(row.title_hits ?? 0),
     pageIcon: row.page_icon === null || row.page_icon === undefined ? null : String(row.page_icon),
     sourceName: asRequiredString(row.source_name, "search source name"),
     workspaceName: asRequiredString(row.workspace_name, "search workspace name"),
@@ -42,6 +43,27 @@ function isTimeout(error: unknown): boolean {
     && Number((error as { errno: unknown }).errno) === SEARCH_TIMEOUT_ERRNO;
 }
 
+// Compute relevance before LIMIT. A phrase always outranks even a title
+// containing all the words in a different order. Keep the existing term
+// count for loose matches and avoid another title scan for single words.
+function titleRank({ terms, phrase = terms.join(" "), filters }: KnowledgeSearchCriteria, parameters: unknown[]): string {
+  if (terms.length === 0 || (filters && filters.sort !== "relevance")) return "0";
+  const title = "r.title COLLATE utf8mb4_unicode_ci";
+  // LIKE matches the filter's case/width folding. LOCATE can miss a full-width phrase.
+  const pattern = toLikePattern(phrase);
+  parameters.push(pattern, phrase, pattern.slice(1));
+  let loose = "0";
+  if (terms.length > 1 || terms[0] !== phrase) {
+    loose = terms.map(() => `(${title} LIKE ? ESCAPE '!')`).join(" + ");
+    parameters.push(...terms.map(toLikePattern));
+  }
+  return `CASE WHEN ${title} LIKE ? ESCAPE '!' THEN
+            CASE WHEN ${title} = ? THEN ${terms.length + 3}
+                 WHEN ${title} LIKE ? ESCAPE '!' THEN ${terms.length + 2}
+                 ELSE ${terms.length + 1} END
+          ELSE ${loose} END`;
+}
+
 export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchRepository {
   constructor(private readonly connection: QueryConnection) {}
 
@@ -54,10 +76,7 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
     if (criteria.workspaceIds.length === 0 || (criteria.terms.length === 0 && !criteria.sourceId && !(criteria.filters && hasSearchFilters(criteria.filters)))) return [];
     const anchor = criteria.terms[0] ?? "";
     const parameters: unknown[] = [anchor, anchor, anchor, SNIPPET_LEAD, SNIPPET_LENGTH, SNIPPET_LENGTH];
-    const titleHits = criteria.terms
-      .map(() => "(r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!')")
-      .join(" + ") || "0";
-    for (const term of criteria.terms) parameters.push(toLikePattern(term));
+    const titleHits = titleRank(criteria, parameters);
     parameters.push(...criteria.workspaceIds);
     parameters.push(criteria.includeArchived ? 1 : 0);
     parameters.push(criteria.sourceId === null ? 1 : 0, criteria.sourceId);

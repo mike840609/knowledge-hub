@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentIdInPath, parseDocumentShortcuts, recentDocumentIds, rememberDocument, toggleFavoriteDocument } from "@/lib/document-shortcuts";
+import { documentIdInPath, parseDocumentShortcuts, prioritizePaletteHits, recentDocumentIds, rememberDocument, toggleFavoriteDocument } from "@/lib/document-shortcuts";
 
 describe("document shortcuts", () => {
   it("keeps recent documents unique and newest first", () => {
@@ -73,5 +73,32 @@ describe("documentIdInPath", () => {
   it("is not fooled by an ID in another place in the path", () => {
     expect(documentIdInPath(`/w/${workspace}/search/${source}/${document}`)).toBeUndefined();
     expect(documentIdInPath(`/x/w/${workspace}/knowledge/${source}/${document}`)).toBeUndefined();
+  });
+});
+
+describe("palette title ties", () => {
+  const hits = [
+    { sourceId: "wiki", documentId: "a", titleRank: 4 },
+    { sourceId: "wiki", documentId: "b", titleRank: 3 },
+    { sourceId: "wiki", documentId: "c", titleRank: 3 },
+    { sourceId: "wiki", documentId: "d", titleRank: 3 },
+    { sourceId: "wiki", documentId: "e", titleRank: 3 },
+    { sourceId: "wiki", documentId: "f", titleRank: 0 },
+  ];
+
+  it("breaks ties with recent and favorite documents without introducing other hits", () => {
+    const shortcuts = { recent: ["wiki:f", "wiki:e", "wiki:d", "wiki:missing"], favorites: new Set(["wiki:c", "wiki:f"]) };
+    expect(prioritizePaletteHits(hits, shortcuts).map(hit => hit.documentId)).toEqual(["a", "e", "d", "c", "b", "f"]);
+    expect(hits[1].documentId).toBe("b");
+  });
+
+  it("does not promote the current note as recent or match a shortcut from another source", () => {
+    const shortcuts = { recent: ["wiki:e", "other:c"], favorites: new Set(["other:d"]), readingId: "e" };
+    expect(prioritizePaletteHits(hits, shortcuts)).toEqual(hits);
+  });
+
+  it("keeps server order when a rolling deployment has no rank information", () => {
+    const previous = hits.map(({ sourceId, documentId }) => ({ sourceId, documentId }));
+    expect(prioritizePaletteHits(previous, { recent: ["wiki:f"], favorites: new Set(["wiki:d"]) })).toEqual(previous);
   });
 });

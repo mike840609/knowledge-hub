@@ -17,6 +17,7 @@ export async function GET(request: Request, context: { params: Promise<{ workspa
       documentId: hit.documentId,
       sourceId: hit.sourceId,
       title: hit.title,
+      titleRank: hit.titleRank,
       pageIcon: hit.pageIcon,
       sourceName: hit.sourceName,
       folderPath: hit.folderPath,

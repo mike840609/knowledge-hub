@@ -65,6 +65,7 @@ export class KnowledgeSearchService {
           );
       const rows = await repositories.search.search({
         terms: parsed.terms,
+        phrase: input.q.trim().replace(/\s+/g, " "),
         filters,
         workspaceIds,
         sourceId: input.sourceId ?? null,

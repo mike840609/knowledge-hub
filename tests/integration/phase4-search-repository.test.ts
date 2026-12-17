@@ -157,6 +157,54 @@ describe("Phase 4 search repository", () => {
     expect(bodyHit.snippetClipped).toEqual({ start: false, end: false });
   });
 
+  it("ranks exact titles, prefixes and phrases before loose terms across pages", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const titles = ["Redis Cluster", "Redis Cluster troubleshooting", "Using Redis Cluster", "Cluster with Redis", "Redis", "Overview"];
+    for (const title of titles) {
+      await hub.createDocument(callerFromIdentity(owner), {
+        sourceId, parentId: null, title, markdown: "Redis Cluster", metadata: {},
+      });
+    }
+
+    const query = { terms: ["redis", "cluster"], workspaceIds: [workspaceId] };
+    const first = await search({ ...query, limit: 2 });
+    const rest = await search({ ...query, offset: 2 });
+    expect([...first, ...rest].map(hit => hit.title)).toEqual(titles);
+    expect(first[0].titleRank).toBeGreaterThan(first[1].titleRank!);
+    const folded = await search({ ...query, terms: ["Ｒｅｄｉｓ", "Ｃｌｕｓｔｅｒ"] });
+    expect(folded.map(hit => hit.title)).toEqual(titles);
+    expect(rest.at(-1)?.titleRank).toBe(0);
+    const newest = await search({ ...query, filters: { path: null, updatedFrom: null, updatedBefore: null, sort: "newest" } });
+    expect(newest[0].title).toBe("Overview");
+  });
+
+  it("does not lose repeated words in the target title when matching deduplicated terms", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const titles = ["New York New York", "New York", "Location"];
+    for (const title of titles) {
+      await hub.createDocument(callerFromIdentity(owner), {
+        sourceId, parentId: null, title, markdown: "New York", metadata: {},
+      });
+    }
+    const hits = await search({ terms: ["new", "york"], phrase: "new york new york", workspaceIds: [workspaceId] });
+    expect(hits.map(hit => hit.title)).toEqual(titles);
+  });
+
+  it("scores literal wildcard prefixes without promoting a different title", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const titles = ["100%_!", "100%_! ready", "1000A! copy of 100%_!", "1000A!"];
+    for (const title of titles) {
+      await hub.createDocument(callerFromIdentity(owner), {
+        sourceId, parentId: null, title, markdown: "100%_!", metadata: {},
+      });
+    }
+    const hits = await search({ terms: ["100%_!"], workspaceIds: [workspaceId] });
+    expect(hits.map(hit => hit.title)).toEqual(titles);
+  });
+
   it("reports a snippet cut from the middle of a long body at both ends, counting characters", async () => {
     const { workspaceId, sourceId } = await createScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));

@@ -97,9 +97,9 @@ describe("KnowledgeSearchService all-scope authorization filter (U5)", () => {
 it("limits a palette lookup in SQL without changing full search pagination", async () => {
   const search = vi.fn();
   const service = new KnowledgeSearchService(fakeKnowledgeUnitOfWork(search), new WorkspaceQueryService(fakeWorkspaceUnitOfWork()));
-  const input = { q: "needle", scope: { kind: "workspace" as const, workspaceId: READABLE_WORKSPACE_ID }, page: 2 };
+  const input = { q: "new  york new york", scope: { kind: "workspace" as const, workspaceId: READABLE_WORKSPACE_ID }, page: 2 };
   await service.search(caller, { ...input, palette: true });
-  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 8, offset: 0 }));
+  expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ terms: ["new", "york"], phrase: "new york new york", limit: 8, offset: 0 }));
   await service.search(caller, input);
   expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 21, offset: 20 }));
 });

@@ -24,7 +24,7 @@ import dynamic from "next/dynamic";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
 import { plainSearchSnippet } from "@/lib/search-snippet";
-import { documentIdInPath, recentDocumentIds, toggleFavoriteDocument } from "@/lib/document-shortcuts";
+import { documentIdInPath, prioritizePaletteHits, recentDocumentIds, toggleFavoriteDocument } from "@/lib/document-shortcuts";
 import { buttonClasses } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -39,6 +39,7 @@ type QuickHit = {
   documentId: string;
   sourceId: string;
   title: string;
+  titleRank?: number;
   sourceName: string;
   folderPath?: string;
   /** The synced file's path, where it has no Hub tree folder. */
@@ -127,6 +128,7 @@ export function QuickSearch({
   // Document actions apply to the document being read, and only while the
   // topbar state belongs to the route actually on screen.
   const reading = topbar?.pathname === pathname ? topbar.target : undefined;
+  const favorites = useMemo(() => new Set(open ? shortcuts.favorites : []), [open, shortcuts.favorites]);
   const actions = useMemo(
     () =>
       open ? actionsFor("palette", {
@@ -138,13 +140,13 @@ export function QuickSearch({
         target: reading
           ? {
               ...reading,
-              favorite: shortcuts.favorites.includes(
+              favorite: favorites.has(
                 documentShortcutKey(reading.sourceId, reading.documentId),
               ),
             }
           : undefined,
       }) : [],
-    [open, workspaceId, access.workspace.type, access.isPersonalOwner, access.actions, confirmed, reading, shortcuts.favorites],
+    [open, workspaceId, access.workspace.type, access.isPersonalOwner, access.actions, confirmed, reading, favorites],
   );
 
   const matched = useMemo(() => prioritizePaletteActions(matchActions(actions, trimmed), pathname, trimmed), [actions, trimmed, pathname]);
@@ -157,6 +159,10 @@ export function QuickSearch({
   // which document it is: until it does, it would be listed, and then be taken out from under whoever is
   // already moving down the list.
   const readingId = reading?.documentId ?? documentIdInPath(pathname);
+  // Read shortcuts once when an answer arrives. A favorites refresh while
+  // navigating the list must not move the row under the keyboard selection.
+  const ranking = useRef({ recent: shortcuts.recent, favorites, readingId });
+  useEffect(() => { ranking.current = { recent: shortcuts.recent, favorites, readingId }; }, [shortcuts.recent, favorites, readingId]);
   const recentIds = useMemo(() => recentDocumentIds(shortcuts, readingId), [shortcuts, readingId]);
   const recentIdsKey = recentIds.join(",");
   const recentRows = useMemo<PaletteRow[]>(
@@ -288,7 +294,7 @@ export function QuickSearch({
         const result = await response.json() as QuickResponse;
         if (controller.signal.aborted) return;
         setAnsweredQuery(trimmed);
-        setHits(result.hits);
+        setHits(prioritizePaletteHits(result.hits, ranking.current));
         setMessage(result.tooLong ? "Use at most 200 characters." : result.timedOut ? "Search timed out. Try a shorter query." : "");
       } catch {
         if (!controller.signal.aborted) {

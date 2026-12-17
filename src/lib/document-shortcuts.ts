@@ -66,3 +66,22 @@ export function toggleFavoriteDocument(shortcuts: DocumentShortcuts, key: string
       : [key, ...shortcuts.favorites],
   };
 }
+
+/**
+ * Only break ties among a palette response's authorized documents. Local
+ * history stays on the device and an explicit date sort on Search is unaffected.
+ * Stable sort preserves the server's update time and ID order for remaining ties.
+ */
+export function prioritizePaletteHits<T extends { sourceId: string; documentId: string; titleRank?: number }>(
+  hits: T[], shortcuts: { recent: readonly string[]; favorites: ReadonlySet<string>; readingId?: string },
+): T[] {
+  if (hits.length < 2 || hits.some(hit => hit.titleRank === undefined)) return hits;
+  return hits.map(hit => {
+    const key = `${hit.sourceId}:${hit.documentId}`;
+    const index = hit.documentId === shortcuts.readingId ? -1 : shortcuts.recent.indexOf(key);
+    const recent = index < 0 ? 0 : shortcuts.recent.length - index;
+    const favorite = Number(shortcuts.favorites.has(key));
+    return { hit, rank: hit.titleRank!, recent, favorite };
+  }).sort((a, b) => b.rank - a.rank || b.recent - a.recent || b.favorite - a.favorite)
+    .map(entry => entry.hit);
+}
