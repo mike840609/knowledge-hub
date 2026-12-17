@@ -1,5 +1,6 @@
+import { snapshotCache } from "./snapshot";
 import { editorDocument, prepareMarkdown } from "./prepare-markdown";
-import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
+import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCtx, serializerCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
 import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
@@ -221,6 +222,8 @@ export type EditorOptions = {
 export type MarkdownEditor = {
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
+  /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
+  prepareSnapshot?: (current: () => boolean) => Promise<void>;
   /** Includes nested headings since they also consume slugs. */
   headingKey: () => string;
   sourceOffset: (markdown: string) => number;
@@ -427,6 +430,8 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(options.extraPlugins ?? [])
     .create();
 
+  const snapshot = snapshotCache();
+  const read = key ? (ctx: Ctx) => snapshot.read(ctx.get(editorViewCtx).state.doc, ctx.get(serializerCtx)) : getMarkdown();
   // A rejected `create()` propagates untouched and is not followed by `destroy()`: Milkdown then
   // stays in its "OnCreate" status and `destroy()` would wait for it forever. The caller owns
   // `root` and discards it on that path. Once created, every way out but success destroys the editor.
@@ -437,7 +442,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       if (key && options.markdown.length >= 12000 && options.root.closest("[hidden]")) {
         await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
-      const initial = editor.action(getMarkdown());
+      const initial = editor.action(read);
       if (!parsedIntact(options.markdown, initial)) throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
       if (key) rememberOpening(key, options.markdown, editor.action(ctx => ctx.get(editorViewCtx)));
     } catch (error) {
@@ -450,15 +455,13 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // identity also catches a concurrent replacement in the hidden editor.
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
-    getMarkdown: () => editor.action(getMarkdown()),
-    headingKey: () => editor.action(ctx => {
-      const headings: unknown[] = [];
-      ctx.get(editorViewCtx).state.doc.descendants(node => {
-        if (node.type.name === "heading") headings.push(node.toJSON());
-        return !node.isTextblock;
-      });
-      return JSON.stringify(headings);
-    }),
+    getMarkdown: () => editor.action(read),
+    prepareSnapshot: key ? current => editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      const doc = view.state.doc;
+      return snapshot.prepare(doc, ctx.get(serializerCtx), () => current() && !view.isDestroyed && view.state.doc === doc);
+    }) : undefined,
+    headingKey: () => editor.action(ctx => snapshot.headingKey(ctx.get(editorViewCtx).state.doc)),
     sourceOffset: markdown => editor.action(ctx => {
       const { doc, selection } = ctx.get(editorViewCtx).state;
       source = { doc, markdown, bounds: sourceBounds(ctx.get(remarkCtx).parse(markdown)) };

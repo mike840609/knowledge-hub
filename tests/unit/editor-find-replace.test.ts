@@ -505,3 +505,24 @@ it("shows long-note query counts now, coalesces painting, and flushes before ste
     expect(find.getSnapshot().total).toBe(0);
   } finally { vi.useRealTimers(); }
 });
+
+it("commits the counted long-note result once and discards offsets invalidated by edits", async () => {
+  const { find, view } = await open("cat car cat " + "filler ".repeat(1800));
+  find.open();
+  vi.useFakeTimers();
+  try {
+    const dispatch = vi.spyOn(view, "dispatch");
+    find.setQuery("car", true);
+    vi.advanceTimersByTime(140);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(selected(view)).toBe("car");
+    find.setQuery("cat", true);
+    view.dispatch(view.state.tr.insertText("other ", 1));
+    vi.advanceTimersByTime(140);
+    expect(selected(view)).toBe("cat");
+    expect(find.getSnapshot()).toMatchObject({ query: "cat", total: 2 });
+    find.close();
+  } finally {
+    vi.useRealTimers();
+  }
+});

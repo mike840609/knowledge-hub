@@ -53,3 +53,39 @@ bench("review paths after editing one paragraph in a 1000 paragraph document", (
     view.destroy();
   }
 }, 60000);
+
+bench("single-paragraph autosaves in 1000 formatted blocks", async () => {
+  const { createMarkdownEditor } = await import("@/components/knowledge/editor/editor-core");
+  const { editorViewCtx, serializerCtx } = await import("@milkdown/kit/core");
+  const markdown = Array.from({ length: 1000 }, (_, i) => i % 12 === 0
+    ? "## Release section " + i
+    : "The **version " + i + "** proposal is ready for review. See `docs/v" + i + ".md` and [documentation](https://example.org)."
+  ).join("\n\n");
+  const root = document.body.appendChild(document.createElement("div"));
+  const editor = await createMarkdownEditor({
+    root, markdown, initialDocumentKey: "benchmark", className: "kh-editor", ariaLabel: "Content",
+    editable: true, onUserEdit() {}, allowImage: () => false,
+  });
+  try {
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const serialize = editor.action(ctx => ctx.get(serializerCtx));
+    const full: number[] = [], incremental: number[] = [];
+    for (let i = 0; i < 9; i++) {
+      view.dispatch(view.state.tr.insertText("x", view.state.doc.child(0).nodeSize + 1));
+      const start = performance.now();
+      const current = editor.getMarkdown();
+      const split = performance.now();
+      const expected = serialize(view.state.doc);
+      if (i) {
+        full.push(performance.now() - split);
+        incremental.push(split - start);
+      }
+      expect(current).toBe(expected);
+    }
+    report("serialize-full", full);
+    report("serialize-incremental", incremental);
+  } finally {
+    await editor.destroy();
+    root.remove();
+  }
+}, 60000);

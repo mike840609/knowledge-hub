@@ -11,7 +11,7 @@ import { $prose } from "@milkdown/kit/utils";
  */
 export type FindMatch = { from: number; to: number };
 type FindState = { scope: FindMatch | null; inSelection: boolean; open: boolean; query: string; matchCase: boolean; matches: FindMatch[]; truncated: boolean; current: number };
-type FindMeta = { inSelection?: boolean; open?: boolean; query?: string; matchCase?: boolean; current?: number; after?: number };
+type FindMeta = { inSelection?: boolean; open?: boolean; query?: string; matchCase?: boolean; current?: number; after?: number; results?: ReturnType<typeof findMatches> };
 
 /** Past this many the rest are not kept: the count says "1000+". */
 export const FIND_MATCH_LIMIT = 1000;
@@ -140,18 +140,42 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
   };
   // Counting hits does not require a view transaction. Show the field and
   // count immediately, then select, scroll and paint once per typing burst.
-  let pending: Pick<FindSnapshot, "query" | "index" | "total" | "truncated"> | undefined;
+  let pending: {
+    preview: Pick<FindSnapshot, "query" | "index" | "total" | "truncated">;
+    doc: ProseNode;
+    state: FindState;
+    results: ReturnType<typeof findMatches>;
+  } | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancelQuery = () => {
     clearTimeout(timer);
     pending = undefined;
   };
   const flushQuery = () => {
-    if (pending) controller.setQuery(pending.query);
+    if (!pending) return;
+    const { preview, doc, state, results } = pending;
+    // Edits, scope changes and whole-document replacements invalidate offsets.
+    if (!view || view.state.doc !== doc || stateOf() !== state) {
+      controller.setQuery(preview.query);
+      return;
+    }
+    cancelQuery();
+    const current = firstFrom(results.matches, view.state.selection.from);
+    const match = results.matches[current];
+    // Apply decorations and the selected result together. A second transaction
+    // would rebuild every StaticRange for the exact same set of dense results.
+    const tr = view.state.tr.setMeta(key, { query: preview.query, current, results } satisfies FindMeta);
+    if (match) tr.setSelection(TextSelection.create(doc, match.from, match.to));
+    view.dispatch(tr);
+    if (match) {
+      ours = match;
+      reveal();
+    } else showCurrent();
+    refresh();
   };
   const build = (): FindSnapshot => {
     const state = stateOf();
-    return { canScope: !!state.scope, inSelection: state.inSelection, open: state.open, query: state.query, matchCase: state.matchCase, replaceOpen, editable: !!view?.editable, total: state.matches.length, index: state.current, truncated: state.truncated, notice, focusToken, ...pending };
+    return { canScope: !!state.scope, inSelection: state.inSelection, open: state.open, query: state.query, matchCase: state.matchCase, replaceOpen, editable: !!view?.editable, total: state.matches.length, index: state.current, truncated: state.truncated, notice, focusToken, ...pending?.preview };
   };
   let snapshot = build();
   const refresh = () => {
@@ -255,9 +279,11 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
       cancelQuery();
       notice = "";
       if (typing && query && view && view.state.doc.content.size >= 12000) {
-        const { inSelection, scope, matchCase } = stateOf();
-        const { matches, truncated } = findMatches(view.state.doc, query, matchCase, inSelection ? scope : null);
-        pending = { query, total: matches.length, index: firstFrom(matches, view.state.selection.from), truncated };
+        const state = stateOf();
+        const doc = view.state.doc;
+        const results = findMatches(doc, query, state.matchCase, state.inSelection ? state.scope : null);
+        const preview = { query, total: results.matches.length, index: firstFrom(results.matches, view.state.selection.from), truncated: results.truncated };
+        pending = { doc, state, results, preview };
         timer = setTimeout(flushQuery, 140);
       } else {
         dispatchMeta({ query });
@@ -335,7 +361,7 @@ export function findReplace(): { plugin: ReturnType<typeof $prose>; controller: 
         if (meta?.inSelection !== undefined && next.scope) next = { ...next, inSelection: meta.inSelection };
         if (!next.open || !next.query) return next.matches.length || next.current ? { ...next, matches: [], truncated: false, current: 0 } : next;
         if (!search && !tr.docChanged) return meta?.current === undefined ? next : { ...next, current: Math.min(meta.current, Math.max(0, next.matches.length - 1)) };
-        const { matches, truncated } = findMatches(state.doc, next.query, next.matchCase, next.inSelection ? next.scope : null);
+        const { matches, truncated } = meta?.results ?? findMatches(state.doc, next.query, next.matchCase, next.inSelection ? next.scope : null);
         let current: number;
         if (meta?.current !== undefined) current = Math.min(meta.current, Math.max(0, matches.length - 1));
         else if (meta?.after !== undefined) current = firstFrom(matches, meta.after);

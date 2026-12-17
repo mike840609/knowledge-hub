@@ -797,9 +797,15 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
               queueMicrotask(() => { if (alive.current && pending.current) render(value => value + 1); });
             }
             clearTimeout(snapshotTimer.current);
-            snapshotTimer.current = setTimeout(() => {
-              if (alive.current && !composing.current) flushRef.current();
+            const timer = setTimeout(async () => {
+              const current = () => alive.current && pending.current && !composing.current && timer === snapshotTimer.current;
+              if (!current()) return;
+              if (!document.hidden && performance.now() < snapshotDeadline.current) {
+                await editor.current?.prepareSnapshot?.(() => current() && performance.now() < snapshotDeadline.current);
+              }
+              if (current()) flushRef.current();
             }, Math.max(0, Math.min(large ? 500 : 200, snapshotDeadline.current - performance.now())));
+            snapshotTimer.current = timer;
           }} />}
       </Article>
       {(source || failed) && <textarea ref={sourceTextarea} aria-label="Markdown" value={content.markdown} disabled={!editable}

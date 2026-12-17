@@ -631,3 +631,65 @@ it("opens large worker-parsed documents using the editor's transforms and preser
     expect(prepared.editor.getMarkdown()).toContain("Second **page**");
   } finally { vi.unstubAllGlobals(); }
 });
+
+describe("incremental autosave snapshots", () => {
+  const prose = Array.from({ length: 125 }, (_, i) => i % 9
+    ? "Review **version " + i + "** and [details](https://example.org) with `code`."
+    : "## Repeated heading").join("\n\n");
+
+  async function setup(markdown: string) {
+    const { editor } = await open(markdown, { onMarkdown: undefined, initialDocumentKey: "snapshots:" + markdown.length });
+    const { view, serialize, full } = editor.action(ctx => {
+      const full = ctx.get(serializerCtx);
+      const serialize = vi.fn(full);
+      ctx.set(serializerCtx, serialize);
+      return { view: ctx.get(editorViewCtx), serialize, full };
+    });
+    return { editor, view, serialize, full: () => full(view.state.doc) };
+  }
+
+  it("serializes only changed text blocks while matching the whole document byte for byte", async () => {
+    const { editor, view, serialize, full } = await setup(prose);
+    const headings = editor.headingKey();
+    view.dispatch(view.state.tr.insertText("我的 🦆 #", view.state.doc.child(0).nodeSize + 1));
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize.mock.calls.map(([doc]) => doc.childCount)).toEqual([1]);
+    expect(editor.headingKey()).toBe(headings);
+    view.dispatch(view.state.tr.insertText("Title ", 1).insertText("new ", view.state.doc.content.size - 2));
+    expect(editor.getMarkdown()).toBe(full());
+    expect(editor.headingKey()).not.toBe(headings);
+    // Milkdown regenerates the ids of the repeated headings after a rename.
+    expect(serialize.mock.calls[1][0].childCount).toBeLessThanOrEqual(15);
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves joins and blank lines to the full serializer for complex documents", async () => {
+    const { editor, view, serialize, full } = await setup(prose + "\n\n- item\n- [ ] task\n\n> quote\n\n[[Wiki]]\n\n\n");
+    type(editor, "A");
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize.mock.calls[0][0]).toBe(view.state.doc);
+  });
+
+  it("yields between batches after bulk insertion and never publishes an interrupted snapshot", async () => {
+    const { editor, view, serialize, full } = await setup("A");
+    editor.replaceMarkdown(prose);
+    serialize.mockClear();
+    const preparing = editor.prepareSnapshot!(() => true);
+    expect(serialize).toHaveBeenCalledTimes(1);
+    type(editor, "Changed");
+    await preparing;
+    expect(serialize).toHaveBeenCalledTimes(1);
+    expect(editor.getMarkdown()).toBe(full());
+    expect(editor.getMarkdown()).toContain("Changed");
+
+    editor.replaceMarkdown(prose + "\n\nLast.");
+    serialize.mockClear();
+    await editor.prepareSnapshot!(() => true);
+    expect(serialize.mock.calls.length).toBeGreaterThan(1);
+    expect(serialize.mock.calls.every(([doc]) => doc.childCount < view.state.doc.childCount)).toBe(true);
+    serialize.mockClear();
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize).not.toHaveBeenCalled();
+  });
+});
