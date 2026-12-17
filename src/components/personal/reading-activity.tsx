@@ -3,13 +3,15 @@ import { useState, type KeyboardEvent } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
 import type { ReadingActivity } from "@/modules/personal/domain/reading-activity";
 import { readingDate } from "@/modules/personal/domain/reading-activity";
+import { PROFILE_SOURCES, type ProfileActivity } from "@/modules/personal/domain/personal-profile";
+import { sourceLabels } from "./profile-series";
 import styles from "./profile.module.css";
 
-export function DailyPlot({ daily, metric, firstTracked }: {
-  daily: ReadingActivity["daily"];
-  metric: "added" | "viewed";
-  firstTracked?: string | null;
-}) {
+type DailySeries =
+  | { metric: "added"; daily: ProfileActivity["dailyAdded"]; firstTracked?: never }
+  | { metric: "viewed"; daily: ReadingActivity["daily"]; firstTracked: string | null };
+
+export function DailyPlot({ daily, metric, firstTracked }: DailySeries) {
   const help = `daily-${metric}-help`;
   const [focusedDay, setFocusedDay] = useState(0);
   const activeIndex = Math.min(focusedDay, Math.max(0, daily.length - 1));
@@ -20,18 +22,36 @@ export function DailyPlot({ daily, metric, firstTracked }: {
     setFocusedDay(next);
     event.currentTarget.parentElement?.querySelectorAll<HTMLElement>('[data-plot-day]')[next]?.focus();
   }
-  const max = Math.max(1, ...daily.map(day => day.articles));
+  const max = Math.max(1, ...daily.map(day => "added" in day ? day.added : day.articles));
   const format = (date: string) => new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",timeZone:"UTC"}).format(new Date(`${date}T00:00:00Z`));
   return <>
     <p className="sr-only" id={help}>Use left and right arrow keys to explore daily counts.</p>
     <div className={styles.readingPlot}>
     <div className={styles.readingScale} aria-hidden="true"><span>{max}</span><span>0</span></div>
-    <div className={styles.readingChart} aria-label={`Daily documents ${metric}, scale 0 to ${max} documents`} aria-describedby={help} role="group">
+    <div className={styles.readingChart} data-days={daily.length} aria-label={`Daily documents ${metric}, scale 0 to ${max} documents`} aria-describedby={help} role="group">
       {daily.map((day, index) => {
         const tracked = firstTracked === undefined || (firstTracked !== null && day.date >= firstTracked);
-        const label = `${format(day.date)}: ${tracked ? `${day.articles} ${day.articles === 1 ? "document" : "documents"} ${metric}` : "Not tracked"}`;
-        return <Tooltip key={day.date} label={label} side="top"><div data-plot-day data-reading-day={metric === "viewed" ? true : undefined} tabIndex={index === activeIndex ? 0 : -1} onFocus={() => setFocusedDay(index)} onKeyDown={event => navigate(event,index)} role="img" aria-label={label} className={`${styles.readingColumn} kh-focus-ring`}>
-          <span aria-hidden="true" className={tracked ? styles.readingBar : styles.readingUntracked} style={{height:tracked && day.articles > 0 ? `${Math.max(3,day.articles / max * 100)}%` : "2px"}} />
+        const parts = "bySource" in day ? day.bySource : null;
+        const value = "added" in day ? day.added : day.articles;
+        const summary = `${format(day.date)} · ${tracked ? `${value} ${value === 1 ? "document" : "documents"} ${metric}` : "Not tracked"}`;
+        const label = parts ? [summary, ...PROFILE_SOURCES.map(key => `${sourceLabels[key]} ${parts[key]}`)].join(", ") : summary;
+        const tooltip = parts ? <span className={styles.breakdown}>
+          <strong>{summary}</strong>
+          {PROFILE_SOURCES.map(key => <span key={key}>
+            <i className={`${styles.dot} ${styles[key]}`} />{sourceLabels[key]}<b>{parts[key]}</b>
+          </span>)}
+        </span> : summary;
+        const height = value > 0 ? `${Math.max(3, value / max * 100)}%` : "0";
+        return <Tooltip key={day.date} label={tooltip} side="top"><div
+          data-plot-day data-reading-day={metric === "viewed" ? true : undefined}
+          tabIndex={index === activeIndex ? 0 : -1}
+          onFocus={() => setFocusedDay(index)} onKeyDown={event => navigate(event, index)}
+          role="img" aria-label={label} className={`${styles.readingColumn} kh-focus-ring`}>
+          {parts ? <span className={styles.stack} aria-hidden="true" style={{height}}>
+            {PROFILE_SOURCES.map(key => parts[key] > 0 &&
+              <span key={key} className={styles[key]} style={{flex: parts[key]}} />)}
+          </span> : <span aria-hidden="true" className={tracked ? styles.readingBar : styles.readingUntracked}
+            style={{height: tracked && value ? height : "2px"}} />}
         </div></Tooltip>;
       })}
     </div>

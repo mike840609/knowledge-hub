@@ -182,6 +182,10 @@ it("separates sources, reading coverage and distinct agent contributions", async
   expect(overview.activity.bySource.synced.added).toBe(2);
   expect(overview.activity.dailyAdded).toHaveLength(7);
   expect(overview.activity.dailyAdded.reduce((sum, day) => sum + day.added, 0)).toBe(4);
+  for (const key of ["notes", "agent", "synced"] as const) {
+    expect(overview.activity.dailyAdded.reduce((sum, day) => sum + day.bySource[key], 0))
+      .toBe(overview.activity.bySource[key].added);
+  }
   expect(overview.activity.agents).toEqual([
     { name: "codex", created: 1, updated: 1 },
     { name: null, created: 0, updated: 1 },
@@ -210,7 +214,7 @@ it("uses the same Taipei midnight boundary for daily additions, archived notes a
   await pool.query("UPDATE knowledge_documents SET archived_at=? WHERE id=?", [new Date("2031-07-06T07:00:00Z"), first.documentId]);
   const overview = await profile.get(caller, ws);
   expect(overview.activity.bySource.notes).toEqual({added: 1, updated: 0, archived: 1});
-  expect(overview.activity.dailyAdded[0]).toEqual({date: "2031-07-01", added: 1});
+  expect(overview.activity.dailyAdded[0]).toEqual({date: "2031-07-01", added: 1, bySource: {notes: 1, agent: 0, synced: 0}});
   for (const filter of ["added", "recent-archived"]) {
     const list = await profile.documents(caller, ws, {filter});
     expect(list.items.map(item => item.documentId)).toEqual([first.documentId]);

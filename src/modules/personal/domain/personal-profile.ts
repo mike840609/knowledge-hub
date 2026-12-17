@@ -13,7 +13,7 @@ export type ProfileSourceKind = typeof PROFILE_SOURCES[number];
 export type AgentContribution = { name: string | null; created: number; updated: number };
 export type ProfileActivity = {
   bySource: Record<ProfileSourceKind, ProfileChanges>;
-  dailyAdded: { date: string; added: number }[];
+  dailyAdded: { date: string; added: number; bySource: Record<ProfileSourceKind, number> }[];
   agents: AgentContribution[];
   createdByAgents: number;
   updatedByAgents: number;

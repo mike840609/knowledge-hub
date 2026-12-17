@@ -63,7 +63,7 @@ function summarizeActivity(row: DbRow, dates: string[]) {
   const changes = empty();
   const activity: ProfileActivity = {
     bySource: { notes: empty(), agent: empty(), synced: empty() },
-    dailyAdded: dates.map(date => ({date, added: 0})),
+    dailyAdded: dates.map(date => ({date, added: 0, bySource: {notes: 0, agent: 0, synced: 0}})),
     agents: [], createdByAgents: 0, updatedByAgents: 0,
   };
   for (const group of parseRows(row.change_json)) {
@@ -75,7 +75,11 @@ function summarizeActivity(row: DbRow, dates: string[]) {
       changes[key] += value;
     }
     const day = activity.dailyAdded.find(day => day.date === group.day);
-    if (day) day.added += count(group, "added");
+    if (day) {
+      const added = count(group, "added");
+      day.added += added;
+      day.bySource[origin] += added;
+    }
   }
   for (const group of parseRows(row.agent_json)) {
     const created = count(group, "created"), updated = count(group, "updated");

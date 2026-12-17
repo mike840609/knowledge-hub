@@ -1,11 +1,11 @@
 /* Insights follows the compact workbench type and spacing ladders. */
 /* Series colours are the chart tokens (design language §8); each theme resolves its own. */
-.profile{container-type:inline-size;color:var(--kh-text);--reading-color:var(--kh-chart-1);--reading-hover:var(--kh-chart-1-hover);--source-color:var(--kh-chart-2);--notes-color:var(--kh-chart-3)}
+.profile{container-type:inline-size;color:var(--kh-text);--reading-color:var(--kh-chart-1);--reading-hover:var(--kh-chart-1-hover);--source-color:var(--kh-chart-2)}
 .pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;border-bottom:1px solid var(--kh-border);padding:24px 0}
 .sectiontitle{@apply text-body font-medium;margin:0}
 .caption{@apply text-caption;color:var(--kh-text-muted);margin-top:8px}
 .composition{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-top:20px;gap:2px;background:var(--kh-bg-subtle)}
-.synced{background:var(--source-color)}.notes{background:var(--notes-color)}.agent{background:var(--kh-chart-1)}
+.synced{background:var(--kh-chart-2)}.notes{background:var(--kh-chart-3)}.agent{background:var(--kh-chart-1)}
 .legend{margin-top:12px}
 .sourceRow{
   display:grid;
@@ -36,8 +36,38 @@
 .statsTable thead{color:var(--kh-text-muted);@apply text-micro;}
 .statsTable tfoot{border-top:1px solid var(--kh-border)}
 .statsTable tfoot > tr > *{padding-top:10px;font-weight:500}
-.statsTable a{color:var(--kh-link);padding:4px 6px;margin:-4px -6px;text-decoration:underline;text-underline-offset:3px}
-.statsTable a:hover{background:var(--kh-bg-hover)}
+.statsTable a{color:var(--kh-link);padding:4px 6px;margin:-4px -6px;text-decoration:none;text-underline-offset:3px}
+.statsTable a:hover,.statsTable a:focus-visible{text-decoration:underline;background:var(--kh-bg-hover)}
+.chartLegend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;color:var(--kh-text-muted);@apply text-caption;}
+.chartLegend span,.agentTable thead th{white-space:nowrap}
+.chartLegend .dot,.agentTable .dot{margin-right:5px}
+.stack{
+  display:flex;
+  flex-direction:column-reverse;
+  width:100%;
+  max-width:40px;
+  overflow:hidden;
+  border-radius:4px 4px 0 0;
+}
+.readingColumn:is(:hover,:focus-visible) .stack{outline:1px solid var(--kh-border-strong);outline-offset:1px}
+.breakdown{display:grid;gap:4px;padding:4px;font-variant-numeric:tabular-nums}
+.breakdown strong,.breakdown b{font-weight:500}
+.breakdown > span{display:flex;align-items:center;color:var(--kh-text-muted)}
+.breakdown b{margin-left:auto;padding-left:20px;color:var(--kh-text)}
+.agentTable tbody tr{position:relative}
+.agentTable tbody td,.agentTable tbody th{padding-top:9px;padding-bottom:14px}
+.agentTable th:first-child{width:50%}
+.agentTable tfoot{border-top:0}
+.contribution{
+  display:flex;
+  position:absolute;
+  inset: auto 0 4px;
+  height:5px;
+  background:var(--kh-bg-subtle);
+  border-radius:4px;
+  overflow:hidden;
+}
+.revised{opacity:.4}
 .archive{margin-top:24px;display:flex;justify-content:space-between;@apply text-caption;color:var(--kh-text-muted)}.archive strong{font-weight:500;color:var(--kh-text)}.archiveNext{margin-top:12px}
 .source{display:block;margin-top:16px;border-radius:6px}.source:hover .sourceName{text-decoration:underline;text-underline-offset:3px}
 .sourceLabel{display:flex;justify-content:space-between;gap:12px;@apply text-caption;margin-bottom:8px}
@@ -72,6 +102,7 @@
 .readingPlot{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:12px;margin-top:24px}
 .readingScale{display:flex;flex-direction:column;justify-content:space-between;height:88px;@apply text-micro;color:var(--kh-text-muted);text-align:right;font-variant-numeric:tabular-nums}
 .readingChart{display:flex;align-items:flex-end;gap:8px;height:88px;border-bottom:1px solid var(--kh-border)}
+.readingChart[data-days="30"]{gap:4px}
 .readingColumn{position:relative;display:flex;align-items:flex-end;justify-content:center;min-width:0;flex:1;height:100%;border-radius:4px;outline-offset:3px}
 .readingBar{display:block;width:100%;max-width:40px;background:var(--reading-color);border-radius:4px 4px 0 0}
 .readingUntracked{display:block;width:100%;max-width:40px;border-top:1px dashed var(--kh-border-strong)}

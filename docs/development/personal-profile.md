@@ -20,7 +20,7 @@ workspaces cannot access these statistics or their detail pages.
 - Knowledge includes Hub notes and Markdown uploads. Agent covers the
   `AGENT_DOCUMENTS` source. Folder Sync covers applied folder imports.
 - Reading coverage counts active documents opened at any revision, once per
-  document. The never-opened Agent list uses the same all-time definition.
+  document. The Unopened documents list under Agent insights uses the same all-time definition.
 - Archived: published documents that are archived or belong to archived sources,
   counted once.
 - Recent changes counts distinct documents per action over 7 or 30 calendar
@@ -39,7 +39,16 @@ workspaces cannot access these statistics or their detail pages.
   Existing sources must remain active and match the preview's source version.
   Initial folder previews are included.
 
-The distribution displays the largest three folders plus an aggregate for the
+Knowledge sources displays whole percentages that sum to 100% for a non-empty
+library. Ties in largest-remainder rounding follow the legend order. Coverage
+uses a separate denominator for each source.
+
+Hover or focus a Daily additions bar to see all three source counts. Use the
+arrow keys to move between dates. Agent contribution bars use a shared scale
+based on the largest combined created and updated counts. A document created
+and then updated during the period contributes to both segments.
+
+Synced folders displays the largest three folders plus an aggregate for the
 remaining folders, with the last successful sync time. Detail pages use UUID
 keyset pagination (50 articles or sources per page) and display current saved
 documents. Old syncs lacking permanent change records are identified explicitly.

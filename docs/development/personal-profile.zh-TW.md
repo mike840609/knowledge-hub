@@ -18,7 +18,11 @@
 - Sync outcomes：每個 active folder 最近一次已完成的 Applied／Failed attempt。Previewed runs 不取代完成結果。
 - Awaiting Apply：目前使用者尚未過期、ready、沒有 blocker 的 previews。既有 source 必須仍為 active，且符合 preview 的 source version；也包含首次匯入 preview。
 
-分布顯示最大的三個資料夾，加上其他資料夾的合計與最後成功同步時間。明細頁使用 UUID keyset pagination，每頁 50 篇文章或來源，顯示目前已存文件。缺少永久 change records 的舊同步會明確標示。
+Knowledge sources 採用最大餘數法，讓有文件時的整數百分比合計為 100%，餘數相同時依圖例順序分配。閱讀覆蓋率則以各來源的文件數為分母。
+
+滑鼠移到 Daily additions 的長條上或用鍵盤聚焦，即可查看三種來源的數量。方向鍵可以切換日期。Agent 貢獻條以各 Agent 中最大的新增與更新合計為基準。同一篇文件若在期間內先新增再更新，兩個區段都會計入。
+
+Synced folders 顯示最大的三個資料夾，加上其他資料夾的合計與最後成功同步時間。明細頁使用 UUID keyset pagination，每頁 50 篇文章或來源，顯示目前已存文件。缺少永久 change records 的舊同步會明確標示。
 
 每次 repository response 使用一個 SQL statement，讓合計、分布與分頁項目在並行同步時共用 InnoDB read view。查詢只讀 metadata 與 journal records，不讀整份 Markdown。無需 migration 或新增依賴。
 

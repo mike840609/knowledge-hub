@@ -1,13 +1,14 @@
 import Link from "next/link";
-import { PROFILE_SOURCES, type PersonalProfile, type ProfileSourceKind } from "@/modules/personal/domain/personal-profile";
+import { PROFILE_SOURCES, type PersonalProfile } from "@/modules/personal/domain/personal-profile";
+import { sourceLabels as labels, sourceShares } from "./profile-series";
 import { DailyPlot } from "./reading-activity";
 import styles from "./profile.module.css";
 
-const labels: Record<ProfileSourceKind, string> = { notes: "Knowledge", agent: "Agent", synced: "Folder Sync" };
 const percent = (value: number, total: number) => total ? `${Math.round(100 * value / total)}%` : "—";
 type Props = { profile: PersonalProfile; articles: (filter: string) => string };
 
 export function SourceBreakdown({ profile: { counts }, articles }: Props) {
+  const shares = sourceShares(counts);
   const viewed = {
     notes: counts.browsed - counts.agentBrowsed - counts.syncedBrowsed,
     agent: counts.agentBrowsed,
@@ -15,7 +16,7 @@ export function SourceBreakdown({ profile: { counts }, articles }: Props) {
   };
   return <div className={styles.pair}>
     <section aria-labelledby="knowledge-composition">
-      <h2 className={styles.sectiontitle} id="knowledge-composition">Your knowledge</h2>
+      <h2 className={styles.sectiontitle} id="knowledge-composition">Knowledge sources</h2>
       <p className={styles.caption}>{counts.articles.toLocaleString("en-US")} active documents in My Space.</p>
       <div className={styles.composition} aria-hidden="true">
         {PROFILE_SOURCES.filter(key => counts[key] > 0).map(key =>
@@ -24,7 +25,7 @@ export function SourceBreakdown({ profile: { counts }, articles }: Props) {
       <div className={styles.legend}>
         {PROFILE_SOURCES.map(key => <Link key={key} className={`${styles.sourceRow} kh-focus-ring`} href={articles(key)}>
           <span><i className={`${styles.dot} ${styles[key]}`} />{labels[key]}</span>
-          <strong>{counts[key].toLocaleString("en-US")}</strong><span>{percent(counts[key], counts.articles)}</span>
+          <strong>{counts[key].toLocaleString("en-US")}</strong><span>{shares[key]}</span>
         </Link>)}
       </div>
       <Link className={`${styles.archive} kh-focus-ring rounded`} href={articles("unread")}><span>Unread updates</span><strong>{counts.unread}</strong></Link>
@@ -73,26 +74,37 @@ export function RecentChanges({ profile, articles }: Props) {
     </div>
     <div>
       <h3 className={styles.sectiontitle}>Daily additions</h3>
-      <p className={styles.caption}>New documents per day, Taipei time (UTC+8).</p>
-      <DailyPlot daily={activity.dailyAdded.map(({date, added}) => ({date, articles: added}))} metric="added" />
+      <div className={styles.chartLegend}>
+        {PROFILE_SOURCES.map(key => <span key={key}><i className={`${styles.dot} ${styles[key]}`} />{labels[key]}</span>)}
+      </div>
+      <DailyPlot daily={activity.dailyAdded} metric="added" />
+      <p className={styles.small}>{days} days, including today · Taipei time (UTC+8)</p>
     </div>
   </section>;
 }
 
 export function AgentInsights({ profile: { activity, counts, days }, articles }: Props) {
   const { agents, createdByAgents, updatedByAgents } = activity;
+  const max = Math.max(1, ...agents.map(agent => agent.created + agent.updated));
   return <section aria-labelledby="agent-insights">
     <h2 className={styles.sectiontitle} id="agent-insights">Agent insights</h2>
     <p className={styles.caption}>Documents written by agents in the last {days} days.</p>
-    {agents.length ? <table className={styles.statsTable} aria-label="Documents by agent">
-      <thead><tr><th scope="col">Agent</th><th scope="col">Created</th><th scope="col">Updated</th></tr></thead>
+    {agents.length ? <table className={`${styles.statsTable} ${styles.agentTable}`} aria-label="Documents by agent">
+      <thead><tr><th scope="col">Agent</th><th scope="col"><i className={`${styles.dot} ${styles.agent}`}/>Created</th>
+        <th scope="col"><i className={`${styles.dot} ${styles.agent} ${styles.revised}`}/>Updated</th></tr></thead>
       <tbody>{agents.map(a => <tr key={a.name ?? ""}>
-        <th scope="row">{a.name ?? "Unspecified"}</th><td>{a.created}</td><td>{a.updated}</td>
+        <th scope="row">
+          <span aria-hidden="true" className={styles.contribution}>
+            <span className={styles.agent} style={{width: `${a.created / max * 100}%`}} />
+            <span className={`${styles.agent} ${styles.revised}`} style={{width: `${a.updated / max * 100}%`}} />
+          </span>
+          {a.name ?? "Unspecified"}
+        </th><td>{a.created}</td><td>{a.updated}</td>
       </tr>)}</tbody>
       <tfoot><tr><th scope="row">All agents</th><td>{createdByAgents}</td><td>{updatedByAgents}</td></tr></tfoot>
     </table> : <p className={styles.empty}>No agent writes recorded in this period.</p>}
     <Link className={`${styles.archive} kh-focus-ring rounded`} href={articles("agent-unviewed")}>
-      <span>Never opened · All time</span><strong>{counts.agent - counts.agentBrowsed}</strong>
+      <span>Unopened documents</span><strong>{counts.agent - counts.agentBrowsed}</strong>
     </Link>
   </section>;
 }
