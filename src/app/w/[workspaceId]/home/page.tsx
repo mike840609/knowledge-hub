@@ -15,7 +15,6 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const slots: { guidance?: ReactNode } = {};
   const state = await s.workspaceAdmin.workspaceState(caller, workspaceId);
   if (state.workspace.type !== "PERSONAL") notFound();
-  const profile = await s.personalProfile.get(caller, workspaceId);
   const freshness = await s.personalPreferences.get(caller, workspaceId, FRESHNESS_KEY);
   const items = await s.personal.list(caller, workspaceId);
   const allDocuments = (await s.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true }))
@@ -27,8 +26,12 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const folderIds = new Set(folderModel?.items.filter(item => item.source.sourceType === "FOLDER_SYNC").map(item => item.source.id));
   const firstReadableDocument = activeDocuments.find(doc => folderIds.has(doc.sourceId)) ?? activeDocuments[0];
   const progress = await getOnboardingProgress(s.personalPreferences, caller, workspaceId);
+  // Only a potentially empty workspace needs the additional preview / archive check.
+  const hasContent = allDocuments.length > 0 || items.some(item => !item.key.startsWith("prefs:"))
+    || (folderModel?.items.length ?? 0) > 0 || progress.read || progress.search || progress.context;
+  const profile = hasContent ? null : await s.personalProfile.get(caller, workspaceId);
   const onboarding = await getHomeOnboardingState(s.personalPreferences, caller, workspaceId,
-    activeDocuments.length > 0 || items.some(item => !item.key.startsWith("prefs:")) || (folderModel?.items.length ?? 0) > 0 || profile.counts.archived > 0 || profile.sync.pending > 0 || progress.read || progress.search || progress.context);
+    hasContent || Boolean(profile && (profile.counts.archived > 0 || profile.sync.pending > 0)));
   slots.guidance = <FirstUseGuidance key={onboarding.version} workspaceId={workspaceId} initial={onboarding} imported={folderIds.size > 0} progress={progress} firstDocumentHref={firstReadableDocument ? `/w/${workspaceId}/knowledge/${firstReadableDocument.sourceId}/${firstReadableDocument.documentId}` : undefined} />;
   const locations=await s.unitOfWork.run(r=>r.entries.findByDocumentIds(activeDocuments.map(d=>d.documentId)));
   const paths=new Map(locations.map(e=>[e.documentId,e.sourcePath]));

@@ -51,7 +51,13 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  const reopened=page.waitForResponse(r=>r.url().endsWith("/read")&&r.request().method()==="POST");
  await page.goto(articleHref);expect((await reopened).status()).toBe(204);
  expect((await overview()).browsed).toBe(baseline.browsed+1);
- await page.getByRole("link",{name:"30 days",exact:true}).click();await expect(page).toHaveURL(/days=30$/);await expect(page.getByText("Recorded folder changes in the past 30 days.", {exact:true}).filter({visible:true})).toBeVisible();await expect(page.locator("[data-browsed-count]").filter({visible:true})).toHaveAttribute("data-browsed-count",String(baseline.browsed+1));
+ await page.getByRole("link",{name:"30 days",exact:true}).click();await expect(page).toHaveURL(/days=30$/);await expect(page.getByText("Distinct documents across all sources, 30 days.", {exact:true}).filter({visible:true})).toBeVisible();await expect(page.locator("[data-browsed-count]").filter({visible:true})).toHaveAttribute("data-browsed-count",String(baseline.browsed+1));
+ const additions=page.getByRole("group",{name:/^Daily documents added/}).getByRole("img");
+ await expect(additions).toHaveCount(30);
+ await additions.first().focus();
+ await page.keyboard.press("ArrowRight");
+ await expect(additions.nth(1)).toBeFocused();
+ await expect(main.getByRole("region",{name:"Your knowledge"}).getByRole("link",{name:/^Agent/})).toHaveAttribute("href",/filter=agent&days=30/);
  await page.getByRole("link",{name:/^Awaiting Apply:/}).click();await expect(page).toHaveURL(new RegExp(`/w/${ws}/profile/sync\\?filter=pending$`));await expect(page.getByRole("heading",{name:"Awaiting Apply",exact:true,level:1})).toBeVisible();await expect(page.getByRole("link",{name:/Product docs.*Review preview before Apply/})).toBeVisible();
  await page.goto(`/w/${ws}/profile?days=7`);
  await page.getByText("How counts work",{exact:true}).filter({visible:true}).click();await expect(page.getByText("When these statistics were requested.",{exact:false}).filter({visible:true})).toBeVisible();await page.getByText("How counts work",{exact:true}).filter({visible:true}).click();

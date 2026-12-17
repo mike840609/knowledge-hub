@@ -106,11 +106,11 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
       ],[{target:"inbox",label:"開啟 Inbox"}]),
       section("insights","Insights 的數字",[
-        "從帳號選單開啟 Insights；點 Recent changes 的 Added、Updated 或 Archived 可開啟對應的文章清單。",
+        "從帳號選單開啟 Insights；點 Recent changes 下方 All sources 的數字可開啟對應的文件清單。",
         "用 Refresh 更新統計。Updated 是查詢時間；Last synced 才是成功同步時間。",
       ],[{title:"統計範圍與未讀數的計算",items:[
         "Insights 顯示目前知識組成、未讀更新、來源分布與同步狀態；來源分布也列出各資料夾已開啟過的文件數。",
-        "7 days／30 days 只影響閱讀活動與近期變更，不是整頁的歷史快照。",
+        "Knowledge、Agent 和 Folder Sync 分別顯示文件數和曾開啟的比例。7 天或 30 天只影響閱讀活動、近期變更和 Agent 寫入統計。",
         "新增、更新與封存各自計算期間內不同文章，同篇可跨分類；活躍文章總數不含草稿與封存內容。",
         "未讀數只計入有永久變更紀錄的目前同步版本；舊匯入缺少紀錄時會提示，不補造歷史。",
       ]}]),
@@ -263,11 +263,11 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
       ],[{target:"inbox",label:"Open Inbox"}]),
       section("insights","Understand Insights",[
-        "Open Insights from the account menu; under Recent changes, Added, Updated or Archived opens the matching article list.",
+        "Open Insights from the account menu; under Recent changes, select an All sources total to open the matching document list.",
         "Use Refresh for current statistics. Updated is the query time; Last synced is the successful sync time.",
       ],[{title:"Statistics scope and unread counts",items:[
         "Insights shows current knowledge composition, unread updates, source distribution and sync status. Distribution also shows how many documents you have opened in each folder.",
-        "7 days / 30 days affects reading activity and recent changes only, not a historical snapshot of the whole page.",
+        "Knowledge, Agent and Folder Sync show document totals and lifetime reading coverage. The 7 or 30 day period applies to reading activity, recent changes and agent writes.",
         "Added, updated and archived each count distinct articles in the period; one may appear in several categories. Active totals exclude drafts and archived content.",
         "Unread counts require recorded changes on the current synced revision. Missing legacy history is explained rather than invented.",
       ]}]),

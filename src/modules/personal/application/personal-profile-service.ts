@@ -1,3 +1,4 @@
+import { readingDates } from "../domain/reading-activity";
 import type {CallerContext} from "@/modules/identity/domain/caller-context";
 import type {SourceRepositories,SourceUnitOfWork} from "@/modules/sources/ports/unit-of-work";
 import {evaluateWorkspaceCapabilities,requireWorkspaceRead} from "@/modules/workspaces/application/workspace-authorization";
@@ -17,7 +18,11 @@ export class PersonalProfileService {
     if(workspace?.workspaceType!=="PERSONAL" || workspace.personalOwnerUserId!==caller.identity.id || workspace.lifecycleState!=="ACTIVE")throw new DomainError("WORKSPACE_NOT_FOUND","Personal profile unavailable.");
     requireWorkspaceRead(await evaluateWorkspaceCapabilities(r,caller,workspaceId));
   }
-  private scope(caller:CallerContext,workspaceId:string,days:ProfilePeriod){const now=this.clock();return {userId:caller.identity.id,workspaceId,now,since:new Date(now.getTime()-days*86400000)};}
+  private scope(caller:CallerContext,workspaceId:string,days:ProfilePeriod){
+    const now = this.clock();
+    const since = new Date(`${readingDates(now, days)[0]}T00:00:00+08:00`);
+    return {userId:caller.identity.id,workspaceId,now,since,days};
+  }
   private cursor(after?:string){if(after!==undefined&&!isUuid(after))throw new DomainError("INVALID_REQUEST","Invalid statistics page cursor.");return after;}
   async get(caller:CallerContext,workspaceId:string,period:unknown=7):Promise<PersonalProfile>{
     const days=profilePeriod(period),scope=this.scope(caller,workspaceId,days);

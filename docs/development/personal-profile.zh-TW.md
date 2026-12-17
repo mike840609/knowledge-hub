@@ -10,9 +10,11 @@
 - Synced folders：active Folder Sync sources，包含空資料夾。
 - Favorites：目前使用者在 active 已發布文章中的收藏。
 - Unread updates：不重複的 active synced documents，其目前 revision 的永久 Added／Updated journal event 比使用者的已讀 revision 更新。單純移動與沒有 journal entry 的舊匯入不產生未讀事件。
-- Personal notes：Hub-managed 已發布文件，包含 Markdown uploads。
+- Knowledge 包含 Hub 筆記和上傳的 Markdown。Agent 涵蓋 `AGENT_DOCUMENTS` 來源。Folder Sync 涵蓋已套用的資料夾匯入。
+- 閱讀覆蓋率以目前有效的文件為母數，曾開啟任一版本就算一次。從未開啟的 Agent 文件清單也採用相同的歷來閱讀紀錄。
 - Archived：已發布且封存、或屬於封存 source 的文件，每份只計一次。
-- Recent changes：在過去 7 天或 30 × 24 小時內，依已套用同步的 Added／Updated／Archived label 計算不重複文件。分類可能重疊；這是歷史事件，不是文件目前狀態的計數。
+- Recent changes 依台北時間計算含今天在內的 7 或 30 個日曆日。每個動作各自統計不重複的文件，每日新增圖採用期間內首次新增日期。Knowledge 和 Agent 依建立時間、初版後的儲存版本和目前的文件封存時間統計。還原文件會清除封存時間。Folder Sync 依已套用同步的變更紀錄統計。
+- Agent insights 依寫入時回報的 Agent 名稱分組，未提供名稱的紀錄歸入 Unspecified。多個 Agent 更新同一篇文件，更新總數只計一次。手動編輯 Agent 來源的文件只列入 Recent changes。任務成果另行管理。
 - Sync outcomes：每個 active folder 最近一次已完成的 Applied／Failed attempt。Previewed runs 不取代完成結果。
 - Awaiting Apply：目前使用者尚未過期、ready、沒有 blocker 的 previews。既有 source 必須仍為 active，且符合 preview 的 source version；也包含首次匯入 preview。
 

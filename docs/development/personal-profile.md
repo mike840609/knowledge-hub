@@ -17,12 +17,22 @@ workspaces cannot access these statistics or their detail pages.
 - Unread updates: distinct active synced documents whose current revision has a
   permanent Added/Updated journal event newer than the user's read revision.
   Moves alone and legacy imports without journal entries do not invent unread events.
-- Personal notes: Hub-managed published documents, including Markdown uploads.
+- Knowledge includes Hub notes and Markdown uploads. Agent covers the
+  `AGENT_DOCUMENTS` source. Folder Sync covers applied folder imports.
+- Reading coverage counts active documents opened at any revision, once per
+  document. The never-opened Agent list uses the same all-time definition.
 - Archived: published documents that are archived or belong to archived sources,
   counted once.
-- Recent changes: distinct documents per Added/Updated/Archived label from applied
-  syncs in a rolling 7 or 30 × 24-hour window. Categories may overlap; these are
-  recorded historical events rather than counts of current document status.
+- Recent changes counts distinct documents per action over 7 or 30 calendar
+  days through today in Taipei (UTC+8). Each document can appear in multiple
+  columns. Daily additions use the first addition during the period. Hub and
+  Agent documents use creation dates, saved revisions after the first, and
+  current document archive dates. Restoring a document clears its archive date.
+  Folder Sync uses recorded changes from applied syncs.
+- Agent insights groups recorded creates and revisions by the reported agent
+  name. Unspecified covers anonymous writes. The total counts each document
+  once per action across all agents. Manual edits to the Agent source count
+  in Recent changes only. Task results are separate.
 - Sync outcomes: the latest completed Applied/Failed attempt per active folder.
   Previewed runs do not replace the completed outcome.
 - Awaiting Apply: the current user's unexpired, ready, blocker-free previews.

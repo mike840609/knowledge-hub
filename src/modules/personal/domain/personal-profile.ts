@@ -1,14 +1,24 @@
 import type { ReadingActivity } from "./reading-activity";
-export const PROFILE_DOCUMENT_FILTERS = ["all", "synced", "notes", "favorites", "unread", "archived", "added", "updated", "recent-archived"] as const;
+export const PROFILE_DOCUMENT_FILTERS = ["all", "synced", "notes", "agent", "agent-unviewed", "favorites", "unread", "archived", "added", "updated", "recent-archived"] as const;
 export type ProfileDocumentFilter = typeof PROFILE_DOCUMENT_FILTERS[number];
 export const PROFILE_SYNC_FILTERS = ["folders", "successful", "failed", "pending"] as const;
 export type ProfileSyncFilter = typeof PROFILE_SYNC_FILTERS[number];
 export type ProfilePeriod = 7 | 30;
-export type ProfileCounts = { articles: number; synced: number; notes: number; archived: number; folders: number; favorites: number; unread: number; browsed: number; syncedBrowsed: number };
+export type ProfileCounts = { articles: number; synced: number; notes: number; agent: number; agentBrowsed: number; archived: number; folders: number; favorites: number; unread: number; browsed: number; syncedBrowsed: number };
 export type ProfileChanges = { added: number; updated: number; archived: number };
 export type ProfileSyncCounts = { successful: number; failed: number; neverSynced: number; pending: number };
 export type ProfileSource = { sourceId: string; name: string; articles: number; viewed: number; lastSyncedAt: string | null };
-export type PersonalProfileStats = { reading: ReadingActivity; counts: ProfileCounts; changes: ProfileChanges; sync: ProfileSyncCounts; sources: ProfileSource[]; legacyChangesUnavailable: boolean };
+export const PROFILE_SOURCES = ["notes", "agent", "synced"] as const;
+export type ProfileSourceKind = typeof PROFILE_SOURCES[number];
+export type AgentContribution = { name: string | null; created: number; updated: number };
+export type ProfileActivity = {
+  bySource: Record<ProfileSourceKind, ProfileChanges>;
+  dailyAdded: { date: string; added: number }[];
+  agents: AgentContribution[];
+  createdByAgents: number;
+  updatedByAgents: number;
+};
+export type PersonalProfileStats = { activity: ProfileActivity; reading: ReadingActivity; counts: ProfileCounts; changes: ProfileChanges; sync: ProfileSyncCounts; sources: ProfileSource[]; legacyChangesUnavailable: boolean };
 export type PersonalProfile = PersonalProfileStats & { workspaceId: string; identityName: string; days: ProfilePeriod; since: string; generatedAt: string };
 export type ProfileDocument = { documentId: string; sourceId: string; title: string; sourceName: string; sourcePath: string | null; archived: boolean };
 export type ProfileSyncItem = { id: string; sourceId: string | null; name: string; previewId: string | null; lastSyncedAt: string | null };

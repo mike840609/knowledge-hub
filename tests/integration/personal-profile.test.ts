@@ -1,3 +1,5 @@
+import { PersonalProfileService } from "@/modules/personal/application/personal-profile-service";
+import { ensureAgentDocumentsSource } from "@/modules/sources/application/ensure-agent-documents-source";
 import {beforeAll,beforeEach,afterAll,expect,it} from "vitest";
 import type {Pool} from "mariadb";
 import {provisionIsolatedDatabase,disposeIsolatedDatabase} from "../../scripts/db/test-database";
@@ -21,7 +23,7 @@ it("counts active articles, favorites and folders without loading Markdown or co
   await s.personal.put(fixtureCaller(),ws,"draft:new",{title:"Unsaved",markdown:"draft",baseRevisionId:null},0);
   await apply(files(3));
   const result=await s.personalProfile.get(fixtureCaller(),ws,7);
-  expect(result.counts).toEqual({articles:4,synced:3,notes:1,archived:0,folders:1,favorites:1,unread:3,browsed:0,syncedBrowsed:0});
+  expect(result.counts).toEqual({articles:4,synced:3,notes:1,agent:0,agentBrowsed:0,archived:0,folders:1,favorites:1,unread:3,browsed:0,syncedBrowsed:0});
   expect(result.sync).toEqual({successful:1,failed:0,neverSynced:0,pending:0});
   expect(result.sources[0].articles).toBe(3);
   expect((await s.personalProfile.documents(fixtureCaller(),ws,{filter:"favorites",days:7})).total).toBe(1);
@@ -155,4 +157,63 @@ it("reports how much of each synced folder has been viewed",async()=>{
  result=await s.personalProfile.get(fixtureCaller(),ws,7);
  expect(result.sources).toMatchObject([{articles:2,viewed:1}]);
  expect(result.counts).toMatchObject({browsed:2,syncedBrowsed:1});
+});
+
+it("separates sources, reading coverage and distinct agent contributions", async () => {
+  const caller = fixtureCaller();
+  const agent = { ...caller, personalWorkspaceOnly: ws };
+  const source = await ensureAgentDocumentsSource(uow, caller, ws);
+  const input = { title: "Build notes", markdown: "First", metadata: {}, newDocument: false };
+  const audit = { bindingId: caller.identity.id, agent: "codex" };
+  const doc = await s.agentDocuments.create(agent, source, input, audit);
+  const next = await s.agentDocuments.update(agent, {
+    documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, markdown: "Second", metadata: {},
+  }, audit);
+  await s.agentDocuments.update(agent, {
+    documentId: doc.documentId, expectedCurrentRevisionId: next.revisionId, markdown: "Third", metadata: {},
+  }, { bindingId: audit.bindingId });
+  await createDocumentFixture(pool, noteSource, folder);
+  await apply(files(2));
+
+  const overview = await s.personalProfile.get(caller, ws);
+  expect(overview.counts).toMatchObject({ articles: 4, agent: 1, notes: 1, synced: 2, agentBrowsed: 0 });
+  expect(overview.changes).toEqual({ added: 4, updated: 1, archived: 0 });
+  expect(overview.activity.bySource.agent).toEqual({ added: 1, updated: 1, archived: 0 });
+  expect(overview.activity.bySource.synced.added).toBe(2);
+  expect(overview.activity.dailyAdded).toHaveLength(7);
+  expect(overview.activity.dailyAdded.reduce((sum, day) => sum + day.added, 0)).toBe(4);
+  expect(overview.activity.agents).toEqual([
+    { name: "codex", created: 1, updated: 1 },
+    { name: null, created: 0, updated: 1 },
+  ]);
+  expect(overview.activity.updatedByAgents).toBe(1);
+  expect(overview.activity.createdByAgents).toBe(1);
+  const list = (filter: string) => s.personalProfile.documents(caller, ws, { filter });
+  for (const filter of ["agent", "agent-unviewed", "updated"]) {
+    expect((await list(filter)).items.map(item => item.documentId)).toEqual([doc.documentId]);
+  }
+  expect((await list("notes")).total).toBe(1);
+  expect((await list("added")).total).toBe(4);
+  await s.documentReadProgress.markRead(caller, {workspaceId:ws,documentId:doc.documentId,revisionId:doc.revisionId});
+  expect((await list("agent-unviewed")).total).toBe(0);
+  expect((await s.personalProfile.get(caller, ws)).counts.agentBrowsed).toBe(1);
+});
+
+it("uses the same Taipei midnight boundary for daily additions, archived notes and details", async () => {
+  const caller = fixtureCaller();
+  const early = await createDocumentFixture(pool, noteSource, folder);
+  const first = await createDocumentFixture(pool, noteSource, folder);
+  const profile = new PersonalProfileService(uow, () => new Date("2031-07-07T06:00:00Z"));
+  await pool.query("UPDATE knowledge_documents SET created_at=? WHERE id=?", [new Date("2031-06-30T15:59:59Z"), early.documentId]);
+  await pool.query("UPDATE knowledge_documents SET created_at=? WHERE id=?", [new Date("2031-06-30T16:00:00Z"), first.documentId]);
+  await s.hub.archiveDocument(caller, first.documentId);
+  await pool.query("UPDATE knowledge_documents SET archived_at=? WHERE id=?", [new Date("2031-07-06T07:00:00Z"), first.documentId]);
+  const overview = await profile.get(caller, ws);
+  expect(overview.activity.bySource.notes).toEqual({added: 1, updated: 0, archived: 1});
+  expect(overview.activity.dailyAdded[0]).toEqual({date: "2031-07-01", added: 1});
+  for (const filter of ["added", "recent-archived"]) {
+    const list = await profile.documents(caller, ws, {filter});
+    expect(list.items.map(item => item.documentId)).toEqual([first.documentId]);
+  }
+  expect((await profile.get(caller, ws, 30)).changes.added).toBe(2);
 });
