@@ -411,6 +411,7 @@ describe("the editable element", () => {
     expect(element?.getAttribute("contenteditable")).toBe("false");
     editor.setEditable(true);
     expect(element?.getAttribute("contenteditable")).toBe("true");
+    expect(element?.getAttribute("spellcheck")).toBe("false");
   });
 });
 

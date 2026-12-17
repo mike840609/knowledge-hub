@@ -391,6 +391,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
           class: `editor ${options.className}`,
           "aria-label": options.ariaLabel,
           "aria-multiline": "true",
+          spellcheck: "false",
         },
       }));
       options.configure?.(ctx);

@@ -24,6 +24,7 @@ afterEach(() => {
   act(() => root?.unmount());
   root = null;
   host.remove();
+  takeNewNote("doc-1");
   takeTyped();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -39,6 +40,13 @@ async function start() {
   }
   expect(navigation.replace).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-1");
 }
+
+it("disables browser spell checking on the title and body while the new note opens", async () => {
+  await start();
+  for (const field of ["Title", "Content"]) {
+    expect(host.querySelector(`textarea[aria-label="${field}"]`)?.getAttribute("spellcheck")).toBe("false");
+  }
+});
 
 it("hands the starter's fields to the editor once, then forgets them", async () => {
   await start();

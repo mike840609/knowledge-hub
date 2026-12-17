@@ -706,6 +706,7 @@ export function DocumentComposer({
               ref={titleRef}
               name="title"
               aria-label="Title"
+              spellCheck={false}
               placeholder="Title"
               value={title}
               maxLength={512}
