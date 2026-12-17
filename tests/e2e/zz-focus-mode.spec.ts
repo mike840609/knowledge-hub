@@ -29,10 +29,18 @@ test("focus mode keeps the selected passage in place and restores full width", a
   await expect(pane).toHaveAttribute("data-focused-reading", "true");
   await expect(page.locator("[data-document-meta] time")).toBeHidden();
   await expect.poll(async () => Math.abs(await y() - start)).toBeLessThan(3);
-  expect(await passage.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(760);
+  // The column slides into place (use-focus-mode's 150ms translate); mid-slide its width reads 760.00006.
+  expect(await passage.evaluate(async el => {
+    await Promise.all([...document.querySelectorAll(".kh-reading-column")].flatMap(node => node.getAnimations()).map(animation => animation.finished));
+    return el.getBoundingClientRect().width;
+  })).toBeLessThanOrEqual(760);
   await expect.poll(() => page.evaluate(() => getSelection()?.toString())).toBe("Selected passage");
+  // The toolbar follows the editor's selection, so seeing it come and go shows the editor, not only the DOM, holds the
+  // caret: an Escape that lands before ProseMirror reads the collapsed selection selects the block instead of leaving.
+  const toolbar = page.getByRole("toolbar", { name: "Formatting", exact: true });
+  await expect(toolbar).toBeVisible();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("toolbar", { name: "Formatting", exact: true })).toBeHidden();
+  await expect(toolbar).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(pane).toHaveAttribute("data-full-width", "true");
   await expect(pane).not.toHaveAttribute("data-focused-reading");
