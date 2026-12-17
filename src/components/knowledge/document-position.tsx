@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { MATCH_REQUEST, takeMatch } from "../search/search-arrival";
+import { arrivalRanges, hasMatch, MATCH_REQUEST, takeMatch } from "../search/search-arrival";
 import { scrollToFirstShown, termRanges } from "../search/search-ranges";
 
 export function readPosition(key: string) {
@@ -17,13 +17,19 @@ export function savePosition(key: string, value: number) {
   } catch { /* Private browsing can disable storage. */ }
 }
 
-// Record the starting offset while the stand-in is visible, but wait for the final
-// article before restoring. A reader can already scroll while the editor loads.
-export function DocumentPosition({ documentId, userId, ready = true }: { documentId: string; userId: string; ready?: boolean }) {
+// Restore a complete stand-in before paint, then reapply the saved position to
+// the editor only if the reader hasn't moved in the meantime.
+export function DocumentPosition({ documentId, userId, ready = true, partial = false }: { documentId: string; userId: string; ready?: boolean; partial?: boolean }) {
   const marker = useRef<HTMLSpanElement>(null);
   const startingOffset = useRef(0);
   useLayoutEffect(() => {
-    startingOffset.current = marker.current?.closest<HTMLElement>(".kh-document-pane")?.scrollTop ?? 0;
+    const pane = marker.current?.closest<HTMLElement>(".kh-document-pane");
+    if (!pane) return;
+    if (!ready && !partial && !window.location.hash && !hasMatch(documentId)) {
+      const top = readPosition("kh:reading:" + userId + ":" + documentId);
+      if (top && !pane.scrollTop) pane.scrollTop = top;
+    }
+    startingOffset.current = pane.scrollTop;
   }, [userId, documentId]);
 
   useLayoutEffect(() => {
@@ -43,11 +49,11 @@ export function DocumentPosition({ documentId, userId, ready = true }: { documen
       timer = window.setTimeout(persist, 250);
     };
     const arrive = (initial: boolean) => {
-      const terms = takeMatch(documentId);
-      if (terms) {
+      const request = takeMatch(documentId);
+      if (request) {
         const article = pane.querySelector("[data-review-document]");
-        const ranges = article ? termRanges(article, terms) : [];
-        scrollToFirstShown(pane, ranges);
+        const ranges = article ? termRanges(article, request.terms) : [];
+        scrollToFirstShown(pane, arrivalRanges(ranges, request.hit));
         if (typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined") {
           window.clearTimeout(clear);
           CSS.highlights.set(highlight, new Highlight(...ranges));
@@ -60,6 +66,7 @@ export function DocumentPosition({ documentId, userId, ready = true }: { documen
       }
     };
     const match = () => {
+      if (!hasMatch(documentId)) return;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => arrive(false));
     };

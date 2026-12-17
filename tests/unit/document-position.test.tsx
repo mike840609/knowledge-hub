@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { DocumentPosition, readPosition, savePosition } from "@/components/knowledge/document-position";
-import { requestMatch, takeMatch } from "@/components/search/search-arrival";
+import { arrivalRanges, hasMatch, requestMatch, takeMatch } from "@/components/search/search-arrival";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -40,7 +40,9 @@ it("restores a user's scroll after a remount and gives an explicit heading prior
 it("consumes search terms once, only in their destination", () => {
   requestMatch("note", ["測試"]);
   expect(takeMatch("other")).toBeUndefined();
-  expect(takeMatch("note")).toEqual(["測試"]);
+  expect(hasMatch("note")).toBe(true);
+  expect(takeMatch("note")?.terms).toEqual(["測試"]);
+  expect(hasMatch("note")).toBe(false);
   expect(takeMatch("note")).toBeUndefined();
 });
 
@@ -68,4 +70,34 @@ it.each(["stand-in", "editor"])("keeps a scroll made on the %s before the first 
   expect(pane.scrollTop).toBe(400);
   act(() => root.unmount());
   expect(readPosition("kh:reading:u:note")).toBe(400);
+});
+
+it("resumes at the selected search occurrence and falls back to the first match for changed text", () => {
+  const ranges = ["A", "Find me", "Find me"].map(text => {
+    const range = document.createRange();
+    range.selectNodeContents(document.createTextNode(text));
+    return range;
+  });
+  const hit = { text: "Find me", offset: 0, occurrence: 1 };
+  requestMatch("note", ["Find"], hit);
+  expect(arrivalRanges(ranges, takeMatch("note")?.hit)[0]).toBe(ranges[2]);
+  expect(arrivalRanges(ranges, { ...hit, offset: 1 })).toBe(ranges);
+});
+
+it.each([true, false])("restores the saved offset on the first complete article (partial=%s)", partial => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let frame = () => {};
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { frame = callback; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const pane = document.createElement("div");
+  pane.className = "kh-document-pane";
+  const root = createRoot(pane);
+  savePosition("kh:reading:u:note", 5000);
+  const render = (ready: boolean) => act(() => root.render(<DocumentPosition documentId="note" userId="u" ready={ready} partial={partial} />));
+  render(false);
+  expect(pane.scrollTop).toBe(partial ? 0 : 5000);
+  render(true);
+  frame();
+  expect(pane.scrollTop).toBe(5000);
+  act(() => root.unmount());
 });

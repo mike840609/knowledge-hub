@@ -432,10 +432,14 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // `root` and discards it on that path. Once created, every way out but success destroys the editor.
   if (!opening) {
     try {
+      // Skip serialization and the opening cache write if navigation
+      // detached the view during creation or while yielding to input.
+      options.openingSignal?.throwIfAborted();
       // The document page keeps this editor hidden until validation completes.
       // Let pending input run between mounting the long note and its first read.
       if (key && options.markdown.length >= 12000 && options.root.closest("[hidden]")) {
         await new Promise<void>(resolve => setTimeout(resolve, 0));
+        options.openingSignal?.throwIfAborted();
       }
       const initial = editor.action(getMarkdown());
       if (!parsedIntact(options.markdown, initial)) throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");

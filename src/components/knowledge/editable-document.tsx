@@ -23,7 +23,9 @@ import { mergeText } from "@/lib/merge-text";
 import dynamic from "next/dynamic";
 import { NoteTemplates } from "./note-templates";
 import { ArchiveEmptyNote } from "./archive-empty-note";
-import { DocumentPosition } from "./document-position";
+import { DocumentPosition, readPosition } from "./document-position";
+import { hasMatch } from "../search/search-arrival";
+import { Skeleton } from "@/components/ui/skeleton";
 import { hasNewNoteDraft, takeNewNote } from "./new-note-starter";
 import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
 import { PersistentDraft } from "@/lib/persistent-draft";
@@ -51,7 +53,7 @@ type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" 
 let editorLoaded = false;
 
 /** The reader's frame stays mounted while its article edits and saves in place. */
-export function EditableDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, backlinks, links }: {
+export function EditableDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: {
   detail: DetailProps;
   markdown: string;
   metadata: Record<string, unknown>;
@@ -59,6 +61,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   userId: string;
   personal: boolean;
   standIn: ReactNode;
+  partialStandIn?: boolean;
   backlinks: ReactNode;
   links?: RenderedLinks;
 }) {
@@ -92,6 +95,11 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
   const measuredHeadings = useRef<string | undefined>(undefined);
   const editorSnapshot = useRef<{ markdown: string; headings: string } | null>(null);
   const [ready, setReady] = useState(false);
+  // A partial stand-in only covers the top. Avoid a flash of an unrelated
+  // passage when navigating back to a scrolled note or following a search.
+  const [resume] = useState(() => partialStandIn && typeof window !== "undefined" &&
+    (window.location.hash || hasMatch(detail.inspectorData.documentId) ||
+      readPosition("kh:reading:" + userId + ":" + detail.inspectorData.documentId) > 0));
   // A press on the stand-in finishes on the stand-in. Swapping the editor in between its down and up
   // splits them across two elements, and the browser then clicks neither: a link pressed as the page
   // settles would not open. So the editor waits for the release, and for the click it dispatches.
@@ -485,7 +493,7 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
     setSavedRevision(revisionId);
   }, [loaded, revisionId, detail.title, detail.updatedAt, detail.inspectorData.selectedRevisionNo, markdown, metadata, recovery]);
   const { renderCode, renderCorner, colourCode } = useCodeRendering(content.markdown);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!ready || source || failed || !window.location.hash) return;
     scrollToDocumentHash(headingAliases);
   }, [ready, source, failed]);
@@ -760,8 +768,15 @@ export function EditableDocument({ detail, markdown, metadata, revisionId, userI
         flushEditor(); void writer?.flush();
       }
     }}>
-      {!source && !failed && <DocumentPosition ready={ready} userId={userId} documentId={detail.inspectorData.documentId} />}
-      {!ready && !source && !failed && !recovery ? standIn : null}
+      {!source && !failed && <DocumentPosition ready={ready} partial={partialStandIn} userId={userId} documentId={detail.inspectorData.documentId} />}
+      {!ready && !source && !failed && !recovery && (resume ? (
+        <div className="space-y-3" role="status">
+          <span className="sr-only">Restoring reading position</span>
+          <Skeleton className="h-4 w-full" />
+          <Skeleton className="h-4 w-5/6" />
+          <Skeleton className="h-4 w-2/3" />
+        </div>
+      ) : standIn)}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
         {loaded && Editor && !failed && <Editor takeOpening={() => earlyParse.current?.()} caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} snapshotPending={pending.current} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
           transfer={{

@@ -1,3 +1,4 @@
+import { editorOpening } from "@/server/editor-opening";
 import { EditableDocument } from "@/components/knowledge/editable-document";
 import { OwnerReviewPanel } from "@/components/knowledge/owner-review-panel";
 import { ReadRevisionMarker } from "@/components/knowledge/read-revision-marker";
@@ -129,14 +130,15 @@ export default async function KnowledgeDocumentPage({
 
   inspectorData.headingAliases = readHeadingAliases(selectedRevision.metadata.khHeadingAliasesV1);
   const initialNow = Date.now();
-  const viewer = <DocumentViewer metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={selectedRevision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
+  const viewer = (revision = selectedRevision) => <DocumentViewer metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={revision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
   if (canEdit && shell && explorer) {
+    const { outline, standIn } = await editorOpening(selectedRevision.markdown);
     return <EditableDocument key={documentId} markdown={selectedRevision.markdown} metadata={selectedRevision.metadata}
       revisionId={selectedRevision.id} userId={shell.identityId} personal={shell.workspace.type === "PERSONAL"}
-      standIn={viewer} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
+      standIn={viewer({ ...selectedRevision, markdown: standIn })} partialStandIn={standIn !== selectedRevision.markdown} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
       detail={{ initialNow, breadcrumb, title: selectedRevision.title, status: view.status, pageIcon: view.pageIcon, updatedAt: selectedRevision.createdAt,
         revisionBanner: null, inspectorData, sourceStatus: explorer.source.status, readOnly: false,
-        syncHref: null, ownership: explorer.source.ownership, contentOwnsTitle, outline: extractOutline(selectedRevision.markdown) }} />;
+        syncHref: null, ownership: explorer.source.ownership, contentOwnsTitle, outline }} />;
   }
   return (
     <DocumentDetailClient
@@ -170,8 +172,8 @@ export default async function KnowledgeDocumentPage({
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}
         {shell?.workspace.type === "PERSONAL" && !isHistorical
-          ? <OwnerReviewPanel key={documentId} readOnly={view.status !== "ACTIVE" || explorer?.source.status !== "ACTIVE"} documentId={documentId} revisionId={view.currentRevision.id} markdown={view.currentRevision.markdown}>{viewer}</OwnerReviewPanel>
-          : viewer}
+          ? <OwnerReviewPanel key={documentId} readOnly={view.status !== "ACTIVE" || explorer?.source.status !== "ACTIVE"} documentId={documentId} revisionId={view.currentRevision.id} markdown={view.currentRevision.markdown}>{viewer()}</OwnerReviewPanel>
+          : viewer()}
         {linkView ? <BacklinksFooter view={linkView} /> : null}
       </div>
     </DocumentDetailClient>
