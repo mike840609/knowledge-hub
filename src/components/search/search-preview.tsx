@@ -24,14 +24,16 @@ type Renderer = ComponentType<Parameters<typeof MarkdownRendererType>[0]>;
 const PREVIEW_DELAY_MS = 120;
 // Coalesce rows crossed in one fast mouse movement without the keyboard delay.
 const HOVER_DELAY_MS = 24;
+// A snippet flattens headings and code. Only paint it if the full layout
+// is still pending after a short grace period. Never delay the read itself.
+const SNIPPET_DELAY_MS = 100;
 /** A link that leaves for another app (mail, phone) rather than another page. */
 const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
 
 /**
  * The ⌘K palette's right column: the active result's document, read through the same peek route the side
  * peek uses (so the same read authorization), with the query's terms marked and the first one scrolled to.
- * Terms are marked with the CSS Custom Highlight API rather than by wrapping text in `<mark>`: the article is
- * React's DOM, and the highlight is drawn over it without touching it.
+ * Both the loading snippet and the read-only preview use marks independent of CSS Custom Highlights.
  *
  * The palette is on every workspace page, the reader's renderer (Markdown, highlighter, diagrams) is not:
  * it is imported when a preview is first mounted, so it stays out of every page's first load.
@@ -133,41 +135,89 @@ export function SearchPreview({ documentId, summary, hovered = false, immediate 
       onClickCapture={onClickCapture}
       className="kh-focus-ring h-full overflow-y-auto px-6 py-5 ring-inset"
     >
-      {!documentId ? (
-        <div className="flex h-full flex-col items-center justify-center gap-2 text-body text-kh-text-muted">
-          <FileText size={20} aria-hidden="true" />
-          <p>Select a document to preview</p>
-        </div>
-      ) : failed === documentId || rendererFailed ? (
+      {documentId && (failed === documentId || rendererFailed) ? (
         <p className="text-body text-kh-text-muted">This document cannot be previewed.</p>
-      ) : preview && Renderer ? (
+      ) : documentId && preview && Renderer ? (
         <>
           {/* A title inside another page (`page-title`); a document's own opening H1 is drawn by the prose instead. */}
           {markdownOpensWithHeading(preview.markdown) ? null : <h2 data-preview-title className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
           <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} {...navigation} preview={preview} terms={terms} Renderer={Renderer} />
         </>
-      ) : summary?.documentId === documentId ? (
-        <div aria-busy="true">
-          <h2 className="mb-4 text-page-title font-semibold text-kh-text">
-            <HighlightedSearchText text={summary.title} terms={terms} />
-          </h2>
-          {summary.snippet ? (
-            <p className="break-words text-body leading-relaxed text-kh-text">
-              <HighlightedSearchText text={plainSearchSnippet(summary.snippet, summary.snippetClipped)} terms={terms} />
-            </p>
-          ) : <Skeleton className="h-4 w-5/6" />}
-          <p role="status" className="sr-only">Loading preview</p>
-        </div>
       ) : (
-        <>
-          <p role="status" className="sr-only">Loading preview</p>
-          <div aria-hidden="true" className="space-y-3">
-            <Skeleton className="h-6 w-2/3" />
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-          </div>
-        </>
+        <PreviewPlaceholder documentId={documentId} summary={summary} terms={terms} delay={delay} />
       )}
+    </div>
+  );
+}
+
+function PreviewPlaceholder({ documentId, summary, terms, delay }: {
+  documentId: string | null;
+  summary?: Summary;
+  terms: readonly string[];
+  delay: number;
+}) {
+  // When the pane was empty, leave it visually unchanged until the first
+  // result is ready. On a switch, remove the old document immediately.
+  const [startedEmpty] = useState(!documentId);
+  if (!documentId) return <EmptyPreview />;
+  return (
+    <PendingPreview
+      key={documentId}
+      keepEmpty={startedEmpty}
+      summary={summary?.documentId === documentId ? summary : undefined}
+      terms={terms}
+      delay={delay}
+    />
+  );
+}
+
+function EmptyPreview() {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2 text-body text-kh-text-muted">
+      <FileText size={20} aria-hidden="true" />
+      <p>Select a document to preview</p>
+    </div>
+  );
+}
+
+function PendingPreview({ keepEmpty, summary, terms, delay }: {
+  keepEmpty: boolean;
+  summary?: Summary;
+  terms: readonly string[];
+  delay: number;
+}) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), delay + SNIPPET_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [delay]);
+
+  if (!slow && keepEmpty) return (
+    <div aria-busy="true" className="h-full">
+      <p role="status" className="sr-only">Loading preview</p>
+      <div aria-hidden="true" className="h-full"><EmptyPreview /></div>
+    </div>
+  );
+
+  return (
+    <div aria-busy="true" className="h-full">
+      <p role="status" className="sr-only">Loading preview</p>
+      {summary && (
+        <h2 className="mb-4 text-page-title font-semibold text-kh-text">
+          <HighlightedSearchText text={summary.title} terms={terms} />
+        </h2>
+      )}
+      {slow && (summary?.snippet ? (
+        <p className="break-words text-body leading-relaxed text-kh-text">
+          <HighlightedSearchText text={plainSearchSnippet(summary.snippet, summary.snippetClipped)} terms={terms} />
+        </p>
+      ) : (
+        <div aria-hidden="true" className="space-y-3">
+          {!summary && <Skeleton className="h-6 w-2/3" />}
+          <Skeleton className="h-4 w-5/6" />
+          {!summary && <Skeleton className="h-4 w-full" />}
+        </div>
+      ))}
     </div>
   );
 }

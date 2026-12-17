@@ -1,9 +1,10 @@
 "use client";
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { SearchHitAnchor } from "./search-arrival";
+import { previewHighlights } from "./preview-highlights";
 import { scrollToFirstShown, termRanges } from "./search-ranges";
 import type { Preview } from "./preview-window";
 
@@ -37,16 +38,18 @@ export function PreviewMatches({ preview, terms, pane, range, setRange, matchCon
   range: Sections;
   setRange: (range: Sections) => void;
 }) {
-  const ranges = useRef<Range[]>([]);
-  const current = useRef<Range | undefined>(undefined);
+  const highlights = useRef<ReturnType<typeof previewHighlights> | undefined>(undefined);
+  const current = useRef<Pick<Range, "startContainer" | "startOffset"> | undefined>(undefined);
   const first = useRef(true);
   const jump = useRef(0);
   const [status, setStatus] = useState({ index: 0, total: 0 });
 
   function select(index: number, scroll: boolean) {
-    const found = ranges.current;
+    const paint = highlights.current;
+    if (!paint) return;
+    const found = paint.sources;
     const hit = current.current = found[index];
-    if (scroll && pane.current) scrollToFirstShown(pane.current, hit ? [hit] : []);
+    if (scroll && pane.current) scrollToFirstShown(pane.current, hit ? [paint.ranges[index]] : []);
     if (selectedMatch) {
       const text = hit?.startContainer.textContent;
       const offset = hit?.startOffset;
@@ -54,26 +57,24 @@ export function PreviewMatches({ preview, terms, pane, range, setRange, matchCon
       selectedMatch.current = text ? { text, offset, occurrence } : undefined;
     }
     if (matchControls && terms.length) setStatus({ index, total: found.length });
-    if (hit && found.length > 1 && typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined") {
-      CSS.highlights.set("search-preview-current", new Highlight(hit));
-    }
+    if (hit) paint.select(index);
   }
 
-  useEffect(() => {
+  // Mark the full preview before its first paint, as the snippet disappears.
+  useLayoutEffect(() => {
     const body = pane.current;
     if (!body) return;
     // The heading above the document is drawn again for every section.
     // Count it only in the first one so that a jump reaches the passage.
     const title = range.start > 0 ? body.querySelector("[data-preview-title]") : null;
     const matches = termRanges(body, terms);
-    const found = ranges.current = title ? matches.filter(r => !title.contains(r.startContainer)) : matches;
-    if (typeof CSS !== "undefined" && CSS.highlights && typeof Highlight !== "undefined") {
-      CSS.highlights.set("search-preview", new Highlight(...found));
-    }
+    const found = title ? matches.filter(r => !title.contains(r.startContainer)) : matches;
+    const paint = previewHighlights(body, found);
+    highlights.current = paint;
     // Appending or prepending paragraphs must not pull a reader back to the
     // first hit. Keep the selected text node through ordinary scrolling.
     const previous = current.current;
-    const retained = previous && found.findIndex(r => r.startContainer === previous.startContainer && r.startOffset === previous.startOffset);
+    const retained = previous && paint.sources.findIndex(r => r.startContainer === previous.startContainer && r.startOffset === previous.startOffset);
     const index = jump.current < 0 ? found.length - 1 : jump.current > 0 ? 0 : retained ?? 0;
     if (first.current) scrollToFirstShown(body, found);
     select(Math.max(0, index), jump.current !== 0);
@@ -81,9 +82,8 @@ export function PreviewMatches({ preview, terms, pane, range, setRange, matchCon
     jump.current = 0;
     return () => {
       if (selectedMatch) selectedMatch.current = undefined;
-      if (typeof CSS === "undefined" || !CSS.highlights) return;
-      CSS.highlights.delete("search-preview");
-      if (found.length > 1) CSS.highlights.delete("search-preview-current");
+      highlights.current = undefined;
+      paint.clear();
     };
   }, [pane, terms, range]);
 

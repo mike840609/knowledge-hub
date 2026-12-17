@@ -23,36 +23,65 @@ export function scrollToFirstShown(body: HTMLElement, ranges: readonly Range[]):
   body.scrollTop += box.top - pane.top - (body.clientHeight - box.height) / 2;
 }
 
-/** Text a reader sees: not screen-reader-only or hidden text, nor the body of a closed `<details>`. */
-function visible(node: Node): boolean {
-  const parent = node.parentElement;
-  if (!parent) return true;
-  if (parent.closest(`${NOT_TEXT},[data-continued-table] thead`)) return false;
-  return !(parent.closest("details:not([open])") && !parent.closest("summary"));
-}
+// Formatting and syntax colouring split a visible word into several text nodes.
+// Keep block boundaries, line breaks and omitted content as hard stops.
+const INLINE = "a,b,bdi,bdo,code,del,em,i,kbd,mark,s,small,span,strong,sub,sup,u";
+const OMIT = `${NOT_TEXT},[hidden],[data-continued-table] thead`;
 
-/** Every visible match of the terms in the rendered text, matched as the result snippets are (`highlightSnippet`). */
 export function termRanges(root: Node, terms: readonly string[]): Range[] {
   if (terms.length === 0) return [];
   const ranges: Range[] = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (node) => (visible(node) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
-  });
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const text = node.textContent ?? "";
-    // `highlightSnippet` finds matches in the lower-cased text; where lower-casing changes the length (İ),
-    // its offsets would mark the wrong characters, so such a text is left unmarked.
-    if (text.toLowerCase().length !== text.length) continue;
+  const nodes: Text[] = [];
+  let text = "";
+
+  function flush() {
+    if (!text) return;
+    // Map increasing match offsets back to their DOM endpoints in one pass.
+    let index = 0;
+    let base = 0;
     let offset = 0;
     for (const segment of highlightSnippet(text, terms)) {
+      const end = offset + segment.text.length;
       if (segment.match) {
+        while (base + nodes[index].length <= offset) base += nodes[index++].length;
         const range = document.createRange();
-        range.setStart(node, offset);
-        range.setEnd(node, offset + segment.text.length);
+        range.setStart(nodes[index], offset - base);
+        while (base + nodes[index].length < end) base += nodes[index++].length;
+        range.setEnd(nodes[index], end - base);
         ranges.push(range);
       }
-      offset += segment.text.length;
+      offset = end;
+    }
+    nodes.length = 0;
+    text = "";
+  }
+
+  function visit(parent: Node) {
+    for (let node = parent.firstChild; node; node = node.nextSibling) {
+      if (node instanceof Text) {
+        // Lower-casing İ changes string length and would invalidate the offsets.
+        if (node.data.toLowerCase().length !== node.length) flush();
+        else if (node.length) {
+          nodes.push(node);
+          text += node.data;
+        }
+      } else if (node instanceof Element) {
+        if (node.matches(OMIT)) {
+          flush();
+          continue;
+        }
+        const inline = node.matches(INLINE);
+        if (!inline) flush();
+        if (node.matches("details:not([open])")) {
+          const summary = node.querySelector(":scope > summary");
+          if (summary && !summary.matches(OMIT)) visit(summary);
+        } else visit(node);
+        if (!inline) flush();
+      }
     }
   }
+
+  visit(root);
+  flush();
   return ranges;
 }

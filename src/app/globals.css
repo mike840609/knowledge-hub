@@ -969,14 +969,22 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 }
 
 /* The ⌘K preview's query terms, drawn like the result rows' <mark> (HighlightedSearchText). */
-::highlight(search-arrival),
-::highlight(search-preview) {
+.kh-preview-match {
+  background-color: var(--kh-highlight);
+  color: var(--kh-text);
+  text-decoration: underline 2px var(--kh-primary);
+}
+.kh-preview-match[data-current] {
+  background-color: var(--kh-primary);
+  color: var(--kh-on-primary);
+}
+
+::highlight(search-arrival) {
   background-color: var(--kh-highlight);
   color: var(--kh-text);
   text-decoration: underline 2px var(--kh-primary);
 }
 
-::highlight(search-preview-current),
 ::highlight(document-review-active) {
   background-color: var(--kh-primary);
   color: var(--kh-on-primary);

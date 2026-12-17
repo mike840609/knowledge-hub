@@ -243,6 +243,51 @@ it("finds every term in the rendered text, ignoring case, and nothing without te
   expect(termRanges(root, [])).toEqual([]);
 });
 
+it("matches a whole term across syntax tokens and inline formatting, without crossing block or hidden boundaries", () => {
+  const root = document.createElement("div");
+  root.innerHTML = '<pre><code><span>console</span>.<span>log</span>(1); console.log(2)</code></pre>'
+    + '<p>中文<strong>測試</strong>中文測試</p><p>中文</p><p>測試</p>'
+    + '<p>中文<br>測試</p><p>中文<span aria-hidden="true">skip</span>測試</p>'
+    + '<table><tbody><tr><td>中文</td><td>測試</td></tr></tbody></table>';
+  const found = termRanges(root, ["console.log", "中文測試"]);
+  expect(found.map(r => r.toString())).toEqual(["console.log", "console.log", "中文測試", "中文測試"]);
+});
+
+it("keeps the loaded preview marked without CSS highlights and restores the original text when changing queries", async () => {
+  vi.stubGlobal("CSS", {});
+  stubWidth(true);
+  await search("deploy");
+  const marked = () => [...preview()!.querySelectorAll("[data-preview-title] mark, p mark")].map(mark => mark.textContent);
+  expect(marked()).toEqual(["Deploy"]);
+  await search("a");
+  expect(marked()).toEqual(["a", "A", "a", "a"]);
+  expect(preview()?.querySelector("p")?.textContent).toBe("Alpha body about Deploy");
+  await search("body");
+  expect(marked()).toEqual(["body"]);
+  expect(preview()?.querySelector("h2")?.textContent).toBe("doc-a");
+});
+
+it("keeps one navigation target across highlighted tokens without changing links or source offsets", async () => {
+  const { previewHighlights } = await import("@/components/search/preview-highlights");
+  vi.stubGlobal("CSS", {});
+  const root = document.createElement("div");
+  root.innerHTML = '<p>Run <a href="#part"><b>console</b>.log</a> and console.log</p>';
+  const original = root.innerHTML;
+  const ranges = termRanges(root, ["console.log"]);
+  const paint = previewHighlights(root, ranges);
+  expect(ranges.map(r => r.toString())).toEqual(["console.log", "console.log"]);
+  expect(paint.sources[1].startContainer.textContent).toBe(" and console.log");
+  expect(paint.sources[1].startOffset).toBe(5);
+  paint.select(0);
+  expect(root.querySelectorAll('a[href="#part"] mark[data-current]')).toHaveLength(2);
+  paint.select(1);
+  expect(root.querySelectorAll("mark[data-current]")).toHaveLength(1);
+  expect(root.querySelector("mark[data-current]")?.textContent).toBe("console.log");
+  paint.clear();
+  expect(root.innerHTML).toBe(original);
+  expect(root.querySelector("b")!.firstChild).toBe(paint.sources[0].startContainer);
+});
+
 it("leaves out text a reader does not see, and text whose lower case changes its length", () => {
   const root = document.createElement("div");
   root.innerHTML = '<p><span class="sr-only">deploy</span><span aria-hidden="true">deploy</span></p>'
@@ -252,35 +297,28 @@ it("leaves out text a reader does not see, and text whose lower case changes its
 });
 
 describe("SearchPreview", () => {
-  let highlighted: number[];
-  let cleared: string[];
-  beforeEach(() => {
-    highlighted = [];
-    cleared = [];
-    vi.stubGlobal("Highlight", class { constructor(...ranges: Range[]) { highlighted.push(ranges.length); } });
-    vi.stubGlobal("CSS", { highlights: { set: () => {}, delete: (name: string) => { cleared.push(name); } } });
-  });
-
   it("clears its marks when the document goes away", async () => {
     await show("doc-a");
     await wait(200);
-    expect(cleared).toEqual([]);
+    const mark = preview()?.querySelector("mark[data-current]");
+    expect(mark?.textContent).toBe("Deploy");
     await show(null);
-    expect(cleared).toEqual(["search-preview"]);
+    expect(mark?.isConnected).toBe(false);
+    expect(preview()?.querySelector("mark")).toBeNull();
   });
   const show = (documentId: string | null) =>
     act(async () => root.render(<SearchPreview documentId={documentId} terms={["deploy"]} onLeave={() => {}} />));
 
   it("marks the terms on every visit to a document, cached or not, and fetches it once", async () => {
-    const marksAfterVisit: number[] = [];
+    // An exposed CSS Highlight registry does not guarantee visible paint.
+    vi.stubGlobal("Highlight", class {});
+    vi.stubGlobal("CSS", { highlights: { set() {}, delete() {} } });
     for (const id of ["doc-a", null, "doc-a", null, "doc-a"]) {
-      const before = highlighted.length;
       await show(id);
       await wait(200);
-      if (id) marksAfterVisit.push(highlighted.slice(before).filter((count) => count > 0).length);
+      const marked = [...preview()!.querySelectorAll("mark")].map(mark => mark.textContent);
+      expect(marked).toEqual(id ? ["Deploy"] : []);
     }
-    // Each visit marks the terms afresh; the old marks went with the old text.
-    expect(marksAfterVisit.every((count) => count > 0)).toBe(true);
     expect(peeks()).toEqual(["/api/documents/doc-a/peek?preview"]);
   });
 
@@ -317,25 +355,77 @@ describe("SearchPreview", () => {
   });
 });
 
-it("shows the hovered result's highlighted passage without waiting for its Markdown", async () => {
+it("goes straight to Markdown for a fast first result without flashing a differently laid out snippet", async () => {
+  vi.useFakeTimers();
+  let finish!: () => void;
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ok: true, json: async () => ({ title: "Alpha", markdown: "Deploy now" }) });
+  }));
+  try {
+    await act(async () => root.render(<SearchPreview documentId={null} terms={[]} onLeave={() => {}} />));
+    expect(preview()?.textContent).toContain("Select a document to preview");
+    const summary = { documentId: "doc-a", title: "Alpha", snippet: "short deploy snippet" };
+    await act(async () => root.render(<SearchPreview immediate documentId="doc-a" summary={summary} terms={["deploy"]} onLeave={() => {}} />));
+    expect(peeks()).toHaveLength(1);
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(preview()?.textContent).toContain("Select a document to preview");
+    expect(preview()?.textContent).not.toContain("short deploy snippet");
+    await act(async () => finish());
+    expect(preview()?.textContent).toContain("Deploy now");
+    await act(async () => vi.advanceTimersByTimeAsync(300));
+    expect(preview()?.textContent).not.toContain("short deploy snippet");
+    expect(preview()?.querySelector("mark")?.textContent).toBe("Deploy");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("cancels a pending snippet when the pointer moves to a different result", async () => {
+  vi.useFakeTimers();
+  fetchMock.mockImplementation(() => new Promise(() => {}));
+  const hover = (id: string) => act(async () => root.render(
+    <SearchPreview hovered documentId={id} summary={{ documentId: id, title: id, snippet: "passage " + id }} terms={[]} onLeave={() => {}} />,
+  ));
+  try {
+    await hover("doc-a");
+    await act(async () => vi.advanceTimersByTimeAsync(90));
+    await hover("doc-b");
+    await act(async () => vi.advanceTimersByTimeAsync(50));
+    expect(preview()?.textContent).not.toContain("doc-a");
+    expect(preview()?.textContent).not.toContain("passage");
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    expect(preview()?.textContent).toContain("passage doc-b");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the hovered result highlighted when its Markdown replaces the loading snippet", async () => {
   // Keep the neighbouring row cold until the idle callback runs.
   vi.stubGlobal("requestIdleCallback", () => 1);
   vi.stubGlobal("cancelIdleCallback", () => {});
   stubWidth(true);
   await search("deploy");
   const next = document.querySelectorAll('[role="option"] button')[1];
+  let finish!: () => void;
+  fetchMock.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ok: true, json: async () => ({ title: "Beta", markdown: "Beta body with Deploy instructions" }) });
+  }));
   vi.useFakeTimers();
   try {
     const before = peeks().length;
     await act(async () => { next.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
     expect(peeks()).toHaveLength(before);
     expect(preview()?.querySelector("h2")?.textContent).toBe("Beta");
+    expect(preview()?.textContent).not.toContain("deploy on Friday");
+    await act(async () => vi.advanceTimersByTimeAsync(150));
     expect(preview()?.querySelector("mark")?.textContent).toBe("deploy");
     expect(preview()?.textContent).toContain("deploy on Friday");
     expect(preview()?.textContent).not.toContain("Alpha");
-    await act(async () => vi.advanceTimersByTimeAsync(200));
+    await act(async () => finish());
     expect(preview()?.textContent).toContain("Beta body");
     expect(preview()?.textContent).not.toContain("deploy on Friday");
+    expect(preview()?.querySelector("mark")?.textContent).toBe("Deploy");
   } finally {
     vi.useRealTimers();
   }
