@@ -1,5 +1,5 @@
 import { snapshotCache } from "./snapshot";
-import { editorDocument, prepareMarkdown } from "./prepare-markdown";
+import { openingDocument, prepareMarkdown } from "./prepare-markdown";
 import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCtx, serializerCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
 import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
@@ -309,11 +309,14 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       await ctx.wait(ParserReady);
       try {
         if (prepared) {
-          const doc = editorDocument(ctx, prepared, options.markdown);
+          const doc = await openingDocument(ctx, prepared, options.markdown, options.openingSignal);
           ctx.set(defaultValueCtx, { type: "json", value: doc.toJSON() });
         }
       } catch {
-        // Original Markdown is still the default. Let Milkdown parse it.
+        // Do not reparse the entire source synchronously on a cancelled
+        // opening. The abort check after create() disposes this hidden view.
+        if (options.openingSignal?.aborted) ctx.set(defaultValueCtx, "");
+        // For other failures Milkdown still has the original Markdown.
       }
       await new Promise<void>(resolve => setTimeout(resolve, 0));
       ctx.done(ready);

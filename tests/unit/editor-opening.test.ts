@@ -32,3 +32,15 @@ it("keeps the entire article on reloads, in complex documents and when later blo
     expect((await editorOpening(full)).standIn).toBe(full);
   }
 });
+
+it("cuts mixed notes only after complete code and table blocks on client navigation", async () => {
+  const group = ["## Section", "Some text ".repeat(25), "```js\nconst n = 1;\n```", "| A | B |\n| --- | --- |\n| a | b |"];
+  const mixed = Array.from({ length: 60 }, () => group).flat().join("\n\n");
+  expect(mixed.length).toBeLessThan(32_000);
+  request.destination = "empty";
+  const result = await editorOpening(mixed);
+  expect(result.standIn).toBe(Array.from({ length: 16 }, () => group).flat().join("\n\n"));
+  expect(result.outline).toEqual(extractOutline(mixed));
+  request.destination = "document";
+  expect((await editorOpening(mixed)).standIn).toBe(mixed);
+});

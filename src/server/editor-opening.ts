@@ -18,7 +18,8 @@ function openingFor(markdown: string): Opening {
   const opening = tree.children.slice(0, 64);
   const end = opening.at(-1)?.position?.end.offset ?? markdown.length;
   const shortened = tree.children.length > 128 && end < markdown.length / 2 &&
-    opening.every(node => node.type === "paragraph" || node.type === "heading");
+    opening.every(node => node.type === "paragraph" || node.type === "heading" ||
+      node.type === "table" || node.type === "code");
   const result = { outline, end: shortened ? end : markdown.length };
   if (outline.reduce((n, h) => n + h.text.length + h.slug.length, 0) <= 64 * 1024) {
     // Don't retain substrings backed by the full document.
@@ -34,7 +35,7 @@ function openingFor(markdown: string): Opening {
 // replace. Document requests (including reloads and no-JS) keep the full reader.
 // Definition-style links and HTML can reach across block boundaries.
 export async function editorOpening(markdown: string) {
-  if (markdown.length >= 32_000 && !markdown.includes("<") && !/\][ \t]*:/.test(markdown) &&
+  if (markdown.length >= 12_000 && !markdown.includes("<") && !/\][ \t]*:/.test(markdown) &&
     (await headers()).get("sec-fetch-dest") === "empty") {
     const { outline, end } = openingFor(markdown);
     return { outline, standIn: markdown.slice(0, end) };

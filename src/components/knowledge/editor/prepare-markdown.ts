@@ -35,3 +35,27 @@ export function editorDocument(ctx: Ctx, tree: Root, text: string) {
   parser.next(ctx.get(remarkCtx).runSync(tree, text) as MarkdownNode);
   return parser.toDoc();
 }
+
+// Transform the whole tree once so definitions and editor plugins can see
+// every block. Only split the root's children, keeping one parser stack and
+// leaving nested lists, tables, marks and the synchronous paste path intact.
+export async function openingDocument(ctx: Ctx, tree: Root, text: string, signal?: AbortSignal) {
+  const parser = new ParserState(ctx.get(schemaCtx));
+  const root = ctx.get(remarkCtx).runSync(tree, text) as MarkdownNode;
+  const blocks = root.children;
+  if (root.type !== "root" || !blocks || blocks.length < 128) {
+    parser.next(root);
+  } else {
+    parser.next({ ...root, children: [] });
+    let start = performance.now();
+    for (let index = 0; index < blocks.length; index += 32) {
+      if (index && performance.now() - start >= 12) {
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        signal?.throwIfAborted();
+        start = performance.now();
+      }
+      parser.next(blocks.slice(index, index + 32));
+    }
+  }
+  return parser.toDoc();
+}

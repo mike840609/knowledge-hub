@@ -633,6 +633,20 @@ it("opens large worker-parsed documents using the editor's transforms and preser
   } finally { vi.unstubAllGlobals(); }
 });
 
+it("keeps whole-document transforms and nested blocks across opening batches", async () => {
+  const { parseMarkdown } = await import("@/shared/markdown/parse");
+  const blocks = Array.from({ length: 180 }, (_, i) => i % 32 === 31
+    ? "- first\n  - nested **item**\n- last"
+    : "Paragraph " + i + " with [[Target]] and **strong** text. ".repeat(3));
+  const markdown = blocks.join("\n\n");
+  const direct = await open(markdown, { onMarkdown: undefined });
+  const prepared = await open(markdown, {
+    onMarkdown: undefined, initialDocumentKey: "batched-opening",
+    takeOpening: () => ({ markdown, pending: Promise.resolve(parseMarkdown(markdown)) }),
+  });
+  expect(prepared.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
+});
+
 describe("incremental autosave snapshots", () => {
   const prose = Array.from({ length: 125 }, (_, i) => i % 9
     ? "Review **version " + i + "** and [details](https://example.org) with `code`."
