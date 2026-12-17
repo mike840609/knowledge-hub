@@ -358,7 +358,7 @@ const OURS = {
   fontFamily: { fontFamily: `x; ${css}` },
   altFontFamily: { altFontFamily: `x; ${css}` },
   layout: { layout: "elk" },
-  // The app chooses Dagre for flowcharts. Neither setting may override it.
+  // The app chooses Dagre for small flowcharts. Neither setting may override it.
   layoutDagre: { layout: "dagre" },
   // At a depth: `secure` is applied to every object in the config, not to its top alone.
   nested: { flowchart: { themeCSS: css, fontFamily: `x; ${css}`, layout: "dagre", theme: "dark" } },
@@ -424,11 +424,14 @@ for (const [name, source] of Object.entries({ "flowchart": plain, "sequence": "s
   const before = served.length;
   const seen = await fresh.evaluate(async ({ secure, sanitizer, text, flowchart }) => {
     const { default: mermaid } = await import("/mermaid.esm.min.mjs");
-    mermaid.initialize({ ...(flowchart ? { layout: "dagre" } : {}), startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base" });
+    const config = { startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true, secure, dompurifyConfig: sanitizer, theme: "base" };
+    mermaid.initialize(flowchart ? { ...config, layout: "dagre" } : config);
     await mermaid.render("check-engine", text);
-    return { defaultLayout: mermaid.mermaidAPI.defaultConfig.layout };
+    mermaid.initialize(config);
+    return { defaultLayout: mermaid.mermaidAPI.defaultConfig.layout, reset: mermaid.mermaidAPI.getConfig().layout };
   }, { secure: SECURE, sanitizer: SANITIZER, text: source, flowchart: name === "flowchart" });
   const elk = served.slice(before).filter((each) => /elk/i.test(each));
+  if (seen.reset !== seen.defaultLayout) fail("Layout override leaked into the next diagram");
   if (name === "flowchart" && elk.length) fail("Flowchart loaded the ELK layout bundle");
   const bytes = elk.length > 0 ? (await readFile(path.join(DIST, elk[0]))).length : 0;
   report.layoutEngine[name] = { defaultLayout: seen.defaultLayout, elkChunks: elk, elkChunkBytesOnDisk: bytes };

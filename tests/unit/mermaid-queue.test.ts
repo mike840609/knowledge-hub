@@ -24,17 +24,21 @@ function harness(
 }
 
 describe("a block that is drawn", () => {
-  it("passes the inspected diagram type to the layout engine for every drawing", async () => {
-    const render = vi.fn(async (_id: string, _source: string, type?: string) => ({ svg: svg(), diagramType: type! }));
+  it("only selects Dagre for small, inspected flowcharts", async () => {
+    const type = (source: string) => source.startsWith("flowchart") ? "flowchart-v2" : "sequence";
+    const layouts: Array<string | undefined> = [];
     const { queue } = harness(undefined, async () => ({
-      inspect: async source => ({ type: source === "one" ? "flowchart-v2" : "sequence" }),
-      render,
+      inspect: async source => ({ type: type(source) }),
+      render: async (_id, source, layout) => {
+        layouts.push(layout);
+        return { svg: svg(), diagramType: type(source) };
+      },
     }));
-    await queue.draw({}, 0, "one");
-    await queue.draw({}, 1, "two");
-    expect(render.mock.calls.map(call => call[2])).toEqual(["flowchart-v2", "sequence"]);
+    await queue.draw({}, 0, "flowchart LR\nA-->B");
+    await queue.draw({}, 1, "flowchart LR\n" + Array.from({ length: 41 }, (_, i) => "N" + i).join("-->"));
+    await queue.draw({}, 2, "sequenceDiagram\nA->>B: Hello");
+    expect(layouts).toEqual(["dagre", undefined, undefined]);
   });
-
 
   it("becomes a URL, with the type Mermaid names and the size its viewBox gives, rounded up", async () => {
     const { queue } = harness();

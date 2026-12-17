@@ -43,7 +43,7 @@ export type DiagramEngine = {
    */
   inspect(source: string): Promise<{ type?: string; error?: unknown }>;
   beforeLayout?(wanted: () => boolean): Promise<void>;
-  render(id: string, source: string, type?: string): Promise<{ svg: string; diagramType: string }>;
+  render(id: string, source: string, layout?: "dagre"): Promise<{ svg: string; diagramType: string }>;
 };
 /** What the queue needs of a browser, handed to it so that its rules can be read without one. */
 export type DiagramDeps = {
@@ -160,11 +160,15 @@ export function createDiagramQueue(deps: DiagramDeps) {
     if ("error" in seen) return { reason: `${DIAGRAM_REASONS.unparsed} ${said(seen.error)}` };
     let result: { svg: string; diagramType: string };
     try {
-      if (loaded.beforeLayout && heavyLayout(source)) {
+      const heavy = heavyLayout(source);
+      if (loaded.beforeLayout && heavy) {
         await loaded.beforeLayout(wanted);
         if (!wanted()) return { reason: DIAGRAM_REASONS.unsupported };
       }
-      result = await loaded.render(`kh-diagram-${++serial}`, source, seen.type);
+      // Dagre avoids the ELK download for small flowcharts, but its single
+      // synchronous layout stalls input longer on large diagrams.
+      const layout = !heavy && seen.type === "flowchart-v2" ? "dagre" : undefined;
+      result = await loaded.render(`kh-diagram-${++serial}`, source, layout);
     } catch (error) {
       return { reason: `${DIAGRAM_REASONS.unparsed} ${said(error)}` };
     }
@@ -308,10 +312,8 @@ const browser: DiagramDeps = {
     const { default: mermaid } = await import("mermaid");
     // Before each drawing, not once: the theme's colours are read as they are now.
     // `strict`, no HTML labels, `secure` and the sanitiser are what guard the moment Mermaid lays a drawing out in this page.
-    // Use Mermaid's bundled Dagre for ordinary flowcharts. Choose from
-    // the validated type, never a directive or frontmatter layout setting.
-    const configure = (type?: string) => mermaid.initialize({
-      ...(type === "flowchart-v2" ? { layout: "dagre" } : {}),
+    const configure = (layout?: "dagre") => mermaid.initialize({
+      ...(layout ? { layout } : {}),
       startOnLoad: false, securityLevel: "strict", htmlLabels: false, suppressErrorRendering: true,
       secure: SECURE, dompurifyConfig: SANITIZER,
       theme: "base", themeVariables: themeVariables(), fontFamily: DIAGRAM_FONT,
@@ -329,8 +331,8 @@ const browser: DiagramDeps = {
         }
       },
       beforeLayout: waitForQuiet,
-      async render(id, source, type) {
-        configure(type);
+      async render(id, source, layout) {
+        configure(layout);
         // `bindFunctions` is not taken: nothing in a diagram may be clicked.
         const { svg, diagramType } = await inLayoutContainer(container => mermaid.render(id, source, container));
         return { svg, diagramType };
