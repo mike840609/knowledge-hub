@@ -86,8 +86,10 @@
   border-radius: .2em;
 }
 
-[data-callout]:has([data-kh-format*="icon-"]) :is(.kh-callout-label,div:first-child.flex) > svg { display: none; }
-[data-callout]:has([data-kh-format*="icon-"]) :is(.kh-callout-label,div:first-child.flex)::before { content: var(--kh-note-icon); }
+[data-callout] { --kh-note-icon: none; --kh-note-symbol: initial; }
+[data-callout]:has([data-kh-format*="icon-"]) { --kh-note-symbol: none; }
+[data-callout] :is(.kh-callout-label,div:first-child.flex) > svg { display: var(--kh-note-symbol, revert-layer); }
+[data-callout] :is(.kh-callout-label,div:first-child.flex)::before { content: var(--kh-note-icon); }
 [data-callout]:has([data-kh-format~="icon-idea"]) { --kh-note-icon: "💡"; }
 [data-callout]:has([data-kh-format~="icon-pin"]) { --kh-note-icon: "📌"; }
 [data-callout]:has([data-kh-format~="icon-star"]) { --kh-note-icon: "⭐"; }

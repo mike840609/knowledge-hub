@@ -99,9 +99,7 @@ export function DocumentHeader({
           document rather than by the header's own height. */}
       <div data-focus-mode={focusMode?.active || undefined}
         data-focus-pinned={focusMode?.pinned || undefined}
-        data-focus-font={focusMode?.font} data-focus-size={focusMode?.size}
-        data-focus-narrow={focusMode?.narrow || undefined}
-        data-focus-relaxed={focusMode?.relaxed || undefined} data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
+        data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
       <div className="kh-reading-column kh-document-toolbar flex min-h-12 min-w-0 items-center justify-between gap-1 py-2 sm:gap-3">
         {focusMode?.active
           ? <Tooltip label="Exit focus mode" shortcut={FOCUS_MODE_SHORTCUT}>

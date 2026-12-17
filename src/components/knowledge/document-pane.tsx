@@ -11,6 +11,7 @@ export function DocumentPane({
   inspectorOpen = false,
   contentRef,
   focusMode = false,
+  preferences,
   spotlight = false,
   typewriter = false,
   loading = false,
@@ -21,6 +22,7 @@ export function DocumentPane({
   inspectorOpen?: boolean;
   contentRef?: Ref<HTMLDivElement>;
   focusMode?: boolean;
+  preferences?: { font: string; size: string; narrow: boolean; relaxed: boolean };
   spotlight?: boolean;
   typewriter?: boolean;
   loading?: boolean;
@@ -29,6 +31,8 @@ export function DocumentPane({
   return (
     <div data-document-pane className="flex h-full min-h-0 overflow-hidden bg-kh-bg">
       <div ref={contentRef} role="region" aria-label="Document content" aria-busy={loading || undefined} data-focused-reading={focusMode || undefined}
+        data-focus-font={preferences?.font} data-focus-size={preferences?.size}
+        data-focus-narrow={preferences?.narrow || undefined} data-focus-relaxed={preferences?.relaxed || undefined}
         data-width-pending={fullWidth === undefined || undefined} data-full-width={(!focusMode && fullWidth) || undefined} tabIndex={0}
         data-spotlight={(focusMode && spotlight) || undefined}
         data-typewriter={(focusMode && typewriter) || undefined}

@@ -1,8 +1,15 @@
-import { Plugin, PluginKey, TextSelection } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 
 const spotlight = new PluginKey<boolean>("khSpotlight");
+
+function activePassage(state: EditorState) {
+  const { selection } = state;
+  if (spotlight.getState(state) && selection instanceof TextSelection && selection.empty && selection.$from.depth) {
+    return selection.$from;
+  }
+}
 
 // A decoration follows the document through splits, joins and undo without writing
 // attributes into the user's Markdown or mutating the editable DOM.
@@ -13,12 +20,15 @@ export const focusWriting = $prose(() => new Plugin<boolean>({
     apply: (tr, enabled) => tr.getMeta(spotlight) ?? enabled,
   },
   props: {
+    // Keep the state on the editor. A :has() rule targeting every sibling
+    // forced page-wide style checks even during unrelated SVG measurements.
+    attributes(state): Record<string, string> {
+      return activePassage(state) ? { "data-active-passage": "" } : {};
+    },
     decorations(state) {
-      const selection = state.selection;
-      if (!spotlight.getState(state) || !(selection instanceof TextSelection) || !selection.empty) return null;
+      const $from = activePassage(state);
+      if (!$from) return null;
       // Keep a list, quote or table together so its surrounding context is legible.
-      const { $from } = selection;
-      if (!$from.depth) return null;
       return DecorationSet.create(state.doc, [
         Decoration.node($from.before(1), $from.after(1), { class: "kh-current-passage" }),
       ]);

@@ -553,6 +553,7 @@ export function DocumentDetailClient({
       <DocumentPane
         contentRef={contentRef}
         focusMode={focus.active}
+        preferences={focus.active ? focus : undefined}
         spotlight={canEditPage && focus.spotlight}
         typewriter={canEditPage && focus.typewriter}
         outline={outline.length ? <OutlineRail entries={outline} activeSlug={activeSlug} /> : null}

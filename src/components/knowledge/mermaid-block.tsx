@@ -19,13 +19,12 @@ const heights = new Map<string, number>();
  * The diagram is an `<img>`. The SVG is never put into the page as markup: as an image it runs
  * no script, loads nothing, and its styles reach nothing outside it.
  */
-export function MermaidBlock({ children, hint }: { children?: ReactNode; hint?: { id: string; height: number } }) {
+export function MermaidBlock({ children, hint, large }: { children?: ReactNode; large?: boolean; hint?: { id: string; height: number } }) {
   const figure = useRef<HTMLElement>(null);
   // What the queue was last asked for, and which request that was.
   const asked = useRef<{ theme: string; index: number; text: string } | null>(null);
   const request = useRef(0);
   const [outcome, setOutcome] = useState<DiagramOutcome | null>(null);
-  const [large, setLarge] = useState(false);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "");
 
   useLayoutEffect(() => {
@@ -80,7 +79,6 @@ export function MermaidBlock({ children, hint }: { children?: ReactNode; hint?: 
       if (mine !== request.current) return;
       // Not an answer about this source: Mermaid may load next time, so the next refresh asks again.
       if ("reason" in result && result.reason === DIAGRAM_REASONS.unloaded) asked.current = null;
-      setLarge(!!element.querySelector("code[data-large-diagram]"));
       setOutcome(result);
     });
   }, [theme, children]);
@@ -111,6 +109,7 @@ export function MermaidBlock({ children, hint }: { children?: ReactNode; hint?: 
 
   return (
     <figure ref={figure} data-mermaid
+      data-diagram-window={large && (!outcome || drawn) ? (drawn ? "drawn" : "pending") : undefined}
       className={outcome ? "flow-root" : "flow-root min-h-60"}
       data-diagram-pending={outcome ? undefined : ""}
       style={!outcome && hint ? {

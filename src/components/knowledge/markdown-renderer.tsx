@@ -8,7 +8,7 @@ import { MarkdownBase } from "./markdown-base";
 import { MermaidBlock } from "./mermaid-block";
 import type { RenderedLinks } from "./rendered-links";
 
-type CodeProps = { children?: ReactNode; className?: string; "data-lines"?: number };
+type CodeProps = { children?: ReactNode; className?: string; "data-lines"?: number; "data-large-diagram"?: string };
 
 /**
  * The language a `<pre>`'s fence names, as written (`language-x` on its `<code>`), and the lines
@@ -18,15 +18,15 @@ function codeOf(children: ReactNode): { language?: string; lines: number; text?:
   const code = Children.toArray(children).find((child) => isValidElement<CodeProps>(child));
   if (!isValidElement<CodeProps>(code)) return { lines: 0 };
   const language = (code.props.className ?? "").split(/\s+/).find((name) => name.startsWith("language-"))?.slice("language-".length);
-  return { text: typeof code.props.children === "string" ? code.props.children : undefined, language: language || undefined, lines: Number(code.props["data-lines"]) || 0 };
+  return { large: !!code.props["data-large-diagram"], text: typeof code.props.children === "string" ? code.props.children : undefined, language: language || undefined, lines: Number(code.props["data-lines"]) || 0 };
 }
 
 function ReadingPre({ children }: { children?: ReactNode }) {
-  const { language, lines, text } = codeOf(children);
+  const { language, lines, text, large } = codeOf(children);
   const block = <CodeBlock language={language} lines={lines}>{children}</CodeBlock>;
   if (language !== "mermaid") return block;
   const hint = text && text.length <= 10001 ? { id: diagramHintId(text), height: estimateDiagramHeight(text) } : undefined;
-  return <MermaidBlock hint={hint}>{block}</MermaidBlock>;
+  return <MermaidBlock hint={hint} large={large}>{block}</MermaidBlock>;
 }
 
 const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];

@@ -186,7 +186,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 /* A stable viewport and a separate source/expand row. Only an explicit
    disclosure may increase the row height. Printing retains the full SVG. */
 @media screen {
-  figure[data-mermaid]:has(code[data-large-diagram]):not(:has([data-diagram-reason])) {
+  figure[data-mermaid][data-diagram-window] {
     --diagram-window: clamp(17rem, 50svh, 32rem);
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -194,25 +194,25 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     min-height: 0 !important;
     height: auto !important;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]):not(:has(img[data-diagram], [data-diagram-reason])) {
+  figure[data-mermaid][data-diagram-window="pending"] {
     height: calc(var(--diagram-window) + 2rem) !important;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]):not(:has(img[data-diagram], [data-diagram-reason])) > details {
+  figure[data-mermaid][data-diagram-window="pending"] > details {
     grid-row: 1 / -1;
     overflow: auto;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]):has(img[data-diagram]) > div {
+  figure[data-mermaid][data-diagram-window="drawn"] > div {
     display: flex;
     flex-direction: column;
     min-height: 0;
     overflow: auto;
     overscroll-behavior-x: contain;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]) img[data-diagram] {
+  figure[data-mermaid][data-diagram-window] img[data-diagram] {
     flex: none;
     margin: auto;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]):has(img[data-diagram]) > details {
+  figure[data-mermaid][data-diagram-window="drawn"] > details {
     grid-area: 2 / 1;
     min-width: 0;
   }
@@ -220,7 +220,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   [data-inline-code-preview] .kh-diagram-expand {
     margin-right: 6rem;
   }
-  figure[data-mermaid]:has(code[data-large-diagram]) > details > summary {
+  figure[data-mermaid][data-diagram-window] > details > summary {
     width: fit-content;
   }
 }
@@ -1537,18 +1537,18 @@ html[data-initial-focus] .kh-document-pane .kh-reading-column :is(p, ul, ol, dl,
   }
 }
 
-.kh-document-pane[data-focused-reading]:has([data-focus-narrow]) {
+.kh-document-pane[data-focused-reading][data-focus-narrow] {
   --focus-column-width: 668px;
 }
 html[data-initial-focus~="relaxed"] article :is(p, li),
-.kh-document-pane[data-focused-reading]:has([data-focus-relaxed]) article :is(p, li) {
+.kh-document-pane[data-focused-reading][data-focus-relaxed] article :is(p, li) {
   line-height: 2;
 }
 
 /* Selection and keyboard focus both belong to the editor. Reading, selecting
    text and opening a menu should restore the surrounding text immediately. */
 @media (forced-colors: none) and (prefers-contrast: no-preference) {
-  [data-spotlight] .ProseMirror:focus:has(> .kh-current-passage) > :not(.kh-current-passage):not(:hover) {
+  [data-spotlight] .ProseMirror:focus[data-active-passage] > :not(.kh-current-passage):not(:hover) {
     opacity: 0.56;
   }
 }
@@ -1570,13 +1570,13 @@ html[data-initial-focus] .kh-document-pane .kh-reading-column {
 }
 html[data-initial-focus~="narrow"] .kh-document-pane .kh-reading-column { max-inline-size: 668px !important; }
 html[data-initial-focus~="Serif"] article :is(p,li,blockquote),
-[data-focused-reading]:has([data-focus-font="Serif"]) article :is(p,li,blockquote) { font-family: Georgia, serif; }
+[data-focused-reading][data-focus-font="Serif"] article :is(p,li,blockquote) { font-family: Georgia, serif; }
 html[data-initial-focus~="Mono"] article :is(p,li,blockquote),
-[data-focused-reading]:has([data-focus-font="Mono"]) article :is(p,li,blockquote) { font-family: ui-monospace, monospace; }
+[data-focused-reading][data-focus-font="Mono"] article :is(p,li,blockquote) { font-family: ui-monospace, monospace; }
 html[data-initial-focus~="Small"] article :is(p,li),
-[data-focused-reading]:has([data-focus-size="Small"]) article :is(p,li) { font-size: 0.9375rem; }
+[data-focused-reading][data-focus-size="Small"] article :is(p,li) { font-size: 0.9375rem; }
 html[data-initial-focus~="Large"] article :is(p,li),
-[data-focused-reading]:has([data-focus-size="Large"]) article :is(p,li) { font-size: 1.25rem; }
+[data-focused-reading][data-focus-size="Large"] article :is(p,li) { font-size: 1.25rem; }
 
 /* Keep source available during loading. Fill only the reserved space below
    it, without animating a large part of the page on every frame. */
