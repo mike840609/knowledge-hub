@@ -14,7 +14,7 @@ type CodeProps = { children?: ReactNode; className?: string; "data-lines"?: numb
  * The language a `<pre>`'s fence names, as written (`language-x` on its `<code>`), and the lines
  * `rehypeCodeLines` counted. The reader does not guess a language.
  */
-function codeOf(children: ReactNode): { language?: string; lines: number; text?: string } {
+function codeOf(children: ReactNode): { language?: string; lines: number; text?: string; large?: boolean } {
   const code = Children.toArray(children).find((child) => isValidElement<CodeProps>(child));
   if (!isValidElement<CodeProps>(code)) return { lines: 0 };
   const language = (code.props.className ?? "").split(/\s+/).find((name) => name.startsWith("language-"))?.slice("language-".length);
