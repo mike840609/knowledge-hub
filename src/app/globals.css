@@ -976,6 +976,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   text-decoration: underline 2px var(--kh-primary);
 }
 
+::highlight(search-preview-current),
 ::highlight(document-review-active) {
   background-color: var(--kh-primary);
   color: var(--kh-on-primary);

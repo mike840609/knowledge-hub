@@ -224,9 +224,31 @@ it("remembers completed searches per user and allows deleting individual entries
   await type(input, "ship");
   await answer("ship", [hit("one", "Shipping")]);
   await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
-  await open();
+  const restored = await open();
+  expect(restored.value).toBe("ship");
+  await type(restored, "");
   const remove = document.querySelector<HTMLButtonElement>('[aria-label="Remove search: ship"]');
   expect(remove).toBeTruthy();
   await act(async () => remove!.click());
   expect(localStorage.getItem("kh:searches:me:ws-1")).toBe("[]");
+});
+
+it("restores one query, selected document and scroll offset only after a fresh authorized result", async () => {
+  const input = await openPalette();
+  await type(input, "pro");
+  await answer("pro", [hit("doc-a", "Probe A"), hit("doc-b", "Probe B")]);
+  const key = (key: string) => act(() => { input.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+  key("ArrowDown");
+  document.getElementById("quick-search-results")!.parentElement!.scrollTop = 90;
+  key("Enter");
+  expect(navigation.push).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-b");
+  await wait(100);
+  const second = await openPalette();
+  expect(second.value).toBe("pro");
+  expect(options()).toEqual([]);
+  await wait(100);
+  await answer("pro", [hit("doc-c", "Probe C"), hit("doc-a", "Probe A"), hit("doc-b", "Renamed B")]);
+  expect(second.getAttribute("aria-activedescendant")).toBe("quick-row-2");
+  expect(document.getElementById("quick-search-results")!.parentElement!.scrollTop).toBe(90);
+  expect(options()[2]).toContain("Renamed B");
 });

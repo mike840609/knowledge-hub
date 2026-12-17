@@ -360,3 +360,86 @@ it("starts the first result immediately and warms only one neighbour while idle"
     vi.useRealTimers();
   }
 });
+
+async function press(target: Element, key: string, options: KeyboardEventInit = {}) {
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options }));
+  });
+}
+
+it("scrolls the active result and transfers keyboard focus to and from the preview", async () => {
+  stubWidth(true);
+  const input = await search("deploy");
+  const second = document.getElementById("quick-row-1")!;
+  second.scrollIntoView = vi.fn();
+  await press(input, "ArrowDown");
+  expect(second.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  await press(input, "Tab");
+  expect(document.activeElement).toBe(preview());
+  await press(preview()!, "Tab", { shiftKey: true });
+  expect(document.activeElement).toBe(input);
+});
+
+it("opens a clean URL in a new tab or hands the result to the workspace peek host", async () => {
+  stubWidth(true);
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const peek = vi.fn();
+  window.addEventListener("kh:request-peek", peek, { once: true });
+  const input = await search("deploy");
+  await press(input, "Enter", { ctrlKey: true });
+  await press(input, "Enter", { metaKey: true });
+  expect(open).toHaveBeenCalledTimes(2);
+  expect(open).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-a", "_blank", "noopener,noreferrer");
+  expect(paletteOpen()).toBe(true);
+  await press(input, "ArrowDown");
+  await press(input, "Enter", { altKey: true });
+  expect(peek.mock.calls[0][0].detail).toMatchObject({ sourceId: "src-1", documentId: "doc-b" });
+  expect(navigation.push).not.toHaveBeenCalled();
+});
+
+it("ignores modified Enter during composition or while the previous results are stale", async () => {
+  stubWidth(true);
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  const input = await search("deploy");
+  await press(input, "Enter", { metaKey: true, isComposing: true });
+  heldQuery = "move";
+  await search("move");
+  await press(input, "Enter", { ctrlKey: true });
+  expect(open).not.toHaveBeenCalled();
+  expect(navigation.push).not.toHaveBeenCalled();
+});
+
+it("hands off the chosen occurrence without putting the search in the URL", async () => {
+  stubWidth(true);
+  const original = markdown["doc-a"];
+  markdown["doc-a"] = "Deploy twice. Deploy tomorrow.";
+  try {
+    const { takeMatch } = await import("@/components/search/search-arrival");
+    const input = await search("deploy");
+    const advance = () => (document.querySelector<HTMLButtonElement>('[aria-label="Next match"]'))!.click();
+    act(advance);
+    expect(document.body.textContent).toContain("2 of 2");
+    act(() => document.querySelector<HTMLButtonElement>('[aria-label="Previous match"]')!.click());
+    expect(document.body.textContent).toContain("1 of 2");
+    act(advance);
+    await press(input, "Enter");
+    expect(navigation.push).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-a");
+    expect(takeMatch("doc-a")).toMatchObject({ terms: ["deploy"], hit: { text: markdown["doc-a"], offset: 14 } });
+  } finally { markdown["doc-a"] = original; }
+});
+
+it("steps between nonadjacent preview sections without mounting the intervening content", async () => {
+  const { PreviewWindow } = await import("@/components/search/preview-window");
+  const pane = { current: container };
+  const toolbar = document.createElement("div");
+  const matchControls = { current: toolbar };
+  const preview = { markdown: "Deploy A\n\nSkipped\n\nDeploy B", title: "Notes", offsets: [0, 10, 19] };
+  const renderer = ({ markdown }: { markdown: string }) => <p>{markdown}</p>;
+  await act(async () => root.render(<PreviewWindow preview={preview} terms={["deploy"]} pane={pane} Renderer={renderer} matchControls={matchControls} />));
+  expect(container.textContent).toContain("Deploy A");
+  act(() => toolbar.querySelector<HTMLButtonElement>('[aria-label="Next match"]')!.click());
+  expect(container.textContent).toContain("Deploy B");
+  expect(container.textContent).not.toContain("Skipped");
+  act(() => toolbar.querySelector<HTMLButtonElement>('[aria-label="Previous match"]')!.click());
+  expect(container.textContent).toContain("Deploy A");
+});

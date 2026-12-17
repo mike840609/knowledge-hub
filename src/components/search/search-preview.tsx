@@ -6,6 +6,7 @@ import { HighlightedSearchText } from "./highlighted-search-text";
 import { FileText } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ComponentType, type MouseEvent } from "react";
 import type { MarkdownRenderer as MarkdownRendererType } from "@/components/knowledge/markdown-renderer";
+import type { MatchNavigation } from "./preview-matches";
 import { PreviewWindow } from "./preview-window";
 export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,7 +36,7 @@ const OTHER_APP = /^(?!https?:)[a-z][a-z0-9+.-]*:/i;
  * The palette is on every workspace page, the reader's renderer (Markdown, highlighter, diagrams) is not:
  * it is imported when a preview is first mounted, so it stays out of every page's first load.
  */
-export function SearchPreview({ documentId, summary, hovered = false, immediate = false, adjacentId, terms, onLeave }: {
+export function SearchPreview({ documentId, summary, hovered = false, immediate = false, adjacentId, terms, onLeave, ...navigation }: MatchNavigation & {
   documentId: string | null;
   summary?: Summary;
   hovered?: boolean;
@@ -142,8 +143,8 @@ export function SearchPreview({ documentId, summary, hovered = false, immediate 
       ) : preview && Renderer ? (
         <>
           {/* A title inside another page (`page-title`); a document's own opening H1 is drawn by the prose instead. */}
-          {markdownOpensWithHeading(preview.markdown) ? null : <h2 className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
-          <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} preview={preview} terms={terms} Renderer={Renderer} />
+          {markdownOpensWithHeading(preview.markdown) ? null : <h2 data-preview-title className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
+          <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} {...navigation} preview={preview} terms={terms} Renderer={Renderer} />
         </>
       ) : summary?.documentId === documentId ? (
         <div aria-busy="true">

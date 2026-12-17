@@ -3,7 +3,7 @@
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { DocumentTopbarContext } from "@/components/shell/document-topbar-context";
 import { ResultListSkeleton } from "@/components/knowledge/knowledge-skeletons";
@@ -19,7 +19,8 @@ import {
 import { prioritizePaletteActions } from "@/lib/palette-actions";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
-import { requestMatch } from "./search-arrival";
+import { requestPeek } from "@/components/knowledge/peek-request";
+import { requestMatch, type SearchHitAnchor } from "./search-arrival";
 import dynamic from "next/dynamic";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
@@ -59,6 +60,8 @@ type PaletteRow = { kind: "action"; action: Action } | { kind: "hit"; hit: Quick
 
 /** Typing pause that ends a burst. The first character skips it. */
 const SEARCH_DEBOUNCE_MS = 70;
+
+type ReturnSearch = { query: string; documentId: string; scrollTop: number };
 
 /**
  * `⌘K`.
@@ -102,11 +105,27 @@ export function QuickSearch({
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const opener = useRef<HTMLElement | null>(null);
+  const keyboardScroll = useRef(false);
+  const resultPane = useRef<HTMLDivElement>(null);
+  const previewPane = useRef<HTMLDivElement>(null);
+  const matchControls = useRef<HTMLDivElement>(null);
+  const selectedMatch = useRef<SearchHitAnchor | undefined>(undefined);
+  // The workspace shell survives a document navigation. Remember just one
+  // selection here. Never replay the old results or cache a document body.
+  const returnTo = useRef<ReturnSearch | null>(null);
+  const restoring = useRef<ReturnSearch | null>(null);
+  useEffect(() => {
+    returnTo.current = restoring.current = null;
+  }, [workspaceId, userId, enabled]);
   const openPalette = useCallback(() => {
     const active = document.activeElement;
     opener.current = onOpen?.() ?? (active instanceof HTMLElement ? active : null);
+    keyboardScroll.current = false;
     setComposing(false);
-    setQuery("");
+    restoring.current = returnTo.current;
+    returnTo.current = null;
+    setQuery(restoring.current?.query ?? "");
+    setLoading(!!restoring.current);
     setActiveIndex(0);
     setOpen(true);
   }, [onOpen]);
@@ -177,8 +196,7 @@ export function QuickSearch({
     const commands = actions.map(action => ({ kind: "action" as const, action }));
     return [...recentRows, ...(commandFirst ? [...commands, ...results] : [...results, ...commands])];
   }, [recentRows, matched, hits, loading, commandFirst, commandRank, trimmed]);
-  // The first row is the default target, and the row set changes as results
-  // arrive; leaving the index where it was would point it at something else.
+  // Start on the first row until a saved result is confirmed in the fresh response.
   useEffect(() => setActiveIndex(0), [trimmed, open]);
   // The recent documents arrive above the rows that were already there. Someone who has not moved keeps the
   // first row; someone who has keeps the row they are on, which is now further down.
@@ -189,6 +207,21 @@ export function QuickSearch({
     shownRecents.current = recentRows.length;
     if (added !== 0) setActiveIndex((index) => (index === 0 ? 0 : Math.max(0, index + added)));
   }, [recentRows.length]);
+  useLayoutEffect(() => {
+    const saved = restoring.current;
+    if (!open || !saved || loading || trimmed !== saved.query) return;
+    restoring.current = null;
+    const index = rows.findIndex(row => row.kind === "hit" && row.hit.documentId === saved.documentId);
+    if (index < 0) return;
+    keyboardScroll.current = true;
+    setActiveIndex(index);
+    const pane = resultPane.current;
+    if (pane) {
+      pane.scrollTop = saved.scrollTop;
+      pane.querySelector(`#quick-row-${index}`)?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [loading, rows, trimmed, open]);
+
   const activeRow = loading && !commandFirst ? undefined : rows[activeIndex];
 
   // Wide windows split the palette: results on the left, the active document previewed on the right. Narrow
@@ -204,6 +237,17 @@ export function QuickSearch({
     const id = activeRow?.kind === "hit" ? activeRow.hit.documentId : null;
     setPreview(previous => previous.id === id ? previous : { id, hovered: false });
   }, [activeRow, loading]);
+
+  function hoverHandlers(select: () => void) {
+    return {
+      onMouseEnter: () => { if (!keyboardScroll.current) select(); },
+      onMouseMove: () => {
+        if (!keyboardScroll.current) return;
+        keyboardScroll.current = false;
+        select();
+      },
+    };
+  }
 
   function hoverResult(hit: QuickHit, index: number) {
     setActiveIndex(index);
@@ -315,11 +359,22 @@ export function QuickSearch({
     return () => window.removeEventListener("kh:search-used", search);
   }, [remember]);
 
-  const openDocument = (hit: QuickHit) => {
+  const openDocument = (hit: QuickHit, destination: "page" | "tab" | "peek" = "page") => {
+    const href = `/w/${workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}`;
+    if (destination === "tab") {
+      window.open(href, "_blank", "noopener,noreferrer");
+      remember(trimmed);
+      return;
+    }
+    returnTo.current = trimmed ? { query: trimmed, documentId: hit.documentId, scrollTop: resultPane.current?.scrollTop ?? 0 } : null;
     setOpen(false);
     remember(trimmed);
-    requestMatch(hit.documentId, terms);
-    router.push(`/w/${workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}`);
+    if (destination === "peek") {
+      requestPeek({ documentId: hit.documentId, sourceId: hit.sourceId, opener: opener.current ?? undefined });
+      return;
+    }
+    requestMatch(hit.documentId, terms, split && preview.id === hit.documentId ? selectedMatch.current : undefined);
+    router.push(href);
   };
   const openAll = () => {
     setOpen(false);
@@ -337,13 +392,31 @@ export function QuickSearch({
     runAction(row.action);
   };
 
+  function moveTo(index: number) {
+    // Scrolling can send mouseenter under a stationary pointer. Let the
+    // keyboard keep its selection until the pointer actually moves.
+    keyboardScroll.current = true;
+    setActiveIndex(index);
+    resultPane.current?.querySelector(`#quick-row-${index}`)?.scrollIntoView?.({ block: "nearest" });
+  }
+
+  function enter(event: ReactKeyboardEvent) {
+    event.preventDefault();
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (activeRow?.kind !== "hit" || loading) return;
+      if (matchesShortcut(event.nativeEvent, "Meta+Enter Control+Enter")) openDocument(activeRow.hit, "tab");
+      if (matchesShortcut(event.nativeEvent, "Alt+Enter")) openDocument(activeRow.hit, "peek");
+    } else if (activeRow) choose(activeRow);
+    else openAll();
+  }
+
   if (!enabled) return null;
 
   // A document, whether it was searched for or remembered: what it is called, and where it is (and, for a
   // search, the line that matched).
   const location = (hit: QuickHit) => [hit.sourceName, hit.folderPath ?? hit.sourcePath].filter(Boolean).join(" › ");
   const documentRow = (hit: QuickHit, index: number) => (
-    <button type="button" onClick={() => choose({ kind: "hit", hit })} onMouseEnter={() => hoverResult(hit, index)} className={`w-full rounded-md px-3 py-2 text-left kh-focus-ring ${index === activeIndex ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}>
+    <button type="button" onClick={() => choose({ kind: "hit", hit })} {...hoverHandlers(() => hoverResult(hit, index))} className={`w-full rounded-md px-3 py-2 text-left kh-focus-ring ${index === activeIndex ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}>
       <span className="flex min-w-0 items-center gap-2">
         {hit.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
         <span className="min-w-0 flex-1">
@@ -395,10 +468,12 @@ export function QuickSearch({
                 type="search"
                 value={query}
                 maxLength={200}
+                onFocus={event => { if (restoring.current) event.currentTarget.select(); }}
                 // Back to the first row in the same update as the text: left to the effect below, an Enter
                 // pressed before it ran chose by the old index — past the end of a shorter list, which is
                 // "see all results" instead of the row on show.
                 onChange={(event) => {
+                  restoring.current = null;
                   const next = event.target.value;
                   if (next.trim() !== trimmed) setLoading(Boolean(next.trim()));
                   setQuery(next);
@@ -410,15 +485,17 @@ export function QuickSearch({
                   if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
                   if (event.key === "ArrowDown" && activeRow) {
                     event.preventDefault();
-                    setActiveIndex((index) => Math.min(index + 1, rows.length - 1));
+                    moveTo(Math.min(activeIndex + 1, rows.length - 1));
                   } else if (event.key === "ArrowUp" && activeRow) {
                     event.preventDefault();
-                    setActiveIndex((index) => Math.max(index - 1, 0));
-                  } else if (event.key === "Enter") {
-                    event.preventDefault();
-                    if (activeRow) choose(activeRow);
-                    else openAll();
-                  }
+                    moveTo(Math.max(activeIndex - 1, 0));
+                  } else if (event.key === "Tab" && !event.shiftKey && !loading && activeRow?.kind === "hit") {
+                    const pane = previewPane.current?.querySelector<HTMLElement>('[aria-label="Document preview"]');
+                    if (pane) {
+                      event.preventDefault();
+                      pane.focus({ preventScroll: true });
+                    }
+                  } else if (event.key === "Enter") enter(event);
                 }}
                 role="combobox"
                 aria-label="Search documents and actions"
@@ -434,7 +511,7 @@ export function QuickSearch({
               </Dialog.Close>
             </div>
             <div className="flex min-h-0 flex-1">
-            <div className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
+            <div ref={resultPane} className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
               {!typing && restored && searches.length > 0 && (
                 <div role="group" aria-label="Recent searches" className="mb-2 flex flex-wrap gap-1 px-2">
                   {searches.map(value => <div key={value} className="flex max-w-full items-center rounded-md bg-kh-bg-subtle text-caption">
@@ -492,7 +569,7 @@ export function QuickSearch({
                         <button
                           type="button"
                           onClick={() => choose(row)}
-                          onMouseEnter={() => { if (!loading || commandFirst) setActiveIndex(index); }}
+                          {...hoverHandlers(() => { if (!loading || commandFirst) setActiveIndex(index); })}
                           className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left kh-focus-ring ${selected ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}
                         >
                           <ActionIcon name={action.icon} />
@@ -534,8 +611,16 @@ export function QuickSearch({
               {!loading && !message && trimmed && hits.length === 0 && matched.length > 0 ? <p role="status" className="px-3 py-2 text-body-sm text-kh-text-muted">No matching documents.</p> : null}
             </div>
             {split ? (
-              <div className="min-w-0 flex-1">
+              <div ref={previewPane} className="min-w-0 flex-1" onKeyDown={event => {
+                if (event.target !== previewPane.current?.firstElementChild || composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.key === "Tab" && event.shiftKey) {
+                  event.preventDefault();
+                  field.current?.focus();
+                } else if (event.key === "Enter" && activeRow?.kind === "hit" && !loading) enter(event);
+              }}>
                 <SearchPreview
+                  matchControls={matchControls}
+                  selectedMatch={selectedMatch}
                   documentId={preview.id}
                   summary={(trimmed ? hits : recents).find(hit => hit.documentId === preview.id)}
                   hovered={preview.hovered}
@@ -563,7 +648,14 @@ export function QuickSearch({
                 <Kbd>↵</Kbd><span className="mr-2">open</span>
                 <Kbd>esc</Kbd><span>close</span>
               </span>
-              <Kbd>⌘K</Kbd>
+              {split && activeRow?.kind === "hit" ? (
+                <span className="flex items-center gap-1.5">
+                  <Kbd>Tab</Kbd><span className="mr-2">preview</span>
+                  <Kbd>⌥ ↵</Kbd><span className="mr-2">side peek</span>
+                  <Kbd>⌘ ↵</Kbd><span>new tab</span>
+                </span>
+              ) : null}
+              <div ref={matchControls} className={loading ? "hidden" : "flex items-center gap-1"} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>

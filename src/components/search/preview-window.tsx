@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
 import type { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
-import { termRanges, scrollToFirstShown } from "./search-ranges";
+import { PreviewMatches, type MatchNavigation } from "./preview-matches";
 import type { PreviewSections } from "./preview-sections";
 
 export type Preview = { markdown: string; title: string } & Partial<PreviewSections>;
@@ -18,7 +18,7 @@ export function firstSection({ markdown, title, offsets }: Preview, terms: reado
 
 // A new result or query remounts this window. Never carry an earlier result's
 // scroll offset into it. The normal reader still owns rendering and link safety.
-export function PreviewWindow({ preview, terms, pane, Renderer }: {
+export function PreviewWindow({ preview, terms, pane, Renderer, ...navigation }: MatchNavigation & {
   preview: Preview;
   terms: readonly string[];
   pane: RefObject<HTMLDivElement | null>;
@@ -31,7 +31,6 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
   });
   const top = useRef<HTMLButtonElement>(null);
   const bottom = useRef<HTMLButtonElement>(null);
-  const first = useRef(true);
   const previousHeight = useRef(0);
   const { start, end } = range;
   const earlier = useCallback(() => {
@@ -47,19 +46,6 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
       previousHeight.current = 0;
     }
   }, [pane, start]);
-
-  useEffect(() => {
-    const body = pane.current;
-    if (!body) return;
-    const ranges = termRanges(body, terms);
-    if (first.current) {
-      scrollToFirstShown(body, ranges);
-      first.current = false;
-    }
-    if (typeof CSS === "undefined" || !CSS.highlights || typeof Highlight === "undefined") return;
-    CSS.highlights.set("search-preview", new Highlight(...ranges));
-    return () => { CSS.highlights.delete("search-preview"); };
-  }, [pane, terms, range]);
 
   useEffect(() => {
     const body = pane.current;
@@ -80,7 +66,8 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
   }, [pane, earlier, later]);
 
   return <div style={{ overflowAnchor: "none" }}>
-    {start > 0 && <button ref={top} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={earlier}>Load earlier paragraphs</button>}
+    <PreviewMatches {...navigation} preview={preview} terms={terms} pane={pane} range={range} setRange={setRange} />
+    {start > 0 && <button ref={top} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={earlier} aria-label="Load earlier paragraphs"><span aria-hidden="true">Load earlier paragraphs</span></button>}
     {offsets.slice(start, end).map((offset, index) => {
       const header = preview.tableHeaders?.[offset];
       const body = markdown.slice(offset, offsets[start + index + 1]);
@@ -89,6 +76,6 @@ export function PreviewWindow({ preview, terms, pane, Renderer }: {
         <Renderer markdown={section} unresolvedAsText quickPreview />
       </div>;
     })}
-    {end < offsets.length && <button ref={bottom} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={later}>Load more paragraphs</button>}
+    {end < offsets.length && <button ref={bottom} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={later} aria-label="Load more paragraphs"><span aria-hidden="true">Load more paragraphs</span></button>}
   </div>;
 }
