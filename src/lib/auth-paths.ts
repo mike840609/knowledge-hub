@@ -14,6 +14,8 @@ export function isGooglePublicPath(pathname: string): boolean {
   // Exact pathname only: the agent read routes authenticate by the same credential (agent read access design §4).
   if (AGENT_READ_PATHS.has(pathname)) return true;
   // Exact pathname only: npm downloads the CLI without a session; it holds no data (design, Amendment 2).
+  if (pathname === "/cli/linkwell.tgz") return true;
+  // ponytail: /cli/knowledge-hub.tgz kept for CLIs older than the Linkwell rename; drop with them.
   if (pathname === "/cli/knowledge-hub.tgz") return true;
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/share-review/")) return true;

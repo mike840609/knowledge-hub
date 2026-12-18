@@ -1,4 +1,5 @@
-const EXEMPT_EXACT = new Set(["/s", "/api/share-review", "/api/health", "/api/task-results/ingest", "/cli/knowledge-hub.tgz", "/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
+// ponytail: /cli/knowledge-hub.tgz kept for CLIs older than the Linkwell rename; drop with them.
+const EXEMPT_EXACT = new Set(["/s", "/api/share-review", "/api/health", "/api/task-results/ingest", "/cli/linkwell.tgz", "/cli/knowledge-hub.tgz", "/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
 const EXEMPT_PREFIXES = ["/s/", "/api/share-review/", "/sample-wiki/"];
 
 /**
@@ -9,7 +10,8 @@ const EXEMPT_PREFIXES = ["/s/", "/api/share-review/", "/sample-wiki/"];
  * by exact pathname only: it authenticates by its own export credential
  * (2026-11-04 task knowledge export design §7). The three agent read routes
  * are exempt the same way, on the same credential (2026-11-10 agent read
- * access design §4). So is the CLI download,
+ * access design §4). So is the CLI download (`/cli/linkwell.tgz`, and
+ * `/cli/knowledge-hub.tgz` as its old name),
  * which npm fetches with no password and which holds no data (Amendment 2).
  */
 export function isSitePasswordExempt(pathname: string): boolean {
