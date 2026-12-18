@@ -9,7 +9,7 @@ vi.mock("@/components/ui/timestamp", () => ({ Timestamp: () => null }));
 import SharedDocumentPage from "@/app/s/[token]/page";
 
 // An entry link by the name assistive technology reads, whatever spans and icons shorten what is shown.
-const entryLinks = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].filter(link => ["Open in Linkwell", "Get started"].includes(link[2].replace(/<[^>]+>/g, "")));
+const entryLinks = (html: string) => [...html.matchAll(/<a\b[^>]*href="([^"]+)"[^>]*>(.*?)<\/a>/g)].filter(link => ["Open in Linkwell", "Get started"].includes(link[2].split(/<[^>]+>/).join("")));
 
 afterEach(() => { vi.unstubAllEnvs(); vi.useRealTimers(); });
 
@@ -42,7 +42,7 @@ it("puts the brand and both page actions in the pinned bar, ahead of the title",
   const html = renderToStaticMarkup(await SharedDocumentPage({ params: Promise.resolve({ token: "share-token" }) }));
   const bar = html.match(/<div data-bar="">(.*?)<\/div>/)![1];
   expect(bar).toContain("Linkwell");
-  expect(bar.replace(/<[^>]+>/g, "")).toContain("Open in Linkwell");
+  expect(bar.split(/<[^>]+>/).join("")).toContain("Open in Linkwell");
 });
 
 it("shows the document's page icon above the title", async () => {

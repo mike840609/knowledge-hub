@@ -70,7 +70,7 @@ test.describe("document share link", () => {
       expect(html).toContain(title);
       expect(html).toContain("first shared body");
       expect(html).toContain("Shared by E2E Knowledge User");
-      expect(html.replace(/<[^>]+>/g, "")).toContain("Open in Linkwell");
+      expect(html.split(/<[^>]+>/).join("")).toContain("Open in Linkwell");
       expect(html).toContain("Keep useful knowledge within reach.");
       expect(html).toContain(`${path}/open`);
       expect(html).not.toMatch(/property="og:/);
