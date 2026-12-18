@@ -5,7 +5,7 @@ import { AGENT_SKILLS, TERMINAL_ONLY } from "@/components/task-knowledge/agent-s
 
 // The Agents page's Terminal list must not name a command or flag the CLI does not have, and the CLI must not grow a
 // command the page never mentions (2026-12-09-agents-terminal-usage-design.md).
-const help = spawnSync(process.execPath, [path.join(process.cwd(), "tools/knowledge-hub/bin/knowledge-hub.mjs"), "--help"], { encoding: "utf8" });
+const help = spawnSync(process.execPath, [path.join(process.cwd(), "tools/linkwell/bin/linkwell.mjs"), "--help"], { encoding: "utf8" });
 const helpLines = (help.stdout ?? "").split("\n").slice(1).map((line) => line.trim()).filter(Boolean);
 
 /** `doc pull <id> --out <path>` is the command `doc pull`. */

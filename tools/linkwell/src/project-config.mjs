@@ -4,17 +4,28 @@ import path from "node:path";
 
 export const IS_WINDOWS = process.platform === "win32";
 
-/** Per-user directories, outside every project: credentials and config, and the revision state. */
+/**
+ * Per-user directories, outside every project: credentials and config, and the revision state.
+ * An existing `knowledge-hub` config directory keeps being used; nothing is created here.
+ */
 export function userDirs() {
   const home = homedir();
+  let config;
+  let state;
   if (IS_WINDOWS) {
     const roaming = process.env.APPDATA ?? path.join(home, "AppData", "Roaming");
     const local = process.env.LOCALAPPDATA ?? path.join(home, "AppData", "Local");
-    return { config: path.join(roaming, "knowledge-hub"), state: path.join(local, "knowledge-hub", "state") };
+    config = (name) => path.join(roaming, name);
+    state = (name) => path.join(local, name, "state");
+  } else {
+    const configHome = process.env.XDG_CONFIG_HOME ?? path.join(home, ".config");
+    const stateHome = process.env.XDG_STATE_HOME ?? path.join(home, ".local", "state");
+    config = (name) => path.join(configHome, name);
+    state = (name) => path.join(stateHome, name);
   }
-  const config = process.env.XDG_CONFIG_HOME ?? path.join(home, ".config");
-  const state = process.env.XDG_STATE_HOME ?? path.join(home, ".local", "state");
-  return { config: path.join(config, "knowledge-hub"), state: path.join(state, "knowledge-hub") };
+  // ponytail: knowledge-hub directory kept for CLIs older than the Linkwell rename; drop with them.
+  const name = existsSync(config("knowledge-hub")) ? "knowledge-hub" : "linkwell";
+  return { config: config(name), state: state(name) };
 }
 
 /** Config is per user, not per project: one key per profile (task knowledge export design, Amendment 2). */

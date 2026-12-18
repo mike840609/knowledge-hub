@@ -8,20 +8,20 @@ const CONTROL_CHARACTERS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f
 
 export function context(flags) {
   const project = readConfig(configKey(flags.profile));
-  if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`knowledge-hub configure\` command from the Knowledge Hub setup page first.`);
+  if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`linkwell configure\` command from the Linkwell setup page first.`);
   return project;
 }
 
 /** One credential-authenticated call; a redirect is never followed, so the token reaches no other host. */
 export async function request(project, method, path, body) {
   const token = readCredential(project.bindingId);
-  if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`knowledge-hub configure --rotate ${project.bindingId}\`.`);
+  if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`linkwell configure --rotate ${project.bindingId}\`.`);
   const problem = checkHubUrl(project.hubUrl, project.allowInsecureLocalhost);
   if (problem) throw new Refusal(problem);
   try {
     const response = await fetch(`${project.hubUrl}${path}`, {
       method,
-      headers: { "x-knowledge-hub-export-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: { "x-linkwell-export-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs()),
@@ -35,7 +35,7 @@ export async function request(project, method, path, body) {
 
 const get = (project, path) => request(project, "GET", path);
 
-/** The fields search prints; anything else is not Knowledge Hub's answer. */
+/** The fields search prints; anything else is not Linkwell's answer. */
 function searchAnswer(body) {
   return isObject(body)
     && Array.isArray(body.hits)
@@ -57,7 +57,7 @@ function taskAnswer(body) {
 }
 
 export function untrusted() {
-  console.error("The answer (200) did not come from Knowledge Hub's read API.");
+  console.error("The answer (200) did not come from Linkwell's read API.");
   return EXIT.RETRYABLE;
 }
 
@@ -68,8 +68,8 @@ export function failure(project, status, body, profile) {
   const detail = `${status}${code ? ` ${printable(code)}` : ""}${message ? `: ${printable(message)}` : ""}`;
 
   if (status === 401 || status === 403) {
-    console.error(`Knowledge Hub refused the request (${detail}).`);
-    console.error(`Run: knowledge-hub configure --rotate ${project.bindingId}`);
+    console.error(`Linkwell refused the request (${detail}).`);
+    console.error(`Run: linkwell configure --rotate ${project.bindingId}`);
     return EXIT.ACTION;
   }
   if (status === 404) {
@@ -81,7 +81,7 @@ export function failure(project, status, body, profile) {
       ? body.error.candidateDocumentIds.filter((id) => isString(id))
       : [];
     console.error(`The reference matches several documents (${detail}).`);
-    for (const id of candidates) console.error(`knowledge-hub read ${printable(id)}${profileOption(profile)}`);
+    for (const id of candidates) console.error(`linkwell read ${printable(id)}${profileOption(profile)}`);
     return EXIT.ACTION;
   }
   if (status === 413) {
@@ -89,22 +89,22 @@ export function failure(project, status, body, profile) {
     return EXIT.ACTION;
   }
   if (status === 422) {
-    console.error(`Knowledge Hub refused the request (${detail}).`);
+    console.error(`Linkwell refused the request (${detail}).`);
     return EXIT.REFUSED;
   }
   if (status === 0) {
-    console.error("No answer from Knowledge Hub (network error or timeout).");
+    console.error("No answer from Linkwell (network error or timeout).");
     return EXIT.RETRYABLE;
   }
   if (status >= 300 && status < 400) {
-    console.error(`Knowledge Hub answered with a redirect (${status}); it was not followed.`);
+    console.error(`Linkwell answered with a redirect (${status}); it was not followed.`);
     return EXIT.RETRYABLE;
   }
   if (status >= 500 && code && message) {
-    console.error(`Knowledge Hub answered ${status} (${printable(code)}: ${printable(message)}).`);
+    console.error(`Linkwell answered ${status} (${printable(code)}: ${printable(message)}).`);
     return EXIT.RETRYABLE;
   }
-  console.error(`Knowledge Hub answered ${status}.`);
+  console.error(`Linkwell answered ${status}.`);
   return EXIT.RETRYABLE;
 }
 

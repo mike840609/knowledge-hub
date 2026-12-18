@@ -46,7 +46,7 @@ function insideFile(file) {
 export const docDest = (project) => sha256(`${project.hubUrl}\n${project.bindingId}`);
 
 function requireFile(flags, command) {
-  if (!isString(flags.file)) throw new Refusal(`Use: knowledge-hub doc ${command} --file <path>`);
+  if (!isString(flags.file)) throw new Refusal(`Use: linkwell doc ${command} --file <path>`);
   return flags.file;
 }
 
@@ -101,39 +101,39 @@ function readDocFile(project, resolved, shown) {
 }
 
 const attachStep = (profile) =>
-  `Find it with \`knowledge-hub doc list${profileOption(profile)}\`, run \`knowledge-hub doc pull <id> --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then \`knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>${profileOption(profile)}\`.`;
+  `Find it with \`linkwell doc list${profileOption(profile)}\`, run \`linkwell doc pull <id> --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then \`linkwell doc attach --doc <id> --base <revisionId> --file <path>${profileOption(profile)}\`.`;
 
 function docFailure(project, status, body, ctx) {
   const { profile, command, documentId } = ctx;
   const code = isString(body?.error?.code) ? body.error.code : "";
   if (status === 404) {
     console.error(command === "list"
-      ? "The Agent Documents Source is archived or unavailable; check it in Knowledge Hub."
-      : `Not found. Check the document ID with \`knowledge-hub doc list${profileOption(profile)}\`.`);
+      ? "The Agent Documents Source is archived or unavailable; check it in Linkwell."
+      : `Not found. Check the document ID with \`linkwell doc list${profileOption(profile)}\`.`);
     return EXIT.ACTION;
   }
   if (status === 409 && code === "DUPLICATE_TITLE") {
     const candidates = Array.isArray(body?.error?.candidates) ? body.error.candidates.filter((c) => isObject(c) && isString(c.documentId)) : [];
-    console.error("Knowledge Hub already has a document with this title (409 DUPLICATE_TITLE).");
+    console.error("Linkwell already has a document with this title (409 DUPLICATE_TITLE).");
     for (const c of candidates) console.error(`${printable(c.documentId)}\t${printable(c.title ?? "")}`);
-    console.error(`If one of these is this file's document, run \`knowledge-hub doc pull <id> --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then \`knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>${profileOption(profile)}\`. If it is a different document, rerun with \`--new-document\`.`);
+    console.error(`If one of these is this file's document, run \`linkwell doc pull <id> --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then \`linkwell doc attach --doc <id> --base <revisionId> --file <path>${profileOption(profile)}\`. If it is a different document, rerun with \`--new-document\`.`);
     return EXIT.ACTION;
   }
   if (status === 409 && code === "REVISION_CONFLICT") {
-    console.error("The document changed in Knowledge Hub since this file's base revision (409 REVISION_CONFLICT).");
-    console.error(`Run \`knowledge-hub doc pull ${documentId ? printable(documentId) : "<id>"} --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then rerun with \`--base\` set to the \`revisionId\` it printed.`);
+    console.error("The document changed in Linkwell since this file's base revision (409 REVISION_CONFLICT).");
+    console.error(`Run \`linkwell doc pull ${documentId ? printable(documentId) : "<id>"} --out <other path>${profileOption(profile)}\`, bring the file up to date with it, then rerun with \`--base\` set to the \`revisionId\` it printed.`);
     return EXIT.ACTION;
   }
   if (status === 409 && code === "SOURCE_ARCHIVED") {
-    console.error("The Agent Documents Source is archived (409 SOURCE_ARCHIVED). Restore it in Knowledge Hub (My Space → Agent Documents), then run the command again.");
+    console.error("The Agent Documents Source is archived (409 SOURCE_ARCHIVED). Restore it in Linkwell (My Space → Agent Documents), then run the command again.");
     return EXIT.ACTION;
   }
   if (status === 409 && code === "DOCUMENT_ARCHIVED") {
-    console.error("This document is archived (409 DOCUMENT_ARCHIVED). Restore it in Knowledge Hub, then run the command again.");
+    console.error("This document is archived (409 DOCUMENT_ARCHIVED). Restore it in Linkwell, then run the command again.");
     return EXIT.ACTION;
   }
   if (status === 409 && code === "DOCUMENT_LOCKED") {
-    console.error("This document is locked in Knowledge Hub (409 DOCUMENT_LOCKED). Unlock it there (the Locked chip under its title), then run the command again.");
+    console.error("This document is locked in Linkwell (409 DOCUMENT_LOCKED). Unlock it there (the Locked chip under its title), then run the command again.");
     return EXIT.ACTION;
   }
   if (status === 409) {
@@ -141,11 +141,11 @@ function docFailure(project, status, body, ctx) {
     return EXIT.ACTION;
   }
   if (status === 413) {
-    console.error("Knowledge Hub refused the file as too large (413). Shorten it and run again.");
+    console.error("Linkwell refused the file as too large (413). Shorten it and run again.");
     return EXIT.REFUSED;
   }
   if (status === 422) {
-    console.error(`Knowledge Hub refused the request (422${code ? ` ${printable(code)}` : ""}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}).`);
+    console.error(`Linkwell refused the request (422${code ? ` ${printable(code)}` : ""}${isString(body?.error?.message) ? `: ${printable(body.error.message)}` : ""}).`);
     return EXIT.REFUSED;
   }
   const exit = failure(project, status, body, profile);
@@ -167,7 +167,7 @@ function recordOrReport(dest, record, profile) {
     writeDocRecord(dest, record);
     return EXIT.OK;
   } catch {
-    console.error(`The write was accepted, but the local record could not be saved. Run \`knowledge-hub doc attach --doc ${printable(record.documentId)} --base ${printable(record.revisionId)} --file <path>${profileOption(profile)}\`.`);
+    console.error(`The write was accepted, but the local record could not be saved. Run \`linkwell doc attach --doc ${printable(record.documentId)} --base ${printable(record.revisionId)} --file <path>${profileOption(profile)}\`.`);
     return EXIT.ACTION;
   }
 }
@@ -193,7 +193,7 @@ export const runDocNew = (flags) => guarded(flags, async (flags, project) => {
   const dest = docDest(project);
   const existing = readDocRecord(dest, resolved);
   if (existing) {
-    throw new Refusal(`${printable(shown)} is already document ${existing.documentId}. Run \`knowledge-hub doc update --file ${printable(shown)}${profileOption(flags.profile)}\` instead.`);
+    throw new Refusal(`${printable(shown)} is already document ${existing.documentId}. Run \`linkwell doc update --file ${printable(shown)}${profileOption(flags.profile)}\` instead.`);
   }
   const markdown = readDocFile(project, resolved, shown);
   const payload = {
@@ -212,7 +212,7 @@ export const runDocNew = (flags) => guarded(flags, async (flags, project) => {
     console.error("Run `doc new` again: if the first one was created it answers with that document as a candidate.");
     return exit;
   }
-  console.log(`Saved to Knowledge Hub: ${project.hubUrl}${printable(body.url)}`);
+  console.log(`Saved to Linkwell: ${project.hubUrl}${printable(body.url)}`);
   console.log(`Document ID: ${printable(body.documentId)}`);
   console.log(`Source ID: ${printable(body.sourceId)}`);
   console.log(`Revision ID: ${printable(body.revisionId)}`);
@@ -272,7 +272,7 @@ export const runDocAttach = (flags) => guarded(flags, async (flags, project) => 
 });
 
 export const runDocPull = (flags, documentId) => guarded(flags, async (flags, project) => {
-  if (!isString(flags.out)) throw new Refusal("Use: knowledge-hub doc pull <documentId> --out <path>");
+  if (!isString(flags.out)) throw new Refusal("Use: linkwell doc pull <documentId> --out <path>");
   const out = path.resolve(flags.out);
   try {
     lstatSync(out);

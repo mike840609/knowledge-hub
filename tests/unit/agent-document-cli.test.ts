@@ -5,7 +5,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeHub, type Reply } from "./fake-hub";
 
-const CLI = path.join(process.cwd(), "tools/knowledge-hub/bin/knowledge-hub.mjs");
+const CLI = path.join(process.cwd(), "tools/linkwell/bin/linkwell.mjs");
 const B1 = "0192f0a4-1b2c-7d3e-8f40-0000000000b1";
 const B2 = "0192f0a4-1b2c-7d3e-8f40-0000000000b2";
 const TOKEN = "khx_TEST-token-value-that-must-never-leak-0001";
@@ -40,7 +40,7 @@ function run(args: string[], options: { cwd?: string; env?: Record<string, strin
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: options.cwd ?? project,
-      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", KNOWLEDGE_HUB_TIMEOUT_MS: "1500", ...options.env },
+      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", LINKWELL_TIMEOUT_MS: "1500", ...options.env },
     });
     let out = "";
     child.stdout.on("data", (data) => { out += data; });
@@ -64,7 +64,7 @@ const put = (name: string, text = "# Login redirect spec\n\nBody.\n") => {
 };
 const body = (index = 0) => JSON.parse(hub.received[index].body.toString("utf8"));
 const docRecords = () => {
-  const root = path.join(home, ".local", "state", "knowledge-hub", "docs");
+  const root = path.join(home, ".local", "state", "linkwell", "docs");
   if (!existsSync(root)) return [] as string[];
   return readdirSync(root).flatMap((dest) => readdirSync(path.join(root, dest)).map((name) => path.join(root, dest, name)));
 };
@@ -218,10 +218,10 @@ describe("doc new", () => {
     expect(result.out).toContain(D1);
     expect(result.out).toContain("Login redirect spec");
     expect(result.out).toContain(D2);
-    expect(result.out).toContain("knowledge-hub doc pull <id> --out <other path>");
-    expect(result.out).toContain("knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>");
+    expect(result.out).toContain("linkwell doc pull <id> --out <other path>");
+    expect(result.out).toContain("linkwell doc attach --doc <id> --base <revisionId> --file <path>");
     expect(result.out).toContain("--new-document");
-    expect(result.out).not.toContain("knowledge-hub read");
+    expect(result.out).not.toContain("linkwell read");
     expect(recorded()).toEqual([]);
   });
 
@@ -247,7 +247,7 @@ describe("document write failures", () => {
     hub.replies.push(error(409, "SOURCE_ARCHIVED"));
     const source = await run(["doc", "new", "--file", "spec.md"]);
     expect(source.code).toBe(4);
-    expect(source.out).toContain("The Agent Documents Source is archived (409 SOURCE_ARCHIVED). Restore it in Knowledge Hub (My Space → Agent Documents), then run the command again.");
+    expect(source.out).toContain("The Agent Documents Source is archived (409 SOURCE_ARCHIVED). Restore it in Linkwell (My Space → Agent Documents), then run the command again.");
     expect(recorded()).toEqual([]);
   });
 
@@ -276,7 +276,7 @@ describe("document write failures", () => {
     hub.replies.push(error(409, "DOCUMENT_LOCKED"));
     const locked = await run(["doc", "update", "--file", "spec.md"]);
     expect(locked.code).toBe(4);
-    expect(locked.out).toContain("This document is locked in Knowledge Hub (409 DOCUMENT_LOCKED). Unlock it there");
+    expect(locked.out).toContain("This document is locked in Linkwell (409 DOCUMENT_LOCKED). Unlock it there");
     expect(locked.out).not.toContain("archived");
   });
 
@@ -320,7 +320,7 @@ describe("document write failures", () => {
     expect(result.code).toBe(4);
     expect(result.out).toContain(D1);
     expect(result.out).toContain(R1);
-    expect(result.out).toContain(`knowledge-hub doc attach --doc ${D1} --base ${R1} --file <path>`);
+    expect(result.out).toContain(`linkwell doc attach --doc ${D1} --base ${R1} --file <path>`);
   });
 });
 
@@ -464,24 +464,24 @@ describe("attach and update", () => {
     put("other.md");
     const plain = await run(["doc", "update", "--file", "other.md"]);
     expect(plain.code).toBe(2);
-    expect(plain.out).toContain("knowledge-hub doc list");
-    expect(plain.out).toContain("knowledge-hub doc pull <id> --out <other path>");
-    expect(plain.out).toContain("knowledge-hub doc attach --doc <id> --base <revisionId> --file <path>");
-    expect(plain.out).not.toContain("knowledge-hub read");
+    expect(plain.out).toContain("linkwell doc list");
+    expect(plain.out).toContain("linkwell doc pull <id> --out <other path>");
+    expect(plain.out).toContain("linkwell doc attach --doc <id> --base <revisionId> --file <path>");
+    expect(plain.out).not.toContain("linkwell read");
     await configure(["--profile", "work"]);
     const work = await run(["doc", "update", "--file", "other.md", "--profile", "work"]);
-    expect(work.out).toContain("knowledge-hub doc list --profile work");
-    expect(work.out).toContain("knowledge-hub doc pull <id> --out <other path> --profile work");
+    expect(work.out).toContain("linkwell doc list --profile work");
+    expect(work.out).toContain("linkwell doc pull <id> --out <other path> --profile work");
     expect(work.out).toContain("--file <path> --profile work");
     put("spec.md");
     hub.replies.push(error(409, "DUPLICATE_TITLE", { candidates: [{ documentId: D1, title: "T", revisionId: R1 }] }));
     const dup = await run(["doc", "new", "--file", "spec.md", "--profile", "work"]);
-    expect(dup.out).toContain("knowledge-hub doc pull <id> --out <other path> --profile work");
+    expect(dup.out).toContain("linkwell doc pull <id> --out <other path> --profile work");
     expect(dup.out).toContain("--file <path> --profile work");
     await run(["doc", "attach", "--doc", D1, "--base", R1, "--file", "spec.md", "--profile", "work"]);
     hub.replies.push(error(409, "REVISION_CONFLICT"));
     const conflict = await run(["doc", "update", "--file", "spec.md", "--profile", "work"]);
-    expect(conflict.out).toContain(`knowledge-hub doc pull ${D1} --out <other path> --profile work`);
+    expect(conflict.out).toContain(`linkwell doc pull ${D1} --out <other path> --profile work`);
   });
 
   it("REVISION_CONFLICT prints the pull-then-rerun step, keeps the record; the --base rerun records the new base", async () => {
@@ -491,7 +491,7 @@ describe("attach and update", () => {
     hub.replies.push(error(409, "REVISION_CONFLICT"));
     const conflict = await run(["doc", "update", "--file", "spec.md"]);
     expect(conflict.code).toBe(4);
-    expect(conflict.out).toContain(`Run \`knowledge-hub doc pull ${D1} --out <other path>\`, bring the file up to date with it, then rerun with \`--base\` set to the \`revisionId\` it printed.`);
+    expect(conflict.out).toContain(`Run \`linkwell doc pull ${D1} --out <other path>\`, bring the file up to date with it, then rerun with \`--base\` set to the \`revisionId\` it printed.`);
     expect(recorded()).toEqual([{ file, documentId: D1, revisionId: R1 }]);
     hub.replies.push(patched(R3));
     expect((await run(["doc", "update", "--file", "spec.md", "--base", R2])).code).toBe(0);
@@ -540,7 +540,7 @@ describe("pull, list, feedback", () => {
     hub.replies.push(error(404, "NOT_FOUND"));
     const result = await run(["doc", "pull", D1, "--out", "copy.md"]);
     expect(result.code).toBe(4);
-    expect(result.out).toContain("Check the document ID with `knowledge-hub doc list`.");
+    expect(result.out).toContain("Check the document ID with `linkwell doc list`.");
   });
 
   it("list prints the answer, and No documents. when empty", async () => {
@@ -582,7 +582,7 @@ describe("pull, list, feedback", () => {
   it("feedback 404 and 413 say what to do", async () => {
     hub.replies.push(error(404, "NOT_FOUND"));
     const missing = await run(["feedback", D1]);
-    expect(missing.out).toContain("Not found. Check the document ID with `knowledge-hub doc list`.");
+    expect(missing.out).toContain("Not found. Check the document ID with `linkwell doc list`.");
     hub.replies.push(error(413, "TOO_LARGE"));
     const large = await run(["feedback", D1]);
     expect(large.out).toContain("resolve threads that are done");
@@ -598,6 +598,6 @@ describe("pull, list, feedback", () => {
     hub.replies.push(error(401, "CREDENTIAL_INVALID"));
     const result = await run(["doc", "new", "--file", "spec.md"]);
     expect(result.code).toBe(4);
-    expect(result.out).toContain(`knowledge-hub configure --rotate ${B1}`);
+    expect(result.out).toContain(`linkwell configure --rotate ${B1}`);
   });
 });

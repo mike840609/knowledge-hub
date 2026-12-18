@@ -1,6 +1,6 @@
 /**
  * The skills `knowledge-hub install-agent` adds to Claude Code and OpenCode, as the Agents page lists them.
- * `tests/unit/agent-skills-list.test.ts` fails when this differs from `tools/knowledge-hub/agent/`.
+ * `tests/unit/agent-skills-list.test.ts` fails when this differs from `tools/linkwell/agent/`.
  * `cli` is what a person types for the skill, without the `knowledge-hub ` prefix and `--profile`; empty when no command does
  * it. `tests/unit/agent-skills-cli.test.ts` checks each line against `knowledge-hub --help`.
  */

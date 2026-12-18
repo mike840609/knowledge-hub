@@ -7,7 +7,7 @@ import path from "node:path";
 import { test, expect, type Page } from "./fixtures/test";
 import { stageReadingFolder } from "./fixtures/folder-reading";
 
-const CLI = path.resolve("tools/knowledge-hub/bin/knowledge-hub.mjs");
+const CLI = path.resolve("tools/linkwell/bin/linkwell.mjs");
 const TIMEOUT_MS = 1500;
 
 /** Forwards to the E2E server; while `holdNext` is set, the next ingest commits upstream but answers only after the CLI gave up. */
@@ -34,7 +34,7 @@ function cli(home: string, project: string) {
   return (args: string[], stdin = "") => new Promise<{ code: number; out: string }>((resolve) => {
     const child = spawn(process.execPath, [CLI, ...args], {
       cwd: project,
-      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", KNOWLEDGE_HUB_TIMEOUT_MS: String(TIMEOUT_MS) },
+      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", LINKWELL_TIMEOUT_MS: String(TIMEOUT_MS) },
     });
     let out = "";
     child.stdout.on("data", (data) => { out += data; });
@@ -89,10 +89,10 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     const taskId = /--retry ([0-9a-f-]{36})/.exec(lost.out)![1];
     const refused = await run(["export", "--new"], content("Fix guide redirect, again"));
     expect(refused.code).toBe(2);
-    expect(refused.out).toContain(`knowledge-hub export --retry ${taskId}`);
+    expect(refused.out).toContain(`linkwell export --retry ${taskId}`);
     const retried = await run(["export", "--retry", taskId]);
     expect(retried.code).toBe(0);
-    const taskPath = new URL(/Saved to Knowledge Hub: (\S+)/.exec(retried.out)![1]).pathname;
+    const taskPath = new URL(/Saved to Linkwell: (\S+)/.exec(retried.out)![1]).pathname;
 
     // Exactly one task: the replay did not duplicate it.
     await page.goto(`/w/${ws}/tasks`);
@@ -128,7 +128,7 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
     expect(rotated).not.toBe(token);
     const stale = await run(["export", "--task", taskId], content("Fix guide redirect (rev 4)"));
     expect(stale.code).toBe(4);
-    expect(stale.out).toContain(`knowledge-hub configure --rotate ${bindingId}`);
+    expect(stale.out).toContain(`linkwell configure --rotate ${bindingId}`);
     expect((await run(["configure", "--rotate", bindingId], rotated)).code).toBe(0);
     expect((await run(["export", "--retry", taskId])).code).toBe(0);
 
@@ -162,7 +162,7 @@ test("manual task export from the CLI, through timeout, revisions, archive, rota
 test("the ingest route answers a real OPTIONS preflight with 405 and no CORS grant", async ({ request }) => {
   const response = await request.fetch("/api/task-results/ingest", {
     method: "OPTIONS",
-    headers: { origin: "https://evil.example", "access-control-request-method": "POST", "access-control-request-headers": "x-knowledge-hub-export-token" },
+    headers: { origin: "https://evil.example", "access-control-request-method": "POST", "access-control-request-headers": "x-linkwell-export-token" },
   });
   expect(response.status()).toBe(405);
   expect(response.headers()["allow"]).toBe("POST");

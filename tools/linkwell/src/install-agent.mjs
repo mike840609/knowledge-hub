@@ -31,7 +31,7 @@ export function installAgent(flags) {
   const record = readRecord();
   const blocked = files.filter(([file]) => existsSync(file) && record[file] !== sha256(readFileSync(file)));
   if (blocked.length > 0 && !flags.force) {
-    throw new UsageError(`Not overwriting files changed or not installed by knowledge-hub:\n${blocked.map(([file]) => `  ${file}`).join("\n")}\nRun with --force to replace them.`);
+    throw new UsageError(`Not overwriting files changed or not installed by linkwell:\n${blocked.map(([file]) => `  ${file}`).join("\n")}\nRun with --force to replace them.`);
   }
   for (const [file, text] of files) {
     writePrivate(file, text);

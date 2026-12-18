@@ -35,7 +35,7 @@ function parse(args, command, positionals) {
   return flags;
 }
 
-const HELP = `knowledge-hub <command>
+const HELP = `linkwell <command>
   configure [--hub-url <url>] [--binding-id <id>] [--token <token>] [--profile <name>] [--allow-insecure-localhost]
   configure --rotate <bindingId> [--token <token>]
   export --new | --retry <taskId> | --task <taskId> | --discard <taskId>  [--profile <name> | --profile-b64 <encoded>]
@@ -58,25 +58,25 @@ async function main() {
     if (command === "search") {
       const words = [];
       const flags = parse(rest, command, words);
-      if (words.length === 0) throw new UsageError("Use: knowledge-hub search <words> [--tasks] [--profile <name>]");
+      if (words.length === 0) throw new UsageError("Use: linkwell search <words> [--tasks] [--profile <name>]");
       return await runSearch(flags, words);
     }
     if (command === "read") {
       const refs = [];
       const flags = parse(rest, command, refs);
-      if (refs.length !== 1) throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--profile <name>]");
+      if (refs.length !== 1) throw new UsageError("Use: linkwell read <path | documentId | taskResultId> [--task] [--profile <name>]");
       return await runRead(flags, refs[0]);
     }
     if (command === "doc") {
       const [sub, ...flags] = rest;
-      if (!["new", "update", "attach", "pull", "list"].includes(sub)) throw new UsageError("Use: knowledge-hub doc new|update|attach|pull|list");
+      if (!["new", "update", "attach", "pull", "list"].includes(sub)) throw new UsageError("Use: linkwell doc new|update|attach|pull|list");
       if (sub === "pull") {
         const refs = [];
         const parsed = parse(flags, command, refs);
         for (const name of Object.keys(parsed)) {
           if (!["out", "profile", "profile-b64"].includes(name)) throw new UsageError(`doc pull does not take --${name}.`);
         }
-        if (refs.length !== 1) throw new UsageError("Use: knowledge-hub doc pull <documentId> --out <path> [--profile <name>]");
+        if (refs.length !== 1) throw new UsageError("Use: linkwell doc pull <documentId> --out <path> [--profile <name>]");
         return await runDocPull(parsed, refs[0]);
       }
       const parsed = parse(flags, command);
@@ -89,7 +89,7 @@ async function main() {
     if (command === "feedback") {
       const refs = [];
       const flags = parse(rest, command, refs);
-      if (refs.length !== 1) throw new UsageError("Use: knowledge-hub feedback <documentId> [--all] [--profile <name>]");
+      if (refs.length !== 1) throw new UsageError("Use: linkwell feedback <documentId> [--all] [--profile <name>]");
       return await runFeedback(flags, refs[0]);
     }
     if (command === "status") return status(parse(rest, command));
@@ -101,7 +101,7 @@ async function main() {
       console.error(error.message);
       return 2;
     }
-    console.error(`knowledge-hub failed: ${error instanceof Error ? error.name : "unknown error"}`);
+    console.error(`linkwell failed: ${error instanceof Error ? error.name : "unknown error"}`);
     return 2;
   }
 }

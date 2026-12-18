@@ -1,11 +1,11 @@
 ---
 name: hub-revise
-description: Revise a local Markdown file using open discussions on a Knowledge Hub document. Use only when the user asks for it (for example by typing /hub-revise); never on your own.
+description: Revise a local Markdown file using open discussions on a Linkwell document. Use only when the user asks for it (for example by typing /hub-revise); never on your own.
 ---
 
 # Revise a local document from feedback
 
-Use only the Knowledge Hub CLI. You never contact Knowledge Hub any other way: no MCP and no HTTP of your own.
+Use only Linkwell CLI. You never contact Linkwell any other way: no MCP and no HTTP of your own.
 Use the same profile for every CLI call in this request, lookups included. If
 the user named a profile, pass the CLI's profile option on each call:
 `--profile <name>` for names matching `^[A-Za-z0-9_.-]+$`, or
@@ -13,17 +13,17 @@ the user named a profile, pass the CLI's profile option on each call:
 for other names. Otherwise omit the profile option; never pick a profile the
 user did not name. A next command the CLI prints already carries the option.
 
-Use the existing local Markdown file and Hub document ID the owner identifies,
+Use the existing local Markdown file and Linkwell document ID the owner identifies,
 for example `/hub-revise docs/rfc-login.md <documentId>`. Confirm the pair if
 either is unclear. The file must resolve inside the project. If given a title,
-use `knowledge-hub doc list` and accept only a unique exact match in a complete
+use `linkwell doc list` and accept only a unique exact match in a complete
 list. If the list is truncated or ambiguous, ask for the ID.
 
 ## Read one consistent revision
 
-Read `knowledge-hub feedback <documentId>`
+Read `linkwell feedback <documentId>`
 for the open, visible threads. On `No discussions.`, report that and finish.
-Pull the full document with `knowledge-hub doc pull <documentId> --out <new-path>`,
+Pull the full document with `linkwell doc pull <documentId> --out <new-path>`,
 using a fresh private temporary directory inside the project. In a Git worktree,
 put a `.gitignore` containing `*` in that directory and verify the intended output
 path with `git check-ignore -q -- <path>` before pulling. Stop if the path is
@@ -36,9 +36,9 @@ report the problem, clean up your temporary files, and stop without editing the 
 Clean up only the temporary files and directory you created, on every exit.
 
 When reporting a CLI failure, include the next step that applies:
-- Exit 2: report the usage or file error. For missing configuration, relay the printed `knowledge-hub configure` instruction.
+- Exit 2: report the usage or file error. For missing configuration, relay the printed `linkwell configure` instruction.
 - Exit 3: report the network, timeout, redirect or server error.
-- Exit 4: for a refused credential, relay the printed `knowledge-hub configure --rotate <bindingId>` command. For too many discussions, ask the owner to resolve completed threads in the Hub. For a missing document, ask the owner to confirm its ID. Otherwise relay the CLI's message.
+- Exit 4: for a refused credential, relay the printed `linkwell configure --rotate <bindingId>` command. For too many discussions, ask the owner to resolve completed threads in Linkwell. For a missing document, ask the owner to confirm its ID. Otherwise relay the CLI's message.
 
 ## Apply the feedback locally
 

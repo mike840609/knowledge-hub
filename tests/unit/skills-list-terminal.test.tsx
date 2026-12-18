@@ -68,6 +68,6 @@ it("shows no token or example secret in either view", async () => {
 });
 
 it("the CLI ships the `kh` name every Terminal row starts with, as the same file as `knowledge-hub`", async () => {
-  const { bin } = JSON.parse((await import("node:fs")).readFileSync("tools/knowledge-hub/package.json", "utf8"));
+  const { bin } = JSON.parse((await import("node:fs")).readFileSync("tools/linkwell/package.json", "utf8"));
   expect(bin.kh).toBe(bin["knowledge-hub"]);
 });

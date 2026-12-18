@@ -1,4 +1,4 @@
-// Packs tools/knowledge-hub into public/cli/linkwell.tgz (and an identical knowledge-hub.tgz), the CLI the Hub serves at
+// Packs tools/linkwell into public/cli/linkwell.tgz (and an identical knowledge-hub.tgz), the CLI Linkwell serves at
 // /cli/linkwell.tgz and /cli/knowledge-hub.tgz (task knowledge export design, Amendment 2). Runs before `next dev` and
 // `next build`; an optional argument names another output directory (tests).
 // ponytail: packed once per start, so a running `next dev` serves the CLI as it was at start; restart to pick up edits.
@@ -15,11 +15,11 @@ const staging = mkdtempSync(path.join(out, ".pack-"));
 
 function fail(message) {
   rmSync(staging, { recursive: true, force: true });
-  console.error(`Packing tools/knowledge-hub failed: ${message}`);
+  console.error(`Packing tools/linkwell failed: ${message}`);
   process.exit(1);
 }
 
-const cwd = path.join(root, "tools", "knowledge-hub");
+const cwd = path.join(root, "tools", "linkwell");
 const options = { cwd, stdio: ["ignore", "ignore", "inherit"] };
 // Windows runs npm.cmd only through a shell, which does not quote arguments: pass one quoted command line.
 const packed = process.platform === "win32"

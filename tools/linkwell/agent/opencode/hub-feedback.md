@@ -1,5 +1,5 @@
 ---
-description: Search the user's Knowledge Hub My Space for documents or past task results
+description: Read the visible discussions on one Linkwell document
 ---
 
 Read the file {{SKILL_PATH}} and follow it exactly. It is the only source of these

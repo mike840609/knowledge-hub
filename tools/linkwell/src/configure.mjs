@@ -56,7 +56,7 @@ export async function configure(flags) {
   }
   if (flags.from !== undefined) throw new UsageError("configure --from is no longer needed: one configure serves every project on this machine.");
   const key = configKey(flags.profile);
-  const hubUrl = (flags["hub-url"] ?? (await ask("Knowledge Hub URL"))).replace(/\/+$/, "");
+  const hubUrl = (flags["hub-url"] ?? (await ask("Linkwell URL"))).replace(/\/+$/, "");
   const allowInsecureLocalhost = flags["allow-insecure-localhost"] === true;
   const problem = checkHubUrl(hubUrl, allowInsecureLocalhost);
   if (problem) throw new UsageError(problem);
@@ -76,8 +76,8 @@ export function status(flags) {
   try {
     flags = decodeExportProfile(flags);
     const project = readConfig(configKey(flags.profile));
-    if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`knowledge-hub configure\` command from the Knowledge Hub setup page first.`);
-    if (!readCredential(project.bindingId)) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`knowledge-hub configure --rotate ${project.bindingId}\`.`);
+    if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`linkwell configure\` command from the Linkwell setup page first.`);
+    if (!readCredential(project.bindingId)) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`linkwell configure --rotate ${project.bindingId}\`.`);
     console.log(`Configured: binding ${project.bindingId} at ${project.hubUrl}.`);
     return EXIT.OK;
   } catch (error) {

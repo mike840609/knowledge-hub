@@ -1,5 +1,5 @@
 ---
-description: Revise a local Markdown file using open Knowledge Hub discussions
+description: Read one document or task result from the user's Linkwell My Space
 ---
 
 Read the file {{SKILL_PATH}} and follow it exactly. It is the only source of these

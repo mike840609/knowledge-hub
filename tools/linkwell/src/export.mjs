@@ -38,14 +38,14 @@ export function decodeExportProfile(flags) {
   if (!profile || Buffer.from(profile, "utf8").toString("base64url") !== encoded) throw new UsageError("Invalid --profile-b64 value.");
   return { ...flags, profile };
 }
-const retryCommand = (taskId, profile) => `knowledge-hub export --retry ${taskId}${profileOption(profile)}`;
-const taskCommand = (taskId, profile) => `knowledge-hub export --task ${taskId}${profileOption(profile)}`;
-const discardCommand = (taskId, profile) => `knowledge-hub export --discard ${taskId}${profileOption(profile)}`;
+const retryCommand = (taskId, profile) => `linkwell export --retry ${taskId}${profileOption(profile)}`;
+const taskCommand = (taskId, profile) => `linkwell export --task ${taskId}${profileOption(profile)}`;
+const discardCommand = (taskId, profile) => `linkwell export --discard ${taskId}${profileOption(profile)}`;
 
 function context(flags) {
   const key = configKey(flags.profile);
   const project = readConfig(key);
-  if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`knowledge-hub configure\` command from the Knowledge Hub setup page first.`);
+  if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`linkwell configure\` command from the Linkwell setup page first.`);
   return { key, project };
 }
 
@@ -112,17 +112,18 @@ function recordedBindingRefusal(meta, project, profile) {
   );
 }
 
-export const timeoutMs = () => Number(process.env.KNOWLEDGE_HUB_TIMEOUT_MS ?? 30_000);
+// ponytail: KNOWLEDGE_HUB_TIMEOUT_MS kept for CLIs older than the Linkwell rename; drop with them.
+export const timeoutMs = () => Number(process.env.LINKWELL_TIMEOUT_MS ?? process.env.KNOWLEDGE_HUB_TIMEOUT_MS ?? 30_000);
 
 async function post(project, bytes) {
   const token = readCredential(project.bindingId);
-  if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`knowledge-hub configure --rotate ${project.bindingId}\`.`);
+  if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`linkwell configure --rotate ${project.bindingId}\`.`);
   const problem = checkHubUrl(project.hubUrl, project.allowInsecureLocalhost);
   if (problem) throw new Refusal(problem);
   try {
     const response = await fetch(`${project.hubUrl}/api/task-results/ingest`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-knowledge-hub-export-token": token },
+      headers: { "content-type": "application/json", "x-linkwell-export-token": token },
       body: bytes,
       // Never follow: a redirect would carry the token header to whatever host it names.
       redirect: "manual",
@@ -146,20 +147,20 @@ async function send(key, project, meta, revisionNo, profile) {
 
   if (status === 0 || status >= 500) {
     save({ lastOutcome: "retryable", mayBeStored: true });
-    console.error(`${status === 0 ? "No answer from Knowledge Hub (network error or timeout)" : `Knowledge Hub answered ${status}`}. Task ID: ${id}`);
+    console.error(`${status === 0 ? "No answer from Linkwell (network error or timeout)" : `Linkwell answered ${status}`}. Task ID: ${id}`);
     console.error(`The revision may already be stored. Run: ${retryCommand(id, profile)}`);
     return EXIT.RETRYABLE;
   }
   if (status >= 300 && status < 400) {
     save({ lastOutcome: status });
-    console.error(`Knowledge Hub answered with a redirect (${status}); it was not followed and nothing was sent elsewhere. Task ID: ${id}`);
-    console.error(`Check the Hub URL (${project.hubUrl}) with knowledge-hub configure, then run: ${retryCommand(id, profile)}`);
+    console.error(`Linkwell answered with a redirect (${status}); it was not followed and nothing was sent elsewhere. Task ID: ${id}`);
+    console.error(`Check the Hub URL (${project.hubUrl}) with linkwell configure, then run: ${retryCommand(id, profile)}`);
     return EXIT.ACTION;
   }
   const hubAnswer = typeof body?.bindingId === "string" && typeof body?.url === "string" && body.url.startsWith("/");
   if ((status === 200 || status === 201) && !hubAnswer) {
     save({ lastOutcome: "retryable", mayBeStored: true });
-    console.error(`The answer (${status}) did not come from Knowledge Hub's ingest API. Task ID: ${id}`);
+    console.error(`The answer (${status}) did not come from Linkwell's ingest API. Task ID: ${id}`);
     console.error(`The revision may already be stored. Run: ${retryCommand(id, profile)}`);
     return EXIT.RETRYABLE;
   }
@@ -168,20 +169,20 @@ async function send(key, project, meta, revisionNo, profile) {
       revision.bindingId = body.bindingId;
       meta.bindingId = body.bindingId;
       save({ state: "rejected", lastOutcome: status });
-      console.error(`Knowledge Hub stored this revision under binding ${printable(body.bindingId)}, but export is configured with binding ${project.bindingId}. Task ID: ${id}`);
-      console.error(`The stored token belongs to the other binding. Fix it with: knowledge-hub configure --rotate ${project.bindingId}`);
+      console.error(`Linkwell stored this revision under binding ${printable(body.bindingId)}, but export is configured with binding ${project.bindingId}. Task ID: ${id}`);
+      console.error(`The stored token belongs to the other binding. Fix it with: linkwell configure --rotate ${project.bindingId}`);
       return EXIT.ACTION;
     }
     save({ state: "confirmed", lastOutcome: status });
-    console.log(`Saved to Knowledge Hub: ${project.hubUrl}${printable(body.url)}`);
+    console.log(`Saved to Linkwell: ${project.hubUrl}${printable(body.url)}`);
     console.log(`Task ID: ${id}`);
     console.log(`To update this export later: ${taskCommand(id, profile)}`);
     return EXIT.OK;
   }
   if (status < 500 && !HUB_ERROR_CODES.has(body?.error?.code)) {
     save({ lastOutcome: status });
-    console.error(`The answer (${status}) is not Knowledge Hub's answer; the revision was kept unsent. Task ID: ${id}`);
-    console.error(`Check the Hub URL (${project.hubUrl}) with knowledge-hub configure, then run: ${retryCommand(id, profile)}`);
+    console.error(`The answer (${status}) is not Linkwell's answer; the revision was kept unsent. Task ID: ${id}`);
+    console.error(`Check the Hub URL (${project.hubUrl}) with linkwell configure, then run: ${retryCommand(id, profile)}`);
     return EXIT.ACTION;
   }
   const code = body?.error?.code ?? "UNKNOWN";
@@ -189,8 +190,8 @@ async function send(key, project, meta, revisionNo, profile) {
   if (typeof body?.error?.latestRevisionNo === "number") meta.knownLatestRevisionNo = Math.max(meta.knownLatestRevisionNo ?? 0, body.error.latestRevisionNo);
   if (status === 401) {
     save({ lastOutcome: 401 });
-    console.error(`Knowledge Hub refused the export credential (401). Task ID: ${id}`);
-    console.error(`Run: knowledge-hub configure --rotate ${project.bindingId}, then ${retryCommand(id, profile)}`);
+    console.error(`Linkwell refused the export credential (401). Task ID: ${id}`);
+    console.error(`Run: linkwell configure --rotate ${project.bindingId}, then ${retryCommand(id, profile)}`);
     console.error(`If the binding was revoked, drop this export with: ${discardCommand(id, profile)}`);
     return EXIT.ACTION;
   }
@@ -202,7 +203,7 @@ async function send(key, project, meta, revisionNo, profile) {
     return EXIT.ACTION;
   }
   save({ state: "rejected", lastOutcome: status });
-  console.error(`Knowledge Hub rejected revision ${revisionNo} (${status} ${printable(code)}${message ? `: ${printable(message)}` : ""}). Task ID: ${id}`);
+  console.error(`Linkwell rejected revision ${revisionNo} (${status} ${printable(code)}${message ? `: ${printable(message)}` : ""}). Task ID: ${id}`);
   if (status === 409) console.error(`To send this content as the next revision, pipe it again to: ${taskCommand(id, profile)}`);
   else console.error("The revision was rejected and blocks nothing.");
   return EXIT.ACTION;
@@ -261,9 +262,9 @@ async function exportDiscard(flags) {
   const revision = meta.revisions[n];
   revision.state = "rejected";
   writeMeta(key, meta);
-  console.log(`Discarded revision ${n} of task ${meta.taskId}. Nothing was removed from Knowledge Hub.`);
+  console.log(`Discarded revision ${n} of task ${meta.taskId}. Nothing was removed from Linkwell.`);
   if (revision.mayBeStored) {
-    console.log(`Warning: an earlier send got no trustworthy answer, so this revision may already be stored in Knowledge Hub. Prefer ${retryCommand(meta.taskId, flags.profile)} first to find out.`);
+    console.log(`Warning: an earlier send got no trustworthy answer, so this revision may already be stored in Linkwell. Prefer ${retryCommand(meta.taskId, flags.profile)} first to find out.`);
   }
   return EXIT.OK;
 }

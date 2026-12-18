@@ -1,5 +1,5 @@
 ---
-description: Export the task you just completed to Knowledge Hub My Space
+description: Search the user's Linkwell My Space for documents or past task results
 ---
 
 Read the file {{SKILL_PATH}} and follow it exactly. It is the only source of these
