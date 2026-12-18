@@ -10,6 +10,7 @@ import {
 } from "@/modules/task-knowledge/domain/task-errors";
 import { DomainError } from "@/shared/domain/errors";
 import { agentReadServices, agentDocumentServices } from "./composition";
+import { readExportToken } from "@/lib/export-token-header";
 
 /**
  * Agent read access design §4. Three read-only routes take the export
@@ -17,7 +18,6 @@ import { agentReadServices, agentDocumentServices } from "./composition";
  * on `Authorization`, and a custom header forces a CORS preflight, which
  * every method but `GET` answers 405, HEAD and OPTIONS included.
  */
-export const AGENT_TOKEN_HEADER = "x-knowledge-hub-export-token";
 
 const NO_STORE = { "Cache-Control": "private, no-store" };
 
@@ -92,7 +92,7 @@ export async function agentReadHttp(
   work: (services: ReturnType<typeof agentReadServices>, token: string) => Promise<unknown>,
 ): Promise<Response> {
   try {
-    const token = request.headers.get(AGENT_TOKEN_HEADER);
+    const token = readExportToken(request.headers);
     if (!token) throw new CredentialInvalidError();
     const result = await work(agentReadServices(), token);
     return NextResponse.json(result, { status: 200, headers: NO_STORE });
@@ -148,7 +148,7 @@ export async function agentDocumentHttp(
   work: (services: ReturnType<typeof agentDocumentServices>, token: string) => Promise<unknown>,
 ): Promise<Response> {
   try {
-    const token = request.headers.get(AGENT_TOKEN_HEADER);
+    const token = readExportToken(request.headers);
     if (!token) throw new CredentialInvalidError();
     return NextResponse.json(await work(agentDocumentServices(), token), { status, headers: NO_STORE });
   } catch (error) {

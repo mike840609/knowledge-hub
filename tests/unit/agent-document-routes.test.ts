@@ -38,7 +38,7 @@ const DOC = "0192f3a4-5b6c-7d8e-9f01-23456789abcd";
 const REV = "0192f3a4-5b6c-7d8e-9f01-23456789abce";
 const SOURCE = "0192f3a4-5b6c-7d8e-9f01-23456789abcf";
 const WORKSPACE = "0192f3a4-5b6c-7d8e-9f01-23456789abd0";
-const HEADERS = { "x-knowledge-hub-export-token": TOKEN };
+const HEADERS = { "x-linkwell-export-token": TOKEN };
 
 const caller = { identity: { id: "u1" }, personalWorkspaceOnly: WORKSPACE };
 const scope = { caller, workspaceId: WORKSPACE, bindingId: "b1", documentId: null };
@@ -75,6 +75,11 @@ const code = async (response: Response) => ((await response.json()) as { error?:
 const created = () => injected.agentDocuments.create.mock.calls[0];
 
 describe("POST /api/agent/agent-documents", () => {
+  it("still accepts the old Knowledge Hub token header", async () => {
+    const response = await route.POST(send("POST", { filename: "login.md", title: "Login", markdown: "Body" }, { "x-knowledge-hub-export-token": TOKEN }));
+    expect(response.status).toBe(201);
+  });
+
   it("creates in the ensured source and answers 201 with a relative url", async () => {
     const response = await post({ filename: "login.md", title: "Login", markdown: "Body" });
     expect(response.status).toBe(201);
