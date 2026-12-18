@@ -10,6 +10,7 @@ import {
 } from "@/modules/task-knowledge/domain/task-errors";
 import { DomainError } from "@/shared/domain/errors";
 import { taskIngestService } from "@/server/composition";
+import { readExportToken } from "@/lib/export-token-header";
 
 /**
  * The export credential's own header: the site password (HTTP Basic) acts on
@@ -17,7 +18,6 @@ import { taskIngestService } from "@/server/composition";
  * other method below answers 405 (design §7). Exempt from both gates by
  * exact pathname; this route authenticates solely by the credential.
  */
-const TOKEN_HEADER = "x-knowledge-hub-export-token";
 const HEADERS = { "Cache-Control": "private, no-store" };
 
 const STATUS: Record<string, number> = {
@@ -74,7 +74,7 @@ function failure(error: unknown): Response {
 
 export async function POST(request: Request): Promise<Response> {
   try {
-    const token = request.headers.get(TOKEN_HEADER);
+    const token = readExportToken(request.headers);
     if (!token) throw new CredentialInvalidError();
     const result = await taskIngestService().ingest(token, await readLimited(request));
     return NextResponse.json(

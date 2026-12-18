@@ -20,9 +20,9 @@ describe("user guide: agent read access", () => {
     it(`${locale} Tasks section says in plain view that the token works from a terminal`, () => {
       const tasks = userGuideContent(locale).sections.find(section => section.id === "tasks");
       const text = JSON.stringify(tasks?.body);
-      expect(text).toContain("knowledge-hub --help");
-      expect(text).toContain("knowledge-hub search <words>");
-      expect(JSON.stringify(tasks?.details)).not.toContain("knowledge-hub --help");
+      expect(text).toContain("linkwell --help");
+      expect(text).toContain("linkwell search <words>");
+      expect(JSON.stringify(tasks?.details)).not.toContain("linkwell --help");
     });
   }
 });

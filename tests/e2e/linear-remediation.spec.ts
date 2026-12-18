@@ -37,7 +37,7 @@ test('reader and composer keep their column and expose commands during long scro
   const explorer = sidebar.getByRole('complementary', { name: 'Knowledge explorer' });
   const workspace = sidebar.getByRole('button', { name: /^Workspace:/ });
   const search = sidebar.getByRole('button', { name: 'Search ⌘K', exact: true });
-  const brand = sidebar.getByText('Knowledge Hub', { exact: true });
+  const brand = sidebar.getByText('Linkwell', { exact: true });
   const controlsFit = async (width: number) => {
     await expect(sidebar).toHaveCSS('width', `${width}px`);
     const sidebarBox = (await sidebar.boundingBox())!;
@@ -177,7 +177,7 @@ test('Sources support row keys and importing uses the shared field and folder tr
   const heading = page.getByRole('heading', { level: 1, name: 'Sources', exact: true });
   await expect(heading).toBeVisible();
   const middle = async (locator: ReturnType<Page['locator']>) => { const box = (await locator.boundingBox())!; return box.y + box.height / 2; };
-  expect(Math.abs(await middle(heading) - await middle(page.getByText('Knowledge Hub', { exact: true }).filter({ visible: true })))).toBeLessThanOrEqual(1);
+  expect(Math.abs(await middle(heading) - await middle(page.getByText('Linkwell', { exact: true }).filter({ visible: true })))).toBeLessThanOrEqual(1);
   // Primary navigation is neutral; the document tree owns the accent selection.
   const sourcesLink = (await openKnowledgeDestinations(page)).getByRole('link', { name: 'Sources', exact: true });
   await expect(sourcesLink).toHaveAttribute('aria-current', 'page');

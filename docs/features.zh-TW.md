@@ -1,6 +1,6 @@
 # 功能
 
-[English](features.md) · [繁體中文](features.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](features.md) · [繁體中文](features.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
 | 知識來源 | 如何加入同一個研究專案 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | **Markdown 編輯** | 渲染式編輯與 Markdown 原始碼模式、slash 插入、表格、toggle、callout、程式碼區塊、文件大綱與鍵盤快捷鍵 |
 | **草稿與版本** | 帳號草稿自動保存、失敗時本機恢復副本、不可變版本歷史、版本比較與還原、過期編輯衝突檢查 |
 | **匯入與同步** | Markdown folder 經 Preview → Apply 匯入；再次選取來源資料夾檢查後續變更；可排除路徑、查看來源健康與重新命名來源 |
-| **文件整理** | 文件／資料夾樹、移動、更名、封存與還原；來源管理的內容在 Hub 內為唯讀 |
+| **文件整理** | 文件／資料夾樹、移動、更名、封存與還原；來源管理的內容在 Linkwell 內為唯讀 |
 | **搜尋與檢索** | Workspace 搜尋，支援來源、路徑與日期篩選；`⌘K`／`Ctrl+K` 快速搜尋與最近文件；可儲存搜尋 |
 | **知識連結** | `[[wikilink]]`、相對 `.md` 連結、Backlinks、Workspace／Local graph |
 | **討論** | 擁有者在段落旁討論、分享頁留言、回覆、解決與隱藏、未讀通知與追蹤中的討論 |
@@ -28,8 +28,8 @@
 
 ### 內容由誰管理？
 
-- **Folder Sync（`SOURCE_MANAGED`）**：原始資料夾是內容來源。請在原始 Markdown 檔案修改，再重新產生 Preview 並 Apply。Hub 不直接編輯同步內容，也不會在背景自動監控你的本機資料夾。
-- **Web Create／單篇 Upload（`HUB_MANAGED`）**：匯入或建立後由 Hub 管理，可在瀏覽器編輯，儲存時建立新 revision。
+- **Folder Sync（`SOURCE_MANAGED`）**：原始資料夾是內容來源。請在原始 Markdown 檔案修改，再重新產生 Preview 並 Apply。Linkwell 不直接編輯同步內容，也不會在背景自動監控你的本機資料夾。
+- **Web Create／單篇 Upload（`HUB_MANAGED`）**：匯入或建立後由 Linkwell 管理，可在瀏覽器編輯，儲存時建立新 revision。
 
 Preview 是固定的 staged snapshot。阻擋性診斷必須先處理；若來源版本已變更，Apply 會回傳衝突，需重新產生 Preview。
 

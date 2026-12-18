@@ -58,7 +58,7 @@ test.describe("document share link", () => {
 
     const originalDocumentUrl = page.url();
     await page.goto(path!);
-    await page.getByRole("link", { name: "Open in Knowledge Hub", exact: true }).click();
+    await page.getByRole("link", { name: "Open in Linkwell", exact: true }).click();
     await expect(page).toHaveURL(originalDocumentUrl);
     await page.locator("main").getByRole("button", { name: "Share link…" }).click();
 
@@ -70,7 +70,7 @@ test.describe("document share link", () => {
       expect(html).toContain(title);
       expect(html).toContain("first shared body");
       expect(html).toContain("Shared by E2E Knowledge User");
-      expect(html.replace(/<[^>]+>/g, "")).toContain("Open in Knowledge Hub");
+      expect(html.split(/<[^>]+>/).join("")).toContain("Open in Linkwell");
       expect(html).toContain("Keep useful knowledge within reach.");
       expect(html).toContain(`${path}/open`);
       expect(html).not.toMatch(/property="og:/);

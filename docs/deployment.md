@@ -1,8 +1,8 @@
 # Deployment
 
-[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Knowledge Hub](../README.md) / [Documentation](README.md)
+[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Linkwell](../README.md) / [Documentation](README.md)
 
-Knowledge Hub runs a Next.js server with MariaDB. `compose.yaml` provides a development database, not a complete production deployment.
+Linkwell runs a Next.js server with MariaDB. `compose.yaml` provides a development database, not a complete production deployment.
 
 ## Docker Compose
 
@@ -11,8 +11,8 @@ Knowledge Hub runs a Next.js server with MariaDB. `compose.yaml` provides a deve
 For a single operator on a trusted machine, install Docker with Compose v2.20 or newer, Bash and Git. From a fresh checkout:
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 bash scripts/self-host.sh up --build
 ```
 
@@ -25,7 +25,7 @@ Open **http://127.0.0.1:3000**. Enter any username and the `KH_SITE_PASSWORD` va
 
 ### Prebuilt image
 
-After main CI passes, the container workflow tests and publishes a Linux amd64 image to `ghcr.io/mike840609/knowledge-hub`. Pull a published `sha-<full commit SHA>` tag and set `KH_IMAGE` in `.env.self-hosted` to that full image reference before running `bash scripts/self-host.sh up --no-build`. Run `bash scripts/self-host.sh init` first to generate the file. If registry access is restricted or the platform differs, leave `KH_IMAGE` unset and build locally. Do not use `--build` with a registry tag.
+After main CI passes, the container workflow tests and publishes a Linux amd64 image to `ghcr.io/mike840609/linkwell`. Pull a published `sha-<full commit SHA>` tag and set `KH_IMAGE` in `.env.self-hosted` to that full image reference before running `bash scripts/self-host.sh up --no-build`. Run `bash scripts/self-host.sh init` first to generate the file. If registry access is restricted or the platform differs, leave `KH_IMAGE` unset and build locally. Do not use `--build` with a registry tag.
 
 ## Running without containers
 
@@ -50,7 +50,7 @@ npm run start
 
 The reader must return the company account name as `account` and the optional English display name as `name_en`, alongside the subject, employee id, name, org code, and group IDs.
 
-Shared-page **Open in Knowledge Hub** and **Get started** links navigate to `KM_PUBLIC_ORIGIN` with a full browser navigation when it is configured, so the company Gateway at that origin can challenge anonymous users for SSO. The entry URL carries `returnTo=/s/:token/open`; the Gateway must preserve this query string through SSO. After authentication, the Hub accepts only a share-opening path and resumes the existing link-validity and document-access checks. Invalid or absent continuation parameters fall back to the ordinary home destination. Without `KM_PUBLIC_ORIGIN`, these links keep the local `/s/:token/open` flow.
+Shared-page **Open in Linkwell** and **Get started** links navigate to `KM_PUBLIC_ORIGIN` with a full browser navigation when it is configured, so the company Gateway at that origin can challenge anonymous users for SSO. The entry URL carries `returnTo=/s/:token/open`; the Gateway must preserve this query string through SSO. After authentication, Linkwell accepts only a share-opening path and resumes the existing link-validity and document-access checks. Invalid or absent continuation parameters fall back to the ordinary home destination. Without `KM_PUBLIC_ORIGIN`, these links keep the local `/s/:token/open` flow.
 
 </details>
 

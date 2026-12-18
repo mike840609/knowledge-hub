@@ -26,7 +26,7 @@ export function Topbar({
         {menuTrigger}
         <div className="hidden items-center gap-1 sm:flex">
           <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
-          <span className="whitespace-nowrap text-caption font-semibold text-kh-text">Knowledge Hub</span>
+          <span className="whitespace-nowrap text-caption font-semibold text-kh-text">Linkwell</span>
         </div>
       </div>
       <QuickSearch userId={model.identityId} workspaceId={model.workspace.id} onOpen={onSearchOpen} />

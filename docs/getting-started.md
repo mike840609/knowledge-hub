@@ -1,6 +1,6 @@
 # Getting started
 
-[English](getting-started.md) · [繁體中文](getting-started.zh-TW.md) · [Knowledge Hub](../README.md) / [Documentation](README.md)
+[English](getting-started.md) · [繁體中文](getting-started.zh-TW.md) · [Linkwell](../README.md) / [Documentation](README.md)
 
 ## Quick start
 
@@ -14,8 +14,8 @@
 | `make`, Git | Without `make`, use the steps below |
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 make check-env
 make bootstrap
 make dev

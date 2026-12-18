@@ -19,7 +19,7 @@ test("the expanded sidebar puts Inbox beside collapse and gives Search a row", a
   await expect(search.getByText("Search", { exact: true })).toBeVisible();
   await expect(search.getByText("⌘K", { exact: true })).toBeVisible();
 
-  const brand = sidebar.getByText("Knowledge Hub", { exact: true });
+  const brand = sidebar.getByText("Linkwell", { exact: true });
   const collapse = sidebar.getByRole("button", { name: "Collapse navigation" });
   const [brandBox, inboxBox, collapseBox, sidebarBox] = await Promise.all([
     brand.boundingBox(), inbox.boundingBox(), collapse.boundingBox(), sidebar.boundingBox(),

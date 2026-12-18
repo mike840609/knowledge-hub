@@ -34,7 +34,7 @@ export function UserGuideIllustration({sectionId,locale}:{sectionId:string;local
       <Flow steps={[{title:"Choose folder",detail:t("Select wiki/","選取 wiki/")},{title:"Import preview",detail:t("Review changes and blockers","檢查變更與阻擋問題")},{title:"Apply changes",detail:t("Apply, then open an article","成功套用後開啟文章")}]}/>
     </Figure>;
     case "sync": return <Figure id={sectionId} title={t("Diagram · Each update needs an Apply","示意圖 · 每次更新都需要 Apply")} note={t("Awaiting Apply = pending changes. Last synced = the last successful Apply.","Awaiting Apply＝變更待套用；Last synced＝上次成功套用時間。") }>
-      <Flow steps={[{title:t("Edit locally","修改本機文件"),detail:t("Use the original root folder","使用原本的完整根目錄")},{title:"Check for changes",detail:t("Scan and inspect the preview","掃描並檢查差異預覽")},{title:"Apply changes",detail:t("Only success updates the Hub","成功後才更新網站文章")}]}/>
+      <Flow steps={[{title:t("Edit locally","修改本機文件"),detail:t("Use the original root folder","使用原本的完整根目錄")},{title:"Check for changes",detail:t("Scan and inspect the preview","掃描並檢查差異預覽")},{title:"Apply changes",detail:t("Only success updates Linkwell","成功後才更新網站文章")}]}/>
       <p className="flex items-start gap-2 border-t border-kh-border pt-3 text-body-sm text-kh-text-secondary"><Check className={icon} aria-hidden="true"/>{t("Cancel before Apply: the previously applied articles stay as they were. There is no automatic background sync.","Apply 前取消：之前已套用的文章維持原樣。系統不會在背景自動同步。")}</p>
     </Figure>;
     case "troubleshooting": return <Figure id={sectionId} title={t("Diagram · Match the message to the next step","示意圖 · 從畫面訊息找到下一步")} note={t("If the Apply outcome is uncertain, inspect sync history first; do not create a duplicate source.","若無法確認 Apply 結果，先查同步歷史，不要再建立重複來源。") }>
@@ -69,7 +69,7 @@ export function UserGuideIllustration({sectionId,locale}:{sectionId:string;local
         <div className="border-t border-kh-border pt-3 sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0"><p className={label}>{t("Resolve","解決")}</p><p className="mt-1 text-body-sm text-kh-text-secondary">{t("Closes the discussion without changing the article.","結束討論，不改文章。")}</p></div>
       </div>
     </Figure>;
-    case "tasks": return <Figure id={sectionId} title={t("Diagram · From a finished task to My Space","示意圖 · 從完成的任務到 My Space")} note={t("Results stay in your My Space; Verification is agent-reported, not certified by Hub.","結果只留在你的 My Space；Verification 是代理回報，不是 Hub 認證。") }>
+    case "tasks": return <Figure id={sectionId} title={t("Diagram · From a finished task to My Space","示意圖 · 從完成的任務到 My Space")} note={t("Results stay in your My Space; Verification is agent-reported, not certified by Linkwell.","結果只留在你的 My Space；Verification 是代理回報，不是 Linkwell 認證。") }>
       <Flow steps={[
         {title:t("Finish in the agent","在代理完成任務"),detail:t("Claude Code or OpenCode","Claude Code 或 OpenCode")},
         {title:"/hub-export",detail:t("The agent writes the summary","代理整理結構化結果")},

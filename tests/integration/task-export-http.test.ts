@@ -23,10 +23,10 @@ beforeAll(() => {
 afterAll(async () => { await pool.end(); });
 
 const base = JSON.parse(readFileSync(path.join(process.cwd(), "tests/fixtures/task-artifact/artifact/valid.json"), "utf8"));
-const send = (token: string, body: unknown) =>
+const send = (token: string, body: unknown, header = "x-linkwell-export-token") =>
   POST(new Request("https://km.example.com/api/task-results/ingest", {
     method: "POST",
-    headers: { "content-type": "application/json", "x-knowledge-hub-export-token": token },
+    headers: { "content-type": "application/json", [header]: token },
     body: JSON.stringify(body),
   }));
 
@@ -50,6 +50,12 @@ describe("task ingest over HTTP", () => {
     const skipped = await send(token, { ...base, taskId, artifactRevision: 3 });
     expect(skipped.status).toBe(409);
     expect((await skipped.json()).error).toMatchObject({ code: "REVISION_OUT_OF_ORDER", latestRevisionNo: 1 });
+  });
+
+  it("still accepts the old Knowledge Hub token header", async () => {
+    const { token } = await exporter();
+    const response = await send(token, { ...base, taskId: crypto.randomUUID(), artifactRevision: 1 }, "x-knowledge-hub-export-token");
+    expect(response.status).toBe(201);
   });
 
   it("answers 401 for a rotated-out credential", async () => {

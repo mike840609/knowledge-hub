@@ -84,7 +84,7 @@ export function PeekDialog({
         peek ? (
           <span className="text-caption text-kh-text-muted">
             {peek.ownership === "HUB_MANAGED"
-              ? "Editable in Knowledge Hub."
+              ? "Editable in Linkwell."
               : "Synced from a folder; edit the original files."}
           </span>
         ) : undefined

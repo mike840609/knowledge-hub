@@ -49,7 +49,7 @@ describe("the Task export setup page", () => {
     await issueToken();
     const line = container.querySelector("pre")!.textContent!;
     expect(line.startsWith("npm install -g ")).toBe(true);
-    expect(line).toContain("knowledge-hub configure --hub-url");
+    expect(line).toContain("linkwell configure --hub-url");
     expect(line).toContain("--binding-id b1 --token khx_••••••••cret");
     expect(container.textContent).not.toContain("khx_secret");
     expect(container.querySelector('input[aria-label="Export token"]')).toBeNull();
@@ -59,7 +59,7 @@ describe("the Task export setup page", () => {
   it("says what the line does, that it is shown once, and that a lost line comes back by rotating", async () => {
     await issueToken();
     expect(container.textContent).toContain("Copy the setup line now. It is shown only once.");
-    expect(container.textContent).toContain("It installs the knowledge-hub command and the skills, and saves the token there.");
+    expect(container.textContent).toContain("It installs the linkwell command and the skills, and saves the token there.");
     expect(container.textContent).toContain("If you lose it, or it was pasted anywhere else, use Rotate token under Bindings for a new line.");
   });
 
@@ -126,7 +126,7 @@ describe("the Task export setup page", () => {
     tip.show = true;
     render([binding]);
     const tooltip = container.querySelector("[data-tooltip]")!.textContent!;
-    expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the knowledge-hub command.");
+    expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the linkwell command.");
     expect(tooltip).toContain("saving task results is supported for those two");
   });
 

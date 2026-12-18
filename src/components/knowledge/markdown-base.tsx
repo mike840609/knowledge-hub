@@ -249,7 +249,7 @@ export function MarkdownBase({
         components={{
           a: (props: AnchorProps) => <LinkedImageScope><MarkdownAnchor {...props} links={links} unresolvedAsText={unresolvedAsText} /></LinkedImageScope>,
           // Image URL policy (issue #20, see markdown-image-policy.ts):
-          // default-deny remote images — only relative Knowledge Hub asset
+          // default-deny remote images — only relative Linkwell asset
           // URLs and same-origin absolute URLs render via MarkdownImage;
           // arbitrary http(s) (incl. protocol-relative //), data:, and other
           // schemes render a safe blocked placeholder and never reach <img>.

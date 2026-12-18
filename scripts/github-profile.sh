@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run as a repository administrator with gh authenticated. No secrets in arguments.
 set -euo pipefail
-repo=mike840609/knowledge-hub
+repo=mike840609/linkwell
 description='A self-hosted knowledge base for humans and AI agents. Write Markdown notes, connect ideas with backlinks, sync folders, and review AI-generated documents.'
 topics=(
   knowledge-management knowledge-base note-taking markdown markdown-editor

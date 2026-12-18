@@ -658,7 +658,7 @@ describe("action registry — Create folder", () => {
   });
 });
 
-describe("action registry — SOURCE_MANAGED content is read-only in the Hub, on every surface", () => {
+describe("action registry — SOURCE_MANAGED content is read-only in Linkwell, on every surface", () => {
   const surfaces: ActionSurface[] = ["palette", "row", "empty", "create"];
   it.each(surfaces)("offers no archive, restore or folder action on %s", (surface) => {
     for (const status of ["ACTIVE", "ARCHIVED"] as const) {

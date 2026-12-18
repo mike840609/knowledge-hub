@@ -22,7 +22,7 @@ Preview deployment 由 `scripts/vercel-ignore.mjs` 關閉：它們沒有資料�
 
 ```sh
 vercel login
-vercel link          # 或在 Vercel dashboard 匯入 mike840609/knowledge-hub
+vercel link          # 或在 Vercel dashboard 匯入 mike840609/linkwell
 ```
 
 - Framework preset：**Next.js**。Root directory：repository 根目錄。Production branch：`main`。

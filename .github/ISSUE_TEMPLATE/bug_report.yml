@@ -1,10 +1,10 @@
 name: Bug report
-description: Report a reproducible problem with Knowledge Hub
+description: Report a reproducible problem with Linkwell
 labels: [bug]
 body:
   - type: markdown
     attributes:
-      value: Use fictional notes. Remove tokens, share URLs and personal information. Follow [SECURITY.md](https://github.com/mike840609/knowledge-hub/blob/main/SECURITY.md) for vulnerabilities.
+      value: Use fictional notes. Remove tokens, share URLs and personal information. Follow [SECURITY.md](https://github.com/mike840609/linkwell/blob/main/SECURITY.md) for vulnerabilities.
   - type: textarea
     id: reproduce
     attributes:

@@ -4,7 +4,7 @@ const WRITE = "var(--kh-link)";
 
 const NODES = [
   { x: 4, y: 4, n: 1, label: "/hub-push", mono: true, access: "Write", color: WRITE },
-  { x: 184, y: 4, n: 2, label: "Share in the Hub", mono: false, access: "You", color: undefined },
+  { x: 184, y: 4, n: 2, label: "Share in Linkwell", mono: false, access: "You", color: undefined },
   { x: 184, y: 100, n: 3, label: "/hub-feedback", mono: true, access: "Read", color: READ },
   { x: 4, y: 100, n: 4, label: "/hub-revise", mono: true, access: "Local edit", color: undefined },
 ] as const;
@@ -16,7 +16,7 @@ const NODES = [
  */
 export function SkillCycleDiagram() {
   return (
-    <svg viewBox="0 0 320 150" width="320" role="img" aria-label="The document cycle: 1 /hub-push uploads the file, 2 you share it in the Hub and reviewers comment, 3 /hub-feedback reads the discussions, 4 /hub-revise revises the local file, then back to 1." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
+    <svg viewBox="0 0 320 150" width="320" role="img" aria-label="The document cycle: 1 /hub-push uploads the file, 2 you share it in Linkwell and reviewers comment, 3 /hub-feedback reads the discussions, 4 /hub-revise revises the local file, then back to 1." className="block h-auto max-w-full fill-kh-text-muted text-kh-text" fontFamily="inherit" fontSize="12">
       <defs>
         <marker id="skill-cycle-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
           <path d="M0 0L8 4L0 8z" fill="context-stroke" />

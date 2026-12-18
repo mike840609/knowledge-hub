@@ -1,6 +1,6 @@
-# Knowledge Hub 文件
+# Linkwell 文件
 
-[English](README.md) · [繁體中文](README.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · [Linkwell](../README.zh-TW.md)
 
 ## 選擇指南
 

@@ -1,6 +1,6 @@
 # Architecture
 
-[English](architecture.md) · [繁體中文](architecture.zh-TW.md) · [Knowledge Hub](../README.md) / [Documentation](README.md)
+[English](architecture.md) · [繁體中文](architecture.zh-TW.md) · [Linkwell](../README.md) / [Documentation](README.md)
 
 [![Node.js](https://img.shields.io/badge/node-20.19%E2%80%9324-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white)](../package.json)
 <br>

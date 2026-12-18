@@ -59,13 +59,13 @@ function Commands({ bindingId, token }: Issued) {
   const [shown, setShown] = useState(false);
   const origin = typeof window === "undefined" ? "" : window.location.origin;
   const local = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin) ? " --allow-insecure-localhost" : "";
-  const bare = `npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id ${bindingId}`;
+  const bare = `npm install -g ${origin}/cli/linkwell.tgz && linkwell install-agent && linkwell configure --hub-url ${origin} --binding-id ${bindingId}`;
   const withToken = (value: string) => `${bare} --token ${value}${local}`;
   const visible = shown ? token : maskToken(token);
   return (
     <div className="space-y-3 rounded-md border border-kh-border p-4">
       <p className="text-body font-medium" role="status">Copy the setup line now. It is shown only once.</p>
-      <p className="text-caption text-kh-text-muted">Run it on the machine you bound. It installs the knowledge-hub command and the skills, and saves the token there.</p>
+      <p className="text-caption text-kh-text-muted">Run it on the machine you bound. It installs the linkwell command and the skills, and saves the token there.</p>
       <div data-code-block className="relative">
         <Code id={`setup-line-${bindingId}`}>{withToken(visible)}</Code>
         <CopyCodeButton text={withToken(token)} label="Copy setup line" failureHint={shown ? "Select the line and copy it by hand." : "Press Show token, then select the line and copy it by hand."} />
@@ -225,8 +225,8 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
             <Step n={2} title="Run the setup line on that machine">
               {issued ? <Commands key={issued.token} {...issued} /> : (
                 <>
-                  <p className="text-caption text-kh-text-muted">Once per machine. It appears here, once, when you create the binding. It installs the knowledge-hub command and the skills, and saves the token on that machine. Then type a skill in any project.</p>
-                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-faint">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure …</div>
+                  <p className="text-caption text-kh-text-muted">Once per machine. It appears here, once, when you create the binding. It installs the linkwell command and the skills, and saves the token on that machine. Then type a skill in any project.</p>
+                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-faint">npm install -g …/cli/linkwell.tgz && linkwell install-agent && linkwell configure …</div>
                 </>
               )}
             </Step>

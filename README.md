@@ -1,15 +1,15 @@
 <div align="center">
 
-<h1>Knowledge Hub</h1>
+<h1>Linkwell</h1>
 
 **A self-hosted Markdown workspace for humans and AI agents.**
 
 Write notes, connect ideas, and turn AI-generated documents into shared knowledge.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mike840609/knowledge-hub/phase2-dev-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/mike840609/knowledge-hub/actions/workflows/phase2-dev-gate.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/mike840609/linkwell/phase2-dev-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/mike840609/linkwell/actions/workflows/phase2-dev-gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/mike840609/knowledge-hub?style=flat-square)](https://github.com/mike840609/knowledge-hub/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/mike840609/knowledge-hub?style=flat-square)](https://github.com/mike840609/knowledge-hub/stargazers)
+[![Release](https://img.shields.io/github/v/release/mike840609/linkwell?style=flat-square)](https://github.com/mike840609/linkwell/releases/latest)
+[![GitHub stars](https://img.shields.io/github/stars/mike840609/linkwell?style=flat-square)](https://github.com/mike840609/linkwell/stargazers)
 
 **English** · [繁體中文](README.zh-TW.md)
 
@@ -33,8 +33,8 @@ For a single operator with Docker Compose, [run the whole app in containers](doc
 Use Node.js 24, Git, make and Docker Compose v2. The bootstrap command uses pnpm 12 when installed and falls back to npm.
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 make bootstrap
 make dev
 ```
@@ -81,15 +81,15 @@ If any step fails, see [Troubleshooting](docs/troubleshooting.md).
 
 [Focus mode](public/sample-wiki/tour/focus.png) · [Workspace graph](public/sample-wiki/tour/graph.png) · [Mobile editor](public/sample-wiki/tour/phone.png) · [How the screenshots were made](docs/images/README.md)
 
-## Knowledge Hub for AI agents
+## Linkwell for AI agents
 
 **Draft. Review. Refine. Repeat.**
 
-Draft a Markdown proposal with [Claude Code or OpenCode](docs/task-export-setup.md), invite reviewers in Knowledge Hub, then ask your agent to apply their feedback locally.
+Draft a Markdown proposal with [Claude Code or OpenCode](docs/task-export-setup.md), invite reviewers in Linkwell, then ask your agent to apply their feedback locally.
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.webp">
-  <img src="docs/images/agent-review-cycle.webp" width="100%" alt="Push a draft with /hub-push and share it with reviewers in the Hub. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.">
+  <img src="docs/images/agent-review-cycle.webp" width="100%" alt="Push a draft with /hub-push and share it with reviewers in Linkwell. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.">
 </picture>
 
 Check the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
@@ -100,7 +100,7 @@ Bindings can read active documents and task results across My Space. Document wr
 
 <a name="content-ownership"></a><a name="current-limitations-and-future-direction"></a>
 
-Knowledge Hub is under active development (v0.1.1). Search uses keywords and exports omit attachment bytes. [Check current limits](docs/features.md#current-limitations-and-future-direction).
+Linkwell is under active development (v0.1.1). Search uses keywords and exports omit attachment bytes. [Check current limits](docs/features.md#current-limitations-and-future-direction).
 
 | Guide | What you can do |
 | --- | --- |
@@ -117,8 +117,8 @@ Knowledge Hub is under active development (v0.1.1). Search uses keywords and exp
 
 <a name="development-and-testing"></a>
 
-[Development and testing](CONTRIBUTING.md#development-and-testing) · [Open an issue](https://github.com/mike840609/knowledge-hub/issues/new/choose) · [Report a vulnerability privately](SECURITY.md)
+[Development and testing](CONTRIBUTING.md#development-and-testing) · [Open an issue](https://github.com/mike840609/linkwell/issues/new/choose) · [Report a vulnerability privately](SECURITY.md)
 
 ## License
 
-Knowledge Hub is released under the [MIT License](LICENSE). You may use, modify, and distribute it, retaining the original copyright and license notices when redistributing. Third-party dependencies retain their respective licenses.
+Linkwell is released under the [MIT License](LICENSE). You may use, modify, and distribute it, retaining the original copyright and license notices when redistributing. Third-party dependencies retain their respective licenses.

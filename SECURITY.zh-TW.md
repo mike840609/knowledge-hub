@@ -2,14 +2,14 @@
 
 [English](SECURITY.md) | **繁體中文**
 
-Knowledge Hub 目前持續開發，尚未承諾獨立的長期維護版本。安全性修正以 repository 的最新開發版本為優先；部署者應追蹤更新並檢查依賴的安全公告。
+Linkwell 目前持續開發，尚未承諾獨立的長期維護版本。安全性修正以 repository 的最新開發版本為優先；部署者應追蹤更新並檢查依賴的安全公告。
 
 ## 私下回報漏洞
 
 請勿在公開的 Issue 或 PR 張貼漏洞細節、憑證或私人筆記。
 
-1. 若此專案有提供 [GitHub 私下漏洞回報](https://github.com/mike840609/knowledge-hub/security/advisories/new)，請透過該表單回報。
-2. 若表單無法使用，請[以公開 Issue 索取私下聯絡方式](https://github.com/mike840609/knowledge-hub/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.)，保留預填的標題與內容即可。取得私下管道後再提供細節。
+1. 若此專案有提供 [GitHub 私下漏洞回報](https://github.com/mike840609/linkwell/security/advisories/new)，請透過該表單回報。
+2. 若表單無法使用，請[以公開 Issue 索取私下聯絡方式](https://github.com/mike840609/linkwell/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.)，保留預填的標題與內容即可。取得私下管道後再提供細節。
 
 回報請包含受影響版本／commit、重現步驟、預期與實際行為、影響範圍，以及可使用合成資料驗證的案例。專案尚未承諾固定回覆或修復期限。
 
