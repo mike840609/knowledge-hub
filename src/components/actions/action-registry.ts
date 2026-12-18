@@ -258,7 +258,7 @@ export type ActionContext = {
  * codebase is most exposed to:
  *
  *   1. workspace capability — `canWrite`, `canImport`, `canOpenSettings`, …
- *   2. source ownership — `SOURCE_MANAGED` content is read-only in the Hub
+ *   2. source ownership — `SOURCE_MANAGED` content is read-only in Linkwell
  *      however capable the caller is
  *   3. target state — an archived document offers reading, not editing
  *
@@ -353,7 +353,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       keywords: ["new", "add", "note", "notes", "write"],
       surfaces: ["palette", "empty", "create"],
       effect: { kind: "navigate", href: `/w/${workspaceId}/knowledge/new` },
-      detail: "Write in the Hub. You can edit it any time.",
+      detail: "Write in Linkwell. You can edit it any time.",
     });
     // The same gate as a document, for the same reason: it writes to the Notes source, which
     // is made on first use. Not on the empty state, which offers a place to start writing.

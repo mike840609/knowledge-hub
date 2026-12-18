@@ -117,7 +117,7 @@ test("a synced source's heading marks it read-only, and hover or focus shows its
   // At rest: the synced source shows the lock, and says why; the Hub source shows neither.
   await expect(synced.locator("[data-read-only-cue]")).toBeVisible();
   await expect(synced.locator("[data-expand-cue]")).toBeHidden();
-  await expect(synced).toHaveAccessibleDescription("Synced from a folder, read-only in the Hub");
+  await expect(synced).toHaveAccessibleDescription("Synced from a folder, read-only in Linkwell");
   await expect(hub.locator("[data-read-only-cue]")).toHaveCount(0);
   await expect(hub.locator("[data-expand-cue]")).toBeHidden();
   await expect(hub).not.toHaveAccessibleDescription(/read-only/);
@@ -152,7 +152,7 @@ test("a favorite from a synced source carries the read-only cue; one from a Hub 
     const synced = favorites.getByRole("menuitem", { name: /Compliance Policy/ });
     const hub = favorites.getByRole("menuitem", { name: /Runbooks/ });
     await expect(synced.locator("[data-read-only-cue]")).toBeVisible();
-    await expect(synced).toHaveAccessibleDescription("Synced from a folder, read-only in the Hub");
+    await expect(synced).toHaveAccessibleDescription("Synced from a folder, read-only in Linkwell");
     await expect(hub.locator("[data-read-only-cue]")).toHaveCount(0);
     await expect(hub).not.toHaveAccessibleDescription(/read-only/);
   } finally {

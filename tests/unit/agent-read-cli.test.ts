@@ -255,11 +255,11 @@ describe("untrusted or failed answers", () => {
   });
 
   it("prints a 503's server code and message and exits 3", async () => {
-    hub.replies.push({ status: 503, body: { error: { code: "TASK_SEARCH_UNAVAILABLE", message: "Task search is not enabled on this Hub." } } });
+    hub.replies.push({ status: 503, body: { error: { code: "TASK_SEARCH_UNAVAILABLE", message: "Task search is not enabled on this Linkwell server." } } });
     const result = await run(["search", "--tasks", "auth"]);
     expect(result.code).toBe(3);
     expect(result.out).toContain("TASK_SEARCH_UNAVAILABLE");
-    expect(result.out).toContain("Task search is not enabled on this Hub.");
+    expect(result.out).toContain("Task search is not enabled on this Linkwell server.");
   });
 
   it("prints the generic line for a 503 without the routes' error shape", async () => {

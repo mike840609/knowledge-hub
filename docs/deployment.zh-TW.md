@@ -1,8 +1,8 @@
 # 部署
 
-[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
-Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
+Linkwell 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
 
 ## Docker Compose
 
@@ -11,8 +11,8 @@ Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發
 單人使用時，請在可信任的電腦安裝 Docker、Compose v2.20 以上版本、Bash 與 Git，再執行以下指令。
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 bash scripts/self-host.sh up --build
 ```
 
@@ -50,7 +50,7 @@ npm run start
 
 reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群組 ID 之外，一併回傳公司帳號名稱 `account` 與選填的英文顯示名稱 `name_en`。
 
-分享頁的 **Open in Knowledge Hub** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Hub 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
+分享頁的 **Open in Linkwell** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Linkwell 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
 
 </details>
 

@@ -1,6 +1,6 @@
-# Knowledge Hub roadmap
+# Linkwell roadmap
 
-[Released features](CHANGELOG.md) · [Current limitations](docs/features.md#current-limitations-and-future-direction) · [Propose a change](https://github.com/mike840609/knowledge-hub/issues/new/choose)
+[Released features](CHANGELOG.md) · [Current limitations](docs/features.md#current-limitations-and-future-direction) · [Propose a change](https://github.com/mike840609/linkwell/issues/new/choose)
 
 These are areas for feedback. Priorities may change and there are no promised delivery dates.
 
@@ -16,4 +16,4 @@ These are areas for feedback. Priorities may change and there are no promised de
 - Which searches are hard to express with keywords, paths and date filters?
 - Where would an MCP integration improve on the existing CLI and agent skills?
 
-[Open an issue](https://github.com/mike840609/knowledge-hub/issues/new/choose) with a concrete example and the outcome you want. Use fictional content to illustrate your workflow.
+[Open an issue](https://github.com/mike840609/linkwell/issues/new/choose) with a concrete example and the outcome you want. Use fictional content to illustrate your workflow.

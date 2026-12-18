@@ -1,6 +1,6 @@
 # Troubleshooting
 
-[English](troubleshooting.md) · [繁體中文](troubleshooting.zh-TW.md) · [Knowledge Hub](../README.md) / [Documentation](README.md)
+[English](troubleshooting.md) · [繁體中文](troubleshooting.zh-TW.md) · [Linkwell](../README.md) / [Documentation](README.md)
 
 | Symptom | Fix |
 | --- | --- |

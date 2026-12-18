@@ -2,14 +2,14 @@
 
 **English** | [繁體中文](SECURITY.zh-TW.md)
 
-Knowledge Hub is under active development and does not currently promise a separate long-term support release. Security fixes prioritize the latest development version. Deployers should track updates and review security advisories for dependencies.
+Linkwell is under active development and does not currently promise a separate long-term support release. Security fixes prioritize the latest development version. Deployers should track updates and review security advisories for dependencies.
 
 ## Reporting vulnerabilities privately
 
 Keep vulnerability details, credentials and private notes out of public issues and pull requests.
 
-1. Check whether GitHub offers [Report a vulnerability](https://github.com/mike840609/knowledge-hub/security/advisories/new) for this repository. If available, use that private form.
-2. If the form is unavailable, [request a private contact](https://github.com/mike840609/knowledge-hub/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.) in a public issue. Leave the prefilled text unchanged. Wait for a private channel before sharing any details.
+1. Check whether GitHub offers [Report a vulnerability](https://github.com/mike840609/linkwell/security/advisories/new) for this repository. If available, use that private form.
+2. If the form is unavailable, [request a private contact](https://github.com/mike840609/linkwell/issues/new?title=Private%20security%20contact%20request&body=Please%20provide%20a%20private%20reporting%20channel.) in a public issue. Leave the prefilled text unchanged. Wait for a private channel before sharing any details.
 
 Include the affected version or commit, reproduction steps, expected and actual behavior, impact, and a case that can be verified using synthetic data. The project does not currently guarantee a response or remediation deadline.
 

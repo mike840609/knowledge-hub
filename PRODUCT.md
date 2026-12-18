@@ -10,7 +10,7 @@ Internal teams in one company, on a self-hosted instance: engineers, PMs and the
 
 ## Product Purpose
 
-Knowledge Hub keeps a team's Markdown knowledge in one place: write or import it, link it, search it, share it for discussion, and export it back out as Markdown. It succeeds when people find and act on the right document quickly, and when an agent's output arrives where people already read and review.
+Linkwell keeps a team's Markdown knowledge in one place: write or import it, link it, search it, share it for discussion, and export it back out as Markdown. It succeeds when people find and act on the right document quickly, and when an agent's output arrives where people already read and review.
 
 ## Brand Personality
 

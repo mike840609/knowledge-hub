@@ -1,6 +1,6 @@
 # Features
 
-[English](features.md) · [繁體中文](features.zh-TW.md) · [Knowledge Hub](../README.md) / [Documentation](README.md)
+[English](features.md) · [繁體中文](features.zh-TW.md) · [Linkwell](../README.md) / [Documentation](README.md)
 
 | Source | How it fits into a research project |
 | --- | --- |
@@ -17,7 +17,7 @@
 | **Markdown editing** | Rendered editing and Markdown source modes, slash insertions, tables, toggles, callouts, code blocks, an outline, and keyboard shortcuts |
 | **Drafts and revisions** | Account-backed autosave, local recovery on failure, immutable revision history, comparison and restore, and stale-editor conflict checks |
 | **Import and sync** | Import a Markdown folder through Preview → Apply; select the folder again to review later changes; exclude paths, inspect source health, and rename a source |
-| **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in the Hub |
+| **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in Linkwell |
 | **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette; saved searches |
 | **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
@@ -28,8 +28,8 @@
 
 ### Content ownership
 
-- **Folder Sync (`SOURCE_MANAGED`)** — the original folder is the source of truth. Edit the original Markdown files, generate a new preview, and apply it. The Hub does not edit synced content directly or watch your local folder in the background.
-- **Web Create / individual Upload (`HUB_MANAGED`)** — the Hub manages the content after creation or upload. Edit it in the browser; saving creates a new revision.
+- **Folder Sync (`SOURCE_MANAGED`)** — the original folder is the source of truth. Edit the original Markdown files, generate a new preview, and apply it. Linkwell does not edit synced content directly or watch your local folder in the background.
+- **Web Create / individual Upload (`HUB_MANAGED`)** — Linkwell manages the content after creation or upload. Edit it in the browser; saving creates a new revision.
 
 A preview is a fixed, staged snapshot. Resolve blocking diagnostics before applying it. If the source version changes, Apply returns a conflict and you must generate a new preview.
 

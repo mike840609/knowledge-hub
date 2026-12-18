@@ -1,6 +1,6 @@
-# Knowledge Hub documentation
+# Linkwell documentation
 
-[English](README.md) · [繁體中文](README.zh-TW.md) · [Knowledge Hub](../README.md)
+[English](README.md) · [繁體中文](README.zh-TW.md) · [Linkwell](../README.md)
 
 ## Choose a guide
 

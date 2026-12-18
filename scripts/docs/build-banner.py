@@ -20,7 +20,7 @@ from fontTools.varLib.instancer import instantiateVariableFont
 
 FONT = Path("src/app/font-assets/inter-latin-variable.woff2")
 OUT = Path("docs/images")
-TITLE, TAGLINE = "Knowledge Hub", "Markdown notes, connected and shared."
+TITLE, TAGLINE = "Linkwell", "Markdown notes, connected and shared."
 W, H, ICON, GAP = 1280, 320, 132, 40
 
 THEMES = {

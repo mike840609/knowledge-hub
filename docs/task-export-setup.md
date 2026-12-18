@@ -1,23 +1,23 @@
 # Task export setup
 
 Save a task you finished with Claude Code or OpenCode as a task result in your
-Knowledge Hub My Space. The export goes through one restricted binding: it can
+Linkwell My Space. The export goes through one restricted binding: it can
 add task results to, read the active documents and task results of, and create
 and update documents in the `Agent Documents` Source of, only your own My Space; it cannot
 change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 `/hub-push`).
 
-[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Knowledge Hub](../README.md)
+[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Linkwell](../README.md)
 
 ## Upgrade note
 
-To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
+To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `linkwell install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
 From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
 
 ## 1. Create a binding
 
-In Knowledge Hub open **Agents** in your My Space sidebar, give the binding a
+In Linkwell open **Agents** in your My Space sidebar, give the binding a
 label (for example the machine it runs on), and create it. The page shows one
 setup line for this binding, once. The line contains the binding's secret, so
 copy it now with its **Copy setup line** button; it is not shown again. If you
@@ -26,7 +26,7 @@ lose it, use **Rotate token** on the Agents page for a new line.
 The page shows the secret masked (`khx_••••••••` and its last four characters),
 so a screenshot or screen share of the page does not carry it; the Copy button
 still copies the whole working line. Press **Show token** to see it in full, and
-again to mask it. Do not copy the masked text by hand: `knowledge-hub configure`
+again to mask it. Do not copy the masked text by hand: `linkwell configure`
 refuses a token containing `•` (exit 2) and tells you to use **Copy setup line** or
 **Show token** instead.
 
@@ -35,10 +35,10 @@ refuses a token containing `•` (exit 2) and tells you to use **Copy setup line
 Node.js 20.19 or later is required. Run the line the page shows:
 
 ```bash
-npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url https://km.example.com --binding-id <binding-id> --token <secret>
+npm install -g https://km.example.com/cli/linkwell.tgz && linkwell install-agent && linkwell configure --hub-url https://km.example.com --binding-id <binding-id> --token <secret>
 ```
 
-- `npm install -g` installs the `knowledge-hub` command the Hub itself serves, so
+- `npm install -g` installs the `linkwell` command Linkwell itself serves, so
   its version always matches the server.
 - `install-agent` installs a Claude Code Skill at
   `~/.claude/skills/hub-export/SKILL.md` and an OpenCode command at
@@ -70,7 +70,7 @@ nothing to configure per project.
 - **A second binding on one machine:** add `--profile <name>` to `configure` and to every
   `export`.
 - **Rotating the secret:** rotate it on the Agents page, which shows a new setup
-  line; running it replaces the stored secret. (`knowledge-hub configure --rotate
+  line; running it replaces the stored secret. (`linkwell configure --rotate
   <binding-id>` also works: paste the value after `--token` in that line at the
   prompt.)
 
@@ -80,9 +80,9 @@ synced folder in My Space has that path.
 ## 3. Export a task
 
 After finishing a task, type `/hub-export`. The Agent writes a short description
-of the task, pipes it to `knowledge-hub export --new`, and reports the URL and the
+of the task, pipes it to `linkwell export --new`, and reports the URL and the
 Task ID. To update that export later, ask the Agent to update it; it runs
-`knowledge-hub export --task <task-id>`.
+`linkwell export --task <task-id>`.
 
 The content the Agent writes looks like this; the command adds the completion time:
 
@@ -108,25 +108,25 @@ in it. The Agent uses these commands when you ask it to (`/hub-search` and
 `/hub-read`). They only read; they never change a document. Writing documents is the next section.
 
 You can also run every command below yourself, without an agent. The Agents page lists each skill's command
-(switch its Skills list to **Terminal**), and `knowledge-hub --help` lists every command and flag.
+(switch its Skills list to **Terminal**), and `linkwell --help` lists every command and flag.
 
-- `knowledge-hub search <words>` searches active documents. Add `--tasks` to
+- `linkwell search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
   title, and an indented snippet; `No results.` is a normal answer and still
   exits 0.
-- `knowledge-hub read <path-or-id>` prints one document's current Markdown,
-  by source path or document ID. `knowledge-hub read --task <task-result-id>`
+- `linkwell read <path-or-id>` prints one document's current Markdown,
+  by source path or document ID. `linkwell read --task <task-result-id>`
   prints one task result as JSON.
-- `knowledge-hub status` reads this machine's local configuration only. It
+- `linkwell status` reads this machine's local configuration only. It
   contacts nothing and prints no secret; exit 0 means a binding and its token are
   present.
 
 Examples:
 
 ```bash
-knowledge-hub search "login redirect"
-knowledge-hub read architecture/auth.md
-knowledge-hub status
+linkwell search "login redirect"
+linkwell read architecture/auth.md
+linkwell status
 ```
 
 Add `--profile <name>` to any of them for a second binding on this machine.
@@ -145,7 +145,7 @@ an export:
 
 A document here is a Markdown file you keep in a project: an RFC, a proposal, a design
 document or a runbook. `/hub-push docs/rfc-login.md` saves it as a document
-in the `Agent Documents` Source of your My Space (the Hub creates the Source the first
+in the `Agent Documents` Source of your My Space (Linkwell creates the Source the first
 time), `/hub-feedback` reads what reviewers said about it, and `/hub-push` of the same
 file again saves your changes. Both run only when you type them. The token can create and update documents in `Agent Documents` and
 nowhere else; every other document stays read-only to it.
@@ -162,7 +162,7 @@ Use `/hub-revise docs/rfc-login.md <documentId>` to apply open feedback to the l
 Sessions expire after 8 hours of inactivity and return the user to `/login`.
 ```
 
-2. **Open reviewer question in Knowledge Hub:**
+2. **Open reviewer question in Linkwell:**
    > "What happens if the session expires while a draft has unsaved edits? Please state whether the form is preserved."
 
 3. **Resulting local diff after `/hub-revise docs/rfc-login.md doc-example-001`:**
@@ -174,35 +174,35 @@ Sessions expire after 8 hours of inactivity and return the user to `/login`.
 +Sessions expire after 8 hours of inactivity and return the user to `/login`, preserving unsaved form input in local storage until sign-in completes.
 ```
 
-4. **Inspect before pushing:** `/hub-revise` updates only the local file, reports which threads were applied or deferred, and leaves Hub threads open. Review the before/after diff (in the Agent's summary or via `git diff docs/rfc-login.md`), then run `/hub-push docs/rfc-login.md` explicitly when you are ready to save the new revision to the Hub.
+4. **Inspect before pushing:** `/hub-revise` updates only the local file, reports which threads were applied or deferred, and leaves Linkwell threads open. Review the before/after diff (in the Agent's summary or via `git diff docs/rfc-login.md`), then run `/hub-push docs/rfc-login.md` explicitly when you are ready to save the new revision to Linkwell.
 
-- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` uploads
+- `linkwell doc new --file <path> [--title <title>] [--agent <name>]` uploads
   a new document and prints its URL, document ID and revision ID. The Agent passes
   `--agent` with its own name (`claude-code`, `opencode`, or another).
-- `knowledge-hub doc update --file <path>` saves a new revision of a document you
+- `linkwell doc update --file <path>` saves a new revision of a document you
   uploaded before. The command records the document and the revision it last saw,
-  per file and per binding, and sends that revision as the base. If the Hub moved
+  per file and per binding, and sends that revision as the base. If Linkwell moved
   on since, the update is refused (`REVISION_CONFLICT`, exit 4) rather than
-  overwritten: `knowledge-hub doc pull <id> --out <pulled copy>` fetches the latest
+  overwritten: `linkwell doc pull <id> --out <pulled copy>` fetches the latest
   revision, you reconcile it into the file, and you rerun `doc update` with
   `--base <revisionId>` from that pull.
 - **No record for the file** (a new machine, a lost record): `doc update` says so
-  and writes nothing. `knowledge-hub doc list` finds the document by title (or, past
+  and writes nothing. `linkwell doc list` finds the document by title (or, past
   100 documents, take the ID from its URL); `doc pull`
-  it to a pulled copy, reconcile the Hub's version (title and frontmatter included) into
-  your file, then `knowledge-hub doc attach --doc <id> --base <revisionId> --file <your file>`.
+  it to a pulled copy, reconcile Linkwell's version (title and frontmatter included) into
+  your file, then `linkwell doc attach --doc <id> --base <revisionId> --file <your file>`.
   Put a pulled copy in a temporary directory that git ignores (a `.gitignore` of `*`
   inside it), never commit or upload it, never attach it, and delete it when you are done.
-  Attaching writes nothing to the Hub; it only records the file. Add `--replace` only
+  Attaching writes nothing to Linkwell; it only records the file. Add `--replace` only
   if the file was recorded against the wrong document. Never take the base from
   `doc list`, `feedback` or `read`.
 - **Duplicate title:** `doc new` refuses a title that already exists in `Agent Documents`
   (`DUPLICATE_TITLE`, exit 4) and lists the candidates. If one is this document, attach it as
   above. If it is a different document, rerun with `--new-document`. The check matches titles
-  only, so a document renamed in the Hub is not found by it. If `doc new` got no answer
+  only, so a document renamed in Linkwell is not found by it. If `doc new` got no answer
   (exit 3) it may have been saved: run it once more without `--new-document`, and a saved
   one answers with `DUPLICATE_TITLE` naming it.
-- `knowledge-hub feedback <documentId> [--all]` prints the visible discussions on a document:
+- `linkwell feedback <documentId> [--all]` prints the visible discussions on a document:
   the open threads, or with `--all` the resolved ones too. Hidden and retracted
   comments never appear. Use `doc list` to find the ID from a title. It lists the 100
   most recently updated documents; when it says `"hasMore": true`, take the ID from the
@@ -222,22 +222,22 @@ flowchart LR
     E["/hub-export"]
   end
   subgraph cycle ["Document cycle"]
-    P["/hub-push"] --> H["Share in the Hub (you)"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+    P["/hub-push"] --> H["Share in Linkwell (you)"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
   end
 ```
 
 **Who edits.** Recipients of a share link discuss; the owner edits. Sharing a document
-stays a human action in the Hub: you create a share for the people you want, they
+stays a human action in Linkwell: you create a share for the people you want, they
 comment on passages, and you ask the Agent to read the feedback and update the file.
 The token cannot share, comment, or change any document outside `Agent Documents`. A new
 revision does not notify reviewers; tell them.
 
-**Reviewer comments need review writes on the Hub:** set `KM_REVIEW_WRITES_ENABLED=true`
+**Reviewer comments need review writes on Linkwell:** set `KM_REVIEW_WRITES_ENABLED=true`
 on the server. Without it recipients can read a share but not comment, so `/hub-feedback`
 finds only existing discussions. Uploading and updating documents work either way.
 
 If `Agent Documents` has been archived, writes are refused (exit 4); restore the Source in
-Knowledge Hub and run the command again.
+Linkwell and run the command again.
 
 ## When an export does not go through
 
@@ -246,21 +246,21 @@ step. The exit code says what kind of step it is:
 
 | Exit | Meaning | What to do |
 |---|---|---|
-| 0 | Saved in Knowledge Hub | Nothing |
+| 0 | Saved in Linkwell | Nothing |
 | 2 | Refused locally; nothing was sent | Fix the content, or retry the listed exports first |
-| 3 | No trustworthy answer (network, timeout, server error) | `knowledge-hub export --retry <task-id>` later |
+| 3 | No trustworthy answer (network, timeout, server error) | `linkwell export --retry <task-id>` later |
 | 4 | Needs your action (rotated secret, archived task, rejected revision) | Follow the printed next step |
 
 - An export that got no answer **may already be stored**. Retry it with
-  `knowledge-hub export --retry <task-id>`: the Hub recognises an exact replay, so a
+  `linkwell export --retry <task-id>`: Linkwell recognises an exact replay, so a
   retry never creates a second copy.
 - While an earlier export is unconfirmed, `--new` is refused and lists it. Retry
   it first.
-- `knowledge-hub export --discard <task-id>` drops an unconfirmed export locally.
-  It removes nothing from Knowledge Hub; prefer `--retry` when the export may
+- `linkwell export --discard <task-id>` drops an unconfirmed export locally.
+  It removes nothing from Linkwell; prefer `--retry` when the export may
   already be stored.
 
-## What Knowledge Hub answers
+## What Linkwell answers
 
 `POST /api/task-results/ingest` takes only the export secret, in its own header;
 a browser session or an `Authorization` header is never accepted there.

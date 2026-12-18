@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Renamed to Linkwell. The `knowledge-hub` and `kh` commands, `/cli/knowledge-hub.tgz` and the old token header keep working.
+
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 
 ### Editing and navigation

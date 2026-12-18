@@ -1,6 +1,6 @@
 # 設定
 
-[English](configuration.md) · [繁體中文](configuration.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](configuration.md) · [繁體中文](configuration.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
 完整的本機開發與匯入限制設定見 [`.env.example`](../.env.example)。修改伺服器環境設定後請重新啟動應用。
 
@@ -14,7 +14,7 @@
 | `KM_TEAM_WORKSPACES_ENABLED` | 預設 `false`；設為 `true` 開啟 Team 導覽與存取 |
 | `KM_IDENTITY_PROVIDER` | 預設 `local`；正式環境使用 `company-sso` 並接入 session reader，或使用 `google` demo login |
 | `KM_REVIEW_WRITES_ENABLED` | 預設 `false`；開啟後可建立新討論與回覆 |
-| `KM_PUBLIC_ORIGIN` | Hub 位於 Gateway 或反向代理之後時，瀏覽器實際使用的 origin；討論請求需要此設定 |
+| `KM_PUBLIC_ORIGIN` | Linkwell 位於 Gateway 或反向代理之後時，瀏覽器實際使用的 origin；討論請求需要此設定 |
 | `KM_SITE_PASSWORD` | 單人操作 Vercel 部署的選用站台密碼 |
 | `KM_IMPORT_*` | 匯入檔案數、大小、batch 與 snapshot quota |
 | `KM_TEST_DB_*`／`KM_E2E_DB_PREFIX` | 隔離測試資料庫設定；測試帳號需可建立與刪除指定 prefix 的資料庫 |

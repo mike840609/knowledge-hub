@@ -2,7 +2,7 @@
 
 [繁體中文](comparison.zh-TW.md) · [Documentation](README.md)
 
-Start with one question. **Where should the next edit happen?** If you write in a local folder, keep editing there and publish snapshots to Knowledge Hub. If you want browser editing and revision history, create or upload individual notes. An agent can also submit work into **Agent Documents** for review.
+Start with one question. **Where should the next edit happen?** If you write in a local folder, keep editing there and publish snapshots to Linkwell. If you want browser editing and revision history, create or upload individual notes. An agent can also submit work into **Agent Documents** for review.
 
 ## Compare workflows
 
@@ -10,14 +10,14 @@ Links lead to each project's own documentation. These are typical workflows. Che
 
 | Tool | Where the content lives | Markdown and other sources | Agents and collaboration |
 | --- | --- | --- | --- |
-| [Knowledge Hub](deployment.md) | Self-hosted web app with MariaDB | Browser notes, agent documents and manually refreshed Markdown folders. Download Markdown or a My Space ZIP. | Claude Code and OpenCode workflows, passage discussions and replies. [Access and limits](task-export-setup.md) |
+| [Linkwell](deployment.md) | Self-hosted web app with MariaDB | Browser notes, agent documents and manually refreshed Markdown folders. Download Markdown or a My Space ZIP. | Claude Code and OpenCode workflows, passage discussions and replies. [Access and limits](task-export-setup.md) |
 | [Notion](https://www.notion.com/help/export-your-content) | Hosted workspace | Pages and databases. Export Markdown and CSV for a snapshot. | [Notion MCP](https://developers.notion.com/docs/mcp), shared editing and comments. |
 | [Obsidian](https://help.obsidian.md/) | Local vault on your device | Edit Markdown files directly. Plugins may add their own syntax. | Local tools can work on vault files. Sharing depends on your sync or publishing setup. |
 | [Outline](https://github.com/outline/outline) | Hosted or [self-hosted](https://docs.getoutline.com/s/hosting/) team wiki | Collections and documents with Markdown import and export. | Team editing and comments. Check the [API](https://www.getoutline.com/developers) for your integration. |
 | [AppFlowy](https://github.com/AppFlowy-IO/AppFlowy) | Local app with cloud or self-hosted collaboration | Documents and databases. Test document export separately from database views. | Built-in AI features and collaborative workspaces. |
 | [AFFiNE](https://github.com/toeverything/AFFiNE) | Local-first, cloud or self-hosted | Documents and visual boards. Preserve a copy of the board when exporting text. | AI assistance and real-time collaboration on documents and canvases. |
 
-If you rely on live co-editing, relational databases, offline-first editing or whiteboards, test those requirements first. Knowledge Hub focuses on searchable Markdown, links and review. Search is keyword-based. Local attachment bytes, plugin behavior and another system's access rules do not transfer with Markdown.
+If you rely on live co-editing, relational databases, offline-first editing or whiteboards, test those requirements first. Linkwell focuses on searchable Markdown, links and review. Search is keyword-based. Local attachment bytes, plugin behavior and another system's access rules do not transfer with Markdown.
 
 ## Try one workflow
 

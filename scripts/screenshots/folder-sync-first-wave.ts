@@ -16,7 +16,7 @@ async function main() {
     process.env.KM_SCREENSHOT_DIR ??
     "/workspace/artifacts/folder-sync-first-wave";
   const baseline =
-    process.env.KM_BASELINE_ROOT ?? "/tmp/knowledge-hub-firstwave-baseline";
+    process.env.KM_BASELINE_ROOT ?? "/tmp/linkwell-firstwave-baseline";
   const feature = process.cwd();
   await mkdir(output, { recursive: true });
   const browser = await chromium.launch({ headless: true });

@@ -24,7 +24,7 @@ beforeEach(() => {
 describe("OpenInHubHint", () => {
   it("links a share page to its open route", () => {
     expect(hintHref()).toBe("/s/abc/open");
-    expect(renderToStaticMarkup(<OpenInHubHint />)).toContain("If this was shared with you, open it in the Hub");
+    expect(renderToStaticMarkup(<OpenInHubHint />)).toContain("If this was shared with you, open it in Linkwell");
   });
 
   it("keeps the folder document a page names", () => {

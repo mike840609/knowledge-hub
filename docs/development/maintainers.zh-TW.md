@@ -2,14 +2,14 @@
 
 [English](maintainers.md) · **繁體中文**
 
-工具鏈的版本固定與注意事項，以及 canonical 設計文件索引。安裝、設定與部署 Knowledge Hub 請見 [README](../../README.zh-TW.md)。
+工具鏈的版本固定與注意事項，以及 canonical 設計文件索引。安裝、設定與部署 Linkwell 請見 [README](../../README.zh-TW.md)。
 
 ## 發布修補版本
 
 1. 在發版 PR 更新 `package.json` 和 `package-lock.json` 的專案版本、兩份 README，並在 `CHANGELOG.md` 的 `## Unreleased` 下方依前一版標題格式新增含日期的版本紀錄，註明升級步驟、資料庫遷移與相容性變更。
 2. 設定穩定版標籤，例如 `tag=v0.1.1`。用 `node scripts/release-notes.mjs "$tag"` 預覽。GitHub 會依合併 PR 的標籤及 [release.yml](../../.github/release.yml) 另外整理分類清單。
 3. 合併 PR 後，等待 main 上同一筆 commit 的 CI 與 Security 都通過。更新遠端 main 的追蹤資訊並核對 SHA，再執行 `git tag "$tag" origin/main` 和 `git push origin "refs/tags/$tag"`。
-4. 確認 [Publish release](../../.github/workflows/release.yml) 的結果和[公開版本](https://github.com/mike840609/knowledge-hub/releases)。若標籤推送得太早，待該 main commit 的兩組檢查都通過後，再重跑失敗的工作流程。已發布的標籤請勿移動。
+4. 確認 [Publish release](../../.github/workflows/release.yml) 的結果和[公開版本](https://github.com/mike840609/linkwell/releases)。若標籤推送得太早，待該 main commit 的兩組檢查都通過後，再重跑失敗的工作流程。已發布的標籤請勿移動。
 
 ## 本機 pnpm
 
@@ -83,7 +83,7 @@ make test-mermaid-assumptions
 | 已儲存的分享 | [規格](../../docs/superpowers/specs/2026-10-12-saved-shares-design.md) | [計畫](../../docs/superpowers/plans/2026-10-12-saved-shares.md) | 保存別人分享的文章連結，可跨裝置使用；與最愛分開，閱讀權限仍由原分享連結控制。 |
 | 資料夾分享 | [規格](../../docs/superpowers/specs/2026-10-29-folder-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-folder-share-link.md) | 以單一可到期、可撤銷的連結分享個人空間資料夾的即時內容：閱讀頁旁有目錄樹，資料夾內的連結可跟隨，其餘顯示為文字；評論、儲存與擁有者收件匣的行為與文件連結相同。 |
 | 來源分享 | [規格](../../docs/superpowers/specs/2026-11-05-source-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-11-05-source-share-link.md) | 分享個人空間中單一來源的即時文件樹，不公開來源設定、歷史或資產。 |
-| 指定人員分享 | [規格](../../docs/superpowers/specs/2026-11-03-named-recipient-share-design.md) | — | 具名對象的分享連結：只有擁有者列出的已登入人員能開啟，在 Hub 內閱讀而非 `/s/:token`，永不過期，授權範圍不超過一般連結。 |
+| 指定人員分享 | [規格](../../docs/superpowers/specs/2026-11-03-named-recipient-share-design.md) | — | 具名對象的分享連結：只有擁有者列出的已登入人員能開啟，在 Linkwell 內閱讀而非 `/s/:token`，永不過期，授權範圍不超過一般連結。 |
 | 分享頁下載 | [規格](../../docs/superpowers/specs/2026-11-17-shared-download-markdown-design.md) | [計畫](../../docs/superpowers/plans/2026-11-17-shared-download-markdown.md) | 每個分享頁都能下載 Markdown：在瀏覽器內以連結的目前版本產生，與一般匯出的內容逐位元組相同，因此連結現在也會提供該版本的 frontmatter。 |
 | 追蹤中的討論 | [規格](../../docs/superpowers/specs/2026-10-23-followed-discussions-tab-design.md) | [計畫](../../docs/superpowers/plans/2026-10-23-followed-discussions-tab.md) | Shares → Discussions 列出讀者追蹤的討論；沒有有效連結時仍可取消自己的追蹤。 |
 | 閱讀頁 callout | [規格](../../docs/superpowers/specs/2026-10-12-reader-callouts-design.md) | — | `> [!NOTE]` 與 GitHub 另外四種類型在閱讀頁和分享頁顯示成 callout；儲存的 Markdown 不變。 |
@@ -110,11 +110,12 @@ make test-mermaid-assumptions
 | 來源重新命名 | [規格](../../docs/superpowers/specs/2026-10-26-source-rename-design.md) | [計畫](../../docs/superpowers/plans/2026-10-26-source-rename.md) | 只改來源顯示名稱，不改變資料夾身分。 |
 | Inbox 分割檢視 | [規格](../../docs/superpowers/specs/2026-10-29-inbox-split-view-design.md) | — | 視窗達 75rem 時，列表與選取的討論並排；較窄時維持列表。 |
 | 使用者 account | [規格](../../docs/superpowers/specs/2026-10-29-users-account-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-users-account.md) | 儲存 Company SSO 的 account 與選填英文名稱，供未來的 mention autocomplete 使用。 |
+| 更名為 Linkwell | [規格](../../docs/superpowers/specs/2026-12-18-rename-to-linkwell-design.md) | [計畫](../../docs/superpowers/plans/2026-12-18-rename-to-linkwell.md) | 產品、CLI 與 repository 名稱改為 Linkwell；`knowledge-hub` 與 `kh` 指令、`/cli/knowledge-hub.tgz` 及舊的 token header 仍可使用。 |
 
 ## GitHub 專案設定
 
 先執行 `bash scripts/github-profile.sh` 預覽英文簡介與 19 個主題。使用具備專案管理寫入權限的 GitHub CLI 帳號執行 `bash scripts/github-profile.sh --apply`，即可套用設定，啟用私人漏洞回報和 Discussions，並讀回驗證。若有清單以外的主題，腳本會在寫入前停止，保留原有網站和 Wiki 設定。
 
-啟用後請檢查[討論分類](https://github.com/mike840609/knowledge-hub/discussions)。保留 Announcements、Ideas、Q&A 和 Show and tell，新增 AI Agent Workflows 與 Self-hosting。Self-hosting 選用 Q&A 格式，方便提問者標記解答。
+啟用後請檢查[討論分類](https://github.com/mike840609/linkwell/discussions)。保留 Announcements、Ideas、Q&A 和 Show and tell，新增 AI Agent Workflows 與 Self-hosting。Self-hosting 選用 Q&A 格式，方便提問者標記解答。
 
-分享連結的預覽圖使用 [social-preview.png](../images/social-preview.png)，可在 [Settings → General → Social preview](https://github.com/mike840609/knowledge-hub/settings) 上傳。
+分享連結的預覽圖使用 [social-preview.png](../images/social-preview.png)，可在 [Settings → General → Social preview](https://github.com/mike840609/linkwell/settings) 上傳。

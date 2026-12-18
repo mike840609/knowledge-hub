@@ -1,6 +1,6 @@
 # 疑難排解
 
-[English](troubleshooting.md) · [繁體中文](troubleshooting.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](troubleshooting.md) · [繁體中文](troubleshooting.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
 | 狀況 | 處理方式 |
 | --- | --- |
