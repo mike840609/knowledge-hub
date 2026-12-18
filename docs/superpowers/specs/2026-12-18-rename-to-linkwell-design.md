@@ -27,8 +27,8 @@ Display name **Linkwell**; identifier **`linkwell`**.
 - **User-facing text**: the page title, the sign-in page, the sidebar brand, the shared page and shared folder brand,
   in-app help (the user guide and import guide, English and 繁體中文), the sample tour page, README (both languages), user
   docs under `docs/` (both languages), the issue templates and the release title.
-- **CLI**: the folder moves from `tools/knowledge-hub` to `tools/linkwell`. The package is named `linkwell`, and its
-  primary command is `linkwell`. CLI messages say `linkwell`.
+- **CLI**: the folder moves from `tools/knowledge-hub` to `tools/linkwell`, and its primary command is `linkwell` (the
+  npm package name stays `knowledge-hub`; see Compatibility). CLI messages say `linkwell`.
 - **Tarball**: the build packs `public/cli/linkwell.tgz`, which the server serves at `/cli/linkwell.tgz`. Docs and the
   in-app guide give this URL.
 - **Token header**: the CLI sends `x-linkwell-export-token`.
@@ -45,6 +45,10 @@ Every alias carries a `ponytail:` comment naming it as a compatibility alias. Re
 support for CLIs older than this release.
 
 - **CLI commands**: `knowledge-hub` and `kh` stay as bin aliases of the same entry point.
+- **npm package name** (amended after review): `tools/linkwell/package.json` stays named `knowledge-hub`. An earlier
+  install owns the `knowledge-hub` and `kh` links in npm's global bin directory, and npm refuses (EEXIST) to let a package
+  of another name claim them, so a `linkwell`-named package could not be installed over it. Users never type the package
+  name; the folder, tarball, command and messages are all `linkwell`.
 - **Tarball**: `/cli/knowledge-hub.tgz` still serves the same bytes as `/cli/linkwell.tgz`. Both paths are exempt from
   the site password and Google sign-in, each by exact pathname only (`src/lib/auth-paths.ts`,
   `src/lib/site-password.ts`).
@@ -76,6 +80,7 @@ support for CLIs older than this release.
 
 - Rename the GitHub repository to `linkwell` when this change merges. Links in the change point there, and GitHub
   redirects the old URLs.
+- After the rename, the container workflow publishes to `ghcr.io/mike840609/linkwell`; the deployment docs already name it.
 - Add a new Vercel demo domain if wanted. Until then the docs keep linking `knowledge-hub-pied.vercel.app`.
 
 ## Spec deviation recorded

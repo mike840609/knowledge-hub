@@ -1,5 +1,5 @@
 {
-  "name": "linkwell",
+  "name": "knowledge-hub",
   "version": "0.1.0",
   "description": "Export finished tasks to, search and read, and save documents in Linkwell My Space, from Claude Code, OpenCode or any agent that runs commands.",
   "type": "module",

@@ -18,6 +18,23 @@ describe("linkwell CLI compatibility", () => {
     expect(bin).toEqual({ linkwell: "bin/linkwell.mjs", "knowledge-hub": "bin/linkwell.mjs", kh: "bin/linkwell.mjs" });
   });
 
+  it("installs over an earlier knowledge-hub install, which owns the knowledge-hub and kh links", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "lw-npm-"));
+    const prefix = path.join(root, "prefix");
+    const old = path.join(root, "old");
+    mkdirSync(path.join(old, "bin"), { recursive: true });
+    writeFileSync(path.join(old, "bin", "knowledge-hub.mjs"), "#!/usr/bin/env node\n");
+    writeFileSync(path.join(old, "package.json"), JSON.stringify({ name: "knowledge-hub", version: "0.0.1", bin: { "knowledge-hub": "bin/knowledge-hub.mjs", kh: "bin/knowledge-hub.mjs" } }));
+    const npm = (...args: string[]) => spawnSync("npm", ["install", "-g", "--prefix", prefix, "--offline", "--no-audit", "--no-fund", ...args], { encoding: "utf8" });
+    expect(npm(old).status).toBe(0);
+    const out = path.join(root, "out");
+    expect(spawnSync(process.execPath, ["scripts/pack-cli.mjs", out], { encoding: "utf8" }).status).toBe(0);
+    const upgrade = npm(path.join(out, "linkwell.tgz"));
+    expect(upgrade.stderr).not.toMatch(/EEXIST/);
+    expect(upgrade.status).toBe(0);
+    expect(existsSync(path.join(prefix, "bin", "linkwell"))).toBe(true);
+  }, 60_000);
+
   it("uses an existing knowledge-hub config directory and creates no linkwell one", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "lw-cfg-"));
     mkdirSync(path.join(root, "knowledge-hub"));

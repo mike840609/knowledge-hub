@@ -25,7 +25,7 @@ bash scripts/self-host.sh up --build
 
 ### 預先建置的映像
 
-main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/knowledge-hub`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
+main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/linkwell`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
 
 ## 不使用容器部署
 

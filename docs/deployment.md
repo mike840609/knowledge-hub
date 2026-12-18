@@ -25,7 +25,7 @@ Open **http://127.0.0.1:3000**. Enter any username and the `KH_SITE_PASSWORD` va
 
 ### Prebuilt image
 
-After main CI passes, the container workflow tests and publishes a Linux amd64 image to `ghcr.io/mike840609/knowledge-hub`. Pull a published `sha-<full commit SHA>` tag and set `KH_IMAGE` in `.env.self-hosted` to that full image reference before running `bash scripts/self-host.sh up --no-build`. Run `bash scripts/self-host.sh init` first to generate the file. If registry access is restricted or the platform differs, leave `KH_IMAGE` unset and build locally. Do not use `--build` with a registry tag.
+After main CI passes, the container workflow tests and publishes a Linux amd64 image to `ghcr.io/mike840609/linkwell`. Pull a published `sha-<full commit SHA>` tag and set `KH_IMAGE` in `.env.self-hosted` to that full image reference before running `bash scripts/self-host.sh up --no-build`. Run `bash scripts/self-host.sh init` first to generate the file. If registry access is restricted or the platform differs, leave `KH_IMAGE` unset and build locally. Do not use `--build` with a registry tag.
 
 ## Running without containers
 
