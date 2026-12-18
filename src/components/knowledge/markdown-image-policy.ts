@@ -8,7 +8,7 @@
  * Policy (default-deny):
  * - ALLOW relative URLs (`/assets/...`, `./img.png`, `../img.png`, `img.png`,
  *   also `?query` / `#fragment` which resolve against the current document).
- *   These resolve to the Knowledge Hub origin itself (managed/relative assets)
+ *   These resolve to the Linkwell origin itself (managed/relative assets)
  *   and cannot target an arbitrary remote host.
  * - ALLOW absolute `http(s)` URLs only when they are same-origin with the
  *   running Hub app (caller supplies `origin`, e.g. `window.location.origin`).
@@ -34,7 +34,7 @@ export function isAllowedMarkdownImageSrc(src: string, options?: { origin?: stri
   if (value.startsWith("//")) return false;
   const schemeMatch = /^[a-zA-Z][a-zA-Z0-9+.-]*:/.exec(value);
   if (!schemeMatch) {
-    // No scheme => relative URL resolved against the Knowledge Hub origin.
+    // No scheme => relative URL resolved against the Linkwell origin.
     return true;
   }
   const scheme = schemeMatch[0].toLowerCase();

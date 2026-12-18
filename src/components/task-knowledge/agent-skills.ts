@@ -1,8 +1,8 @@
 /**
- * The skills `knowledge-hub install-agent` adds to Claude Code and OpenCode, as the Agents page lists them.
+ * The skills `linkwell install-agent` adds to Claude Code and OpenCode, as the Agents page lists them.
  * `tests/unit/agent-skills-list.test.ts` fails when this differs from `tools/linkwell/agent/`.
- * `cli` is what a person types for the skill, without the `knowledge-hub ` prefix and `--profile`; empty when no command does
- * it. `tests/unit/agent-skills-cli.test.ts` checks each line against `knowledge-hub --help`.
+ * `cli` is what a person types for the skill, without the `linkwell ` prefix and `--profile`; empty when no command does
+ * it. `tests/unit/agent-skills-cli.test.ts` checks each line against `linkwell --help`.
  */
 export const AGENT_SKILLS = [
   { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space.", cli: ["search <words> [--tasks]"] },

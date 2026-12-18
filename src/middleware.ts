@@ -24,7 +24,7 @@ async function applyLegacyPolicy(request: NextRequest): Promise<NextResponse> {
       // Pages keep the challenge; APIs just answer 401.
       const headers: Record<string, string> = { "Cache-Control": "no-store" };
       if (!pathname.startsWith("/api/")) {
-        headers["WWW-Authenticate"] = 'Basic realm="Knowledge Hub", charset="UTF-8"';
+        headers["WWW-Authenticate"] = 'Basic realm="Linkwell", charset="UTF-8"';
       }
       return new NextResponse("Authentication required.", { status: 401, headers });
     }

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 
-/** `khx_` marks a Knowledge Hub export token, so a secret scan can recognise one. */
+/** `khx_` marks a Linkwell export token, so a secret scan can recognise one. */
 export const EXPORT_TOKEN_PREFIX = "khx_";
 
 export function issueExportToken(): string {

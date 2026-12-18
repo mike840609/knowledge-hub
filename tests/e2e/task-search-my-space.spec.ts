@@ -32,7 +32,7 @@ async function seedTask(request: APIRequestContext, token: string, opts: {
   agent?: "opencode" | "claude-code"; verification?: "passed" | "failed";
 }) {
   const result = await request.post("/api/task-results/ingest", {
-    headers: { "x-knowledge-hub-export-token": token },
+    headers: { "x-linkwell-export-token": token },
     data: {
       schemaVersion: 1, taskId: opts.id, artifactRevision: 1,
       agent: opts.agent ?? "opencode", status: "completed",

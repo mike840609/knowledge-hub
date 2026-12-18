@@ -54,13 +54,16 @@ test("task results in My Space: export, browse, version, archive and restore, al
   await expect(shownLine).toHaveText(setupLine);
   await reveal.click();
   await expect(shownLine).toHaveText(masked);
-  expect(setupLine).toContain(`npm install -g ${origin}/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url ${origin} --binding-id `);
+  expect(setupLine).toContain(`npm install -g ${origin}/cli/linkwell.tgz && linkwell install-agent && linkwell configure --hub-url ${origin} --binding-id `);
   expect(setupLine).toContain(`--token ${token}`); // one paste configures (Amendment 4)
   expect(setupLine).toContain("--allow-insecure-localhost");
   expect(setupLine).not.toContain("checkout");
-  const tarball = await request.get("/cli/knowledge-hub.tgz");
+  const tarball = await request.get("/cli/linkwell.tgz");
   expect(tarball.status()).toBe(200);
   expect([...(await tarball.body()).subarray(0, 2)]).toEqual([0x1f, 0x8b]);
+  const legacy = await request.get("/cli/knowledge-hub.tgz");
+  expect(legacy.status()).toBe(200);
+  expect(await legacy.body()).toEqual(await tarball.body());
 
   const taskId = crypto.randomUUID();
   const first = {
@@ -70,7 +73,7 @@ test("task results in My Space: export, browse, version, archive and restore, al
     findings: ["data:text/html,<script>alert(1)</script>"],
     references: [{ type: "WIKI", path: "space-guide.md" }, { type: "WIKI", path: "missing.md" }, { type: "PR_URL", url: "https://github.com/o/r/pull/1" }],
   };
-  const ingest = (body: unknown) => request.post("/api/task-results/ingest", { headers: { "x-knowledge-hub-export-token": token }, data: body });
+  const ingest = (body: unknown) => request.post("/api/task-results/ingest", { headers: { "x-linkwell-export-token": token }, data: body });
   const created = await ingest(first);
   expect(created.status()).toBe(201);
   const { url } = await created.json();
@@ -131,7 +134,7 @@ test("the Tasks page and the Agents page list task results by completion time, n
   const arrivals = [["A", "2099-01-01T08:00:00Z"], ["B", "2099-01-03T08:00:00Z"], ["C", "2099-01-02T12:00:00+03:00"]] as const;
   for (const [name, completedAt] of arrivals) {
     const response = await request.post("/api/task-results/ingest", {
-      headers: { "x-knowledge-hub-export-token": token },
+      headers: { "x-linkwell-export-token": token },
       data: {
         schemaVersion: 1, taskId: crypto.randomUUID(), artifactRevision: 1, agent: "claude-code", status: "completed",
         title: `${tag} ${name}`, summary: "Ordering check.", completedAt, verification: { status: "not_run" },

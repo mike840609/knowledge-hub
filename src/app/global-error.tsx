@@ -22,7 +22,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
         <main>
           <StatusMessage
             title="Something went wrong"
-            description="The Hub could not finish loading. Nothing was changed."
+            description="Linkwell could not finish loading. Nothing was changed."
             action={<Button variant="secondary" size="lg" onClick={() => reset()}>Reload</Button>}
           />
         </main>

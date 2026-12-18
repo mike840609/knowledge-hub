@@ -10,7 +10,7 @@ import type { APIRequestContext } from "@playwright/test";
  * uploads a revision, an edit made in the Web editor survives a stale agent update, and revoking the
  * binding closes every verb. The agent is a plain `request` carrying only the token header.
  */
-const TOKEN_HEADER = "x-knowledge-hub-export-token";
+const TOKEN_HEADER = "x-linkwell-export-token";
 
 async function personalWorkspace(request: APIRequestContext, origin: string): Promise<string> {
   const response = await request.get(`${origin}/api/workspaces`);
@@ -155,7 +155,7 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   const cycle = page.getByRole("region", { name: "How to work on a document" });
   await expect(cycle.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
   await expect(cycle.getByRole("listitem")).toHaveCount(0);
-  await expect(cycle).toContainText("share it in the Hub");
+  await expect(cycle).toContainText("share it in Linkwell");
   await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
   // Its own section lists the agent's documents and links to the Source they live in.
   const agentDocs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Agent documents", exact: true }) });

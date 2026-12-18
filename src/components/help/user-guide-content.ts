@@ -117,9 +117,9 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("tasks","Tasks：代理完成的任務",[
         "在 Claude Code 或 OpenCode 完成任務後執行 /hub-export，再到側欄的 Agents 開啟 Task results。",
         "第一次使用：側欄的 Agents → 建立 binding → 複製一次性指令，在自己的機器執行。每台機器一個 binding；token 只顯示一次。",
-        "同一把 token 也能在終端機直接使用，不經過代理：knowledge-hub search <words>、read <path-or-id>、feedback <documentId>、doc new|update --file <path>。Agents 頁的 Skills 清單切到 Terminal 會列出每個 skill 的指令；knowledge-hub --help 列出全部。",
+        "同一把 token 也能在終端機直接使用，不經過代理：linkwell search <words>、read <path-or-id>、feedback <documentId>、doc new|update --file <path>。Agents 頁的 Skills 清單切到 Terminal 會列出每個 skill 的指令；linkwell --help 列出全部。",
         "清單分 Active／Archived。每列顯示 Agent 與完成時間，超過一個版本時才顯示 revision；點開詳情會標明是哪個 binding 匯出的。",
-        "詳情包含 Summary、Verification、Findings／Decisions／Changes、References 與 Revisions。Verification 是代理回報的結果，不是 Hub 的認證。",
+        "詳情包含 Summary、Verification、Findings／Decisions／Changes、References 與 Revisions。Verification 是代理回報的結果，不是 Linkwell 的認證。",
         ...(taskSearch?["啟用搜尋時，每列還會顯示 verification 標記與命中的摘要片段。"]:[]),
       ],[
         {title:"References 與版本",items:[
@@ -139,9 +139,9 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"讓代理搜尋、讀取 My Space 並寫文件",items:[
           "同一把 token 也能讀你自己的 My Space：/hub-search 搜尋使用中的文件或 Task Result，/hub-read 讀取單一文件的目前 Markdown 或單一 Task Result。只在你要求時執行。",
           "它只能在 My Space 的 Agent Documents 中建立與更新文件（/hub-push），其他文件一律不能修改，也讀不到 Team 工作區、分享連結或舊版本。",
-          "文件的協作流程：/hub-push 上傳本機 Markdown，你在 Hub 建立指定對象的分享，審閱者留言討論，你再用 /hub-feedback 查看留言，或用 /hub-revise 依留言修訂本機檔案。確認差異後再用 /hub-push 更新。收件者討論，只有你能編輯。",
-          "審閱者留言需要 Hub 開啟審閱寫入（KM_REVIEW_WRITES_ENABLED）；未開啟時，流程是唯讀的，上傳與更新仍可使用。",
-          "升級後請重新安裝 CLI，再執行一次 knowledge-hub install-agent，才會裝上 /hub-push、/hub-feedback 與 /hub-revise；既有 token 不需任何動作。",
+          "文件的協作流程：/hub-push 上傳本機 Markdown，你在 Linkwell 建立指定對象的分享，審閱者留言討論，你再用 /hub-feedback 查看留言，或用 /hub-revise 依留言修訂本機檔案。確認差異後再用 /hub-push 更新。收件者討論，只有你能編輯。",
+          "審閱者留言需要 Linkwell 開啟審閱寫入（KM_REVIEW_WRITES_ENABLED）；未開啟時，流程是唯讀的，上傳與更新仍可使用。",
+          "升級後請重新安裝 CLI，再執行一次 linkwell install-agent，才會裝上 /hub-push、/hub-feedback 與 /hub-revise；既有 token 不需任何動作。",
           "這個版本之前發出的 token 升級後也具備讀取能力；若某把 token 可能外洩，請 Rotate token。要完全停止讀取，請 Revoke（匯出也會一併停止）。",
         ]},
         ...(taskSearch?[{title:"搜尋與篩選",items:[
@@ -191,7 +191,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
           "If the row starts with a folder icon (Update from folder), select it to open the existing source's update page, then Choose folder. Do not create a new source.",
           "Quick checks depend on this browser's remembered folder and read permission. A new device, browser, cleared site data or expired permission requires selecting the complete root again. Applied articles remain in your account.",
           "Cancel checking / Cancel import stops this check or upload without undoing previous successful syncs.",
-          "Local files remain authoritative for Folder Sync; personal notes created in the Hub are edited on the website.",
+          "Local files remain authoritative for Folder Sync; personal notes created in Linkwell are edited on the website.",
         ]},
         {title:"Excluded paths and renaming files",links:[{target:"sources",label:"Choose a source to configure excluded paths"},{target:"identity",label:"Read knowledge_id setup and renaming examples"}],items:[
           "Excluded paths are relative, one per line, up to 50, without wildcards. Hidden files, hidden folders and node_modules are skipped.",
@@ -274,9 +274,9 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("tasks","Tasks: results from coding agents",[
         "Finish a task in Claude Code or OpenCode, run /hub-export, then open Agents in the sidebar and choose Task results.",
         "First use: Agents in the sidebar → create a binding → copy the one-time line and run it on your own machine. One binding per machine; the token is shown once.",
-        "The same token works from a terminal without an agent: knowledge-hub search <words>, read <path-or-id>, feedback <documentId>, doc new|update --file <path>. On the Agents page, switch the Skills list to Terminal to see each skill's command; knowledge-hub --help lists every command.",
+        "The same token works from a terminal without an agent: linkwell search <words>, read <path-or-id>, feedback <documentId>, doc new|update --file <path>. On the Agents page, switch the Skills list to Terminal to see each skill's command; linkwell --help lists every command.",
         "The list has Active / Archived. Each row shows the agent and completion time, plus the revision when a task has more than one; it opens the detail that names the binding.",
-        "The detail shows Summary, Verification, Findings / Decisions / Changes, References and Revisions. Verification is what the agent reported, not a Hub certification.",
+        "The detail shows Summary, Verification, Findings / Decisions / Changes, References and Revisions. Verification is what the agent reported, not a Linkwell certification.",
         ...(taskSearch?["With search enabled, each result also shows the verification badge and a matched excerpt."]:[]),
       ],[
         {title:"References and revisions",items:[
@@ -296,9 +296,9 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"Let the agent search, read and write documents in My Space",items:[
           "The same token also reads your own My Space: /hub-search searches active documents or Task Results, and /hub-read reads one document's current Markdown or one Task Result. Each runs only when you ask.",
           "It can create and update documents in Agent Documents (/hub-push) and changes no other document, and it cannot reach a Team workspace, a share link or an earlier revision.",
-          "The document loop: /hub-push uploads a local Markdown file, you share it with named people in the Hub, they discuss passages, and you read their comments with /hub-feedback or apply them locally with /hub-revise. Review the diff before requesting /hub-push. Recipients discuss, owner edits.",
-          "Reviewer comments need the Hub's review writes turned on (KM_REVIEW_WRITES_ENABLED); without them the loop is read-only, though uploads and updates still work.",
-          "After upgrading, reinstall the CLI and run knowledge-hub install-agent again to get /hub-push, /hub-feedback and /hub-revise; existing tokens need no action.",
+          "The document loop: /hub-push uploads a local Markdown file, you share it with named people in Linkwell, they discuss passages, and you read their comments with /hub-feedback or apply them locally with /hub-revise. Review the diff before requesting /hub-push. Recipients discuss, owner edits.",
+          "Reviewer comments need Linkwell's review writes turned on (KM_REVIEW_WRITES_ENABLED); without them the loop is read-only, though uploads and updates still work.",
+          "After upgrading, reinstall the CLI and run linkwell install-agent again to get /hub-push, /hub-feedback and /hub-revise; existing tokens need no action.",
           "Tokens issued before this release gain reading too; if a token may have been exposed, use Rotate token. To stop reading altogether, Revoke it, which also ends export.",
         ]},
         ...(taskSearch?[{title:"Search and filters",items:[

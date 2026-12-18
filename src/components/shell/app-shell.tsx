@@ -260,7 +260,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
                     {!compact && (
                       <>
                         <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
-                        <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Knowledge Hub</span>
+                        <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Linkwell</span>
                         {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
                       </>
                     )}

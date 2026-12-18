@@ -82,7 +82,7 @@ export function TaskSearchResults({
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-kh-text-muted">
                   <span>{agentName(item.agent)}</span>
                   <span aria-hidden="true">·</span>
-                  <span title="Agent-reported verification, not independently certified by Knowledge Hub">
+                  <span title="Agent-reported verification, not independently certified by Linkwell">
                     <Status kind={verificationKind(item.verificationStatus)}>{verificationLabel(item.verificationStatus)}</Status>
                     <span className="sr-only"> (Agent-reported)</span>
                   </span>

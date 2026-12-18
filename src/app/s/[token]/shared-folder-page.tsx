@@ -37,7 +37,7 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
     <>
       <SharedFolderTreeButton />
       {platformEntry === null ? null : <>
-        <span className="shrink-0 text-body font-semibold text-kh-text">Knowledge Hub</span>
+        <span className="shrink-0 text-body font-semibold text-kh-text">Linkwell</span>
         <span aria-hidden="true" className="text-body text-kh-text-muted max-sm:hidden">/</span>
       </>}
       <nav aria-label="Breadcrumb" className="min-w-0 flex-1 max-sm:hidden">
@@ -57,7 +57,7 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
     <>
       <SaveShareButton token={token} />
       <span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" />
-      <a href={platformEntry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a>
+      <a href={platformEntry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Linkwell</span></span></a>
     </>
   );
   // Download is the reader's own copy of what the link opened, so it shows in the Hub's reader too.

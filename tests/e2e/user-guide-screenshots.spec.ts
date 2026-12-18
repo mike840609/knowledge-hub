@@ -106,7 +106,7 @@ test("capture user guide screenshots",async({page,request})=>{
     expect(bindingResponse.status()).toBe(201);
     const binding=await bindingResponse.json();
     expect(binding.token).toBeTruthy();
-    const ingest=(body:unknown)=>request.post("/api/task-results/ingest",{headers:{"x-knowledge-hub-export-token":binding.token},data:body});
+    const ingest=(body:unknown)=>request.post("/api/task-results/ingest",{headers:{"x-linkwell-export-token":binding.token},data:body});
     const artifact={
       schemaVersion:1,taskId:crypto.randomUUID(),artifactRevision:1,agent:"claude-code",status:"completed",
       title:"Harden the task export endpoint",
