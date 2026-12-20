@@ -10,6 +10,7 @@ export class FakeHub {
   private sockets = new Set<Socket>();
   replies: Reply[] = [];
   received: Received[] = [];
+  tokenHeader = "x-linkwell-export-token";
   url = "";
 
   async start() {
@@ -32,7 +33,7 @@ export class FakeHub {
     this.received.push({
       method: request.method,
       url: new URL(request.url ?? "/", "http://hub.invalid"),
-      token: request.headers["x-linkwell-export-token"] as string | undefined,
+      token: request.headers[this.tokenHeader] as string | undefined,
       body,
     });
     const reply = this.replies.shift() ?? { status: 500, raw: "unexpected request" };

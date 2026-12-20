@@ -58,6 +58,14 @@ afterEach(async () => {
 describe("search", () => {
   beforeEach(async () => { await configure(); });
 
+  it("authenticates a profile on a pre-Linkwell server in one request", async () => {
+    await configure(["--profile", "legacy"]);
+    hub.tokenHeader = "x-knowledge-hub-export-token";
+    hub.replies.push(hits([]));
+    expect((await run(["search", "notes", "--profile", "legacy"])).code).toBe(0);
+    expect(hub.received.map(request => request.token)).toEqual([TOKEN]);
+  });
+
   it("search prints one hit per two lines and exits 0", async () => {
     hub.replies.push(hits([
       hit("doc-1", "Auth flow", "architecture/auth.md", "How sign-in works."),

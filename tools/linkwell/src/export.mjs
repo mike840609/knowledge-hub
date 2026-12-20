@@ -115,6 +115,12 @@ function recordedBindingRefusal(meta, project, profile) {
 // ponytail: KNOWLEDGE_HUB_TIMEOUT_MS kept for CLIs older than the Linkwell rename; drop with them.
 export const timeoutMs = () => Number(process.env.LINKWELL_TIMEOUT_MS ?? process.env.KNOWLEDGE_HUB_TIMEOUT_MS ?? 30_000);
 
+// ponytail: a global CLI upgrade also serves profiles on older servers.
+// Send both names to the configured origin in one request, never replay a write.
+export function tokenHeaders(token) {
+  return { "x-linkwell-export-token": token, "x-knowledge-hub-export-token": token };
+}
+
 async function post(project, bytes) {
   const token = readCredential(project.bindingId);
   if (!token) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`linkwell configure --rotate ${project.bindingId}\`.`);
@@ -123,7 +129,7 @@ async function post(project, bytes) {
   try {
     const response = await fetch(`${project.hubUrl}/api/task-results/ingest`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-linkwell-export-token": token },
+      headers: { "content-type": "application/json", ...tokenHeaders(token) },
       body: bytes,
       // Never follow: a redirect would carry the token header to whatever host it names.
       redirect: "manual",

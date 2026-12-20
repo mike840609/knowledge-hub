@@ -27,6 +27,7 @@ class FakeHub {
   private sockets = new Set<Socket>();
   replies: Reply[] = [];
   received: Received[] = [];
+  tokenHeader = "x-linkwell-export-token";
   bindingId = B1;
   url = "";
 
@@ -48,7 +49,7 @@ class FakeHub {
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks);
     const json = JSON.parse(body.toString("utf8"));
-    this.received.push({ token: request.headers["x-linkwell-export-token"] as string | undefined, body, json });
+    this.received.push({ token: request.headers[this.tokenHeader] as string | undefined, body, json });
     const reply = this.replies.shift() ?? { status: 201, body: { taskResultId: `tr-${json.taskId}`, revisionNo: json.artifactRevision, bindingId: this.bindingId, url: "/w/w1/tasks/tr" } };
     if (reply === "timeout") return;
     response.writeHead(reply.status, { "content-type": reply.raw === undefined ? "application/json" : "text/html", ...(reply.location ? { location: reply.location } : {}) });
@@ -145,6 +146,13 @@ describe("configure", () => {
   });
 
   const credentialFiles = () => filesUnder(home).filter((file) => file.includes(`${path.sep}credentials${path.sep}`));
+
+  it("exports to a pre-Linkwell server without replaying the write", async () => {
+    await configure(["--profile", "legacy"]);
+    hub.tokenHeader = "x-knowledge-hub-export-token";
+    expect((await run(["export", "--new", "--profile", "legacy"], { stdin: content() })).code).toBe(0);
+    expect(hub.received.map(request => request.token)).toEqual([TOKEN]);
+  });
 
   it("takes the token from --token, so the setup line configures in one paste", async () => {
     const result = await run(["configure", "--hub-url", hub.url, "--binding-id", B1, "--token", TOKEN, "--allow-insecure-localhost"]);

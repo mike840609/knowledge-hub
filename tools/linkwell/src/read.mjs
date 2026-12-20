@@ -1,4 +1,4 @@
-import { decodeExportProfile, EXIT, printable, profileOption, Refusal, timeoutMs } from "./export.mjs";
+import { decodeExportProfile, EXIT, printable, profileOption, Refusal, timeoutMs, tokenHeaders } from "./export.mjs";
 import { checkHubUrl, configKey, readConfig, readCredential } from "./project-config.mjs";
 
 const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -21,7 +21,7 @@ export async function request(project, method, path, body) {
   try {
     const response = await fetch(`${project.hubUrl}${path}`, {
       method,
-      headers: { "x-linkwell-export-token": token, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+      headers: { ...tokenHeaders(token), ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs()),

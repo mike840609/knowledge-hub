@@ -58,6 +58,7 @@ Shared-page **Open in Linkwell** and **Get started** links navigate to `KM_PUBLI
 
 - Separate database credentials, backups, HTTPS, and a trusted session integration. Never expose example development credentials or test settings.
 - The `start` script binds to `127.0.0.1`, suitable for a reverse proxy on the same host. Container deployments need an appropriate bind address in their startup command.
+- The CLI sends the same credential in `x-linkwell-export-token` and `x-knowledge-hub-export-token` on a single request so profiles can use different server versions. Redact both headers from proxy and application logs.
 - **Try with a sample wiki** fetches static files from `/sample-wiki/*` (`manifest.json` and the Markdown files), so a reverse proxy or SSO allow-list must serve that path to signed-in users. The URLs are absolute, so a Next.js `basePath` is not supported.
 - Before upgrading an existing database, read the [workspace governance cutover guide](operations/phase3-workspace-governance-cutover.md); some migrations enforce data readiness gates. Use the [document link index rollout guide](operations/document-link-index-rollout.md) to backfill or repair links with `npm run db:reindex-document-links`, and [Team workspace availability](operations/team-workspaces-availability.md) for feature flag operations.
 

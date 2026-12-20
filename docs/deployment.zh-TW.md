@@ -58,6 +58,7 @@ reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群�
 
 - 配置獨立資料庫憑證、資料備份、HTTPS 與可信任的 session 整合。勿公開使用範例開發憑證或測試設定。
 - `start` script 綁定 `127.0.0.1`，可搭配同機 reverse proxy；容器部署需自行調整啟動指令的 bind address。
+- CLI 的同一個請求會以 `x-linkwell-export-token` 與 `x-knowledge-hub-export-token` 傳送相同憑證，讓各個 profile 可連到不同版本的伺服器。請在反向代理與應用程式日誌中遮蔽這兩個標頭。
 - **Try with a sample wiki** 會從 `/sample-wiki/*` 取得靜態檔案（`manifest.json` 與各個 Markdown 檔），反向代理或 SSO 允許清單必須讓已登入的使用者存取這個路徑。這些網址是絕對路徑，因此不支援 Next.js `basePath`。
 - 既有資料庫升級前請先閱讀 [Workspace governance cutover](operations/phase3-workspace-governance-cutover.zh-TW.md)，部分 migration 有資料 readiness gate。文件連結索引可依 [rollout 文件](operations/document-link-index-rollout.zh-TW.md) 使用 `npm run db:reindex-document-links` 回填或修復；Team 開關操作見 [Team workspace availability](operations/team-workspaces-availability.zh-TW.md)。
 
