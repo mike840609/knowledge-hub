@@ -6,8 +6,8 @@ Toolchain pins, their caveats, and the index of canonical design documents. The 
 
 ## Publishing a patch release
 
-1. Use a release PR to update the root version in `package.json` and `package-lock.json`, both README files and the newest dated entry immediately below `## Unreleased` in `CHANGELOG.md`. Include upgrade steps, migrations and compatibility changes. Keep the section heading format shown in the previous entry.
-2. Set `tag` to the proposed stable version, for example `tag=v0.1.1`. Preview with `node scripts/release-notes.mjs "$tag"`. Labels on merged PRs drive the additional categories in [release.yml](../../.github/release.yml).
+1. Use a release PR to update the root version in `package.json` and `package-lock.json`, both README files and the newest dated entry immediately below `## Unreleased` in `CHANGELOG.md`. Include upgrade steps, migrations and compatibility changes. Use the new repository URL for new entries, for example `## [0.1.2](https://github.com/mike840609/linkwell/releases/tag/v0.1.2) — YYYY-MM-DD`. Keep historical links unchanged.
+2. Set `tag` to the proposed stable version, for example `tag=v0.1.2`. Preview with `node scripts/release-notes.mjs "$tag"`. Labels on merged PRs drive the additional categories in [release.yml](../../.github/release.yml).
 3. Merge the PR. Wait for both CI and Security to succeed on the same main commit. Fetch main, verify the commit SHA, then run `git tag "$tag" origin/main` and `git push origin "refs/tags/$tag"`.
 4. Check [Publish release](../../.github/workflows/release.yml) and the [public release](https://github.com/mike840609/linkwell/releases). If the tag arrived before checks finished, rerun the failed workflow after both checks pass on that main commit. Never move a published tag.
 

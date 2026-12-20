@@ -13,7 +13,9 @@ assert.equal(lock.packages[""].version, version);
 const sections = read("CHANGELOG.md").split(/^## /m).slice(1);
 assert.equal(sections[0]?.split("\n")[0], "Unreleased");
 const [heading, ...body] = sections[1].split("\n");
-assert.ok(heading.startsWith(`[${version}](https://github.com/mike840609/linkwell/releases/tag/${tag})`),
+// Historical changelog entries retain their original release links.
+const repositories = ["linkwell", "knowledge-hub"];
+assert.ok(repositories.some(name => heading.startsWith(`[${version}](https://github.com/mike840609/${name}/releases/tag/${tag})`)),
   "The newest changelog entry must match the tag");
 const notes = body.join("\n").trim();
 assert.ok(notes, "Release notes cannot be empty");
