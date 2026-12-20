@@ -231,6 +231,24 @@ describe("configure", () => {
     }
   });
 
+  it("keeps an unconfirmed legacy revision after restoring only state and reconfiguring", async () => {
+    const legacy = path.join(home, process.platform === "win32" ? "AppData/Roaming" : ".config", "knowledge-hub");
+    mkdirSync(legacy, { recursive: true });
+    expect((await configure()).code).toBe(0);
+    hub.replies.push(error(503, "UNAVAILABLE"));
+    const pending = await exportNew();
+    expect(pending.code).toBe(3);
+    rmSync(legacy, { recursive: true });
+    expect((await configure()).code).toBe(0);
+
+    const blocked = await exportNew();
+    expect(blocked.code).toBe(2);
+    expect(blocked.out).toContain(`--retry ${taskIdOf(pending.out)}`);
+    expect(hub.received).toHaveLength(1);
+    expect((await run(["export", "--retry", taskIdOf(pending.out)])).code).toBe(0);
+    expect(hub.received[1].body.equals(hub.received[0].body)).toBe(true);
+  });
+
   it("an unconfirmed export from one project blocks --new from another, listing its --retry", async () => {
     const other = realpathSync(mkdtempSync(path.join(tmpdir(), "kh-other-")));
     try {

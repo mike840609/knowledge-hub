@@ -24,7 +24,11 @@ export function userDirs() {
     state = (name) => path.join(stateHome, name);
   }
   // ponytail: knowledge-hub directory kept for CLIs older than the Linkwell rename; drop with them.
-  const name = existsSync(config("knowledge-hub")) ? "knowledge-hub" : "linkwell";
+  // A user may restore their revision state before reconfiguring credentials.
+  // Keep pending retries and document bindings visible without switching an active Linkwell install.
+  const legacy = existsSync(config("knowledge-hub")) ||
+    (!existsSync(config("linkwell")) && !existsSync(state("linkwell")) && existsSync(state("knowledge-hub")));
+  const name = legacy ? "knowledge-hub" : "linkwell";
   return { config: config(name), state: state(name) };
 }
 
