@@ -62,7 +62,7 @@ const detail = {
   references: [],
 };
 
-const get = (path: string, headers: Record<string, string> | null = { "x-knowledge-hub-export-token": TOKEN }) =>
+const get = (path: string, headers: Record<string, string> | null = { "x-linkwell-export-token": TOKEN }) =>
   new Request(`${BASE}${path}`, headers ? { headers } : undefined);
 
 let logged: string[];
@@ -88,6 +88,12 @@ async function searchFor(path: string) {
 }
 
 describe("GET /api/agent/search", () => {
+  it("still accepts the old Knowledge Hub token header", async () => {
+    const response = await searchRoute.GET(get("/api/agent/search?q=x", { "x-knowledge-hub-export-token": TOKEN }));
+    expect(response.status).toBe(200);
+    expect(injected.access.authorize).toHaveBeenCalledTimes(1);
+  });
+
   it("answers document hits and nothing else by default", async () => {
     injected.search.search.mockResolvedValue({
       terms: ["x"], page: 1, hasNext: false, tooLong: false,
@@ -313,7 +319,7 @@ describe("every route's credential and errors", () => {
     expect(response.status).toBe(503);
     const body = await response.json();
     expect(body.error.code).toBe("TASK_SEARCH_UNAVAILABLE");
-    expect(body.error.message).toBe("Task search is not enabled on this Hub.");
+    expect(body.error.message).toBe("Task search is not enabled on this Linkwell server.");
     expect(body.hits).toBeUndefined();
     expect(injected.tasks.list).not.toHaveBeenCalled();
     await expectPrivate(response);

@@ -1,4 +1,4 @@
-# Contributing to Knowledge Hub
+# Contributing to Linkwell
 
 **English** | [繁體中文](CONTRIBUTING.zh-TW.md)
 
@@ -6,16 +6,16 @@ Contributions are welcome: bug reports, documentation fixes, tests, and feature 
 
 ## Your first contribution
 
-1. Read [Start here](https://github.com/mike840609/knowledge-hub/issues/488) and choose an [open good first issue](https://github.com/mike840609/knowledge-hub/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Check the comments and linked pull requests, then share your plan on the issue.
+1. Read [Start here](https://github.com/mike840609/linkwell/issues/488) and choose an [open good first issue](https://github.com/mike840609/linkwell/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22). Check the comments and linked pull requests, then share your plan on the issue.
 2. Fork the repository, clone your fork and create a branch from the latest upstream `main`. Follow [Getting started](docs/getting-started.md) if your change needs the app.
 3. Keep the change small. Preview both language versions for a documentation change. For code, start with the test named in the issue and follow the checks below.
-4. Open a pull request against `mike840609/knowledge-hub:main`. Link the issue, describe what you verified and use fictional data in examples or screenshots.
+4. Open a pull request against `mike840609/linkwell:main`. Link the issue, describe what you verified and use fictional data in examples or screenshots.
 
-For setup questions or a workflow you would like to share, [send feedback](https://github.com/mike840609/knowledge-hub/issues/new?template=feedback.yml).
+For setup questions or a workflow you would like to share, [send feedback](https://github.com/mike840609/linkwell/issues/new?template=feedback.yml).
 
 ## Issues and proposals
 
-When opening a [GitHub issue](https://github.com/mike840609/knowledge-hub/issues), include:
+When opening a [GitHub issue](https://github.com/mike840609/linkwell/issues), include:
 
 - The problem or use case, including expected and actual behavior.
 - Reproduction steps, Node.js and browser versions, operating system, and whether you use Personal or Team mode.
@@ -54,4 +54,4 @@ English is the primary language for project documentation. Each Markdown guide h
 
 Please follow the [community code of conduct](CODE_OF_CONDUCT.md).
 
-[Browse good first issues](https://github.com/mike840609/knowledge-hub/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).
+[Browse good first issues](https://github.com/mike840609/linkwell/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22).

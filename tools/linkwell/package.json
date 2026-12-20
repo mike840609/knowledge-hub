@@ -1,0 +1,11 @@
+{
+  "name": "knowledge-hub",
+  "version": "0.1.0",
+  "description": "Export finished tasks to, search and read, and save documents in Linkwell My Space, from Claude Code, OpenCode or any agent that runs commands.",
+  "type": "module",
+  "bin": { "linkwell": "bin/linkwell.mjs", "knowledge-hub": "bin/linkwell.mjs", "kh": "bin/linkwell.mjs" },
+  "files": ["bin/", "src/", "agent/"],
+  "engines": { "node": ">=20.19" },
+  "license": "UNLICENSED",
+  "private": true
+}

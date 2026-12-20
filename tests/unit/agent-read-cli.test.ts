@@ -6,7 +6,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FakeHub } from "./fake-hub";
 
-const CLI = path.join(process.cwd(), "tools/knowledge-hub/bin/knowledge-hub.mjs");
+const CLI = path.join(process.cwd(), "tools/linkwell/bin/linkwell.mjs");
 const B1 = "0192f0a4-1b2c-7d3e-8f40-0000000000b1";
 const TOKEN = "khx_TEST-token-value-that-must-never-leak-0001";
 
@@ -23,7 +23,7 @@ function run(args: string[], options: { stdin?: string } = {}): Promise<{ code: 
   return new Promise((resolve) => {
     const child: ChildProcessWithoutNullStreams = spawn(process.execPath, [CLI, ...args], {
       cwd: project,
-      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", KNOWLEDGE_HUB_TIMEOUT_MS: "1500" },
+      env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", LINKWELL_TIMEOUT_MS: "1500" },
     });
     let out = "";
     child.stdout.on("data", (data) => { out += data; });
@@ -57,6 +57,14 @@ afterEach(async () => {
 
 describe("search", () => {
   beforeEach(async () => { await configure(); });
+
+  it("authenticates a profile on a pre-Linkwell server in one request", async () => {
+    await configure(["--profile", "legacy"]);
+    hub.tokenHeader = "x-knowledge-hub-export-token";
+    hub.replies.push(hits([]));
+    expect((await run(["search", "notes", "--profile", "legacy"])).code).toBe(0);
+    expect(hub.received.map(request => request.token)).toEqual([TOKEN]);
+  });
 
   it("search prints one hit per two lines and exits 0", async () => {
     hub.replies.push(hits([
@@ -170,8 +178,8 @@ describe("read", () => {
     hub.replies.push(error(409, "AMBIGUOUS", { candidateDocumentIds: ["doc-a", "doc-b"] }));
     const result = await run(["read", "dup.md"]);
     expect(result.code).toBe(4);
-    expect(result.out).toContain("knowledge-hub read doc-a");
-    expect(result.out).toContain("knowledge-hub read doc-b");
+    expect(result.out).toContain("linkwell read doc-a");
+    expect(result.out).toContain("linkwell read doc-b");
   });
 
   it("keeps --profile in the 409 read hints", async () => {
@@ -179,8 +187,8 @@ describe("read", () => {
     hub.replies.push(error(409, "AMBIGUOUS", { candidateDocumentIds: ["doc-a", "doc-b"] }));
     const result = await run(["read", "dup.md", "--profile", "team"]);
     expect(result.code).toBe(4);
-    expect(result.out).toContain("knowledge-hub read doc-a --profile team");
-    expect(result.out).toContain("knowledge-hub read doc-b --profile team");
+    expect(result.out).toContain("linkwell read doc-a --profile team");
+    expect(result.out).toContain("linkwell read doc-b --profile team");
   });
 });
 
@@ -226,7 +234,7 @@ describe("untrusted or failed answers", () => {
   it("exits 3 on a redirect and does not follow it", async () => {
     const elsewhere: string[] = [];
     const other = createServer((request, response) => {
-      elsewhere.push(String(request.headers["x-knowledge-hub-export-token"]));
+      elsewhere.push(String(request.headers["x-linkwell-export-token"]));
       response.end("stolen");
     });
     await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
@@ -255,36 +263,36 @@ describe("untrusted or failed answers", () => {
   });
 
   it("prints a 503's server code and message and exits 3", async () => {
-    hub.replies.push({ status: 503, body: { error: { code: "TASK_SEARCH_UNAVAILABLE", message: "Task search is not enabled on this Hub." } } });
+    hub.replies.push({ status: 503, body: { error: { code: "TASK_SEARCH_UNAVAILABLE", message: "Task search is not enabled on this Linkwell server." } } });
     const result = await run(["search", "--tasks", "auth"]);
     expect(result.code).toBe(3);
     expect(result.out).toContain("TASK_SEARCH_UNAVAILABLE");
-    expect(result.out).toContain("Task search is not enabled on this Hub.");
+    expect(result.out).toContain("Task search is not enabled on this Linkwell server.");
   });
 
   it("prints the generic line for a 503 without the routes' error shape", async () => {
     hub.replies.push({ status: 503, body: { unexpected: true } });
     const result = await run(["search", "auth"]);
     expect(result.code).toBe(3);
-    expect(result.out).toBe("Knowledge Hub answered 503.\n");
+    expect(result.out).toBe("Linkwell answered 503.\n");
   });
 
   it("exits 3 and prints nothing from a 200 whose JSON has the wrong shape", async () => {
     hub.replies.push({ status: 200, body: { kind: "documents", hits: "MARKER-not-an-array", hasMore: false } });
     const search = await run(["search", "auth"]);
     expect(search.code).toBe(3);
-    expect(search.out).toBe("The answer (200) did not come from Knowledge Hub's read API.\n");
+    expect(search.out).toBe("The answer (200) did not come from Linkwell's read API.\n");
     expect(search.out).not.toContain("MARKER");
 
     hub.replies.push({ status: 200, body: {} });
     const document = await run(["read", "auth.md"]);
     expect(document.code).toBe(3);
-    expect(document.out).toBe("The answer (200) did not come from Knowledge Hub's read API.\n");
+    expect(document.out).toBe("The answer (200) did not come from Linkwell's read API.\n");
 
     hub.replies.push({ status: 200, body: { taskResultId: "tr-1", revisionNo: 1, content: { title: "MARKER" } } });
     const task = await run(["read", "tr-1", "--task"]);
     expect(task.code).toBe(3);
-    expect(task.out).toBe("The answer (200) did not come from Knowledge Hub's read API.\n");
+    expect(task.out).toBe("The answer (200) did not come from Linkwell's read API.\n");
     expect(task.out).not.toContain("MARKER");
   });
 
@@ -293,7 +301,7 @@ describe("untrusted or failed answers", () => {
       hub.replies.push(error(status, "X"));
       const result = await run(["search", "auth"]);
       expect(result.code).toBe(4);
-      expect(result.out).toContain(`knowledge-hub configure --rotate ${B1}`);
+      expect(result.out).toContain(`linkwell configure --rotate ${B1}`);
     }
   });
 
@@ -328,13 +336,13 @@ describe("status", () => {
   it("status exits 2 with the configure hint when not configured or the credential is missing", async () => {
     const missing = await run(["status"]);
     expect(missing.code).toBe(2);
-    expect(missing.out).toContain("knowledge-hub configure");
+    expect(missing.out).toContain("linkwell configure");
 
     await configure();
-    rmSync(path.join(home, ".config", "knowledge-hub", "credentials", `${B1}.json`));
+    rmSync(path.join(home, ".config", "linkwell", "credentials", `${B1}.json`));
     const noCredential = await run(["status"]);
     expect(noCredential.code).toBe(2);
-    expect(noCredential.out).toContain(`knowledge-hub configure --rotate ${B1}`);
+    expect(noCredential.out).toContain(`linkwell configure --rotate ${B1}`);
     expect(hub.received).toHaveLength(0);
   });
 

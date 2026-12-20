@@ -29,7 +29,7 @@ import { RowActionsTrigger, RowContextMenu, useActionRunner } from "@/components
 import { actionsFor, type ActionTarget, type FolderTarget, type SourceTarget } from "@/components/actions/action-registry";
 
 /** Why a synced source's documents cannot be edited here; read after the name, never part of it. */
-const READ_ONLY_DESCRIPTION = "Synced from a folder, read-only in the Hub";
+const READ_ONLY_DESCRIPTION = "Synced from a folder, read-only in Linkwell";
 
 export type SourceSidebarProps = {
   workspaceId: string;

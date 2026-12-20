@@ -42,7 +42,7 @@ describe("middleware", () => {
     vi.stubEnv("KM_SITE_PASSWORD", "s3cret");
     const response = await middleware(new NextRequest("https://km.example.com/w/ws/home"));
     expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toContain('Basic realm="Knowledge Hub"');
+    expect(response.headers.get("www-authenticate")).toContain('Basic realm="Linkwell"');
   });
 
   it("does not challenge an API 401, so a public share page cannot prompt", async () => {

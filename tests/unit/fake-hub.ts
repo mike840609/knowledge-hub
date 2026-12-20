@@ -4,12 +4,13 @@ import type { Socket } from "node:net";
 export type Reply = { status: number; body?: unknown; raw?: string; location?: string } | "timeout";
 export type Received = { method: string | undefined; url: URL; token: string | undefined; body: Buffer };
 
-/** A stand-in Knowledge Hub: answers reads from a queue and records every request. */
+/** A stand-in Linkwell: answers reads from a queue and records every request. */
 export class FakeHub {
   private server!: Server;
   private sockets = new Set<Socket>();
   replies: Reply[] = [];
   received: Received[] = [];
+  tokenHeader = "x-linkwell-export-token";
   url = "";
 
   async start() {
@@ -32,7 +33,7 @@ export class FakeHub {
     this.received.push({
       method: request.method,
       url: new URL(request.url ?? "/", "http://hub.invalid"),
-      token: request.headers["x-knowledge-hub-export-token"] as string | undefined,
+      token: request.headers[this.tokenHeader] as string | undefined,
       body,
     });
     const reply = this.replies.shift() ?? { status: 500, raw: "unexpected request" };

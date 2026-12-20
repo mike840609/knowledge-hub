@@ -42,13 +42,13 @@ for (const compact of [false, true]) {
     // Every row still leads in the same place: groups in order, its commands (or the slash name, for a skill with none).
     const expected = order.flatMap((name) => {
       const { cli } = AGENT_SKILLS.find((skill) => skill.name === name)!;
-      return cli.length ? cli.map((line) => `kh ${line}`) : [`/${name}`];
+      return cli.length ? cli.map((line) => `linkwell ${line}`) : [`/${name}`];
     });
     expect(text.slice(0, expected.length)).toEqual(expected);
-    expect(panel().textContent).toContain("Each command starts with kh, short for knowledge-hub.");
+    expect(panel().textContent).toContain("Each command starts with linkwell. kh and knowledge-hub work too.");
     expect(panel().textContent).toContain("Agent only");
     for (const line of TERMINAL_ONLY) expect(panel().textContent).toContain(line.split(" <")[0].split(" --")[0]);
-    expect(panel().textContent).toContain("kh --help");
+    expect(panel().textContent).toContain("linkwell --help");
     expect(panel().querySelector<HTMLAnchorElement>('a[href="/help#tasks"]')?.textContent).toBe("Terminal guide");
   });
 }
@@ -67,7 +67,8 @@ it("shows no token or example secret in either view", async () => {
   expect(container.textContent).not.toMatch(/khx_|--token/);
 });
 
-it("the CLI ships the `kh` name every Terminal row starts with, as the same file as `knowledge-hub`", async () => {
-  const { bin } = JSON.parse((await import("node:fs")).readFileSync("tools/knowledge-hub/package.json", "utf8"));
-  expect(bin.kh).toBe(bin["knowledge-hub"]);
+it("the CLI ships the `linkwell` name every Terminal row starts with, with `kh` and `knowledge-hub` as the same file", async () => {
+  const { bin } = JSON.parse((await import("node:fs")).readFileSync("tools/linkwell/package.json", "utf8"));
+  expect(bin.kh).toBe(bin.linkwell);
+  expect(bin["knowledge-hub"]).toBe(bin.linkwell);
 });

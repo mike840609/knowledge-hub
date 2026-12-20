@@ -316,12 +316,12 @@ test.describe("named-recipient share routing", () => {
       for (const [visit, opens] of [[path, `/s/${token}/open`], [unknownPath, `${unknownPath}/open`]]) {
         await page.goto(`${anonymous}${visit}`);
         await expect(page.getByRole("heading", { name: "This link is not available" })).toBeVisible(ROUND_TRIP);
-        await expect(page.getByRole("link", { name: "If this was shared with you, open it in the Hub", exact: true })).toHaveAttribute("href", opens);
+        await expect(page.getByRole("link", { name: "If this was shared with you, open it in Linkwell", exact: true })).toHaveAttribute("href", opens);
         titles.push(await page.title());
       }
       expect(titles[0]).toBe(titles[1]);
       await page.goto(`${anonymous}${path}?d=0199f300-0000-7000-8000-0000000000aa`);
-      await expect(page.getByRole("link", { name: "If this was shared with you, open it in the Hub", exact: true })).toHaveAttribute("href", `/s/${token}/open?d=0199f300-0000-7000-8000-0000000000aa`);
+      await expect(page.getByRole("link", { name: "If this was shared with you, open it in Linkwell", exact: true })).toHaveAttribute("href", `/s/${token}/open?d=0199f300-0000-7000-8000-0000000000aa`);
     } finally {
       await context.close();
     }

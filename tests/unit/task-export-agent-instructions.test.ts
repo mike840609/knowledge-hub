@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseTaskContent } from "@/modules/task-knowledge/domain/task-artifact";
 
 const ROOT = process.cwd();
-const AGENT = path.join(ROOT, "tools/knowledge-hub/agent");
-const CLI = path.join(ROOT, "tools/knowledge-hub/bin/knowledge-hub.mjs");
+const AGENT = path.join(ROOT, "tools/linkwell/agent");
+const CLI = path.join(ROOT, "tools/linkwell/bin/linkwell.mjs");
 const skill = () => readFileSync(path.join(AGENT, "hub-export/SKILL.md"), "utf8");
 const adapter = () => readFileSync(path.join(AGENT, "opencode/hub-export.md"), "utf8");
 
@@ -29,7 +29,7 @@ describe("the shared hub-export Skill", () => {
 
   it("names every export command and the meaning of exit codes 2, 3 and 4", () => {
     const text = skill();
-    for (const command of ["export --new", "export --task", "export --retry", "export --discard"]) expect(text).toContain(`knowledge-hub ${command}`);
+    for (const command of ["export --new", "export --task", "export --retry", "export --discard"]) expect(text).toContain(`linkwell ${command}`);
     for (const code of ["2", "3", "4"]) expect(text).toMatch(new RegExp(`exit(?: code)? ${code}\\b`, "i"));
   });
 
@@ -89,7 +89,7 @@ describe("the shared hub-export Skill", () => {
 
   it("mentions no credential file, token or header", () => {
     for (const text of [skill(), adapter()]) {
-      expect(text).not.toMatch(/x-knowledge-hub-export-token/i);
+      expect(text).not.toMatch(/x-(knowledge-hub|linkwell)-export-token/i);
       expect(text).not.toMatch(/credentials?\//i);
       expect(text).not.toMatch(/\btoken\b/i);
     }
@@ -100,7 +100,7 @@ describe("the OpenCode adapter", () => {
   it("delegates to the installed Skill and has no workflow of its own", () => {
     const text = adapter();
     expect(text).toContain("{{SKILL_PATH}}");
-    expect(text).not.toContain("knowledge-hub export");
+    expect(text).not.toContain("linkwell export");
     expect(text).not.toMatch(/^\s*\d+\.\s/m);
   });
 });
@@ -112,7 +112,7 @@ describe("the setup docs", () => {
     expect(block).not.toBeNull();
     // What the CLI sends: the example plus the completion time it sets.
     expect(() => parseTaskContent({ completedAt: "2026-11-05T10:00:00Z", ...JSON.parse(block![1]) })).not.toThrow();
-    for (const command of ["/cli/knowledge-hub.tgz", "configure --rotate", "export --retry", "install-agent"]) expect(text).toContain(command);
+    for (const command of ["/cli/linkwell.tgz", "configure --rotate", "export --retry", "install-agent"]) expect(text).toContain(command);
     expect(text).not.toContain("configure --from");
     expect(text).not.toContain("npm pack");
   });
@@ -125,7 +125,7 @@ describe("the setup docs", () => {
 
   it.each(["docs/task-export-setup.md", "docs/task-export-setup.zh-TW.md"])("%s names the read commands and carries its upgrade note", (doc) => {
     const text = readFileSync(path.join(ROOT, doc), "utf8");
-    for (const command of ["knowledge-hub search", "knowledge-hub read", "knowledge-hub status"]) expect(text).toContain(command);
+    for (const command of ["linkwell search", "linkwell read", "linkwell status"]) expect(text).toContain(command);
     const note = doc.endsWith("zh-TW.md")
       ? "從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。"
       : "From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page.";
@@ -133,7 +133,7 @@ describe("the setup docs", () => {
   });
 });
 
-describe("knowledge-hub install-agent", () => {
+describe("linkwell install-agent", () => {
   let home: string;
   beforeEach(() => { home = mkdtempSync(path.join(tmpdir(), "kh-agent-")); });
   afterEach(() => rmSync(home, { recursive: true, force: true }));
@@ -197,7 +197,7 @@ describe("knowledge-hub install-agent", () => {
   it("refuses to overwrite a same-named file it never installed", () => {
     expect(install("--claude").status).toBe(0);
     rmSync(path.join(home, ".local"), { recursive: true, force: true });
-    rmSync(path.join(home, ".config/knowledge-hub"), { recursive: true, force: true });
+    rmSync(path.join(home, ".config/linkwell"), { recursive: true, force: true });
     writeFileSync(skillPath(), "someone else's skill\n");
     expect(install().status).toBe(2);
     expect(readFileSync(skillPath(), "utf8")).toBe("someone else's skill\n");

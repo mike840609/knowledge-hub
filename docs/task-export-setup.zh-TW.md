@@ -1,35 +1,35 @@
 # 任務匯出設定
 
-把用 Claude Code 或 OpenCode 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
+把用 Claude Code 或 OpenCode 完成的任務，存成 Linkwell My Space 裡的任務結果。
 匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Documents」來源中建立與更新文件，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-push`）才會送出。
 
-[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [文件](README.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md)
+[English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [文件](README.zh-TW.md) · [Linkwell](../README.zh-TW.md)
 
 ## 升級須知
 
-要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
+要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `linkwell install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
 從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。若要完全停止某把 token 的讀取，請到 Agents 頁撤銷它；撤銷也會一併停止匯出。
 
 ## 1. 建立 binding
 
-在 Knowledge Hub 開啟 My Space 側欄的 **Agents**，替 binding 取個標籤（例如所在的機器），
+在 Linkwell 開啟 My Space 側欄的 **Agents**，替 binding 取個標籤（例如所在的機器），
 然後建立。頁面只會顯示一次這個 binding 專用的設定指令，指令裡包含它的密鑰。請立刻用 **Copy setup line** 按鈕複製，之後不會再顯示。
 如果弄丟了，請在 Agents 頁使用 **Rotate token** 取得新的一行。
 
 頁面上的密鑰會遮蔽顯示（`khx_••••••••` 加上最後四個字元），截圖或分享螢幕時不會帶出密鑰；複製按鈕仍會複製完整、可用的一行。
 按 **Show token** 可看到完整密鑰，再按一次就重新遮蔽。
-請勿手動複製遮蔽後的文字：`knowledge-hub configure` 會拒絕含有 `•` 的密鑰（結束碼 2），並提示改用 **Copy setup line** 或 **Show token**。
+請勿手動複製遮蔽後的文字：`linkwell configure` 會拒絕含有 `•` 的密鑰（結束碼 2），並提示改用 **Copy setup line** 或 **Show token**。
 
 ## 2. 每台機器執行一次設定指令
 
 需要 Node.js 20.19 以上。執行頁面顯示的那一行：
 
 ```bash
-npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure --hub-url https://km.example.com --binding-id <binding-id> --token <secret>
+npm install -g https://km.example.com/cli/linkwell.tgz && linkwell install-agent && linkwell configure --hub-url https://km.example.com --binding-id <binding-id> --token <secret>
 ```
 
-- `npm install -g` 安裝 Hub 自己提供的 `knowledge-hub` 指令，版本一定和伺服器一致。
+- `npm install -g` 安裝 Linkwell 自己提供的 `linkwell` 指令，版本一定和伺服器一致。
 - `install-agent` 在 `~/.claude/skills/hub-export/SKILL.md` 安裝 Claude Code Skill，並在
   `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-push`、`hub-feedback`、`hub-revise` 也以同樣方式安裝。
   它不會覆寫你改過的檔案；加 `--force` 才會取代。加 `--claude` 只裝 Claude Code。
@@ -47,15 +47,15 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
   不要為此輪替這個 binding 的密鑰：輪替會讓仍使用舊密鑰的機器停止運作。兩台機器都會匯出到同一個 My Space。
 - **同一台機器上的第二個 binding：** 在 `configure` 與每次 `export` 加上 `--profile <name>`。
 - **輪替密鑰：** 在 Agents 頁輪替，頁面會顯示新的設定指令，執行它就會取代已存的密鑰。
-  （也可以執行 `knowledge-hub configure --rotate <binding-id>`，在提示貼上該指令中 `--token` 後面的值。）
+  （也可以執行 `linkwell configure --rotate <binding-id>`，在提示貼上該指令中 `--token` 後面的值。）
 
 Agent 用路徑寫的 Wiki 引用，只要 My Space 裡恰好有一個已同步資料夾有該路徑，就會連到那一頁。
 
 ## 3. 匯出任務
 
 完成任務後輸入 `/hub-export`。Agent 會寫一段任務的簡短描述，pipe 給
-`knowledge-hub export --new`，並回報 URL 與 Task ID。之後要更新這筆匯出，請 Agent
-更新即可；它會執行 `knowledge-hub export --task <task-id>`。
+`linkwell export --new`，並回報 URL 與 Task ID。之後要更新這筆匯出，請 Agent
+更新即可；它會執行 `linkwell export --task <task-id>`。
 
 Agent 寫出的內容長這樣，完成時間由指令補上：
 
@@ -80,22 +80,22 @@ Agent 寫出的內容長這樣，完成時間由指令補上：
 Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，不會改變文件。寫入文件見下一節。
 
 以下每個指令也可以不經過 Agent，由你自己在終端機執行。Agents 頁的 Skills 清單切到 **Terminal**
-會列出每個 skill 對應的指令，`knowledge-hub --help` 則列出全部指令與旗標。
+會列出每個 skill 對應的指令，`linkwell --help` 則列出全部指令與旗標。
 
-- `knowledge-hub search <words>` 搜尋使用中的文件。加上 `--tasks` 則改為搜尋你的任務結果。
+- `linkwell search <words>` 搜尋使用中的文件。加上 `--tasks` 則改為搜尋你的任務結果。
   每筆結果會印出 ID、路徑（沒有路徑時為 `-`）、標題，以及縮排的摘要；`No results.`
   是正常結果，結束碼仍是 0。
-- `knowledge-hub read <path-or-id>` 以來源路徑或文件 ID 印出一篇文件目前的 Markdown。
-  `knowledge-hub read --task <task-result-id>` 則以 JSON 印出一筆任務結果。
-- `knowledge-hub status` 只讀取這台機器的本機設定。它不連線、不印出密鑰；結束碼 0
+- `linkwell read <path-or-id>` 以來源路徑或文件 ID 印出一篇文件目前的 Markdown。
+  `linkwell read --task <task-result-id>` 則以 JSON 印出一筆任務結果。
+- `linkwell status` 只讀取這台機器的本機設定。它不連線、不印出密鑰；結束碼 0
   表示 binding 與它的 token 都存在。
 
 範例：
 
 ```bash
-knowledge-hub search "login redirect"
-knowledge-hub read architecture/auth.md
-knowledge-hub status
+linkwell search "login redirect"
+linkwell read architecture/auth.md
+linkwell status
 ```
 
 同一台機器上的第二個 binding，請在任一指令加上 `--profile <name>`。
@@ -111,7 +111,7 @@ knowledge-hub status
 
 ## 5. 文件
 
-文件在這裡指你放在專案裡的一個 Markdown 檔，例如 RFC、提案、設計文件或 runbook。`/hub-push docs/rfc-login.md` 把它存成 My Space「Agent Documents」來源中的一篇文件（第一次使用時由 Hub 建立該來源），`/hub-feedback` 讀取審閱者對它的留言，再次 `/hub-push` 同一個檔案則儲存你的修改。兩者都只在你輸入時執行。token 只能在「Agent Documents」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
+文件在這裡指你放在專案裡的一個 Markdown 檔，例如 RFC、提案、設計文件或 runbook。`/hub-push docs/rfc-login.md` 把它存成 My Space「Agent Documents」來源中的一篇文件（第一次使用時由 Linkwell 建立該來源），`/hub-feedback` 讀取審閱者對它的留言，再次 `/hub-push` 同一個檔案則儲存你的修改。兩者都只在你輸入時執行。token 只能在「Agent Documents」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
 
 輸入 `/hub-revise docs/rfc-login.md <documentId>`，讓 Agent 依未結案的留言修訂本機檔案。看過差異與待確認的討論後，再用 `/hub-push` 上傳。
 
@@ -125,7 +125,7 @@ knowledge-hub status
 Sessions expire after 8 hours of inactivity and return the user to `/login`.
 ```
 
-2. **審閱者在 Knowledge Hub 留下的未解決問題：**
+2. **審閱者在 Linkwell 留下的未解決問題：**
    > 「如果草稿有尚未儲存的編輯時 session 過期，會發生什麼事？請說明表單內容是否會保留。」
 
 3. **執行 `/hub-revise docs/rfc-login.md doc-example-001` 後的本機 diff：**
@@ -137,13 +137,13 @@ Sessions expire after 8 hours of inactivity and return the user to `/login`.
 +Sessions expire after 8 hours of inactivity and return the user to `/login`, preserving unsaved form input in local storage until sign-in completes.
 ```
 
-4. **推送前先檢視修改：** `/hub-revise` 只會修改本機檔案、回報每個討論串已套用或暫緩，並維持 Hub 上的討論串開啟。請先檢視前後差異（看 Agent 顯示的 diff 摘要或執行 `git diff docs/rfc-login.md`），確認無誤後再明確輸入 `/hub-push docs/rfc-login.md`，才會把新 revision 存回 Hub。
+4. **推送前先檢視修改：** `/hub-revise` 只會修改本機檔案、回報每個討論串已套用或暫緩，並維持 Linkwell 上的討論串開啟。請先檢視前後差異（看 Agent 顯示的 diff 摘要或執行 `git diff docs/rfc-login.md`），確認無誤後再明確輸入 `/hub-push docs/rfc-login.md`，才會把新 revision 存回 Linkwell。
 
-- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
-- `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <拉取副本>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
-- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `knowledge-hub doc list` 依標題找到文件（超過 100 份時改從文件網址取得 ID），`doc pull` 成一份拉取副本，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub doc attach --doc <id> --base <revisionId> --file <你的檔案>`。拉取副本請放在 git 會忽略的暫存目錄（目錄裡放一個內容為 `*` 的 `.gitignore`），不要提交、上傳或 attach 它，用完就刪除。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
-- **標題重複：** `doc new` 會拒絕「Agent Documents」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份文件，照上面的方式 attach；若是另一份文件，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Hub 改過名的文件不會被找到。若 `doc new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。
-- `knowledge-hub feedback <documentId> [--all]` 印出文件上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `doc list` 找出 ID。它只列出最近更新的 100 份；若顯示 `"hasMore": true`，舊文件可能同名，請改從文件網址取得 ID。
+- `linkwell doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
+- `linkwell doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Linkwell 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `linkwell doc pull <id> --out <拉取副本>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
+- **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `linkwell doc list` 依標題找到文件（超過 100 份時改從文件網址取得 ID），`doc pull` 成一份拉取副本，把 Linkwell 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `linkwell doc attach --doc <id> --base <revisionId> --file <你的檔案>`。拉取副本請放在 git 會忽略的暫存目錄（目錄裡放一個內容為 `*` 的 `.gitignore`），不要提交、上傳或 attach 它，用完就刪除。attach 不會寫入 Linkwell，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
+- **標題重複：** `doc new` 會拒絕「Agent Documents」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份文件，照上面的方式 attach；若是另一份文件，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Linkwell 改過名的文件不會被找到。若 `doc new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。
+- `linkwell feedback <documentId> [--all]` 印出文件上可見的討論：預設是未解決的討論串，加 `--all` 則包含已解決的。被隱藏與已撤回的留言不會出現。只有標題時，用 `doc list` 找出 ID。它只列出最近更新的 100 份；若顯示 `"hasMore": true`，舊文件可能同名，請改從文件網址取得 ID。
 - 每個指令都能加 `--profile <name>`，和其他指令相同；名稱不是單純的 slug 時改用 `--profile-b64 <encoded>`。Skill 只有在你於要求中指定 profile 時才使用第二個 binding，否則使用預設的那一個。
 
 **Skill 的使用流程。** Agents 頁面也用同樣的方式分組：
@@ -157,15 +157,15 @@ flowchart LR
     E["/hub-export"]
   end
   subgraph cycle ["文件循環"]
-    P["/hub-push"] --> H["在 Hub 分享（你）"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
+    P["/hub-push"] --> H["在 Linkwell 分享（你）"] --> F["/hub-feedback"] --> V["/hub-revise"] --> P
   end
 ```
 
-**誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享文件仍是在 Hub 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Documents」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
+**誰能編輯。** 分享連結的收件者討論，只有擁有者能編輯。分享文件仍是在 Linkwell 裡由你手動完成：你為想要的對象建立分享，他們針對段落留言，你再請 Agent 讀取回饋並更新檔案。token 不能分享、不能留言，也不能改變「Agent Documents」以外的任何文件。新的 revision 不會通知審閱者，請自行告知。
 
-**審閱者留言需要 Hub 開啟審閱寫入：** 在伺服器設定 `KM_REVIEW_WRITES_ENABLED=true`。未開啟時，收件者可以讀取分享但不能留言，`/hub-feedback` 只會找到既有的討論。上傳與更新文件不受影響。
+**審閱者留言需要 Linkwell 開啟審閱寫入：** 在伺服器設定 `KM_REVIEW_WRITES_ENABLED=true`。未開啟時，收件者可以讀取分享但不能留言，`/hub-feedback` 只會找到既有的討論。上傳與更新文件不受影響。
 
-如果「Agent Documents」已被封存，寫入會被拒絕（結束碼 4）；請在 Knowledge Hub 還原該來源後再執行一次。
+如果「Agent Documents」已被封存，寫入會被拒絕（結束碼 4）；請在 Linkwell 還原該來源後再執行一次。
 
 ## 匯出沒有成功時
 
@@ -173,18 +173,18 @@ flowchart LR
 
 | 結束碼 | 意義 | 該做什麼 |
 |---|---|---|
-| 0 | 已存進 Knowledge Hub | 不用做任何事 |
+| 0 | 已存進 Linkwell | 不用做任何事 |
 | 2 | 在本機被拒絕，沒有送出任何東西 | 修正內容，或先重試列出的匯出 |
-| 3 | 沒有可信的回應（網路、逾時、伺服器錯誤） | 稍後執行 `knowledge-hub export --retry <task-id>` |
+| 3 | 沒有可信的回應（網路、逾時、伺服器錯誤） | 稍後執行 `linkwell export --retry <task-id>` |
 | 4 | 需要你的動作（密鑰已輪替、任務已封存、revision 被拒） | 照印出的下一步做 |
 
-- 沒有得到回應的匯出**可能已經存進去了**。用 `knowledge-hub export --retry <task-id>`
-  重試：Hub 能辨識完全相同的重送，所以重試不會產生第二份。
+- 沒有得到回應的匯出**可能已經存進去了**。用 `linkwell export --retry <task-id>`
+  重試：Linkwell 能辨識完全相同的重送，所以重試不會產生第二份。
 - 只要有較早的匯出尚未確認，`--new` 就會被拒並列出它。請先重試它。
-- `knowledge-hub export --discard <task-id>` 只在本機放棄一筆未確認的匯出，不會從
-  Knowledge Hub 刪除任何東西；如果它可能已經存進去，請優先用 `--retry`。
+- `linkwell export --discard <task-id>` 只在本機放棄一筆未確認的匯出，不會從
+  Linkwell 刪除任何東西；如果它可能已經存進去，請優先用 `--retry`。
 
-## Knowledge Hub 的回應
+## Linkwell 的回應
 
 `POST /api/task-results/ingest` 只接受放在專用 header 的匯出密鑰；瀏覽器 session 或
 `Authorization` header 在這裡一律不被接受。

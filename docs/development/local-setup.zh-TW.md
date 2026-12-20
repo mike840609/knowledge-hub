@@ -2,7 +2,7 @@
 
 [English](local-setup.md) | **繁體中文**
 
-Knowledge Hub 使用 Node.js `>=20.19.0 <25`、npm、Docker 與 MariaDB 10.11 Compose 服務。Repository 在 [`.node-version`](../../.node-version) 固定 Node.js `24.19.0`。
+Linkwell 使用 Node.js `>=20.19.0 <25`、npm、Docker 與 MariaDB 10.11 Compose 服務。Repository 在 [`.node-version`](../../.node-version) 固定 Node.js `24.19.0`。
 
 ## 啟動本機環境
 

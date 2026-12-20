@@ -54,7 +54,7 @@ function english(limits: GuideLimits): GuideContent {
   return {
     title: "Folder format and import rules",
     intro:
-      "What a folder of Markdown files needs for Knowledge Hub to import it: the files, the links and the limits.",
+      "What a folder of Markdown files needs for Linkwell to import it: the files, the links and the limits.",
     sections: [
       {
         id: "example",
@@ -85,13 +85,13 @@ function english(limits: GuideLimits): GuideContent {
         body: [
           {
             kind: "p",
-            text: "Any tool or agent that writes Markdown files into a folder works, as long as the result passes this checklist. Knowledge Hub does not need to know which tool wrote it.",
+            text: "Any tool or agent that writes Markdown files into a folder works, as long as the result passes this checklist. Linkwell does not need to know which tool wrote it.",
           },
           {
             kind: "ol",
             items: [
               "A title for every file: a `title` in the frontmatter, or a first `# H1` heading.",
-              "Links in a form Knowledge Hub resolves: `[[Title]]`, `[[folder/Note]]`, or a relative `.md` link such as `[text](../folder/note.md)`.",
+              "Links in a form Linkwell resolves: `[[Title]]`, `[[folder/Note]]`, or a relative `.md` link such as `[text](../folder/note.md)`.",
               `No Markdown file larger than ${fileLimit}.`,
               "No attachments to rely on: images and other non-Markdown files are kept as references only; there is no binary attachment storage.",
               "Keep every file inside the folder you choose (links between files may still use `../`).",
@@ -171,7 +171,7 @@ function traditionalChinese(limits: GuideLimits): GuideContent {
   return {
     title: "資料夾格式與匯入規則",
     intro:
-      "Knowledge Hub 能匯入的 Markdown 資料夾需要符合什麼：檔案、連結與限制。",
+      "Linkwell 能匯入的 Markdown 資料夾需要符合什麼：檔案、連結與限制。",
     sections: [
       {
         id: "example",
@@ -202,13 +202,13 @@ function traditionalChinese(limits: GuideLimits): GuideContent {
         body: [
           {
             kind: "p",
-            text: "只要工具或代理會把 Markdown 檔案寫進資料夾，產出的結果通過下面的檢查清單就可以匯入。Knowledge Hub 不需要知道是哪個工具寫的。",
+            text: "只要工具或代理會把 Markdown 檔案寫進資料夾，產出的結果通過下面的檢查清單就可以匯入。Linkwell 不需要知道是哪個工具寫的。",
           },
           {
             kind: "ol",
             items: [
               "每個檔案都有標題：frontmatter 裡的 `title`，或是第一個 `# H1` 標題。",
-              "連結要用 Knowledge Hub 解析得了的寫法：`[[Title]]`、`[[folder/Note]]`，或相對路徑的 `.md` 連結，例如 `[文字](../folder/note.md)`。",
+              "連結要用 Linkwell 解析得了的寫法：`[[Title]]`、`[[folder/Note]]`，或相對路徑的 `.md` 連結，例如 `[文字](../folder/note.md)`。",
               `沒有任何 Markdown 檔案大於 ${fileLimit}。`,
               "不要依賴附件：圖片與其他非 Markdown 檔案只會保留為參照，系統不儲存二進位附件。",
               "讓每個檔案都留在你所選的資料夾之內（檔案之間的連結仍然可以使用 `../`）。",

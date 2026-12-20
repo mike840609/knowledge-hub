@@ -33,7 +33,7 @@ describe("Markdown image URL policy (issue #20)", () => {
     expect(isAllowedMarkdownImageSrc("https://hub.example/assets/x.png")).toBe(false);
   });
 
-  it("allows relative Knowledge Hub asset URLs", () => {
+  it("allows relative Linkwell asset URLs", () => {
     expect(isAllowedMarkdownImageSrc("/assets/x.png", { origin: ORIGIN })).toBe(true);
     expect(isAllowedMarkdownImageSrc("./assets/x.png", { origin: ORIGIN })).toBe(true);
     expect(isAllowedMarkdownImageSrc("../assets/x.png", { origin: ORIGIN })).toBe(true);

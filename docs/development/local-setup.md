@@ -2,7 +2,7 @@
 
 **English** | [繁體中文](local-setup.zh-TW.md)
 
-Knowledge Hub runs on Node.js `>=20.19.0 <25`, npm, Docker, and the MariaDB 10.11 Compose service. The repository pins Node.js `24.19.0` in [`.node-version`](../../.node-version).
+Linkwell runs on Node.js `>=20.19.0 <25`, npm, Docker, and the MariaDB 10.11 Compose service. The repository pins Node.js `24.19.0` in [`.node-version`](../../.node-version).
 
 ## Start the local stack
 

@@ -7,7 +7,7 @@ COPY next.config.ts tsconfig.json next-env.d.ts eslint.config.mjs postcss.config
 COPY scripts/build.mjs scripts/pack-cli.mjs scripts/
 COPY scripts/db/migrate.ts scripts/db/
 COPY scripts/eslint/ scripts/eslint/
-COPY tools/knowledge-hub/ tools/knowledge-hub/
+COPY tools/linkwell/ tools/linkwell/
 COPY src/ src/
 COPY public/ public/
 # Bundle the existing migration CLI (including its locked driver), leaving

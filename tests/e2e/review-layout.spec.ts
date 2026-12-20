@@ -432,7 +432,7 @@ test("saved-share actions coexist with comments on mobile without overflow", asy
   expect((await bar.boundingBox())!.height).toBeLessThanOrEqual(57);
   const saved = (await page.getByRole("button", { name: "Saved", exact: true }).boundingBox())!;
   const entry = (await page.getByRole("button", { name: /^Comments\b/, expanded: false }).boundingBox())!;
-  const open = (await bar.getByRole("link", { name: "Open in Knowledge Hub" }).boundingBox())!;
+  const open = (await bar.getByRole("link", { name: "Open in Linkwell" }).boundingBox())!;
   for (const box of [saved, open]) expect(Math.abs(box.y - entry.y)).toBeLessThanOrEqual(2);
   expect(open.x + open.width).toBeLessThanOrEqual(390);
   await page.getByRole("button", { name: "Dismiss" }).click();

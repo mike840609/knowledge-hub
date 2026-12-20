@@ -201,12 +201,12 @@ pass.
   `docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md` §3,
   `docs/superpowers/specs/2026-11-10-agent-read-access-design.md` §3).
   `POST /api/task-results/ingest`, the four paths `/api/agent/search`,
-  `/api/agent/documents`, `/api/agent/tasks` and `/api/agent/agent-documents`, and `GET /cli/knowledge-hub.tgz`
-  are exempt from the site password and Google sign-in, each by exact pathname
+  `/api/agent/documents`, `/api/agent/tasks` and `/api/agent/agent-documents`, and `GET /cli/linkwell.tgz`
+  (with `/cli/knowledge-hub.tgz` kept as an alias) are exempt from the site password and Google sign-in, each by exact pathname
   only (`src/lib/auth-paths.ts`, `src/lib/site-password.ts`). The agent paths
   authenticate by the export credential (agent read access design §4). The
   tarball serves no content: only the CLI and its Skill, the same bytes for
-  everyone, because `npm install` sends no session (design, Amendment 2).
+  everyone, because `npm install` sends no session (design, Amendment 2). The export header is `x-linkwell-export-token`; the old `x-knowledge-hub-export-token` and the `knowledge-hub`/`kh` bins are kept for older CLIs (`tools/linkwell`).
 - **`org_code` does not decide access.** It answers which company org a user
   belongs to; workspace membership answers what they can open. Cross-org
   membership is legal and same-org membership is not automatic.
@@ -315,6 +315,8 @@ docs/superpowers/
 Current behaviour is defined by the canonical phase spec plus its
 implementation plan, listed in the "Current canonical documents" table of
 `docs/development/maintainers.md` (keep its `.zh-TW.md` companion in step).
+The project was renamed from Knowledge Hub to Linkwell; what changed and what kept its old name is in
+`docs/superpowers/specs/2026-12-18-rename-to-linkwell-design.md`.
 Documents marked *architecture history* record why a decision changed and are
 **not** a patch layer to apply on top of canonical docs — read the canonical
 spec for what to do now, history only for why.

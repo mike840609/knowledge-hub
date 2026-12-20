@@ -7,7 +7,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parseTaskArtifact, parseTaskContent } from "@/modules/task-knowledge/domain/task-artifact";
 
-const CLI = path.join(process.cwd(), "tools/knowledge-hub/bin/knowledge-hub.mjs");
+const CLI = path.join(process.cwd(), "tools/linkwell/bin/linkwell.mjs");
 const FIXTURES = path.join(process.cwd(), "tests/fixtures/task-artifact");
 const B1 = "0192f0a4-1b2c-7d3e-8f40-0000000000b1";
 const B2 = "0192f0a4-1b2c-7d3e-8f40-0000000000b2";
@@ -21,12 +21,13 @@ const content = (overrides: Record<string, unknown> = {}) => JSON.stringify({ ..
 type Reply = { status: number; body?: unknown; raw?: string; location?: string } | "timeout";
 type Received = { token: string | undefined; body: Buffer; json: Record<string, unknown> };
 
-/** A stand-in Knowledge Hub: answers from a queue, else accepts as the configured binding would. */
+/** A stand-in Linkwell: answers from a queue, else accepts as the configured binding would. */
 class FakeHub {
   private server!: Server;
   private sockets = new Set<Socket>();
   replies: Reply[] = [];
   received: Received[] = [];
+  tokenHeader = "x-linkwell-export-token";
   bindingId = B1;
   url = "";
 
@@ -48,7 +49,7 @@ class FakeHub {
     for await (const chunk of request) chunks.push(chunk as Buffer);
     const body = Buffer.concat(chunks);
     const json = JSON.parse(body.toString("utf8"));
-    this.received.push({ token: request.headers["x-knowledge-hub-export-token"] as string | undefined, body, json });
+    this.received.push({ token: request.headers[this.tokenHeader] as string | undefined, body, json });
     const reply = this.replies.shift() ?? { status: 201, body: { taskResultId: `tr-${json.taskId}`, revisionNo: json.artifactRevision, bindingId: this.bindingId, url: "/w/w1/tasks/tr" } };
     if (reply === "timeout") return;
     response.writeHead(reply.status, { "content-type": reply.raw === undefined ? "application/json" : "text/html", ...(reply.location ? { location: reply.location } : {}) });
@@ -68,7 +69,7 @@ function run(args: string[], options: { stdin?: string; stdinChunks?: Buffer[]; 
   return new Promise((resolve) => {
     const spawnOptions = {
       cwd: options.cwd ?? project,
-      env: { NODE_ENV: "test" as const, HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", KNOWLEDGE_HUB_TIMEOUT_MS: "1500" },
+      env: { NODE_ENV: "test" as const, HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", LINKWELL_TIMEOUT_MS: "1500" },
     };
     // Execute generated hints through the platform's real shell, not only
     // through Node's argv-based spawn (which would hide shell-quoting bugs).
@@ -145,6 +146,13 @@ describe("configure", () => {
   });
 
   const credentialFiles = () => filesUnder(home).filter((file) => file.includes(`${path.sep}credentials${path.sep}`));
+
+  it("exports to a pre-Linkwell server without replaying the write", async () => {
+    await configure(["--profile", "legacy"]);
+    hub.tokenHeader = "x-knowledge-hub-export-token";
+    expect((await run(["export", "--new", "--profile", "legacy"], { stdin: content() })).code).toBe(0);
+    expect(hub.received.map(request => request.token)).toEqual([TOKEN]);
+  });
 
   it("takes the token from --token, so the setup line configures in one paste", async () => {
     const result = await run(["configure", "--hub-url", hub.url, "--binding-id", B1, "--token", TOKEN, "--allow-insecure-localhost"]);
@@ -223,6 +231,24 @@ describe("configure", () => {
     }
   });
 
+  it("keeps an unconfirmed legacy revision after restoring only state and reconfiguring", async () => {
+    const legacy = path.join(home, process.platform === "win32" ? "AppData/Roaming" : ".config", "knowledge-hub");
+    mkdirSync(legacy, { recursive: true });
+    expect((await configure()).code).toBe(0);
+    hub.replies.push(error(503, "UNAVAILABLE"));
+    const pending = await exportNew();
+    expect(pending.code).toBe(3);
+    rmSync(legacy, { recursive: true });
+    expect((await configure()).code).toBe(0);
+
+    const blocked = await exportNew();
+    expect(blocked.code).toBe(2);
+    expect(blocked.out).toContain(`--retry ${taskIdOf(pending.out)}`);
+    expect(hub.received).toHaveLength(1);
+    expect((await run(["export", "--retry", taskIdOf(pending.out)])).code).toBe(0);
+    expect(hub.received[1].body.equals(hub.received[0].body)).toBe(true);
+  });
+
   it("an unconfirmed export from one project blocks --new from another, listing its --retry", async () => {
     const other = realpathSync(mkdtempSync(path.join(tmpdir(), "kh-other-")));
     try {
@@ -232,7 +258,7 @@ describe("configure", () => {
       expect(pending.code).toBe(3);
       const blocked = await run(["export", "--new"], { stdin: content({ title: "Different work" }), cwd: other });
       expect(blocked.code).toBe(2);
-      expect(blocked.out).toContain(`knowledge-hub export --retry ${taskIdOf(pending.out)}`);
+      expect(blocked.out).toContain(`linkwell export --retry ${taskIdOf(pending.out)}`);
       expect(hub.received).toHaveLength(1);
     } finally {
       rmSync(other, { recursive: true, force: true });
@@ -242,7 +268,7 @@ describe("configure", () => {
   it("refuses an export before configure, naming configure", async () => {
     const result = await exportNew();
     expect(result.code).toBe(2);
-    expect(result.out).toContain("knowledge-hub configure");
+    expect(result.out).toContain("linkwell configure");
     expect(result.out).not.toContain("--from");
     expect(hub.received).toHaveLength(0);
   });
@@ -284,30 +310,30 @@ describe("non-default profile recovery commands", () => {
     const first = await run(["export", "--new", ...profileFlag], { stdin: content({ title: "First" }) });
     expect(first.code).toBe(3);
     const taskId = taskIdOf(first.out);
-    expect(first.out).toContain(`knowledge-hub export --retry ${taskId} ${suffix}`);
+    expect(first.out).toContain(`linkwell export --retry ${taskId} ${suffix}`);
 
     const blocked = await run(["export", "--new", ...profileFlag], { stdin: content({ title: "Second" }) });
     expect(blocked.code).toBe(2);
-    expect(blocked.out).toContain(`knowledge-hub export --retry ${taskId} ${suffix}`);
+    expect(blocked.out).toContain(`linkwell export --retry ${taskId} ${suffix}`);
 
-    const printedRetry = first.out.match(/knowledge-hub export --retry [^\r\n]+/)?.[0] ?? "";
+    const printedRetry = first.out.match(/linkwell export --retry [^\r\n]+/)?.[0] ?? "";
     expect(printedRetry).toContain(suffix);
     const retried = await run(printedRetry.split(" ").slice(1), { viaShell: true });
     expect(retried.code).toBe(0);
-    expect(retried.out).toContain(`knowledge-hub export --task ${taskId} ${suffix}`);
+    expect(retried.out).toContain(`linkwell export --task ${taskId} ${suffix}`);
 
     hub.replies.push(error(503, "WORKSPACE_BUSY"));
     const update = await run(["export", "--task", taskId, ...profileFlag], { stdin: content({ summary: "Next revision" }) });
     expect(update.code).toBe(3);
-    expect(update.out).toContain(`knowledge-hub export --retry ${taskId} ${suffix}`);
+    expect(update.out).toContain(`linkwell export --retry ${taskId} ${suffix}`);
 
     const blockedUpdate = await run(["export", "--task", taskId, ...profileFlag], { stdin: content({ summary: "Another revision" }) });
     expect(blockedUpdate.code).toBe(2);
-    expect(blockedUpdate.out).toContain(`knowledge-hub export --retry ${taskId} ${suffix}`);
+    expect(blockedUpdate.out).toContain(`linkwell export --retry ${taskId} ${suffix}`);
 
     const retriedUpdate = await run(["export", "--retry", taskId, ...profileFlag]);
     expect(retriedUpdate.code).toBe(0);
-    expect(retriedUpdate.out).toContain(`knowledge-hub export --task ${taskId} ${suffix}`);
+    expect(retriedUpdate.out).toContain(`linkwell export --task ${taskId} ${suffix}`);
   });
 
   it("retains the profile on credential errors, discard hints and revision conflicts", async () => {
@@ -315,8 +341,8 @@ describe("non-default profile recovery commands", () => {
     const first = await run(["export", "--new", ...profileFlag], { stdin: content() });
     expect(first.code).toBe(4);
     const taskId = taskIdOf(first.out);
-    expect(first.out).toContain(`knowledge-hub export --retry ${taskId} ${suffix}`);
-    expect(first.out).toContain(`knowledge-hub export --discard ${taskId} ${suffix}`);
+    expect(first.out).toContain(`linkwell export --retry ${taskId} ${suffix}`);
+    expect(first.out).toContain(`linkwell export --discard ${taskId} ${suffix}`);
 
     expect((await run(["export", "--discard", taskId, ...profileFlag])).code).toBe(0);
     const accepted = await run(["export", "--new", ...profileFlag], { stdin: content() });
@@ -325,7 +351,7 @@ describe("non-default profile recovery commands", () => {
     hub.replies.push(error(409, "REVISION_OUT_OF_ORDER", { latestRevisionNo: 2 }));
     const conflict = await run(["export", "--task", confirmedId, ...profileFlag], { stdin: content({ summary: "Update" }) });
     expect(conflict.code).toBe(4);
-    expect(conflict.out).toContain(`knowledge-hub export --task ${confirmedId} ${suffix}`);
+    expect(conflict.out).toContain(`linkwell export --task ${confirmedId} ${suffix}`);
   });
 
   it.each(["dev\'s; echo injected", "中 文 $()"])("prints a portable encoded profile and accepts it when pasted back (%s)", async (trickyProfile) => {
@@ -334,10 +360,10 @@ describe("non-default profile recovery commands", () => {
     expect(result.code).toBe(0);
     const taskId = taskIdOf(result.out);
     const encoded = Buffer.from(trickyProfile, "utf8").toString("base64url");
-    const hint = `knowledge-hub export --task ${taskId} --profile-b64 ${encoded}`;
+    const hint = `linkwell export --task ${taskId} --profile-b64 ${encoded}`;
     expect(result.out).toContain(hint);
     // A copied hint contains only shell-safe tokens, without quoting or expansions.
-    expect(hint).toMatch(/^knowledge-hub export --task [a-f0-9-]+ --profile-b64 [A-Za-z0-9_-]+$/);
+    expect(hint).toMatch(/^linkwell export --task [a-f0-9-]+ --profile-b64 [A-Za-z0-9_-]+$/);
     const recovered = await run(hint.split(" ").slice(1), { stdin: content({ summary: "Updated via printed hint" }), viaShell: true });
     expect(recovered.code).toBe(0);
     expect(hub.received.at(-1)?.json.artifactRevision).toBe(2);
@@ -421,7 +447,7 @@ describe("untrusted answers", () => {
   it("never follows a redirect, so the token reaches no other host", async () => {
     await configure();
     const elsewhere: string[] = [];
-    const other = createServer((request, response) => { elsewhere.push(String(request.headers["x-knowledge-hub-export-token"])); response.end(); });
+    const other = createServer((request, response) => { elsewhere.push(String(request.headers["x-linkwell-export-token"])); response.end(); });
     await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
     const port = (other.address() as { port: number }).port;
     try {
@@ -438,17 +464,17 @@ describe("untrusted answers", () => {
     }
   });
 
-  it.each([404, 401])("keeps the revision for --retry when a %s is not Knowledge Hub's answer", async (status) => {
+  it.each([404, 401])("keeps the revision for --retry when a %s is not Linkwell's answer", async (status) => {
     await configure();
     hub.replies.push({ status, raw: "<html>Not here</html>" });
     const first = await run(["export", "--new"], { stdin: content() });
     expect(first.code).toBe(4);
-    expect(first.out).toMatch(/not Knowledge Hub's answer/i);
+    expect(first.out).toMatch(/not Linkwell's answer/i);
     expect(first.out).not.toContain("configure --rotate");
     expect((await run(["export", "--retry", taskIdOf(first.out)])).code).toBe(0);
   });
 
-  it("treats a 2xx that is not Knowledge Hub's answer as unknown, not as stored or mismatched", async () => {
+  it("treats a 2xx that is not Linkwell's answer as unknown, not as stored or mismatched", async () => {
     await configure();
     hub.replies.push({ status: 200, raw: "<html>sign in</html>" });
     const first = await run(["export", "--new"], { stdin: content() });
@@ -473,7 +499,7 @@ describe("export --new", () => {
     expect(readFileSync(saved).equals(request.body)).toBe(true);
     expect(result.out).toContain(`${hub.url}/w/w1/tasks/tr`);
     expect(result.out).toContain(`Task ID: ${request.json.taskId}`);
-    expect(result.out).toContain(`knowledge-hub export --task ${request.json.taskId}`);
+    expect(result.out).toContain(`linkwell export --task ${request.json.taskId}`);
   });
 
   it.each(["taskId", "artifactRevision", "schemaVersion", "bindingId"])("refuses content carrying %s and sends nothing", async (field) => {
@@ -521,7 +547,7 @@ describe("conformance with the server contract", () => {
 
   it("accepts and rejects the shared fixtures exactly as the server parsers do", async () => {
     // @ts-expect-error -- the CLI is plain JavaScript with no type declarations
-    const { validateArtifact, validateContent } = await import("../../tools/knowledge-hub/src/artifact.mjs");
+    const { validateArtifact, validateContent } = await import("../../tools/linkwell/src/artifact.mjs");
     const cliAccepts = (validate: (raw: unknown) => unknown, raw: unknown) => { try { validate(raw); return true; } catch { return false; } };
     for (const file of ["content/valid-minimal.json", "content/valid-full.json", ...cases("content/invalid")]) {
       const raw = JSON.parse(fixture(file));
@@ -535,7 +561,7 @@ describe("conformance with the server contract", () => {
 
   it("refuses every invalid content fixture by naming a field, not by crashing", async () => {
     // @ts-expect-error -- the CLI is plain JavaScript with no type declarations
-    const { validateContent } = await import("../../tools/knowledge-hub/src/artifact.mjs");
+    const { validateContent } = await import("../../tools/linkwell/src/artifact.mjs");
     for (const file of cases("content/invalid")) {
       let name = "accepted";
       try { validateContent(JSON.parse(fixture(file))); } catch (error) { name = (error as Error).name; }
@@ -568,7 +594,7 @@ describe("unconfirmed revisions", () => {
     expect(blocked.out).toContain(minimal.title);
     expect(blocked.out).toContain(minimal.completedAt);
     expect(blocked.out).toContain(minimal.summary.slice(0, 30));
-    expect(blocked.out).toContain(`knowledge-hub export --retry ${taskId}`);
+    expect(blocked.out).toContain(`linkwell export --retry ${taskId}`);
     hub.replies.push(ok(200));
     const retried = await run(["export", "--retry", taskId]);
     expect(retried.code).toBe(0);
@@ -613,7 +639,7 @@ describe("unconfirmed revisions", () => {
   it("401 names configure --rotate and --discard; TASK_ARCHIVED names restore and --discard", async () => {
     hub.replies.push(error(401, "CREDENTIAL_INVALID"));
     const unauthorized = await exportNew();
-    expect(unauthorized.out).toContain(`knowledge-hub configure --rotate ${B1}`);
+    expect(unauthorized.out).toContain(`linkwell configure --rotate ${B1}`);
     await run(["export", "--discard", taskIdOf(unauthorized.out)]);
     hub.replies.push(error(409, "TASK_ARCHIVED"));
     const archived = await exportNew();
@@ -626,7 +652,7 @@ describe("unconfirmed revisions", () => {
     hub.replies.push(error(409, "REVISION_OUT_OF_ORDER", { latestRevisionNo: 3 }));
     const refused = await run(["export", "--task", taskId], { stdin: content({ summary: "Second." }) });
     expect(refused.code).toBe(4);
-    expect(refused.out).toContain(`knowledge-hub export --task ${taskId}`);
+    expect(refused.out).toContain(`linkwell export --task ${taskId}`);
     expect((await run(["export", "--task", taskId], { stdin: content({ summary: "Third." }) })).code).toBe(0);
     expect(hub.received.at(-1)?.json.artifactRevision).toBe(4);
   });
@@ -686,7 +712,7 @@ describe("bindings", () => {
     expect(result.code).toBe(4);
     expect(result.out).toContain(B1);
     expect(result.out).toContain(B2);
-    expect(result.out).toContain(`knowledge-hub configure --rotate ${B1}`);
+    expect(result.out).toContain(`linkwell configure --rotate ${B1}`);
     const taskId = taskIdOf(result.out);
     expect((await run(["export", "--retry", taskId])).out).toMatch(/no unconfirmed revision/i);
     await run(["configure", "--rotate", B1], { stdin: TOKEN2 });
@@ -734,7 +760,7 @@ describe("revision numbers and state", () => {
     const taskId = taskIdOf((await exportNew()).out);
     await run(["configure", "--profile", "other", "--hub-url", hub.url, "--binding-id", B1, "--allow-insecure-localhost"]);
     expect((await run(["export", "--task", taskId, "--profile", "other"], { stdin: content() })).code).toBe(2);
-    rmSync(path.join(home, ".local", "state", "knowledge-hub"), { recursive: true, force: true });
+    rmSync(path.join(home, ".local", "state", "linkwell"), { recursive: true, force: true });
     expect(savedRevisions()).toEqual([]);
     expect((await run(["export", "--task", taskId], { stdin: content() })).code).toBe(2);
     expect((await run(["export", "--retry", taskId])).code).toBe(2);
@@ -770,7 +796,7 @@ describe("response codes", () => {
     hub.replies.push(error(status, "X"));
     const result = await exportNew();
     expect(result.code).toBe(3);
-    expect(result.out).toContain(`knowledge-hub export --retry ${taskIdOf(result.out)}`);
+    expect(result.out).toContain(`linkwell export --retry ${taskIdOf(result.out)}`);
   });
 
   it("200 prints the URL, Task ID and --task command", async () => {
@@ -778,7 +804,7 @@ describe("response codes", () => {
     const result = await exportNew();
     expect(result.code).toBe(0);
     expect(result.out).toContain("Task ID:");
-    expect(result.out).toContain("knowledge-hub export --task");
+    expect(result.out).toContain("linkwell export --task");
   });
 
   it("an unreachable Hub exits 3", async () => {

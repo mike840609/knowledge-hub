@@ -1,8 +1,8 @@
 # 部署
 
-[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](deployment.md) · [繁體中文](deployment.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
-Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
+Linkwell 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發資料庫，不是完整的正式部署方案。
 
 ## Docker Compose
 
@@ -11,8 +11,8 @@ Knowledge Hub 採用 Next.js server 與 MariaDB；`compose.yaml` 只提供開發
 單人使用時，請在可信任的電腦安裝 Docker、Compose v2.20 以上版本、Bash 與 Git，再執行以下指令。
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 bash scripts/self-host.sh up --build
 ```
 
@@ -25,7 +25,7 @@ bash scripts/self-host.sh up --build
 
 ### 預先建置的映像
 
-main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/knowledge-hub`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
+main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/linkwell`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
 
 ## 不使用容器部署
 
@@ -50,7 +50,7 @@ npm run start
 
 reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群組 ID 之外，一併回傳公司帳號名稱 `account` 與選填的英文顯示名稱 `name_en`。
 
-分享頁的 **Open in Knowledge Hub** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Hub 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
+分享頁的 **Open in Linkwell** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Linkwell 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
 
 </details>
 
@@ -58,6 +58,7 @@ reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群�
 
 - 配置獨立資料庫憑證、資料備份、HTTPS 與可信任的 session 整合。勿公開使用範例開發憑證或測試設定。
 - `start` script 綁定 `127.0.0.1`，可搭配同機 reverse proxy；容器部署需自行調整啟動指令的 bind address。
+- CLI 的同一個請求會以 `x-linkwell-export-token` 與 `x-knowledge-hub-export-token` 傳送相同憑證，讓各個 profile 可連到不同版本的伺服器。請在反向代理與應用程式日誌中遮蔽這兩個標頭。
 - **Try with a sample wiki** 會從 `/sample-wiki/*` 取得靜態檔案（`manifest.json` 與各個 Markdown 檔），反向代理或 SSO 允許清單必須讓已登入的使用者存取這個路徑。這些網址是絕對路徑，因此不支援 Next.js `basePath`。
 - 既有資料庫升級前請先閱讀 [Workspace governance cutover](operations/phase3-workspace-governance-cutover.zh-TW.md)，部分 migration 有資料 readiness gate。文件連結索引可依 [rollout 文件](operations/document-link-index-rollout.zh-TW.md) 使用 `npm run db:reindex-document-links` 回填或修復；Team 開關操作見 [Team workspace availability](operations/team-workspaces-availability.zh-TW.md)。
 

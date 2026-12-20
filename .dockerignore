@@ -19,8 +19,8 @@ scripts/db/**
 !scripts/db/migrate.ts
 !tools/
 tools/**
-!tools/knowledge-hub/
-!tools/knowledge-hub/**
+!tools/linkwell/
+!tools/linkwell/**
 !*.config.*
 !tsconfig.json
 !next-env.d.ts

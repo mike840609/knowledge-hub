@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * "Open in Knowledge Hub" from a shared page (folder share spec §4): the page asks the one read
+ * "Open in Linkwell" from a shared page (folder share spec §4): the page asks the one read
  * projection where to go. A folder page passes the document being read as `?d=`; the service opens
  * it when it is still reachable, else the landing document, and hands that id to
  * `sharePlatformDestination`, which grants nothing.

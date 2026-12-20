@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Start here
-    url: https://github.com/mike840609/knowledge-hub/issues/488
+    url: https://github.com/mike840609/linkwell/issues/488
     about: Explore the demo, find a first contribution or ask a question.
   - name: Security reports
-    url: https://github.com/mike840609/knowledge-hub/blob/main/SECURITY.md
+    url: https://github.com/mike840609/linkwell/blob/main/SECURITY.md
     about: Read how to report vulnerabilities privately.

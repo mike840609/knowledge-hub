@@ -36,7 +36,7 @@ for (const width of [1200, 1280, 1440]) {
     await expect(page.locator(".kh-review-document")).toHaveAttribute("data-review-ready", "");
     const comments = page.getByRole("button", { name: /^Comments\b/ });
     const download = page.getByRole("button", { name: /^Download/ });
-    const brand = page.getByText("Knowledge Hub", { exact: true }).first();
+    const brand = page.getByText("Linkwell", { exact: true }).first();
     const text = page.locator("[data-review-document] p").first();
     const [commentsX, downloadX] = [await settledX(comments), await settledX(download)];
     await comments.click();

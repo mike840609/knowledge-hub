@@ -1,6 +1,6 @@
 # 入門指南
 
-[English](getting-started.md) · [繁體中文](getting-started.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
+[English](getting-started.md) · [繁體中文](getting-started.zh-TW.md) · [Linkwell](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
 ## 快速開始
 
@@ -14,8 +14,8 @@
 | `make`、Git | 沒有 `make` 時使用下方步驟 |
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 make check-env
 make bootstrap
 make dev

@@ -1,4 +1,4 @@
-# Knowledge Hub (HCM-KM) — common workflows.
+# Linkwell (HCM-KM) — common workflows.
 # First time: `make bootstrap`, then `make dev`.
 # Full list: `make help`.
 

@@ -29,7 +29,7 @@ engine starts. Paid plans add an always-on pool and more connections.
 
 ```sh
 vercel login
-vercel link          # or import mike840609/knowledge-hub in the Vercel dashboard
+vercel link          # or import mike840609/linkwell in the Vercel dashboard
 ```
 
 - Framework preset: **Next.js**. Root directory: the repository root. Production branch: `main`.

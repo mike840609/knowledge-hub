@@ -7,7 +7,7 @@ export default function RootNotFound() {
     <main>
       <StatusMessage
         title="Page not found"
-        description="This address does not match anything in the Hub."
+        description="This address does not match anything in Linkwell."
         action={
           <Link href="/" className={buttonClasses({ variant: "secondary", size: "lg" })}>
             Go to my workspace

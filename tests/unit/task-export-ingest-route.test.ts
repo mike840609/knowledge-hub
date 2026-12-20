@@ -22,7 +22,7 @@ const TOKEN = "khx_SECRET-token-value";
 const BODY = JSON.stringify({ schemaVersion: 1, summary: "PRIVATE-CONTENT" });
 const created = { state: "CREATED", taskResultId: "t1", revisionNo: 1, bindingId: "b1", workspaceId: "w1" };
 
-const post = (body: BodyInit | null = BODY, headers: Record<string, string> = { "x-knowledge-hub-export-token": TOKEN }) =>
+const post = (body: BodyInit | null = BODY, headers: Record<string, string> = { "x-linkwell-export-token": TOKEN }) =>
   new Request(URL_, { method: "POST", headers: { "content-type": "application/json", ...headers }, body, duplex: "half" } as RequestInit);
 
 function streamOf(bytes: number): ReadableStream<Uint8Array> {
@@ -66,7 +66,7 @@ describe("POST /api/task-results/ingest", () => {
 
   it.each([
     ["a missing header", {}],
-    ["an empty header", { "x-knowledge-hub-export-token": "" }],
+    ["an empty header", { "x-linkwell-export-token": "" }],
     ["a browser session cookie alone", { cookie: "authjs.session-token=abc" }],
     ["an Authorization header alone", { authorization: `Bearer ${TOKEN}` }],
   ])("answers 401 for %s without calling the service", async (_name, headers) => {
@@ -88,7 +88,7 @@ describe("POST /api/task-results/ingest", () => {
   });
 
   it("answers 413 when Content-Length understates the body", async () => {
-    const response = await route.POST(post(streamOf(70 * 1024), { "x-knowledge-hub-export-token": TOKEN, "content-length": "10" }));
+    const response = await route.POST(post(streamOf(70 * 1024), { "x-linkwell-export-token": TOKEN, "content-length": "10" }));
     expect(response.status).toBe(413);
   });
 

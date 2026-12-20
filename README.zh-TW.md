@@ -1,15 +1,15 @@
 <div align="center">
 
-<h1>Knowledge Hub</h1>
+<h1>Linkwell</h1>
 
 **為你和 AI Agent 打造的 Markdown 工作空間，可自行部署。**
 
 撰寫筆記、串連想法，與團隊一起審閱 AI 草稿，整理成可分享的知識。
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mike840609/knowledge-hub/phase2-dev-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/mike840609/knowledge-hub/actions/workflows/phase2-dev-gate.yml)
+[![CI](https://img.shields.io/github/actions/workflow/status/mike840609/linkwell/phase2-dev-gate.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI)](https://github.com/mike840609/linkwell/actions/workflows/phase2-dev-gate.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/mike840609/knowledge-hub?style=flat-square)](https://github.com/mike840609/knowledge-hub/releases/latest)
-[![GitHub stars](https://img.shields.io/github/stars/mike840609/knowledge-hub?style=flat-square)](https://github.com/mike840609/knowledge-hub/stargazers)
+[![Release](https://img.shields.io/github/v/release/mike840609/linkwell?style=flat-square)](https://github.com/mike840609/linkwell/releases/latest)
+[![GitHub stars](https://img.shields.io/github/stars/mike840609/linkwell?style=flat-square)](https://github.com/mike840609/linkwell/stargazers)
 
 [English](README.md) · **繁體中文**
 
@@ -33,8 +33,8 @@
 準備 Node.js 24、Git、make 和 Docker Compose v2。安裝時優先使用 pnpm 12，未安裝時自動改用 npm。
 
 ```bash
-git clone https://github.com/mike840609/knowledge-hub.git
-cd knowledge-hub
+git clone https://github.com/mike840609/linkwell.git
+cd linkwell
 make bootstrap
 make dev
 ```
@@ -85,7 +85,7 @@ make dev
 
 **起草、審閱、修改，再送審。**
 
-用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 起草 Markdown 提案，邀請審閱者在 Knowledge Hub 留言，再請 Agent 根據回饋修改本機檔案。
+用 [Claude Code 或 OpenCode](docs/task-export-setup.zh-TW.md) 起草 Markdown 提案，邀請審閱者在 Linkwell 留言，再請 Agent 根據回饋修改本機檔案。
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.webp">
@@ -100,7 +100,7 @@ make dev
 
 <a name="內容由誰管理"></a><a name="目前限制與未來方向"></a>
 
-Knowledge Hub 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯出內容不含附件檔案。[查看目前限制](docs/features.zh-TW.md#目前限制與未來方向)。
+Linkwell 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯出內容不含附件檔案。[查看目前限制](docs/features.zh-TW.md#目前限制與未來方向)。
 
 | 指南 | 內容 |
 | --- | --- |
@@ -117,8 +117,8 @@ Knowledge Hub 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯�
 
 <a name="開發與測試"></a>
 
-[開發與測試](CONTRIBUTING.zh-TW.md#開發與測試) · [回報問題](https://github.com/mike840609/knowledge-hub/issues/new/choose) · [私下回報安全漏洞](SECURITY.zh-TW.md)
+[開發與測試](CONTRIBUTING.zh-TW.md#開發與測試) · [回報問題](https://github.com/mike840609/linkwell/issues/new/choose) · [私下回報安全漏洞](SECURITY.zh-TW.md)
 
 ## 授權
 
-Knowledge Hub 以 [MIT License](LICENSE) 授權，可使用、修改與散布。再散布時請保留原始版權與授權聲明。第三方依賴保留各自的授權條款。
+Linkwell 以 [MIT License](LICENSE) 授權，可使用、修改與散布。再散布時請保留原始版權與授權聲明。第三方依賴保留各自的授權條款。

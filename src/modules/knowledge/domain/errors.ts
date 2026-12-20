@@ -164,7 +164,7 @@ export class InvalidMetadataError extends KnowledgeError {
 }
 
 export class IntegrityViolationError extends IntegrityError {
-  constructor(message = "The requested data violates a Knowledge Hub integrity constraint.") {
+  constructor(message = "The requested data violates a Linkwell integrity constraint.") {
     super(message, "INTEGRITY_VIOLATION");
     this.name = "IntegrityViolationError";
   }

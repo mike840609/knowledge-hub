@@ -56,7 +56,7 @@ function buildAgentServices() {
   };
 }
 
-const TOKEN_HEADER = "x-knowledge-hub-export-token";
+const TOKEN_HEADER = "x-linkwell-export-token";
 const artifactBase = JSON.parse(readFileSync(path.join(process.cwd(), "tests/fixtures/task-artifact/artifact/valid.json"), "utf8"));
 
 function get(pathname: string, token: string): Request {

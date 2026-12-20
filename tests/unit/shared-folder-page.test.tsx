@@ -135,7 +135,7 @@ describe("a folder link's page", () => {
     expect(panel).toContain("data-wide");
     // The bar keeps the tree, brand, breadcrumb, Save and Open, now beside Comments.
     const bar = html.match(/<header data-bar="">(.*?)<\/header>/s)![1];
-    for (const part of ['aria-label="Breadcrumb"', "Knowledge Hub", 'data-save="tok"', `/s/tok/open?d=${ids.setup}`, "Folder contents"]) expect(bar).toContain(part);
+    for (const part of ['aria-label="Breadcrumb"', "Linkwell", 'data-save="tok"', `/s/tok/open?d=${ids.setup}`, "Folder contents"]) expect(bar).toContain(part);
   });
 
   it("signs a reader in to comment and brings them back to the document they were reading", async () => {
