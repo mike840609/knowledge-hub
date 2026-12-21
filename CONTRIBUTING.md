@@ -33,6 +33,8 @@ Follow the [quick start](docs/getting-started.md), then create a feature branch 
 make verify            # unit tests, TypeScript, lint, and build
 make test-integration  # MariaDB integration tests on an isolated database
 make test-e2e          # production build and Playwright on an isolated database
+# After a production build, test the signed-out Google demo without a database
+npx playwright test -c tests/demo/playwright.config.ts
 ```
 
 `make help` lists every command. [Local setup and verification](docs/development/local-setup.md#make-commands) has the full command list, test databases, E2E modes and reports; toolchain details ([local pnpm](docs/development/maintainers.md#local-pnpm), the [Next.js patch](docs/development/maintainers.md#nextjs-patch), the [Mermaid version](docs/development/maintainers.md#mermaid-version)) are in the [maintainer guide](docs/development/maintainers.md).

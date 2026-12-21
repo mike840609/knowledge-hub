@@ -8,7 +8,7 @@ const WORKSPACE_RETURN = /^\/w\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9._~/-]*)?$/;
 const AGENT_READ_PATHS = new Set(["/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
 
 export function isGooglePublicPath(pathname: string): boolean {
-  if (pathname === "/login" || pathname === "/api/health" || pathname === "/s") return true;
+  if (pathname === "/login" || pathname === "/demo" || pathname === "/api/health" || pathname === "/s") return true;
   // Exact pathname only: the route authenticates by its export credential (task knowledge export design §7).
   if (pathname === "/api/task-results/ingest") return true;
   // Exact pathname only: the agent read routes authenticate by the same credential (agent read access design §4).

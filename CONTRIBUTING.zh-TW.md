@@ -33,6 +33,8 @@
 make verify            # 單元測試、TypeScript、lint 與 build
 make test-integration  # 在隔離資料庫上執行 MariaDB 整合測試
 make test-e2e          # 在隔離資料庫上建置 production 並執行 Playwright
+# 正式版建置完成後，無需資料庫即可驗證 Google 登入頁的訪客體驗
+npx playwright test -c tests/demo/playwright.config.ts
 ```
 
 `make help` 列出所有指令。完整指令表、測試資料庫、E2E 模式與報告見[本機設定與驗證](docs/development/local-setup.zh-TW.md#make-指令)；工具鏈細節（[本機 pnpm](docs/development/maintainers.zh-TW.md#本機-pnpm)、[Next.js patch](docs/development/maintainers.zh-TW.md#nextjs-patch)、[Mermaid 版本](docs/development/maintainers.zh-TW.md#mermaid-版本)）見[維護者指南](docs/development/maintainers.zh-TW.md)。

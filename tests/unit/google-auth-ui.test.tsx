@@ -10,6 +10,9 @@ vi.mock("@/auth", () => ({
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 
+vi.mock("@/app/demo/demo-workspace", () => ({ DemoWorkspace: () => <div>Demo workspace</div> }));
+
+import DemoPage from "@/app/demo/page";
 import LoginPage from "@/app/login/page";
 import { SignOutForm } from "@/components/auth/sign-out-form";
 
@@ -32,8 +35,20 @@ afterEach(() => vi.unstubAllEnvs());
 describe("Google demo auth UI", () => {
   it("renders the Google sign-in entry point", async () => {
     vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
-    const element = await LoginPage({ searchParams: Promise.resolve({ returnTo: "/s/token" }) });
+    const element = await LoginPage({ searchParams: Promise.resolve({}) });
     const html = renderToStaticMarkup(element);
+    expect(html).toContain("My Space");
+    expect(html).toContain("Explore demo");
+    expect(html).toContain('href="/demo"');
+    expect(html).toContain("Continue with Google");
+  });
+
+  it("describes a shared destination without displaying its token", async () => {
+    vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
+    const element = await LoginPage({ searchParams: Promise.resolve({ returnTo: "/s/private-token/open" }) });
+    const html = renderToStaticMarkup(element);
+    expect(html).toContain("shared link");
+    expect(html).not.toContain("private-token");
     expect(html).toContain("Continue with Google");
   });
 
@@ -43,7 +58,9 @@ describe("Google demo auth UI", () => {
       searchParams: Promise.resolve({ error: "Configuration" }),
     });
     const html = renderToStaticMarkup(element);
+    expect(html).toContain('role="alert"');
     expect(html).toContain("Please try again.");
+    expect(html).not.toContain("Configuration");
     expect(html).toContain("Continue with Google");
   });
 
@@ -58,6 +75,23 @@ describe("Google demo auth UI", () => {
     vi.stubEnv("KM_IDENTITY_PROVIDER", "local");
     await LoginPage({ searchParams: Promise.resolve({}) });
     expect(redirectMock).toHaveBeenCalledWith("/");
+  });
+
+  it("opens the sandbox for signed-out visitors only on Google deployments", async () => {
+    vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
+    expect(renderToStaticMarkup(await DemoPage())).toContain("Demo workspace");
+    expect(redirectMock).not.toHaveBeenCalled();
+    authMock.mockResolvedValue(signedIn);
+    await DemoPage();
+    expect(redirectMock).toHaveBeenCalledWith("/");
+  });
+
+  it.each(["local", "company-sso"])("keeps the demo out of %s deployments", async (kind) => {
+    vi.stubEnv("KM_IDENTITY_PROVIDER", kind);
+    authMock.mockClear();
+    await DemoPage();
+    expect(redirectMock).toHaveBeenCalledWith("/");
+    expect(authMock).not.toHaveBeenCalled();
   });
 
   it("renders the sign-out form", () => {

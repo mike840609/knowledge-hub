@@ -4,6 +4,7 @@ import { googleGate, isGooglePublicPath, isSharedReturn, safeReturnTo } from "@/
 describe("isGooglePublicPath", () => {
   it.each([
     "/login",
+    "/demo",
     "/api/auth/callback/google",
     "/api/health",
     "/api/share-review/threads/x",
@@ -16,7 +17,7 @@ describe("isGooglePublicPath", () => {
     expect(isGooglePublicPath(path)).toBe(true);
   });
 
-  it.each(["/", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
+  it.each(["/", "/demo/other", "/api/demo", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
     expect(isGooglePublicPath(path)).toBe(false);
   });
 });

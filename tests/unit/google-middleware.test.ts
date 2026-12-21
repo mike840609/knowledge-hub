@@ -39,7 +39,7 @@ describe("Google middleware gate", () => {
     });
   });
 
-  it.each(["/login", "/s/token", "/api/health", "/api/share-review/threads/query"])(
+  it.each(["/login", "/demo", "/s/token", "/api/health", "/api/share-review/threads/query"])(
     "allows a public path without a session: %s",
     async (path) => {
       vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
