@@ -182,7 +182,9 @@ Then, in a browser:
 1. Open `/` and land in My Space.
 2. Create a document, edit it, and save.
 3. Open a share link in a private window; it must not ask for the site password.
-4. Post a review reply from the share page (requires `KM_PUBLIC_ORIGIN`).
+4. Post a review reply from the share page in the window that knows the site password (requires
+   `KM_PUBLIC_ORIGIN`). In the private window the page stays read-only: without the password a share
+   reader is anonymous, never the operator.
 5. Import a small folder (well under 4 MiB).
 6. After the database has been idle, request `/api/health`; the first call may take up to ~30 s.
    A 503 followed by a success on retry is the expected cold-wake shape.

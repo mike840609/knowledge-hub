@@ -194,6 +194,12 @@ HTTP Basic auth:
   credential dialog over the document.
 - This is deliberately not authentication: identity is still the configured local user. It only
   prevents "anyone with the URL is the operator".
+- Amendment (2026-12-21): the exempt share routes hold to that too. Under the local identity,
+  `/api/share-review/*` and `/s/:token/open` establish a caller only when the request carries the
+  site password (`src/server/local-site-password.ts`). Without it a share reader is anonymous, as
+  under Google sign-in: reads are caller-less, writes answer 401, and the open route redirects to
+  `/` rather than to the operator's workspace. The operator's browser resends its Basic credential
+  to the whole origin, so their own review is unchanged.
 
 The deployment doc recommends setting it and warns that it must not be reused elsewhere.
 

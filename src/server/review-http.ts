@@ -2,11 +2,16 @@ import { NextResponse } from "next/server";
 import { applicationServices, reviewReadService } from "./composition";
 import { toWorkspaceErrorResponse } from "./http-error-response";
 import { assertReviewOrigin } from "./review-origin";
+import { withoutSitePassword } from "./local-site-password";
 import type { DocumentReviewService } from "@/modules/knowledge/application/document-review-service";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 export async function reviewHttp(request: Request, operation: (service: DocumentReviewService, caller: CallerContext) => Promise<unknown>, status = 200): Promise<Response> {
   try {
     if (request.method !== "GET") assertReviewOrigin(request);
+    if (await withoutSitePassword(() => request.headers.get("authorization"))) {
+      const { AuthRequiredError } = await import("@/modules/identity/domain/identity-session-errors");
+      throw new AuthRequiredError();
+    }
     const services = applicationServices();
     const { caller } = await services.establishTrustedCaller();
     const result = await operation(services.reviews, caller);
@@ -23,6 +28,10 @@ export async function reviewReadHttp(request: Request, operation: (service: Pick
     let caller: CallerContext | null = null;
     let reviews: Pick<DocumentReviewService, "queryForLink">;
     try {
+      if (await withoutSitePassword(() => request.headers.get("authorization"))) {
+        const { AuthRequiredError } = await import("@/modules/identity/domain/identity-session-errors");
+        throw new AuthRequiredError();
+      }
       const services = applicationServices();
       caller = (await services.establishTrustedCaller()).caller;
       reviews = services.reviews;

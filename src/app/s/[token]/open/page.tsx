@@ -1,6 +1,8 @@
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { hubSharePath, sharedDocumentParam } from "@/lib/share-paths";
 import { applicationServices } from "@/server/composition";
+import { withoutSitePassword } from "@/server/local-site-password";
 import { sharedOpenTarget } from "@/server/share-read";
 import { sharePlatformDestination } from "@/server/share-platform-destination";
 
@@ -26,6 +28,9 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
   // which shows it only where the reader's own read lists it. A malformed one is dropped, never an error.
   const thread = sharedDocumentParam(query?.thread) ?? undefined;
   if (requested === null) notFound();
+  // Under the local identity, no password means no caller: the Hub's front door asks for it, and no
+  // id of the operator's leaves in a redirect first.
+  if (await withoutSitePassword(async () => (await headers()).get("authorization"))) redirect("/");
   const services = applicationServices();
   // One read judges the link, the requested document and the landing fallback together.
   let target = await sharedOpenTarget(token, requested);

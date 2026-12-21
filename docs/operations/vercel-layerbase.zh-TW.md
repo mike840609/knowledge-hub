@@ -148,7 +148,8 @@ curl -fsS https://<domain>/api/health      # {"ok":true}
 1. 開 `/`，進入 My Space。
 2. 建立文件、編輯、儲存。
 3. 在無痕視窗開分享連結；**不應該**要求站台密碼。
-4. 從分享頁送出 review reply（需要 `KM_PUBLIC_ORIGIN`）。
+4. 在已輸入站台密碼的視窗，從分享頁送出 review reply（需要 `KM_PUBLIC_ORIGIN`）。無痕視窗的分享頁維持唯讀：
+   沒有密碼的讀者是匿名的，不會被當成 operator。
 5. 匯入一個小資料夾（遠低於 4 MiB）。
 6. 資料庫閒置後再請求 `/api/health`；第一次可能花約 30 秒。先 503、重試後成功是正常的冷啟動形狀。
 
