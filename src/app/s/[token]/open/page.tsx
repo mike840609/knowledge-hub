@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { hubSharePath, sharedDocumentParam } from "@/lib/share-paths";
+import { isSharedReturn } from "@/lib/auth-paths";
+import { hubSharePath, sharedDocumentParam, sharedSignInTarget } from "@/lib/share-paths";
 import { applicationServices } from "@/server/composition";
 import { withoutSitePassword } from "@/server/local-site-password";
 import { sharedOpenTarget } from "@/server/share-read";
@@ -28,9 +29,12 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
   // which shows it only where the reader's own read lists it. A malformed one is dropped, never an error.
   const thread = sharedDocumentParam(query?.thread) ?? undefined;
   if (requested === null) notFound();
-  // Under the local identity, no password means no caller: the Hub's front door asks for it, and no
-  // id of the operator's leaves in a redirect first.
-  if (await withoutSitePassword(async () => (await headers()).get("authorization"))) redirect("/");
+  // Under the local identity, no password means no caller: the Hub's front door asks for it and comes
+  // back here, as a Google sign-in does. The address carries only what the visitor sent, no id of the operator's.
+  if (await withoutSitePassword(async () => (await headers()).get("authorization"))) {
+    const here = sharedSignInTarget(`/s/${token}/open`, requested, thread);
+    redirect(isSharedReturn(here) ? `/?returnTo=${encodeURIComponent(here)}` : "/");
+  }
   const services = applicationServices();
   // One read judges the link, the requested document and the landing fallback together.
   let target = await sharedOpenTarget(token, requested);

@@ -198,8 +198,10 @@ HTTP Basic auth:
   `/api/share-review/*` and `/s/:token/open` establish a caller only when the request carries the
   site password (`src/server/local-site-password.ts`). Without it a share reader is anonymous, as
   under Google sign-in: reads are caller-less, writes answer 401, and the open route redirects to
-  `/` rather than to the operator's workspace. The operator's browser resends its Basic credential
-  to the whole origin, so their own review is unchanged.
+  `/?returnTo=…`, which asks for the password and comes back to the same share, document and
+  discussion, rather than to the operator's workspace. A browser asked for the password at `/`
+  sends it with the share routes too, so the operator's own review is unchanged; one asked only at a
+  deeper address may read a share as anonymous until it goes through `/` (RFC 7617 §2.2).
 
 The deployment doc recommends setting it and warns that it must not be reused elsewhere.
 

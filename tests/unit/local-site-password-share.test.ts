@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => ({
 }));
 import { reviewHttp, reviewReadHttp } from "@/server/review-http";
 import { withoutSitePassword } from "@/server/local-site-password";
+import { isSharedReturn } from "@/lib/auth-paths";
 import OpenSharedDocument from "@/app/s/[token]/open/page";
 
 const ORIGIN = "http://localhost";
@@ -63,11 +64,27 @@ describe("share routes under the local identity with a site password", () => {
     expect(mocks.services).not.toHaveBeenCalled();
   });
 
-  it("opens the Hub's front door, naming no id, without the password", async () => {
+  // The front door asks for the password and then comes back here, as a Google sign-in does.
+  const D = "0199f500-0000-4000-8000-0000000005b1", THREAD = "0199f500-0000-4000-8000-0000000005b2";
+  it.each([
+    ["the link", {}, "/s/tok/open"],
+    ["a folder's document", { d: D }, `/s/tok/open?d=${D}`],
+    ["a discussion", { thread: THREAD }, `/s/tok/open?thread=${THREAD}`],
+    ["a discussion in a folder's document", { d: D, thread: THREAD }, `/s/tok/open?d=${D}&thread=${THREAD}`],
+    ["the link when the discussion is malformed", { thread: "//evil" }, "/s/tok/open"],
+  ])("without the password, opens the front door and comes back for %s, naming no id of the operator's", async (_label, query, back) => {
     localWithPassword();
     mocks.headers.mockResolvedValue(new Headers());
-    await expect(OpenSharedDocument({ params: Promise.resolve({ token: "tok" }) })).rejects.toThrow(/^redirect:\/$/);
+    await expect(OpenSharedDocument({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(query) }))
+      .rejects.toThrow(new Error(`redirect:/?returnTo=${encodeURIComponent(back)}`));
+    expect(isSharedReturn(back)).toBe(true);
     expect(mocks.services).not.toHaveBeenCalled();
+  });
+
+  it("carries back nothing the front door would not follow", async () => {
+    localWithPassword();
+    mocks.headers.mockResolvedValue(new Headers());
+    await expect(OpenSharedDocument({ params: Promise.resolve({ token: "a/../b" }) })).rejects.toThrow(/^redirect:\/$/);
   });
 
   it("opens the document for the operator", async () => {
