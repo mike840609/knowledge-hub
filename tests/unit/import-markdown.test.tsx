@@ -46,7 +46,6 @@ it("offers Markdown files and passes the chosen one's name and text on", async (
   const onImport = vi.fn<Import>(async () => {});
   show(onImport);
   expect(button().textContent).toBe("Import Markdown file");
-  expect(host.textContent).toContain(".md, .markdown");
   expect(host.querySelector("input")!.accept).toBe(".md,.markdown");
   await choose("a.md", text("# 標題"));
   expect(onImport).toHaveBeenCalledExactlyOnceWith({ filename: "a.md", markdown: "# 標題" });

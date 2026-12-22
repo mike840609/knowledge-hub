@@ -930,14 +930,18 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
           change({ title: carryTitle(before, after, content.title), markdown: next });
         }} className={MARKDOWN_SOURCE_FIELD} />}
     </div>
-    {(importing || (editable && canImportInto(content))) && ready && !recovery && !failed && !source && <ImportMarkdown onImport={importFile} />}
-    {editable && ready && !recovery && !failed && !source && !content.markdown && (
-      <NoteTemplates key={detail.inspectorData.documentId} userId={userId} workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} />
+    {ready && !recovery && !failed && !source && (importing || (editable && !content.markdown)) && (
+      // One quiet list under the prompt. Pulled out by the buttons' padding, so their icons stand on the text's edge.
+      <div data-note-start="" className="-ml-3 flex flex-col items-start">
+        {(importing || canImportInto(content)) && <ImportMarkdown onImport={importFile} />}
+        {editable && !content.markdown && <NoteTemplates key={detail.inspectorData.documentId} userId={userId}
+          workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} />}
+        {editable && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
+          savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
+          <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+            sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
+      </div>
     )}
-    {editable && ready && !recovery && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
-      savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
-      <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
-        sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
   </>;
   function replaceLinks(expected: string, markdown: string) {
     if (!editable || !authorization.current || recovery || composing.current || discardingRef.current) return false;

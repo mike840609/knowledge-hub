@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTreeMutations } from "./use-tree-mutations";
 
@@ -9,12 +10,12 @@ export function ArchiveEmptyNote({ workspaceId, documentId, sourceId, revisionId
 }) {
   const mutations = useTreeMutations(workspaceId);
   const [busy, setBusy] = useState(false);
-  return <Button type="button" size="sm" variant="ghost" disabled={busy}
+  return <Button type="button" size={cancel ? "md" : "sm"} variant="ghost" disabled={busy}
     title="Archive this empty note. You can undo this."
     onClick={async () => {
       setBusy(true);
       try {
         await mutations.archiveDocument({ documentId, sourceId, expectedRevisionId: revisionId, title: "Untitled" });
       } finally { setBusy(false); }
-    }}>{cancel ? "Cancel empty note" : "Archive"}</Button>;
+    }}>{cancel ? <><X size={14} aria-hidden="true" />Cancel empty note</> : "Archive"}</Button>;
 }

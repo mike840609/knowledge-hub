@@ -28,9 +28,12 @@ Rejected within A: creating a second document from the file and archiving the em
 Untitled
 Write here…
 
-[↑ Import Markdown file]   .md, .markdown
+↑ Import Markdown file
 > Start from a template
+x Cancel empty note
 ```
+
+The ways to start are one list: ghost buttons of one size, each led by a 14px glyph on the text's left edge, 4rem below the top of the prompt. The first build used an outlined small button with the extensions beside it, 12rem down; it read as a stray control among two other styles. The file picker already filters by extension.
 
 - The button shows only in a writable note, in the rendered editor, whose content is empty and whose title is empty or "Untitled". Typing either hides it. A note started from a broken link has a title, so it does not show there.
 - It opens the browser's file picker: one file, `.md` or `.markdown`.
@@ -38,7 +41,7 @@ Write here…
 - Title: frontmatter `title`, then first H1, then file name. Frontmatter is taken out of the text and stored as the revision's metadata. This is the upload parser, not a second one, so recovery files (`.kh-recovery.md`) work too.
 - While it runs the button reads "Importing…" and the note takes no typing.
 - On success the writer is in the editor, with the caret at the start of the content.
-- On failure the reason appears beside the button and the note stays empty and editable: not UTF-8, too large (the 3.5 MB document limit), unreadable frontmatter, locked, network. A note changed elsewhere is no longer empty, so its new text appears and a toast says the file was not imported.
+- On failure the reason appears under the button and the note stays empty and editable: not UTF-8, too large (the 3.5 MB document limit), unreadable frontmatter, locked, network. A note changed elsewhere is no longer empty, so its new text appears and a toast says the file was not imported.
 - The import is an ordinary saved version, not an autosave, so the text as imported stays in History.
 
 ## API

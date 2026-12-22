@@ -15,7 +15,7 @@
 - Same document, folder and address; no second document, no migration, no new permission, no new dependency.
 - Title precedence is the upload parser's: frontmatter → first H1 → file name. Do not write a second parser.
 - An import never overwrites text: the server refuses a non-empty current revision.
-- Copy, exactly: button `Import Markdown file`, busy `Importing…`, hint `.md, .markdown`.
+- Copy, exactly: button `Import Markdown file`, busy `Importing…`. (The `.md, .markdown` hint was removed in the visual polish; see the spec.)
 - Visible only when the note is writable, the rendered editor is ready, nothing is recovering, content is empty, and the title is empty or `Untitled`.
 - Design tokens only (`frontend-design-language.md`); Tailwind's default type, radius and shadow names compile to nothing.
 

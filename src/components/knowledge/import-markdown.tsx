@@ -44,16 +44,13 @@ export function ImportMarkdown({ onImport }: { onImport: (file: MarkdownFile) =>
     }
   }
 
-  return <div className="my-2">
-    <div className="flex flex-wrap items-center gap-2">
-      {/* The button takes focus; the file input is only the picker it opens. While a file is on its way the
-          button is only marked busy: disabling it would drop focus to the page, where a refusal needs it. */}
-      <Button type="button" variant="secondary" size="sm" aria-disabled={busy} onClick={() => { if (!busy) input.current?.click(); }}>
-        <Upload size={14} aria-hidden="true" />{busy ? "Importing…" : "Import Markdown file"}
-      </Button>
-      <span className="text-caption text-kh-text-muted">.md, .markdown</span>
-      <span className="sr-only" aria-live="polite">{busy ? "Importing…" : ""}</span>
-    </div>
+  return <div>
+    {/* The button takes focus; the file input is only the picker it opens. While a file is on its way the
+        button is only marked busy: disabling it would drop focus to the page, where a refusal needs it. */}
+    <Button type="button" variant="ghost" aria-disabled={busy} onClick={() => { if (!busy) input.current?.click(); }}>
+      <Upload size={14} aria-hidden="true" />{busy ? "Importing…" : "Import Markdown file"}
+    </Button>
+    <span className="sr-only" aria-live="polite">{busy ? "Importing…" : ""}</span>
     <input ref={input} type="file" accept=".md,.markdown" hidden tabIndex={-1} aria-hidden="true" disabled={busy}
       onChange={event => {
         const file = event.target.files?.[0];
@@ -61,6 +58,6 @@ export function ImportMarkdown({ onImport }: { onImport: (file: MarkdownFile) =>
         event.target.value = "";
         if (file) void read(file);
       }} />
-    <GovernanceError error={error} />
+    {error && <div className="mb-2 ml-3 pl-6 [&>p]:mt-0"><GovernanceError error={error} /></div>}
   </div>;
 }

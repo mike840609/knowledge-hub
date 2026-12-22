@@ -334,6 +334,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor {
     @apply min-h-[12rem] outline-none;
   }
+  /* An empty note's ways to start sit just under its prompt, not below the room kept for writing. */
+  :has(+ [data-note-start]) .kh-editor {
+    @apply min-h-[4rem];
+  }
   /* What prosemirror-view/style/prosemirror.css requires, without its colours: ProseMirror
      reads typed spaces back from the DOM, so they must not collapse, and it draws an
      <img class="ProseMirror-separator"> after inline nodes that the img rule below must miss. */

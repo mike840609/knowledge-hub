@@ -2351,3 +2351,11 @@ every word whole; wider it is whole as before. §6 page chrome: the title comes 
 lock badge with a popover; the breadcrumb folds its middle levels into a `…` menu under 40rem; Share is an icon
 button like its neighbours (2026-11-26 amendment); a source's tree loads as skeleton rows. No token was added
 (`2026-11-25-reader-chrome-polish-design.md`).
+
+### An empty note's ways to start (2026-12-22)
+
+Import, template and Cancel are one list under the prompt: `ghost` buttons at `md`, each led by one 14px glyph (the
+template disclosure's own chevron is its glyph) standing on the text's left edge. None is outlined or filled, because
+writing is the page's first action and these are the other ways in. While they show, the editor keeps 4rem of height
+instead of 12rem, so they sit with the prompt. No token was added
+(`2026-12-22-import-markdown-into-new-note-design.md`).
