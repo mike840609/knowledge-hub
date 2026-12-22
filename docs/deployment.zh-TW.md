@@ -42,7 +42,10 @@ npm run start
 **部署方式**
 
 - **單人操作的 Vercel 部署**：參考 [Vercel + Layerbase runbook](operations/vercel-layerbase.zh-TW.md)。這條路徑使用一組預先設定的本機身分（Local identity），於 production build 時執行 migration，同時關閉 preview deployment。若網址對外公開，強烈建議加上站台密碼。這不是多人登入方案。
-- **線上示範**：需登入。若要在自己的站台使用同樣的示範登入方式，請依照 [Google 示範登入步驟](operations/vercel-layerbase.zh-TW.md#google-demo-login)設定，不要開啟 Local 覆寫。
+- **線上示範**：若要在自己的站台使用同樣的示範登入方式，請依照 [Google 示範登入步驟](operations/vercel-layerbase.zh-TW.md#google-demo-login)設定，不要開啟 Local 覆寫。
+
+  在 Google 登入頁選擇 **Explore demo** 即可開啟 `/demo`，不會建立帳號或授予登入權限。可在範例工作區編輯 Markdown、搜尋、查看文件連結、反向連結與知識圖譜。資料僅保存在目前分頁的 `sessionStorage`，上限為 30 篇，每篇 Markdown 32 KiB。24 小時到期或選擇 **Exit demo** 就會清除，休眠的分頁會在喚醒時檢查期限。若瀏覽器無法儲存，畫面會顯示警告，並保留上一次成功儲存的版本。重新整理會失去之後的變更。貼上的網址只會顯示為文字，圖片也不會載入。訪客模式不提供上傳、分享或正式工作區 API 權限，登入後也不會帶入體驗資料。
+
 - **公司 SSO**：應用提供通用的 `company-sso` adapter contract。部署者須實作可信任的 [`CompanySsoSessionReader`](../src/modules/identity/ports/company-sso-session-reader.ts)，並在建立 application services 前以 [`configureCompanySsoSessionReader`](../src/server/composition.ts) 接入。單純設定 `KM_IDENTITY_PROVIDER=company-sso` 不會自動提供 OAuth／OIDC 登入頁面或身分服務。
 
 <details>

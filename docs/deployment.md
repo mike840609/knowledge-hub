@@ -42,7 +42,10 @@ npm run start
 **Deployment paths**
 
 - **Single operator on Vercel** — follow the [Vercel + Layerbase runbook](operations/vercel-layerbase.md). It uses one configured Local identity, runs migrations during production builds, and disables preview deployments. The runbook strongly recommends a site password for a public URL. This is not a multi-user login setup.
-- **Hosted demo** — the online demo requires sign-in. To run the same demo login on your own instance, follow the [Google demo login steps](operations/vercel-layerbase.md#google-demo-login) instead of enabling the Local override.
+- **Hosted demo** — to run the same demo login on your own instance, follow the [Google demo login steps](operations/vercel-layerbase.md#google-demo-login) instead of enabling the Local override.
+
+  **Explore demo** on the Google login page opens `/demo` without creating a user or an authenticated session. The sample workspace supports Markdown editing, search, links, backlinks and the knowledge graph. It keeps up to 30 documents (32 KiB of Markdown each) in the current tab’s `sessionStorage`. Changes expire after 24 hours or when you choose **Exit demo**. A suspended tab checks expiry on resume. If a save fails, the demo warns you and keeps the last successful save. Reloading loses any later changes. Pasted URLs appear as text and images are disabled. The demo has no upload, sharing or workspace API access. Signing in starts a separate workspace.
+
 - **Company SSO** — the application provides a generic `company-sso` adapter contract. Implement a trusted [`CompanySsoSessionReader`](../src/modules/identity/ports/company-sso-session-reader.ts) and register it through [`configureCompanySsoSessionReader`](../src/server/composition.ts) before application services are created. Setting `KM_IDENTITY_PROVIDER=company-sso` alone does not provide an OAuth/OIDC login page or identity service.
 
 <details>

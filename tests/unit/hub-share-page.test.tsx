@@ -99,6 +99,13 @@ describe("/w/:ws/shares/:token", () => {
     expect(fixture.markEventRead).toHaveBeenCalledWith({ identity: { id: "reader" } }, "shared:link-2");
   });
 
+  it("keeps the named folder discussion when a reply requires reauthentication", async () => {
+    fixture.read.mockResolvedValue(folderView);
+    const thread = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
+    const page = await HubSharePage({ ...props(), searchParams: Promise.resolve({ d: inFolder, thread }) });
+    expect((page as ReactElement).props).toMatchObject({ signInHref: `/w/mine/shares/tok?d=${inFolder}&thread=${thread}` });
+  });
+
   it("offers Download Markdown, and no Save, on a named document", async () => {
     const page = await HubSharePage(props());
     const buttons = elements(page).filter((element) => element.type === SharedDownloadButton);

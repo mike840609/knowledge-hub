@@ -6,7 +6,7 @@ import { buttonClasses } from "@/components/ui/button";
 import type { Metadata } from "next";
 import type { SharedView } from "@/modules/knowledge/application/document-share-service";
 import { notFound } from "next/navigation";
-import { sharedDocumentParam } from "@/lib/share-paths";
+import { sharedDocumentParam, sharedPagePath, sharedSignInTarget } from "@/lib/share-paths";
 import { getShared } from "@/server/share-read";
 import { publicOrigin } from "@/server/config";
 import { ExternalLink } from "lucide-react";
@@ -14,16 +14,17 @@ import { SharedFolderPage } from "./shared-folder-page";
 
 export const dynamic = "force-dynamic";
 
-type SharedPageProps = { params: Promise<{ token: string }>; searchParams?: Promise<{ d?: string | string[] }> };
+type SharedPageProps = { params: Promise<{ token: string }>; searchParams?: Promise<{ d?: string | string[]; thread?: string | string[] }> };
 
 /**
  * The link and, on a folder page, the document `?d=` names. A malformed `?d=` reads nothing and is
  * not available; a well-formed one is navigation the service judges (folder share spec §4).
  */
-async function readPage({ params, searchParams }: SharedPageProps): Promise<{ token: string; shared: SharedView | null }> {
+async function readPage({ params, searchParams }: SharedPageProps): Promise<{ token: string; shared: SharedView | null; thread?: string | string[] }> {
   const { token } = await params;
-  const documentId = sharedDocumentParam((await searchParams)?.d);
-  return { token, shared: documentId === null ? null : await getShared(token, documentId) };
+  const query = await searchParams;
+  const documentId = sharedDocumentParam(query?.d);
+  return { token, thread: query?.thread, shared: documentId === null ? null : await getShared(token, documentId) };
 }
 
 /**
@@ -67,12 +68,13 @@ function platformEntry(returnTo: string): string {
 }
 
 export default async function SharedPage(props: SharedPageProps) {
-  const { token, shared } = await readPage(props);
+  const { token, shared, thread } = await readPage(props);
   if (!shared) notFound();
+  const documentId = shared.kind === "DOCUMENT" ? undefined : shared.document?.documentId;
+  const signIn = signInHref(sharedSignInTarget(sharedPagePath(token), documentId, thread));
   if (shared.kind !== "DOCUMENT") {
-    const documentId = shared.document?.documentId;
     const named = documentId ? `?d=${documentId}` : "";
-    return <SharedFolderPage token={token} shared={shared} platformEntry={platformEntry(`/s/${token}/open${named}`)} signInHref={signInHref(`/s/${token}${named}`)} />;
+    return <SharedFolderPage token={token} shared={shared} platformEntry={platformEntry(`/s/${token}/open${named}`)} signInHref={signIn} />;
   }
   // A full browser navigation to the protected origin lets the company Gateway initiate SSO.
   // The public /s/* routes are exempt from that login challenge.
@@ -81,7 +83,7 @@ export default async function SharedPage(props: SharedPageProps) {
     <main className="kh-share-page min-h-screen supports-[min-height:100dvh]:min-h-dvh bg-kh-bg">
       <SharedSkipLink />
       {/* One pinned bar, then the title: the brand, Comments, Download, Save and Open share a row. Download, Save and Open show one word each (their full names stay for assistive technology), and on a phone only their icons. */}
-      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signInHref(`/s/${token}`)}
+      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signIn}
         brand={<span className="shrink-0 text-body font-semibold text-kh-text">Knowledge Hub</span>}
         actions={<><SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} /><SaveShareButton token={token} /><span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" /><a href={entry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a></>}>
         <SharedReading document={shared} contentId={SHARED_CONTENT_ID} />

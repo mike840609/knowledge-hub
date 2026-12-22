@@ -71,6 +71,13 @@ async function createDocumentIn(page: Page, folder: string, title: string) {
   await expect(row(page, title)).toHaveAttribute("aria-current", "page", ROUND_TRIP);
 }
 
+// A tree of 80 rows or more is windowed, and only the open document is pinned: bring the folder into
+// view so its other rows are mounted, then read them once they are.
+async function expectChildren(page: Page, folder: string, children: string[]) {
+  await row(page, folder).evaluate(element => element.scrollIntoView({ block: "start" }));
+  await expect.poll(() => childrenOf(row(page, folder)), ROUND_TRIP).toEqual(children);
+}
+
 async function showArchived(page: Page, on: boolean) {
   await page.getByRole("button", { name: "Document options" }).click();
   const item = page.getByRole("menuitemcheckbox", { name: "Show archived" });
@@ -184,7 +191,7 @@ test.describe("documents", () => {
     await expect(row(page, folder)).toContainText(first);
     await openKnowledge(page, workspaceId);
     await createDocumentIn(page, folder, second);
-    expect(await childrenOf(row(page, folder))).toEqual([first, second]);
+    await expectChildren(page, folder, [first, second]);
 
     // Back to the first, and archive it from its own row while it is open.
     await page.goto(firstUrl);
@@ -202,7 +209,7 @@ test.describe("documents", () => {
     await toast(page, `Archived “${first}”.`).getByRole("button", { name: "Undo" }).click();
     await expect(page).toHaveURL(firstUrl, ROUND_TRIP);
     await expect(row(page, first)).toBeVisible(ROUND_TRIP);
-    expect(await childrenOf(row(page, folder))).toEqual([first, second]);
+    await expectChildren(page, folder, [first, second]);
     expect(errors).toEqual([]);
   });
 

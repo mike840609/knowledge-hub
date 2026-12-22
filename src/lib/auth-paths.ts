@@ -1,14 +1,22 @@
 import { SHARED_DOCUMENT_ID } from "./share-paths";
 
 const SHARED_READ = /^\/s\/[A-Za-z0-9_-]{1,128}$/;
-/** A shared page or its opening route, with a folder page's `?d=<id>` and nothing else (folder share spec §4). */
-const SHARED_RETURN = new RegExp(`^/s/[A-Za-z0-9_-]{1,128}(?:/open)?(?:\\?d=${SHARED_DOCUMENT_ID})?$`);
-const WORKSPACE_RETURN = /^\/w\/[A-Za-z0-9-]+(?:\/[A-Za-z0-9._~/-]*)?$/;
+const FOLDER_QUERY = `d=${SHARED_DOCUMENT_ID}(?:&thread=${SHARED_DOCUMENT_ID})?`;
+const SHARED_RETURN = new RegExp(
+  `^/s/[A-Za-z0-9_-]{1,128}(?:/open)?(?:\\?(?:${FOLDER_QUERY}|thread=${SHARED_DOCUMENT_ID}))?$`,
+);
+// Only the Hub's share reader uses ?d= inside a workspace. It still requires a session.
+const WORKSPACE_FOLDER_RETURN = new RegExp(
+  `^/w/[A-Za-z0-9-]+/shares/[A-Za-z0-9_-]{1,128}\\?${FOLDER_QUERY}$`,
+);
+const WORKSPACE_RETURN = new RegExp(
+  `^/w/[A-Za-z0-9-]+(?:/[A-Za-z0-9._~/-]*)?(?:\\?thread=${SHARED_DOCUMENT_ID})?$`,
+);
 /** The agent read routes, exempt by these exact pathnames only (agent read access design §4). */
 const AGENT_READ_PATHS = new Set(["/api/agent/search", "/api/agent/documents", "/api/agent/tasks", "/api/agent/agent-documents"]);
 
 export function isGooglePublicPath(pathname: string): boolean {
-  if (pathname === "/login" || pathname === "/api/health" || pathname === "/s") return true;
+  if (pathname === "/login" || pathname === "/demo" || pathname === "/api/health" || pathname === "/s") return true;
   // Exact pathname only: the route authenticates by its export credential (task knowledge export design §7).
   if (pathname === "/api/task-results/ingest") return true;
   // Exact pathname only: the agent read routes authenticate by the same credential (agent read access design §4).
@@ -33,7 +41,7 @@ export function isSharedReturn(value: string): boolean {
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || value === "/") return "/";
   if (value.startsWith("//") || value.includes("..") || value.includes("\\")) return "/";
-  if (WORKSPACE_RETURN.test(value) || isSharedReturn(value)) return value;
+  if (WORKSPACE_RETURN.test(value) || WORKSPACE_FOLDER_RETURN.test(value) || isSharedReturn(value)) return value;
   return "/";
 }
 
@@ -51,9 +59,13 @@ export function googleGate(input: {
   if (input.hasSession) return { kind: "allow" };
   if (input.pathname.startsWith("/api/")) return { kind: "unauthorized" };
 
-  // A shared route keeps the query that names its document (`/s/:token/open?d=`); any other query is dropped.
+  // Drop an unsupported query without losing an otherwise valid destination.
   const withQuery = `${input.pathname}${input.search}`;
-  const requested = input.pathname === "/" ? new URLSearchParams(input.search).get("returnTo") : isSharedReturn(withQuery) ? withQuery : input.pathname;
+  const requested = input.pathname === "/"
+    ? new URLSearchParams(input.search).get("returnTo")
+    : safeReturnTo(withQuery) === withQuery
+      ? withQuery
+      : input.pathname;
   const target = safeReturnTo(requested);
   return { kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}` };
 }

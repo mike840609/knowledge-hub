@@ -15,7 +15,7 @@ Write notes, connect ideas, and turn AI-generated documents into shared knowledg
 
 [**Explore the demo ↗**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [**Try it live ↗**](https://knowledge-hub-pied.vercel.app/) · [Quick start](#quick-start) · [Documentation](docs/README.md)
 
-The tour is open to everyone. The live app requires sign-in.
+The tour is open to everyone. In the live app, choose **Explore demo** for a 24-hour guest workspace or sign in with Google to keep your notes.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.webp">

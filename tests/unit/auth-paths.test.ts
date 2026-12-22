@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { googleGate, isGooglePublicPath, isSharedReturn, safeReturnTo } from "@/lib/auth-paths";
+import { shareDiscussionHref } from "@/lib/share-paths";
 
 describe("isGooglePublicPath", () => {
   it.each([
     "/login",
+    "/demo",
     "/api/auth/callback/google",
     "/api/health",
     "/api/share-review/threads/x",
@@ -16,7 +18,7 @@ describe("isGooglePublicPath", () => {
     expect(isGooglePublicPath(path)).toBe(true);
   });
 
-  it.each(["/", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
+  it.each(["/", "/demo/other", "/api/demo", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
     expect(isGooglePublicPath(path)).toBe(false);
   });
 });
@@ -97,6 +99,82 @@ describe("returning to a shared folder page", () => {
     expect(googleGate({ pathname: "/s/token/open", search: "?d=x&next=https://evil.test", hasSession: false })).toEqual({
       kind: "redirect",
       location: "/login?returnTo=%2Fs%2Ftoken%2Fopen",
+    });
+  });
+});
+
+describe("returning to a discussion link (?thread=)", () => {
+  const threadId = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
+
+  it.each([
+    `/s/token?thread=${threadId}`,
+    `/s/token/open?thread=${threadId}`,
+    `/s/token?d=${uuid}&thread=${threadId}`,
+    `/s/token/open?d=${uuid}&thread=${threadId}`,
+  ])("SHARED_RETURN and safeReturnTo accept %s", (value) => {
+    expect(isSharedReturn(value)).toBe(true);
+    expect(safeReturnTo(value)).toBe(value);
+  });
+
+  it.each([
+    `/s/token/open?thread=not-a-uuid`,
+    `/s/token/open?d=${uuid}&thread=${threadId}&extra=1`,
+    `/s/token/open?thread=${threadId}&d=${uuid}`,
+    `/s/token/open?thread=${threadId.toUpperCase()}`,
+  ])("SHARED_RETURN and safeReturnTo refuse %s", (value) => {
+    expect(isSharedReturn(value)).toBe(false);
+    expect(safeReturnTo(value)).toBe("/");
+  });
+
+  it("preserves ?d= and ?thread= on shared /open links through googleGate", () => {
+    const search = `?d=${uuid}&thread=${threadId}`;
+    expect(googleGate({ pathname: "/s/tok/open", search, hasSession: false })).toEqual({
+      kind: "redirect",
+      location: `/login?returnTo=${encodeURIComponent(`/s/tok/open${search}`)}`,
+    });
+  });
+
+  it("keeps the Inbox's named folder destination through both sign-in checks", () => {
+    const href = shareDiscussionHref({ audience: "NAMED", token: "tok" }, "ws1", threadId, uuid)!;
+    for (const destination of [href, `/w/ws1/shares/tok?d=${uuid}`]) {
+      const { pathname, search } = new URL(destination, "https://hub.example");
+      expect(isSharedReturn(destination)).toBe(false);
+      expect(googleGate({ pathname, search, hasSession: false })).toEqual({
+        kind: "redirect",
+        location: `/login?returnTo=${encodeURIComponent(destination)}`,
+      });
+      expect(safeReturnTo(destination)).toBe(destination);
+    }
+  });
+
+  it.each([
+    `/w/ws1/knowledge/src1/doc?d=${uuid}`,
+    `/w/ws1/shares/tok/extra?d=${uuid}`,
+    `/w/ws1/shares/tok?d=bad&thread=${threadId}`,
+    `/w/ws1/shares/tok?d=${uuid}&thread=bad`,
+    `/w/ws1/shares/tok?d=${uuid}&d=${uuid}`,
+    `/w/ws1/shares/tok?d=${uuid}&thread=${threadId}&extra=1`,
+  ])("drops unsupported workspace queries from %s", (destination) => {
+    const { pathname, search } = new URL(destination, "https://hub.example");
+    expect(safeReturnTo(destination)).toBe("/");
+    expect(googleGate({ pathname, search, hasSession: false })).toEqual({
+      kind: "redirect",
+      location: `/login?returnTo=${encodeURIComponent(pathname)}`,
+    });
+  });
+
+  it("preserves ?thread= on workspace document links through safeReturnTo and googleGate", () => {
+    const path = `/w/ws1/knowledge/src1/${uuid}`;
+    const search = `?thread=${threadId}`;
+    expect(safeReturnTo(`${path}${search}`)).toBe(`${path}${search}`);
+    expect(googleGate({ pathname: path, search, hasSession: false })).toEqual({
+      kind: "redirect",
+      location: `/login?returnTo=${encodeURIComponent(`${path}${search}`)}`,
+    });
+    expect(safeReturnTo(`${path}?thread=bad`)).toBe("/");
+    expect(googleGate({ pathname: path, search: "?thread=bad", hasSession: false })).toEqual({
+      kind: "redirect",
+      location: `/login?returnTo=${encodeURIComponent(path)}`,
     });
   });
 });

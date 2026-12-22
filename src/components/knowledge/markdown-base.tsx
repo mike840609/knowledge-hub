@@ -223,6 +223,7 @@ export function MarkdownBase({
   markdown,
   links,
   unresolvedAsText,
+  fragmentLinksOnly = false,
   remarkPlugins = [],
   rehypePlugins,
   pre = ScrollablePre,
@@ -231,6 +232,8 @@ export function MarkdownBase({
   markdown: string;
   links?: RenderedLinks;
   unresolvedAsText?: boolean;
+  /** In a browser-only workspace, allow local fragments and resolved wikilinks, never fetched media or raw URLs. */
+  fragmentLinksOnly?: boolean;
   /** Run after this file's own: what the reader shows and the editor does not (callouts). */
   remarkPlugins?: PluggableList;
   rehypePlugins?: PluggableList;
@@ -247,7 +250,11 @@ export function MarkdownBase({
         remarkPlugins={[remarkGfm, remarkBlockLinks, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
         rehypePlugins={rehypePlugins}
         components={{
-          a: (props: AnchorProps) => <LinkedImageScope><MarkdownAnchor {...props} links={links} unresolvedAsText={unresolvedAsText} /></LinkedImageScope>,
+          a: (props: AnchorProps) => {
+            // remarkKnowledgeLinks marks wiki targets with "#". Only the local resolver supplies their destination.
+            if (fragmentLinksOnly && !props.href?.startsWith("#")) return <span>{props.children}</span>;
+            return <LinkedImageScope><MarkdownAnchor {...props} links={links} unresolvedAsText={unresolvedAsText} /></LinkedImageScope>;
+          },
           // Image URL policy (issue #20, see markdown-image-policy.ts):
           // default-deny remote images — only relative Knowledge Hub asset
           // URLs and same-origin absolute URLs render via MarkdownImage;
@@ -256,7 +263,7 @@ export function MarkdownBase({
           // Links (MarkdownLink above) are unaffected by design: clicking a
           // link is explicit user action, <img> fetches automatically.
           img: ({ src, alt }: DetailedHTMLProps<ImgHTMLAttributes<HTMLImageElement>, HTMLImageElement>) => (
-            <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} />
+            <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? src : undefined} alt={alt} />
           ),
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.

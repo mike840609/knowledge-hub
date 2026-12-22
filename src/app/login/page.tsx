@@ -1,9 +1,13 @@
+import { CircleAlert, Compass } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
-import { safeReturnTo } from "@/lib/auth-paths";
+import { isSharedReturn, safeReturnTo } from "@/lib/auth-paths";
 import { identityProviderKind } from "@/server/config";
 import { buttonClasses } from "@/components/ui/button";
+import { GoogleSignInButton } from "./google-sign-in-button";
+import { LoginIllustration } from "./login-illustration";
 
+export const metadata = { title: "Sign in to Knowledge Hub" };
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({
@@ -29,25 +33,42 @@ export default async function LoginPage({
   }
 
   return (
-    <main className="kh-page flex min-h-screen supports-[min-height:100dvh]:min-h-dvh items-center justify-center">
-      <section className="w-full max-w-md rounded-lg border border-kh-border bg-kh-bg p-6">
-        <h1 className="text-title font-semibold text-kh-text">Sign in to Knowledge Hub</h1>
-        <p className="mt-2 text-body text-kh-text-muted">
-          Use your Google account to open your My Space.
-        </p>
-        {failure ? (
-          <p
-            role="alert"
-            className="mt-4 rounded-md border border-kh-danger-border bg-kh-danger-bg px-3 py-2 text-body text-kh-danger"
-          >
-            Sign-in didn&apos;t complete. Please try again.
+    <main className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh items-center bg-kh-bg">
+      <section className="kh-page flex flex-col items-center gap-6 py-6 text-center [@media(max-height:399px)]:gap-2 [@media(max-height:399px)]:py-2">
+        <LoginIllustration />
+        <div>
+          <h1 className="text-balance text-display font-semibold text-kh-text sm:text-page-title">
+            Sign in to Knowledge Hub
+          </h1>
+          <p className="mt-2 text-balance text-body [@media(max-height:360px)]:hidden text-kh-text-muted sm:text-title">
+            {isSharedReturn(target)
+              ? "Use your Google account to open the shared link."
+              : "Use your Google account to open My Space."}
           </p>
-        ) : null}
-        <form action={continueWithGoogle} className="mt-5">
-          <button type="submit" className={buttonClasses({ className: "w-full" })}>
-            Continue with Google
-          </button>
-        </form>
+        </div>
+        <div className="w-80 max-w-full">
+          {failure ? (
+            <p
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-md border border-kh-danger-border bg-kh-danger-bg p-3 text-left text-body-sm text-kh-danger"
+            >
+              <CircleAlert className="size-4 shrink-0" aria-hidden="true" />
+              Sign-in didn&apos;t complete. Please try again.
+            </p>
+          ) : null}
+          <form action={continueWithGoogle}>
+            <GoogleSignInButton />
+          </form>
+          <div className="my-3 flex items-center [@media(max-height:399px)]:my-1 gap-3 text-body-sm text-kh-text-muted">
+            <span className="h-px flex-1 bg-kh-border" />or<span className="h-px flex-1 bg-kh-border" />
+          </div>
+          {/* A full navigation lets the demo warn about unsaved edits on browser Back. */}
+          <a href="/demo" className={buttonClasses({ variant: "soft", size: "lg", className: "w-full" })}>
+            <Compass aria-hidden="true" className="size-5" />
+            Explore demo
+          </a>
+          <p className="mt-2 text-caption text-kh-text-muted">No account required · 24-hour demo</p>
+        </div>
       </section>
     </main>
   );

@@ -15,7 +15,7 @@
 
 [**產品導覽 ↗**](https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html) · [**線上試用 ↗**](https://knowledge-hub-pied.vercel.app/) · [快速開始](#快速開始) · [文件](docs/README.zh-TW.md)
 
-導覽免登入，線上試用需先登入。
+導覽免登入。線上試用時可選擇 **Explore demo** 體驗 24 小時，或登入 Google 帳號儲存筆記。
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/sources-dark.webp">

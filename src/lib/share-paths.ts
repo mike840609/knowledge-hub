@@ -16,6 +16,15 @@ export function sharedDocumentParam(value: string | string[] | undefined): strin
   return typeof value === "string" && DOCUMENT_ID.test(value) ? value : null;
 }
 
+/** Return to the document actually read and only carry a single valid discussion id through sign-in. */
+export function sharedSignInTarget(pagePath: string, documentId: string | undefined, thread: string | string[] | undefined): string {
+  const query = new URLSearchParams();
+  if (documentId) query.set("d", documentId);
+  const threadId = sharedDocumentParam(thread);
+  if (threadId) query.set("thread", threadId);
+  return query.size ? `${pagePath}?${query}` : pagePath;
+}
+
 /** The anonymous page a share link opens. */
 export function sharedPagePath(token: string): string {
   return `/s/${encodeURIComponent(token)}`;

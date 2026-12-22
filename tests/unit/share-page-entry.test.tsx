@@ -38,6 +38,19 @@ it("signs a reader in to comment and brings them back to the shared page", async
   expect(local).toContain('data-sign-in="/?returnTo=%2Fs%2Fshare-token"');
 });
 
+it("returns to the linked discussion after signing in to reply, ignoring invalid or repeated ids", async () => {
+  vi.stubEnv("KM_PUBLIC_ORIGIN", "https://hub.example.com/");
+  const id = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
+  for (const thread of [id, "invalid", [id, id]]) {
+    const html = renderToStaticMarkup(await SharedDocumentPage({
+      params: Promise.resolve({ token: "share-token" }),
+      searchParams: Promise.resolve({ thread }),
+    }));
+    const target = thread === id ? `/s/share-token?thread=${id}` : "/s/share-token";
+    expect(html).toContain(`data-sign-in="https://hub.example.com/?returnTo=${encodeURIComponent(target)}"`);
+  }
+});
+
 it("puts the brand and both page actions in the pinned bar, ahead of the title", async () => {
   const html = renderToStaticMarkup(await SharedDocumentPage({ params: Promise.resolve({ token: "share-token" }) }));
   const bar = html.match(/<div data-bar="">(.*?)<\/div>/)![1];

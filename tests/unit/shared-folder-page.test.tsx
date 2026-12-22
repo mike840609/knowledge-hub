@@ -78,6 +78,16 @@ describe("a folder link's page", () => {
     expect(fixture.getShared).toHaveBeenCalledWith("tok", ids.setup);
   });
 
+  it("keeps the folder document and discussion together when signing in to comment", async () => {
+    shared(folderView(setup));
+    const html = renderToStaticMarkup(await SharedPage({
+      params: Promise.resolve({ token: "tok" }),
+      searchParams: Promise.resolve({ d: ids.setup, thread: ids.review }),
+    }));
+    const target = `/s/tok?d=${ids.setup}&thread=${ids.review}`;
+    expect(html).toContain(`data-sign-in="/?returnTo=${encodeURIComponent(target)}"`);
+  });
+
   it("names where the document sits, from the shared folder down, in the pinned bar", async () => {
     shared(folderView(setup));
     const html = await render(ids.setup);

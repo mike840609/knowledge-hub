@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { SharedDownloadButton } from "@/components/knowledge/shared-download-button";
 import { SharedReviewPanel } from "@/components/knowledge/shared-review-panel";
 import { SharedReading, SharedSkipLink, SHARED_CONTENT_ID } from "@/components/knowledge/shared-reading";
-import { hubSharePath, sharedDocumentParam } from "@/lib/share-paths";
+import { hubSharePath, sharedDocumentParam, sharedSignInTarget } from "@/lib/share-paths";
 import type { SharedView } from "@/modules/knowledge/application/document-share-service";
 import { SHARED_PREFIX } from "@/modules/knowledge/domain/share-comment-event";
 import { applicationServices } from "@/server/composition";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 type HubSharePageProps = { params: Promise<{ workspaceId: string; token: string }>; searchParams?: Promise<Record<string, string | string[] | undefined>> };
 
-type HubShareRead = { token: string; ownPath: string | null; pagePath: string; shared: SharedView | null };
+type HubShareRead = { token: string; ownPath: string | null; pagePath: string; thread?: string | string[]; shared: SharedView | null };
 
 /**
  * The signed-in reader and the share as they may read it. The page and its metadata both call this,
@@ -34,7 +34,7 @@ async function readPage({ params, searchParams }: HubSharePageProps): Promise<Hu
     return { token, pagePath, ownPath: search ? `${pagePath}?${search}` : pagePath, shared: null };
   }
   const shared = documentId === null ? null : await getSharedForViewer(token, caller.identity.id, documentId);
-  return { token, pagePath, ownPath: null, shared };
+  return { token, pagePath, ownPath: null, shared, thread: query.thread };
 }
 
 export async function generateMetadata(props: HubSharePageProps): Promise<Metadata> {
@@ -56,18 +56,19 @@ function sharedTitle(shared: SharedView): string {
  * Workspace is only whose shell to draw; it grants nothing, and the read is judged as `/s/<token>`'s is.
  */
 export default async function HubSharePage(props: HubSharePageProps) {
-  const { token, ownPath, pagePath, shared } = await readPage(props);
+  const { token, ownPath, pagePath, shared, thread } = await readPage(props);
   if (ownPath) redirect(ownPath);
   if (!shared) notFound();
   if (shared.linkId) await markRead(shared.linkId);
+  const documentId = shared.kind === "DOCUMENT" ? undefined : shared.document?.documentId;
+  const signInHref = sharedSignInTarget(pagePath, documentId, thread);
   if (shared.kind !== "DOCUMENT") {
-    const documentId = shared.document?.documentId;
-    return <SharedFolderPage token={token} shared={shared} platformEntry={null} pagePath={pagePath} signInHref={documentId ? `${pagePath}?d=${documentId}` : pagePath} />;
+    return <SharedFolderPage token={token} shared={shared} platformEntry={null} pagePath={pagePath} signInHref={signInHref} />;
   }
   return (
     <div className="kh-share-page min-h-full bg-kh-bg">
       <SharedSkipLink />
-      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={pagePath} named={shared.audience === "NAMED"} actions={<SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} />}>
+      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signInHref} named={shared.audience === "NAMED"} actions={<SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} />}>
         <SharedReading document={shared} contentId={SHARED_CONTENT_ID} />
       </SharedReviewPanel>
     </div>
