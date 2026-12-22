@@ -91,8 +91,15 @@ test.describe("a block range chosen with the mouse", () => {
     if (!editor || !text) throw new Error("no layout");
     // Below the last block, on the editor's own surface: the marquee's press, which ends as a click.
     await page.mouse.click(editor.x + editor.width / 2, Math.min(editor.y + editor.height - 4, text.y + text.height + 40));
+    // 20ms after it takes focus ProseMirror writes its selection to the page once more. Keys sent inside that time, as only
+    // a script can, had Select all written back over the caret ArrowLeft had just placed. A later timer runs after it; the
+    // 200ms in which this test's defect lived are still open.
+    const pause = () => page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    await pause();
     await page.keyboard.press("ControlOrMeta+a");
     await page.keyboard.press("ArrowLeft");
+    // ProseMirror reads the moved caret, which is when it used to put the old selection back.
+    await pause();
     await page.keyboard.type("X");
     await expect(surface.getByText("Xhello world", { exact: true })).toBeVisible();
   });
