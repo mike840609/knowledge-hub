@@ -292,8 +292,12 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       rememberReplacement(expected, saved.revisionId);
       if (!alive.current) return;
       const next = { title: saved.title, markdown: saved.markdown };
+      // The answer can come after a version saved elsewhere since, which this page already shows.
+      if (acknowledgedRevisionNo.current > saved.revisionNo || !writer.adopt(next, saved.revisionId)) {
+        router.refresh();
+        return;
+      }
       currentMetadata.current = saved.metadata;
-      writer.adopt(next, saved.revisionId);
       setContent(next);
       keepRecovery();
       try { editor.current?.replaceMarkdown(next.markdown); } catch { setFailed(true); }
@@ -301,7 +305,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       refreshMetadata();
       focusImported.current = true;
     } catch (error) {
-      if (alive.current && governanceFailure(error).code === "REVISION_CONFLICT") {
+      if (!alive.current) {
+        // The writer went elsewhere in the Hub, and the button that would say it is gone.
+        showToast({ message: `${file.filename} was not imported. ${governanceFailure(error).message}`, tone: "danger" });
+      } else if (governanceFailure(error).code === "REVISION_CONFLICT") {
         // The other text replaces this empty note, and the offer goes with it: say why somewhere that stays.
         showToast({ message: "This note was changed somewhere else, so the file was not imported.", tone: "danger" });
         router.refresh();

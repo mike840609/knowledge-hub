@@ -88,12 +88,25 @@ it("shows why an import failed, and takes the same file again", async () => {
   expect(alert()).toBeUndefined();
 });
 
-it("reads Importing… and cannot be pressed while a file is on its way", async () => {
+it("says it is importing, and keeps the focused button in place without taking a second press", async () => {
   let finish = () => {};
-  show(() => new Promise<void>(resolve => { finish = resolve; }));
+  const onImport = vi.fn<Import>(() => new Promise<void>(resolve => { finish = resolve; }));
+  show(onImport);
+  const live = host.querySelector('[aria-live="polite"]')!;
+  const picker = vi.spyOn(host.querySelector("input")!, "click");
+  expect(live.textContent).toBe("");
+  button().focus();
   await choose("a.md", text("x"));
   expect(button().textContent).toBe("Importing…");
-  expect(button().disabled).toBe(true);
-  await act(async () => finish());
+  expect(live.textContent).toBe("Importing…");
+  // Natively disabled, it would drop the focus to the page.
   expect(button().disabled).toBe(false);
+  expect(button().getAttribute("aria-disabled")).toBe("true");
+  act(() => button().click());
+  expect(picker).not.toHaveBeenCalled();
+  await act(async () => finish());
+  expect(live.textContent).toBe("");
+  expect(document.activeElement).toBe(button());
+  act(() => button().click());
+  expect(picker).toHaveBeenCalledOnce();
 });

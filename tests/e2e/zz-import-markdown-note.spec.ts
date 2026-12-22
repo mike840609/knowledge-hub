@@ -87,7 +87,9 @@ test("a note written in elsewhere refuses the file and shows the other text", as
 
 test("a file that cannot be read says so and leaves the note as it was", async ({ page }) => {
   const id = await newNote(page);
+  await offer(page).focus();
   await choose(page, "broken.md", "---\ntitle: No end\n");
+  await expect(offer(page)).toBeFocused();
   await expect(page.getByText("Frontmatter opening delimiter is missing a closing delimiter.")).toBeVisible();
   await expect(offer(page)).toBeEnabled();
   await editor(page).click();
@@ -140,4 +142,40 @@ test("the same file sent again after a lost answer is no conflict", async ({ pag
   const second = await page.request.patch("/api/documents/" + id, { data });
   expect(second.status()).toBe(200);
   expect(await second.json()).toMatchObject({ revisionId: first.revisionId, changed: false, title: "Twice" });
+});
+
+test("a file refused after the writer went elsewhere in the Hub still says so", async ({ page }) => {
+  await newNote(page);
+  const release = await holdImport(page);
+  await choose(page, "broken.md", "---\ntitle: No end\n");
+  await expect(page.getByRole("button", { name: "Importing…" })).toBeVisible();
+  await page.getByRole("complementary", { name: "Workspace navigation" }).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(/\/home$/);
+  release();
+  await expect(page.getByText("broken.md was not imported. Frontmatter opening delimiter is missing a closing delimiter.")).toBeVisible();
+});
+
+test("an import answered late does not put its text over a newer version", async ({ page }) => {
+  const id = await newNote(page);
+  let answer = () => {};
+  const held = new Promise<void>(resolve => { answer = resolve; });
+  const written = new Promise<{ revisionId: string }>(resolve => {
+    void page.route("**/api/documents/*", async route => {
+      if (route.request().method() !== "PATCH" || !route.request().postDataJSON()?.filename) return route.continue();
+      const response = await route.fetch();
+      resolve(await response.json());
+      await held;
+      await route.fulfill({ response });
+    });
+  });
+  await choose(page, "plan.md", "Imported text\n");
+  const { revisionId } = await written;
+  expect((await page.request.patch("/api/documents/" + id, { data: { title: "Newer", markdown: "Newer text", expectedCurrentRevisionId: revisionId } })).ok()).toBeTruthy();
+  // Coming back to the tab is what makes an idle page catch up.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(editor(page)).toContainText("Newer text", { timeout: 15000 });
+  answer();
+  await expect(page.getByRole("button", { name: "Importing…" })).toHaveCount(0);
+  await expect(editor(page)).toContainText("Newer text");
+  await expect(editor(page)).not.toContainText("Imported text");
 });
