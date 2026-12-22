@@ -69,9 +69,10 @@ src/app/                  routes and API handlers
 src/components/           UI (see the design language contract below)
 ```
 
-The five modules are `identity`, `workspaces`, `knowledge`, `sources` and
-`task-knowledge`. The fifth is a recorded deviation: Task Knowledge Export lives
-in its own module rather than inside `knowledge`
+The six modules are `identity`, `workspaces`, `knowledge`, `sources`,
+`personal` (profile, reading progress, preferences and feedback reports) and
+`task-knowledge`. `task-knowledge` is a recorded deviation: Task Knowledge
+Export lives in its own module rather than inside `knowledge`
 (`docs/superpowers/specs/2026-11-04-task-knowledge-export-design.md` §3).
 
 These boundaries are enforced by `no-restricted-imports` in
@@ -90,6 +91,9 @@ These boundaries are enforced by `no-restricted-imports` in
   its binding's owner, and for reads stands for that owner inside that one My Space; it
   does not decide the Phase 7 Agent-identity model (design §3, §10; agent read
   access design §2, §7).
+- `src/modules/personal/**` is held to the general `src/modules/**` rule (no
+  `next`, `react`, `mariadb`, or `infrastructure/` imports) and may depend on
+  other modules' domain, port, and application types/services directly.
 - `src/components/**` and `src/app/**` may not import `infrastructure/` or
   `mariadb`. Web adapters call application services through the composition
   root.
