@@ -154,6 +154,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const [discarding, setDiscarding] = useState(false);
   /** A file is being saved into this empty note: nothing is typed until it is here. */
   const [importing, setImporting] = useState(false);
+  /** The import on its way. The autosave writer knows nothing of it, so leaving and locking ask here too. */
+  const importFlight = useRef<Promise<void> | null>(null);
   const focusImported = useRef(false);
   const [, render] = useState(0);
   const editor = useRef<MarkdownEditor | null>(null);
@@ -240,6 +242,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     change({ title: carryTitle(before, after, previous.title), markdown: next });
   }
   toggleSource.current = (flush = true) => {
+    // The offer, and the reason a file was refused, are in the rendered view.
+    if (importing) return;
     if (flush) flushEditor();
     const field = sourceTextarea.current;
     if (field) returningCaret.current = field.selectionDirection === "backward" ? field.selectionStart : field.selectionEnd;
@@ -268,7 +272,12 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
    * Fills this empty note with a file (`2026-12-22-import-markdown-into-new-note-design.md`). The server
    * reads the title and properties out of it, so the page takes over what was stored, not what was sent.
    */
-  async function importFile(file: MarkdownFile) {
+  function importFile(file: MarkdownFile): Promise<void> {
+    const flight = fillWithFile(file).finally(() => { if (importFlight.current === flight) importFlight.current = null; });
+    importFlight.current = flight;
+    return flight;
+  }
+  async function fillWithFile(file: MarkdownFile) {
     flushEditor();
     const writer = queue.current;
     if (!writer || !editable || recovery || composing.current || !canImportInto(writer.current)) {
@@ -465,14 +474,17 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       if (request?.documentId !== detail.inspectorData.documentId) return;
       persist();
-      request.wait(writer.saveCurrent());
+      // A refused file leaves nothing to save, so the lock goes on after it.
+      const imported = importFlight.current?.catch(() => {});
+      request.wait(imported ? imported.then(() => writer.saveCurrent()) : writer.saveCurrent());
     };
     window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
     const unload = (event: BeforeUnloadEvent) => {
       persist();
       // Asked only when what is unsaved cannot go with the page: too large for that request, a failed
       // or paused save (composing, recovering), or a save still in flight.
-      if (writer.dirty && !discardingRef.current && !writer.canSendOnLeave()) event.preventDefault();
+      // An import on its way is such a save too.
+      if (importFlight.current || (writer.dirty && !discardingRef.current && !writer.canSendOnLeave())) event.preventDefault();
     };
     window.addEventListener("pagehide", sendNow);
     window.addEventListener("beforeunload", unload);
@@ -775,7 +787,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The title is edited where it is read, so there is no Rename control: a button for it
   // only repeats what the title (or the opening H1) already does.
   const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
-    <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed}
+    <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed || importing}
       title={!loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined}
       className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => toggleSource.current()}>
       <FileCode2 className="h-4 w-4" aria-hidden="true" />
