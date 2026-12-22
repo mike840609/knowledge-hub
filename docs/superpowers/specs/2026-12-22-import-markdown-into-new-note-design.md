@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-22 |
-| Status | Approved in conversation (approach A); not implemented |
+| Status | Implemented |
 | Amends | `2026-09-16-phase-5-human-authoring-design.md` (upload), `2026-09-28-document-composer-design.md` (upload lived only on the creation form) |
 | Contract | `frontend-design-language.md` |
 
@@ -38,7 +38,7 @@ Write here…
 - Title: frontmatter `title`, then first H1, then file name. Frontmatter is taken out of the text and stored as the revision's metadata. This is the upload parser, not a second one, so recovery files (`.kh-recovery.md`) work too.
 - While it runs the button reads "Importing…" and the note takes no typing.
 - On success the writer is in the editor, with the caret at the start of the content.
-- On failure the reason appears beside the button and the note stays empty and editable: not UTF-8, too large (the 3.5 MB document limit), unreadable frontmatter, changed elsewhere, locked, network.
+- On failure the reason appears beside the button and the note stays empty and editable: not UTF-8, too large (the 3.5 MB document limit), unreadable frontmatter, locked, network. A note changed elsewhere is no longer empty, so its new text appears and a toast says the file was not imported.
 - The import is an ordinary saved version, not an autosave, so the text as imported stays in History.
 
 ## API

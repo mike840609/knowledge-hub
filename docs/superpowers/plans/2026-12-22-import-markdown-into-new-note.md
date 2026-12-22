@@ -39,7 +39,7 @@
 - Produces: `parseImportDocumentInput(body: unknown): { title: string; markdown: string; metadata: KnowledgeMetadata; expectedCurrentRevisionId: string }`
 - Produces: the PATCH answer for a `filename` body: `SavedRevision & { title: string; markdown: string; metadata: Record<string, unknown> }`
 
-- [ ] **Step 1: Write failing parser tests**
+- [x] **Step 1: Write failing parser tests**
 
 ```ts
 describe("parseImportDocumentInput", () => {
@@ -56,11 +56,11 @@ describe("parseImportDocumentInput", () => {
 });
 ```
 
-- [ ] **Step 2: Run** `npx vitest run --config vitest.config.ts tests/unit/phase5-authoring-input.test.ts`. Expected: FAIL, `parseImportDocumentInput` is not exported.
+- [x] **Step 2: Run** `npx vitest run --config vitest.config.ts tests/unit/phase5-authoring-input.test.ts`. Expected: FAIL, `parseImportDocumentInput` is not exported.
 
-- [ ] **Step 3: Implement `parseImportDocumentInput`.** Move the upload half of `parseCreateDocumentInput` into a private `parseUploadedMarkdown(record): { title; markdown; metadata }` and call it from both. Refuse the four extra fields with `invalid(...)`.
+- [x] **Step 3: Implement `parseImportDocumentInput`.** Move the upload half of `parseCreateDocumentInput` into a private `parseUploadedMarkdown(record): { title; markdown; metadata }` and call it from both. Refuse the four extra fields with `invalid(...)`.
 
-- [ ] **Step 4: Write failing route tests**, with the file's `fakeServices` and `createRevisionMock`:
+- [x] **Step 4: Write failing route tests**, with the file's `fakeServices` and `createRevisionMock`:
 
 ```ts
 it("imports a file into an empty revision, replacing its metadata, as an ordinary save", async () => {
@@ -76,11 +76,11 @@ it("refuses to import over text: 400, createRevision not called"); // current ma
 it("leaves a stale expected revision to createRevision"); // current id rev-9 with text, expected rev-1: createRevision IS called, so a repeated import is its no-op and anything else its conflict
 ```
 
-- [ ] **Step 5: Implement the route branch** when the body is an object with a `filename` key. Read the current revision (`includeArchived: true`, as today); if its `id` equals the expected one and its `markdown` is non-empty, throw `DomainError("INVALID_REQUEST", "This note already has content. Create a new note to import the file.")`. Save without `saveMode`. Read the current revision again and answer with its values if its id is `saved.revisionId`, otherwise the parsed ones (an `AGENT_DOCUMENTS` save adds `metadata.title`).
+- [x] **Step 5: Implement the route branch** when the body is an object with a `filename` key. Read the current revision (`includeArchived: true`, as today); if its `id` equals the expected one and its `markdown` is non-empty, throw `DomainError("INVALID_REQUEST", "This note already has content. Create a new note to import the file.")`. Save without `saveMode`. Read the current revision again and answer with its values if its id is `saved.revisionId`, otherwise the parsed ones (an `AGENT_DOCUMENTS` save adds `metadata.title`).
 
-- [ ] **Step 6: Run both test files.** Expected: PASS, existing cases included.
+- [x] **Step 6: Run both test files.** Expected: PASS, existing cases included.
 
-- [ ] **Step 7: Commit** `feat(api): import a Markdown file into an empty document`.
+- [x] **Step 7: Commit** `feat(api): import a Markdown file into an empty document`.
 
 ### Task 2: The button
 
@@ -92,7 +92,7 @@ it("leaves a stale expected revision to createRevision"); // current id rev-9 wi
 - Produces: `canImportInto(content: { title: string; markdown: string }): boolean`
 - Produces: `ImportMarkdown({ onImport }: { onImport: (file: { filename: string; markdown: string }) => Promise<void> })`
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```ts
 it.each([["", "", true], ["Untitled", "", true], [" ", "", true], ["Plan", "", false], ["Untitled", "x", false]])(
@@ -104,13 +104,13 @@ it("shows a failed import's reason, and the same file can be chosen again"); // 
 it("reads Importing… and is disabled while it runs");
 ```
 
-- [ ] **Step 2: Run** `npx vitest run --config vitest.config.ts tests/unit/import-markdown.test.tsx`. Expected: FAIL, module not found.
+- [x] **Step 2: Run** `npx vitest run --config vitest.config.ts tests/unit/import-markdown.test.tsx`. Expected: FAIL, module not found.
 
-- [ ] **Step 3: Implement.** A `Button` (`variant="secondary" size="sm"`, lucide `Upload` icon) opens a hidden `<input type="file" accept=".md,.markdown">`, as `new-document-form.tsx` does. Decode with `TextDecoder("utf-8", { fatal: true })`. Check size with `markdownTooLarge`/`formatBytes`, skipping recovery files (`isRecoveryFilename`), whose limit the server owns. Show errors with `GovernanceError`. Set no state after unmount.
+- [x] **Step 3: Implement.** A `Button` (`variant="secondary" size="sm"`, lucide `Upload` icon) opens a hidden `<input type="file" accept=".md,.markdown">`, as `new-document-form.tsx` does. Decode with `TextDecoder("utf-8", { fatal: true })`. Check size with `markdownTooLarge`/`formatBytes`, skipping recovery files (`isRecoveryFilename`), whose limit the server owns. Show errors with `GovernanceError`. Set no state after unmount.
 
-- [ ] **Step 4: Run it again.** Expected: PASS.
+- [x] **Step 4: Run it again.** Expected: PASS.
 
-- [ ] **Step 5: Commit** `feat(editor): add the Markdown file picker for empty notes`.
+- [x] **Step 5: Commit** `feat(editor): add the Markdown file picker for empty notes`.
 
 ### Task 3: Fill the open note
 
@@ -121,7 +121,7 @@ it("reads Importing… and is disabled while it runs");
 **Interfaces:**
 - Consumes: Task 1's PATCH answer; Task 2's `ImportMarkdown` and `canImportInto`
 
-- [ ] **Step 1: Write the failing end-to-end tests**, opening `/w/<personal>/knowledge/new` and choosing files with `setInputFiles`:
+- [x] **Step 1: Write the failing end-to-end tests**, opening `/w/<personal>/knowledge/new` and choosing files with `setInputFiles`:
 
 ```ts
 const FILE = "---\ntitle: Imported plan\nowner: hr\n---\nSee [[Target note]].\n\n| A | B |\n| - | - |\n| 1 | 2 |\n";
@@ -135,9 +135,9 @@ test("a note changed elsewhere refuses the import and shows the other text");
 // save text with page.request PATCH after the page opened, then import: an alert shows, and Content comes to hold the other text
 ```
 
-- [ ] **Step 2: Run** `npx playwright test tests/e2e/zz-import-markdown-note.spec.ts --trace off` in the environment `make test-e2e` provisions. Expected: FAIL, no such button.
+- [x] **Step 2: Run** `npx playwright test tests/e2e/zz-import-markdown-note.spec.ts --trace off` in the environment `make test-e2e` provisions. Expected: FAIL, no such button.
 
-- [ ] **Step 3: Implement `importFile(file: { filename: string; markdown: string }): Promise<void>` in `CurrentDocument`**, in this order:
+- [x] **Step 3: Implement `importFile(file: { filename: string; markdown: string }): Promise<void>` in `CurrentDocument`**, in this order:
   1. `flushEditor()`; throw unless `editable`, not composing, and `canImportInto(writer.current)`.
   2. Set an `importing` state that makes `editable` false, then `expected = await writer.saveCurrent()` (a cleared title may be unsaved).
   3. PATCH `{ filename, markdown, expectedCurrentRevisionId: expected }` with `{ notifyMutation: false }`; call `rememberReplacement(expected, saved.revisionId)` even if unmounted, and stop there if `!alive.current`.
@@ -146,12 +146,12 @@ test("a note changed elsewhere refuses the import and shows the other text");
   6. In `finally`, clear `importing`; on success `editor.current.focusStart()` once the editor is editable again.
   7. On `REVISION_CONFLICT`, `router.refresh()` before rethrowing, so the idle editor adopts the newer text.
 
-- [ ] **Step 4: Render** `<ImportMarkdown onImport={importFile} />` just above `NoteTemplates`, under the same condition plus `canImportInto(content)`. Keep it mounted while `importing`, although `editable` is false then, or its busy state is lost.
+- [x] **Step 4: Render** `<ImportMarkdown onImport={importFile} />` just above `NoteTemplates`, under the same condition plus `canImportInto(content)`. Keep it mounted while `importing`, although `editable` is false then, or its busy state is lost.
 
-- [ ] **Step 5: Run the new spec, then** `zz-reading-writing-flow`, `phase5-authoring` and `zz-wikilinks-composer`. Expected: PASS.
+- [x] **Step 5: Run the new spec, then** `zz-reading-writing-flow`, `phase5-authoring` and `zz-wikilinks-composer`. Expected: PASS.
 
-- [ ] **Step 6: Document.** Add one line to each language's user guide beside the template line, and this spec and plan to the maintainer guide's canonical table in both languages. Set the spec's Status to Implemented.
+- [x] **Step 6: Document.** Add one line to each language's user guide beside the template line, and this spec and plan to the maintainer guide's canonical table in both languages. Set the spec's Status to Implemented.
 
-- [ ] **Step 7: Run** `make verify`. Expected: unit, typecheck, lint and build all pass.
+- [x] **Step 7: Run** `make verify`. Expected: unit, typecheck, lint and build all pass.
 
-- [ ] **Step 8: Commit** `feat(editor): import a Markdown file into a new note`.
+- [x] **Step 8: Commit** `feat(editor): import a Markdown file into a new note`.

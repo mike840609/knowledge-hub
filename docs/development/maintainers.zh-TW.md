@@ -76,6 +76,7 @@ make test-mermaid-assumptions
 | 身分與工作空間治理 | [規格](../../docs/superpowers/specs/2026-09-14-phase-3-identity-workspace-governance-design.md) | [計畫](../../docs/superpowers/plans/2026-09-14-phase-3-identity-workspace-governance.md) | 角色、能力、成員資格、SSO 與切換。 |
 | 探索與讀取 API | [規格](../../docs/superpowers/specs/2026-09-16-phase-4-discovery-read-api-design.md) | [計畫](../../docs/superpowers/plans/2026-09-16-phase-4-discovery-read-api.md) | 授權搜尋與有界文件讀取。 |
 | 人工撰寫 | [規格](../../docs/superpowers/specs/2026-09-16-phase-5-human-authoring-design.md) | [計畫](../../docs/superpowers/plans/2026-09-16-phase-5-human-authoring.md) | 上傳、建立、編輯與版本衝突。 |
+| 匯入新筆記 | [規格](../../docs/superpowers/specs/2026-12-22-import-markdown-into-new-note-design.md) | [計畫](../../docs/superpowers/plans/2026-12-22-import-markdown-into-new-note.md) | 空白筆記提供 `Import Markdown file`，將檔案填入同一篇筆記；伺服器拒絕覆蓋已有內容。 |
 | 文件分享 | [規格](../../docs/superpowers/specs/2026-09-23-document-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-09-23-document-share-link.md) | 可到期、可撤銷的單篇文件讀取。 |
 | 文件評論 | [規格](../../docs/superpowers/specs/2026-10-09-shared-personal-document-inline-review-design.md) | [計畫](../../docs/superpowers/plans/2026-10-09-shared-personal-document-inline-review.md) | 有效連結可免登入閱讀評論、登入後留言、擁有者管理與同步錨點；公司環境另行驗證後啟用。 |
 | 擁有者的留言側欄 | [規格](../../docs/superpowers/specs/2026-10-12-owner-comments-rail-design.md) | — | 擁有者的留言顯示在對應段落右側、取代大綱的位置；文件區太窄時改用抽屜。 |
