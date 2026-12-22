@@ -43,7 +43,8 @@ describe("disclosure", () => {
   it("gives every summary the focus ring", () => {
     const missing = sources(path.resolve("src")).flatMap((file) =>
       [...readFileSync(file, "utf8").matchAll(/<summary\b[^>]*>/g)]
-        .filter((match) => !match[0].includes("kh-focus-ring"))
+        // `buttonClasses()` carries the ring for a summary drawn as a button.
+        .filter((match) => !match[0].includes("kh-focus-ring") && !match[0].includes("buttonClasses("))
         .map(() => path.relative(process.cwd(), file)),
     );
     expect(missing).toEqual([]);

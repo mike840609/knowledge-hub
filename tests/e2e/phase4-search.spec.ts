@@ -82,24 +82,21 @@ test("searches as the reader types, and a filter change searches too", async ({ 
   await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/search`);
   // Wait until the live-search listeners are attached before typing.
   await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
-  await expect(page.getByRole("button", { name: "Search", exact: true })).toBeVisible();
-
   await page.locator("#search-q").fill("Query Master");
   await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
   await expect(page.locator("a[data-search-result]").first()).toBeVisible();
   await expect(page.locator("#search-q")).toBeFocused();
 
-  await page.getByText("Advanced filters", {exact:true}).click();
-  await page.getByLabel("Scope").selectOption("all");
+  await page.getByRole("combobox", { name: "Scope" }).selectOption("all");
   await expect(page).toHaveURL(/[?&]scope=all(&|$)/);
   await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
 });
 
-test("keeps applied filters visible while allowing the advanced form to stay collapsed", async ({ page }) => {
+test("a filter opens in a panel under its button, and a removed one stays removed", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/search?q=Query&path=docs`);
   await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
-  const details = page.locator("form[role=search] details");
+  const details = page.locator("form[role=search] details").filter({ hasText: "Path" });
   await expect(details).not.toHaveAttribute("open");
   await expect(page.getByRole("link", { name: "Remove filter Path: docs" })).toBeVisible();
   await details.locator("summary").click();
@@ -107,12 +104,29 @@ test("keeps applied filters visible while allowing the advanced form to stay col
   await page.getByLabel("Path", { exact: true }).fill("guides");
   await expect(page).toHaveURL(/[?&]path=guides(&|$)/);
   await expect(details).toHaveAttribute("open", "");
-  await details.locator("summary").click();
+  // On a phone the panel stays inside the screen, whichever button opened it.
+  const panel = (await page.getByLabel("Path", { exact: true }).locator("xpath=ancestor::div[1]").boundingBox())!;
+  expect(panel.x).toBeGreaterThanOrEqual(0);
+  expect(panel.x + panel.width).toBeLessThanOrEqual(390);
+  await page.keyboard.press("Escape");
   await expect(details).not.toHaveAttribute("open");
-  await expect(page.getByRole("link", { name: "Remove filter Path: guides" })).toBeVisible();
+  await expect(details.locator("summary")).toBeFocused();
+
+  // Enter applies at once and closes the panel.
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Path", { exact: true }).fill("handbook");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/[?&]path=handbook(&|$)/);
+  await expect(details).not.toHaveAttribute("open");
+
+  await page.getByRole("link", { name: "Remove filter Path: handbook" }).click();
+  await expect(page).not.toHaveURL(/[?&]path=/);
+  await page.locator("#search-q").fill("Query Master");
+  await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
+  await expect(page).not.toHaveURL(/[?&]path=/);
 });
 
-test("without JavaScript the search form keeps its button and submits as a GET", async ({ browser }) => {
+test("without JavaScript the search form submits as a GET on Enter", async ({ browser }) => {
   const context = await browser.newContext();
   const unhydrated = await context.newPage();
   try {
@@ -122,7 +136,7 @@ test("without JavaScript the search form keeps its button and submits as a GET",
     await unhydrated.route("**/_next/static/chunks/**", (route) => route.abort());
     await unhydrated.goto(`/w/${QUERY_MASTER_WORKSPACE}/search`);
     await unhydrated.locator("#search-q").fill("Query Master");
-    await unhydrated.getByRole("button", { name: "Search", exact: true }).click();
+    await unhydrated.keyboard.press("Enter");
     await expect(unhydrated).toHaveURL(/[?&]q=Query\+Master(&|$)/);
     await expect(unhydrated.locator("a[data-search-result]").first()).toBeVisible();
   } finally {

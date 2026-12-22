@@ -1509,10 +1509,12 @@ rows need JavaScript anyway, so they became `SelectMenu` with a `name`, and the
 list opens under the field like every other menu.) For the first of
 those: the search page is a plain GET form that works without JavaScript,
 and every hand-rolled copy it replaces was native already. With JavaScript,
-that form searches as the reader types (`LiveSearchSubmit`) and keeps its
-submit button, which is what Enter reaches from any of its text fields; the
-URL is still the state, so a search stays shareable, and without JavaScript
-the button and the GET are all there is. The Shares filter rows are the same
+that form searches as the reader types (`LiveSearchSubmit`). Its submit button is
+visually hidden and out of the tab order, because a form with several text
+fields ignores Enter without one; `<noscript>` shows a visible button for the
+page that works without JavaScript (2026-12-22; a primary Search button stood
+beside the field until then). The URL is still the state, so a search stays
+shareable, and the fields follow it when a link changes it. The Shares filter rows are the same
 GET forms with no button (`LiveSearch`): text applies as it is typed and on
 Enter, and a chosen status applies at once (`applyAndSearch`, which commits the
 choice before the form is read). Their Search, Filter and Refresh buttons are
@@ -1527,8 +1529,20 @@ not link colour, like every other list of documents; an unread change has a
 `primary` dot in the row's gutter and says "Unread" to assistive technology,
 and a read change says nothing.
 
-**A condition in force is a chip that removes it.** Above the search page's
-Advanced filters, each condition that narrows the search — path, dates, a sort
+**A filter that needs fields is a button with a panel.** `FilterPanel`
+(`components/ui/filter-panel.tsx`) holds a date range or a path in a GET form
+that works without JavaScript: a `<details>` whose summary is a `quiet` button,
+`soft` and saying so in words while something in it is in force, with a
+`ChevronDown` in place of the disclosure's turning one, because it opens a panel
+and not a section. The panel looks as a popover does (`lg`, `popover`) and opens
+under its button; below 640px it spans the row. Escape, a press or a Tab outside
+it, and Enter in one of its fields close it. With `display` it is the same row's
+Display, at its end, for a page `DisplayMenu` cannot serve because a menu's rows
+exist only with JavaScript
+(`2026-12-22-search-page-filters-design.md`).
+
+**A condition in force is a chip that removes it.** Under the search page's
+row of filters, each condition that narrows the search — path, dates, a sort
 other than relevance, all-workspaces scope, source, archived — is a chip:
 `h-6`, `rounded-md`, `border`, `bg-selected` with `selected-text`, its name in
 `text-muted` before its value, and an × at its end. The whole chip is a link to
@@ -1537,8 +1551,8 @@ removes exactly what it names, works without JavaScript, and leaves a URL that
 can be shared. Its accessible name says so: "Remove filter Path: docs".
 Clear filters stays beside them and keeps the query and scope, as before. A
 chip is lavender because a filter in force is a selection; it is not a tag and
-not a button. Editing a condition is still the Advanced filters form — a chip
-that opens its own editor is not added until a surface needs it. A multi-line field
+not a button. Editing a condition is the filter's own button in the row above — a
+chip does not open an editor. A multi-line field
 takes its height from `rows` rather than the ladder; only its padding scales.
 
 **A field has a name, and one way to be wrong.** `Label` (`components/ui/label.tsx`)

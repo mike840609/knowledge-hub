@@ -12,8 +12,38 @@ const LIVE_SEARCH_DEBOUNCE_MS = 250;
  * The enclosing GET form searches as the reader types: the fields become the URL, so a search stays
  * shareable, and without JavaScript the form still submits as a plain GET. Enter (a submit) searches at once.
  */
-function useLiveSearch(ref: RefObject<HTMLElement | null>) {
+function useLiveSearch(ref: RefObject<HTMLElement | null>, applied?: Record<string, string>) {
   const router = useRouter();
+  /** What the page shows, and the searches sent whose answers have not come back. */
+  const shown = useRef<string | null>(null);
+  const sent = useRef<string[]>([]);
+  const names = useRef<string[]>([]);
+  const appliedKey = applied ? JSON.stringify(Object.entries(applied)) : null;
+
+  // The fields are uncontrolled, so a link that removes a filter would leave its value in the field, and the
+  // next keystroke would send it again. An address the reader's own typing did not ask for resets them; an
+  // answer to that typing never does, however late, because they may have typed more since.
+  useEffect(() => {
+    const form = ref.current?.closest("form");
+    if (!form || !appliedKey) return;
+    const values: [string, string][] = JSON.parse(appliedKey);
+    names.current = values.map(([name]) => name);
+    const first = shown.current === null;
+    const same = shown.current === appliedKey;
+    shown.current = appliedKey;
+    if (first || same) return;
+    const answered = sent.current.indexOf(appliedKey);
+    if (answered >= 0) {
+      sent.current = sent.current.slice(answered + 1);
+      return;
+    }
+    sent.current = [];
+    for (const [name, value] of values) {
+      const field = form.elements.namedItem(name);
+      if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value !== "";
+      else if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value;
+    }
+  }, [ref, appliedKey]);
 
   useEffect(() => {
     const form = ref.current?.closest("form");
@@ -24,6 +54,10 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>) {
       const params = new URLSearchParams();
       for (const [name, value] of new FormData(form)) {
         if (typeof value === "string" && value !== "") params.append(name, value);
+      }
+      if (shown.current !== null) {
+        const key = JSON.stringify(names.current.map((name) => [name, params.get(name) ?? ""]));
+        if (sent.current.length || key !== shown.current) sent.current.push(key);
       }
       // Only the fields travel, so a new query starts again at page 1.
       router.replace(`${form.getAttribute("action")}${params.size ? `?${params}` : ""}`, { scroll: false });
@@ -65,20 +99,24 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>) {
   }, [ref, router]);
 }
 
-/** GET fallback and debounced live search share the same form values.
- * The visible submit button also supports Enter across multiple text fields. */
-export function LiveSearchSubmit() {
-  const ref = useRef<HTMLSpanElement>(null);
-  useLiveSearch(ref);
+/**
+ * Live search for a form with several text fields. Such a form ignores Enter unless it has a submit button,
+ * so there is one, out of sight; it is seen only without JavaScript, where nothing applies by itself.
+ * `applied` is what the page shows, by field name, so the fields follow a link that changes the search.
+ */
+export function LiveSearchSubmit({ applied }: { applied: Record<string, string> }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLiveSearch(ref, applied);
   return (
-    <span ref={ref} className="contents">
-      <Button type="submit" size="lg">Search</Button>
-    </span>
+    <>
+      <button ref={ref} type="submit" tabIndex={-1} className="sr-only">Search</button>
+      <noscript><Button type="submit" size="lg">Search</Button></noscript>
+    </>
   );
 }
 
 /**
- * The same live search with no button, for a filter row in a client view: what is typed or chosen applies
+ * The same live search with no button at all, for a filter row with one text field or none: what is typed or chosen applies
  * by itself. Enter still applies at once, because a form whose only text field is that one submits on Enter
  * without a button.
  */

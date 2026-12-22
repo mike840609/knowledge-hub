@@ -6,6 +6,7 @@ import { Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { filterChipClasses } from "@/components/ui/filter-chip";
+import { FilterPanel } from "@/components/ui/filter-panel";
 import { LiveSearchSubmit } from "./live-search-submit";
 import { Label } from "@/components/ui/label";
 
@@ -43,11 +44,13 @@ export function SearchForm({
   // The search as it is, less one parameter; the page goes too, so a wider search starts at its first page.
   const without = (param: string) =>
     `/w/${workspaceId}/search?${new URLSearchParams(fields.filter(([name, value]) => name !== param && value) as [string, string][])}`;
-  // The query field and its submit button sit side by side on the `lg` rung
-  // rather than nesting the button inside a shared border box. That box was
-  // the reason this form carried a 44px input and a button reshaped through
-  // `className` — neither height was on the ladder, and a nested control can
-  // never line up with the one that contains it.
+  // Nothing to choose while team workspaces are off, unless the URL already asks for all of them.
+  const scoped = teamsEnabled || scope === "all";
+  // By field: a field that is not shown is not here either, or an answer would never match what was sent.
+  const applied = {
+    q, ...(scoped ? { scope } : {}), source: sourceId ?? "", archived: includeArchived ? "1" : "",
+    path: filters.path ?? "", from: filters.from ?? "", to: filters.to ?? "", sort: filters.sort || "relevance",
+  };
   return (
     <form action={`/w/${workspaceId}/search`} method="get" role="search" className="space-y-3">
       <div className="flex items-center gap-2">
@@ -57,9 +60,55 @@ export function SearchForm({
           {/* Icon-clearance padding is geometry, not rhythm: left-3 + w-4 icon
               + a gap-2 gutter. The named geometry class keeps icon clearance separate from the
               spacing rhythm. */}
-          <Input id="search-q" name="q" size="lg" type="search" defaultValue={q} autoComplete="off" placeholder="Search documents…" className="kh-search-field" />
+          <Input id="search-q" name="q" size="lg" type="search" defaultValue={q} autoComplete="off" placeholder="Search documents…" className="kh-search-field w-full" />
         </div>
-        <LiveSearchSubmit />
+        <LiveSearchSubmit applied={applied} />
+      </div>
+      {/* Positioned, so on a phone a panel opens under the whole row. */}
+      <div className="relative flex flex-wrap items-center gap-2">
+        {scoped || scope === "workspace" ? (
+          <div className="flex w-full min-w-0 gap-2 sm:w-auto">
+            {scoped ? (
+              <Select name="scope" aria-label="Scope" defaultValue={scope} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
+                <option value="workspace">This workspace</option>
+                <option value="all" disabled={!teamsEnabled}>All my workspaces</option>
+              </Select>
+            ) : null}
+            {scope === "workspace" ? (
+              <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
+                <option value="">All sources</option>
+                {sources.map((source) => (
+                  <option key={source.id} value={source.id}>{source.name}</option>
+                ))}
+              </Select>
+            ) : null}
+          </div>
+        ) : null}
+        <FilterPanel label="Updated" group="search-filters" state={filters.from || filters.to ? "applied" : undefined}>
+          <Label htmlFor="search-from">Updated from
+            <Input id="search-from" name="from" type="date" defaultValue={filters.from ?? ""} className="mt-1 w-full" />
+          </Label>
+          <Label htmlFor="search-to">Updated to
+            <Input id="search-to" name="to" type="date" defaultValue={filters.to ?? ""} className="mt-1 w-full" />
+          </Label>
+          <SearchDateZone offset={filters.offset} />
+        </FilterPanel>
+        <FilterPanel label="Path" group="search-filters" state={filters.path ? "applied" : undefined}>
+          <Label htmlFor="search-path">Path
+            <Input id="search-path" name="path" defaultValue={filters.path ?? ""} autoComplete="off" placeholder="docs/runbooks" className="mt-1 w-full" />
+          </Label>
+        </FilterPanel>
+        <FilterPanel display label="Display" group="search-filters" state={sortLabel || includeArchived ? "changed" : undefined}>
+          <Label htmlFor="search-sort">Sort
+            <Select id="search-sort" name="sort" defaultValue={filters.sort ?? "relevance"} className="mt-1 w-full">
+              <option value="relevance">Relevance</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option>
+            </Select>
+          </Label>
+          <label className="flex min-h-8 items-center gap-2 text-body text-kh-text">
+            <input type="checkbox" name="archived" value="1" defaultChecked={includeArchived} />
+            Include archived
+          </label>
+        </FilterPanel>
       </div>
       {active.length ? (
         <div className="flex flex-wrap items-center gap-2" aria-label="Active search filters">
@@ -77,50 +126,6 @@ export function SearchForm({
           <Link className="kh-focus-ring rounded-md text-caption text-kh-link" href={`/w/${workspaceId}/search?${new URLSearchParams({q, scope})}`}>Clear filters</Link>
         </div>
       ) : null}
-      <details className="border-b border-kh-border pb-3">
-      <summary className="kh-focus-ring inline-flex min-h-6 w-fit cursor-pointer items-center rounded-md text-body-sm text-kh-text-secondary">Advanced filters{active.length ? ` (${active.length})` : ""}</summary>
-      <div className="mt-3 flex flex-wrap items-center gap-3">
-        <Label htmlFor="search-path">Path
-          <Input id="search-path" name="path" defaultValue={filters.path ?? ""} placeholder="docs/runbooks" className="mt-1" />
-        </Label>
-        <Label htmlFor="search-from">Updated from
-          <Input id="search-from" name="from" type="date" defaultValue={filters.from ?? ""} className="mt-1" />
-        </Label>
-        <Label htmlFor="search-to">Updated to
-          <Input id="search-to" name="to" type="date" defaultValue={filters.to ?? ""} className="mt-1" />
-        </Label>
-        <Label inline htmlFor="search-sort">Sort
-          <Select id="search-sort" name="sort" defaultValue={filters.sort ?? "relevance"}>
-            <option value="relevance">Relevance</option><option value="newest">Newest first</option><option value="oldest">Oldest first</option>
-          </Select>
-        </Label>
-      </div>
-      <SearchDateZone offset={filters.offset} />
-      <div className="flex flex-wrap items-center gap-3">
-        <Label inline htmlFor="search-scope">
-          Scope
-          <Select id="search-scope" name="scope" defaultValue={scope} className="max-w-[11rem]">
-            <option value="workspace">This workspace</option>
-            <option value="all" disabled={!teamsEnabled}>All my workspaces{teamsEnabled ? "" : " · Teams coming soon"}</option>
-          </Select>
-        </Label>
-        {scope === "workspace" && (
-          <Label inline htmlFor="search-source">
-            Source
-            <Select id="search-source" name="source" defaultValue={sourceId ?? ""} className="max-w-[11rem]">
-              <option value="">All sources</option>
-              {sources.map((source) => (
-                <option key={source.id} value={source.id}>{source.name}</option>
-              ))}
-            </Select>
-          </Label>
-        )}
-        <label className="inline-flex min-h-8 items-center gap-2 rounded-md px-2 text-caption text-kh-text-muted hover:bg-kh-bg-hover">
-          <input type="checkbox" name="archived" value="1" defaultChecked={includeArchived} />
-          Include archived
-        </label>
-      </div>
-      </details>
     </form>
   );
 }
