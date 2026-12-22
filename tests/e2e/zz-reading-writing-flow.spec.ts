@@ -39,10 +39,12 @@ test("a blank note accepts a template and focus mode leaves saving available", a
   const workspace = await personalWorkspaceId(page);
   await page.goto("/w/" + workspace + "/knowledge/new");
   await expect(page.getByRole("button", { name: "Cancel empty note" })).toBeVisible({ timeout: 15000 });
-  await page.getByText("Start from a template").click();
-  await page.getByRole("button", { name: "Meeting notes" }).click();
+  await page.getByRole("button", { name: "Start from a template" }).click();
+  await page.getByRole("menuitem", { name: "Meeting notes" }).click();
   const editor = page.getByRole("textbox", { name: "Content", exact: true });
   await expect(editor).toContainText("Agenda");
+  // The menu gives the caret to the text, not back to a button that is gone.
+  await expect(editor).toBeFocused();
   await page.getByRole("button", { name: "Document actions" }).click();
   await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
   await expect(page.getByRole("complementary", { name: "Workspace navigation" })).toBeHidden();
@@ -50,6 +52,48 @@ test("a blank note accepts a template and focus mode leaves saving available", a
   await page.getByRole("button", { name: "Exit focus mode" }).click();
   await page.reload();
   await expect(editor).toContainText("Action items", { timeout: 15000 });
+});
+
+test("a reader's own template is made, removed, brought back and used from the menu", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto("/w/" + workspace + "/knowledge/new");
+  const trigger = page.getByRole("button", { name: "Start from a template" });
+  await trigger.click({ timeout: 15000 });
+  await page.getByRole("menuitem", { name: "New template…" }).click();
+  const dialog = page.getByRole("dialog", { name: "New template" });
+  await expect(dialog.getByLabel("Name")).toBeFocused();
+  await dialog.getByLabel("Markdown").fill("## Wins\n\nBlockers");
+  await dialog.getByLabel("Name").fill("Daily note");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("A template with this name already exists.");
+  await dialog.getByLabel("Name").fill("Weekly review");
+  await dialog.getByRole("button", { name: "Save template" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  // Moved, not placed: a submenu ignores the pointer's first event after its menu opens.
+  const remove = (await page.getByRole("menuitem", { name: "Remove template" }).boundingBox())!;
+  await page.mouse.move(remove.x + 60, remove.y + remove.height / 2, { steps: 10 });
+  const named = page.getByRole("menuitem", { name: "Weekly review" });
+  await expect(named).toHaveCount(2);
+  await named.last().click();
+  await expect(named).toHaveCount(0);
+  await trigger.click();
+  await expect(page.getByRole("menuitem", { name: "Meeting notes" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Weekly review" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+
+  // The keyboard alone reaches it.
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Meeting notes" })).toBeFocused();
+  await page.keyboard.type("Week");
+  await page.keyboard.press("Enter");
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toContainText("Blockers");
+  await expect(editor).toBeFocused();
 });
 
 test("an untouched blank can be archived from Home and restored", async ({ page }) => {

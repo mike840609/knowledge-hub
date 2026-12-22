@@ -2354,8 +2354,9 @@ button like its neighbours (2026-11-26 amendment); a source's tree loads as skel
 
 ### An empty note's ways to start (2026-12-22)
 
-Import, template and Cancel are one list under the prompt: `ghost` buttons at `md`, each led by one 14px glyph (the
-template disclosure's own chevron is its glyph) standing on the text's left edge. None is outlined or filled, because
-writing is the page's first action and these are the other ways in. While they show, the editor keeps 4rem of height
-instead of 12rem, so they sit with the prompt. No token was added
-(`2026-12-22-import-markdown-into-new-note-design.md`).
+Import, template and Cancel are one list under the prompt: `ghost` buttons at `md`, each led by one 14px glyph standing
+on the text's left edge. None is outlined or filled, because writing is the page's first action and these are the other
+ways in. While they show, the editor keeps 4rem of height instead of 12rem, so they sit with the prompt. Start from a
+template opens a menu, so choosing moves nothing on the page: the built-in templates, then the reader's own under
+`Your templates`, then New template… (a dialog) and Remove template (a submenu, undone from the toast). No token was
+added (`2026-12-22-import-markdown-into-new-note-design.md`).

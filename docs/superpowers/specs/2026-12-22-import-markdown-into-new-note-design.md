@@ -29,11 +29,13 @@ Untitled
 Write here…
 
 ↑ Import Markdown file
-> Start from a template
+▤ Start from a template
 x Cancel empty note
 ```
 
 The ways to start are one list: ghost buttons of one size, each led by a 14px glyph on the text's left edge, 4rem below the top of the prompt. The first build used an outlined small button with the extensions beside it, 12rem down; it read as a stray control among two other styles. The file picker already filters by extension.
+
+Start from a template was a disclosure holding outlined buttons and a second disclosure with a form, which pushed Cancel down as it opened. It is a menu now, as Notion and Linear offer templates: the three built-in ones, the reader's own, New template… in a dialog, and Remove template in a submenu with Undo. Where templates are kept (this browser, per workspace) and how one is inserted did not change. A new template may no longer take a built-in one's name, since the menu would show two alike.
 
 - The button shows only in a writable note, in the rendered editor, whose content is empty and whose title is empty or "Untitled". Typing either hides it. A note started from a broken link has a title, so it does not show there.
 - It opens the browser's file picker: one file, `.md` or `.markdown`.
