@@ -17,7 +17,8 @@ export function FilterToggle({ children, count = 0, ...props }: Omit<InputHTMLAt
           "relative cursor-pointer select-none has-[:checked]:border-transparent has-[:checked]:bg-kh-bg-selected has-[:checked]:text-kh-selected-text has-[:checked]:hover:bg-kh-highlight has-[:checked]:hover:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus",
       })}
     >
-      <input type="checkbox" className="sr-only" {...props} />
+      {/* Over the whole label, not clipped to a pixel: what is pressed is the checkbox itself. */}
+      <input type="checkbox" className="absolute inset-0 h-full w-full cursor-pointer opacity-0" {...props} />
       {children}
       {count > 0 ? <span className="tabular-nums"> {count}</span> : null}
     </label>
