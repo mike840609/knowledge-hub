@@ -1,6 +1,7 @@
 import { updateDocumentHeadingAliases } from "@/server/document-heading-aliases";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
-import { parseUpdateDocumentInput } from "@/server/authoring-input";
+import { isImportDocumentBody, parseImportDocumentInput, parseUpdateDocumentInput } from "@/server/authoring-input";
+import { DomainError } from "@/shared/domain/errors";
 import { canonicalizeJsonObject } from "@/modules/knowledge/domain/content";
 import { workspaceHttp } from "@/server/workspace-http";
 
@@ -9,7 +10,23 @@ type DocumentRouteContext = { params: Promise<{ documentId: string }> };
 export async function PATCH(request: Request, context: DocumentRouteContext) {
   return workspaceHttp(async (services, caller) => {
     const { documentId } = await context.params;
-    const input = parseUpdateDocumentInput(await request.json().catch(() => null));
+    const body: unknown = await request.json().catch(() => null);
+    if (isImportDocumentBody(body)) {
+      const file = parseImportDocumentInput(body);
+      const empty = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
+      // An import fills a note, never overwrites one. When current is not the expected revision,
+      // createRevision decides: the same file again is its no-op, anything else its conflict.
+      if (empty.id === file.expectedCurrentRevisionId && empty.markdown) {
+        throw new DomainError("INVALID_REQUEST", "This note already has content. Create a new note to import the file.");
+      }
+      // No saveMode: the text as imported is a version of its own, not part of an autosave window.
+      const saved = await services.hub.createRevision(caller, { documentId, ...file });
+      // The page takes these over, so it is told what was stored, not what was sent.
+      const stored = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
+      const { title, markdown, metadata } = stored.id === saved.revisionId ? stored : file;
+      return { ...saved, title, markdown, metadata };
+    }
+    const input = parseUpdateDocumentInput(body);
     // Carry metadata forward, updating its existing title only for an explicit rename.
     // Reading it outside
     // the write transaction is safe: if current has moved on, createRevision

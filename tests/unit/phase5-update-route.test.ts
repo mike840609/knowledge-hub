@@ -132,3 +132,60 @@ describe("PATCH /api/documents/[documentId] (spec §6.1, §6.3)", () => {
     expect(response.status).toBe(409);
   });
 });
+
+describe("PATCH /api/documents/[documentId] with a file (import into a new note)", () => {
+  const file = { filename: "n.md", markdown: "---\ntitle: F\n---\nBody", expectedCurrentRevisionId: "rev-1" };
+  type Revision = { id: string; title?: string; markdown: string; metadata: Record<string, unknown> };
+
+  function services(createRevision: unknown, ...revisions: Revision[]): Services {
+    const getCurrentRevision = vi.fn<() => Promise<Revision>>(async () => revisions.at(-1)!);
+    for (const revision of revisions) getCurrentRevision.mockResolvedValueOnce(revision);
+    return { establishTrustedCaller: vi.fn(async () => ({ caller })), queries: { getCurrentRevision }, hub: { createRevision } } as unknown as Services;
+  }
+
+  it("fills an empty revision and replaces its metadata, as an ordinary save", async () => {
+    const createRevision = createRevisionMock({ revisionId: "rev-2", revisionNo: 2, changed: true });
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-1", markdown: "", metadata: { keep: "me" } }));
+
+    const response = await PATCH(request(file), context);
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ revisionId: "rev-2", title: "F", markdown: "Body", metadata: { title: "F" } });
+    expect(createRevision.mock.calls[0]![1]).toEqual({
+      documentId: DOCUMENT_ID, expectedCurrentRevisionId: "rev-1", title: "F", markdown: "Body", metadata: { title: "F" },
+    });
+  });
+
+  it("answers with what was stored, which a source's own rules may have changed", async () => {
+    const createRevision = createRevisionMock({ revisionId: "rev-2", revisionNo: 2, changed: true });
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision,
+      { id: "rev-1", markdown: "", metadata: {} },
+      { id: "rev-2", title: "Stored", markdown: "Stored body", metadata: { title: "Stored" } }));
+
+    const response = await PATCH(request(file), context);
+
+    expect(await response.json()).toEqual({ revisionId: "rev-2", revisionNo: 2, changed: true, title: "Stored", markdown: "Stored body", metadata: { title: "Stored" } });
+  });
+
+  it("refuses to import over text", async () => {
+    const createRevision = createRevisionMock({ revisionId: "rev-2", revisionNo: 2, changed: true });
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-1", markdown: "Mine", metadata: {} }));
+
+    const response = await PATCH(request(file), context);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: { message: "This note already has content. Create a new note to import the file." } });
+    expect(createRevision).not.toHaveBeenCalled();
+  });
+
+  // A lost answer: the file was saved, and the person imports it again from the page that never heard.
+  it("leaves a stale expected revision to createRevision, whose no-op answers a repeated import", async () => {
+    const createRevision = createRevisionMock({ revisionId: "rev-9", revisionNo: 9, changed: false });
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-9", title: "F", markdown: "Body", metadata: { title: "F" } }));
+
+    const response = await PATCH(request(file), context);
+
+    expect(response.status).toBe(200);
+    expect(createRevision).toHaveBeenCalledOnce();
+  });
+});

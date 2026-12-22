@@ -7,6 +7,7 @@ import {
   MAX_RECENT_DOCUMENTS,
   parseCreateFolderInput,
   parseDocumentIdList,
+  parseImportDocumentInput,
   parseSeedTitle,
   parseTreeNodePatchInput,
   parseUpdateDocumentInput,
@@ -291,5 +292,28 @@ describe("parseDocumentIdList", () => {
     expect(parseDocumentIdList(null)).toEqual([]);
     expect(parseDocumentIdList("")).toEqual([]);
     expect(parseDocumentIdList(",,")).toEqual([]);
+  });
+});
+
+describe("parseImportDocumentInput (import into a new note)", () => {
+  const base = { filename: "notes.md", expectedCurrentRevisionId: "rev-1" };
+
+  it("takes frontmatter, then the H1, then the file name as the title", () => {
+    expect(parseImportDocumentInput({ ...base, markdown: "---\ntitle: Front\nowner: hr\n---\n# Heading\n" }))
+      .toMatchObject({ title: "Front", metadata: { title: "Front", owner: "hr" }, expectedCurrentRevisionId: "rev-1" });
+    expect(parseImportDocumentInput({ ...base, markdown: "# Heading\n" }).title).toBe("Heading");
+    expect(parseImportDocumentInput({ ...base, markdown: "" })).toMatchObject({ title: "notes", markdown: "" });
+  });
+
+  it("imports a file that holds only frontmatter", () => {
+    expect(parseImportDocumentInput({ ...base, markdown: "---\ntitle: Front\n---\n" })).toMatchObject({ title: "Front", markdown: "" });
+  });
+
+  it.each([{ title: "T" }, { autosave: true }, { updateMetadataTitle: true }, { parentId: null }])("refuses %o beside filename", (extra) => {
+    expect(thrownBy(() => parseImportDocumentInput({ ...base, markdown: "x", ...extra }))).toBeInstanceOf(DomainError);
+  });
+
+  it("requires the expected revision", () => {
+    expect(thrownBy(() => parseImportDocumentInput({ filename: "notes.md", markdown: "x" }))).toBeInstanceOf(DomainError);
   });
 });
