@@ -9,7 +9,9 @@ import { buttonClasses } from "@/components/ui/button";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useId, useOptimistic, useState, useTransition } from "react";
+import { DisplayMenu } from "@/components/ui/display-menu";
 import { Input } from "@/components/ui/input";
+import { MenuCheckboxItem } from "@/components/ui/menu";
 import { SelectMenu } from "@/components/ui/select-menu";
 import { tabClasses } from "@/components/ui/tab";
 import { GraphCanvas } from "./graph-canvas";
@@ -39,15 +41,6 @@ export function graphQuery(filters: GraphFilters): string {
   if (filters.focusId) params.set("focus", filters.focusId);
   const query = params.toString();
   return query === "" ? "" : `?${query}`;
-}
-
-function Toggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (checked: boolean) => void }) {
-  return (
-    <label className="flex h-8 items-center gap-2 text-body-sm text-kh-text-secondary">
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-      {label}
-    </label>
-  );
 }
 
 /**
@@ -130,7 +123,7 @@ export function GraphExplorer({
             </Link>
           ))}
         </nav>
-        {noDocuments ? null : <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-2 sm:w-auto">
+        {noDocuments ? null : <div className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-2 py-2 sm:w-auto">
           {/* The width belongs to a wrapper; the field fills it (`Input` does by default, `Select` is told to below). */}
           <div className="w-full min-w-0 sm:w-56">
             <label className="sr-only" htmlFor="graph-find">Find a document</label>
@@ -144,7 +137,7 @@ export function GraphExplorer({
             />
           </div>
           {sources.length > 1 ? (
-            <div className="w-full min-w-0 sm:w-44">
+            <div className="min-w-0 flex-1 sm:w-44 sm:flex-none">
               <label className="sr-only" htmlFor="graph-source">Source</label>
               <SelectMenu
                 id="graph-source"
@@ -155,14 +148,21 @@ export function GraphExplorer({
               />
             </div>
           ) : null}
-          <Toggle label="Orphans" checked={shown.orphans} onChange={(orphans) => change({ orphans })} />
-          <Toggle label="Unresolved" checked={shown.unresolved} onChange={(unresolved) => change({ unresolved })} />
+          <DisplayMenu changed={!shown.orphans || shown.unresolved}>
+            <MenuCheckboxItem checked={shown.orphans} onCheckedChange={(orphans) => change({ orphans })}>Unlinked documents</MenuCheckboxItem>
+            <MenuCheckboxItem checked={shown.unresolved} onCheckedChange={(unresolved) => change({ unresolved })}>Unresolved links</MenuCheckboxItem>
+          </DisplayMenu>
         </div>}
       </div>
       {noDocuments ? null : <>
       <div className="flex min-h-6 items-center justify-between gap-3" aria-label="Graph filter status">
           <p className="text-caption tabular-nums text-kh-text-muted" data-graph-summary>
             {total.documents} {total.documents === 1 ? "document" : "documents"} · {total.edges} {total.edges === 1 ? "link" : "links"}
+            {/* What the box does is in its placeholder; the whole of it is for whoever hears the field. */}
+            <span id={findHelpId} role="status">
+              {query.trim() ? ` · ${matches} ${matches === 1 ? "match" : "matches"}` : ""}
+              <span className="sr-only">{filters.view === "list" ? " Find filters the rows below." : " Find highlights matching nodes; other nodes remain visible."}</span>
+            </span>
           </p>
         <div className="flex shrink-0 items-center gap-2">
           {agentContextHref ? <Link href={agentContextHref} prefetch={false} aria-label="Copy for Agent with nearby documents" className={buttonClasses({ variant: "ghost", size: "sm" })}>Copy for Agent</Link> : null}
@@ -170,8 +170,6 @@ export function GraphExplorer({
           {shown.sourceId || !shown.orphans || shown.unresolved ? <Button variant="ghost" size="sm" onClick={() => change({sourceId:null,orphans:true,unresolved:false,focusId:null})}>Reset</Button> : null}
         </div>
       </div>
-      <p id={findHelpId} data-graph-find-help className="text-caption text-kh-text-muted" role="status">{query.trim() ? `${matches} ${matches === 1 ? "match" : "matches"} · ` : ""}{filters.view === "list" ? "Find filters the rows below." : "Find highlights matching nodes; other nodes remain visible."}</p>
-      <details className="text-caption text-kh-text-muted"><summary className="kh-focus-ring inline-flex min-h-6 w-fit cursor-pointer items-center rounded-md">About graph filters</summary><p className="mt-2">Orphans have no links. Unresolved targets have no saved document.</p></details>
       </>}
       <LinkIndexNote stale={staleDocuments} />
       {truncated ? (

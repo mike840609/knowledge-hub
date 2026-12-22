@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures/test';
-import { chooseOption } from './fixtures/select-menu';
+import { chooseDisplay, chooseOption } from './fixtures/select-menu';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { stageReadingFolder } from './fixtures/folder-reading';
@@ -38,6 +38,6 @@ test('source attention filter preserves latest successful sync and opens pending
  await page.goto(`/w/${ws}/sources`);await page.getByRole('checkbox',{name:/Needs attention/}).check();
  await expect(page.locator('a[data-list-row]').filter({hasText:'Attention fixture'})).toBeVisible();
  await expect(page.getByText('Awaiting Apply · Review preview',{exact:true})).toBeVisible();
- await chooseOption(page.getByLabel('Sort sources',{exact:true}), 'recent');
+ await chooseDisplay(page, 'Last successful sync');
  await page.getByRole('link',{name:'Awaiting Apply · Review preview',exact:true}).click();await expect(page).toHaveURL(/\/sources\/imports\//);
 });

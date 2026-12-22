@@ -196,6 +196,8 @@ it("separates sources, reading coverage and distinct agent contributions", async
   for (const filter of ["agent", "agent-unviewed", "updated"]) {
     expect((await list(filter)).items.map(item => item.documentId)).toEqual([doc.documentId]);
   }
+  const current = await s.queries.getDocument(caller, doc.documentId);
+  expect((await list("agent")).items[0].updatedAt).toBe(current.currentRevision.createdAt.toISOString());
   expect((await list("notes")).total).toBe(1);
   expect((await list("added")).total).toBe(4);
   await s.documentReadProgress.markRead(caller, {workspaceId:ws,documentId:doc.documentId,revisionId:doc.revisionId});

@@ -59,6 +59,27 @@ describe("plainSearchSnippet", () => {
       .toBe("見 git 常用指令");
   });
 
+  it("drops task boxes, whole or cut at the start", () => {
+    expect(plainSearchSnippet("- [x] Pick the team\n- [ ] Agree on the plan\n1. [X] Ship"))
+      .toBe("Pick the team Agree on the plan Ship");
+    expect(plainSearchSnippet("- [ ] Agree on the plan", { start: true, end: false })).toBe("…Agree on the plan");
+    expect(plainSearchSnippet("[ ] Agree on the plan", { start: true, end: false })).toBe("…Agree on the plan");
+  });
+
+  it("keeps brackets that are not a task box", () => {
+    expect(plainSearchSnippet("Set arr[x] to 1, and see [x] below.")).toBe("Set arr[x] to 1, and see [x] below.");
+  });
+
+  it("drops a code fence with its language and keeps the code", () => {
+    expect(plainSearchSnippet("Run this:\n\n```ts title=a\nexport const a = 1;\n```\n\n~~~\nplain\n~~~\nDone."))
+      .toBe("Run this: export const a = 1; plain Done.");
+  });
+
+  it("drops rules, and a table's own, but not a dash in prose", () => {
+    expect(plainSearchSnippet("One\n\n---\n\n| Owner | Due |\n| :--- | ---: |\n| Data | 5 Jan |\n\nAdd --- here"))
+      .toBe("One Owner Due Data 5 Jan Add --- here");
+  });
+
   it("returns nothing, not a lone ellipsis, when the cut leaves no text", () => {
     expect(plainSearchSnippet("https://example.com/very/long", { start: true, end: true })).toBe("");
   });

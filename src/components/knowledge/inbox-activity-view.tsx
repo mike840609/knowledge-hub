@@ -4,7 +4,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
 import { useInboxUnread } from "@/components/shell/use-inbox-unread";
+import { Illustration } from "@/components/knowledge/illustration";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { filterInboxDiscussions, mergeInboxDiscussions, sortInboxDiscussions, type InboxDiscussionView, type InboxKindFilter, type InboxPage, type InboxStatusFilter } from "@/modules/knowledge/domain/inbox-discussion";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 import { governanceFailure, governanceRequest } from "@/components/workspaces/governance-error";
@@ -432,12 +434,13 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
     <InboxProposals proposals={proposals} busy={busy} onDecide={(entry, decision) => void decide(entry, decision)} onMarkRead={entry => void markProposal(entry)} />
     {defaultView && <InboxSharedWithYou workspaceId={workspaceId} shared={shared} busy={busy} onMarkRead={entry => void markShared(entry)} />}
     {loading ? <NotificationListSkeleton /> : discussions.length === 0 ? (
-      <div className="py-6 text-center text-kh-text-muted">
-        <MessageSquareText size={20} className="mx-auto mb-2" aria-hidden="true" />
-        <p className="text-body font-medium">{empty.title}</p>
-        {empty.detail && <p className="mt-1 text-body-sm">{empty.detail}</p>}
-        {filtered && !unreadOnly && <div className="mt-2 flex justify-center"><Button variant="link" onClick={() => applyFilters(DEFAULT_FILTERS)}>Clear filters</Button></div>}
-      </div>
+      <EmptyState
+        icon={MessageSquareText}
+        illustration={filtered ? undefined : <Illustration kind="discussions" />}
+        title={empty.title}
+        description={empty.detail}
+        action={filtered && !unreadOnly ? <Button variant="secondary" onClick={() => applyFilters(DEFAULT_FILTERS)}>Clear filters</Button> : undefined}
+      />
     ) : <ul aria-label="Inbox discussions" className="divide-y divide-kh-border" onKeyDown={step}>
       {discussions.map(discussion => <InboxDiscussionRow
         key={discussion.threadId}
@@ -457,7 +460,6 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   // The wrapper is measured; it is the same box in both layouts.
   return <div ref={ref} className="w-full">{!split ? <main className="kh-page space-y-5 pb-6">
     {header}
-    <p className="text-body-sm text-kh-text-muted">{ABOUT}</p>
     {errorLine}
     {list}
   </main>

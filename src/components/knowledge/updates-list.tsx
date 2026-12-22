@@ -1,7 +1,9 @@
 import { Illustration } from "@/components/knowledge/illustration";
+import { History } from "lucide-react";
 import Link from "next/link";
 import type { FolderUpdatesPage } from "@/modules/personal/application/list-folder-updates";
 import { buttonClasses } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Timestamp } from "@/components/ui/timestamp";
 export function UpdatesList({
   page,
@@ -73,18 +75,17 @@ export function UpdatesList({
       )}
     </div>
   ) : (
-    <div className="space-y-3">
-      {!filtered && !partialHistory ? <Illustration kind="updates" /> : null}
-      <p className="text-body font-medium text-kh-text">
-        {emptyTitle}
-      </p>
-      <p className="text-body text-kh-text-muted">
+    <EmptyState
+      icon={History}
+      illustration={!filtered && !partialHistory ? <Illustration kind="updates" /> : undefined}
+      title={emptyTitle}
+      description={<>
         {filtered ? "Show all updates to include read changes and other folders." : "Applied folder imports that add or update active documents appear here."}
         {page.nextCursor ? " Older updates may contain more changes." : ""}
-      </p>
-      <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/${showAll ? "updates" : "sources"}`}>
+      </>}
+      action={<Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/${showAll ? "updates" : "sources"}`}>
         {showAll ? "Show all updates" : "Manage folders"}
-      </Link>
-    </div>
+      </Link>}
+    />
   );
 }

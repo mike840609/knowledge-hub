@@ -33,7 +33,7 @@ export function SavedSharesView({ workspaceId,model,filterError,discussionsUnrea
     finally{pending.current=false;setBusy(null);}
   }
   return <main className="kh-page pb-6">
-    <SharesHeader workspaceId={workspaceId} active="saved" discussionsUnread={discussionsUnread} description="Keep articles shared with you within reach. Saving a link does not extend its access or add it to your workspace favorites."/>
+    <SharesHeader workspaceId={workspaceId} active="saved" discussionsUnread={discussionsUnread} description="Keep articles shared with you within reach. Saving a link does not extend its access."/>
     {/* Named shares sit above the whole list, so a search, a status or a later page shows only saved shares. */}
     {sharedWithYou.length>0&&!model.query.q&&model.query.status==="all"&&model.query.page===1&&<section aria-label="Shared with you" className="mt-4">
       <h2 className="text-body font-medium text-kh-text">Shared with you</h2>

@@ -55,6 +55,17 @@ describe("Updates rows", () => {
     expect(html).toContain('class="text-body font-medium text-kh-text hover:underline" href="/w/ws/sources/src-1/runs/run-1"');
   });
 
+  it("shows an empty list as every other empty list: centred, titled, with its action", () => {
+    const empty = renderToStaticMarkup(<UpdatesList workspaceId="ws" page={{ runs: [], nextCursor: null }} />);
+    expect(empty).toContain("text-center");
+    expect(empty).toMatch(/<h2[^>]*>No recorded folder changes to show\.<\/h2>/);
+    expect(empty).toContain('data-illustration="updates"');
+    expect(empty).toContain(">Manage folders</a>");
+    const filtered = renderToStaticMarkup(<UpdatesList workspaceId="ws" page={{ runs: [], nextCursor: null }} filters={{ unreadOnly: true }} />);
+    expect(filtered).toContain("text-center");
+    expect(filtered).not.toContain("data-illustration");
+  });
+
   it("still links each change to the revision it produced", () => {
     expect(rowFor(html, "Fresh guide")).toContain('href="/w/ws/knowledge/src-1/doc-a?revision=2"');
   });

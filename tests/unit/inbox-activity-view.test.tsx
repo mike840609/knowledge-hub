@@ -126,6 +126,10 @@ const tab = async (label: string) => {
   await act(async () => { [...host.querySelectorAll<HTMLElement>('[role="group"][aria-label="Inbox relationships"] button')].find(item => item.textContent === label)!.click(); });
   await settle();
 };
+const unreadOnly = async () => {
+  await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+  await settle();
+};
 const button = async (label: string) => {
   await act(async () => { [...host.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === label)!.click(); });
   await settle();
@@ -485,12 +489,12 @@ it("writes the tabs, the status and the unread toggle to the URL and the request
   expect(new URL(window.location.href).searchParams.get("status")).toBe("resolved");
   expect(inboxGets()).toContain("status=resolved");
 
-  await button("Unread");
+  await unreadOnly();
   expect(new URL(window.location.href).searchParams.get("unread")).toBe("1");
   expect(inboxGets()).toContain("unread=1");
 
   await button("All");
-  await button("Unread");
+  await unreadOnly();
   await choose("all");
   expect(new URL(window.location.href).searchParams.get("kind")).toBeNull();
   expect(new URL(window.location.href).searchParams.get("status")).toBeNull();
@@ -507,7 +511,7 @@ it("reads the tab, status and unread from the URL once on mount", async () => {
   expect(inboxGets()).toContain("unread=1");
   expect(host.querySelector('[role="group"][aria-label="Inbox relationships"] button[aria-pressed="true"]')?.textContent).toBe("Mentions");
   expect(host.querySelector('[role="combobox"]')?.getAttribute("data-value")).toBe("open");
-  expect([...host.querySelectorAll("button")].find(element => element.textContent === "Unread")?.getAttribute("aria-pressed")).toBe("true");
+  expect(host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(true);
   // A filter is active, so the named-share section stays in Shares.
   expect(host.textContent).not.toContain("Shared with you");
 });
@@ -610,6 +614,7 @@ it("shows each empty state, and Clear filters returns to the default view", asyn
   await mount();
   expect(host.textContent).toContain("No discussions yet.");
   expect(host.textContent).toContain("Comments on your shared documents, replies in discussions you follow, and mentions will appear here.");
+  expect([...host.querySelectorAll("h2")].map(heading => heading.textContent)).toContain("No discussions yet.");
 
   filtered = { discussions: [], shared: [], nextCursor: null };
   await tab("Following");
@@ -619,7 +624,7 @@ it("shows each empty state, and Clear filters returns to the default view", asyn
   expect(new URL(window.location.href).searchParams.get("kind")).toBeNull();
   expect(inboxGets()).toBe("/api/review-notifications/inbox");
 
-  await button("Unread");
+  await unreadOnly();
   expect(host.textContent).toContain("No unread discussions.");
   expect(host.textContent).toContain("Clear the Unread filter to see everything.");
   // The Unread state keeps its own copy and offers no generic Clear filters action.
@@ -655,7 +660,8 @@ it("in a narrow box the index is a plain list: rows navigate and no pane exists"
   page = { discussions: [discussion("t1")], shared: [shared()], nextCursor: null };
   await mount();
   expect(host.textContent).not.toContain("Select a discussion");
-  expect(host.textContent).toContain("Every discussion on your shared documents, in discussions you follow, and where someone mentioned you. Opening one marks it read; resolving it is a separate action.");
+  // The list says what it holds; the page does not open with a sentence about it.
+  expect(host.textContent).not.toContain("Every discussion on your shared documents");
   expect(host.querySelector("main")?.classList.contains("kh-page")).toBe(true);
   expect(host.textContent).toContain("Shared with you");
   const link = host.querySelector<HTMLAnchorElement>('[aria-label="Inbox discussions"] a')!;

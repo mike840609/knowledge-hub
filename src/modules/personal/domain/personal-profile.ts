@@ -20,6 +20,6 @@ export type ProfileActivity = {
 };
 export type PersonalProfileStats = { activity: ProfileActivity; reading: ReadingActivity; counts: ProfileCounts; changes: ProfileChanges; sync: ProfileSyncCounts; sources: ProfileSource[]; legacyChangesUnavailable: boolean };
 export type PersonalProfile = PersonalProfileStats & { workspaceId: string; identityName: string; days: ProfilePeriod; since: string; generatedAt: string };
-export type ProfileDocument = { documentId: string; sourceId: string; title: string; sourceName: string; sourcePath: string | null; archived: boolean };
+export type ProfileDocument = { documentId: string; sourceId: string; title: string; sourceName: string; sourcePath: string | null; updatedAt: string; archived: boolean };
 export type ProfileSyncItem = { id: string; sourceId: string | null; name: string; previewId: string | null; lastSyncedAt: string | null };
 export type ProfilePage<T> = { items: T[]; total: number; nextCursor: string | null };

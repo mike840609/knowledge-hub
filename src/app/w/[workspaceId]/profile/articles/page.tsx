@@ -1,5 +1,7 @@
 import Link from "next/link";
 import {notFound} from "next/navigation";
+import {FileText} from "lucide-react";
+import {Timestamp} from "@/components/ui/timestamp";
 import {personalProfileRequest} from "@/server/personal-profile";
 import {profilePeriod} from "@/modules/personal/application/personal-profile-service";
 import {PageHeader} from "@/components/shell/page-header";
@@ -14,7 +16,11 @@ export default async function ProfileArticlesPage({params,searchParams}:{params:
  const next=new URLSearchParams({filter,days:String(days)});if(result.nextCursor)next.set("after",result.nextCursor);
  return <main className="kh-page pb-6"><PageHeader location="Insights" locationHref={`${base}/profile?days=${days}`} title={titles[filter]} description={`${result.total} ${result.total===1?"document":"documents"}${period?` with a recorded change in the past ${days} days`:""}`}/>
  {period?<p className="mt-4 text-caption text-kh-text-muted">Each document is counted once in this category. Links open its current saved version.</p>:null}
- <ul className="-mx-3 mt-6 space-y-0.5">{result.items.map(d=><li key={d.documentId}><Link className="kh-focus-ring block rounded-md px-3 py-3 hover:bg-kh-bg-hover" href={`${base}/knowledge/${d.sourceId}/${d.documentId}${d.archived?"?includeArchived=true":""}`}><div className="flex min-w-0 items-center justify-between gap-3 text-body"><span className="truncate font-medium">{d.title}</span>{d.archived?<span className="shrink-0 text-caption text-kh-text-muted">Archived</span>:null}</div><p className="mt-1 break-all text-caption text-kh-text-muted">{d.sourceName}{d.sourcePath?` · ${d.sourcePath}`:""}</p></Link></li>)}</ul>
+ <ul className="-mx-3 mt-6 space-y-0.5">{result.items.map(d=><li key={d.documentId} className="kh-interactive-row"><Link className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3" href={`${base}/knowledge/${d.sourceId}/${d.documentId}${d.archived?"?includeArchived=true":""}`}>
+  <FileText size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted"/>
+  <span className="min-w-0 flex-1 py-1 sm:flex sm:items-baseline sm:gap-2"><span className="block min-w-0 truncate text-body font-medium text-kh-text">{d.title}</span><span className="block min-w-0 truncate text-caption text-kh-text-muted">{d.sourceName}{d.sourcePath?` · ${d.sourcePath}`:""}</span></span>
+  <span className="shrink-0 text-caption tabular-nums text-kh-text-muted">{d.archived?"Archived · ":""}<Timestamp value={d.updatedAt} variant="short" label="Updated"/></span>
+ </Link></li>)}</ul>
  {!result.items.length?<p className="mt-6 text-body text-kh-text-muted">No documents match this view.</p>:null}
  {result.nextCursor?<Link className={`${buttonClasses({variant:"secondary"})} mt-6`} href={`?${next}`}>Next page</Link>:null}
  </main>;

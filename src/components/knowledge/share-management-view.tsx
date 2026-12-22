@@ -105,7 +105,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     else { setDetails(item.id); setManualCopy({ id: item.id }); setError({ code: "COPY_FAILED", message: "Clipboard unavailable. The link is selected; copy it manually." }); }
   }
   return <main className="kh-page pb-6">
-    <SharesHeader workspaceId={workspaceId} active="mine" discussionsUnread={discussionsUnread} description="Manage links to your documents and folders. An active link opens the latest saved content: for anyone holding it, or, for a link to specific people, only for them after signing in." />
+    <SharesHeader workspaceId={workspaceId} active="mine" discussionsUnread={discussionsUnread} description="Manage links to your documents and folders. Anyone with an active link sees the latest saved version, unless it names specific people." />
     <form ref={filterForm} action={`/w/${workspaceId}/shares`} method="get" className="mt-4 flex flex-wrap items-center gap-2" aria-label="Filter shares">
       <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto">
         <label htmlFor="shares-query" className="sr-only">Find shares</label>

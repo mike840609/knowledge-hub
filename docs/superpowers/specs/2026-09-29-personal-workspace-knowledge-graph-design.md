@@ -86,7 +86,7 @@ Inspector remembers its last tab (§11.1)
 ```text
 Primary Graph or ⌘K → Open graph → /w/:workspaceId/graph
 → Workspace documents as nodes, links as edges, degree-based node size
-→ Source / Show orphans / Show unresolved filters; title-search highlights
+→ Source / Show orphans / Show unresolved filters (in the Display menu since 2026-12-22); title-search highlights
 → Drag background, wheel or + / − / Reset zoom, highlight neighbors on hover, click to read
 → List view provides an accessible table of the same data (§10.5)
 

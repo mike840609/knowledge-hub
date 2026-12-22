@@ -134,7 +134,8 @@ discussion, never a raw event.
 Below the tabs, a compact row refines the view:
 
 - Status: `Any status` / `Open` / `Resolved`.
-- Unread: a toggle. Unread means at least one owner notice, follow reply or
+- Unread: a toggle (since 2026-12-22 the shared `FilterToggle`, `2026-12-22-list-filter-controls-design.md`, which also
+  moves the page's sentence into its empty states). Unread means at least one owner notice, follow reply or
   mention in the thread is unread.
 
 The tab, status and unread values are server-side and live in the URL

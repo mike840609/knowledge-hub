@@ -1,5 +1,5 @@
 import { Select } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
+import { FilterToggle } from "@/components/ui/filter-toggle";
 import { Button } from "@/components/ui/button";
 import { applicationServices } from "@/server/composition";
 import Link from "next/link";
@@ -50,29 +50,18 @@ export default async function UpdatesPage({
       />
       {/* Keyed by the query: a client navigation (Show all updates) must reset fields the reader changed,
           or the next live change would send their stale values again. */}
-      <form key={`${q.source ?? ""}|${q.unread ?? ""}`} action={`/w/${workspaceId}/updates`} aria-label="Filter updates" className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b border-kh-border pb-3">
-        <Label inline>
-          Folder
-          <Select name="source" defaultValue={q.source ?? ""}>
-            <option value="">All folders</option>
-            {sources
-              .filter((source) => source.sourceType === "FOLDER_SYNC")
-              .map((source) => (
-                <option key={source.id} value={source.id}>
-                  {source.name}
-                </option>
-              ))}
-          </Select>
-        </Label>
-        <label className="flex min-h-8 items-center gap-2 text-body-sm">
-          <input
-            type="checkbox"
-            name="unread"
-            value="true"
-            defaultChecked={q.unread === "true"}
-          />
-          Unread only
-        </label>
+      <form key={`${q.source ?? ""}|${q.unread ?? ""}`} action={`/w/${workspaceId}/updates`} aria-label="Filter updates" className="flex flex-wrap items-center gap-2 border-b border-kh-border pb-2">
+        <Select aria-label="Folder" name="source" defaultValue={q.source ?? ""} className="max-w-full sm:max-w-panel">
+          <option value="">All folders</option>
+          {sources
+            .filter((source) => source.sourceType === "FOLDER_SYNC")
+            .map((source) => (
+              <option key={source.id} value={source.id}>
+                {source.name}
+              </option>
+            ))}
+        </Select>
+        <FilterToggle name="unread" value="true" defaultChecked={q.unread === "true"}>Unread only</FilterToggle>
         <LiveSearch />
         <noscript>
           <Button type="submit" variant="secondary">Filter</Button>

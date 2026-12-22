@@ -24,7 +24,8 @@ export function EmptyState({
 }: {
   icon: LucideIcon;
   title: string;
-  description: ReactNode;
+  /** Left out when the title and the action say everything ("No discussions match these filters."). */
+  description?: ReactNode;
   action?: ReactNode;
   hint?: ReactNode;
   illustration?: ReactNode;
@@ -35,7 +36,7 @@ export function EmptyState({
         <Icon aria-hidden="true" className="h-5 w-5" />
       </span>}
       <h2 className="mt-4 text-title font-medium text-kh-text">{title}</h2>
-      <p className="mt-1 max-w-panel text-body text-kh-text-muted">{description}</p>
+      {description ? <p className="mt-1 max-w-panel text-body text-kh-text-muted">{description}</p> : null}
       {action ? <div className="mt-6 flex flex-wrap justify-center gap-2">{action}</div> : null}
       {hint ? <p className="mt-4 flex items-center gap-1 text-caption text-kh-text-muted">{hint}</p> : null}
     </div>

@@ -530,7 +530,8 @@ button, as the fence wrote it, in mono `caption`, `text-muted`; a block that
 names none shows nothing. A block of more than 30 lines opens held to 20 lines'
 height, scrolling inside it, with a ghost `Show all N lines` below — held, not
 cut, so find and a comment's highlight still reach every line
-(`2026-10-20-reader-code-block-label-collapse-design.md`).
+(`2026-10-20-reader-code-block-label-collapse-design.md`). Below 640px the code
+starts below the corner rather than under it, in the reader and the editor.
 
 The rendered editor's code blocks are not coloured (daily-driver spec §5);
 they are the editor's, and its decorations are a different piece of work.
@@ -1516,7 +1517,7 @@ GET forms with no button (`LiveSearch`): text applies as it is typed and on
 Enter, and a chosen status applies at once (`applyAndSearch`, which commits the
 choice before the form is read). Their Search, Filter and Refresh buttons are
 gone (2026-10-27). The Updates filter row joins them (2026-10-29): its native
-folder `Select` and Unread only checkbox fire `input`, so `LiveSearch` applies
+folder `Select` and Unread only toggle (a checkbox) fire `input`, so `LiveSearch` applies
 them as they change, and its Filter button stays only inside `<noscript>`, for
 the page that works without JavaScript. A native select, checkbox or radio is
 chosen in one act and applies at once; only typing waits for the pause. The
@@ -1623,8 +1624,25 @@ Pick by the question the control answers, not by its outline.
   have. Inbox's relationships are the reference, and their visible tab shape is
   a look, not a semantic claim.
 
+Beside a list, three controls narrow or arrange it, and every page uses the same
+three (`2026-12-22-list-filter-controls-design.md`):
+
+- **One condition, on or off, is a `FilterToggle`** (Needs attention, Unread
+  only). It is a native checkbox drawn as a `quiet` button and as `soft` while
+  checked, so it also works in a GET form without JavaScript. A bare checkbox is
+  for a form's own fields, not for a list's filters.
+- **One value of several is a `SelectMenu`**, with no caption where its values
+  name the question ("All folders", "Any status").
+- **The order, and what the list includes, live in a `DisplayMenu`** at the row's
+  end: a `quiet` button that turns `soft`, and says "changed" to assistive
+  technology, while anything in it differs from the default.
+
+`quiet` is these controls' own button variant: `border`, not `border-strong`,
+because the label already says a control is there, and a box, so the row starts on
+the page's left edge.
+
 Destinations go to underline tabs, parameters of the current page go to a
-segmented control, and narrowing the current list goes to an `aria-pressed`
+segmented control, and choosing one of several subsets goes to an `aria-pressed`
 group. A control that changes the URL is not automatically a tab; a control that
 does not change the URL is not automatically a filter.
 
@@ -1647,7 +1665,8 @@ empty list is where the reader starts: it is centred, has an icon, **names the
 state ("No documents yet") and never the page**, and leads with one primary
 action. A second action is secondary, so two equal buttons never ask the reader
 to choose. `hint` teaches the one shortcut that does the primary action, because
-the empty state is the one moment a reader is looking for what to do. Compact
+the empty state is the one moment a reader is looking for what to do. The line under the
+title may be left out when the title and the action say everything. Compact
 empty lines inside a rail or a list (a folder with nothing in it) stay one line
 of `text-muted`; they are not pages.
 

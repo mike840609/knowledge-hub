@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { mySpace, ROUND_TRIP, unique } from "./fixtures/organize";
+import { chooseDisplay } from "./fixtures/select-menu";
 import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
 import { phase3Origin, phase3UnconfiguredOrigin } from "./fixtures/phase3-identities";
 
@@ -156,7 +157,7 @@ test.describe("source share link", () => {
       await expect(sourceRow).toHaveCount(0, ROUND_TRIP);
       await unavailable(check, `${base}${path}`);
       await unavailable(check, `${base}${path}?d=${deepId}`);
-      await page.getByRole("checkbox", { name: "Show archived" }).check();
+      await chooseDisplay(page, "Show archived");
       await actions(renamed).click();
       await page.getByRole("menuitem", { name: "Restore source" }).click();
       await expect(sourceRow).not.toContainText("Archived", ROUND_TRIP);

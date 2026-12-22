@@ -173,6 +173,33 @@ test.describe("blocks in the rendered editor", () => {
     await expect.poll(opacity).toBe("1");
   });
 
+  test("on a phone the code block's corner sits above the code, in the reader and in the editor", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const line = `const first = "${"x".repeat(80)}";`;
+    const url = await createNote(page, workspaceId, unique("Phone code"), `Intro\n\n\`\`\`js\n${line}\nconst b = 2;\n\`\`\`\n`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const clear = async () => {
+      const corner = (await page.locator("[data-code-corner]").first().boundingBox())!;
+      const text = await page.locator("pre code").first().evaluate(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        return range.getClientRects()[0].top;
+      });
+      return text - (corner.y + corner.height);
+    };
+    const surface = await openEditor(page, url);
+    await expect(surface.locator("[data-code-corner]")).toBeVisible(ROUND_TRIP);
+    expect(await clear()).toBeGreaterThanOrEqual(0);
+    // The corner covers nothing there, so the caret on the first line does not hide it.
+    await surface.locator("pre code").click({ position: { x: 5, y: 5 } });
+    await expect(page.locator("[data-code-corner]").first()).toHaveCSS("opacity", "1");
+    const created = await page.request.post(`/api/documents/${new URL(url, page.url()).pathname.split("/").at(-1)}/share-links`, { data: { label: "Phone" } });
+    expect(created.ok()).toBe(true);
+    await page.goto((await created.json()).link.path);
+    await expect(page.locator("[data-code-block] [data-code-corner]")).toBeVisible(ROUND_TRIP);
+    expect(await clear()).toBeGreaterThanOrEqual(0);
+  });
+
   test("the code block's language field and Tab keys work, with no Edit code to press first", async ({ page }) => {
     const workspaceId = await mySpace(page);
     const target = unique("Target");

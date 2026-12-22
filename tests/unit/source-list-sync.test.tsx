@@ -164,6 +164,28 @@ it("shows the result count when a filter hides sources", async () => {
   expect(container.querySelector('p[role="status"]')?.textContent).toContain("0 of 1 source");
 });
 
+it("counts what needs attention in the filter's name, and says no zero", async () => {
+  await render([source("one")]);
+  const toggle = () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.parentElement!;
+  expect(toggle().textContent).toBe("Needs attention");
+  await render([source("one"), { ...source("two"), pendingPreviewId: "preview" }]);
+  expect(toggle().textContent).toBe("Needs attention 1");
+});
+
+it("keeps the order and Show archived in the Display menu, which says when it was changed", async () => {
+  await render([source("one"), source("old", { status: "ARCHIVED" })]);
+  const display = () => [...container.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.startsWith("Display"))!;
+  expect(container.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+  expect(container.textContent).not.toContain("Source old");
+  expect(display().textContent).toBe("Display");
+  await act(async () => display().click());
+  expect([...document.querySelectorAll('[role="menuitemradio"]')].map((row) => [row.textContent, row.getAttribute("aria-checked")]))
+    .toEqual([["Attention first", "true"], ["Name", "false"], ["Last successful sync", "false"]]);
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitemcheckbox"]')!.click());
+  expect(container.textContent).toContain("Source old");
+  expect(display().textContent).toBe("Display, changed");
+});
+
 it.each([{sourceType:"HUB",ownership:"HUB_MANAGED"},{sourceType:"FILE_UPLOAD"},{status:"ARCHIVED"},{ownership:"HUB_MANAGED"}])("does not offer folder sync for ineligible source %j",async overrides => {
   await render([source("one",overrides)]);expect(container.querySelector('button[aria-label^="Check for changes:"]')).toBeNull();
 });

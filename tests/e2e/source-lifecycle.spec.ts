@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/test";
+import { chooseDisplay } from "./fixtures/select-menu";
 
 test("archives a sample source and restores it from Show archived", async ({ page }) => {
   const navigation = await (await page.request.get("/api/workspaces")).json();
@@ -23,7 +24,7 @@ test("archives a sample source and restores it from Show archived", async ({ pag
   await page.goto(`/w/${ws}/sources`);
   const source = page.locator(`a[data-list-row][href="${detail}"]`);
   await expect(source).toHaveCount(0);
-  await page.getByRole("checkbox", { name: "Show archived" }).check();
+  await chooseDisplay(page, "Show archived");
   await expect(source).toBeVisible();
   await actions().click();
   await page.getByRole("menuitem", { name: "Restore source" }).click();

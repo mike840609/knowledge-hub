@@ -2,7 +2,7 @@ import { readingDates } from "@/modules/personal/domain/reading-activity";
 import { PROFILE_SOURCES, type ProfileSourceKind, type ProfileActivity, type ProfileChanges } from "@/modules/personal/domain/personal-profile";
 import type {PersonalProfileRepository,ProfileScope} from "@/modules/personal/ports/personal-profile-repository";
 import type {PersonalProfileStats,ProfileDocumentFilter,ProfileDocument,ProfilePage,ProfileSyncFilter,ProfileSyncItem} from "@/modules/personal/domain/personal-profile";
-import {asNumber,asNullableDate,type QueryConnection,type DbRow} from "./shared";
+import {asDate,asNumber,asNullableDate,type QueryConnection,type DbRow} from "./shared";
 const active="d.status='ACTIVE' AND s.status='ACTIVE'";
 const agent = "s.source_role <=> 'AGENT_DOCUMENTS'";
 const knowledge = `s.source_type <> 'FOLDER_SYNC' AND NOT (${agent})`;
@@ -164,8 +164,8 @@ SELECT article_stats.*,sync_stats.*,pending_stats.total pending_total,
     const period = Object.hasOwn(changeFilters, filter);
     const from = `${documentsFrom} AND (${documentPredicate(filter)})`;
     const params = [...(period ? periodParams(scope) : []), scope.userId, scope.userId, scope.workspaceId];
-    const rows=await this.connection.query<DbRow[]>(`WITH ${period ? changeSet + "," : ""} filtered AS (SELECT d.id,s.id source_id,r.title,s.name source_name,(${archived}) archived,(SELECT source_path FROM source_entries e WHERE e.source_id=s.id AND e.document_id=d.id AND e.entry_type='DOCUMENT' ORDER BY e.id LIMIT 1) source_path ${from}), totals AS (SELECT COUNT(*) total FROM filtered), items AS (SELECT * FROM filtered ${after?"WHERE id>?":""} ORDER BY id LIMIT 51) SELECT totals.total,items.* FROM totals LEFT JOIN items ON TRUE ORDER BY items.id`,[...params,...(after?[after]:[])]);
-    return page(rows.filter(row=>row.id!=null).map(row=>({documentId:String(row.id),sourceId:String(row.source_id),title:String(row.title),sourceName:String(row.source_name),sourcePath:row.source_path==null?null:String(row.source_path),archived:Boolean(count(row,"archived"))})),count(rows[0],"total"),d=>d.documentId);
+    const rows=await this.connection.query<DbRow[]>(`WITH ${period ? changeSet + "," : ""} filtered AS (SELECT d.id,s.id source_id,r.title,r.created_at updated_at,s.name source_name,(${archived}) archived,(SELECT source_path FROM source_entries e WHERE e.source_id=s.id AND e.document_id=d.id AND e.entry_type='DOCUMENT' ORDER BY e.id LIMIT 1) source_path ${from}), totals AS (SELECT COUNT(*) total FROM filtered), items AS (SELECT * FROM filtered ${after?"WHERE id>?":""} ORDER BY id LIMIT 51) SELECT totals.total,items.* FROM totals LEFT JOIN items ON TRUE ORDER BY items.id`,[...params,...(after?[after]:[])]);
+    return page(rows.filter(row=>row.id!=null).map(row=>({documentId:String(row.id),sourceId:String(row.source_id),title:String(row.title),sourceName:String(row.source_name),sourcePath:row.source_path==null?null:String(row.source_path),updatedAt:asDate(row.updated_at).toISOString(),archived:Boolean(count(row,"archived"))})),count(rows[0],"total"),d=>d.documentId);
   }
   async syncItems(scope:ProfileScope,filter:ProfileSyncFilter,after?:string):Promise<ProfilePage<ProfileSyncItem>>{
     const pending=filter==="pending";

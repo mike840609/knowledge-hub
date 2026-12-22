@@ -465,8 +465,18 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor [data-code-corner] {
     @apply transition-opacity duration-120 ease-out;
   }
-  .kh-editor [data-caret-first-line] [data-code-corner]:not(:hover, :focus-within) {
-    @apply opacity-0;
+  @media (min-width: 640px) {
+    .kh-editor [data-caret-first-line] [data-code-corner]:not(:hover, :focus-within) {
+      @apply opacity-0;
+    }
+  }
+  /* On a phone the corner would cover the code's first line, and nothing there can hover to move it away. The code
+     starts below it instead, in the reader's box and in the editor's (list-filter-controls spec). */
+  @media (max-width: 639px) {
+    [data-code-block]:has(> [data-code-corner]) > [role="region"] > pre,
+    .kh-editor pre:not([data-inline-code-preview] pre) {
+      padding-top: 2rem;
+    }
   }
   .kh-editor pre:not([data-inline-code-preview] pre) code {
     @apply bg-transparent p-0;
@@ -825,12 +835,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    colour token, so it follows the theme. Unlayered, like the rule below, so
    it wins over the field's px-* utility. */
 .kh-select {
-  --kh-chevron-stroke: transparent calc(50% - 0.75px), var(--kh-text-muted) calc(50% - 0.75px),
-    var(--kh-text-muted) calc(50% + 0.75px), transparent calc(50% + 0.75px);
+  --kh-chevron-stroke: transparent calc(50% - 0.67px), var(--kh-text-muted) calc(50% - 0.67px),
+    var(--kh-text-muted) calc(50% + 0.67px), transparent calc(50% + 0.67px);
   appearance: none;
   background-image: linear-gradient(45deg, var(--kh-chevron-stroke)), linear-gradient(135deg, var(--kh-chevron-stroke));
-  background-position: right 1rem center, right calc(1rem - 5px) center;
-  background-size: 5px 5px;
+  /* The size, weight and place of the 16px ChevronDown a SelectMenu draws in the same field. */
+  background-position: right 1.25rem center, right calc(1.25rem - 4px) center;
+  background-size: 4px 4px;
   background-repeat: no-repeat;
   padding-right: 2rem;
 }

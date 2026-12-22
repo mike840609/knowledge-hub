@@ -1,5 +1,6 @@
 import { stageReadingFolder } from "./fixtures/folder-reading";
 import { expect, test, type Page } from "./fixtures/test";
+import { chooseDisplay } from "./fixtures/select-menu";
 import { openPalette } from "./fixtures/palette";
 import { showMarkdown } from "./composer-helpers";
 
@@ -79,12 +80,12 @@ test.describe("the workspace graph", () => {
     // The missing target is hidden until asked for.
     await expect(ghost(page, missing)).toHaveCount(0);
 
-    await page.getByLabel("Unresolved").check();
+    await chooseDisplay(page, "Unresolved links");
     await expect(page).toHaveURL(/unresolved=1/, ROUND_TRIP);
     await expect(ghost(page, missing)).toHaveAttribute("aria-label", `${missing} (unresolved; click to create it), 1 incoming, 0 outgoing`, ROUND_TRIP);
     await expect(node(page, a)).toHaveAttribute("aria-label", `${a}, 1 incoming, 2 outgoing`, ROUND_TRIP);
 
-    await page.getByLabel("Orphans").uncheck();
+    await chooseDisplay(page, "Unlinked documents");
     await expect(page).toHaveURL(/orphans=0/, ROUND_TRIP);
     await expect(node(page, c)).toHaveCount(0);
     await expect(node(page, a)).toBeVisible();
@@ -181,17 +182,17 @@ test.describe("the workspace graph", () => {
   });
 });
 
-test("the source filter stays inside its slot and clear of the toggles beside it", async ({ page }) => {
+test("the source filter stays inside its slot and clear of the Display menu beside it", async ({ page }) => {
   // Query Master has two sources, so the filter is offered. A native select sizes itself to its longest
-  // option; drawn wider than its 176px slot, it lay over the Orphans toggle.
+  // option; drawn wider than its 176px slot, it lay over the control after it.
   await page.goto("/w/0199f100-0000-7000-8000-000000000001/graph");
   const select = page.locator("#graph-source");
   await expect(select).toBeVisible(ROUND_TRIP);
   const box = (await select.boundingBox())!;
   const slot = (await select.locator("..").boundingBox())!;
   expect(box.x + box.width).toBeLessThanOrEqual(slot.x + slot.width + 0.5);
-  const orphans = (await page.getByText("Orphans", { exact: true }).boundingBox())!;
-  const sameRow = Math.abs((box.y + box.height / 2) - (orphans.y + orphans.height / 2)) < 8;
-  if (sameRow) expect(box.x + box.width).toBeLessThanOrEqual(orphans.x);
+  const display = (await page.getByRole("button", { name: /^Display/ }).boundingBox())!;
+  const sameRow = Math.abs((box.y + box.height / 2) - (display.y + display.height / 2)) < 8;
+  if (sameRow) expect(box.x + box.width).toBeLessThanOrEqual(display.x);
 });
 import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";

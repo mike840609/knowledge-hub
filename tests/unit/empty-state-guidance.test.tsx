@@ -113,14 +113,14 @@ describe("graph access and update recovery", () => {
     auth.canImport = false; auth.canWrite = false;
     const html = renderToStaticMarkup(<GraphExplorer {...graphProps} total={{ documents: 3, edges: 0 }} filters={{ ...graphProps.filters, orphans: false }} />);
     expect(html).toContain("No documents match these filters");
-    expect(html).toContain("About graph filters");
+    expect(html).toContain("Display<span class=\"sr-only\">, changed</span>");
     expect(html).toContain("Show all documents");
     expect(html).not.toContain("Ask a member with edit access");
   });
   it("shows no filters or totals when the workspace has no document to filter", () => {
     const html = renderToStaticMarkup(<GraphExplorer {...graphProps} />);
     expect(html).toContain("Add documents to build your graph");
-    for (const chrome of ["Highlight documents", "Orphans", "Unresolved", "0 documents", "About graph filters", "data-graph-find-help"]) expect(html).not.toContain(chrome);
+    for (const chrome of ["Highlight documents", "Display", "0 documents", "graph-find"]) expect(html).not.toContain(chrome);
     expect(html).toContain(">Graph</a>");
   });
   it("offers a first document, not a filter reset, when filters in the URL meet an empty workspace", () => {
