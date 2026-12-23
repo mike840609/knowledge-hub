@@ -76,7 +76,7 @@ export function UserGuideNavigation({sections,reference,locale}:{sections:NavSec
   const links=(compact:boolean)=><>{list(sections,compact)}{reference?<><p className="mb-2 mt-4 border-t border-kh-border px-2 pt-4 text-body-sm font-medium text-kh-text-muted">{reference.label}</p>{list(reference.sections,compact)}</>:null}</>;
   return <>
     <nav aria-label={zh?"手冊章節":"Guide sections"} className="sticky top-6 hidden border-r border-kh-border pr-4 xl:block">
-      <p className="mb-3 px-2 text-body-sm font-medium text-kh-text-muted">{zh?"本頁章節":"On this page"}</p>{links(false)}
+      {links(false)}
     </nav>
     <details ref={mobile} className="rounded-md border border-kh-border px-4 py-3 xl:hidden">
       <summary className="kh-focus-ring cursor-pointer rounded-md text-body font-medium">{zh?"本頁章節":"On this page"}</summary>

@@ -344,6 +344,7 @@ test("inline: Markdown mode takes the keyboard and gives it back", async ({ page
   const source = page.getByRole("textbox", { name: "Markdown", exact: true });
   await expect(source).toBeFocused();
   // Source has no rendered headings or passages to point at, so it keeps neither the outline nor the discussion entry.
+  await expect(page.getByRole("complementary", { name: "On this page" })).toHaveCount(0);
   await expect(page.getByText("On this page", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /comments/i })).toHaveCount(0);
   await source.press("ControlOrMeta+/");

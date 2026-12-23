@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
-import Image from "next/image";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { usePathname } from "next/navigation";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -259,7 +259,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
                   <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
                     {!compact && (
                       <>
-                        <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
+                        <BrandMark />
                         <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Knowledge Hub</span>
                         {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
                       </>

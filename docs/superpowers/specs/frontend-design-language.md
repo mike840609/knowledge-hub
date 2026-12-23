@@ -264,8 +264,11 @@ measure stands (`2026-11-20-page-chrome-design.md` §2).
 
 The outline rail stays quiet beside the article (2026-10-28): a `border`
 track line with the current entry's `primary` mark on it; up to two lines per
-entry (`2026-10-20-share-page-outline-design.md` §5); a plain `caption` "On
-this page". Where it hangs left of a centred column (a pane of 88rem, a shared
+entry (`2026-10-20-share-page-outline-design.md` §5). It prints no
+heading (2026-12-23): the line, the indents and the current entry already say
+what it is, so "On this page" is only its accessible name, and the visible
+label of the disclosure, which folded has nothing else to say what it opens.
+The guide's chapter list follows the same rule. Where it hangs left of a centred column (a pane of 88rem, a shared
 page of 82rem), it steps off the article into the room the column leaves — up
 to 56px beyond its own 40px (`pr-4` plus the column's 24px), 96px from the
 text — and only as far as leaves 16px to the pane's or window's edge
@@ -918,7 +921,10 @@ column of its own. A second reserved control slot re-truncates every label in
 the tree to buy a button that is invisible most of the time; a float costs
 nothing when hidden. It follows that a row holding a floated control must have
 a background whenever that control is showing, which is why
-`.kh-interactive-row` tints on `focus-within` as well as on hover.
+`.kh-interactive-row` tints on `focus-within` as well as on hover. The current
+row (`aria-current`) already has a background, `bg-selected`, and keeps it
+through both: a click leaves focus in the row, and a grey over the selected
+colour would hide which document is open.
 
 ### The `[[` list
 
@@ -1359,8 +1365,10 @@ satellites of three sizes. It is filled and round where the interface icons
 are outlined and thin, so it does not borrow Lucide's weight. Its proportions
 are deliberately full (a large hub, short heavy links) so it holds at 16px.
 
-Today it appears only as the browser-tab icon, `src/app/icon.svg`. The topbar
-keeps the wordmark alone. A favicon cannot inherit a colour, so the file
+It appears as the browser-tab icon, `src/app/icon.svg`, and beside the wordmark
+in the sidebar and the topbar, where `BrandMark` draws it in the page in
+`text`. Never put the file there as an image: it follows the system's scheme,
+so Safari drew it white on a light page (2026-12-23). A favicon cannot inherit a colour, so the file
 carries `text` for each scheme in a `prefers-color-scheme` query;
 `tests/unit/brand-mark.test.ts` fails if those colours leave `--kh-text`.
 It is never used for an action.

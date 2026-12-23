@@ -241,7 +241,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
 
   .kh-interactive-row {
-    @apply kh-focus-ring rounded-md transition-colors hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover;
+    @apply kh-focus-ring rounded-md transition-colors;
+  }
+  /* The current row keeps its selected colour: a click leaves focus in it, and the tint would cover that. */
+  .kh-interactive-row:not([aria-current]) {
+    @apply hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover;
   }
 
   /* A disclosure is the native <details>: it opens without script and the browser owns its keys and its
