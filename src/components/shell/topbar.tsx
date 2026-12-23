@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { BrandMark } from "@/components/ui/brand-mark";
 import type { ReactNode } from "react";
 import type { WorkspaceShellModel } from "@/server/knowledge-read";
 import { QuickSearch } from "@/components/search/quick-search";
@@ -25,7 +25,7 @@ export function Topbar({
       <div className="flex shrink-0 items-center gap-2 px-3">
         {menuTrigger}
         <div className="hidden items-center gap-1 sm:flex">
-          <Image src="/icon.svg" width={20} height={20} alt="" className="shrink-0" />
+          <BrandMark />
           <span className="whitespace-nowrap text-caption font-semibold text-kh-text">Knowledge Hub</span>
         </div>
       </div>
