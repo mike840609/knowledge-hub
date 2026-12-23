@@ -890,8 +890,17 @@ describe("the unfiltered list in columns", () => {
     const diagram = [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("span span")?.textContent === "Diagram")!;
     diagram.dispatchEvent(new MouseEvent("mouseenter"));
     expect(footer()?.textContent).toBe("A Mermaid diagram");
+    // The rows are drawn again on any change; the pointer still rests on Diagram.
+    view.dispatch(view.state.tr);
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+    // A key that moves the row in force takes the footer back.
+    press(view.dom, "ArrowRight");
+    expect(inForce()).toBe("Page link");
+    expect(footer()?.textContent).toBe("Another page in this workspace");
+    menu().querySelector<HTMLElement>('[role="option"]')!.dispatchEvent(new MouseEvent("mouseenter"));
+    expect(footer()?.textContent).toBe("Plain paragraph");
     menu().dispatchEvent(new MouseEvent("mouseleave"));
-    expect(footer()?.textContent).toBe("A block quotation");
+    expect(footer()?.textContent).toBe("Another page in this workspace");
   });
 
   it("puts Recent above Basic blocks in the first column", async () => {
@@ -912,6 +921,14 @@ describe("the unfiltered list in columns", () => {
     expect(inForce()).toBe("Heading 1");
     expect(press(view.dom, "ArrowRight")).toBe(false);
     expect(menu().querySelector('[role="option"] span span + span')?.className).toBe("text-caption text-kh-text-muted");
+  });
+
+  it("is the single column when spaces follow the \"/\", though the query they make is empty", async () => {
+    const { view } = await opened();
+    view.dispatch(view.state.tr.insertText("  "));
+    expect(menu().hidden).toBe(false);
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(press(view.dom, "ArrowLeft")).toBe(false);
   });
 
   it("is the single column for a \"/\" mid-line, where the side arrows go back into the words", async () => {
@@ -944,17 +961,18 @@ describe("the unfiltered list in columns", () => {
   });
 });
 
-// The same spec, decision 7: the list never covers the line being typed.
+// The same spec, decision 7: the list never covers the line being typed, and stays on screen.
 describe("where the list goes", () => {
   const caret = (top: number) => ({ top, bottom: top + 20 });
 
-  it("goes under the caret when it fits there, and above it when only that fits", () => {
+  it("goes 4px under the caret when it fits there, and 4px above it when only that fits", () => {
     expect(placeList(caret(100), 400, 900)).toEqual({ top: 124, maxHeight: null });
     expect(placeList(caret(600), 400, 900)).toEqual({ top: 196, maxHeight: null });
   });
 
-  it("fits exactly with 8px to spare on either side", () => {
-    expect(placeList(caret(100), 900 - 120 - 8, 900)).toEqual({ top: 124, maxHeight: null });
+  it("fits with 8px to the viewport's edge on either side, and one pixel more is cut", () => {
+    expect(placeList(caret(100), 900 - 8 - 124, 900)).toEqual({ top: 124, maxHeight: null });
+    expect(placeList(caret(100), 900 - 8 - 124 + 1, 900)).toEqual({ top: 124, maxHeight: 768 });
     expect(placeList(caret(500), 500 - 4 - 8, 800)).toEqual({ top: 8, maxHeight: null });
   });
 
@@ -966,6 +984,11 @@ describe("where the list goes", () => {
     const below = placeList(caret(300), 485, 800);
     expect(below).toEqual({ top: 324, maxHeight: 468 });
     expect(below.top + below.maxHeight!).toBeLessThanOrEqual(800 - 8);
+  });
+
+  it("stays on screen when the caret has scrolled out of sight above or below", () => {
+    expect(placeList(caret(-200), 400, 900)).toEqual({ top: 8, maxHeight: null });
+    expect(placeList(caret(1200), 400, 900)).toEqual({ top: 900 - 8 - 400, maxHeight: null });
   });
 
   it("never asks for a negative height", () => {

@@ -1068,7 +1068,7 @@ matches a row's label or words anywhere, or one of its aliases by prefix —
 rows an alias matches come first, so `/h2` or `/ol` with Enter is the block it
 names (decision 16).
 
-For a `/` alone on its line with nothing after it, on a viewport at least 48rem
+For a `/` alone on its line with the caret right after it, on a viewport at least 48rem
 wide and for a fine pointer, the list is laid out in three columns
 (`2026-12-24-slash-menu-columns-design.md`):
 
@@ -1086,9 +1086,12 @@ wide and for a fine pointer, the list is laid out in three columns
 - A query, a `/` mid-line, a narrower viewport or a coarse pointer gives the
   single ranked column above, whose two-line rows keep a touch target's height.
 
-Either layout goes under the caret when it fits, else above it. Where it fits
-neither, it goes on the roomier side, cut to fit and scrolling, and never covers
-the line being typed (`placeList`).
+Either layout goes 4px under the caret when it fits, else above it, and stays
+at least 8px inside the viewport. Where it fits neither, it goes on the roomier
+side, cut to fit, and never covers the line being typed (`placeList`). In
+columns only the columns scroll; the footer stays under them. The footer
+describes the row the pointer last entered until an arrow key moves the row in
+force.
 
 In a list item the list answers as Turn into does. A choice made with the
 `/query` alone in the item turns the item (its own list kind keeps it, another

@@ -357,7 +357,7 @@ test.describe("blocks in the rendered editor", () => {
       return {
         lefts: columns.map((column) => Math.round(column.left)),
         tops: columns.map((column) => Math.round(column.top)),
-        scrolls: element.scrollHeight > element.clientHeight,
+        scrolls: [element, element.querySelector(".kh-slash-columns")!].some((area) => area.scrollHeight > area.clientHeight),
         inside: [...element.querySelectorAll<HTMLElement>('[role="option"]')].every((row) => {
           const rect = row.getBoundingClientRect();
           return rect.top >= box.top && rect.bottom <= box.bottom && rect.left >= box.left && rect.right <= box.right;
@@ -380,13 +380,33 @@ test.describe("blocks in the rendered editor", () => {
       const clear = listBox.y >= lineBox.y + lineBox.height || listBox.y + listBox.height <= lineBox.y;
       return clear && listBox.y >= 0 && listBox.y + listBox.height <= 600;
     }).toBe(true);
-    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    // Only the columns scroll; the footer stays under them.
+    const columns = list.locator(".kh-slash-columns");
+    expect(await columns.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
     await expect(list.locator(".kh-slash-footer")).toBeInViewport();
+    // The last row of the tallest column, scrolled to by the keys, is in sight above the footer, and stays there:
+    // the list's own scrolling does not place it again.
+    const selected = list.locator('[role="option"][aria-selected="true"]');
+    await page.keyboard.press("ArrowRight");
+    for (let step = 0; step < 9; step++) await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Diagram/);
+    // Read in one go in the page, so a redraw between reads cannot split them; on failure the boxes are the message.
+    const inSight = () => list.evaluate((element) => {
+      const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+      const [row, area, foot] = [box('[role="option"][aria-selected="true"]'), box(".kh-slash-columns"), box(".kh-slash-footer")];
+      const scrolled = element.querySelector(".kh-slash-columns")!.scrollTop;
+      const ok = row.top >= area.top - 1 && row.bottom <= area.bottom + 1 && row.bottom <= foot.top + 1 && scrolled > 0;
+      return ok ? "in sight" : JSON.stringify({ row: [row.top, row.bottom], area: [area.top, area.bottom], foot: foot.top, scrolled });
+    });
+    await expect.poll(inSight).toBe("in sight");
+    await page.waitForTimeout(200);
+    expect(await inSight()).toBe("in sight");
+    await page.keyboard.press("ArrowLeft");
+    for (let step = 0; step < 7; step++) await page.keyboard.press("ArrowUp");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect.poll(() => list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
+    await expect.poll(() => columns.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
 
     // The columns are the single list wrapped: Basic blocks and Lists, Blocks, Links and Actions.
-    const selected = list.locator('[role="option"][aria-selected="true"]');
     await expect(selected).toHaveText(/^Text/);
     await page.keyboard.press("ArrowRight");
     await expect(selected).toHaveText(/^Quote/);

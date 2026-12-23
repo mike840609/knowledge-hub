@@ -302,16 +302,19 @@ function columnsOf(sections: readonly Section[]): Section[][] {
 }
 
 /**
- * Where the list goes (`top`), and the height it is cut to (`maxHeight`, else its own): under the caret when it fits
- * there, else above it; where it fits neither, on the roomier side, cut to fit, so it never covers the line being typed.
- * `caret` is the "/"'s box and `height` the list's own, both in viewport pixels.
+ * Where the list goes (`top`), and the height it is cut to (`maxHeight`, else its own): 4px under the caret when it fits
+ * there, else 4px above it, 8px from the viewport's edge either way; where it fits neither, on the roomier side, cut to
+ * fit, so it never covers the line being typed. A caret scrolled out of sight leaves the list on screen, since it still
+ * takes the keys. `caret` is the "/"'s box and `height` the list's own, both in viewport pixels.
  */
 export function placeList(caret: { top: number; bottom: number }, height: number, viewport: number): { top: number; maxHeight: number | null } {
-  if (viewport - caret.bottom - 8 >= height) return { top: caret.bottom + 4, maxHeight: null };
-  if (caret.top - height - 4 >= 8) return { top: caret.top - height - 4, maxHeight: null };
-  const below = viewport - caret.bottom - 12;
-  const above = caret.top - 12;
-  return below >= above ? { top: caret.bottom + 4, maxHeight: Math.max(0, below) } : { top: 8, maxHeight: Math.max(0, above) };
+  const roomBelow = viewport - 8 - (caret.bottom + 4);
+  const roomAbove = caret.top - 4 - 8;
+  const cut = height > roomBelow && height > roomAbove;
+  const below = height <= roomBelow || (cut && roomBelow >= roomAbove);
+  const shown = cut ? Math.max(0, below ? roomBelow : roomAbove) : height;
+  const top = below ? caret.bottom + 4 : caret.top - 4 - shown;
+  return { top: Math.min(Math.max(8, top), Math.max(8, viewport - 8 - shown)), maxHeight: cut ? shown : null };
 }
 
 /** A group's heading: muted `caption` text, not an option. */
@@ -366,6 +369,8 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   let shown: readonly Command[] = [];
   /** Set while the list is in columns, one per row of `shown`; null for the single column. */
   let cells: Cell[] | null = null;
+  /** The row the pointer last entered, which the footer describes until a key moves the row in force. */
+  let hovered: Command | null = null;
 
   function choose(view: EditorView, command: Command) {
     const trigger = key.getState(view.state)?.trigger;
@@ -574,6 +579,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       function close() {
         visible = false;
         cells = null;
+        hovered = null;
         popup.hidden = true;
         if (ownsAria && dom.getAttribute("aria-controls") === popup.id) {
           for (const name of attrs) {
@@ -584,17 +590,24 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         restored.clear();
         ownsAria = false;
       }
+      /** The list's own size, under the stylesheet's cap: measured when its rows or the window change, never on scroll. */
+      let own = { width: 0, height: 0 };
+      function measure() {
+        popup.style.maxHeight = "";
+        own = { width: popup.offsetWidth, height: popup.offsetHeight };
+      }
       function position() {
         const trigger = key.getState(view.state)?.trigger;
         if (!visible || !trigger) return;
         const rect = view.coordsAtPos(trigger.from);
-        // Measured at its own height (the stylesheet's cap), then cut only where neither side has room for it.
-        popup.style.maxHeight = "";
-        const { top, maxHeight } = placeList(rect, popup.offsetHeight, window.innerHeight);
-        if (maxHeight !== null) popup.style.maxHeight = `${maxHeight}px`;
-        popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8))}px`;
+        const { top, maxHeight } = placeList(rect, own.height, window.innerHeight);
+        popup.style.maxHeight = maxHeight === null ? "" : `${maxHeight}px`;
+        popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - own.width - 8))}px`;
         popup.style.top = `${top}px`;
       }
+      // The list's own scrolling moves nothing it is placed by; placing it again then would only cost a layout.
+      const onScroll = (event: Event) => { if (!(event.target instanceof Node && popup.contains(event.target))) position(); };
+      const onResize = () => { if (visible) { measure(); position(); } };
       function sync() {
         const state = key.getState(view.state);
         if (!view.editable || !view.hasFocus() || !state?.trigger || state.dismissed === state.trigger.from || view.composing) { close(); return; }
@@ -604,8 +617,10 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
             sections(view.state.doc).some(h => h.depth <= 4 && h.text)));
         const recent = state.trigger.query ? [] : recentCommands().filter(command => matches.includes(command));
         const grouped = sectionsOf([...recent, ...matches.filter(command => !recent.includes(command))], recent.length);
-        // Columns only for a "/" alone on its line: mid-line, the side arrows are the way back into the words around it.
-        const columns = !state.trigger.query && !state.trigger.inline && grouped.length && roomForColumns() ? columnsOf(grouped) : null;
+        // Columns only for a "/" alone on its line with the caret right after it (not after spaces, which the query trims):
+        // there the side arrows have nothing to move over but the "/". Mid-line they are the way back into the words.
+        const bare = !state.trigger.inline && view.state.selection.from === state.trigger.from + 1;
+        const columns = bare && grouped.length && roomForColumns() ? columnsOf(grouped) : null;
         const laidOut = columns ?? [grouped];
         shown = laidOut.flat().flatMap(section => section.commands);
         cells = columns ? [] : null;
@@ -629,7 +644,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
               cells?.push({ column: columnIndex, slot: slot++ });
               const row = commandRow(command, `${popup.id}-${rows.length}`, rows.length === active, Boolean(columns));
               row.addEventListener("mousedown", event => { if (event.button === 0) { event.preventDefault(); choose(view, command); } });
-              if (footer) row.addEventListener("mouseenter", () => describe(command));
+              if (footer) row.addEventListener("mouseenter", () => { hovered = command; describe(command); });
               rows.push(parent.appendChild(row));
             }
           }
@@ -638,7 +653,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
           footer.className = "kh-slash-footer";
           footer.setAttribute("aria-hidden", "true");
           popup.appendChild(footer);
-          describe(shown[active]);
+          describe(hovered && shown.includes(hovered) ? hovered : shown[active]);
         }
         if (!shown.length) {
           const message = document.createElement("div"); message.className = "px-3 py-2 text-body-sm text-kh-text-muted"; message.textContent = "No matching commands"; popup.appendChild(message);
@@ -648,22 +663,23 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         if (!ownsAria) { for (const name of attrs) restored.set(name, dom.getAttribute(name)); ownsAria = true; }
         dom.setAttribute("role", "combobox"); dom.setAttribute("aria-haspopup", "listbox"); dom.setAttribute("aria-autocomplete", "list"); dom.setAttribute("aria-expanded", "true"); dom.setAttribute("aria-controls", popup.id);
         if (active >= 0) dom.setAttribute("aria-activedescendant", `${popup.id}-${active}`); else dom.removeAttribute("aria-activedescendant");
+        measure();
         position();
         rows[active]?.scrollIntoView?.({ block: "nearest" });
       }
       const keepCaret = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };
       popup.addEventListener("mousedown", keepCaret);
-      popup.addEventListener("mouseleave", () => describe(shown[Math.min(key.getState(view.state)?.index ?? 0, shown.length - 1)]));
+      popup.addEventListener("mouseleave", () => { hovered = null; describe(shown[Math.min(key.getState(view.state)?.index ?? 0, shown.length - 1)]); });
       // Leaving the editor lets go of a list `+` opened: a lone "/" is taken back, a "/query" stays as if typed.
       const blur = () => { close(); if (key.getState(view.state)?.added != null) view.dispatch(view.state.tr.setMeta(key, { release: true })); };
       dom.addEventListener("focus", sync); dom.addEventListener("blur", blur);
       dom.addEventListener("compositionstart", close); dom.addEventListener("compositionend", sync);
-      window.addEventListener("scroll", position, true); window.addEventListener("resize", position);
+      window.addEventListener("scroll", onScroll, true); window.addEventListener("resize", onResize);
       return { update: sync, destroy() {
         close(); popup.remove();
         dom.removeEventListener("focus", sync); dom.removeEventListener("blur", blur);
         dom.removeEventListener("compositionstart", close); dom.removeEventListener("compositionend", sync);
-        window.removeEventListener("scroll", position, true); window.removeEventListener("resize", position);
+        window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", onResize);
       } };
     },
   }));
@@ -674,6 +690,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         if (event.key === "Escape") { event.stopPropagation(); view.dispatch(view.state.tr.setMeta(key, { dismiss: true })); return true; }
         if (shown.length && !event.shiftKey) {
           const active = Math.min(state.index, shown.length - 1);
+          if (event.key.startsWith("Arrow")) hovered = null;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { view.dispatch(view.state.tr.setMeta(key, { index: (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length })); return true; }
           // Only in columns, for a "/" alone on its line: the caret has nothing to move over but the "/".
           if (cells && (event.key === "ArrowRight" || event.key === "ArrowLeft")) { view.dispatch(view.state.tr.setMeta(key, { index: sideways(cells, active, event.key === "ArrowRight" ? 1 : -1) })); return true; }

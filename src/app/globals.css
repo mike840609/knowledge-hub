@@ -1473,9 +1473,12 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
    as the widest row needs (`1fr` under `max-content`), so no label is cut on any platform's key hints; the footer
    takes no part in that width. */
 .kh-slash-menu[data-layout="columns"] { width: max-content; max-height: min(31rem, 70vh); }
-.kh-slash-columns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 4px; align-items: start; }
+/* Only the columns scroll, when the list is cut to fit (placeList): the footer stays under them and never covers the
+   row in force. Unhidden only, so the `[hidden]` rule still hides the list. */
+.kh-slash-menu[data-layout="columns"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+.kh-slash-columns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 4px; align-items: start; min-height: 0; overflow-y: auto; }
 .kh-slash-menu[data-layout="columns"] .kh-slash-option { @apply px-2; }
-.kh-slash-footer { contain: inline-size; @apply sticky bottom-0 mt-1 truncate border-t border-kh-border bg-kh-bg-raised px-2 py-1.5 text-caption text-kh-text-muted; }
+.kh-slash-footer { contain: inline-size; flex: none; @apply mt-1 truncate border-t border-kh-border px-2 py-1 text-caption text-kh-text-muted; }
 /* The block action search (2026-12-05 spec): the grip menu's popup, holding a field above a list of options. */
 .kh-block-search { width: 18rem; max-width: calc(100vw - 1rem); }
 .kh-block-search-list { margin-top: 4px; max-height: min(20rem, 50vh); overflow-y: auto; }

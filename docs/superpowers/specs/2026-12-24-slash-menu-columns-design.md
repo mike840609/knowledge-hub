@@ -32,7 +32,9 @@ Typing a query remains the fast path; this is for browsing.
 ## Decisions
 
 1. **When.** The list is laid out in columns only when all of these hold:
-   - nothing follows the `/`;
+   - nothing follows the `/`: the caret is right after it. A `/` followed by
+     spaces is a query that trims to nothing; it gets the single column, where
+     ArrowLeft moves back over the spaces;
    - the `/` is alone on its line (a top-level line, or a list item's first
      line), not mid-line after words;
    - the viewport is at least 48rem wide, and the pointer is fine
@@ -80,7 +82,12 @@ Typing a query remains the fast path; this is for browsing.
    - The description stays in the row as screen-reader text (`sr-only`), so an
      option's accessible name is the same in both layouts.
    - A footer line under the columns (`aria-hidden`) shows the description of
-     the row under the pointer, else of the row in force.
+     the row the pointer last entered, until an arrow key moves the row in
+     force. After that it shows the row in force, until the pointer enters a row
+     or leaves the list. Drawing the rows again on an unrelated change keeps
+     what it shows.
+   - The footer is its own row under the columns, not part of what scrolls, so
+     it never covers the row in force.
 6. **Size.** The columns are equal, each as wide as the widest row needs
    (`width: max-content` with `1fr` columns, a 4px gap, rows padded `px-2`), so
    no label is ever cut.
@@ -99,10 +106,20 @@ Typing a query remains the fast path; this is for browsing.
    A fixed 45rem was first written here; at that width the `Ctrl+Alt+1` rows
    would have been cut. Sizing to the content is the builder's call, made after
    the conversation.
-7. **Where it goes** (`placeList`, both layouts). Under the caret when it fits
-   there, else above it, as before. Where it fits neither, it goes on the side
-   with more room and is cut to fit that room, so it scrolls. The footer stays
-   in sight (`sticky`), and the list never covers the line being typed.
+7. **Where it goes** (`placeList`, both layouts).
+   - Under the caret when it fits there, else above it, as before. Either way
+     the list is 4px from the caret and at least 8px from the viewport's edge.
+   - Where it fits neither, it goes on the side with more room and is cut to
+     fit that room. The columns, or the single list, then scroll; the footer
+     stays in sight under the columns. The list never covers the line being
+     typed.
+   - A caret scrolled out of sight leaves the list on screen, at the nearer
+     edge, since it still takes the keys. Before, it stayed at the top edge or
+     went off the bottom.
+   - The list's own size is measured when its rows or the window change, and
+     only placed again on a scroll. Its own scrolling places nothing, so a cut
+     list keeps its scroll position. A scroll costs one layout read, as
+     before.
 
    Before, the list was moved to the top of the viewport, over the caret's
    line. The taller column layout made that common on laptop screens: at about
@@ -143,16 +160,22 @@ Typing a query remains the fast path; this is for browsing.
   - a query, a mid-line `/`, or a narrow viewport or coarse pointer gives the
     single column, where ArrowLeft and ArrowRight are the editor's;
   - a list item's own `/` line gets columns;
-  - `placeList`: under, above, the exact fits, the roomier side cut to fit and
-    clear of the caret's line, and never a negative height.
+  - `placeList`: under, above, the exact fits with 8px to spare and one pixel
+    more cut, the roomier side cut to fit and clear of the caret's line, a caret
+    scrolled out of sight, and never a negative height;
+  - the footer keeps the row the pointer is on through a redraw, and follows
+    the row in force after a key;
+  - spaces after the `/` give the single column.
 
   The existing tests run without `matchMedia`, so they keep holding the
   single-column list.
 - `tests/e2e/zz-editor-blocks.spec.ts`:
   - At 1440×900 the unfiltered list shows every row without scrolling, in three
     columns side by side, with no label cut short.
-  - At 1440×600 the list is clear of the `/` line and inside the viewport,
-    scrolls, and keeps its footer in sight; back at 900px it no longer scrolls.
+  - At 1440×600 the list is clear of the `/` line and inside the viewport, and
+    only its columns scroll, with the footer in sight. Diagram, the last row of
+    the tallest column, is scrolled to by the keys. It is in sight above the
+    footer and stays there. Back at 900px nothing scrolls.
   - The side arrows and ArrowDown pick a block, and the pick is saved as
     Markdown.
   - A mid-line `/` gives the single column, and ArrowLeft goes back into the
