@@ -181,8 +181,10 @@ Typing a query remains the fast path; this is for browsing.
 - `tests/e2e/zz-editor-blocks.spec.ts`:
   - At 1440×900 the unfiltered list shows every row without scrolling, in three
     columns side by side, with no label cut short.
-  - At 1440×600 the list is clear of the `/` line and inside the viewport, and
-    only its columns scroll, with the footer in sight. Diagram, the last row of
+  - In a window made 48px too short for the list below the `/` line (worked
+    out from where the line and the list are, so fonts and page chrome cannot
+    make the list fit), the list is clear of the line and inside the viewport,
+    and only its columns scroll, with the footer in sight. Diagram, the last row of
     the tallest column, is scrolled to by the keys. It is in sight above the
     footer and stays there. ArrowUp to the row above, already in sight, leaves
     the columns where they were. Back at 900px nothing scrolls.

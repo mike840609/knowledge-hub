@@ -372,17 +372,23 @@ test.describe("blocks in the rendered editor", () => {
     expect(layout).toMatchObject({ scrolls: false, inside: true, cut: [] });
 
     // A short window: the list fits neither under nor above the line, so it takes the roomier side, cut to fit and
-    // scrolling, and never covers the "/" being typed.
+    // scrolling, and never covers the "/" being typed. The window is made 48px too short for it below the line, from
+    // where the line and the list are on this page, so fonts and page chrome cannot turn it into a list that fits.
     const line = surface.locator("p").nth(1);
-    await page.setViewportSize({ width: 1440, height: 600 });
-    await expect.poll(async () => {
-      const [lineBox, listBox] = [(await line.boundingBox())!, (await list.boundingBox())!];
-      const clear = listBox.y >= lineBox.y + lineBox.height || listBox.y + listBox.height <= lineBox.y;
-      return clear && listBox.y >= 0 && listBox.y + listBox.height <= 600;
-    }).toBe(true);
-    // Only the columns scroll; the footer stays under them.
+    const [lineAt, natural] = [(await line.boundingBox())!, (await list.boundingBox())!.height];
+    expect(lineAt.y - 12, "the list must not fit above the line either").toBeLessThan(natural);
+    const short = Math.floor(lineAt.y + lineAt.height + 12 + natural - 48);
+    await page.setViewportSize({ width: 1440, height: short });
+    // Read in one go in the page, so the resize cannot land between reads; on failure the boxes are the message.
     const columns = list.locator(".kh-slash-columns");
-    expect(await columns.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect.poll(() => list.evaluate((element, [lineTop, lineBottom, height]) => {
+      const box = element.getBoundingClientRect();
+      const area = element.querySelector(".kh-slash-columns")!;
+      const clear = box.top >= lineBottom || box.bottom <= lineTop;
+      const ok = clear && box.top >= 0 && box.bottom <= height && area.scrollHeight > area.clientHeight;
+      return ok ? "cut, clear of the line" : JSON.stringify({ list: [box.top, box.bottom], line: [lineTop, lineBottom], height, scroll: [area.scrollHeight, area.clientHeight] });
+    }, [lineAt.y, lineAt.y + lineAt.height, short])).toBe("cut, clear of the line");
+    // Only the columns scroll; the footer stays under them.
     await expect(list.locator(".kh-slash-footer")).toBeInViewport();
     // The last row of the tallest column, scrolled to by the keys, is in sight above the footer, and stays there:
     // the list's own scrolling does not place it again.
