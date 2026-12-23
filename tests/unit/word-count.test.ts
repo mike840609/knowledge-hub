@@ -8,6 +8,9 @@ it.each([
   ["**bold** and `code` and _it_", 5],
   ["see [the guide](https://example.com/a/b) and ![alt text](x.png)", 4],
   ["go to [[Roadmap|the plan]] now", 4],
+  // A link bound to a document counts the title it shows, as `[[Title]]` would.
+  ["see [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Release planning guide]] now", 5],
+  ["[[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e#Steps|知識庫]]", 3],
   ["```ts\nlet a = 1\n```", 3],
   ["<details>\n<summary>Fold</summary>\n\nInside\n\n</details>", 2],
   ["請假流程說明", 6],

@@ -19,12 +19,19 @@
 | **匯入與同步** | Markdown folder 經 Preview → Apply 匯入；再次選取來源資料夾檢查後續變更；可排除路徑、查看來源健康與重新命名來源 |
 | **文件整理** | 文件／資料夾樹、移動、更名、封存與還原；來源管理的內容在 Hub 內為唯讀 |
 | **搜尋與檢索** | Workspace 搜尋，支援來源、路徑與日期篩選；`⌘K`／`Ctrl+K` 快速搜尋與最近文件；可儲存搜尋 |
-| **知識連結** | `[[wikilink]]`、相對 `.md` 連結、Backlinks、Workspace／Local graph |
+| **知識連結** | `[[wikilink]]`、相對 `.md` 連結、Backlinks、Workspace／Local graph；在同名頁面中選取時，連到你選的那一頁 |
 | **討論** | 擁有者在段落旁討論、分享頁留言、回覆、解決與隱藏、未讀通知與追蹤中的討論 |
 | **分享** | My Space 匿名唯讀文件連結，可設期限與撤銷；只限指定已登入人員開啟的永久連結；收件者可將分享存到 Shares；擁有者可管理與隱藏留言 |
 | **匯出** | 單篇 Markdown 下載、My Space ZIP 匯出，保留目錄與穩定 ID/path manifest |
 | **Agent context** | Copy for Agent 與 Workspace 範圍的讀取／context API，沿用應用存取規則並包含討論 |
 | **Team workspace** *（需開啟）* | Workspace 管理、membership、角色與能力、外部群組映射及 audit |
+
+### 頁面連結
+
+從編輯器的 `[[` 或 `@` 清單選取頁面時，會寫入 `[[頁面標題]]`。若 Workspace 中有其他
+頁面同名（包括你正在寫的這一頁），則改寫入 `[[kh:doc:<document-id>|頁面標題]]`。
+這個連結會開啟你選的那一頁，改名或移動後也一樣。只有 Knowledge Hub 讀得懂這種寫法；
+匯出檔與其他 Markdown 工具會顯示原始文字。手動輸入的連結仍照一般的標題規則解析。
 
 ### 內容由誰管理？
 

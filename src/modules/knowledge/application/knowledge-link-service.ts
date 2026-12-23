@@ -14,7 +14,7 @@ import {
   type LinkGraph,
   type WorkspaceGraph,
 } from "../domain/link-graph";
-import { buildLinkResolver } from "../domain/link-resolution";
+import { buildLinkResolver, sharedTitleKeys } from "../domain/link-resolution";
 import type { LinkIndexState } from "../ports/document-link-repository";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { requireVisibleDocument } from "./internal/require-visible-document";
@@ -99,6 +99,11 @@ export type LinkTargetsView = {
   targets: LinkTargetView[];
   /** More documents could be linked to than are listed: these are the most recently edited `LINK_TARGET_LIMIT`. */
   truncated: boolean;
+  /**
+   * Title keys (`normalizeLinkKey`) two or more documents of the Workspace have, the ones a cut list leaves out
+   * included: a pick of one of them is bound to its document (same-title page picks spec).
+   */
+  sharedTitles: string[];
 };
 
 export interface KnowledgeLinkService {
@@ -231,6 +236,8 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       // One more than the limit: whether there is one more is what "truncated" says.
       const rows = await repositories.links.loadLinkTargets(workspaceId, limit + 1);
       const sourceNames = new Map((await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {})).map((source) => [source.id, source.name]));
+      // A whole list holds every title; only a cut one needs the catalog, which has the same documents.
+      const titles = rows.length > limit ? (await repositories.links.loadCatalog(workspaceId)).map((entry) => entry.title) : rows.map((row) => row.title);
       return {
         workspaceId,
         targets: rows.slice(0, limit).map((row) => ({
@@ -241,6 +248,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
           editedAt: row.editedAt.toISOString(),
         })),
         truncated: rows.length > limit,
+        sharedTitles: sharedTitleKeys(titles),
       };
     });
   }

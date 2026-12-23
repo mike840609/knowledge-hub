@@ -17,6 +17,7 @@ const links: RenderedLinks = {
   [linkLookupKey("WIKI", "Query Master")]: target("d-qm", "Query Master"),
   [linkLookupKey("WIKI", "Setup")]: target("d-setup", "Setup", 2),
   [linkLookupKey("WIKI", "Missing")]: { status: "UNRESOLVED" },
+  [linkLookupKey("WIKI", "kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e")]: { status: "UNRESOLVED" },
   [linkLookupKey("PATH", "../notes/b.md")]: target("d-b", "B"),
   [linkLookupKey("PATH", "gone.md")]: { status: "UNRESOLVED" },
 };
@@ -49,6 +50,14 @@ describe("wikilinks in the rendered document", () => {
     const html = render("[[Query Master#Local Setup]]");
     expect(html).toContain('href="/w/w1/knowledge/s1/d-qm#local-setup"');
     expect(html).toContain("Query Master › Local Setup");
+  });
+
+  it("says a link bound to a page that is gone is so, by the title it showed, not by the page's id", () => {
+    const html = render("Read [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Runbook]].");
+    expect(html).toContain("data-unresolved-link");
+    expect(html).toContain("Runbook");
+    expect(html).toContain("The linked page is not in this workspace");
+    expect(html).not.toContain("kh:doc:");
   });
 
   it("marks a link to nothing, in words as well as in style, and does not link it", () => {

@@ -1,5 +1,5 @@
 import type { LinkTargetView } from "@/modules/knowledge/application/knowledge-link-service";
-import { normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
+import { documentWikiTarget, normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
 import { isWritableAsWikiLink } from "@/modules/knowledge/domain/wiki-link-title";
 
 /**
@@ -65,8 +65,19 @@ export type Suggestion = {
   target: LinkTargetView;
   /** The link as it is written into the document. */
   link: string;
-  /** How many other documents in the list have a title the resolver takes for the same, so the list can say which one this is. */
+  /** How many other documents in the list, the one being written included, have a title the resolver takes for the same. */
   sameTitle: number;
+};
+
+export type SuggestionOptions = {
+  /** How many suggestions at most; `SUGGESTION_LIMIT` unless said. */
+  limit?: number;
+  /** The document being written: never offered, but the resolver sees it, under its listed title. */
+  exclude?: string;
+  /** The title the document being written saves with, which the list may not hold yet (a draft, a rename). */
+  writtenTitle?: string;
+  /** Title keys two or more documents of the Workspace have (`LinkTargetsView.sharedTitles`), the ones a cut list leaves out included. */
+  sharedTitles?: ReadonlySet<string>;
 };
 
 /** Newest edit first; the key and the id only so that the same list always comes out in the same order. */
@@ -84,28 +95,41 @@ function byRecency(left: LinkTargetView, right: LinkTargetView): number {
  * document, newest first. A document whose title cannot be written as a link is not offered
  * (`isWritableAsWikiLink`), so what is picked is what the link resolves to.
  *
- * Titles two documents share are both offered, told apart by their Source (`sameTitle`); which one
- * `[[Title]]` then opens is the resolver's rule, not this list's.
+ * A pick writes `[[Title]]` when that resolves to it, and `[[kh:doc:<id>|Title]]` when it might not: another
+ * document has the title — in the list, in the Workspace, or the one being written (same-title page picks spec).
  */
-export function rankSuggestions(targets: readonly LinkTargetView[], query: string, limit = SUGGESTION_LIMIT): Suggestion[] {
+export function rankSuggestions(targets: readonly LinkTargetView[], query: string, options: SuggestionOptions = {}): Suggestion[] {
+  const { limit = SUGGESTION_LIMIT, exclude, writtenTitle, sharedTitles } = options;
   const wanted = matchKey(query);
   const tiers: LinkTargetView[][] = [[], [], []];
   const titles = new Map<string, number>();
+  // The document being written counts once under each title it has or is about to have.
+  const own = new Set<string>();
+  if (writtenTitle !== undefined && writtenTitle.trim() !== "") own.add(normalizeLinkKey(writtenTitle));
   for (const target of targets) {
     const { match: key, resolves } = keysOf(target);
+    if (target.documentId === exclude) {
+      own.add(resolves);
+      continue;
+    }
     titles.set(resolves, (titles.get(resolves) ?? 0) + 1);
     if (wanted === "") tiers[2].push(target);
     else if (key === wanted) tiers[0].push(target);
     else if (key.startsWith(wanted)) tiers[1].push(target);
     else if (key.includes(wanted)) tiers[2].push(target);
   }
+  for (const key of own) titles.set(key, (titles.get(key) ?? 0) + 1);
   const suggestions: Suggestion[] = [];
   for (const tier of tiers) {
     tier.sort(byRecency);
     for (const target of tier) {
       if (suggestions.length >= limit) return suggestions;
       if (!isWritableAsWikiLink(target.title)) continue;
-      suggestions.push({ target, link: `[[${target.title.trim()}]]`, sameTitle: (titles.get(keysOf(target).resolves) ?? 1) - 1 });
+      const title = target.title.trim();
+      const { resolves } = keysOf(target);
+      const sameTitle = (titles.get(resolves) ?? 1) - 1;
+      const bound = sameTitle > 0 || sharedTitles?.has(resolves) === true;
+      suggestions.push({ target, link: bound ? `[[${documentWikiTarget(target.documentId)}|${title}]]` : `[[${title}]]`, sameTitle });
     }
   }
   return suggestions;

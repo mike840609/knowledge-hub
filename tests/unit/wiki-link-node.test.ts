@@ -109,6 +109,12 @@ describe("the wiki_link node", () => {
     ]);
   });
 
+  it("is titled by what it shows when it is bound to a document, never by the document's id", async () => {
+    const { root } = await open("[[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Runbook]]\n");
+    const shown = [...root.querySelectorAll("span.kh-wikilink")].map((element) => [element.textContent, element.getAttribute("title")]);
+    expect(shown).toEqual([["Runbook", "Runbook"]]);
+  });
+
   it("keeps the link as written through copy and paste inside the editor", async () => {
     const { editor } = await open("[[Note#Setup|shown]] and text\n");
     const v = view(editor);

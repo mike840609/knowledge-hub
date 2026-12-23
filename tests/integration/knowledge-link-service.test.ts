@@ -264,7 +264,26 @@ describe("listLinkTargets", () => {
 
   it("is empty for a Workspace with no documents, not an error", async () => {
     const scope = await setupLinkScope(pool);
-    expect(await service.listLinkTargets(owner, scope.workspaceId)).toEqual({ workspaceId: scope.workspaceId, targets: [], truncated: false });
+    expect(await service.listLinkTargets(owner, scope.workspaceId)).toEqual({ workspaceId: scope.workspaceId, targets: [], truncated: false, sharedTitles: [] });
+  });
+
+  // Same-title page picks spec: a pick of a shared title is bound, so the list says which titles are shared.
+  it("names the titles two documents share, the ones a cut list leaves out included, and no archived one", async () => {
+    const scope = await setupLinkScope(pool);
+    await hubDocument(pool, scope, "Runbook", "x");
+    const plan = await hubDocument(pool, scope, "Plan", "x");
+    await hubDocument(pool, scope, "Plan", "x");
+    await hubDocument(pool, scope, "RUNBOOK", "x");
+    await hubDocument(pool, scope, "Other", "x");
+    await archiveDocument(plan.documentId);
+
+    expect((await service.listLinkTargets(owner, scope.workspaceId)).sharedTitles).toEqual(["runbook"]);
+    // Cut to the two newest: the older "Runbook" is not listed, and its title is still shared.
+    const small = new KnowledgeLinkServiceImpl(new MariaDbUnitOfWork(pool), { linkTargetLimit: 2 });
+    const cut = await small.listLinkTargets(owner, scope.workspaceId);
+    expect(cut.truncated).toBe(true);
+    expect(cut.targets.map((target) => target.title)).toEqual(["Other", "RUNBOOK"]);
+    expect(cut.sharedTitles).toEqual(["runbook"]);
   });
 });
 

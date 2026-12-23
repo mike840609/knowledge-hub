@@ -15,7 +15,7 @@ export const TARGETS_REFRESH_MS = 60_000;
 /** After a failed fetch, how long before the next keystroke tries again. */
 export const TARGETS_RETRY_MS = 5_000;
 
-export type LinkTargetsResult = { targets: readonly LinkTargetView[]; truncated: boolean };
+export type LinkTargetsResult = { targets: readonly LinkTargetView[]; truncated: boolean; sharedTitles?: readonly string[] };
 
 /**
  * The documents a link can go to, as one `wikiLinkSuggest` holds them: read, never fetched twice. `ensure` starts a
@@ -23,7 +23,7 @@ export type LinkTargetsResult = { targets: readonly LinkTargetView[]; truncated:
  */
 export type LinkTargetsStore = {
   ensure: () => void;
-  snapshot: () => { targets: readonly LinkTargetView[] | null; truncated: boolean; failed: boolean };
+  snapshot: () => { targets: readonly LinkTargetView[] | null; truncated: boolean; sharedTitles: ReadonlySet<string>; failed: boolean };
   subscribe: (listener: () => void) => () => void;
 };
 
@@ -48,6 +48,8 @@ export type WikiLinkSuggestOptions = {
   loadTargets: () => Promise<LinkTargetsResult>;
   /** The document being written, when it exists: a link to itself is never what `[[` is for. */
   excludeDocumentId?: () => string | undefined;
+  /** The title the document being written saves with: a pick of a page with that title is bound to it (same-title page picks spec). */
+  writtenTitle?: () => string | undefined;
   /**
    * Makes a page called `title`. With it, a query no document answers to gets a last row, "Create page", which
    * writes the link at once and calls this in the background: the link resolves from the moment the page exists.
@@ -117,6 +119,7 @@ export function wikiLinkSuggest(options: WikiLinkSuggestOptions): { plugins: Mil
   // The list of documents, shared by everything this editor does.
   let targets: readonly LinkTargetView[] | null = null;
   let truncated = false;
+  let sharedTitles: ReadonlySet<string> = new Set();
   let loadedAt = 0;
   let failedAt: number | null = null;
   let loading = false;
@@ -132,6 +135,7 @@ export function wikiLinkSuggest(options: WikiLinkSuggestOptions): { plugins: Mil
       (result) => {
         targets = result.targets;
         truncated = result.truncated;
+        sharedTitles = new Set(result.sharedTitles ?? []);
         loadedAt = now();
         failedAt = null;
       },
@@ -148,8 +152,7 @@ export function wikiLinkSuggest(options: WikiLinkSuggestOptions): { plugins: Mil
   /** What the list holds right now, and why when it holds nothing. */
   function suggestionsFor(query: string): { suggestions: Suggestion[]; message: SuggestMessage | null } {
     if (targets === null) return { suggestions: [], message: failedAt !== null ? { kind: "failed" } : { kind: "loading" } };
-    const skip = options.excludeDocumentId?.();
-    const suggestions = rankSuggestions(skip ? targets.filter((target) => target.documentId !== skip) : targets, query);
+    const suggestions = rankSuggestions(targets, query, { exclude: options.excludeDocumentId?.(), writtenTitle: options.writtenTitle?.(), sharedTitles });
     return { suggestions, message: suggestions.length === 0 ? { kind: "empty", searched: targets.length, cut: truncated } : null };
   }
 
@@ -337,7 +340,7 @@ export function wikiLinkSuggest(options: WikiLinkSuggestOptions): { plugins: Mil
 
   const store: LinkTargetsStore = {
     ensure: ensureTargets,
-    snapshot: () => ({ targets, truncated, failed: failedAt !== null }),
+    snapshot: () => ({ targets, truncated, sharedTitles, failed: failedAt !== null }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => { listeners.delete(listener); };

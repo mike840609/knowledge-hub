@@ -39,6 +39,28 @@ export function normalizeLinkKey(value: string): string {
   return value.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+const DOCUMENT_WIKI_TARGET = /^kh:doc:([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i;
+
+/** The target a pick writes when its title alone might name another document (same-title page picks spec). */
+export function documentWikiTarget(documentId: string): string {
+  return `kh:doc:${documentId.toLowerCase()}`;
+}
+
+/** The keys two or more of `titles` share, sorted: the titles a bare `[[Title]]` cannot tell apart. */
+export function sharedTitleKeys(titles: readonly string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const title of titles) {
+    const key = normalizeLinkKey(title);
+    if (key !== "") counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts].filter(([, count]) => count > 1).map(([key]) => key).sort();
+}
+
+/** Whether a wikilink target names a document by id: it is no title, so it is never shown as one. */
+export function isDocumentWikiTarget(target: string): boolean {
+  return DOCUMENT_WIKI_TARGET.test(stripMarkdownExtension(target.trim()));
+}
+
 const MARKDOWN_EXTENSION = /\.(?:md|markdown)$/i;
 
 export function stripMarkdownExtension(value: string): string {
@@ -103,6 +125,7 @@ function rank(left: Candidate, right: Candidate, originSourceId: string, written
  */
 export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkResolver {
   const byName = new Map<string, Candidate[]>();
+  const byDocumentId = new Map<string, CatalogDocument>();
   const byExactPath = new Map<string, Candidate>();
   const byFoldedPath = new Map<string, Candidate[]>();
 
@@ -113,6 +136,7 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
   };
 
   for (const document of catalog) {
+    byDocumentId.set(document.documentId.toLowerCase(), document);
     const path = document.sourcePath;
     const stem = path === null ? "" : fileStem(path);
     const candidate: Candidate = {
@@ -136,6 +160,15 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
 
   const resolveWiki = (target: string, origin: LinkOrigin): LinkResolution => {
     const written = stripMarkdownExtension(target.trim());
+    const explicit = DOCUMENT_WIKI_TARGET.exec(written);
+    if (explicit) {
+      // Only ids in the caller's catalog are reachable. A missing id must not
+      // land on a different document through title ranking.
+      const document = byDocumentId.get(explicit[1].toLowerCase());
+      return document
+        ? { status: "RESOLVED", documentId: document.documentId, ambiguousWith: 0 }
+        : { status: "UNRESOLVED" };
+    }
     const key = normalizeLinkKey(written);
     if (key === "") return { status: "UNRESOLVED" };
     let candidates: Candidate[];

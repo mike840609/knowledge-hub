@@ -38,11 +38,11 @@ const CATALOG = [
   target("Todo list", "2026-09-04T00:00:00.000Z"),
 ];
 
-async function open(config: { markdown?: string; editable?: boolean; targets?: LinkTargetView[]; loadTargets?: () => Promise<{ targets: LinkTargetView[]; truncated: boolean }>; exclude?: string } = {}) {
+async function open(config: { markdown?: string; editable?: boolean; targets?: LinkTargetView[]; loadTargets?: () => Promise<{ targets: LinkTargetView[]; truncated: boolean; sharedTitles?: string[] }>; exclude?: string; writtenTitle?: string } = {}) {
   const root = document.body.appendChild(document.createElement("div"));
   const loadTargets = vi.fn(config.loadTargets ?? (async () => ({ targets: config.targets ?? CATALOG, truncated: false })));
   const links = wikiLinkSuggest({ loadTargets });
-  const mention = atMentionSuggest({ targets: links.targets, excludeDocumentId: () => config.exclude, now: () => NOW });
+  const mention = atMentionSuggest({ targets: links.targets, excludeDocumentId: () => config.exclude, writtenTitle: () => config.writtenTitle, now: () => NOW });
   const editor = await createMarkdownEditor({
     root, markdown: config.markdown ?? "", className: "kh-editor", ariaLabel: "Content", editable: config.editable ?? true,
     onUserEdit() {}, onMarkdown() {}, allowImage: () => false,
@@ -261,6 +261,47 @@ describe("pages", () => {
     type(view, "@kubern");
     await flush();
     expect(menu().hidden).toBe(true);
+  });
+
+  describe("a pick the title alone cannot name is bound to its document", () => {
+    const OLDER = "11111111-1111-4111-8111-111111111111";
+    const NEWER = "22222222-2222-4222-8222-222222222222";
+    const twins = [target("Runbook", "2026-09-01T00:00:00.000Z", "Team", OLDER), target("Runbook", "2026-09-02T00:00:00.000Z", "Personal", NEWER)];
+
+    it("a title two pages share", async () => {
+      const { editor, view } = await open({ targets: twins });
+      type(view, "@runbook");
+      await flush();
+      expect(labels()).toEqual(["Runbook", "Runbook"]);
+      key(view, "ArrowDown");
+      key(view, "Enter");
+      expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${OLDER}`, "Runbook"]]);
+    });
+
+    it("a title the document being written shares", async () => {
+      const { editor, view } = await open({ targets: twins, exclude: OLDER });
+      type(view, "@runbook");
+      await flush();
+      expect(labels()).toEqual(["Runbook"]);
+      key(view, "Enter");
+      expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${NEWER}`, "Runbook"]]);
+    });
+
+    it("a title the new page is being written with", async () => {
+      const { editor, view } = await open({ targets: [twins[1]], writtenTitle: "Runbook" });
+      type(view, "@runbook");
+      await flush();
+      key(view, "Enter");
+      expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${NEWER}`, "Runbook"]]);
+    });
+
+    it("a title the Workspace shares beyond a cut list", async () => {
+      const { editor, view } = await open({ loadTargets: async () => ({ targets: [target("Airflow", "2026-09-02T00:00:00.000Z", "Data", OLDER)], truncated: true, sharedTitles: ["airflow"] }) });
+      type(view, "@airf");
+      await flush();
+      key(view, "Enter");
+      expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${OLDER}`, "Airflow"]]);
+    });
   });
 
   it("one undo takes back the pick and leaves what was typed", async () => {

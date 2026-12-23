@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { governanceRequest } from "@/components/workspaces/governance-error";
 import type { DocumentLinkView, LinkTargetsView } from "@/modules/knowledge/application/knowledge-link-service";
 import { applyLinkEdits, repairPreview, scanLinkEdits, uniqueLinkTitles, type LinkEdit } from "@/modules/knowledge/domain/link-edits";
+import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
 
 type Editing = { markdown: string; replace: (expected: string, next: string) => boolean };
 export const LinkEditingContext = createContext<Editing | null>(null);
@@ -87,14 +88,18 @@ function LinkTools({ view, editing, titles }: { view: DocumentLinkView; editing:
           <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>Cancel</Button>
         </div>
       </> : <>
-        {view.unresolved.map(({ lookupKey, target }) => broken.has(lookupKey) && <label key={lookupKey} className="block text-body-sm text-kh-text">
-          <span className="block truncate">{target} ({broken.get(lookupKey)?.length})</span>
-          <Select aria-label={`Replace ${target} with`} className="mt-1 w-full"
-            value={choices.get(lookupKey) ?? ""} onChange={event => setChoices(new Map(choices).set(lookupKey, event.target.value))}>
-            <option value="">Keep unchanged</option>
-            {titles.map(title => <option key={title} value={title}>{title}</option>)}
-          </Select>
-        </label>)}
+        {view.unresolved.map(({ lookupKey, target, display }) => {
+          // A link bound to a page that is gone is named by the title it showed, not by the page's id.
+          const name = isDocumentWikiTarget(target) ? display ?? "Unavailable page" : target;
+          return broken.has(lookupKey) && <label key={lookupKey} className="block text-body-sm text-kh-text">
+            <span className="block truncate">{name} ({broken.get(lookupKey)?.length})</span>
+            <Select aria-label={`Replace ${name} with`} className="mt-1 w-full"
+              value={choices.get(lookupKey) ?? ""} onChange={event => setChoices(new Map(choices).set(lookupKey, event.target.value))}>
+              <option value="">Keep unchanged</option>
+              {titles.map(title => <option key={title} value={title}>{title}</option>)}
+            </Select>
+          </label>;
+        })}
         <Button size="sm" variant="secondary" disabled={pending || !replacements.length}
           onClick={() => { setMessage(""); setPreview({ markdown, edits: replacements }); }}>Preview repairs</Button>
       </>}

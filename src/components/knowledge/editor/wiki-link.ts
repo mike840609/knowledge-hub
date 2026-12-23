@@ -7,6 +7,7 @@ import { AddMarkStep } from "@milkdown/kit/prose/transform";
 import { $inputRule, $node, $prose, $remark } from "@milkdown/kit/utils";
 import type { State } from "mdast-util-to-markdown";
 import { findWikiLinks, parseWikiLinkParts } from "@/modules/knowledge/domain/document-links";
+import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
 import { shownText } from "@/modules/knowledge/domain/replace-wiki-links";
 import { remarkWikiLinks } from "./remark-wikilinks";
 
@@ -32,7 +33,10 @@ export const wikiLinkNode = $node("wiki_link", () => ({
   parseDOM: [{ tag: `span[${ATTRIBUTE}]`, getAttrs: (dom) => ({ raw: (dom as HTMLElement).getAttribute(ATTRIBUTE) ?? "" }) }],
   toDOM: (node) => {
     const raw = String(node.attrs.raw);
-    return ["span", { class: "kh-wikilink", [ATTRIBUTE]: raw, title: raw }, shownText(parseWikiLinkParts(raw.slice(2, -2)))];
+    const parts = parseWikiLinkParts(raw.slice(2, -2));
+    const shown = shownText(parts);
+    // A page's id says nothing to a reader: a link bound to one is titled by what it shows.
+    return ["span", { class: "kh-wikilink", [ATTRIBUTE]: raw, title: isDocumentWikiTarget(parts.target) ? shown : raw }, shown];
   },
   parseMarkdown: {
     match: (node) => node.type === "wikiLink",

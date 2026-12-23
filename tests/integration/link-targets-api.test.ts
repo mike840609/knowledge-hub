@@ -111,7 +111,18 @@ describe("GET /api/workspaces/:id/link-targets", () => {
         { documentId: newer.documentId, sourceId: w.notes, sourceName: source.name, title: "Newer note", editedAt: "2026-02-01T00:00:00.000Z" },
         { documentId: older.documentId, sourceId: w.notes, sourceName: source.name, title: "Older note", editedAt: "2026-01-01T00:00:00.000Z" },
       ],
+      sharedTitles: [],
     });
+  });
+
+  // Same-title page picks spec: the editor binds a pick of a shared title, so the list says which ones are.
+  it("names the titles two documents share, as the resolver compares them, and nothing else about them", async () => {
+    const w = await world();
+    await makeDocument(w, "Runbook");
+    await makeDocument(w, "  runbook ");
+    await makeDocument(w, "Alone");
+    const { body } = await targetsOf(w.owner, w.workspaceId);
+    expect(body.sharedTitles).toEqual(["runbook"]);
   });
 
   it("is a list of titles: nothing of what the documents say leaves with it", async () => {

@@ -50,4 +50,11 @@ describe("the Unresolved section of the Links tab", () => {
     expect(html).toContain("the cluster docs");
     expect(html).toContain("Create a document for “Kubernetes”");
   });
+
+  it("names a link bound to a page that is gone by the title it showed, never by the page's id", () => {
+    const html = render([unresolved("WIKI", "kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e", "Runbook")]);
+    expect(html).toContain(">Runbook<");
+    expect(html).toContain('title="The linked page is not in this workspace"');
+    expect(html).not.toContain("kh:doc:");
+  });
 });

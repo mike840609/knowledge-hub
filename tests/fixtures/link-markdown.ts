@@ -38,6 +38,15 @@ export const LINK_MARKDOWN_FIXTURES: LinkMarkdownFixture[] = [
   // --- wikilinks in their forms
   { name: "a wikilink in a sentence", markdown: "See [[Target Note]] for details.\n", links: [wiki("Target Note")] },
   { name: "a wikilink with an alias", markdown: "[[Note|alias]]\n", links: [wiki("Note", null, "alias")] },
+  // What a same-title pick writes (same-title page picks spec): a document id, its title as the alias.
+  {
+    name: "a wikilink bound to a document",
+    markdown: "See [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Runbook]] and [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e#Steps|Runbook]].\n",
+    links: [
+      wiki("kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e", null, "Runbook"),
+      wiki("kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e", "Steps", "Runbook"),
+    ],
+  },
   { name: "a wikilink to a heading", markdown: "[[Note#Setup]]\n", links: [wiki("Note", "Setup")] },
   {
     name: "wikilinks in every form",

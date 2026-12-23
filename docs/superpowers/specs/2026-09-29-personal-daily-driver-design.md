@@ -144,6 +144,7 @@ In jsdom, mount draft remark/wiki_link through createMarkdownEditor extraPlugins
 - **Trigger:** `[[` before cursor with query containing no `]`/newline, outside code, not preceded by backslash.
 - **Data:** first GET workspace link-targets, initially planned array of documentId/sourceId/title/sourceName, only readable ACTIVE catalog entries with Source/Document/Tree all ACTIVE. cap5000, private/no-store; refresh at most once/60s. Client ranks prefix > substring > recent; normalizeLinkKey matches resolver so selected targets resolve.
 - **Select:** arrows, Enter/Tab, Esc. Replace typed prefix with node; same-title choices remain title-only and resolver picks destination, Source disambiguates display. No match shows no-results, not create (see6.2).
+  *Amended 2026-12-24:* a pick of a title another document has (in the list, in the Workspace, or the document being written) now writes `[[kh:doc:<id>|Title]]` and links the page that was picked (`2026-12-24-same-title-page-picks-design.md`).
 - **Accessibility:** listbox/options; editor expanded/controls/active descendant; planned status announces N suggestions.
 
 ### 6.2 Create from unresolved

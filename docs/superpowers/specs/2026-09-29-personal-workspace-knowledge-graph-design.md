@@ -145,6 +145,8 @@ Catalog includes only **ACTIVE documents, Sources, and tree nodes**; archives ar
 
 ### 6.2 `[[Target]]`
 
+*Amended 2026-12-24:* a target of the form `kh:doc:<uuid>` is checked first. It resolves to that document when it is in the catalog, and is otherwise unresolved, never ranked by title (`2026-12-24-same-title-page-picks-design.md`).
+
 1. Candidates:
    - No `/`: normalized title **or filename stem** matches key. Stem is final sourcePath segment without extension. Obsidian links filenames, but Hub title may come from frontmatter/H1; support both.
    - With `/`: normalized extensionless sourcePath equals key or ends with `"/" + key`, supporting shortest-path suffixes.
