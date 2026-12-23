@@ -110,7 +110,7 @@ test.describe("named-recipient share, end to end", () => {
     const dialog = await chooseSpecificPeople(page);
     // The suggestions float over the form, so the Create button stays put; and they open whichever way
     // keeps every row inside the dialog, which would otherwise clip them.
-    // Measured once the links below have loaded, since the centred dialog moves while they do.
+    // Measured once the links below have loaded, since the popover grows while they do.
     await expect(dialog.getByText("No active public links")).toBeVisible(ROUND_TRIP);
     const create = dialog.getByRole("button", { name: "Create link" });
     const before = (await create.boundingBox())!;
@@ -132,7 +132,10 @@ test.describe("named-recipient share, end to end", () => {
     await expect(item).toContainText("2 people", ROUND_TRIP);
     const token = (await item.getAttribute("data-share-link"))!.slice("/s/".length);
     expect(token).toMatch(/^[0-9a-f-]{36}$/);
-    await item.getByText(/Link details/).click();
+    // The address is not shown until the browser refuses to copy it.
+    await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveCount(0);
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
+    await item.getByRole("button", { name: "Copy link" }).click();
     await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveValue(`${owner}/s/${token}/open`);
 
     // A's Inbox says so, and the entry opens the share in the Hub.

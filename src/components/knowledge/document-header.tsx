@@ -76,8 +76,8 @@ export function DocumentHeader({
   linkSummary?: string | null;
   /** Opens the inspector on its Links tab. */
   onLinksClick?: () => void;
-  /** Opens the share-link dialog; null where sharing is not offered (share-link spec §10.1). */
-  onShareClick: (() => void) | null;
+  /** Opens the share links under the button; null where sharing is not offered (share-link spec §10.1). */
+  onShareClick: ((button: HTMLElement) => void) | null;
   readOnly: boolean;
   /** Where a read-only folder-synced document is updated from; null for any other source. */
   syncHref: string | null;
@@ -118,7 +118,8 @@ export function DocumentHeader({
             <Tooltip label="Share link…">
               <button
                 type="button"
-                onClick={onShareClick}
+                aria-haspopup="dialog"
+                onClick={(event) => onShareClick(event.currentTarget)}
                 aria-label="Share link…"
                 className={buttonClasses({ variant: "ghost", icon: true })}
               >

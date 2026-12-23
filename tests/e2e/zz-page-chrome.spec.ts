@@ -91,6 +91,42 @@ test.describe("page chrome", () => {
     await expect(dialog).toHaveAccessibleDescription(/expires after 1 day\./i);
   });
 
+  for (const width of [1440, 390]) test(`sharing opens under its button and stays inside a ${width}px window`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openNote(page, "Some text.\n");
+    const button = page.getByRole("button", { name: "Share link…" }).first();
+    const popover = page.getByRole("dialog", { name: "Share link" });
+    await button.click();
+    await expect(popover.getByText("No active public links")).toBeVisible(ROUND_TRIP);
+    const inside = async () => {
+      const [box, from] = [(await popover.boundingBox())!, (await page.locator('[aria-label="Share link…"][data-popup-open]').boundingBox())!];
+      return box.x >= 0 && box.x + box.width <= width && box.y >= from.y + from.height && box.y + box.height <= 800;
+    };
+    await expect.poll(inside).toBe(true);
+
+    // A choice in a list of its own, and a request, leave it open; then its button closes it.
+    await chooseOption(popover.getByLabel("Expires after", { exact: true }), "7");
+    await popover.getByRole("button", { name: "Create link" }).click();
+    await expect(popover.getByRole("button", { name: "Copy link" })).toBeVisible(ROUND_TRIP);
+    await expect.poll(inside).toBe(true);
+    await popover.locator("label", { hasText: "Specific people" }).click();
+    await expect.poll(inside).toBe(true);
+    // Tab goes round without reaching the page behind.
+    for (let step = 0; step < 12; step += 1) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => document.activeElement?.closest("main, aside, header") ?? null)).toBeNull();
+    }
+    await expect(popover).toBeVisible();
+    await page.locator('[aria-label="Share link…"][data-popup-open]').click();
+    await expect(popover).toBeHidden();
+
+    await page.getByRole("button", { name: "Share link…" }).first().click();
+    await expect(popover).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+    await expect(page.getByRole("button", { name: "Share link…" }).first()).toBeFocused();
+  });
+
   test("the header counts the words, and the count follows the typing", async ({ page }) => {
     const { surface } = await openNote(page, "one two three\n");
     const count = page.locator("header").getByText(/\d+ words?/);
