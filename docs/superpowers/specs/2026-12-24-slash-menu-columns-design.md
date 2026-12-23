@@ -82,10 +82,14 @@ Typing a query remains the fast path; this is for browsing.
    - The description stays in the row as screen-reader text (`sr-only`), so an
      option's accessible name is the same in both layouts.
    - A footer line under the columns (`aria-hidden`) shows the description of
-     the row the pointer last entered, until an arrow key moves the row in
-     force. After that it shows the row in force, until the pointer enters a row
-     or leaves the list. Drawing the rows again on an unrelated change keeps
-     what it shows.
+     the row the pointer last moved onto, until an arrow key moves the row in
+     force. After that it shows the row in force, until the pointer moves onto
+     a row or leaves the list. Drawing the rows again on an unrelated change
+     keeps what it shows.
+   - A row is pointed at only by a pointer that moved. Every key draws the rows
+     again, and Chrome sends `mouseenter` to a row drawn under a still pointer;
+     taken as pointing, it would hand the footer back to that row after every
+     key.
    - The footer is its own row under the columns, not part of what scrolls, so
      it never covers the row in force.
 6. **Size.** The columns are equal, each as wide as the widest row needs
@@ -96,10 +100,12 @@ Typing a query remains the fast path; this is for browsing.
      45rem). 48rem leaves room for the wider case.
    - The footer takes no part in the width (`contain: inline-size`), so the
      list does not change width as it follows the pointer.
-   - The list is at most `min(31rem, 70vh)` tall. The tallest column is
-     column 1: with four Recent rows that is 12 rows and 3 headings, about
-     444px, and the whole list is about 485px. Without Recent it is Blocks, and
-     the list is about 370px. It scrolls only where decision 7 cuts it.
+   - The list is at most 31rem tall. The tallest column is column 1: with four
+     Recent rows that is 12 rows and 3 headings, about 444px, and the whole list
+     is about 485px. Without Recent it is Blocks, and the list is about 370px.
+     It scrolls only where decision 7 cuts it. There is no `vh` cap:
+     `placeList` already fits the list to a short viewport, and a cap would
+     make it scroll where it fits.
    - The surface is as today: the `lg` radius, a border, the `popover`
      elevation, the row in force in `kh-bg-selected`. No token is added.
 
@@ -117,9 +123,11 @@ Typing a query remains the fast path; this is for browsing.
      edge, since it still takes the keys. Before, it stayed at the top edge or
      went off the bottom.
    - The list's own size is measured when its rows or the window change, and
-     only placed again on a scroll. Its own scrolling places nothing, so a cut
-     list keeps its scroll position. A scroll costs one layout read, as
-     before.
+     only placed again on a scroll. Its own scrolling places nothing. A scroll
+     costs one layout read, as before.
+   - What scrolls (the columns, else the list) is drawn again on every change
+     and keeps its scroll position, as the single list did before columns. Only
+     a row out of sight is scrolled to.
 
    Before, the list was moved to the top of the viewport, over the caret's
    line. The taller column layout made that common on laptop screens: at about
@@ -164,7 +172,8 @@ Typing a query remains the fast path; this is for browsing.
     more cut, the roomier side cut to fit and clear of the caret's line, a caret
     scrolled out of sight, and never a negative height;
   - the footer keeps the row the pointer is on through a redraw, and follows
-    the row in force after a key;
+    the row in force after a key, even when the rows are drawn again under a
+    still pointer (`mouseenter`, or a move event at the same place);
   - spaces after the `/` give the single column.
 
   The existing tests run without `matchMedia`, so they keep holding the
@@ -175,7 +184,10 @@ Typing a query remains the fast path; this is for browsing.
   - At 1440×600 the list is clear of the `/` line and inside the viewport, and
     only its columns scroll, with the footer in sight. Diagram, the last row of
     the tallest column, is scrolled to by the keys. It is in sight above the
-    footer and stays there. Back at 900px nothing scrolls.
+    footer and stays there. ArrowUp to the row above, already in sight, leaves
+    the columns where they were. Back at 900px nothing scrolls.
+  - With the pointer resting on a row, an arrow key moves the footer to the row
+    in force, and it stays there.
   - The side arrows and ArrowDown pick a block, and the pick is saved as
     Markdown.
   - A mid-line `/` gives the single column, and ArrowLeft goes back into the

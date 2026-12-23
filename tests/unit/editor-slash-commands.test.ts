@@ -887,8 +887,9 @@ describe("the unfiltered list in columns", () => {
     expect(footer()?.textContent).toBe("Plain paragraph");
     press(view.dom, "ArrowRight");
     expect(footer()?.textContent).toBe("A block quotation");
-    const diagram = [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(row => row.querySelector("span span")?.textContent === "Diagram")!;
-    diagram.dispatchEvent(new MouseEvent("mouseenter"));
+    const row = (label: string) => [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.querySelector("span span")?.textContent === label)!;
+    const pointAt = (label: string, x: number, y: number) => row(label).dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true }));
+    pointAt("Diagram", 300, 200);
     expect(footer()?.textContent).toBe("A Mermaid diagram");
     // The rows are drawn again on any change; the pointer still rests on Diagram.
     view.dispatch(view.state.tr);
@@ -897,10 +898,26 @@ describe("the unfiltered list in columns", () => {
     press(view.dom, "ArrowRight");
     expect(inForce()).toBe("Page link");
     expect(footer()?.textContent).toBe("Another page in this workspace");
-    menu().querySelector<HTMLElement>('[role="option"]')!.dispatchEvent(new MouseEvent("mouseenter"));
+    pointAt("Text", 40, 60);
     expect(footer()?.textContent).toBe("Plain paragraph");
     menu().dispatchEvent(new MouseEvent("mouseleave"));
     expect(footer()?.textContent).toBe("Another page in this workspace");
+  });
+
+  it("keeps the footer on the row in force when rows are drawn again under a still pointer", async () => {
+    const { view } = await opened();
+    const row = (label: string) => [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.querySelector("span span")?.textContent === label)!;
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+    press(view.dom, "ArrowRight");
+    expect(footer()?.textContent).toBe("A block quotation");
+    // What Chrome sends a row drawn under the still pointer, and a move event at the same place: neither points at it.
+    row("Diagram").dispatchEvent(new MouseEvent("mouseenter"));
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A block quotation");
+    // A pointer that moves points again.
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 301, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
   });
 
   it("puts Recent above Basic blocks in the first column", async () => {

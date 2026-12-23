@@ -274,7 +274,8 @@ export function glyph(Icon: LucideIcon, className = "size-4 shrink-0 text-kh-tex
  * The unfiltered list wrapped into three columns at group boundaries, in its own order (2026-12-24 slash menu columns
  * spec): Recent, Basic blocks and Lists; Blocks; Links and Actions. So ArrowDown runs as it does in the single column.
  * Only for a "/" alone on its line, on a viewport at least 48rem wide (room for three columns of the longest key hints),
- * and for a fine pointer: a one-line row is 30px, under the 40px a coarse pointer is given.
+ * and for a fine pointer: a one-line row is 30px, under the 40px a coarse pointer is given. A group not named here
+ * stays in the column of the group before it, so no column can take the order apart.
  */
 const COLUMN_OF: Record<string, number> = { Recent: 0, "Basic blocks": 0, Lists: 0, Blocks: 1, Links: 2, Actions: 2 };
 const COLUMNS_MEDIA = "(min-width: 48rem) and (pointer: fine)";
@@ -297,8 +298,12 @@ function sectionsOf(listed: readonly Command[], recent: number): Section[] {
 
 function columnsOf(sections: readonly Section[]): Section[][] {
   const columns: Section[][] = [[], [], []];
-  for (const section of sections) columns[COLUMN_OF[section.group] ?? 1].push(section);
-  return columns.filter(column => column.length);
+  let column = 0;
+  for (const section of sections) {
+    column = Math.max(column, COLUMN_OF[section.group] ?? column);
+    columns[column].push(section);
+  }
+  return columns.filter(rows => rows.length);
 }
 
 /**
@@ -369,8 +374,13 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   let shown: readonly Command[] = [];
   /** Set while the list is in columns, one per row of `shown`; null for the single column. */
   let cells: Cell[] | null = null;
-  /** The row the pointer last entered, which the footer describes until a key moves the row in force. */
+  /** The row the pointer last moved onto, which the footer describes until a key moves the row in force. */
   let hovered: Command | null = null;
+  /**
+   * Where the pointer was last seen over a row. Every key draws the rows again, and Chrome sends `mouseenter` to a row
+   * drawn under a still pointer; only a move to another place points at a row.
+   */
+  let pointer = { x: Number.NaN, y: Number.NaN };
 
   function choose(view: EditorView, command: Command) {
     const trigger = key.getState(view.state)?.trigger;
@@ -625,6 +635,10 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         shown = laidOut.flat().flatMap(section => section.commands);
         cells = columns ? [] : null;
         const active = Math.min(state.index, shown.length - 1);
+        // What scrolls (the columns, else the list) is drawn again on every change; it keeps its place, as the single
+        // list did before columns, so only a row out of sight is scrolled to.
+        const scroller = () => popup.querySelector<HTMLElement>(".kh-slash-columns") ?? popup;
+        const kept = visible && Boolean(columns) === (popup.dataset.layout === "columns") ? scroller().scrollTop : 0;
         popup.replaceChildren();
         if (columns) popup.dataset.layout = "columns"; else delete popup.dataset.layout;
         // In columns a row is one line; its description is shown here, for the row under the pointer, else the one in force.
@@ -644,7 +658,11 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
               cells?.push({ column: columnIndex, slot: slot++ });
               const row = commandRow(command, `${popup.id}-${rows.length}`, rows.length === active, Boolean(columns));
               row.addEventListener("mousedown", event => { if (event.button === 0) { event.preventDefault(); choose(view, command); } });
-              if (footer) row.addEventListener("mouseenter", () => { hovered = command; describe(command); });
+              if (footer) row.addEventListener("mousemove", event => {
+                const moved = event.clientX !== pointer.x || event.clientY !== pointer.y;
+                pointer = { x: event.clientX, y: event.clientY };
+                if (moved && hovered !== command) { hovered = command; describe(command); }
+              });
               rows.push(parent.appendChild(row));
             }
           }
@@ -665,6 +683,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         if (active >= 0) dom.setAttribute("aria-activedescendant", `${popup.id}-${active}`); else dom.removeAttribute("aria-activedescendant");
         measure();
         position();
+        scroller().scrollTop = kept;
         rows[active]?.scrollIntoView?.({ block: "nearest" });
       }
       const keepCaret = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };

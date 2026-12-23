@@ -1077,7 +1077,7 @@ wide and for a fine pointer, the list is laid out in three columns
   runs as in the single column, into the top of the next column.
 - The columns are equal, each as wide as its widest row (about 38rem in all
   with macOS key hints, 45rem with `Ctrl+Alt+1`), so no label is cut. The list
-  is at most `min(31rem, 70vh)` tall, so every row is in sight.
+  is at most 31rem tall, so every row is in sight unless `placeList` cuts it.
 - Rows are one line (glyph, label, key hint). The description is screen-reader
   text in the row, and an `aria-hidden` footer shows it for the row under the
   pointer, else the row in force.
@@ -1089,9 +1089,10 @@ wide and for a fine pointer, the list is laid out in three columns
 Either layout goes 4px under the caret when it fits, else above it, and stays
 at least 8px inside the viewport. Where it fits neither, it goes on the roomier
 side, cut to fit, and never covers the line being typed (`placeList`). In
-columns only the columns scroll; the footer stays under them. The footer
-describes the row the pointer last entered until an arrow key moves the row in
-force.
+columns only the columns scroll, and keep their place when drawn again; the
+footer stays under them. The footer describes the row the pointer last moved
+onto until an arrow key moves the row in force; a row drawn under a still
+pointer is not pointed at.
 
 In a list item the list answers as Turn into does. A choice made with the
 `/query` alone in the item turns the item (its own list kind keeps it, another

@@ -401,6 +401,13 @@ test.describe("blocks in the rendered editor", () => {
     await expect.poll(inSight).toBe("in sight");
     await page.waitForTimeout(200);
     expect(await inSight()).toBe("in sight");
+    // A row already in sight is not scrolled to: ArrowUp from Diagram leaves the columns where they were.
+    const scrolledAtDiagram = await columns.evaluate((element) => element.scrollTop);
+    await page.keyboard.press("ArrowUp");
+    await expect(selected).not.toHaveText(/^Diagram/);
+    expect(await columns.evaluate((element) => element.scrollTop)).toBe(scrolledAtDiagram);
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Diagram/);
     await page.keyboard.press("ArrowLeft");
     for (let step = 0; step < 7; step++) await page.keyboard.press("ArrowUp");
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -408,9 +415,17 @@ test.describe("blocks in the rendered editor", () => {
 
     // The columns are the single list wrapped: Basic blocks and Lists, Blocks, Links and Actions.
     await expect(selected).toHaveText(/^Text/);
+    // The footer follows the keys while the pointer rests over the list: rows drawn again under a still pointer are not
+    // pointed at.
+    const footer = list.locator(".kh-slash-footer");
+    await list.getByRole("option", { name: /^Diagram/ }).hover();
+    await expect(footer).toHaveText("A Mermaid diagram");
     await page.keyboard.press("ArrowRight");
     await expect(selected).toHaveText(/^Quote/);
-    await expect(list.locator(".kh-slash-footer")).toHaveText("A block quotation");
+    await page.waitForTimeout(200);
+    expect(await footer.textContent()).toBe("A block quotation");
+    await page.mouse.move(4, 4);
+    await expect(footer).toHaveText("A block quotation");
     await page.keyboard.press("ArrowRight");
     await expect(selected).toHaveText(/^Page link/);
     await page.keyboard.press("ArrowLeft");
