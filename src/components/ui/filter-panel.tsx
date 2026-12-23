@@ -40,17 +40,28 @@ export function FilterPanel({ label, group, state, display = false, children }: 
       event.stopPropagation();
       close();
     };
+    // A button near the end of its row would put the panel past it, and off a narrow window. The row is what
+    // the panel is measured against, on a phone too, where the panel spans it and nothing has to move.
+    const place = () => {
+      const panel = details.lastElementChild as HTMLElement;
+      panel.style.translate = "";
+      const row = details.offsetParent;
+      const over = details.open && row ? panel.getBoundingClientRect().right - row.getBoundingClientRect().right : 0;
+      if (over > 0) panel.style.translate = `${-Math.ceil(over)}px`;
+    };
     // Enter in a field submits: the panel has done its work, and is in the way of what was found.
     const form = details.closest("form");
     form?.addEventListener("submit", close);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     details.addEventListener("keydown", keys);
+    details.addEventListener("toggle", place);
     return () => {
       form?.removeEventListener("submit", close);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
       details.removeEventListener("keydown", keys);
+      details.removeEventListener("toggle", place);
     };
   }, []);
   return (

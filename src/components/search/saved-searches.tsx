@@ -57,8 +57,15 @@ export function SavedSearches({ workspaceId }: { workspaceId: string }) {
     const filters: SavedSearchFilters = { q: params.get("q") ?? "", scope: params.get("scope") === "all" ? "all" : "workspace", source: params.get("scope") === "all" ? "" : params.get("source") ?? "", path: params.get("path") ?? "", from: params.get("from") ?? "", to: params.get("to") ?? "", offset: params.get("offset") ?? "0", sort: params.get("sort") ?? "relevance", archived: params.get("archived") === "1" };
     void update([...state.searches, { id: crypto.randomUUID(), name: name.trim(), filters }], "Search saved.");
   }
+  // A rename left half done does not wait behind a closed popover: the next name typed would rename that search.
+  function show(next: boolean) {
+    setOpen(next);
+    if (next || busy) return;
+    if (editing) { setEditing(null); setName(""); }
+    if (state) setError("");
+  }
   const full = !editing && (state?.searches.length ?? 0) >= LIMIT;
-  return <Popover.Root open={open} onOpenChange={setOpen}>
+  return <Popover.Root open={open} onOpenChange={show}>
     <Popover.Trigger className={buttonClasses({ variant: "quiet" })}><Bookmark size={14} aria-hidden="true" />Saved searches</Popover.Trigger>
     <Popover.Portal>
       <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50">
@@ -66,7 +73,7 @@ export function SavedSearches({ workspaceId }: { workspaceId: string }) {
           <Popover.Title className="text-body-sm font-medium text-kh-text-secondary">Saved searches</Popover.Title>
           {state?.searches.length === 0 && <p className="mt-1 text-body-sm text-kh-text-muted">Save a query and its filters to reopen it here.</p>}
           {state && state.searches.length > 0 && <ul className="-mx-2 mt-1 max-h-64 overflow-y-auto">{state.searches.map(search => <li key={search.id} className="flex min-h-8 items-center gap-1 rounded-md px-2 hover:bg-kh-bg-hover">
-            <Link href={savedSearchHref(workspaceId, search.filters)} onClick={() => setOpen(false)} title={search.name} className="kh-focus-ring min-w-0 flex-1 truncate rounded-md text-body text-kh-text">{search.name}</Link>
+            <Link href={savedSearchHref(workspaceId, search.filters)} onClick={() => show(false)} title={search.name} className="kh-focus-ring min-w-0 flex-1 truncate rounded-md text-body text-kh-text">{search.name}</Link>
             <Tooltip label="Rename"><Button variant="ghost" size="sm" icon disabled={busy} aria-label={`Rename ${search.name}`} onClick={() => {setEditing(search.id); setName(search.name);}}><Pencil size={14} aria-hidden="true" /></Button></Tooltip>
             <Tooltip label="Delete"><Button variant="ghost" size="sm" icon disabled={busy} aria-label={`Delete ${search.name}`} onClick={() => void update(state.searches.filter(s => s.id !== search.id), "Saved search deleted.")}><Trash2 size={14} aria-hidden="true" /></Button></Tooltip>
           </li>)}</ul>}

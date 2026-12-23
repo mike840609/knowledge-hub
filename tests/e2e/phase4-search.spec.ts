@@ -126,6 +126,40 @@ test("a filter opens in a panel under its button, and a removed one stays remove
   await expect(page).not.toHaveURL(/[?&]path=/);
 });
 
+test("words typed before a removed filter's page arrives are kept, and the filter stays removed", async ({ page }) => {
+  await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/search?q=Query&path=docs`);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  // A slow answer: the words are typed while the chip's page is on its way.
+  await page.route((url) => url.pathname.endsWith("/search") && url.searchParams.has("_rsc"), async (route) => {
+    await new Promise((done) => setTimeout(done, 600));
+    await route.continue();
+  });
+  await page.getByRole("link", { name: "Remove filter Path: docs" }).click();
+  await page.locator("#search-q").fill("Query Master");
+  await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
+  await expect(page).not.toHaveURL(/[?&]path=/);
+  await expect(page.locator("#search-q")).toHaveValue("Query Master");
+});
+
+for (const width of [640, 768]) test(`every filter panel stays inside a ${width}px window`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/search?q=Query`);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  // As wide as the two lists get, which is what a long source name does.
+  await page.addStyleTag({ content: 'form[role=search] select[name=scope], form[role=search] select[name=source] { width: 11rem }' });
+  for (const name of ["Updated", "Path", "Display"]) {
+    const details = page.locator("form[role=search] details").filter({ has: page.locator("summary", { hasText: name }) });
+    await details.locator("summary").click();
+    await expect.poll(async () => {
+      const box = (await details.locator("> div").boundingBox())!;
+      return box.x >= 0 && box.x + box.width <= width;
+    }).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    // An open panel can cover a button that wrapped to the next line, as any popover does.
+    await page.keyboard.press("Escape");
+  }
+});
+
 test("without JavaScript the search form submits as a GET on Enter", async ({ browser }) => {
   const context = await browser.newContext();
   const unhydrated = await context.newPage();

@@ -70,4 +70,18 @@ describe("FilterPanel", () => {
     expect(text()).toBe("Path");
     expect(text("applied")).toBe("Path, applied");
   });
+
+  // jsdom lays nothing out, so the boxes are given: a row ending at 744 and a panel that would end at 791.
+  it("moves its panel back inside the row when its button is too near the end of it", async () => {
+    await act(async () => summary().click());
+    const panel = details().lastElementChild as HTMLElement;
+    Object.defineProperty(details(), "offsetParent", { value: host });
+    host.getBoundingClientRect = () => ({ right: 744 }) as DOMRect;
+    panel.getBoundingClientRect = () => ({ right: 791 }) as DOMRect;
+    await act(async () => { details().open = true; details().dispatchEvent(new Event("toggle")); });
+    expect(panel.style.translate).toBe("-47px");
+    panel.getBoundingClientRect = () => ({ right: 700 }) as DOMRect;
+    await act(async () => { details().dispatchEvent(new Event("toggle")); });
+    expect(panel.style.translate).toBe("");
+  });
 });

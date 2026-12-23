@@ -8,6 +8,21 @@ import { Button } from "@/components/ui/button";
 /** Typing pause before the URL follows the fields. */
 const LIVE_SEARCH_DEBOUNCE_MS = 250;
 
+/** The fields are uncontrolled, so what an address asks for is written into them. */
+function fill(form: HTMLFormElement, values: [string, string][]) {
+  for (const [name, value] of values) {
+    const field = form.elements.namedItem(name);
+    if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value !== "";
+    else if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value;
+  }
+}
+
+/** What a search is without this parameter: a list's first choice, and nothing in any other field. */
+function unset(form: HTMLFormElement, name: string) {
+  const field = form.elements.namedItem(name);
+  return field instanceof HTMLSelectElement ? field.options[0]?.value ?? "" : "";
+}
+
 /**
  * The enclosing GET form searches as the reader types: the fields become the URL, so a search stays
  * shareable, and without JavaScript the form still submits as a plain GET. Enter (a submit) searches at once.
@@ -20,8 +35,8 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>, applied?: Record<stri
   const names = useRef<string[]>([]);
   const appliedKey = applied ? JSON.stringify(Object.entries(applied)) : null;
 
-  // The fields are uncontrolled, so a link that removes a filter would leave its value in the field, and the
-  // next keystroke would send it again. An address the reader's own typing did not ask for resets them; an
+  // Without this, a link that changes the search would leave the old value in the field, and the next
+  // keystroke would send it again. An address the reader's own typing did not ask for resets them; an
   // answer to that typing never does, however late, because they may have typed more since.
   useEffect(() => {
     const form = ref.current?.closest("form");
@@ -38,11 +53,7 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>, applied?: Record<stri
       return;
     }
     sent.current = [];
-    for (const [name, value] of values) {
-      const field = form.elements.namedItem(name);
-      if (field instanceof HTMLInputElement && field.type === "checkbox") field.checked = value !== "";
-      else if (field instanceof HTMLInputElement || field instanceof HTMLSelectElement) field.value = value;
-    }
+    fill(form, values);
   }, [ref, appliedKey]);
 
   useEffect(() => {
@@ -83,13 +94,32 @@ function useLiveSearch(ref: RefObject<HTMLElement | null>, applied?: Record<stri
       if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
       search();
     };
+    // A link to another search is followed by the fields at once, not when its page arrives: what is typed
+    // meanwhile then starts from that search. Whatever was sent before it is no longer waited for, because a
+    // search that was typed and undone is never answered, and would pass this link's answer off as its own.
+    const follow = (event: MouseEvent) => {
+      if (shown.current === null || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+      if (!link || link.target || link.origin !== window.location.origin || link.pathname !== new URL(form.action).pathname) return;
+      window.clearTimeout(timer);
+      const params = new URLSearchParams(link.search);
+      const values = names.current.map((name): [string, string] => [name, params.get(name) || unset(form, name)]);
+      fill(form, values);
+      const key = JSON.stringify(values);
+      sent.current = key === shown.current ? [] : [key];
+    };
+    const back = () => { window.clearTimeout(timer); sent.current = []; };
+    document.addEventListener("click", follow, true);
+    window.addEventListener("popstate", back);
     form.addEventListener("compositionstart", start);
-      form.addEventListener("compositionend", end);
-      form.addEventListener("input", later);
+    form.addEventListener("compositionend", end);
+    form.addEventListener("input", later);
     form.addEventListener("submit", now);
     form.dataset.liveSearchReady = "true";
     return () => {
       window.clearTimeout(timer);
+      document.removeEventListener("click", follow, true);
+      window.removeEventListener("popstate", back);
       form.removeEventListener("compositionstart", start);
       form.removeEventListener("compositionend", end);
       form.removeEventListener("input", later);

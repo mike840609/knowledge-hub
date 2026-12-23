@@ -40,7 +40,8 @@ positioning, which Firefox does not have. `FilterPanel` adds what `<details>` la
 it and returns focus to its button, pressing or tabbing outside closes it, and Enter in a field closes it as it
 applies. The panels share a `name`, so opening one closes the others even without script.
 
-Below 640px a panel spans the row and opens under all of it, so no button's position can push it off the screen.
+Below 640px a panel spans the row and opens under all of it, so no button's position can push it off the screen. From
+640px it opens under its button, and moves left by as much as it would pass the row's end.
 
 ## A removed filter stays removed
 
@@ -49,10 +50,14 @@ field; the next keystroke then sent it again. The form now compares what the pag
 the address changed for another reason, the fields take the address's values. A late answer to the reader's own typing
 is not another reason, so it never overwrites what they are typing.
 
+Pressing a link to another search (a chip, Clear filters, a saved search) writes that search into the fields at once,
+before its page arrives, so words typed meanwhile are added to it and are not lost. It also ends the wait for anything
+sent earlier: a search that was typed and undone is never answered, and Back or a later link to it must still be followed.
+
 ## Saved searches
 
 A button in the page header opens them in a popover: the list, each with Rename and Delete, and a field to save the
-current search. The limit of 20 is mentioned once it is reached. Storage, validation and conflict handling are unchanged.
+current search. Closing it abandons a rename that was not finished. The limit of 20 is mentioned once it is reached. Storage, validation and conflict handling are unchanged.
 
 ## Not in this change
 

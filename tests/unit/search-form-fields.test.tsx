@@ -121,4 +121,58 @@ describe("search form fields", () => {
     await act(async () => root.render(<SearchForm {...props} q="ab" />));
     expect(field("q").value).toBe("abc");
   });
+
+  // Next follows a link itself; here only the form's own reaction to the press is under test.
+  const press = (link: Element, init: MouseEventInit = {}) => act(async () => {
+    const stop = (event: Event) => event.preventDefault();
+    window.addEventListener("click", stop, { once: true });
+    link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+  });
+  const chip = (name: string) => host.querySelector(`a[aria-label^="Remove filter ${name}"]`)!;
+
+  // Catches words typed between a chip's press and its page: they were lost, or brought the filter back.
+  it("takes a removed filter out of its field at once, and keeps what is typed before the page answers", async () => {
+    await act(async () => root.render(<SearchForm {...props} />));
+    await press(chip("Path"));
+    expect(field("path").value).toBe("");
+    await type("q", "needle late");
+    await act(async () => root.render(<SearchForm {...props} filters={{ ...props.filters, path: undefined }} />));
+    expect(field("q").value).toBe("needle late");
+    await act(async () => host.querySelector("form")!.requestSubmit());
+    expect(sent().get("q")).toBe("needle late");
+    expect(sent().has("path")).toBe(false);
+  });
+
+  it("drops a search still waiting for a pause when a link is followed", async () => {
+    vi.useFakeTimers();
+    try {
+      await act(async () => root.render(<SearchForm {...props} />));
+      await type("path", "docs/run");
+      await press(chip("Path"));
+      await act(async () => vi.advanceTimersByTime(1000));
+      expect(navigation.replace).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves the fields alone when a link opens in a new tab", async () => {
+    await act(async () => root.render(<SearchForm {...props} />));
+    await press(chip("Path"), { ctrlKey: true });
+    expect(field("path").value).toBe("docs/runbooks");
+  });
+
+  // Catches a search that was never answered being taken for the source of a later link's address.
+  it.each(["a saved search", "Back"])("follows %s to a search the reader once typed and undid", async (by) => {
+    await act(async () => root.render(<><SearchForm {...props} q="pay" /><a href="/w/ws/search?q=payr&source=src-1&archived=1&path=docs%2Frunbooks&from=2026-01-01&to=2026-02-01&sort=newest">Payr</a></>));
+    const form = host.querySelector("form")!;
+    await type("q", "payr");
+    await act(async () => form.requestSubmit());
+    await type("q", "pay");
+    await act(async () => form.requestSubmit());
+    if (by === "Back") window.dispatchEvent(new PopStateEvent("popstate"));
+    else await press([...host.querySelectorAll("a")].at(-1)!);
+    await act(async () => root.render(<SearchForm {...props} q="payr" />));
+    expect(host.querySelector<HTMLInputElement>("#search-q")!.value).toBe("payr");
+  });
 });
