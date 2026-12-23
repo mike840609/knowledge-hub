@@ -781,6 +781,7 @@ export function DocumentComposer({
               <RenderedEditor
                 workspaceId={workspaceId}
                 documentId={draftKey.kind === "edit" ? draftKey.documentId : undefined}
+                writtenTitle={resolved.title}
                 markdown={markdown}
                 editable={interactive}
                 onReady={handleEditorReady}

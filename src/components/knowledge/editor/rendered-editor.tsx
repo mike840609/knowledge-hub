@@ -66,6 +66,8 @@ export type RenderedEditorProps = {
   colourCode?: CodeColour;
   /** The document being edited, when there is one: `[[` does not offer it to itself. */
   documentId?: string;
+  /** The title the document being written saves with: `[[` and `@` bind a pick of a page with that title (same-title page picks spec). */
+  writtenTitle?: string;
   /** What to open with. Later changes go in through the handle `onReady` gave. */
   markdown: string;
   editable: boolean;
@@ -145,6 +147,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       // Read through the ref at the moment of use, like every other prop here.
       loadTargets: () => governanceRequest<LinkTargetsView>(`/api/workspaces/${latest.current.workspaceId}/link-targets`),
       excludeDocumentId: () => latest.current.documentId,
+      writtenTitle: () => latest.current.writtenTitle,
       // A page made from `[[`: the Workspace's default Hub source, at its top (the same place a new note goes).
       createPage: async (title) => { await governanceRequest(`/api/workspaces/${latest.current.workspaceId}/documents`, "POST", { title, markdown: "" }); },
       onCreateFailed: (title) => latest.current.onNotice?.(`Couldn't create the page "${title}". The link is kept.`),
@@ -181,7 +184,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       setFinder(find.controller);
     });
     const emoji = emojiSuggest();
-    const mention = atMentionSuggest({ targets: suggest.targets, excludeDocumentId: () => latest.current.documentId });
+    const mention = atMentionSuggest({ targets: suggest.targets, excludeDocumentId: () => latest.current.documentId, writtenTitle: () => latest.current.writtenTitle });
     const links = $prose(() => new Plugin({ props: { nodeViews: {
       wiki_link(node) {
         const dom = document.createElement("span");

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { DocumentLinkView, OutgoingLinkView } from "@/modules/knowledge/application/knowledge-link-service";
+import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
 import dynamic from "next/dynamic";
 import type { GraphViewData } from "./graph-model";
 import { documentPath } from "./rendered-links";
@@ -95,7 +96,7 @@ function OutgoingRow({ workspaceId, link, createHref }: { workspaceId: string; l
   if (link.resolution.status === "UNRESOLVED") {
     return (
       <li className="flex items-baseline justify-between gap-2 px-2 py-1.5 text-body-sm text-kh-text-secondary">
-        <span data-unresolved-link title={`No document matches “${link.target}”`} className="min-w-0 cursor-help truncate border-b border-dashed border-kh-text-muted">
+        <span data-unresolved-link title={link.kind === "WIKI" && isDocumentWikiTarget(link.target) ? "The linked page is not in this workspace" : `No document matches “${link.target}”`} className="min-w-0 cursor-help truncate border-b border-dashed border-kh-text-muted">
           {link.display ?? link.target}
         </span>
         {createHref ? (

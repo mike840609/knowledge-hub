@@ -7,6 +7,7 @@ import type { PluggableList } from "unified";
 import { ExternalLink } from "lucide-react";
 import { parseDocumentHref } from "@/modules/knowledge/domain/document-links";
 import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
+import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
 import { headingSlug } from "@/shared/markdown/heading-slug";
 import { remarkHeadingIds } from "@/shared/markdown/remark-heading-ids";
 import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
@@ -141,7 +142,10 @@ export function MarkdownAnchor({ links, unresolvedAsText = false, ...props }: An
     if (!resolved || resolved.status === "UNRESOLVED") {
       if (unresolvedAsText) return <span>{children}</span>;
       return (
-        <UnresolvedLink what={`No document titled “${wikiTarget}” in this workspace`} createHref={resolved?.status === "UNRESOLVED" ? resolved.createHref : undefined}>
+        <UnresolvedLink
+          what={isDocumentWikiTarget(wikiTarget) ? "The linked page is not in this workspace" : `No document titled “${wikiTarget}” in this workspace`}
+          createHref={resolved?.status === "UNRESOLVED" ? resolved.createHref : undefined}
+        >
           {children}
         </UnresolvedLink>
       );

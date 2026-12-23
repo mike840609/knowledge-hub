@@ -26,6 +26,8 @@ describe("titleForNewDocument", () => {
     expect(titleForNewDocument("a|b")).toBeNull();
     expect(titleForNewDocument("a#b")).toBeNull();
     expect(titleForNewDocument("a *b*")).toBeNull();
+    // A link bound to a document: only that document answers to it, whatever a new one is called.
+    expect(titleForNewDocument("kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e")).toBeNull();
   });
 
   it("keeps to the length a title may have", () => {

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   buildLinkResolver,
+  isDocumentWikiTarget,
   normalizeLinkKey,
   resolveRelativeSourcePath,
+  sharedTitleKeys,
   type CatalogDocument,
   type LinkOrigin,
 } from "@/modules/knowledge/domain/link-resolution";
@@ -215,5 +217,66 @@ describe("relative Markdown links", () => {
   it("is unresolved when it climbs out of the source or names nothing", () => {
     expect(resolver.resolve(path("../../x.md"), origin)).toEqual(unresolved);
     expect(resolver.resolve(path("missing.md"), origin)).toEqual(unresolved);
+  });
+});
+
+describe("a wikilink bound to a document (same-title page picks spec)", () => {
+  const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const twin = doc({ documentId: ID, title: "Runbook", sourceId: SOURCE_B });
+  const elder = doc({ documentId: "elder", title: "Runbook", createdAt: new Date(Date.UTC(2025, 0, 1)) });
+  const origin = from();
+
+  it("resolves to that document, unambiguously, whatever else has its title", () => {
+    const resolver = buildLinkResolver([elder, twin]);
+    expect(resolver.resolve(wiki(`kh:doc:${ID}`), origin)).toEqual(resolved(ID));
+    // The same title, written bare, still goes where the ranking sends it.
+    expect(resolver.resolve(wiki("Runbook"), origin)).toEqual(resolved("elder", 1));
+  });
+
+  it("follows the document through a rename and a move", () => {
+    const moved = { ...twin, title: "Operations runbook", sourceId: SOURCE_A, sourcePath: "ops/runbook.md" };
+    expect(buildLinkResolver([elder, moved]).resolve(wiki(`kh:doc:${ID}`), origin)).toEqual(resolved(ID));
+  });
+
+  it("is unresolved when the document is not in the catalog, never another document by title", () => {
+    const decoy = doc({ documentId: "decoy", title: `kh:doc:${ID}` });
+    expect(buildLinkResolver([elder, decoy]).resolve(wiki(`kh:doc:${ID}`), origin)).toEqual(unresolved);
+  });
+
+  it("reads the id without regard to case, and with a `.md` ending as the resolver ignores it", () => {
+    const resolver = buildLinkResolver([twin]);
+    expect(resolver.resolve(wiki(`KH:DOC:${ID.toUpperCase()}`), origin)).toEqual(resolved(ID));
+    expect(resolver.resolve(wiki(`kh:doc:${ID}.md`), origin)).toEqual(resolved(ID));
+  });
+
+  it("takes a malformed id for an ordinary title", () => {
+    const named = doc({ documentId: "named", title: "kh:doc:not-a-uuid" });
+    expect(buildLinkResolver([named]).resolve(wiki("kh:doc:not-a-uuid"), origin)).toEqual(resolved("named"));
+    expect(buildLinkResolver([twin]).resolve(wiki(`kh:doc:${ID}x`), origin)).toEqual(unresolved);
+  });
+});
+
+describe("sharedTitleKeys", () => {
+  it("names each title two or more documents have, as the resolver compares them, once", () => {
+    expect(sharedTitleKeys(["Runbook", "  runbook ", "Plan", "Ｐlan", "Two  spaces", "two spaces", "Runbook"])).toEqual(["runbook", "two spaces"]);
+  });
+
+  it("is empty when every title is its own, and never names an empty title", () => {
+    expect(sharedTitleKeys(["A", "B"])).toEqual([]);
+    expect(sharedTitleKeys(["", "  ", "x"])).toEqual([]);
+    expect(sharedTitleKeys([])).toEqual([]);
+  });
+});
+
+describe("isDocumentWikiTarget", () => {
+  it("is a target that names a document by id, however it is cased or ended", () => {
+    expect(isDocumentWikiTarget("kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e")).toBe(true);
+    expect(isDocumentWikiTarget(" KH:DOC:0F8FAD5B-D9CB-469F-A165-70867728950E.md ")).toBe(true);
+  });
+
+  it("is not a title, or an id that is not one", () => {
+    expect(isDocumentWikiTarget("Runbook")).toBe(false);
+    expect(isDocumentWikiTarget("kh:doc:not-a-uuid")).toBe(false);
+    expect(isDocumentWikiTarget("see kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e")).toBe(false);
   });
 });

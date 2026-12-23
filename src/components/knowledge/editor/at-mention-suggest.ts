@@ -55,6 +55,8 @@ export type AtMentionOptions = {
   targets: LinkTargetsStore;
   /** The document being written, when it exists: a link to itself is never what `@` is for. */
   excludeDocumentId?: () => string | undefined;
+  /** The title the document being written saves with, as `wikiLinkSuggest` takes it. */
+  writtenTitle?: () => string | undefined;
   now?: () => Date;
 };
 
@@ -76,12 +78,13 @@ export function atMentionSuggest(options: AtMentionOptions): { plugins: Milkdown
   /** What the list holds for a query: dates first when one begins with what was typed, pages first otherwise. */
   function groupsFor(query: string): MentionGroup[] {
     options.targets.ensure();
-    const { targets, failed } = options.targets.snapshot();
-    const skip = options.excludeDocumentId?.();
+    const { targets, sharedTitles, failed } = options.targets.snapshot();
     const pages: MentionGroup = { name: "Pages", rows: [], note: null };
     if (targets === null) pages.note = failed ? "Couldn't load pages." : "Loading pages…";
     else {
-      const found = rankSuggestions(skip ? targets.filter((target) => target.documentId !== skip) : targets, query.trim(), MENTION_PAGE_LIMIT);
+      const found = rankSuggestions(targets, query.trim(), {
+        limit: MENTION_PAGE_LIMIT, exclude: options.excludeDocumentId?.(), writtenTitle: options.writtenTitle?.(), sharedTitles,
+      });
       pages.rows = found.map((suggestion, index) => ({
         kind: "page", id: `page-${index}-${suggestion.target.documentId}`, label: suggestion.target.title, detail: suggestion.target.sourceName, suggestion,
       }));

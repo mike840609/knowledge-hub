@@ -19,12 +19,21 @@
 | **Import and sync** | Import a Markdown folder through Preview → Apply; select the folder again to review later changes; exclude paths, inspect source health, and rename a source |
 | **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in the Hub |
 | **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette; saved searches |
-| **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs |
+| **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs; picking one of two same-title pages links the page you picked |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
 | **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
 | **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
 | **Team workspaces** *(opt-in)* | Workspace administration, membership, roles and capabilities, external group mapping, and audit records |
+
+### Page links
+
+Picking a page from the editor's `[[` or `@` list writes `[[Page title]]`. If
+another page in the workspace has the same title, including the page you are
+writing, the pick writes `[[kh:doc:<document-id>|Page title]]` instead. That
+link opens the page you picked, and keeps opening it after a rename or move.
+Only Knowledge Hub reads this form; exports and other Markdown tools show it as
+written. Links you type by hand keep the usual title rules.
 
 ### Content ownership
 

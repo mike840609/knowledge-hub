@@ -45,8 +45,10 @@ type Options = {
   markdown?: string;
   targets?: LinkTargetView[];
   truncated?: boolean;
+  sharedTitles?: string[];
   loadTargets?: () => Promise<LinkTargetsResult>;
   excludeDocumentId?: string;
+  writtenTitle?: string;
   now?: () => number;
   editable?: boolean;
   createPage?: (title: string) => Promise<void>;
@@ -56,8 +58,8 @@ type Options = {
 async function open(options: Options = {}) {
   const root = document.createElement("div");
   document.body.appendChild(root);
-  const loadTargets = vi.fn(options.loadTargets ?? (async () => ({ targets: options.targets ?? CATALOG, truncated: options.truncated ?? false })));
-  const suggest = wikiLinkSuggest({ loadTargets, excludeDocumentId: () => options.excludeDocumentId, now: options.now, createPage: options.createPage, onCreateFailed: options.onCreateFailed });
+  const loadTargets = vi.fn(options.loadTargets ?? (async () => ({ targets: options.targets ?? CATALOG, truncated: options.truncated ?? false, sharedTitles: options.sharedTitles })));
+  const suggest = wikiLinkSuggest({ loadTargets, excludeDocumentId: () => options.excludeDocumentId, writtenTitle: () => options.writtenTitle, now: options.now, createPage: options.createPage, onCreateFailed: options.onCreateFailed });
   const onMarkdown = vi.fn();
   const editor = await createMarkdownEditor({
     root,
@@ -445,6 +447,68 @@ describe("choosing", () => {
       await flush();
       press(editor, "Enter");
       expect(savedLinks(editor)).toEqual([["WIKI", expected, null]]);
+    }
+  });
+});
+
+/** Same-title page picks spec: a pick `[[Title]]` might not resolve to is bound to its document. */
+describe("a pick the title alone cannot name", () => {
+  const OLDER = "11111111-1111-4111-8111-111111111111";
+  const NEWER = "22222222-2222-4222-8222-222222222222";
+  const twins = [target("Runbook", "2026-09-01T00:00:00.000Z", "Team", OLDER), target("Runbook", "2026-09-02T00:00:00.000Z", "Personal", NEWER)];
+
+  it("binds each of two same-title picks to the row that was chosen, and shows the title", async () => {
+    const { editor } = await open({ targets: twins });
+    focusAtEnd(editor);
+    typeText(editor, "[[runbook");
+    await flush();
+    expect(titles()).toEqual(["Runbook", "Runbook"]);
+    press(editor, "Enter"); // The newer one, first.
+    typeText(editor, " and [[runbook");
+    await flush();
+    press(editor, "ArrowDown");
+    press(editor, "Enter");
+    expect(savedLinks(editor)).toEqual([
+      ["WIKI", `kh:doc:${NEWER}`, "Runbook"],
+      ["WIKI", `kh:doc:${OLDER}`, "Runbook"],
+    ]);
+    // Wiki_link nodes that show the title, and read back as they were written.
+    const shown = [...domOf(editor).querySelectorAll(".kh-wikilink")].map((node) => node.textContent);
+    expect(shown).toEqual(["Runbook", "Runbook"]);
+    const markdown = editor.getMarkdown();
+    expect(markdown).not.toContain("\\[");
+    editor.replaceMarkdown(markdown);
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  it("binds a pick whose title the document being written shares", async () => {
+    const { editor } = await open({ targets: twins, excludeDocumentId: OLDER });
+    focusAtEnd(editor);
+    typeText(editor, "[[runbook");
+    await flush();
+    expect(titles()).toEqual(["Runbook"]);
+    press(editor, "Enter");
+    expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${NEWER}`, "Runbook"]]);
+  });
+
+  it("binds a pick of a title the new page is being written with", async () => {
+    const { editor } = await open({ targets: [twins[0]], writtenTitle: "Runbook" });
+    focusAtEnd(editor);
+    typeText(editor, "[[runbook");
+    await flush();
+    press(editor, "Enter");
+    expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${OLDER}`, "Runbook"]]);
+  });
+
+  it("binds a pick of a title the Workspace shares beyond a cut list, and writes a bare title otherwise", async () => {
+    const list = [target("Airflow", "2026-09-02T00:00:00.000Z", "Data", OLDER)];
+    for (const [sharedTitles, expected] of [[["airflow"], ["WIKI", `kh:doc:${OLDER}`, "Airflow"]], [[], ["WIKI", "Airflow", null]]] as const) {
+      const { editor } = await open({ targets: list, truncated: true, sharedTitles: [...sharedTitles] });
+      focusAtEnd(editor);
+      typeText(editor, "[[air");
+      await flush();
+      press(editor, "Enter");
+      expect(savedLinks(editor)).toEqual([expected]);
     }
   });
 });

@@ -129,6 +129,37 @@ test.describe("the `[[` list", () => {
     await expectBacklinkFrom(page, targetUrl);
   });
 
+  // Same-title page picks spec: each pick of two same-title pages links the page that was picked.
+  test("two same-title picks keep different destinations after save and reload", async ({ page }) => {
+    const title = unique("Twins");
+    const workspaceId = await mySpace(page);
+    const older = await createNote(page, workspaceId, title);
+    const newer = await createNote(page, workspaceId, title);
+    await startWriting(page, workspaceId, `Source ${title}`);
+
+    await page.keyboard.type(`[[${title}`);
+    await expect(optionsOf(page)).toHaveCount(2);
+    await page.keyboard.press("Enter"); // Newest first.
+    await page.keyboard.type(` and [[${title}`);
+    await expect(optionsOf(page)).toHaveCount(2);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+
+    const created = nextWrite(page, "POST");
+    await composer(page).getByRole("button", { name: "Create document" }).click();
+    const markdown = sentMarkdown(await created);
+    for (const url of [newer, older]) expect(markdown).toContain(`[[kh:doc:${url.split("/").at(-1)}|${title}]]`);
+
+    await expect(page).not.toHaveURL(/\/new(?:\?.*)?$/, ROUND_TRIP);
+    const links = page.locator("article").first().getByRole("link", { name: title, exact: true });
+    await expect(links).toHaveCount(2, ROUND_TRIP);
+    await page.reload();
+    await expect(links.nth(0)).toHaveAttribute("href", newer, ROUND_TRIP);
+    await expect(links.nth(1)).toHaveAttribute("href", older, ROUND_TRIP);
+    await expectBacklinkFrom(page, older);
+    await expectBacklinkFrom(page, newer);
+  });
+
   test("the arrow keys choose, Tab picks, and a click picks too", async ({ page }) => {
     const stamp = unique("Keys");
     const workspaceId = await mySpace(page);
