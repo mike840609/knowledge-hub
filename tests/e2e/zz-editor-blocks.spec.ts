@@ -336,6 +336,96 @@ test.describe("blocks in the rendered editor", () => {
     expect(markdown).not.toContain("/quo");
     await expect(page.locator("article").first().locator("blockquote")).toHaveText("Quoted words", ROUND_TRIP);
   });
+
+  // 2026-12-24 slash menu columns spec: with nothing after "/", the list is three columns, all in sight.
+  test('"/" alone lays every block out in three columns, picked across with the side arrows, never over the line', async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const url = await createNote(page, workspaceId, unique("Columns"), "Opening line.");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openEditor(page, url);
+    const surface = composer(page).locator('.ProseMirror[aria-label="Content"]');
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Add block below" }).click();
+    const list = page.getByRole("listbox", { name: "Block commands" });
+    await expect(list).toBeVisible();
+    await expect(list).toHaveAttribute("data-layout", "columns");
+
+    const layout = await list.evaluate((element) => {
+      const columns = [...element.querySelectorAll<HTMLElement>(".kh-slash-column")].map((column) => column.getBoundingClientRect());
+      const box = element.getBoundingClientRect();
+      const labels = [...element.querySelectorAll<HTMLElement>('[role="option"] span span:first-child')];
+      return {
+        lefts: columns.map((column) => Math.round(column.left)),
+        tops: columns.map((column) => Math.round(column.top)),
+        scrolls: element.scrollHeight > element.clientHeight,
+        inside: [...element.querySelectorAll<HTMLElement>('[role="option"]')].every((row) => {
+          const rect = row.getBoundingClientRect();
+          return rect.top >= box.top && rect.bottom <= box.bottom && rect.left >= box.left && rect.right <= box.right;
+        }),
+        cut: labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+      };
+    });
+    expect(layout.lefts).toHaveLength(3);
+    expect(layout.lefts[0]).toBeLessThan(layout.lefts[1]);
+    expect(layout.lefts[1]).toBeLessThan(layout.lefts[2]);
+    expect(new Set(layout.tops).size).toBe(1);
+    expect(layout).toMatchObject({ scrolls: false, inside: true, cut: [] });
+
+    // A short window: the list fits neither under nor above the line, so it takes the roomier side, cut to fit and
+    // scrolling, and never covers the "/" being typed.
+    const line = surface.locator("p").nth(1);
+    await page.setViewportSize({ width: 1440, height: 600 });
+    await expect.poll(async () => {
+      const [lineBox, listBox] = [(await line.boundingBox())!, (await list.boundingBox())!];
+      const clear = listBox.y >= lineBox.y + lineBox.height || listBox.y + listBox.height <= lineBox.y;
+      return clear && listBox.y >= 0 && listBox.y + listBox.height <= 600;
+    }).toBe(true);
+    expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+    await expect(list.locator(".kh-slash-footer")).toBeInViewport();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
+
+    // The columns are the single list wrapped: Basic blocks and Lists, Blocks, Links and Actions.
+    const selected = list.locator('[role="option"][aria-selected="true"]');
+    await expect(selected).toHaveText(/^Text/);
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).toHaveText(/^Quote/);
+    await expect(list.locator(".kh-slash-footer")).toHaveText("A block quotation");
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).toHaveText(/^Page link/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(selected).toHaveText(/^Quote/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(selected).toHaveText(/^Text/);
+    for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Bulleted list/);
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await page.keyboard.type("Picked across");
+    await expect(surface.locator("li")).toHaveText("Picked across");
+    expect(await save(page)).toMatch(/^- Picked across$/m);
+
+    // A "/" mid-line is the single column, and ArrowLeft goes back into the words.
+    await page.keyboard.type(" /");
+    await expect(list).toBeVisible();
+    await expect(list).not.toHaveAttribute("data-layout", "columns");
+    await page.keyboard.press("ArrowLeft");
+    await expect(list).toBeHidden();
+    await page.keyboard.press("ArrowRight");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+
+    // A window under 48rem keeps the single ranked column for a "/" alone on its line too.
+    await page.keyboard.press("Enter");
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.keyboard.type("/");
+    await expect(list).toBeVisible();
+    await expect(list).not.toHaveAttribute("data-layout", "columns");
+    await expect(list.locator(".kh-slash-column")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+  });
 });
 
 
