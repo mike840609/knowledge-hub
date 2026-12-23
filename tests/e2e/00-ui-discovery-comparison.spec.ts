@@ -54,7 +54,7 @@ test('find feedback, sortable graph, search disclosure and safe share cancellati
  await expect(page.getByRole('columnheader',{name:/Links in/})).toHaveAttribute('aria-sort','descending');
  await page.getByRole('button',{name:'Clear find'}).click();await expect(page.getByLabel('Find a document')).toHaveValue('');
  await page.goto(`/w/${ws}/search?q=Feedback`);await expect(page.getByLabel('Path',{exact:true})).toBeHidden();
- await page.getByText('Advanced filters',{exact:true}).click();await page.getByLabel('Path',{exact:true}).fill('docs');
+ await page.locator('summary').filter({hasText:'Path'}).click();await page.getByLabel('Path',{exact:true}).fill('docs');
  await expect(page).toHaveURL(/[?&]path=docs/);await expect(page.getByLabel('Active search filters')).toContainText('Path: docs');
  await page.getByRole('link',{name:'Remove filter Path: docs'}).click();await expect(page).not.toHaveURL(/[?&]path=/);await expect(page).toHaveURL(/[?&]q=Feedback/);await expect(page.getByLabel('Active search filters')).toHaveCount(0);
  await page.goto(`/w/${ws}/search?q=Feedback&path=docs&sort=newest`);await expect(page.getByRole('link',{name:'Remove filter Sort: Newest first'})).toBeVisible();

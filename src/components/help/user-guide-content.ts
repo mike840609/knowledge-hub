@@ -81,7 +81,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Save a copy 會另存到 Notes，保留原筆記。若要用自己的內容取代已儲存的版本，選 Keep my version 或 Restore draft，再確認取代。",
         "未保存草稿不列入文章統計或匯出。",
       ]},{title:"搜尋篩選與 Copy for Agent",items:[
-        "Search 的進階篩選可依路徑（例如 docs/runbooks）與更新日期（Updated from／Updated to）縮小範圍。",
+        "Search 可用 Path（例如 docs/runbooks）與 Updated（Updated from／Updated to）按鈕縮小範圍；排序與已封存文件在 Display。",
         "Copy for Agent 只在 My Space 提供：選 1–20 份文件整理成一份 Markdown，方便貼給代理。",
       ]}]),
       section("inbox","收件匣：討論、提及與分享",[
@@ -239,7 +239,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Save a copy creates a separate note in Notes. To replace the saved text, select Keep my version or Restore draft and confirm.",
         "Unsaved drafts are excluded from article counts and export.",
       ]},{title:"Search filters and Copy for Agent",items:[
-        "Advanced Search filters narrow results by path (for example docs/runbooks) and by update date (Updated from / Updated to).",
+        "On Search, the Path button (for example docs/runbooks) and the Updated button (Updated from / Updated to) narrow results; the sort and archived documents are in Display.",
         "Copy for Agent, in My Space only, builds one Markdown bundle from 1–20 documents you select, ready to paste into an agent.",
       ]}]),
       section("inbox","Inbox: discussions, mentions and shares",[

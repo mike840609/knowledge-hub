@@ -37,7 +37,8 @@ export default async function WorkspaceSearchPage({
   });
   return (
     <main className="kh-page pb-6">
-      <PageHeader location={model.workspaceName} locationHref={`/w/${workspaceId}/knowledge`} title="Search" />
+      <PageHeader location={model.workspaceName} locationHref={`/w/${workspaceId}/knowledge`} title="Search"
+        actions={model.isPersonal ? <SavedSearches workspaceId={model.workspaceId} /> : null} />
       <div className="mt-6">
         <SearchForm
           workspaceId={model.workspaceId}
@@ -50,7 +51,6 @@ export default async function WorkspaceSearchPage({
           teamsEnabled={process.env.KM_TEAM_WORKSPACES_ENABLED === "true"}
         />
       </div>
-      {model.isPersonal && <SavedSearches workspaceId={model.workspaceId} />}
       <div className="mt-6">
         <SearchResults model={model} />
       </div>
