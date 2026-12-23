@@ -270,9 +270,117 @@ export function glyph(Icon: LucideIcon, className = "size-4 shrink-0 text-kh-tex
   return document.importNode(svg, true);
 }
 
+/**
+ * The unfiltered list wrapped into three columns at group boundaries, in its own order (2026-12-24 slash menu columns
+ * spec): Recent, Basic blocks and Lists; Blocks; Links and Actions. So ArrowDown runs as it does in the single column.
+ * Only for a "/" alone on its line, on a viewport at least 48rem wide (room for three columns of the longest key hints),
+ * and for a fine pointer: a one-line row is 30px, under the 40px a coarse pointer is given. A group not named here
+ * stays in the column of the group before it, so no column can take the order apart.
+ */
+const COLUMN_OF: Record<string, number> = { Recent: 0, "Basic blocks": 0, Lists: 0, Blocks: 1, Links: 2, Actions: 2 };
+const COLUMNS_MEDIA = "(min-width: 48rem) and (pointer: fine)";
+const roomForColumns = () => typeof window.matchMedia === "function" && window.matchMedia(COLUMNS_MEDIA).matches;
+
+type Section = { group: string; commands: Command[] };
+/** Where a row is in columns: its column, and its height there in rows, a group heading counting as one. */
+type Cell = { column: number; slot: number };
+
+/** The rows under one heading each, in order; the first `recent` rows are Recent. */
+function sectionsOf(listed: readonly Command[], recent: number): Section[] {
+  const sections: Section[] = [];
+  listed.forEach((command, index) => {
+    const group = index < recent ? "Recent" : command.group;
+    if (sections.at(-1)?.group !== group) sections.push({ group, commands: [] });
+    sections.at(-1)!.commands.push(command);
+  });
+  return sections;
+}
+
+function columnsOf(sections: readonly Section[]): Section[][] {
+  const columns: Section[][] = [[], [], []];
+  let column = 0;
+  for (const section of sections) {
+    column = Math.max(column, COLUMN_OF[section.group] ?? column);
+    columns[column].push(section);
+  }
+  return columns.filter(rows => rows.length);
+}
+
+/**
+ * Where the list goes (`top`), and the height it is cut to (`maxHeight`, else its own): 4px under the caret when it fits
+ * there, else 4px above it, 8px from the viewport's edge either way; where it fits neither, on the roomier side, cut to
+ * fit, so it never covers the line being typed. A caret scrolled out of sight leaves the list on screen, since it still
+ * takes the keys. `caret` is the "/"'s box and `height` the list's own, both in viewport pixels.
+ */
+export function placeList(caret: { top: number; bottom: number }, height: number, viewport: number): { top: number; maxHeight: number | null } {
+  const roomBelow = viewport - 8 - (caret.bottom + 4);
+  const roomAbove = caret.top - 4 - 8;
+  const cut = height > roomBelow && height > roomAbove;
+  const below = height <= roomBelow || (cut && roomBelow >= roomAbove);
+  const shown = cut ? Math.max(0, below ? roomBelow : roomAbove) : height;
+  const top = below ? caret.bottom + 4 : caret.top - 4 - shown;
+  return { top: Math.min(Math.max(8, top), Math.max(8, viewport - 8 - shown)), maxHeight: cut ? shown : null };
+}
+
+/** A group's heading: muted `caption` text, not an option. */
+function groupHeading(group: string): HTMLElement {
+  const heading = document.createElement("div");
+  heading.className = "px-2 pb-1 pt-2 text-caption text-kh-text-muted";
+  heading.setAttribute("data-slash-group", group);
+  heading.setAttribute("role", "presentation");
+  heading.setAttribute("aria-hidden", "true");
+  heading.textContent = group;
+  return heading;
+}
+
+/**
+ * One option: glyph, label, description, key hint. `oneLine` (columns) keeps the description as screen-reader text, so
+ * what is announced is the same in both layouts.
+ */
+function commandRow(command: Command, id: string, selected: boolean, oneLine: boolean): HTMLElement {
+  const row = document.createElement("div");
+  row.id = id;
+  row.setAttribute("role", "option");
+  row.setAttribute("aria-selected", String(selected));
+  row.className = "kh-slash-option";
+  const text = document.createElement("span"); text.className = "flex min-w-0 flex-col";
+  const label = document.createElement("span"); label.textContent = command.label;
+  if (oneLine) label.className = "truncate";
+  const hint = document.createElement("span"); hint.className = oneLine ? "sr-only" : "text-caption text-kh-text-muted"; hint.textContent = command.hint;
+  text.append(label, hint);
+  const keys = document.createElement("kbd");
+  keys.className = "ml-auto shrink-0 whitespace-nowrap rounded-sm bg-kh-bg-subtle px-1 text-micro text-kh-text-muted";
+  keys.textContent = commandHint(command);
+  row.append(glyph(command.Icon), text, keys);
+  return row;
+}
+
+/** ArrowLeft or ArrowRight: in the next column, wrapping, the row nearest the same height; the upper one on a tie. */
+function sideways(cells: readonly Cell[], active: number, step: 1 | -1): number {
+  const columns = [...new Set(cells.map(cell => cell.column))];
+  const here = cells[active];
+  if (!here || columns.length < 2) return active;
+  const target = columns[(columns.indexOf(here.column) + step + columns.length) % columns.length];
+  let best = active;
+  let distance = Infinity;
+  cells.forEach((cell, index) => {
+    if (cell.column === target && Math.abs(cell.slot - here.slot) < distance) { best = index; distance = Math.abs(cell.slot - here.slot); }
+  });
+  return best;
+}
+
 export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: Ctx) => void } {
   let visible = false;
   let shown: readonly Command[] = [];
+  /** Set while the list is in columns, one per row of `shown`; null for the single column. */
+  let cells: Cell[] | null = null;
+  /** The row the pointer last moved onto, which the footer describes until a key moves the row in force. */
+  let hovered: Command | null = null;
+  /**
+   * Where the pointer was last seen over a row. Every key draws the rows again, and Chrome sends `mouseenter` to a row
+   * drawn under a still pointer; only a move to another place points at a row.
+   */
+  let pointer = { x: Number.NaN, y: Number.NaN };
 
   function choose(view: EditorView, command: Command) {
     const trigger = key.getState(view.state)?.trigger;
@@ -474,11 +582,14 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       popup.setAttribute("aria-label", "Block commands");
       document.body.appendChild(popup);
       const dom = view.dom;
+      let describe: (command?: Command) => void = () => {};
       const restored = new Map<string, string | null>();
       const attrs = ["role", "aria-haspopup", "aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"];
       let ownsAria = false;
       function close() {
         visible = false;
+        cells = null;
+        hovered = null;
         popup.hidden = true;
         if (ownsAria && dom.getAttribute("aria-controls") === popup.id) {
           for (const name of attrs) {
@@ -489,15 +600,24 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         restored.clear();
         ownsAria = false;
       }
+      /** The list's own size, under the stylesheet's cap: measured when its rows or the window change, never on scroll. */
+      let own = { width: 0, height: 0 };
+      function measure() {
+        popup.style.maxHeight = "";
+        own = { width: popup.offsetWidth, height: popup.offsetHeight };
+      }
       function position() {
         const trigger = key.getState(view.state)?.trigger;
         if (!visible || !trigger) return;
         const rect = view.coordsAtPos(trigger.from);
-        const height = popup.offsetHeight;
-        const below = window.innerHeight - rect.bottom - 8;
-        popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - popup.offsetWidth - 8))}px`;
-        popup.style.top = `${Math.max(8, below >= height ? rect.bottom + 4 : rect.top - height - 4)}px`;
+        const { top, maxHeight } = placeList(rect, own.height, window.innerHeight);
+        popup.style.maxHeight = maxHeight === null ? "" : `${maxHeight}px`;
+        popup.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - own.width - 8))}px`;
+        popup.style.top = `${top}px`;
       }
+      // The list's own scrolling moves nothing it is placed by; placing it again then would only cost a layout.
+      const onScroll = (event: Event) => { if (!(event.target instanceof Node && popup.contains(event.target))) position(); };
+      const onResize = () => { if (visible) { measure(); position(); } };
       function sync() {
         const state = key.getState(view.state);
         if (!view.editable || !view.hasFocus() || !state?.trigger || state.dismissed === state.trigger.from || view.composing) { close(); return; }
@@ -506,40 +626,53 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
           command.id !== "toc" || (!state.trigger!.inline && state.trigger!.item === null &&
             sections(view.state.doc).some(h => h.depth <= 4 && h.text)));
         const recent = state.trigger.query ? [] : recentCommands().filter(command => matches.includes(command));
-        shown = [...recent, ...matches.filter(command => !recent.includes(command))];
+        const grouped = sectionsOf([...recent, ...matches.filter(command => !recent.includes(command))], recent.length);
+        // Columns only for a "/" alone on its line with the caret right after it (not after spaces, which the query trims):
+        // there the side arrows have nothing to move over but the "/". Mid-line they are the way back into the words.
+        const bare = !state.trigger.inline && view.state.selection.from === state.trigger.from + 1;
+        const columns = bare && grouped.length && roomForColumns() ? columnsOf(grouped) : null;
+        const laidOut = columns ?? [grouped];
+        shown = laidOut.flat().flatMap(section => section.commands);
+        cells = columns ? [] : null;
         const active = Math.min(state.index, shown.length - 1);
+        // What scrolls (the columns, else the list) is drawn again on every change; it keeps its place, as the single
+        // list did before columns, so only a row out of sight is scrolled to.
+        const scroller = () => popup.querySelector<HTMLElement>(".kh-slash-columns") ?? popup;
+        const kept = visible && Boolean(columns) === (popup.dataset.layout === "columns") ? scroller().scrollTop : 0;
         popup.replaceChildren();
+        if (columns) popup.dataset.layout = "columns"; else delete popup.dataset.layout;
+        // In columns a row is one line; its description is shown here, for the row under the pointer, else the one in force.
+        const footer = columns && document.createElement("div");
+        describe = command => { if (footer) footer.textContent = command?.hint ?? ""; };
+        const grid = columns && popup.appendChild(document.createElement("div"));
+        if (grid) { grid.className = "kh-slash-columns"; grid.setAttribute("role", "presentation"); }
         const rows: HTMLElement[] = [];
-        let group = "";
-        shown.forEach((command, index) => {
-          const nextGroup = index < recent.length ? "Recent" : command.group;
-          if (nextGroup !== group) {
-            group = nextGroup;
-            const heading = document.createElement("div");
-            heading.className = "px-2 pb-1 pt-2 text-caption text-kh-text-muted";
-            heading.setAttribute("data-slash-group", group);
-            heading.setAttribute("role", "presentation");
-            heading.setAttribute("aria-hidden", "true");
-            heading.textContent = group;
-            popup.appendChild(heading);
+        laidOut.forEach((column, columnIndex) => {
+          const parent = grid ? grid.appendChild(document.createElement("div")) : popup;
+          if (grid) { parent.className = "kh-slash-column"; parent.setAttribute("role", "presentation"); }
+          let slot = 0;
+          for (const section of column) {
+            parent.appendChild(groupHeading(section.group));
+            slot++;
+            for (const command of section.commands) {
+              cells?.push({ column: columnIndex, slot: slot++ });
+              const row = commandRow(command, `${popup.id}-${rows.length}`, rows.length === active, Boolean(columns));
+              row.addEventListener("mousedown", event => { if (event.button === 0) { event.preventDefault(); choose(view, command); } });
+              if (footer) row.addEventListener("mousemove", event => {
+                const moved = event.clientX !== pointer.x || event.clientY !== pointer.y;
+                pointer = { x: event.clientX, y: event.clientY };
+                if (moved && hovered !== command) { hovered = command; describe(command); }
+              });
+              rows.push(parent.appendChild(row));
+            }
           }
-          const row = document.createElement("div");
-          row.id = `${popup.id}-${index}`;
-          row.setAttribute("role", "option");
-          row.setAttribute("aria-selected", String(index === active));
-          row.className = "kh-slash-option";
-          const text = document.createElement("span"); text.className = "flex min-w-0 flex-col";
-          const label = document.createElement("span"); label.textContent = command.label;
-          const hint = document.createElement("span"); hint.className = "text-caption text-kh-text-muted"; hint.textContent = command.hint;
-          text.append(label, hint);
-          const keys = document.createElement("kbd");
-          keys.className = "ml-auto shrink-0 whitespace-nowrap rounded-sm bg-kh-bg-subtle px-1 text-micro text-kh-text-muted";
-          keys.textContent = commandHint(command);
-          row.append(glyph(command.Icon), text, keys);
-          row.addEventListener("mousedown", event => { if (event.button === 0) { event.preventDefault(); choose(view, command); } });
-          popup.appendChild(row);
-          rows.push(row);
         });
+        if (footer) {
+          footer.className = "kh-slash-footer";
+          footer.setAttribute("aria-hidden", "true");
+          popup.appendChild(footer);
+          describe(hovered && shown.includes(hovered) ? hovered : shown[active]);
+        }
         if (!shown.length) {
           const message = document.createElement("div"); message.className = "px-3 py-2 text-body-sm text-kh-text-muted"; message.textContent = "No matching commands"; popup.appendChild(message);
         }
@@ -548,21 +681,24 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         if (!ownsAria) { for (const name of attrs) restored.set(name, dom.getAttribute(name)); ownsAria = true; }
         dom.setAttribute("role", "combobox"); dom.setAttribute("aria-haspopup", "listbox"); dom.setAttribute("aria-autocomplete", "list"); dom.setAttribute("aria-expanded", "true"); dom.setAttribute("aria-controls", popup.id);
         if (active >= 0) dom.setAttribute("aria-activedescendant", `${popup.id}-${active}`); else dom.removeAttribute("aria-activedescendant");
+        measure();
         position();
+        scroller().scrollTop = kept;
         rows[active]?.scrollIntoView?.({ block: "nearest" });
       }
       const keepCaret = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };
       popup.addEventListener("mousedown", keepCaret);
+      popup.addEventListener("mouseleave", () => { hovered = null; describe(shown[Math.min(key.getState(view.state)?.index ?? 0, shown.length - 1)]); });
       // Leaving the editor lets go of a list `+` opened: a lone "/" is taken back, a "/query" stays as if typed.
       const blur = () => { close(); if (key.getState(view.state)?.added != null) view.dispatch(view.state.tr.setMeta(key, { release: true })); };
       dom.addEventListener("focus", sync); dom.addEventListener("blur", blur);
       dom.addEventListener("compositionstart", close); dom.addEventListener("compositionend", sync);
-      window.addEventListener("scroll", position, true); window.addEventListener("resize", position);
+      window.addEventListener("scroll", onScroll, true); window.addEventListener("resize", onResize);
       return { update: sync, destroy() {
         close(); popup.remove();
         dom.removeEventListener("focus", sync); dom.removeEventListener("blur", blur);
         dom.removeEventListener("compositionstart", close); dom.removeEventListener("compositionend", sync);
-        window.removeEventListener("scroll", position, true); window.removeEventListener("resize", position);
+        window.removeEventListener("scroll", onScroll, true); window.removeEventListener("resize", onResize);
       } };
     },
   }));
@@ -573,7 +709,10 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         if (event.key === "Escape") { event.stopPropagation(); view.dispatch(view.state.tr.setMeta(key, { dismiss: true })); return true; }
         if (shown.length && !event.shiftKey) {
           const active = Math.min(state.index, shown.length - 1);
+          if (event.key.startsWith("Arrow")) hovered = null;
           if (event.key === "ArrowDown" || event.key === "ArrowUp") { view.dispatch(view.state.tr.setMeta(key, { index: (active + (event.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length })); return true; }
+          // Only in columns, for a "/" alone on its line: the caret has nothing to move over but the "/".
+          if (cells && (event.key === "ArrowRight" || event.key === "ArrowLeft")) { view.dispatch(view.state.tr.setMeta(key, { index: sideways(cells, active, event.key === "ArrowRight" ? 1 : -1) })); return true; }
           if (event.key === "Enter" || event.key === "Tab") { choose(view, shown[active]); return true; }
         }
       }

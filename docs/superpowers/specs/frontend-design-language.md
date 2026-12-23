@@ -1068,6 +1068,32 @@ matches a row's label or words anywhere, or one of its aliases by prefix —
 rows an alias matches come first, so `/h2` or `/ol` with Enter is the block it
 names (decision 16).
 
+For a `/` alone on its line with the caret right after it, on a viewport at least 48rem
+wide and for a fine pointer, the list is laid out in three columns
+(`2026-12-24-slash-menu-columns-design.md`):
+
+- The columns are the single list wrapped at group boundaries, in its own
+  order: Recent, Basic blocks and Lists; Blocks; Links and Actions. ArrowDown
+  runs as in the single column, into the top of the next column.
+- The columns are equal, each as wide as its widest row (about 38rem in all
+  with macOS key hints, 45rem with `Ctrl+Alt+1`), so no label is cut. The list
+  is at most 31rem tall, so every row is in sight unless `placeList` cuts it.
+- Rows are one line (glyph, label, key hint). The description is screen-reader
+  text in the row, and an `aria-hidden` footer shows it for the row under the
+  pointer, else the row in force.
+- ArrowLeft and ArrowRight move to the nearest row at the same height in the
+  next column, wrapping. They are the list's only here.
+- A query, a `/` mid-line, a narrower viewport or a coarse pointer gives the
+  single ranked column above, whose two-line rows keep a touch target's height.
+
+Either layout goes 4px under the caret when it fits, else above it, and stays
+at least 8px inside the viewport. Where it fits neither, it goes on the roomier
+side, cut to fit, and never covers the line being typed (`placeList`). In
+columns only the columns scroll, and keep their place when drawn again; the
+footer stays under them. The footer describes the row the pointer last moved
+onto until an arrow key moves the row in force; a row drawn under a still
+pointer is not pointed at.
+
 In a list item the list answers as Turn into does. A choice made with the
 `/query` alone in the item turns the item (its own list kind keeps it, another
 list kind moves it into a list of its own, any other block splits the list

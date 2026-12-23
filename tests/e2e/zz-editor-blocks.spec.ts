@@ -336,6 +336,137 @@ test.describe("blocks in the rendered editor", () => {
     expect(markdown).not.toContain("/quo");
     await expect(page.locator("article").first().locator("blockquote")).toHaveText("Quoted words", ROUND_TRIP);
   });
+
+  // 2026-12-24 slash menu columns spec: with nothing after "/", the list is three columns, all in sight.
+  test('"/" alone lays every block out in three columns, picked across with the side arrows, never over the line', async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const url = await createNote(page, workspaceId, unique("Columns"), "Opening line.");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openEditor(page, url);
+    const surface = composer(page).locator('.ProseMirror[aria-label="Content"]');
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Add block below" }).click();
+    const list = page.getByRole("listbox", { name: "Block commands" });
+    await expect(list).toBeVisible();
+    await expect(list).toHaveAttribute("data-layout", "columns");
+
+    const layout = await list.evaluate((element) => {
+      const columns = [...element.querySelectorAll<HTMLElement>(".kh-slash-column")].map((column) => column.getBoundingClientRect());
+      const box = element.getBoundingClientRect();
+      const labels = [...element.querySelectorAll<HTMLElement>('[role="option"] span span:first-child')];
+      return {
+        lefts: columns.map((column) => Math.round(column.left)),
+        tops: columns.map((column) => Math.round(column.top)),
+        scrolls: [element, element.querySelector(".kh-slash-columns")!].some((area) => area.scrollHeight > area.clientHeight),
+        inside: [...element.querySelectorAll<HTMLElement>('[role="option"]')].every((row) => {
+          const rect = row.getBoundingClientRect();
+          return rect.top >= box.top && rect.bottom <= box.bottom && rect.left >= box.left && rect.right <= box.right;
+        }),
+        cut: labels.filter((label) => label.scrollWidth > label.clientWidth).map((label) => label.textContent),
+      };
+    });
+    expect(layout.lefts).toHaveLength(3);
+    expect(layout.lefts[0]).toBeLessThan(layout.lefts[1]);
+    expect(layout.lefts[1]).toBeLessThan(layout.lefts[2]);
+    expect(new Set(layout.tops).size).toBe(1);
+    expect(layout).toMatchObject({ scrolls: false, inside: true, cut: [] });
+
+    // A short window: the list fits neither under nor above the line, so it takes the roomier side, cut to fit and
+    // scrolling, and never covers the "/" being typed. The window is made 48px too short for it below the line, from
+    // where the line and the list are on this page, so fonts and page chrome cannot turn it into a list that fits.
+    const line = surface.locator("p").nth(1);
+    const [lineAt, natural] = [(await line.boundingBox())!, (await list.boundingBox())!.height];
+    expect(lineAt.y - 12, "the list must not fit above the line either").toBeLessThan(natural);
+    const short = Math.floor(lineAt.y + lineAt.height + 12 + natural - 48);
+    await page.setViewportSize({ width: 1440, height: short });
+    // Read in one go in the page, so the resize cannot land between reads; on failure the boxes are the message.
+    const columns = list.locator(".kh-slash-columns");
+    await expect.poll(() => list.evaluate((element, [lineTop, lineBottom, height]) => {
+      const box = element.getBoundingClientRect();
+      const area = element.querySelector(".kh-slash-columns")!;
+      const clear = box.top >= lineBottom || box.bottom <= lineTop;
+      const ok = clear && box.top >= 0 && box.bottom <= height && area.scrollHeight > area.clientHeight;
+      return ok ? "cut, clear of the line" : JSON.stringify({ list: [box.top, box.bottom], line: [lineTop, lineBottom], height, scroll: [area.scrollHeight, area.clientHeight] });
+    }, [lineAt.y, lineAt.y + lineAt.height, short])).toBe("cut, clear of the line");
+    // Only the columns scroll; the footer stays under them.
+    await expect(list.locator(".kh-slash-footer")).toBeInViewport();
+    // The last row of the tallest column, scrolled to by the keys, is in sight above the footer, and stays there:
+    // the list's own scrolling does not place it again.
+    const selected = list.locator('[role="option"][aria-selected="true"]');
+    await page.keyboard.press("ArrowRight");
+    for (let step = 0; step < 9; step++) await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Diagram/);
+    // Read in one go in the page, so a redraw between reads cannot split them; on failure the boxes are the message.
+    const inSight = () => list.evaluate((element) => {
+      const box = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+      const [row, area, foot] = [box('[role="option"][aria-selected="true"]'), box(".kh-slash-columns"), box(".kh-slash-footer")];
+      const scrolled = element.querySelector(".kh-slash-columns")!.scrollTop;
+      const ok = row.top >= area.top - 1 && row.bottom <= area.bottom + 1 && row.bottom <= foot.top + 1 && scrolled > 0;
+      return ok ? "in sight" : JSON.stringify({ row: [row.top, row.bottom], area: [area.top, area.bottom], foot: foot.top, scrolled });
+    });
+    await expect.poll(inSight).toBe("in sight");
+    await page.waitForTimeout(200);
+    expect(await inSight()).toBe("in sight");
+    // A row already in sight is not scrolled to: ArrowUp from Diagram leaves the columns where they were.
+    const scrolledAtDiagram = await columns.evaluate((element) => element.scrollTop);
+    await page.keyboard.press("ArrowUp");
+    await expect(selected).not.toHaveText(/^Diagram/);
+    expect(await columns.evaluate((element) => element.scrollTop)).toBe(scrolledAtDiagram);
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Diagram/);
+    await page.keyboard.press("ArrowLeft");
+    for (let step = 0; step < 7; step++) await page.keyboard.press("ArrowUp");
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect.poll(() => columns.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
+
+    // The columns are the single list wrapped: Basic blocks and Lists, Blocks, Links and Actions.
+    await expect(selected).toHaveText(/^Text/);
+    // The footer follows the keys while the pointer rests over the list: rows drawn again under a still pointer are not
+    // pointed at.
+    const footer = list.locator(".kh-slash-footer");
+    await list.getByRole("option", { name: /^Diagram/ }).hover();
+    await expect(footer).toHaveText("A Mermaid diagram");
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).toHaveText(/^Quote/);
+    await page.waitForTimeout(200);
+    expect(await footer.textContent()).toBe("A block quotation");
+    await page.mouse.move(4, 4);
+    await expect(footer).toHaveText("A block quotation");
+    await page.keyboard.press("ArrowRight");
+    await expect(selected).toHaveText(/^Page link/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(selected).toHaveText(/^Quote/);
+    await page.keyboard.press("ArrowLeft");
+    await expect(selected).toHaveText(/^Text/);
+    for (let step = 0; step < 5; step++) await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Bulleted list/);
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await page.keyboard.type("Picked across");
+    await expect(surface.locator("li")).toHaveText("Picked across");
+    expect(await save(page)).toMatch(/^- Picked across$/m);
+
+    // A "/" mid-line is the single column, and ArrowLeft goes back into the words.
+    await page.keyboard.type(" /");
+    await expect(list).toBeVisible();
+    await expect(list).not.toHaveAttribute("data-layout", "columns");
+    await page.keyboard.press("ArrowLeft");
+    await expect(list).toBeHidden();
+    await page.keyboard.press("ArrowRight");
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+
+    // A window under 48rem keeps the single ranked column for a "/" alone on its line too.
+    await page.keyboard.press("Enter");
+    await page.setViewportSize({ width: 700, height: 900 });
+    await page.keyboard.type("/");
+    await expect(list).toBeVisible();
+    await expect(list).not.toHaveAttribute("data-layout", "columns");
+    await expect(list.locator(".kh-slash-column")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+  });
 });
 
 

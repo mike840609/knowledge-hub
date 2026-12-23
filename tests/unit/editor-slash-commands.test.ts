@@ -6,10 +6,10 @@ import { TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Blockquote } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { turnBlockInto } from "@/components/knowledge/editor/block-actions";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
-import { matchingCommands, openBlockList, slashCommands } from "@/components/knowledge/editor/slash-commands";
+import { matchingCommands, openBlockList, placeList, slashCommands } from "@/components/knowledge/editor/slash-commands";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { calloutMarker } from "@/shared/markdown/remark-callouts";
 
@@ -801,4 +801,214 @@ it("turns plain text into a Toggle and puts the caret in its body", async () => 
   expect(editor.getMarkdown()).toContain("<summary>Before here</summary>");
   expect(undo(view.state, view.dispatch)).toBe(true);
   expect(view.state.doc.eq(before)).toBe(true);
+});
+
+// 2026-12-24 slash menu columns spec: a "/" alone on its line, on a wide viewport, lays the list out in three columns.
+describe("the unfiltered list in columns", () => {
+  /** A viewport at least 48rem wide with a fine pointer, or (`false`) a narrower one or a coarse pointer. */
+  function viewport(wide: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: wide && query === "(min-width: 48rem) and (pointer: fine)", media: query, addEventListener() {}, removeEventListener() {} }));
+  }
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const columnGroups = () => [...menu().querySelectorAll(".kh-slash-column")]
+    .map(column => [...column.querySelectorAll("[data-slash-group]")].map(group => group.textContent));
+  const labels = () => [...menu().querySelectorAll('[role="option"]')].map(row => row.querySelector("span span")?.textContent);
+  const inForce = () => menu().querySelector('[aria-selected="true"] span span')?.textContent;
+  const footer = () => menu().querySelector<HTMLElement>(".kh-slash-footer");
+  /** Presses `name` and says whether the list took it (ProseMirror cancels a key a handler took). */
+  function press(dom: HTMLElement, name: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+    dom.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+  async function opened(wide = true) {
+    viewport(wide);
+    const editing = await open();
+    editing.view.dispatch(editing.view.state.tr.insertText("/"));
+    return editing;
+  }
+
+  it("wraps the list into columns at group boundaries, in its own order: Basic blocks and Lists, Blocks, Links and Actions", async () => {
+    await opened();
+    expect(menu().dataset.layout).toBe("columns");
+    expect(columnGroups()).toEqual([["Basic blocks", "Lists"], ["Blocks"], ["Links", "Actions"]]);
+    const wrapped = labels();
+    expect(wrapped).toHaveLength(25);
+    await opened(false);
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(labels()).toEqual(wrapped);
+  });
+
+  it("starts on the first row, and ArrowDown runs down one column into the top of the next, wrapping at the ends", async () => {
+    const { view } = await opened();
+    expect(inForce()).toBe("Text");
+    for (let step = 0; step < 7; step++) press(view.dom, "ArrowDown");
+    expect(inForce()).toBe("To-do list");
+    press(view.dom, "ArrowDown");
+    expect(inForce()).toBe("Quote");
+    press(view.dom, "ArrowUp");
+    expect(inForce()).toBe("To-do list");
+    const top = await opened();
+    press(top.view.dom, "ArrowUp");
+    expect(inForce()).toBe("Turn into quote");
+  });
+
+  it("moves sideways to the row at the same height in the next column, wrapping, the upper one on a tie", async () => {
+    const { view } = await opened();
+    const walk = (...keys: string[]) => keys.map(name => { expect(press(view.dom, name)).toBe(true); return inForce(); });
+    expect(walk("ArrowRight", "ArrowRight", "ArrowRight")).toEqual(["Quote", "Page link", "Text"]);
+    expect(walk("ArrowLeft", "ArrowLeft")).toEqual(["Page link", "Quote"]);
+    // Code is level with the Actions heading: Page link above it and Duplicate below are as near; the upper wins.
+    expect(walk("ArrowDown", "ArrowRight")).toEqual(["Code", "Page link"]);
+    // Past the end of a shorter column, the nearest row is its last.
+    walk("ArrowLeft");
+    for (let step = 0; step < 9; step++) press(view.dom, "ArrowDown");
+    expect(inForce()).toBe("Diagram");
+    expect(walk("ArrowRight", "ArrowLeft", "ArrowLeft", "ArrowLeft")).toEqual(["Turn into quote", "Toggle heading 3", "Numbered list", "Turn into quote"]);
+  });
+
+  it("picks what ArrowRight chose with Enter, and leaves a modified arrow to the editor", async () => {
+    const { view } = await opened();
+    expect(press(view.dom, "ArrowRight", { shiftKey: true })).toBe(false);
+    expect(inForce()).toBe("Text");
+    press(view.dom, "ArrowRight");
+    press(view.dom, "Enter");
+    expect(view.state.doc.firstChild?.type.name).toBe("blockquote");
+    expect(menu().hidden).toBe(true);
+  });
+
+  it("keeps each row's description as its text, shown for the row in force or under the pointer in a footer", async () => {
+    const { view } = await opened();
+    const rows = [...menu().querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(rows[0].textContent).toBe("TextPlain paragraph/p");
+    expect(rows[0].querySelector("span span + span")?.className).toBe("sr-only");
+    expect(footer()?.getAttribute("aria-hidden")).toBe("true");
+    expect(footer()?.textContent).toBe("Plain paragraph");
+    press(view.dom, "ArrowRight");
+    expect(footer()?.textContent).toBe("A block quotation");
+    const row = (label: string) => [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.querySelector("span span")?.textContent === label)!;
+    const pointAt = (label: string, x: number, y: number) => row(label).dispatchEvent(new MouseEvent("mousemove", { clientX: x, clientY: y, bubbles: true }));
+    pointAt("Diagram", 300, 200);
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+    // The rows are drawn again on any change; the pointer still rests on Diagram.
+    view.dispatch(view.state.tr);
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+    // A key that moves the row in force takes the footer back.
+    press(view.dom, "ArrowRight");
+    expect(inForce()).toBe("Page link");
+    expect(footer()?.textContent).toBe("Another page in this workspace");
+    pointAt("Text", 40, 60);
+    expect(footer()?.textContent).toBe("Plain paragraph");
+    menu().dispatchEvent(new MouseEvent("mouseleave"));
+    expect(footer()?.textContent).toBe("Another page in this workspace");
+  });
+
+  it("keeps the footer on the row in force when rows are drawn again under a still pointer", async () => {
+    const { view } = await opened();
+    const row = (label: string) => [...menu().querySelectorAll<HTMLElement>('[role="option"]')].find(option => option.querySelector("span span")?.textContent === label)!;
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+    press(view.dom, "ArrowRight");
+    expect(footer()?.textContent).toBe("A block quotation");
+    // What Chrome sends a row drawn under the still pointer, and a move event at the same place: neither points at it.
+    row("Diagram").dispatchEvent(new MouseEvent("mouseenter"));
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 300, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A block quotation");
+    // A pointer that moves points again.
+    row("Diagram").dispatchEvent(new MouseEvent("mousemove", { clientX: 301, clientY: 200, bubbles: true }));
+    expect(footer()?.textContent).toBe("A Mermaid diagram");
+  });
+
+  it("puts Recent above Basic blocks in the first column", async () => {
+    viewport(true);
+    const first = await open();
+    first.view.dispatch(first.view.state.tr.insertText("/quote"));
+    key(first.view.dom, "Enter");
+    await opened();
+    expect(columnGroups()[0]).toEqual(["Recent", "Basic blocks", "Lists"]);
+    expect(inForce()).toBe("Quote");
+  });
+
+  it("is the single ranked column once something is typed, where the side arrows are the editor's", async () => {
+    const { view } = await opened();
+    view.dispatch(view.state.tr.insertText("h"));
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(menu().querySelector(".kh-slash-column, .kh-slash-footer")).toBeNull();
+    expect(inForce()).toBe("Heading 1");
+    expect(press(view.dom, "ArrowRight")).toBe(false);
+    expect(menu().querySelector('[role="option"] span span + span')?.className).toBe("text-caption text-kh-text-muted");
+  });
+
+  it("is the single column when spaces follow the \"/\", though the query they make is empty", async () => {
+    const { view } = await opened();
+    view.dispatch(view.state.tr.insertText("  "));
+    expect(menu().hidden).toBe(false);
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(press(view.dom, "ArrowLeft")).toBe(false);
+  });
+
+  it("is the single column for a \"/\" mid-line, where the side arrows go back into the words", async () => {
+    viewport(true);
+    const { view } = await open("Some words");
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+    view.dispatch(view.state.tr.insertText(" /"));
+    expect(menu().hidden).toBe(false);
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(menu().querySelector(".kh-slash-column, .kh-slash-footer")).toBeNull();
+    expect(press(view.dom, "ArrowLeft")).toBe(false);
+  });
+
+  it("lays out a list item's own \"/\" line in columns too", async () => {
+    viewport(true);
+    const { view } = await open("- one\n");
+    view.dispatch(view.state.tr.setSelection(TextSelection.atEnd(view.state.doc)));
+    view.dispatch(view.state.tr.split(view.state.selection.from, 2));
+    view.dispatch(view.state.tr.insertText("/"));
+    expect(menu().hidden).toBe(false);
+    expect(menu().dataset.layout).toBe("columns");
+  });
+
+  it("is the single column on a narrow viewport, or for a coarse pointer", async () => {
+    const { view } = await opened(false);
+    expect(menu().dataset.layout).toBeUndefined();
+    expect(menu().querySelector(".kh-slash-column, .kh-slash-footer")).toBeNull();
+    expect([...menu().querySelectorAll("[data-slash-group]")].map(group => group.textContent)).toEqual(["Basic blocks", "Lists", "Blocks", "Links", "Actions"]);
+    expect(press(view.dom, "ArrowRight")).toBe(false);
+  });
+});
+
+// The same spec, decision 7: the list never covers the line being typed, and stays on screen.
+describe("where the list goes", () => {
+  const caret = (top: number) => ({ top, bottom: top + 20 });
+
+  it("goes 4px under the caret when it fits there, and 4px above it when only that fits", () => {
+    expect(placeList(caret(100), 400, 900)).toEqual({ top: 124, maxHeight: null });
+    expect(placeList(caret(600), 400, 900)).toEqual({ top: 196, maxHeight: null });
+  });
+
+  it("fits with 8px to the viewport's edge on either side, and one pixel more is cut", () => {
+    expect(placeList(caret(100), 900 - 8 - 124, 900)).toEqual({ top: 124, maxHeight: null });
+    expect(placeList(caret(100), 900 - 8 - 124 + 1, 900)).toEqual({ top: 124, maxHeight: 768 });
+    expect(placeList(caret(500), 500 - 4 - 8, 800)).toEqual({ top: 8, maxHeight: null });
+  });
+
+  it("where it fits neither, takes the roomier side and is cut to fit it, never over the caret's line", () => {
+    // 800px tall, the caret mid-screen: 368px below, 388px above, for a list of 485px.
+    const above = placeList(caret(400), 485, 800);
+    expect(above).toEqual({ top: 8, maxHeight: 388 });
+    expect(above.top + above.maxHeight!).toBeLessThanOrEqual(400 - 4);
+    const below = placeList(caret(300), 485, 800);
+    expect(below).toEqual({ top: 324, maxHeight: 468 });
+    expect(below.top + below.maxHeight!).toBeLessThanOrEqual(800 - 8);
+  });
+
+  it("stays on screen when the caret has scrolled out of sight above or below", () => {
+    expect(placeList(caret(-200), 400, 900)).toEqual({ top: 8, maxHeight: null });
+    expect(placeList(caret(1200), 400, 900)).toEqual({ top: 900 - 8 - 400, maxHeight: null });
+  });
+
+  it("never asks for a negative height", () => {
+    expect(placeList(caret(2), 300, 30).maxHeight).toBeGreaterThanOrEqual(0);
+  });
 });

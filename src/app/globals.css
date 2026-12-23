@@ -1468,6 +1468,18 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 .kh-block-move-menu button[aria-current="true"], .kh-block-move-menu button[aria-checked="true"] { @apply bg-kh-bg-selected font-medium text-kh-selected-text; }
 .kh-block-menu-separator { height: 1px; margin: 4px; background: var(--kh-border); }
 .kh-slash-menu { width: 18rem; max-width: calc(100vw - 1rem); max-height: min(24rem, 60vh); overflow-y: auto; }
+/* For a "/" alone on its line on a viewport at least 48rem wide, the list is three columns of one-line rows, every row in
+   sight, and a footer line says what the row in force does (2026-12-24 slash menu columns spec). Equal columns as wide
+   as the widest row needs (`1fr` under `max-content`), so no label is cut on any platform's key hints; the footer
+   takes no part in that width. */
+.kh-slash-menu[data-layout="columns"] { width: max-content; max-height: 31rem; }
+/* Only the columns scroll, when the list is cut to fit (placeList, which also keeps it inside a short viewport): the
+   footer stays under them and never covers the row in force. Unhidden only, so the `[hidden]` rule still hides the
+   list, and on screens only, so print still does. */
+@media screen { .kh-slash-menu[data-layout="columns"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; } }
+.kh-slash-columns { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; column-gap: 4px; align-items: start; min-height: 0; overflow-y: auto; }
+.kh-slash-menu[data-layout="columns"] .kh-slash-option { @apply px-2; }
+.kh-slash-footer { contain: inline-size; flex: none; @apply mt-1 truncate border-t border-kh-border px-2 py-1 text-caption text-kh-text-muted; }
 /* The block action search (2026-12-05 spec): the grip menu's popup, holding a field above a list of options. */
 .kh-block-search { width: 18rem; max-width: calc(100vw - 1rem); }
 .kh-block-search-list { margin-top: 4px; max-height: min(20rem, 50vh); overflow-y: auto; }
