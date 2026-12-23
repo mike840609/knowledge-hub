@@ -1419,14 +1419,6 @@ for the palette, which is placed and padded differently. `Dialog` and
 `AlertDialog` are different roots, so it is the look that is shared, as with
 tabs.
 
-**What a button of the page asks for opens under that button.** A small form that belongs to one button — sharing, a
-page's icon, saved searches — is a popover beside it (`lg`, `popover`), so the page stays in view and undimmed; the
-button keeps its open look while it is up. A dialog is for what replaces the page's work until it is answered, and for
-the same content asked for from a menu or ⌘K, where no button is left to open under: Share is both, from one component
-(`requestShare(target, anchor?)`, `2026-12-23-share-popover-design.md`). One that holds a form traps Tab and has the ×
-of a dialog; none has a Done, which would do what the × and Escape do. What it says under a form is one short paragraph,
-and a fact the reader must weigh, such as who a link opens for, is never behind a disclosure.
-
 **A dialog has a way out in its corner.** Every centred dialog ends its popup
 with `DialogCloseButton` (`components/ui/dialog-close.tsx`): an `sm` ghost ×
 level with the title, beside Escape and the footer's Cancel, disabled while the

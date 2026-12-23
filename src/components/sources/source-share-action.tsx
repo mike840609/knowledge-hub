@@ -16,7 +16,7 @@ function useCanShareSource(status: string) {
 export function SourceShareAction({ sourceId, sourceName, status }: Props) {
   const allowed = useCanShareSource(status);
   if (!allowed) return null;
-  return <button type="button" aria-label={`Share source ${sourceName}`} className={buttonClasses({ variant: "ghost", icon: true })} aria-haspopup="dialog" onClick={(event) => requestShare({ sourceId, name: sourceName }, event.currentTarget)}><Share2 size={16} aria-hidden="true" /></button>;
+  return <button type="button" aria-label={`Share source ${sourceName}`} className={buttonClasses({ variant: "ghost", icon: true })} onClick={() => requestShare({ sourceId, name: sourceName })}><Share2 size={16} aria-hidden="true" /></button>;
 }
 
 export function SourceSharedMarker({ workspaceId, sourceId, status }: Omit<Props, "sourceName">) {

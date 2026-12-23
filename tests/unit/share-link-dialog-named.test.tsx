@@ -110,12 +110,12 @@ const click = (label: string) => act(async () => { byText<HTMLButtonElement>("bu
 
 it("shows an empty public list, then only per-link revocation for one public link", async () => {
   await open();
-  expect(createSummary()).toMatch(/without signing in.*expires after 30 days.*latest version.*Markdown.*frontmatter.*download/i);
+  expect(createSummary()).toMatch(/without signing in.*expires after 30 days.*download.*Markdown.*frontmatter/i);
   expect(document.body.textContent).toContain("Current access");
   expect(document.body.textContent).toContain("No active public links");
   expect(byText("button", "Revoke all public links")).toBeUndefined();
   await act(async () => { mode("Specific people").click(); });
-  expect(createSummary()).toMatch(/people you choose.*after signing in.*does not expire.*latest version.*Markdown.*frontmatter.*download/i);
+  expect(createSummary()).toMatch(/after signing in.*no expiry.*download.*Markdown.*frontmatter/i);
   await act(async () => { mode("Anyone with the link").click(); });
   await click("Create link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
@@ -202,7 +202,8 @@ it("a named link's row says no expiry and how many people, and copies the /open 
   const row = document.querySelector<HTMLElement>('[data-share-link="/s/tok-new"]')!;
   expect(row.textContent).toContain("No expiry");
   expect(row.textContent).toContain("1 person");
-  expect(row.querySelector("input[readonly]")).toBeNull();
+  const field = row.querySelector<HTMLInputElement>("input[readonly]")!;
+  expect(field.value).toBe(`${window.location.origin}/s/tok-new/open`);
   await act(async () => { byText<HTMLButtonElement>("button", "Copy link")!.click(); });
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok-new/open`);
 });
@@ -335,34 +336,16 @@ it("excludes named and inactive links from the public bulk action threshold", as
   expect(byText("button", "Revoke all public links")).toBeUndefined();
 });
 
-it("shows a link's address only when the clipboard refuses it, until a copy works", async () => {
+it("reveals the correct URL for manual copying when clipboard access fails", async () => {
   existingLinks = [link({ id: "one", path: "/s/one" }), link({ id: "two", path: "/s/two" })];
   await open();
-  const address = (path: string) => document.querySelector<HTMLInputElement>(`[data-share-link="${path}"] input[readonly]`);
-  expect(address("/s/one")).toBeNull();
-  writeText.mockRejectedValueOnce(new Error("blocked"));
+  writeText.mockRejectedValue(new Error("blocked"));
   await click("Copy link");
-  expect(address("/s/one")?.value).toBe(`${window.location.origin}/s/one`);
-  expect(address("/s/two")).toBeNull();
-  expect(document.querySelector('[role="alert"]')?.textContent).toContain("copy it manually");
+  expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')?.open).toBe(true);
+  expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/two"] details')?.open).toBe(false);
+  const details = document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')!;
+  await act(async () => { details.open = false; });
+  await flush();
   await click("Copy link");
-  expect(address("/s/one")).toBeNull();
-  expect(document.querySelector('[role="alert"]')).toBeNull();
-});
-
-it("says each link's views on its own line", async () => {
-  existingLinks = [link({ id: "one", totalViews: 3 })];
-  await open();
-  expect(document.querySelector("[data-share-link]")!.textContent).toContain("No expiry · 3 views");
-});
-
-it.each([
-  [{ reviewReadAvailable: true, reviewWritesEnabled: true }, /Comments can be read; adding one needs a sign-in\./],
-  [{ reviewReadAvailable: true, reviewWritesEnabled: false }, /Comments can be read; adding them is off\./],
-] as const)("says what a link does with comments", async (capability, words) => {
-  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], ...capability }));
-  await open();
-  expect(createSummary()).toMatch(words);
-  await act(async () => { mode("Specific people").click(); });
-  expect(createSummary()).not.toMatch(/comment/i);
+  expect(details.open).toBe(true);
 });

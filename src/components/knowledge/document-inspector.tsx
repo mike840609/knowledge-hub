@@ -579,7 +579,7 @@ export function DocumentDetailClient({
             onDetailsClick={toggleInspector}
             linkSummary={linkSummary}
             onLinksClick={openLinks}
-            onShareClick={canShare ? (button) => requestShare({ documentId: inspectorData.documentId }, button) : null}
+            onShareClick={canShare ? () => requestShare({ documentId: inspectorData.documentId }) : null}
             readOnly={readOnly}
             syncHref={syncHref}
             contentOwnsTitle={contentOwnsTitle}

@@ -110,7 +110,7 @@ test.describe("named-recipient share, end to end", () => {
     const dialog = await chooseSpecificPeople(page);
     // The suggestions float over the form, so the Create button stays put; and they open whichever way
     // keeps every row inside the dialog, which would otherwise clip them.
-    // Measured once the links below have loaded, since the popover grows while they do.
+    // Measured once the links below have loaded, since the centred dialog moves while they do.
     await expect(dialog.getByText("No active public links")).toBeVisible(ROUND_TRIP);
     const create = dialog.getByRole("button", { name: "Create link" });
     const before = (await create.boundingBox())!;
@@ -132,10 +132,7 @@ test.describe("named-recipient share, end to end", () => {
     await expect(item).toContainText("2 people", ROUND_TRIP);
     const token = (await item.getAttribute("data-share-link"))!.slice("/s/".length);
     expect(token).toMatch(/^[0-9a-f-]{36}$/);
-    // The address is not shown until the browser refuses to copy it.
-    await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveCount(0);
-    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("blocked")); });
-    await item.getByRole("button", { name: "Copy link" }).click();
+    await item.getByText(/Link details/).click();
     await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveValue(`${owner}/s/${token}/open`);
 
     // A's Inbox says so, and the entry opens the share in the Hub.
@@ -247,32 +244,6 @@ test.describe("named-recipient share, end to end", () => {
     await expect(page).toHaveURL(`${outsider}/w/${outsiderWorkspace}/shares/${token}`, ROUND_TRIP);
     await openReviewDiscussions(page);
     await expect(page.locator("[data-review-thread]").getByText(body, { exact: true })).toBeVisible(ROUND_TRIP);
-  });
-
-  test("revoking a folder's named link fits a phone, and still says which link it is", async ({ page, request }) => {
-    const owner = phase3Origin("reviewOwner");
-    await personalWorkspace(request, phase3Origin(A));
-    const ownerWorkspace = await personalWorkspace(request, owner);
-    const name = `Phone F ${Date.now()}`;
-    const folder = await request.post(`${owner}/api/workspaces/${ownerWorkspace}/folders`, { data: { name, parentId: null } });
-    expect(folder.status()).toBe(201);
-    const folderId = ((await folder.json()) as { treeNodeId: string }).treeNodeId;
-    const inside = await apiDocument(request, owner, ownerWorkspace, `Phone D ${Date.now()}`, "Body.", folderId);
-    const created = await request.post(`${owner}/api/tree-nodes/${folderId}/share-links`, { data: { label: "Quarterly review", recipients: [phase3UserId(A)] } });
-    expect(created.status()).toBe(201);
-
-    await page.setViewportSize({ width: 390, height: 800 });
-    await page.goto(`${owner}/w/${ownerWorkspace}/knowledge/${inside.sourceId}/${inside.documentId}`);
-    await page.getByRole("button", { name: "Share link…" }).first().click();
-    await page.getByRole("button", { name: `${name} — open share links for this folder` }).click(ROUND_TRIP);
-    const popover = page.getByRole("dialog", { name: `Share folder ${name}` });
-    const row = popover.locator("[data-share-link]");
-    await row.getByRole("button", { name: "Revoke" }).click(ROUND_TRIP);
-    await expect(row.getByRole("button", { name: "Keep" })).toBeVisible();
-    expect(await row.getByText("Quarterly review").evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
-    expect(await popover.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
-    const [keep, box] = [(await row.getByRole("button", { name: "Keep" }).boundingBox())!, (await popover.boundingBox())!];
-    expect(keep.x + keep.width).toBeLessThanOrEqual(box.x + box.width);
   });
 
   test("a named share on a folder is read in the Hub and its links stay under /w/<ws>/shares/<token>", async ({ page, request }) => {

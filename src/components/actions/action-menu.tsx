@@ -36,11 +36,10 @@ export const SHARE_REQUEST_EVENT = "kh:request-share";
 export type ShareTarget = { documentId: string } | { folderNodeId: string; name?: string } | { sourceId: string; name?: string };
 
 /**
- * Open the workspace's share links for a document, folder, or source: under `anchor`, the button that was
- * pressed, or in a centred dialog where there is none left to open under (a menu's row, the palette).
+ * Open the workspace's share-link dialog for a document, folder, or source.
  */
-export function requestShare(target: ShareTarget, anchor?: HTMLElement): void {
-  window.dispatchEvent(new CustomEvent(SHARE_REQUEST_EVENT, { detail: { ...target, anchor } }));
+export function requestShare(target: ShareTarget): void {
+  window.dispatchEvent(new CustomEvent(SHARE_REQUEST_EVENT, { detail: target }));
 }
 
 /**
