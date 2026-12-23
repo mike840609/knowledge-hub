@@ -11,7 +11,7 @@ import { blockKind, canTurnInto, codeText, dispatchBlockAction, duplicateBlock, 
 import { sections } from "./outline-sections";
 import { BLOCK_BY_ALT_DIGIT, TURN_OPTIONS } from "./block-turn-options";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
-import { UNRECORDED_EDIT } from "./editor-core";
+import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { isoDate } from "./date-text";
 import { typingCode } from "./typing-code";
 import { keepsAsText } from "./wiki-link";

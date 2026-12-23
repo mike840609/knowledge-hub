@@ -78,6 +78,9 @@ describe("pasted links to an address the editor will not draw", () => {
     ["an entity-encoded scheme", "&#106;avascript:alert(1)"],
     ["vbscript:", "vbscript:msgbox(1)"],
     ["data:", "data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;"],
+    // An allowlist, not a list of dangerous schemes: an app's own scheme opens nowhere in the Hub either.
+    ["an app scheme", "obsidian://open?vault=notes&amp;file=plan"],
+    ["file:", "file:///etc/passwd"],
   ])("keeps the text and drops the link: %s", async (_, href) => {
     const md = await pasted(`<p>see <a href="${href}">this page</a> now</p>`);
     expect(md).toBe("see this page now\n");

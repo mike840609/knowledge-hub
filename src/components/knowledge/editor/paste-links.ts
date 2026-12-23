@@ -4,10 +4,13 @@ import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
 
 /**
- * A pasted link to an address the editor will not draw (`javascript:`, `data:`, `vbscript:`; Milkdown's
- * `sanitizeLinkHref`, the rule its own link view applies) keeps its text and loses the link. The editor shows such
- * a link with no address, so the person pasting never sees what it holds, and the saved Markdown is what exports,
- * agents and other readers are given. Only pasted content: a link written in the Markdown source is kept as written.
+ * A pasted link keeps its address only if the editor draws it: an address with no scheme (a path, a document
+ * `.md` link, `#anchor`) or one of `http:`, `https:`, `mailto:`, `tel:`, `ftp:` — an allowlist, Milkdown's
+ * `sanitizeLinkHref`, the rule its own link view applies. Any other link (`javascript:`, `data:`, `vbscript:`, and
+ * app schemes such as `obsidian://`) keeps its text and loses the link: the editor shows it with no address, so the
+ * person pasting never sees what it holds, the reader opens none of them either, and the saved Markdown is what
+ * exports, agents and other readers are given (links-and-paste spec, decision 5). Only pasted content: a link
+ * written in the Markdown source is kept as written.
  */
 export function dropUnsafeLinks(fragment: Fragment, schema: Schema): Fragment {
   const link = schema.marks.link;

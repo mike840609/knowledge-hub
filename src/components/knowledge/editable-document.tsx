@@ -823,7 +823,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
     {error && <div className="mb-3">
       {/* A conflict is said once, in the reader's words; the server's wording would say it again. */}
-      {conflict ? <p role="alert" className="mt-2 text-body text-kh-danger">Someone updated this document.</p> : <GovernanceError error={error} />}
+      <GovernanceError error={conflict ? { ...error, message: "Someone updated this document." } : error} />
       {conflict ? <p className="text-body-sm">Your text is still here. Compare the two versions before saving.</p> : null}
       {lockedOut ? <p className="text-body-sm">This page was locked while you were editing. Your text is still here and has not been saved. Download your changes, or unlock the page and retry.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}

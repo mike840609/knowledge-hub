@@ -23,6 +23,7 @@ import { configureCellBreakStringify, remarkCellBreaks } from "./table-cell-brea
 import { flipToggleAtTitle, notionKeys, tickTodo } from "./notion-keys";
 import { pasteHtml } from "./paste-html";
 import { pasteLinks } from "./paste-links";
+import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
@@ -187,12 +188,6 @@ function breakInTable(view: EditorView): boolean {
   view.dispatch(state.tr.setMeta("hardbreak", true).replaceSelectionWith(state.schema.nodes.hardbreak.create()).scrollIntoView());
   return true;
 }
-
-/**
- * Meta for a change the person made that undo must not bring back (taking back the lone "/" a list `+`
- * wrote). `addToHistory: false` alone reads as "not an edit" and is never saved; with this, it is saved.
- */
-export const UNRECORDED_EDIT = "khUnrecordedEdit";
 
 export type EditorOptions = {
   root: HTMLElement;
