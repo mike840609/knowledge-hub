@@ -117,6 +117,7 @@ test("share outline: a document with one heading shows none", async ({ page }) =
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(path);
   await expect(page.getByText("Body.")).toBeVisible();
+  await expect(rail(page)).toHaveCount(0);
   await expect(page.getByText("On this page")).toHaveCount(0);
 });
 
