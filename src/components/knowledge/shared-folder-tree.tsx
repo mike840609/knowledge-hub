@@ -157,7 +157,7 @@ function Branch({ rootKind, parentId, tree, expanded, toggle, token, pagePath, c
                 aria-current={current ? "page" : undefined}
                 onClick={onNavigate}
                 title={node.name}
-                className={`kh-interactive-row kh-control flex kh-rail-row min-w-0 items-center gap-2 px-2 kh-rail-text ${current ? "bg-kh-bg-selected font-medium text-kh-selected-text hover:bg-kh-bg-selected" : "text-kh-text-muted hover:text-kh-text"}`}
+                className={`kh-interactive-row kh-control flex kh-rail-row min-w-0 items-center gap-2 px-2 kh-rail-text ${current ? "bg-kh-bg-selected font-medium text-kh-selected-text" : "text-kh-text-muted hover:text-kh-text"}`}
               >
                 {node.pageIcon ? <span className="flex size-3.5 shrink-0 items-center justify-center text-body leading-none" aria-hidden="true">{node.pageIcon}</span> : <FileText size={14} className="shrink-0" aria-hidden="true" />}
                 <span className="truncate">{node.name}</span>

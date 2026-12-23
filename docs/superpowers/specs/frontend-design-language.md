@@ -921,7 +921,10 @@ column of its own. A second reserved control slot re-truncates every label in
 the tree to buy a button that is invisible most of the time; a float costs
 nothing when hidden. It follows that a row holding a floated control must have
 a background whenever that control is showing, which is why
-`.kh-interactive-row` tints on `focus-within` as well as on hover.
+`.kh-interactive-row` tints on `focus-within` as well as on hover. The current
+row (`aria-current`) already has a background, `bg-selected`, and keeps it
+through both: a click leaves focus in the row, and a grey over the selected
+colour would hide which document is open.
 
 ### The `[[` list
 

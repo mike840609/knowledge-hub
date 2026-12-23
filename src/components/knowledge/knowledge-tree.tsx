@@ -136,7 +136,7 @@ function TreeNodeRow({
         data-status={item.status}
         tabIndex={tabIndex}
         onFocus={() => onFocusNode(item.id)}
-        className={`kh-interactive-row group relative flex kh-rail-row items-center ${selected ? "bg-kh-bg-selected hover:bg-kh-bg-selected" : ""} ${drag.draggingId === item.id ? "kh-tree-drag-source" : ""}`}
+        className={`kh-interactive-row group relative flex kh-rail-row items-center ${selected ? "bg-kh-bg-selected" : ""} ${drag.draggingId === item.id ? "kh-tree-drag-source" : ""}`}
       >
         <Link
           draggable={false}
