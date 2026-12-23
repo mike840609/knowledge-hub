@@ -72,6 +72,13 @@ describe("Markdown text pastes as Markdown (1)", () => {
     expect(markdown).not.toContain("\\[");
   });
 
+  it("keeps the text of a pasted Markdown link to an address the editor will not draw, and drops the link", async () => {
+    const { editor, view } = await open("\n");
+    paste(view, { "text/plain": "- see [this](javascript:alert(1))\n- and [site](https://example.com)" });
+    const markdown = await roundTrip(editor);
+    expect(markdown).toBe("- see this\n- and [site](https://example.com)\n");
+  });
+
   it("joins an inline-only paste into the line it lands in", async () => {
     const { editor, view } = await open("before after\n");
     caretAt(view, 8);

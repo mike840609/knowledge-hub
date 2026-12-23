@@ -1,0 +1,41 @@
+import { sanitizeLinkHref } from "@milkdown/kit/preset/commonmark";
+import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from "@milkdown/kit/prose/model";
+import { Plugin } from "@milkdown/kit/prose/state";
+import { $prose } from "@milkdown/kit/utils";
+
+/**
+ * A pasted link to an address the editor will not draw (`javascript:`, `data:`, `vbscript:`; Milkdown's
+ * `sanitizeLinkHref`, the rule its own link view applies) keeps its text and loses the link. The editor shows such
+ * a link with no address, so the person pasting never sees what it holds, and the saved Markdown is what exports,
+ * agents and other readers are given. Only pasted content: a link written in the Markdown source is kept as written.
+ */
+export function dropUnsafeLinks(fragment: Fragment, schema: Schema): Fragment {
+  const link = schema.marks.link;
+  if (!link) return fragment;
+  const unsafe = (mark: Mark) => mark.type === link && sanitizeLinkHref(mark.attrs.href) === "";
+  const visit = (content: Fragment): Fragment => {
+    let changed = false;
+    const nodes: ProseNode[] = [];
+    content.forEach((node) => {
+      let next = node.marks.some(unsafe) ? node.mark(node.marks.filter((mark) => !unsafe(mark))) : node;
+      if (next.content.size) {
+        const inner = visit(next.content);
+        if (inner !== next.content) next = next.copy(inner);
+      }
+      if (next !== node) changed = true;
+      nodes.push(next);
+    });
+    return changed ? Fragment.fromArray(nodes) : content;
+  };
+  return visit(fragment);
+}
+
+/** Applied to every paste and drop ProseMirror parses, and to the pastes this editor builds that run these hooks. */
+export const pasteLinks = $prose(() => new Plugin({
+  props: {
+    transformPasted: (slice, view) => {
+      const content = dropUnsafeLinks(slice.content, view.state.schema);
+      return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
+    },
+  },
+}));

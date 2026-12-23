@@ -273,6 +273,13 @@ test("inline: conflicts keep local text and stop repeated writes", async ({ page
   });
   await editor.fill("My preserved text.");
   await expect(page.getByText("Someone updated this document.", { exact: false })).toBeVisible();
+  // Said once, in the reader's words: the server's own wording is not shown beside it.
+  await expect(page.getByRole("alert").filter({ hasText: "Someone updated this document." })).toHaveCount(1);
+  await expect(page.getByText("Another writer saved this document.")).toHaveCount(0);
+  // The two ways out are two controls, apart: neither runs into the other.
+  const compare = (await page.getByRole("button", { name: "Compare changes" }).boundingBox())!;
+  const download = (await page.getByRole("button", { name: "Download my changes" }).boundingBox())!;
+  expect(download.x >= compare.x + compare.width + 4 || download.y >= compare.y + compare.height).toBe(true);
   await editor.fill("Still my text.");
   await page.waitForTimeout(1500);
   expect(requests).toBe(1);

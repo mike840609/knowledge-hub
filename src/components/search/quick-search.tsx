@@ -34,7 +34,7 @@ import { isBuffering } from "@/components/knowledge/typing-ahead";
 import { OPEN_SEARCH_EVENT } from "./search-nav-item";
 import { dialogBackdropClasses, dialogSurfaceClasses } from "@/components/ui/dialog";
 
-const SearchPreview = dynamic(() => import("./search-preview").then(module => module.SearchPreview));
+const SearchPreview = dynamic(() => import("./search-preview").then(module => module.SearchPreview), { loading: () => null });
 
 type QuickHit = {
   documentId: string;

@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { SHARE_REQUEST_EVENT, type ShareTarget } from "@/components/actions/action-menu";
 
-const ShareLinkDialog = dynamic(() => import("./share-link-dialog").then(module => module.ShareLinkDialog));
+const ShareLinkDialog = dynamic(() => import("./share-link-dialog").then(module => module.ShareLinkDialog), { loading: () => null });
 
 function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknown; sourceId: unknown; name: unknown }> | null | undefined): ShareTarget | null {
   if (typeof detail?.documentId === "string") return { documentId: detail.documentId };

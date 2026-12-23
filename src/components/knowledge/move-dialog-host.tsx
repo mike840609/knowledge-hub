@@ -7,7 +7,7 @@ import { MOVE_REQUEST_EVENT, type MoveRequest } from "./move-request";
 import type { TreeLoadState } from "./source-tree-cache";
 
 type Collections = { source: SourceView; tree: KnowledgeTreeItem[] }[];
-const MoveDialog = dynamic(() => import("./move-dialog").then(module => module.MoveDialog));
+const MoveDialog = dynamic(() => import("./move-dialog").then(module => module.MoveDialog), { loading: () => null });
 
 /**
  * Mounted once in the workspace, beside the share and folder-name dialogs, and asked for the

@@ -9,7 +9,7 @@ import { governanceRequest, governanceFailure, GovernanceError, type GovernanceF
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { useHydrated } from "@/components/shell/use-hydrated";
 
-const RevisionChanges = dynamic(() => import("./revision-changes").then(module => module.RevisionChanges));
+const RevisionChanges = dynamic(() => import("./revision-changes").then(module => module.RevisionChanges), { loading: () => null });
 type Revision = { id: string; revisionNo: number; title: string; markdown: string; createdAt?: Date | string };
 export function RevisionRestore({ documentId, href, historical, current, editable }: { documentId: string; href: string; historical: Revision; current: Revision; editable: boolean }) {
   const router = useRouter(); const hydrated = useHydrated(); const { confirmed, access } = useWorkspaceAuthorization();

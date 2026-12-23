@@ -5,9 +5,9 @@ import dynamic from "next/dynamic";
 import { PEEK_REQUEST_EVENT, type PeekRequest } from "./peek-request";
 import { useIsWide } from "./use-is-wide";
 
-const PeekPane = dynamic(() => import("./peek-pane").then(module => module.PeekPane));
+const PeekPane = dynamic(() => import("./peek-pane").then(module => module.PeekPane), { loading: () => null });
 
-const PeekDialog = dynamic(() => import("./peek-dialog").then(module => module.PeekDialog));
+const PeekDialog = dynamic(() => import("./peek-dialog").then(module => module.PeekDialog), { loading: () => null });
 
 /**
  * Answers requestPeek() from the workspace's active page or shared sidebar:

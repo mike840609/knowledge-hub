@@ -22,6 +22,7 @@ import { configureEmptyQuoteStringify } from "./empty-quote";
 import { configureCellBreakStringify, remarkCellBreaks } from "./table-cell-breaks";
 import { flipToggleAtTitle, notionKeys, tickTodo } from "./notion-keys";
 import { pasteHtml } from "./paste-html";
+import { pasteLinks } from "./paste-links";
 import { markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
@@ -187,6 +188,12 @@ function breakInTable(view: EditorView): boolean {
   return true;
 }
 
+/**
+ * Meta for a change the person made that undo must not bring back (taking back the lone "/" a list `+`
+ * wrote). `addToHistory: false` alone reads as "not an edit" and is never saved; with this, it is saved.
+ */
+export const UNRECORDED_EDIT = "khUnrecordedEdit";
+
 export type EditorOptions = {
   root: HTMLElement;
   /** Per-reader document identity for inline editors with a stable schema. */
@@ -199,7 +206,8 @@ export type EditorOptions = {
   ariaLabel: string;
   editable: boolean;
   /**
-   * A change made by the person typing — not the initial parse, not `replaceMarkdown`. Synchronous.
+   * A change made by the person typing — not the initial parse, not `replaceMarkdown`, not a transaction
+   * marked `addToHistory: false` unless it is also marked `UNRECORDED_EDIT`. Synchronous.
    * It can fire more than once for one keystroke (transactions appended to it pass through as well),
    * and it runs inside ProseMirror's state update: do not call back into the editor from it —
    * `getMarkdown()` there would read the document from before the edit.
@@ -283,7 +291,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         state: {
           init: () => null,
           apply: (transaction) => {
-            if (transaction.docChanged && transaction.getMeta("addToHistory") !== false) options.onUserEdit();
+            if (transaction.docChanged && (transaction.getMeta("addToHistory") !== false || transaction.getMeta(UNRECORDED_EDIT))) options.onUserEdit();
             return null;
           },
         },
@@ -425,6 +433,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(readerHints)
     .use(blockLinkPlugin)
     .use(pasteHtml)
+    .use(pasteLinks)
     .use(notionKeys)
     .use(focusWriting)
     .use(history)

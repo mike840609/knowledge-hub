@@ -81,6 +81,22 @@ test.describe("list commands", () => {
     expect(await exported(page, documentId)).toMatch(/- alpha\n- beta\n\n## Picked\n\n- gamma/);
   });
 
+  test("+ let go with its \"/\" alone leaves no \"/\" in the saved page", async ({ page }) => {
+    const { surface, documentId } = await openNote(page, "Alpha\n\nOmega\n");
+    const box = (await surface.locator("p").filter({ hasText: /^Alpha$/ }).boundingBox())!;
+    await page.mouse.move(box.x + 20, box.y - 30);
+    await page.mouse.move(box.x + 20, box.y + box.height / 2, { steps: 4 });
+    await page.getByRole("button", { name: "Add block below" }).click();
+    const list = page.getByRole("listbox");
+    await expect(list).toBeVisible();
+    // The "/" it writes is saved like any typing: this is the case the take-back has to undo.
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).toMatch(/^\/$/m);
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect.poll(() => exported(page, documentId), ROUND_TRIP).not.toMatch(/^\/$/m);
+    expect(await exported(page, documentId)).toMatch(/Alpha[\s\S]*Omega/);
+  });
+
   test("/quo in an item makes a quote", async ({ page }) => {
     const { surface, documentId } = await openNote(page, "- alpha\n- beta\n- gamma\n");
     // Clear the item one key at a time: a text selection made with Shift+Home can reach into the item above
