@@ -25,6 +25,7 @@ export function ShareLinkDialogHost() {
   const [request, setRequest] = useState<Request>();
   const current = useRef(request);
   current.current = request;
+  const busy = useRef(false);
   const close = () => setRequest((previous) => previous && { ...previous, target: null });
   useEffect(() => {
     const open = (event: Event) => {
@@ -32,9 +33,10 @@ export function ShareLinkDialogHost() {
       const target = parseTarget(detail);
       if (!target) return;
       const anchor = detail?.anchor instanceof HTMLElement ? detail.anchor : null;
-      // The button it hangs from closes it too.
-      if (anchor && current.current?.target && current.current.anchor === anchor) close();
-      else setRequest({ target, anchor });
+      // The button it hangs from closes it too, but not while a request is out: its answer would be missed.
+      if (anchor && current.current?.target && current.current.anchor === anchor) {
+        if (!busy.current) close();
+      } else setRequest({ target, anchor });
     };
     window.addEventListener(SHARE_REQUEST_EVENT, open);
     return () => window.removeEventListener(SHARE_REQUEST_EVENT, open);
@@ -63,6 +65,7 @@ export function ShareLinkDialogHost() {
     <ShareLinkDialog
       target={request.target}
       anchor={request.anchor}
+      onBusyChange={(next) => { busy.current = next; }}
       onRetarget={(target) => setRequest({ target, anchor: request.anchor })}
       onOpenChange={(next) => {
         if (!next) close();

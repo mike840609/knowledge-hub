@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Globe, LockKeyhole, Users, X } from "lucide-react";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { Popover } from "@base-ui-components/react/popover";
@@ -67,16 +67,35 @@ const linksUrl = (target: ShareTarget) => ("documentId" in target ? `/api/docume
 
 const views = (link: ShareLink) => `${link.totalViews} ${link.totalViews === 1 ? "view" : "views"}`;
 
+/**
+ * Where the popover hangs: the button, or the place it was last seen. A refused request pauses the workspace's
+ * permissions, which takes the Share button off the page while the popover still has the reason to show.
+ */
+function lastSeen(button: HTMLElement) {
+  let seen: DOMRect | null = null;
+  return {
+    contextElement: button,
+    getBoundingClientRect: () => {
+      const now = button.getBoundingClientRect();
+      if (seen === null || now.width > 0) seen = now;
+      return seen;
+    },
+  };
+}
+
 /** Under `anchor`, the button that asked, or a centred dialog where there is none. What it holds is the same. */
 export function ShareLinkDialog({
   target,
   anchor = null,
   onOpenChange,
+  onBusyChange,
   onRetarget,
 }: {
   target: ShareTarget | null;
   anchor?: HTMLElement | null;
   onOpenChange: (open: boolean) => void;
+  /** Whether a request is out. */
+  onBusyChange?: (busy: boolean) => void;
   /** Where "Also visible through the shared folder" goes: the same dialog, for that folder. */
   onRetarget?: (target: ShareTarget) => void;
 }) {
@@ -90,6 +109,11 @@ export function ShareLinkDialog({
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [managing, setManaging] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const notifyBusy = useRef(onBusyChange);
+  notifyBusy.current = onBusyChange;
+  useEffect(() => notifyBusy.current?.(busy), [busy]);
+  const place = useMemo(() => (anchor ? lastSeen(anchor) : null), [anchor]);
+  const popup = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const [confirmingRevoke, setConfirmingRevoke] = useState<string | null>(null);
   const [manualCopy, setManualCopy] = useState<string | null>(null);
@@ -109,6 +133,13 @@ export function ShareLinkDialog({
   const isSource = target !== null && "sourceId" in target;
   const sourceName = isSource ? target.name : undefined;
   const folderName = target !== null && "folderNodeId" in target ? target.name : undefined;
+
+  // A change that fails after the reader has moved on has no form left to say so in.
+  const failed = (asked: string | null, failure: unknown) => {
+    const reason = governanceFailure(failure);
+    if (current.current === asked) setError(reason);
+    else toast({ message: reason.message, tone: "danger" });
+  };
 
   const readGeneration = useRef(0);
   const load = useCallback(async (next: ShareTarget) => {
@@ -211,7 +242,7 @@ export function ShareLinkDialog({
       setConfirmingRevoke(null);
       await load(target);
     } catch (failure) {
-      if (current.current === key) setError(governanceFailure(failure));
+      failed(key, failure);
     } finally {
       setBusy(false);
     }
@@ -249,7 +280,7 @@ export function ShareLinkDialog({
             setLinks((existing) => [link, ...(existing ?? [])]);
             setCreated(link.id);
           } catch (failure) {
-            if (current.current === id) setError(governanceFailure(failure));
+            failed(id, failure);
           } finally {
             setBusy(false);
           }
@@ -292,8 +323,8 @@ export function ShareLinkDialog({
     <ul className="divide-y divide-kh-border">
       {items.map((link) => (
         <li key={link.id} className="space-y-2 py-2" data-share-link={link.path}>
-          <div className="flex items-center gap-2">
-            <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="min-w-32 flex-1">
               <p className="truncate text-body text-kh-text">
                 {link.label ?? (isDocument ? <><span>Created </span><Timestamp value={link.createdAt} /></> : "Untitled link")}
                 {created === link.id && (!isDocument || link.label) ? <span className="ml-2 text-caption text-kh-text-muted">Created</span> : null}
@@ -304,46 +335,48 @@ export function ShareLinkDialog({
                 {" · "}<span className="whitespace-nowrap">{views(link)}</span>
               </p>
             </div>
-            {!isDocument && link.audience === "NAMED" ? (
-              <Button variant="ghost" size="sm" type="button" aria-expanded={managing === link.id} onClick={() => setManaging((open) => (open === link.id ? null : link.id))}>Manage people</Button>
-            ) : null}
-            <Button variant={created === link.id ? "primary" : "secondary"} size="sm" type="button" onClick={() => void copy(link)}>
-              {copied === link.id ? "Copied" : "Copy link"}
-            </Button>
-            {confirmingRevoke === link.id ? (
-              <span className="flex items-center gap-1">
-                <Button
-                  disabled={busy}
-                  variant="danger"
-                  size="sm"
-                  type="button"
-                  onClick={async () => {
-                    const revoking = target;
-                    readGeneration.current += 1;
-                    setBusy(true);
-                    setError(null);
-                    try {
-                      await governanceRequest<null>(`/api/share-links/${link.id}/revoke`, "POST");
-                      announceShareLinksChanged();
-                      setConfirmingRevoke(null);
-                      // A revoked link moves to the inactive list, where its people are not managed.
-                      setManaging((open) => (open === link.id ? null : open));
-                      if (revoking) await load(revoking);
-                      toast({ message: `Link revoked. Other sharing settings are unchanged.` });
-                    } catch (failure) {
-                      setError(governanceFailure(failure));
-                    } finally {
-                      setBusy(false);
-                    }
-                  }}
-                >
-                  Confirm revoke
-                </Button>
-                <Button variant="ghost" size="sm" type="button" onClick={() => setConfirmingRevoke(null)}>Keep</Button>
-              </span>
-            ) : (
-              <Button variant="ghost" size="sm" type="button" onClick={() => setConfirmingRevoke(link.id)}>Revoke</Button>
-            )}
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              {!isDocument && link.audience === "NAMED" ? (
+                <Button variant="ghost" size="sm" type="button" aria-expanded={managing === link.id} onClick={() => setManaging((open) => (open === link.id ? null : link.id))}>Manage people</Button>
+              ) : null}
+              <Button variant={created === link.id ? "primary" : "secondary"} size="sm" type="button" onClick={() => void copy(link)}>
+                {copied === link.id ? "Copied" : "Copy link"}
+              </Button>
+              {confirmingRevoke === link.id ? (
+                <span className="flex items-center gap-1">
+                  <Button
+                    disabled={busy}
+                    variant="danger"
+                    size="sm"
+                    type="button"
+                    onClick={async () => {
+                      const revoking = target;
+                      readGeneration.current += 1;
+                      setBusy(true);
+                      setError(null);
+                      try {
+                        await governanceRequest<null>(`/api/share-links/${link.id}/revoke`, "POST");
+                        announceShareLinksChanged();
+                        setConfirmingRevoke(null);
+                        // A revoked link moves to the inactive list, where its people are not managed.
+                        setManaging((open) => (open === link.id ? null : open));
+                        if (revoking) await load(revoking);
+                        toast({ message: `Link revoked. Other sharing settings are unchanged.` });
+                      } catch (failure) {
+                        failed(targetKey(revoking), failure);
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    Confirm revoke
+                  </Button>
+                  <Button variant="ghost" size="sm" type="button" onClick={() => setConfirmingRevoke(null)}>Keep</Button>
+                </span>
+              ) : (
+                <Button variant="ghost" size="sm" type="button" onClick={() => setConfirmingRevoke(link.id)}>Revoke</Button>
+              )}
+            </div>
           </div>
           {manualCopy === link.id ? address(link) : null}
           {(isDocument ? link.audience === "NAMED" : managing === link.id) ? <NamedShareRecipients linkId={link.id} onCount={onRecipientCount} /> : null}
@@ -452,6 +485,12 @@ export function ShareLinkDialog({
     </>
   );
 
+  // Back to the button, unless the press that closed it put focus somewhere of its own.
+  const focusAfter = () => {
+    const now = document.activeElement;
+    return now === null || now === document.body || popup.current?.contains(now) ? anchor : false;
+  };
+
   if (anchor) return (
     <Popover.Root
       open={target !== null}
@@ -463,9 +502,9 @@ export function ShareLinkDialog({
       }}
     >
       <Popover.Portal>
-        <Popover.Positioner anchor={anchor} side="bottom" align="end" sideOffset={6} collisionPadding={16} className="z-50">
+        <Popover.Positioner anchor={place} side="bottom" align="end" sideOffset={6} collisionPadding={16} className="z-50">
           {/* The people list floats over what follows it, so the popup is tall enough to hold one. */}
-          <Popover.Popup finalFocus={() => anchor} className={`max-h-[var(--available-height)] w-[28rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-kh-border bg-kh-bg p-4 shadow-popover outline-none transition-[opacity,transform] duration-120 ease-out data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 ${mode === "NAMED" ? "min-h-[min(22rem,var(--available-height))]" : ""}`}>
+          <Popover.Popup ref={popup} finalFocus={focusAfter} className={`max-h-[var(--available-height)] w-[28rem] max-w-[calc(100vw-2rem)] overflow-y-auto rounded-lg border border-kh-border bg-kh-bg p-4 shadow-popover outline-none transition-[opacity,transform] duration-120 ease-out data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0 ${mode === "NAMED" ? "min-h-[min(22rem,var(--available-height))]" : ""}`}>
             {content}
             <Popover.Close aria-label="Close" disabled={busy} className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "absolute right-3 top-3.5" })}>
               <X className="h-4 w-4" aria-hidden="true" />

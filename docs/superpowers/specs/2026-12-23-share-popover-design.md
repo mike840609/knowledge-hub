@@ -22,6 +22,12 @@ address nobody types. Linear and Notion open sharing under its button and leave 
   open under. The content is one component in both.
 - The popover traps Tab like the dialog did, so choosing an expiry or a busy moment never closes it. Escape, the × and a
   press outside close it, never while a request is under way. It closes when the page changes, because its button is gone.
+- Its own button does not close it during a request either. Changing page does, and a request that then fails says so in
+  a toast.
+- Closing gives focus back to the button, unless the press that closed it put focus somewhere else, such as the text.
+- A refused request pauses the workspace's permissions and takes the Share button off the page. The popover stays where
+  the button was, with the reason.
+- A link's line wraps its buttons below its name rather than squeezing the name, so a revoke always shows what it is for.
 - It is 28rem wide, or the window less its margins, and as tall as the room it has.
 
 `requestShare(target, anchor?)` carries the button. The host keeps it while the reader switches from a document to the

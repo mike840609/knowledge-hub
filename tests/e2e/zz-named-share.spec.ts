@@ -249,6 +249,32 @@ test.describe("named-recipient share, end to end", () => {
     await expect(page.locator("[data-review-thread]").getByText(body, { exact: true })).toBeVisible(ROUND_TRIP);
   });
 
+  test("revoking a folder's named link fits a phone, and still says which link it is", async ({ page, request }) => {
+    const owner = phase3Origin("reviewOwner");
+    await personalWorkspace(request, phase3Origin(A));
+    const ownerWorkspace = await personalWorkspace(request, owner);
+    const name = `Phone F ${Date.now()}`;
+    const folder = await request.post(`${owner}/api/workspaces/${ownerWorkspace}/folders`, { data: { name, parentId: null } });
+    expect(folder.status()).toBe(201);
+    const folderId = ((await folder.json()) as { treeNodeId: string }).treeNodeId;
+    const inside = await apiDocument(request, owner, ownerWorkspace, `Phone D ${Date.now()}`, "Body.", folderId);
+    const created = await request.post(`${owner}/api/tree-nodes/${folderId}/share-links`, { data: { label: "Quarterly review", recipients: [phase3UserId(A)] } });
+    expect(created.status()).toBe(201);
+
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(`${owner}/w/${ownerWorkspace}/knowledge/${inside.sourceId}/${inside.documentId}`);
+    await page.getByRole("button", { name: "Share link…" }).first().click();
+    await page.getByRole("button", { name: `${name} — open share links for this folder` }).click(ROUND_TRIP);
+    const popover = page.getByRole("dialog", { name: `Share folder ${name}` });
+    const row = popover.locator("[data-share-link]");
+    await row.getByRole("button", { name: "Revoke" }).click(ROUND_TRIP);
+    await expect(row.getByRole("button", { name: "Keep" })).toBeVisible();
+    expect(await row.getByText("Quarterly review").evaluate((label) => label.scrollWidth <= label.clientWidth)).toBe(true);
+    expect(await popover.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    const [keep, box] = [(await row.getByRole("button", { name: "Keep" }).boundingBox())!, (await popover.boundingBox())!];
+    expect(keep.x + keep.width).toBeLessThanOrEqual(box.x + box.width);
+  });
+
   test("a named share on a folder is read in the Hub and its links stay under /w/<ws>/shares/<token>", async ({ page, request }) => {
     const owner = phase3Origin("reviewOwner"), reader = phase3Origin(A);
     const readerWorkspace = await personalWorkspace(request, reader);
