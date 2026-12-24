@@ -49,7 +49,53 @@ async function focusVisibly(page: Page, target: Locator) {
   await target.focus();
 }
 
+/** ⌘K, pressed until it answers (a key before hydration reaches no listener), with `query` typed and the list settled. */
+async function palette(page: Page, query: string) {
+  const field = page.getByRole("dialog").getByRole("combobox");
+  await expect(async () => {
+    await page.keyboard.press("Control+k");
+    await expect(field).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(page.locator('[role="listbox"][aria-busy="true"]')).toHaveCount(0, { timeout: 30_000 });
+  await field.fill(query);
+  await page.waitForTimeout(400);
+  return page.getByRole("dialog");
+}
+
+const primary = (page: Page) => page.getByRole("navigation", { name: "Primary" });
+
 const SETS: Record<string, Scene[]> = {
+  "nav-findability": [
+    { name: "palette-go-to", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); return palette(page, "Go to"); } },
+    { name: "palette-statistics", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); return palette(page, "statistics"); } },
+    { name: "palette-guide", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); return palette(page, "guide"); } },
+    {
+      name: "switch-on-task-results",
+      themes: ["light", "dark"],
+      shoot: async (page, { ws }) => { await open(page, `/w/${ws}/tasks`); await expect(primary(page)).toBeVisible(); await page.mouse.move(800, 600); return primary(page); },
+      pad: 8,
+    },
+    {
+      name: "switch-on-copy-for-agent",
+      shoot: async (page, { ws }) => { await open(page, `/w/${ws}/agent-context`); await expect(primary(page)).toBeVisible(); await page.mouse.move(800, 600); return primary(page); },
+      pad: 8,
+    },
+    {
+      name: "switch-on-graph",
+      themes: ["light", "dark"],
+      shoot: async (page, { ws }) => { await open(page, `/w/${ws}/graph`); await expect(primary(page)).toBeVisible(); await page.mouse.move(800, 600); return primary(page); },
+      pad: 8,
+    },
+    {
+      name: "copy-for-agent-header",
+      shoot: async (page, { ws }) => {
+        await open(page, `/w/${ws}/agent-context`);
+        const heading = page.getByRole("heading", { name: "Copy for Agent", level: 1 });
+        await expect(heading).toBeVisible();
+        return heading.locator("xpath=ancestor::header[1]");
+      },
+    },
+  ],
   "contract-fixes": [
     // Spacing and max-width utilities that compiled to nothing: the margin above each is what changed. Read-only
     // scenes only: the new-note starter creates a document as it opens, which would change every later shot.

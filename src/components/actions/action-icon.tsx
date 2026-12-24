@@ -1,6 +1,12 @@
 import {
+  BarChart3,
   Bot,
+  CircleHelp,
+  FileDiff,
   Home,
+  Inbox,
+  ListChecks,
+  Orbit,
   Archive,
   ArchiveRestore,
   CornerUpLeft,
@@ -16,7 +22,6 @@ import {
   PanelLeft,
   PanelRight,
   FileText,
-  Network,
   Info,
   Pencil,
   Plus,
@@ -36,6 +41,11 @@ import type { ActionIconName } from "./action-registry";
  * place those names become pictures.
  */
 const icons: Record<ActionIconName, LucideIcon> = {
+  inbox: Inbox,
+  updates: FileDiff,
+  tasks: ListChecks,
+  insights: BarChart3,
+  help: CircleHelp,
   "new-tab": ExternalLink,
   "side-peek": PanelRight,
   expand: Maximize2,
@@ -46,7 +56,8 @@ const icons: Record<ActionIconName, LucideIcon> = {
   sidebar: PanelLeft,
   knowledge: FileText,
   search: Search,
-  graph: Network,
+  // Not `Network`: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
+  graph: Orbit,
   sources: Database,
   settings: Settings,
   create: Plus,
