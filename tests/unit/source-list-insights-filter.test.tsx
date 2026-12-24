@@ -53,15 +53,34 @@ describe("a sync filter on Sources", () => {
   it("lists previews for folders with no Source yet first, linking to each preview, and counts them", async () => {
     await render([source("one"), source("two")], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: ["two"], newFolders: [{ previewId: "p9", name: "Research notes" }] }));
     expect(rows()).toEqual(["/w/ws/sources/imports/p9", "/w/ws/sources/two"]);
-    expect(container.querySelector('ul[aria-label="New folders awaiting Apply"]')?.textContent).toContain("Research notes");
-    expect(container.textContent).toContain("New folder · Review preview");
+    const newRow = container.querySelector('ul[aria-label="New folders awaiting Apply"] a')!;
+    expect(newRow.textContent).toContain("Research notes");
+    expect(newRow.querySelector('[data-status-kind="pending"]')?.textContent).toBe("New folder");
+    expect(newRow.textContent).toContain("Review preview");
     expect(chip()?.textContent).toBe("Awaiting Apply · 2");
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 of 2 sources · 1 new folder");
+  });
+
+  it("draws a new folder as a folder to add, with its status under the name at phone width, as a Source row does", async () => {
+    await render([], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: [], newFolders: [{ previewId: "p1", name: "A folder whose name is long enough to need the whole row on a phone" }] }));
+    const row = container.querySelector('ul[aria-label="New folders awaiting Apply"] li')!;
+    expect(row.querySelector("svg.lucide-folder-plus")).not.toBeNull();
+    expect(row.querySelector("svg.lucide-database")).toBeNull();
+    const status = row.querySelector('[data-status-kind="pending"]')!.parentElement!;
+    expect(status.className.split(" ")).toEqual(expect.arrayContaining(["order-last", "w-full", "sm:order-none", "sm:w-auto"]));
+  });
+
+  it("counts new folders beside the sources in its count line, in the plural when there are several", async () => {
+    await render([source("one")], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: [], newFolders: [{ previewId: "p1", name: "A" }, { previewId: "p2", name: "B" }] }));
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("0 of 1 source · 2 new folders");
   });
 
   it("shows a new-folder preview even before any Source exists, instead of the empty state", async () => {
     await render([], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: [], newFolders: [{ previewId: "p1", name: "First folder" }] }));
     expect(rows()).toEqual(["/w/ws/sources/imports/p1"]);
     expect(container.textContent).not.toContain("No sources yet");
+    // No "0 of 0 sources": with no Source there are only new folders to count.
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 new folder");
   });
 
   it("says what Insights said when nothing matches", async () => {
@@ -75,6 +94,13 @@ describe("a sync filter on Sources", () => {
     const toggle = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     await act(async () => toggle.click());
     expect(rows()).toEqual(["/w/ws/sources/two"]);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 of 3 sources · failed sync or awaiting Apply");
+  });
+
+  it("puts Needs attention beside the sources it narrows, before the new folders", async () => {
+    await render([source("one"), source("two", { pendingPreviewId: "pp" })], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: ["one", "two"], newFolders: [{ previewId: "p1", name: "A" }] }));
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 of 2 sources · failed sync or awaiting Apply · 1 new folder");
   });
 
   it("is absent without one: every source, and no button", async () => {

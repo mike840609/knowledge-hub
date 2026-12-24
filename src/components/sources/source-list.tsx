@@ -10,7 +10,8 @@ import { MenuCheckboxItem, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioI
 import { Button } from "@/components/ui/button";
 import type { FolderImportClientLimits } from "@/components/imports/folder-import-form";
 import { navigateListRows } from "@/lib/list-row-navigation";
-import { Database, X } from "lucide-react";
+import { Database, FolderPlus, X } from "lucide-react";
+import { Status } from "@/components/ui/status";
 import type { SourceListItemModel } from "@/server/source-read";
 import type { SourceSyncFilterView } from "@/server/source-sync-filter";
 import { filterChipClasses } from "@/components/ui/filter-chip";
@@ -76,6 +77,12 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
   const labelled = showSourceGroupLabels(orderedGroups);
   const showCount = attentionOnly || Boolean(syncFilter) || visible.length !== items.length;
   const sourceNoun = items.length === 1 ? "source" : "sources";
+  // Needs attention qualifies the sources, so it follows them; with no Source at all there is nothing to count but
+  // new folders.
+  const countParts = [
+    ...(items.length ? [`${visible.length} of ${items.length} ${sourceNoun}`, ...(attentionOnly ? ["failed sync or awaiting Apply"] : [])] : []),
+    ...(newFolders.length ? [`${newFolders.length} new ${newFolders.length === 1 ? "folder" : "folders"}`] : []),
+  ];
   const rows = (groupItems: SourceListItemModel[], showType: (item: SourceListItemModel) => boolean = () => true) => (
     <ul className="-mx-3 flex flex-col gap-1">
       {groupItems.map((item) => (
@@ -106,15 +113,18 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
         <MenuCheckboxItem checked={showArchived} onCheckedChange={setShowArchived}>Show archived</MenuCheckboxItem>
       </DisplayMenu>
     </div>
-    {showCount ? <p role="status" className="text-caption text-kh-text-muted">{visible.length} of {items.length} {sourceNoun}{attentionOnly ? " · failed sync or awaiting Apply" : ""}</p> : null}
+    {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
     {newFolders.length ? (
       <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">
+        {/* Laid out as a Source row is, so the status drops under the name at phone width instead of truncating it. */}
         {newFolders.map(preview => (
           <li key={preview.previewId} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 px-1">
-            <span className="flex h-8 w-8 items-center justify-center"><Database size={16} aria-hidden="true" className="text-kh-text-muted" /></span>
+            <span className="flex h-8 w-8 items-center justify-center"><FolderPlus size={16} aria-hidden="true" className="text-kh-text-muted" /></span>
             <Link data-list-row href={`/w/${workspaceId}/sources/imports/${preview.previewId}`} className="group kh-focus-ring flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover">
-              <span className="min-w-0 flex-1 truncate text-body font-medium text-kh-text group-hover:text-kh-link group-hover:underline">{preview.name}</span>
-              <span className="shrink-0 text-body-sm font-medium text-kh-link">New folder · Review preview</span>
+              <span className="min-w-0 flex-1 truncate text-body font-medium text-kh-text group-hover:text-kh-link group-hover:underline group-focus-visible:text-kh-link group-focus-visible:underline">{preview.name}</span>
+              <span className="order-last inline-flex w-full flex-wrap items-center gap-1 text-caption text-kh-text-muted sm:order-none sm:w-auto sm:shrink-0">
+                <Status kind="pending">New folder</Status><span aria-hidden="true">·</span><span className="font-medium text-kh-link">Review preview</span>
+              </span>
             </Link>
           </li>
         ))}
