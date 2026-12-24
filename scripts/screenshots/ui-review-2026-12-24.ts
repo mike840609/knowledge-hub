@@ -36,6 +36,8 @@ type Scene = {
   /** Opens the view and returns what to photograph; a clip pads the element by `pad` px. */
   shoot: (page: Page, seed: Seed) => Promise<Locator | "page">;
   pad?: number;
+  /** Crop a tall element to its top this many CSS px. */
+  maxHeight?: number;
 };
 
 /** The document, then hydration if it comes within a minute; slow images alone never fail a shot. */
@@ -64,7 +66,19 @@ async function palette(page: Page, query: string) {
 
 const primary = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 
+/** The page's own `main`, inside the shell's scrolling one. */
+const pageMain = (page: Page) => page.locator("#kh-workspace-main main").first();
+
 const SETS: Record<string, Scene[]> = {
+  "page-merges": [
+    { name: "agents-overview", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/agents`); await expect(pageMain(page).locator("h1")).toBeVisible(); return pageMain(page); }, maxHeight: 520 },
+    { name: "task-results", themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/tasks`); await expect(pageMain(page).locator("h1")).toBeVisible(); return pageMain(page); }, maxHeight: 420 },
+    // The old addresses on both sides: what a bookmark opened before, and where it lands now.
+    { name: "old-awaiting-apply-link", themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/profile/sync?filter=pending`); await expect(pageMain(page).locator("h1")).toBeVisible(); await page.mouse.move(0, 0); return pageMain(page); }, maxHeight: 560 },
+    { name: "old-failed-link", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/profile/sync?filter=failed`); await expect(pageMain(page).locator("h1")).toBeVisible(); await page.mouse.move(0, 0); return pageMain(page); }, maxHeight: 420 },
+    { name: "old-source-health-link", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources/health`); await expect(pageMain(page).locator("h1")).toBeVisible(); await page.mouse.move(0, 0); return pageMain(page); }, maxHeight: 560 },
+    { name: "sources-header", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources`); const header = pageMain(page).locator("header").first(); await expect(header).toBeVisible(); return header; } },
+  ],
   "nav-findability": [
     { name: "palette-go-to", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); return palette(page, "Go to"); } },
     { name: "palette-statistics", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); return palette(page, "statistics"); } },
@@ -189,6 +203,10 @@ async function seed(api: APIRequestContext, ws: string): Promise<Seed> {
   const first = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceName: "Engineering handbook", fixture: "reading-flow-v1" }));
   // A second sync of the same folder, changed: the run whose detail shows a diff.
   const { runId } = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceId: first.sourceId, sourceName: "Engineering handbook", fixture: "reading-flow-v2" }));
+  // Awaiting Apply, twice: a change to a folder that is a Source, and a folder that is not one yet.
+  const product = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceName: "Product docs", fixture: "reading-flow-v1" }));
+  await stageReadingFolder(api, { workspaceId: ws, sourceId: product.sourceId, sourceName: "Product docs", fixture: "reading-flow-v2" });
+  await stageReadingFolder(api, { workspaceId: ws, sourceName: "Research notes", fixture: "reading-flow-v1" });
   const source = { id: first.sourceId };
   expect((await api.put(`/api/workspaces/${ws}/onboarding`, { data: { value: { schemaVersion: 1, dismissed: true }, version: 0 } })).ok()).toBe(true);
   expect((await api.post(`/api/workspaces/${ws}/documents`, { data: { title: "Untitled", markdown: "" } })).ok()).toBe(true);
@@ -276,7 +294,8 @@ async function shoot(browser: Browser, origin: string, label: string, scenes: Sc
         const box = await target.boundingBox();
         if (!box) throw Error(`${scene.name}: nothing to photograph on ${label}`);
         const pad = scene.pad ?? 16;
-        await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: box.height + pad * 2 } });
+        const height = Math.min(box.height, scene.maxHeight ?? Infinity) + pad * 2;
+        await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height } });
       }
       console.log(`[ui-review] ${path.relative(project, file)}`);
       await context.close();
