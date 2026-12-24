@@ -24,7 +24,9 @@ const project = process.cwd();
 const APP_FILES = ["src", "public", "next.config.ts", "next-env.d.ts", "tsconfig.json", "package.json", "postcss.config.mjs", "tailwind.config.ts"];
 
 type Theme = "light" | "dark";
-type Seed = { ws: string; sourceId: string; runId: string; doc: { sourceId: string; documentId: string } };
+type DocRef = { sourceId: string; documentId: string };
+/** `doc` is a synced document (it has a folder path); `outlined` has headings, so focus mode offers its outline. */
+type Seed = { ws: string; sourceId: string; runId: string; doc: DocRef; outlined: DocRef };
 type Scene = {
   name: string;
   themes?: Theme[];
@@ -112,8 +114,8 @@ const SETS: Record<string, Scene[]> = {
     {
       name: "focus-mode-jump",
       themes: ["light", "dark"],
-      shoot: async (page, { ws, doc }) => {
-        await open(page, `/w/${ws}/knowledge/${doc.sourceId}/${doc.documentId}`);
+      shoot: async (page, { ws, outlined }) => {
+        await open(page, `/w/${ws}/knowledge/${outlined.sourceId}/${outlined.documentId}`);
         await page.getByRole("button", { name: "Document actions", exact: true }).click();
         await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
         const jump = page.getByRole("button", { name: "Jump to heading" });
@@ -138,10 +140,13 @@ async function seed(api: APIRequestContext, ws: string): Promise<Seed> {
   const source = { id: first.sourceId };
   expect((await api.put(`/api/workspaces/${ws}/onboarding`, { data: { value: { schemaVersion: 1, dismissed: true }, version: 0 } })).ok()).toBe(true);
   expect((await api.post(`/api/workspaces/${ws}/documents`, { data: { title: "Untitled", markdown: "" } })).ok()).toBe(true);
+  const outlinedResponse = await api.post(`/api/workspaces/${ws}/documents`, { data: { title: "Release checklist", markdown: "## Before the freeze\n\nTag the branch.\n\n## Release day\n\nPublish the notes.\n\n## After\n\nWatch the dashboards." } });
+  expect(outlinedResponse.ok()).toBe(true);
+  const outlined = (await outlinedResponse.json()) as DocRef;
   expect((await api.put(`/api/workspaces/${ws}/personal`, { data: { key: "draft:new", value: { title: "Release planning notes", markdown: "# Release planning notes\nNext steps", baseRevisionId: null }, version: 0 } })).ok()).toBe(true);
   const { targets } = await (await api.get(`/api/workspaces/${ws}/link-targets`)).json();
   const doc = targets.find((t: { sourceId: string }) => t.sourceId === source.id);
-  return { ws, sourceId: source.id, runId, doc };
+  return { ws, sourceId: source.id, runId, doc, outlined };
 }
 
 async function prepare(root: string, from: string | null) {
