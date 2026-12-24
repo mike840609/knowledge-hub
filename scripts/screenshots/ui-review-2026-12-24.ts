@@ -1,11 +1,12 @@
 /**
  * Before/after screenshots for the 2026-12-24 UI review PRs.
  *
- *   tsx scripts/screenshots/ui-review-2026-12-24.ts <set> <before-ref>
+ *   tsx scripts/screenshots/ui-review-2026-12-24.ts <set> <before-ref> [after-ref]
  *
- * "before" is <before-ref> exported with `git archive`; "after" is the working tree. Both run as `next dev` against
- * one isolated, synthetic database (the repository is public: nothing from a developer's own data reaches a PNG), in
- * Asia/Taipei so a timestamp shows the reader's zone. PNGs land in docs/superpowers/verification/2026-12-24-<set>/.
+ * Each side is a ref exported with `git archive` (the after side defaults to the working tree), run in turn as
+ * `next dev` against one isolated, synthetic database: the repository is public, so nothing from a developer's own
+ * data reaches a PNG. The browser is in Asia/Taipei, so a timestamp shows the reader's zone. PNGs land in
+ * docs/superpowers/verification/2026-12-24-<set>/.
  */
 import "dotenv/config";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -13,7 +14,7 @@ import { createWriteStream } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { chromium, expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { chromium, expect, request, type APIRequestContext, type Browser, type Locator, type Page } from "@playwright/test";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../db/test-database";
@@ -179,7 +180,7 @@ function serve(label: string, root: string, port: number, db: ReturnType<typeof 
 async function ready(server: ChildProcess, origin: string): Promise<string> {
   const api = await request.newContext({ baseURL: origin, timeout: 60_000 });
   try {
-    for (let attempt = 0; attempt < 240; attempt++) {
+    for (let attempt = 0; attempt < 1200; attempt++) {
       if (server.exitCode !== null) throw Error(`${origin} exited; see coverage/agent-logs/ui-review-*.log`);
       try {
         const response = await api.get("/api/workspaces");
@@ -191,54 +192,75 @@ async function ready(server: ChildProcess, origin: string): Promise<string> {
   } finally { await api.dispose(); }
 }
 
+async function stop(server: ChildProcess) {
+  if (server.exitCode !== null) return;
+  server.kill("SIGTERM");
+  await new Promise(resolve => { server.once("close", resolve); setTimeout(resolve, 5000); });
+}
+
+async function shoot(browser: Browser, origin: string, label: string, scenes: Scene[], seeded: Seed, output: string) {
+  for (const scene of scenes) {
+    for (const theme of scene.themes ?? ["light"]) {
+      const context = await browser.newContext({ baseURL: origin, viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
+      await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
+      const page = await context.newPage();
+      page.setDefaultTimeout(180_000);
+      page.setDefaultNavigationTimeout(600_000); // a cold `next dev` compiles each route on its first request
+      const target = await scene.shoot(page, seeded);
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForTimeout(300);
+      const file = path.join(output, `${label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
+      if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
+      else {
+        const box = await target.boundingBox();
+        if (!box) throw Error(`${scene.name}: nothing to photograph on ${label}`);
+        const pad = scene.pad ?? 16;
+        await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: box.height + pad * 2 } });
+      }
+      console.log(`[ui-review] ${path.relative(project, file)}`);
+      await context.close();
+    }
+  }
+}
+
+/**
+ * One server at a time: every "before" shot, then every "after" one. Two `next dev` servers compiling the document
+ * route at once did not finish on a loaded machine. `after-ref` defaults to the working tree.
+ */
 async function main() {
-  const [set, beforeRef] = process.argv.slice(2);
+  const [set, beforeRef, afterRef] = process.argv.slice(2);
   const scenes = SETS[set];
-  if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref>; sets: ${Object.keys(SETS).join(", ")}`);
+  if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref> [after-ref]; sets: ${Object.keys(SETS).join(", ")}`);
   const output = path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
   await mkdir(output, { recursive: true });
   const base = await mkdtemp(path.join(tmpdir(), "km-ui-review-"));
   const handle = await provisionIsolatedDatabase("e2e");
   const db = { ...databaseConfig("e2e"), database: handle.databaseName };
-  const servers: ChildProcess[] = [];
+  let server: ChildProcess | null = null;
   const browser = await chromium.launch({ headless: true });
   try {
     const pool = createDatabasePool(db);
     await runMigrations(pool); await pool.end();
-    const sides = [{ label: "before", ref: beforeRef, port: 3211 }, { label: "after", ref: null, port: 3212 }];
+    const sides = [{ label: "before", ref: beforeRef }, { label: "after", ref: afterRef ?? null }];
     for (const side of sides) await prepare(path.join(base, side.label), side.ref);
-    for (const side of sides) servers.push(serve(side.label, path.join(base, side.label), side.port, db));
-    const origins = sides.map(side => `http://127.0.0.1:${side.port}`);
-    const [ws] = await Promise.all(origins.map((origin, i) => ready(servers[i], origin)));
-    const api = await request.newContext({ baseURL: origins[1] });
-    const seeded = await seed(api, ws);
-    await api.dispose();
-    for (const scene of scenes) {
-      for (const theme of scene.themes ?? ["light"]) {
-        for (const [i, side] of sides.entries()) {
-          const context = await browser.newContext({ baseURL: origins[i], viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
-          await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
-          const page = await context.newPage();
-          page.setDefaultTimeout(180_000); // a cold `next dev` compiles each route on its first request
-          const target = await scene.shoot(page, seeded);
-          await page.evaluate(() => document.fonts.ready);
-          await page.waitForTimeout(300);
-          const file = path.join(output, `${side.label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
-          if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
-          else {
-            const box = await target.boundingBox();
-            if (!box) throw Error(`${scene.name}: nothing to photograph on ${side.label}`);
-            const pad = scene.pad ?? 16;
-            await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: box.height + pad * 2 } });
-          }
-          console.log(`[ui-review] ${path.relative(project, file)}`);
-          await context.close();
-        }
+    console.log("[ui-review] trees ready");
+    let seeded: Seed | null = null;
+    for (const side of sides) {
+      const origin = "http://127.0.0.1:3211";
+      server = serve(side.label, path.join(base, side.label), 3211, db);
+      const ws = await ready(server, origin);
+      if (!seeded) {
+        const api = await request.newContext({ baseURL: origin, timeout: 600_000 });
+        seeded = await seed(api, ws);
+        await api.dispose();
       }
+      await shoot(browser, origin, side.label, scenes, seeded, output);
+      await stop(server);
+      server = null;
     }
   } finally {
     await browser.close();
-    for (const server of servers) if (server.exitCode === null) { server.kill("SIGTERM"); await new Promise(resolve => { server.once("close", resolve); setTimeout(resolve, 5000); }); }
+    if (server) await stop(server);
     await disposeIsolatedDatabase(handle);
     await rm(base, { recursive: true, force: true });
   }
