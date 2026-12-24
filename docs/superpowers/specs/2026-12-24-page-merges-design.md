@@ -33,6 +33,13 @@ it shows no tabs. The page switch already lights Agents on all three
 ([navigation findability](2026-12-24-navigation-findability-design.md) §2). Overview's no-binding
 header action, Task results, goes: the tab is that link.
 
+Under those tabs Task results has no second tab strip. Its Active / Archived was one, and two stacked
+underline strips read as two navigations; but which tasks the list shows is a condition on the list,
+not a destination. It is an **Archived** `FilterToggle` above the list (off: active tasks), in the
+plain list and in the search results alike, beside the search results' count. Each state keeps its
+address (`?archived=1`), so the toggle navigates, keeping the search's other parameters. *Amended
+after the owner saw the first version, with both strips.*
+
 This takes up what [the Agents destination](2026-11-27-agents-destination-design.md) deferred
 ("moving `/tasks` under `/agents` … wait until there is a second kind of agent output"): Agent
 Documents (2026-11-30) is that second kind. The address does not move, so the CLI's messages, the

@@ -1683,7 +1683,8 @@ Beside a list, three controls narrow or arrange it, and every page uses the same
 three (`2026-12-22-list-filter-controls-design.md`):
 
 - **One condition, on or off, is a `FilterToggle`** (Needs attention, Unread
-  only). It is a native checkbox drawn as a `quiet` button and as `soft` while
+  only, Task results' Archived, which navigates since each state has its own
+  address). It is a native checkbox drawn as a `quiet` button and as `soft` while
   checked, so it also works in a GET form without JavaScript. A bare checkbox is
   for a form's own fields, not for a list's filters.
 - **One value of several is a `SelectMenu`**, with no caption where its values

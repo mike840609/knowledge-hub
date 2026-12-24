@@ -102,7 +102,8 @@ test("task results in My Space: export, browse, version, archive and restore, al
   expect((await ingest({ ...first, artifactRevision: 3 })).status()).toBe(409);
   await page.goto(`/w/${ws}/tasks`);
   await expect(page.getByRole("link", { name: /Ünïcödé 任務 v2/ })).toHaveCount(0);
-  await page.getByRole("link", { name: "Archived" }).click();
+  await page.getByRole("checkbox", { name: "Archived" }).check();
+  await expect(page).toHaveURL(/archived=1/);
   await page.getByRole("link", { name: /Ünïcödé 任務 v2/ }).click();
   await page.getByRole("button", { name: "Restore" }).click();
   await expect(page.getByRole("button", { name: "Archive" })).toBeVisible();

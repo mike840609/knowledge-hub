@@ -93,10 +93,10 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await page.getByRole("link", { name: /Remove Agent:/ }).click();
   await expect(page).not.toHaveURL(/agent=/);
   await expect(page.getByText(/security authorization evidence/i)).toBeVisible();
-  await page.getByRole("link", { name: "Archived" }).click();
+  await page.getByRole("checkbox", { name: "Archived" }).check();
   await expect(page).toHaveURL(/archived=1/);
   await expect(page.getByRole("link", { name: "Clear all" })).toHaveAttribute("href", base + "?archived=1");
-  await page.getByRole("link", { name: "Active" }).click();
+  await page.getByRole("checkbox", { name: "Archived" }).uncheck();
   await expect(page).not.toHaveURL(/archived=1/);
 
   await page.goto(searchOrigin + base + "?q=" + "x".repeat(201));
