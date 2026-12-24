@@ -1,3 +1,4 @@
+import { CALLOUTS } from "@/components/knowledge/markdown-callout";
 import type { GuideBlock } from "./import-guide-content";
 
 /** A `backtick span` in the content is inline code; everything else is text. */
@@ -15,12 +16,25 @@ function Inline({ text }: { text: string }): React.JSX.Element {
   );
 }
 
-function Block({ block, caption }: { block: GuideBlock; caption: string }): React.JSX.Element {
+/**
+ * A guide's note is a `note` callout (design contract, "Callouts"): the quote's 2px line, no fill, no box, and a title
+ * row of the kind's glyph and name, with the body in the text colour 4px beneath it. `noteTitle` is that name in the
+ * guide's own language.
+ */
+function Block({ block, caption, noteTitle = "Note" }: { block: GuideBlock; caption: string; noteTitle?: string }): React.JSX.Element {
   switch (block.kind) {
     case "p":
       return <p className="mt-2 text-body text-kh-text-secondary"><Inline text={block.text} /></p>;
     case "note":
-      return <p className="mt-2 rounded-md border-l-2 border-kh-primary bg-kh-bg-subtle px-3 py-2 text-body font-medium text-kh-text"><Inline text={block.text} /></p>;
+      return (
+        <div role="note" className={`mt-3 border-l-2 pl-4 text-body text-kh-text ${CALLOUTS.note.line}`}>
+          <div className="flex items-center gap-2 font-medium">
+            <CALLOUTS.note.Icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${CALLOUTS.note.glyph}`} />
+            {noteTitle}
+          </div>
+          <p className="mt-1"><Inline text={block.text} /></p>
+        </div>
+      );
     case "ul":
     case "ol": {
       const List = block.kind;

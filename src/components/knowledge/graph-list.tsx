@@ -37,7 +37,7 @@ export function GraphList({ data, query }: { data: GraphViewData; query: string 
         <tbody>
           {rows.map((node) => (
             <tr key={node.id} className="border-b border-kh-border last:border-b-0 hover:bg-kh-bg-hover">
-              <th scope="row" className="max-w-0 px-3 py-2 text-left font-normal">
+              <th scope="row" className="max-w-[0px] px-3 py-2 text-left font-normal">
                 {node.href ? (
                   <Link href={node.href} className="block truncate rounded-md text-kh-link hover:underline kh-focus-ring">
                     {node.title}

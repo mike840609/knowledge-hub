@@ -20,7 +20,7 @@ vi.mock("@/components/actions/action-menu", () => ({
   ),
   RowActionsTrigger: () => null,
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }), usePathname: () => "/w/ws/home", useParams: () => ({ workspaceId: "ws" }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => () => {} }));
 vi.mock("@/components/knowledge/share-link-dialog", () => ({
   ShareLinkDialogHost: () => null,
@@ -267,3 +267,12 @@ describe("C on Home opens a new note", () => {
   });
 });
 
+
+it("dates an empty note as a moment in the reader's zone, never as a UTC string", () => {
+  // Design contract, "A timestamp is rendered in the reader's zone": only Timestamp renders a moment in time.
+  const empty = doc("empty", { title: "Untitled", emptyRevisionId: "rev-1", updatedAt: "2026-10-09T08:30:00.000Z" });
+  const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[empty]} drafts={[]} />);
+  expect(html).toContain("Empty notes (1)");
+  expect(html).toContain('<time dateTime="2026-10-09T08:30:00.000Z"');
+  expect(html).not.toMatch(/\d{2}:\d{2} UTC/);
+});

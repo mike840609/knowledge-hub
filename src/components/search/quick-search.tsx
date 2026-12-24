@@ -521,7 +521,7 @@ export function QuickSearch({
               {!typing && restored && searches.length > 0 && (
                 <div role="group" aria-label="Recent searches" className="mb-2 flex flex-wrap gap-1 px-2">
                   {searches.map(value => <div key={value} className="flex max-w-full items-center rounded-md bg-kh-bg-subtle text-caption">
-                    <button className="kh-focus-ring max-w-40 truncate px-2 py-1" type="button" onClick={() => {
+                    <button className="kh-focus-ring max-w-[10rem] truncate px-2 py-1" type="button" onClick={() => {
                       setQuery(value);
                       setActiveIndex(0);
                       setLoading(true);

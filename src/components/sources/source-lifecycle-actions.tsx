@@ -41,6 +41,6 @@ export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, stat
     </MenuRoot>
     <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Archive ${sourceName}?`} description="This source and its documents will be hidden from normal browsing, search and Graph. Documents and import history are retained. You can restore it from Sources → Show archived." confirmLabel="Archive source" tone="primary" onConfirm={() => void changeStatus()} />
     <RenameSourceDialog open={renameOpen} onOpenChange={setRenameOpen} sourceId={sourceId} name={sourceName} />
-    {error ? <p role="alert" className="max-w-64 text-caption text-kh-danger">{error}</p> : null}
+    {error ? <p role="alert" className="max-w-[16rem] text-caption text-kh-danger">{error}</p> : null}
   </div>;
 }

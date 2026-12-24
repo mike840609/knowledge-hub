@@ -12,7 +12,7 @@ export function BacklinksFooter({ view }: { view: DocumentLinkView }) {
   if (view.backlinks.length === 0 && view.index.stale === 0) return null;
   const hidden = view.backlinkTotal - view.backlinks.length;
   return (
-    <section aria-labelledby="linked-from-heading" data-backlinks className="mt-8 border-t border-kh-border pt-4">
+    <section aria-labelledby="linked-from-heading" data-backlinks className="mt-6 border-t border-kh-border pt-4">
       {view.backlinks.length > 0 ? (
         <>
           <h2 id="linked-from-heading" className="text-body font-medium text-kh-text">

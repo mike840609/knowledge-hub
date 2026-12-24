@@ -68,7 +68,7 @@ export function SharedSkipLink() {
 /** What closes every shared page: the way into the Hub, said once more under the article. */
 export function SharedFooter({ platformEntry }: { platformEntry: string }) {
   return (
-    <footer className="kh-reading-column pb-10 pt-4">
+    <footer className="kh-reading-column pb-6 pt-4">
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-kh-border pt-5">
         <div><p className="text-body font-medium text-kh-text">Keep useful knowledge within reach.</p><p className="mt-1 text-body-sm text-kh-text-muted">Organize documents and search your workspace’s knowledge in Knowledge Hub.</p></div>
         <a href={platformEntry} className={buttonClasses({ variant: "primary" })}>Get started</a>

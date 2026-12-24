@@ -38,17 +38,17 @@ export default async function UserGuidePage({searchParams}:{searchParams:Promise
         <h2 id={`${s.id}-heading`} tabIndex={-1} className="kh-focus-ring rounded-md text-title font-semibold">{s.title}</h2>
         <UserGuideIllustration sectionId={s.id} locale={locale}/>
         <UserGuideScreenshots sectionId={s.id} locale={locale} taskSearch={taskSearch}/>
-        <div className="[&_ul]:space-y-2">{s.body.map((block,i)=><GuideContentBlock key={i} block={block} caption={s.title}/>)}</div>
+        <div className="[&_ul]:space-y-2">{s.body.map((block,i)=><GuideContentBlock key={i} block={block} caption={s.title} noteTitle={zh?"附註":"Note"}/>)}</div>
         <GuideActionLinks links={s.links} base={base}/>
         <div className="mt-4 space-y-3">{s.details.map(detail=><details key={detail.title}><summary className="kh-focus-ring cursor-pointer rounded-md text-body font-medium text-kh-text-secondary">{detail.title}</summary><GuideContentBlock block={{kind:"ul",items:detail.items}} caption={detail.title}/><GuideActionLinks links={detail.links??[]} base={base}/></details>)}</div>
       </section>)}
-      <section id="format-reference" aria-labelledby="format-reference-heading" className="mt-12 scroll-mt-6 border-t border-kh-border pt-8">
+      <section id="format-reference" aria-labelledby="format-reference-heading" className="mt-6 scroll-mt-6 border-t border-kh-border pt-6">
         <p className="text-body-sm font-medium text-kh-text-muted">{zh?"參考":"Reference"}</p>
         <h2 id="format-reference-heading" tabIndex={-1} className="kh-focus-ring mt-1 rounded-md text-title font-semibold">{format.title}</h2>
         <p className="mt-2 text-body text-kh-text-muted">{format.intro}</p>
         {format.sections.map(s=><section key={s.id} id={s.id} aria-labelledby={`${s.id}-heading`} className="mt-6 scroll-mt-6 border-t border-kh-border pt-6">
           <h3 id={`${s.id}-heading`} tabIndex={-1} className="kh-focus-ring rounded-md text-title font-semibold">{s.title}</h3>
-          {s.body.map((block,i)=><GuideContentBlock key={i} block={block} caption={s.title}/>)}
+          {s.body.map((block,i)=><GuideContentBlock key={i} block={block} caption={s.title} noteTitle={zh?"附註":"Note"}/>)}
         </section>)}
       </section></div>
     </div>

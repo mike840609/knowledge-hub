@@ -80,7 +80,14 @@ The `fontSize`, `borderRadius`, `boxShadow`, `transitionDuration`,
 Tailwind emits no ordinary utility for a value the replaced scales do not name:
 `p-7`, `shadow-sm` and `text-xl` produce no CSS. `rounded-xl` is a valid 12px
 radius token. Tailwind still compiles arbitrary values, including `text-[13px]`;
-replacing a scale does not disable that feature.
+replacing a scale does not disable that feature. Nor is there a bare `rounded`
+or `shadow`: neither scale has a `DEFAULT`, so both render square and flat.
+`tests/unit/design-tokens-in-use.test.ts` reads every string under
+`src/components` and `src/app` and fails on a radius, elevation, type size,
+motion, spacing or `max-w` utility the config does not name (ten radius and
+elevation ones had shipped, and seventeen spacing and max-width ones, among them
+a dialog title's clearance for its close button; 2026-12-24). A truncation width
+that is not a container is written arbitrary (`max-w-[10rem]`), as §4 allows.
 
 ESLint `design/contract` rejects arbitrary type, radius, elevation, motion and
 spacing utilities in both literals and template strings. Widths/heights/insets
