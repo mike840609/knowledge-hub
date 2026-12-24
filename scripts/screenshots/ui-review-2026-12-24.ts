@@ -22,12 +22,13 @@ import { runMigrations } from "../db/migrate";
 import { stageReadingFolder } from "../../tests/e2e/fixtures/folder-reading";
 
 const project = process.cwd();
+const logs = path.join(project, "coverage/agent-logs"); // gitignored; created on each run
 const APP_FILES = ["src", "public", "next.config.ts", "next-env.d.ts", "tsconfig.json", "package.json", "postcss.config.mjs", "tailwind.config.ts"];
 
 type Theme = "light" | "dark";
 type DocRef = { sourceId: string; documentId: string };
 /** `doc` is a synced document (it has a folder path); `outlined` has headings, so focus mode offers its outline. */
-type Seed = { ws: string; sourceId: string; runId: string; doc: DocRef; outlined: DocRef };
+type Seed = { ws: string; sourceId: string; runId: string; doc: DocRef; outlined: DocRef; reference: DocRef };
 type Scene = {
   name: string;
   themes?: Theme[];
@@ -50,6 +51,10 @@ async function focusVisibly(page: Page, target: Locator) {
 
 const SETS: Record<string, Scene[]> = {
   "contract-fixes": [
+    // Spacing and max-width utilities that compiled to nothing: the margin above each is what changed. Read-only
+    // scenes only: the new-note starter creates a document as it opens, which would change every later shot.
+    { name: "help-format-reference", shoot: async page => { await open(page, "/help"); const heading = page.locator("#format-reference-heading"); await heading.scrollIntoViewIfNeeded(); return heading; }, pad: 64 },
+    { name: "document-linked-from", shoot: async (page, { ws, reference }) => { await open(page, `/w/${ws}/knowledge/${reference.sourceId}/${reference.documentId}`); const footer = page.locator("section[data-backlinks]"); await footer.scrollIntoViewIfNeeded(); return footer; }, pad: 48 },
     {
       name: "help-note",
       themes: ["light", "dark"],
@@ -147,12 +152,18 @@ async function seed(api: APIRequestContext, ws: string): Promise<Seed> {
   expect((await api.put(`/api/workspaces/${ws}/personal`, { data: { key: "draft:new", value: { title: "Release planning notes", markdown: "# Release planning notes\nNext steps", baseRevisionId: null }, version: 0 } })).ok()).toBe(true);
   const { targets } = await (await api.get(`/api/workspaces/${ws}/link-targets`)).json();
   const doc = targets.find((t: { sourceId: string }) => t.sourceId === source.id);
-  return { ws, sourceId: source.id, runId, doc, outlined };
+  // guide.md links to [[Reference]], so Reference has a Linked from footer.
+  const reference = targets.find((t: { sourceId: string; title: string }) => t.sourceId === source.id && t.title === "Reference");
+  return { ws, sourceId: source.id, runId, doc, outlined, reference };
 }
 
 async function prepare(root: string, from: string | null) {
   await mkdir(root, { recursive: true });
-  if (from) execFileSync("sh", ["-c", `git archive ${from} ${APP_FILES.join(" ")} | tar -x -C "${root}"`], { cwd: project });
+  if (from) {
+    // No shell: the ref is an argument, never parsed as a command line.
+    const tree = execFileSync("git", ["archive", "--format=tar", from, ...APP_FILES], { cwd: project, maxBuffer: 1 << 30 });
+    execFileSync("tar", ["-x", "-C", root], { input: tree });
+  }
   else for (const file of APP_FILES) await cp(path.join(project, file), path.join(root, file), { recursive: true });
   await symlink(path.join(project, "node_modules"), path.join(root, "node_modules"), "dir");
   const css = path.join(root, "src/app/globals.css");
@@ -166,12 +177,16 @@ function serve(label: string, root: string, port: number, db: ReturnType<typeof 
     stdio: ["ignore", "pipe", "pipe"],
     env: {
       ...process.env, NODE_ENV: "development",
+      // KM_DB_URL wins over KM_DB_* (config.ts) and may name a deployed database; the site password would hold every
+      // request at its gate. Neither is the isolated database these shots must come from.
+      KM_DB_URL: "", KM_SITE_PASSWORD: "", TASK_SEARCH_READ_ENABLED: "false",
       KM_DB_HOST: db.host, KM_DB_PORT: String(db.port), KM_DB_USER: db.user, KM_DB_PASSWORD: db.password, KM_DB_NAME: db.database,
       KM_IDENTITY_PROVIDER: "local", KM_LOCAL_IDENTITY_ENABLED: "true", KM_TEAM_WORKSPACES_ENABLED: "false",
       KM_LOCAL_ID: "0199f000-0000-7000-8000-000000000909", KM_LOCAL_EMP_ID: "E2E-0909", KM_LOCAL_NAME: "Knowledge User", KM_LOCAL_ORG_CODE: "E2E",
     },
   });
-  const log = createWriteStream(path.join(project, `coverage/agent-logs/ui-review-${label}.log`));
+  const log = createWriteStream(path.join(logs, `ui-review-${label}.log`));
+  log.on("error", error => console.error(`[ui-review] server log for ${label}: ${error.message}`));
   server.stdout?.pipe(log);
   server.stderr?.pipe(log);
   return server;
@@ -233,12 +248,34 @@ async function main() {
   if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref> [after-ref]; sets: ${Object.keys(SETS).join(", ")}`);
   const output = path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
   await mkdir(output, { recursive: true });
-  const base = await mkdtemp(path.join(tmpdir(), "km-ui-review-"));
-  const handle = await provisionIsolatedDatabase("e2e");
-  const db = { ...databaseConfig("e2e"), database: handle.databaseName };
+  await mkdir(logs, { recursive: true });
+  // Everything made below is undone by cleanup(), on success, on error and on Ctrl-C: an isolated database left
+  // behind is someone else's disk.
+  let base: string | null = null;
+  let handle: Awaited<ReturnType<typeof provisionIsolatedDatabase>> | null = null;
   let server: ChildProcess | null = null;
-  const browser = await chromium.launch({ headless: true });
+  let browser: Browser | null = null;
+  let cleaned = false;
+  const cleanup = async () => {
+    if (cleaned) return;
+    cleaned = true;
+    await browser?.close().catch(() => {});
+    if (server) await stop(server);
+    if (handle) await disposeIsolatedDatabase(handle).catch(error => console.error(`[ui-review] could not drop ${handle?.databaseName}: ${error}`));
+    if (base) await rm(base, { recursive: true, force: true });
+  };
+  const interrupted = (signal: NodeJS.Signals) => {
+    console.error(`[ui-review] ${signal}: cleaning up`);
+    void cleanup().finally(() => process.exit(130));
+  };
+  process.once("SIGINT", interrupted);
+  process.once("SIGTERM", interrupted);
   try {
+    base = await mkdtemp(path.join(tmpdir(), "km-ui-review-"));
+    handle = await provisionIsolatedDatabase("e2e");
+    const db = { ...databaseConfig("e2e"), database: handle.databaseName };
+    const launched = await chromium.launch({ headless: true });
+    browser = launched;
     const pool = createDatabasePool(db);
     await runMigrations(pool); await pool.end();
     const sides = [{ label: "before", ref: beforeRef }, { label: "after", ref: afterRef ?? null }];
@@ -253,17 +290,24 @@ async function main() {
         const api = await request.newContext({ baseURL: origin, timeout: 600_000 });
         seeded = await seed(api, ws);
         await api.dispose();
+        await assertIsolated(db, seeded);
       }
-      await shoot(browser, origin, side.label, scenes, seeded, output);
+      await shoot(launched, origin, side.label, scenes, seeded, output);
       await stop(server);
       server = null;
     }
   } finally {
-    await browser.close();
-    if (server) await stop(server);
-    await disposeIsolatedDatabase(handle);
-    await rm(base, { recursive: true, force: true });
+    await cleanup();
   }
+}
+
+/** The seed must be in the isolated database; if the server wrote anywhere else, nothing it serves may be shot. */
+async function assertIsolated(db: ReturnType<typeof databaseConfig> & { database: string }, seeded: Seed) {
+  const pool = createDatabasePool(db);
+  try {
+    const rows = await pool.query("SELECT id FROM knowledge_sources WHERE id = ?", [seeded.sourceId]);
+    if (!rows.length) throw Error(`the server did not write to ${db.database}; refusing to photograph another database`);
+  } finally { await pool.end(); }
 }
 
 main().catch(error => { console.error(error); process.exitCode = 1; });
