@@ -94,7 +94,7 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
                       {m.key}: {m.before ?? "—"} → {m.after ?? "—"}
                     </p>
                   ))}
-                  <pre className="max-h-96 overflow-auto rounded border border-kh-border p-3">
+                  <pre className="max-h-96 overflow-auto rounded-md border border-kh-border p-3">
                     {c.diff.lines.map((l, i) => (
                       <div
                         key={i}

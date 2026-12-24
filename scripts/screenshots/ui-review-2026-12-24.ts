@@ -1,0 +1,242 @@
+/**
+ * Before/after screenshots for the 2026-12-24 UI review PRs.
+ *
+ *   tsx scripts/screenshots/ui-review-2026-12-24.ts <set> <before-ref>
+ *
+ * "before" is <before-ref> exported with `git archive`; "after" is the working tree. Both run as `next dev` against
+ * one isolated, synthetic database (the repository is public: nothing from a developer's own data reaches a PNG), in
+ * Asia/Taipei so a timestamp shows the reader's zone. PNGs land in docs/superpowers/verification/2026-12-24-<set>/.
+ */
+import "dotenv/config";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createWriteStream } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { chromium, expect, request, type APIRequestContext, type Locator, type Page } from "@playwright/test";
+import { databaseConfig } from "@/infrastructure/database/mariadb/config";
+import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
+import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../db/test-database";
+import { runMigrations } from "../db/migrate";
+import { stageReadingFolder } from "../../tests/e2e/fixtures/folder-reading";
+
+const project = process.cwd();
+const APP_FILES = ["src", "public", "next.config.ts", "next-env.d.ts", "tsconfig.json", "package.json", "postcss.config.mjs", "tailwind.config.ts"];
+
+type Theme = "light" | "dark";
+type Seed = { ws: string; sourceId: string; runId: string; doc: { sourceId: string; documentId: string } };
+type Scene = {
+  name: string;
+  themes?: Theme[];
+  viewport?: { width: number; height: number };
+  /** Opens the view and returns what to photograph; a clip pads the element by `pad` px. */
+  shoot: (page: Page, seed: Seed) => Promise<Locator | "page">;
+  pad?: number;
+};
+
+/** The document, then hydration if it comes within a minute; slow images alone never fail a shot. */
+async function open(page: Page, url: string) {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.waitForLoadState("load", { timeout: 60_000 }).catch(() => console.warn(`[ui-review] ${url}: no load event in 60s`));
+}
+
+async function focusVisibly(page: Page, target: Locator) {
+  await page.keyboard.press("Tab"); // the last input was a key, so focus() shows the ring as Tab would
+  await target.focus();
+}
+
+const SETS: Record<string, Scene[]> = {
+  "contract-fixes": [
+    {
+      name: "help-note",
+      themes: ["light", "dark"],
+      shoot: async page => {
+        await open(page, "/help?lang=en#format-reference");
+        const note = page.locator("section section").filter({ hasText: "If you rename or move a file" }).last();
+        await note.scrollIntoViewIfNeeded();
+        return note;
+      },
+    },
+    {
+      name: "home-empty-notes",
+      shoot: async (page, { ws }) => {
+        await open(page, `/w/${ws}/home`);
+        await page.getByText(/^Empty notes \(/).click();
+        const details = page.locator("details").filter({ has: page.getByText(/^Empty notes \(/) });
+        await expect(details.locator("li").first()).toBeVisible();
+        return details;
+      },
+    },
+    {
+      name: "insights-period-and-focus",
+      shoot: async (page, { ws }) => {
+        await open(page, `/w/${ws}/profile?days=30`);
+        const period = page.getByRole("navigation", { name: "Statistics period" });
+        await focusVisibly(page, period.getByRole("link", { name: "7 days" }));
+        return period;
+      },
+      pad: 12,
+    },
+    {
+      name: "insights-link-focus",
+      shoot: async (page, { ws }) => {
+        await open(page, `/w/${ws}/profile`);
+        const link = page.getByRole("link", { name: /Unread updates/ });
+        await link.scrollIntoViewIfNeeded();
+        await focusVisibly(page, link);
+        return link;
+      },
+      pad: 12,
+    },
+    {
+      name: "document-copy-path-focus",
+      shoot: async (page, { ws, doc }) => {
+        await open(page, `/w/${ws}/knowledge/${doc.sourceId}/${doc.documentId}`);
+        await page.getByRole("button", { name: "Details", exact: true }).click();
+        const copy = page.getByRole("button", { name: "Copy path", exact: true });
+        await focusVisibly(page, copy);
+        return copy.locator("xpath=..");
+      },
+      pad: 12,
+    },
+    {
+      name: "sync-run-diff",
+      shoot: async (page, { ws, sourceId, runId }) => {
+        await open(page, `/w/${ws}/sources/${sourceId}/runs/${runId}`);
+        await page.getByText("View changes", { exact: true }).first().click();
+        const pre = page.locator("details[open] pre").first();
+        await expect(pre).toBeVisible();
+        return pre.locator("xpath=..");
+      },
+    },
+    {
+      name: "focus-mode-jump",
+      themes: ["light", "dark"],
+      shoot: async (page, { ws, doc }) => {
+        await open(page, `/w/${ws}/knowledge/${doc.sourceId}/${doc.documentId}`);
+        await page.getByRole("button", { name: "Document actions", exact: true }).click();
+        await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
+        const jump = page.getByRole("button", { name: "Jump to heading" });
+        await expect(jump).toBeVisible();
+        await page.mouse.move(0, 0);
+        return jump;
+      },
+      pad: 24,
+    },
+  ],
+};
+
+async function seed(api: APIRequestContext, ws: string): Promise<Seed> {
+  const apply = async (snapshot: string) => {
+    const response = await api.post(`/api/source-imports/${snapshot}/apply`, { data: {} });
+    expect(response.ok()).toBe(true);
+    return (await response.json()) as { sourceId: string; runId: string };
+  };
+  const first = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceName: "Engineering handbook", fixture: "reading-flow-v1" }));
+  // A second sync of the same folder, changed: the run whose detail shows a diff.
+  const { runId } = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceId: first.sourceId, sourceName: "Engineering handbook", fixture: "reading-flow-v2" }));
+  const source = { id: first.sourceId };
+  expect((await api.put(`/api/workspaces/${ws}/onboarding`, { data: { value: { schemaVersion: 1, dismissed: true }, version: 0 } })).ok()).toBe(true);
+  expect((await api.post(`/api/workspaces/${ws}/documents`, { data: { title: "Untitled", markdown: "" } })).ok()).toBe(true);
+  expect((await api.put(`/api/workspaces/${ws}/personal`, { data: { key: "draft:new", value: { title: "Release planning notes", markdown: "# Release planning notes\nNext steps", baseRevisionId: null }, version: 0 } })).ok()).toBe(true);
+  const { targets } = await (await api.get(`/api/workspaces/${ws}/link-targets`)).json();
+  const doc = targets.find((t: { sourceId: string }) => t.sourceId === source.id);
+  return { ws, sourceId: source.id, runId, doc };
+}
+
+async function prepare(root: string, from: string | null) {
+  await mkdir(root, { recursive: true });
+  if (from) execFileSync("sh", ["-c", `git archive ${from} ${APP_FILES.join(" ")} | tar -x -C "${root}"`], { cwd: project });
+  else for (const file of APP_FILES) await cp(path.join(project, file), path.join(root, file), { recursive: true });
+  await symlink(path.join(project, "node_modules"), path.join(root, "node_modules"), "dir");
+  const css = path.join(root, "src/app/globals.css");
+  await writeFile(css, (await readFile(css, "utf8")) + "\n/* Screenshot fixture: hide development chrome. */\nnextjs-portal { display: none !important; }\n");
+}
+
+/** Each server's output goes to coverage/agent-logs/ui-review-<label>.log, for when a page never answers. */
+function serve(label: string, root: string, port: number, db: ReturnType<typeof databaseConfig> & { database: string }): ChildProcess {
+  const server = spawn(process.execPath, [path.join(project, "node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", String(port)], {
+    cwd: root,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: {
+      ...process.env, NODE_ENV: "development",
+      KM_DB_HOST: db.host, KM_DB_PORT: String(db.port), KM_DB_USER: db.user, KM_DB_PASSWORD: db.password, KM_DB_NAME: db.database,
+      KM_IDENTITY_PROVIDER: "local", KM_LOCAL_IDENTITY_ENABLED: "true", KM_TEAM_WORKSPACES_ENABLED: "false",
+      KM_LOCAL_ID: "0199f000-0000-7000-8000-000000000909", KM_LOCAL_EMP_ID: "E2E-0909", KM_LOCAL_NAME: "Knowledge User", KM_LOCAL_ORG_CODE: "E2E",
+    },
+  });
+  const log = createWriteStream(path.join(project, `coverage/agent-logs/ui-review-${label}.log`));
+  server.stdout?.pipe(log);
+  server.stderr?.pipe(log);
+  return server;
+}
+
+async function ready(server: ChildProcess, origin: string): Promise<string> {
+  const api = await request.newContext({ baseURL: origin, timeout: 60_000 });
+  try {
+    for (let attempt = 0; attempt < 240; attempt++) {
+      if (server.exitCode !== null) throw Error(`${origin} exited; see coverage/agent-logs/ui-review-*.log`);
+      try {
+        const response = await api.get("/api/workspaces");
+        if (response.ok()) return (await response.json()).items.find((w: { type: string }) => w.type === "PERSONAL").id;
+      } catch { /* still compiling */ }
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    throw Error(`${origin} never answered; see coverage/agent-logs/ui-review-*.log`);
+  } finally { await api.dispose(); }
+}
+
+async function main() {
+  const [set, beforeRef] = process.argv.slice(2);
+  const scenes = SETS[set];
+  if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref>; sets: ${Object.keys(SETS).join(", ")}`);
+  const output = path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
+  await mkdir(output, { recursive: true });
+  const base = await mkdtemp(path.join(tmpdir(), "km-ui-review-"));
+  const handle = await provisionIsolatedDatabase("e2e");
+  const db = { ...databaseConfig("e2e"), database: handle.databaseName };
+  const servers: ChildProcess[] = [];
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const pool = createDatabasePool(db);
+    await runMigrations(pool); await pool.end();
+    const sides = [{ label: "before", ref: beforeRef, port: 3211 }, { label: "after", ref: null, port: 3212 }];
+    for (const side of sides) await prepare(path.join(base, side.label), side.ref);
+    for (const side of sides) servers.push(serve(side.label, path.join(base, side.label), side.port, db));
+    const origins = sides.map(side => `http://127.0.0.1:${side.port}`);
+    const [ws] = await Promise.all(origins.map((origin, i) => ready(servers[i], origin)));
+    const api = await request.newContext({ baseURL: origins[1] });
+    const seeded = await seed(api, ws);
+    await api.dispose();
+    for (const scene of scenes) {
+      for (const theme of scene.themes ?? ["light"]) {
+        for (const [i, side] of sides.entries()) {
+          const context = await browser.newContext({ baseURL: origins[i], viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
+          await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
+          const page = await context.newPage();
+          page.setDefaultTimeout(180_000); // a cold `next dev` compiles each route on its first request
+          const target = await scene.shoot(page, seeded);
+          await page.evaluate(() => document.fonts.ready);
+          await page.waitForTimeout(300);
+          const file = path.join(output, `${side.label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
+          if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
+          else {
+            const box = await target.boundingBox();
+            if (!box) throw Error(`${scene.name}: nothing to photograph on ${side.label}`);
+            const pad = scene.pad ?? 16;
+            await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height: box.height + pad * 2 } });
+          }
+          console.log(`[ui-review] ${path.relative(project, file)}`);
+          await context.close();
+        }
+      }
+    }
+  } finally {
+    await browser.close();
+    for (const server of servers) if (server.exitCode === null) { server.kill("SIGTERM"); await new Promise(resolve => { server.once("close", resolve); setTimeout(resolve, 5000); }); }
+    await disposeIsolatedDatabase(handle);
+    await rm(base, { recursive: true, force: true });
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });

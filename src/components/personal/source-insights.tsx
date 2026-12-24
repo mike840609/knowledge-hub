@@ -28,8 +28,8 @@ export function SourceBreakdown({ profile: { counts }, articles }: Props) {
           <strong>{counts[key].toLocaleString("en-US")}</strong><span>{shares[key]}</span>
         </Link>)}
       </div>
-      <Link className={`${styles.archive} kh-focus-ring rounded`} href={articles("unread")}><span>Unread updates</span><strong>{counts.unread}</strong></Link>
-      <Link className={`${styles.archive} ${styles.archiveNext} kh-focus-ring rounded`} href={articles("archived")}><span>Archived documents</span><strong>{counts.archived}</strong></Link>
+      <Link className={`${styles.archive} kh-focus-ring rounded-md`} href={articles("unread")}><span>Unread updates</span><strong>{counts.unread}</strong></Link>
+      <Link className={`${styles.archive} ${styles.archiveNext} kh-focus-ring rounded-md`} href={articles("archived")}><span>Archived documents</span><strong>{counts.archived}</strong></Link>
     </section>
     <section aria-labelledby="coverage">
       <h2 className={styles.sectiontitle} id="coverage">Reading coverage</h2>
@@ -66,7 +66,7 @@ export function RecentChanges({ profile, articles }: Props) {
           {columns.map(c => <td key={c.key}>{activity.bySource[key][c.key]}</td>)}
         </tr>)}</tbody>
         <tfoot><tr><th scope="row">All sources</th>{columns.map(c => <td key={c.key}>
-          <Link className="kh-focus-ring rounded" aria-label={`${c.title}: ${changes[c.key]} documents in the past ${days} days`}
+          <Link className="kh-focus-ring rounded-md" aria-label={`${c.title}: ${changes[c.key]} documents in the past ${days} days`}
             href={articles(c.filter)}>{changes[c.key]}</Link>
         </td>)}</tr></tfoot>
       </table>
@@ -103,7 +103,7 @@ export function AgentInsights({ profile: { activity, counts, days }, articles }:
       </tr>)}</tbody>
       <tfoot><tr><th scope="row">All agents</th><td>{createdByAgents}</td><td>{updatedByAgents}</td></tr></tfoot>
     </table> : <p className={styles.empty}>No agent writes recorded in this period.</p>}
-    <Link className={`${styles.archive} kh-focus-ring rounded`} href={articles("agent-unviewed")}>
+    <Link className={`${styles.archive} kh-focus-ring rounded-md`} href={articles("agent-unviewed")}>
       <span>Unopened documents</span><strong>{counts.agent - counts.agentBrowsed}</strong>
     </Link>
   </section>;

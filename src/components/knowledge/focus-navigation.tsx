@@ -48,7 +48,7 @@ export function FocusNavigation({ pane, outline, activeSlug, words, progress }: 
         }
       }}>
       <button type="button" aria-label="Jump to heading" aria-expanded={open}
-        className="rounded-md bg-kh-bg p-2 text-kh-text-muted shadow-sm hover:bg-kh-bg-hover kh-focus-ring"
+        className="rounded-md bg-kh-bg p-2 text-kh-text-muted shadow-popover hover:bg-kh-bg-hover kh-focus-ring"
         onClick={event => setOpen(event.detail && window.matchMedia("(hover: hover)").matches ? true : !open)}>
         <ListTree className="size-4" />
       </button>
@@ -56,7 +56,7 @@ export function FocusNavigation({ pane, outline, activeSlug, words, progress }: 
         <OutlineList entries={outline} activeSlug={activeSlug} onNavigate={() => setOpen(false)} />
       </div>}
     </nav>}
-    {words !== undefined && <output tabIndex={0} aria-live="off" className="fixed bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-kh-bg px-3 py-2 text-caption text-kh-text-muted opacity-0 shadow-sm hover:opacity-100 focus:opacity-100">
+    {words !== undefined && <output tabIndex={0} aria-live="off" className="fixed bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-md bg-kh-bg px-3 py-2 text-caption text-kh-text-muted opacity-0 shadow-popover hover:opacity-100 focus:opacity-100">
       {selected > 0 && selected + " selected · "}{words} words · {Math.ceil(words / 220)} min read
     </output>}
   </>;

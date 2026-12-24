@@ -280,7 +280,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               <ul className="max-h-64 overflow-y-auto">
                 {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
                   <Link className="kh-focus-ring truncate py-2" href={"/w/" + workspaceId + "/knowledge/" + doc.sourceId + "/" + doc.documentId}>
-                    {doc.sourceName} · {doc.title} · {new Date(doc.updatedAt).toISOString().slice(0, 16).replace("T", " ")} UTC
+                    {doc.sourceName} · {doc.title} · <Timestamp value={doc.updatedAt} />
                   </Link>
                   <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} />
                 </li>)}

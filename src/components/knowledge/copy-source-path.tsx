@@ -7,7 +7,7 @@ export function CopySourcePath({ path }: { path: string }) {
       <code className="break-all text-caption text-kh-text-muted">{path}</code>
       <button
         type="button"
-        className="rounded text-caption text-kh-link kh-focus-ring"
+        className="rounded-md text-caption text-kh-link kh-focus-ring"
         onClick={() =>
           void navigator.clipboard.writeText(path).then(
             () => setMessage("Path copied"),

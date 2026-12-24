@@ -18,6 +18,6 @@ export function PersonalStatsSummary({workspaceId,counts}:{workspaceId:string;co
         <span className={styles.summaryLabel}>{stat.name}<ArrowRight size={13} className={styles.arrow} aria-hidden="true"/></span>
       </Link>)}
     </div>
-    <Link href={base} className="kh-focus-ring inline-flex items-center gap-1 rounded text-caption text-kh-link">View all insights<ArrowRight size={12} aria-hidden="true"/></Link>
+    <Link href={base} className="kh-focus-ring inline-flex items-center gap-1 rounded-md text-caption text-kh-link">View all insights<ArrowRight size={12} aria-hidden="true"/></Link>
   </section>;
 }
