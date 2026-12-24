@@ -79,6 +79,8 @@ describe("a sync filter on Sources", () => {
     await render([], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: [], newFolders: [{ previewId: "p1", name: "First folder" }] }));
     expect(rows()).toEqual(["/w/ws/sources/imports/p1"]);
     expect(container.textContent).not.toContain("No sources yet");
+    // No "0 of 0 sources": with no Source there are only new folders to count.
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 new folder");
   });
 
   it("says what Insights said when nothing matches", async () => {
@@ -92,6 +94,13 @@ describe("a sync filter on Sources", () => {
     const toggle = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     await act(async () => toggle.click());
     expect(rows()).toEqual(["/w/ws/sources/two"]);
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 of 3 sources · failed sync or awaiting Apply");
+  });
+
+  it("puts Needs attention beside the sources it narrows, before the new folders", async () => {
+    await render([source("one"), source("two", { pendingPreviewId: "pp" })], filter({ filter: "pending", label: "Awaiting Apply", sourceIds: ["one", "two"], newFolders: [{ previewId: "p1", name: "A" }] }));
+    await act(async () => container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    expect(container.querySelector('[role="status"]')?.textContent).toBe("1 of 2 sources · failed sync or awaiting Apply · 1 new folder");
   });
 
   it("is absent without one: every source, and no button", async () => {

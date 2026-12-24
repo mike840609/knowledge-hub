@@ -77,6 +77,12 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
   const labelled = showSourceGroupLabels(orderedGroups);
   const showCount = attentionOnly || Boolean(syncFilter) || visible.length !== items.length;
   const sourceNoun = items.length === 1 ? "source" : "sources";
+  // Needs attention qualifies the sources, so it follows them; with no Source at all there is nothing to count but
+  // new folders.
+  const countParts = [
+    ...(items.length ? [`${visible.length} of ${items.length} ${sourceNoun}`, ...(attentionOnly ? ["failed sync or awaiting Apply"] : [])] : []),
+    ...(newFolders.length ? [`${newFolders.length} new ${newFolders.length === 1 ? "folder" : "folders"}`] : []),
+  ];
   const rows = (groupItems: SourceListItemModel[], showType: (item: SourceListItemModel) => boolean = () => true) => (
     <ul className="-mx-3 flex flex-col gap-1">
       {groupItems.map((item) => (
@@ -107,7 +113,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
         <MenuCheckboxItem checked={showArchived} onCheckedChange={setShowArchived}>Show archived</MenuCheckboxItem>
       </DisplayMenu>
     </div>
-    {showCount ? <p role="status" className="text-caption text-kh-text-muted">{visible.length} of {items.length} {sourceNoun}{newFolders.length ? ` · ${newFolders.length} new ${newFolders.length === 1 ? "folder" : "folders"}` : ""}{attentionOnly ? " · failed sync or awaiting Apply" : ""}</p> : null}
+    {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
     {newFolders.length ? (
       <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">
         {/* Laid out as a Source row is, so the status drops under the name at phone width instead of truncating it. */}
