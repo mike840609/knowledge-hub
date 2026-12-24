@@ -27,5 +27,5 @@ export default async function AgentContextPage({ params, searchParams }: { param
   const preselected = new Set(initialDocumentIds);
   const documents = [...choices.filter(d => preselected.has(d.documentId)), ...choices.filter(d => !preselected.has(d.documentId))];
   const nearby = neighbourhood && neighbourhood.ids.length ? { selected: neighbourhood.ids.length, total: neighbourhood.total } : undefined;
-  return <main className="kh-page pb-6"><PageHeader location="My Space" locationHref={`/w/${workspaceId}/home`} title="Copy for Agent" /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></main>;
+  return <main className="kh-page pb-6"><PageHeader location="Agents" locationHref={`/w/${workspaceId}/agents`} title="Copy for Agent" /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></main>;
 }

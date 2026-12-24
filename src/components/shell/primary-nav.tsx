@@ -6,9 +6,9 @@ import { usePathname } from "next/navigation";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { BarChart3, Inbox, Settings, Home, type LucideIcon } from "lucide-react";
-import { knowledgeDestinations, PageSwitch } from "./knowledge-destinations";
+import { currentness, knowledgeDestinations, PageSwitch } from "./knowledge-destinations";
 
-type NavItem = { name: string; href: string; Icon: LucideIcon; badge?: number; label?: string; compactOnly?: boolean };
+type NavItem = { name: string; href: string; Icon: LucideIcon; badge?: number; label?: string; compactOnly?: boolean; within?: readonly string[] };
 
 function inboxItem(workspaceId: string, unread: number): NavItem {
   return { name: "Inbox", href: `/w/${workspaceId}/inbox`, Icon: Inbox, badge: unread, label: unread > 0 ? `Inbox, ${unread} unread` : "Inbox" };
@@ -16,7 +16,8 @@ function inboxItem(workspaceId: string, unread: number): NavItem {
 
 function NavigationLink({ item, pathname, appearance }: { item: NavItem; pathname: string; appearance: "row" | "rail" | "header" }) {
   const { name, href, Icon, badge, label = name } = item;
-  const selected = pathname === href || pathname.startsWith(`${href}/`);
+  const current = currentness(pathname, item);
+  const selected = current !== undefined;
   const header = appearance === "header";
   const iconOnly = appearance !== "row";
   const stateClasses = selected ? "bg-kh-bg-hover font-medium text-kh-text hover:bg-kh-bg-hover" : "text-kh-text-muted hover:bg-kh-bg-hover hover:text-kh-text";
@@ -27,7 +28,7 @@ function NavigationLink({ item, pathname, appearance }: { item: NavItem; pathnam
     })
     : `kh-control flex kh-rail-row items-center rounded-md px-2 kh-rail-text transition kh-focus-ring ${iconOnly ? "relative justify-center" : "gap-2"} ${stateClasses}`;
   const link = (
-    <Link href={href} aria-current={selected ? (pathname === href ? "page" : "location") : undefined} aria-label={label} data-compact-destination={item.compactOnly || undefined} className={classes}>
+    <Link href={href} aria-current={current} aria-label={label} data-compact-destination={item.compactOnly || undefined} className={classes}>
       <Icon size={15} aria-hidden="true" />
       {iconOnly ? null : <span className="min-w-0 flex-1 truncate">{name}</span>}
       {badge ? (

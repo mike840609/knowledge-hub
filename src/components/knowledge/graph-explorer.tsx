@@ -1,7 +1,7 @@
 "use client";
 
 import { Illustration } from "@/components/knowledge/illustration";
-import { Network } from "lucide-react";
+import { Orbit } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorkspaceContentActions } from "./workspace-content-actions";
 import { buttonClasses } from "@/components/ui/button";
@@ -184,7 +184,7 @@ export function GraphExplorer({
         {data.nodes.length === 0 ? (
           <div data-graph-empty className="px-3">
             <EmptyState
-              icon={Network}
+              icon={Orbit}
               illustration={!filteredOut ? <Illustration kind="graph" /> : undefined}
               title={filteredOut ? "No documents match these filters" : canAddDocuments ? "Add documents to build your graph" : "No documents to show"}
               description={filteredOut ? "Reset the graph filters to include documents without links and other sources." : !accessConfirmed ? "Checking workspace access…" : canAddDocuments ? "Links between your documents appear here." : readOnlyGuidance}

@@ -6,6 +6,7 @@ import {
   groupActions,
   matchActions,
   rowMenuSections,
+  type Action,
   type ActionContext,
   type ActionSurface,
   type ActionTarget,
@@ -71,8 +72,8 @@ describe("action registry — the workspace capability axis", () => {
       },
     });
     // Reading is what makes the graph available: membership, nothing more. Collapsing the navigation is not
-    // an action on anything, so it is there for everyone.
-    expect(ids(availableActions(none))).toEqual(["navigate.knowledge", "navigate.graph", "navigate.toggle-nav"]);
+    // an action on anything, and the user guide is one page for everyone, so both are there for everyone.
+    expect(ids(availableActions(none))).toEqual(["navigate.knowledge", "navigate.graph", "navigate.help", "navigate.toggle-nav"]);
   });
 
   it("leaves the first row of the palette — what Enter does in an empty one — a place to go, not Toggle navigation", () => {
@@ -846,13 +847,19 @@ describe("action registry — the row menu's sections (frontend-design-language 
   it("leaves the palette's own grouping and order alone", () => {
     expect(ids(actionsFor("palette", context({ ...personal, target: target() })))).toEqual([
       "navigate.home",
+      "navigate.inbox",
+      "navigate.updates",
       "navigate.shares",
+      "navigate.agents",
+      "navigate.tasks",
       "navigate.agent-context",
       "navigate.knowledge",
       "navigate.graph",
       "navigate.search",
       "navigate.sources",
       "navigate.settings",
+      "navigate.insights",
+      "navigate.help",
       "navigate.toggle-nav",
       "create.document",
       "create.folder",
@@ -916,5 +923,73 @@ describe("page lock (page lock design)", () => {
       expect(lockIds({ locked, sourceStatus: "ARCHIVED", status: "ARCHIVED" })).toEqual([]);
       expect(lockIds({ locked, revision: "HISTORICAL" })).toEqual([]);
     }
+  });
+});
+
+// 2026-12-24-navigation-findability-design.md §1: every page a reader reaches by pointer is a palette row too.
+describe("action registry — palette destinations", () => {
+  const navigation = (overrides: Partial<ActionContext> = {}) =>
+    availableActions(context(overrides)).filter((action) => action.group === "navigate");
+  const href = (actions: readonly Action[], id: string) => {
+    const effect = actions.find((action) => action.id === id)?.effect;
+    return effect?.kind === "navigate" ? effect.href : undefined;
+  };
+  const noSearch = { ...allCapabilities, canSearch: false };
+
+  it("lists My Space's destinations in the order the spec gives, Toggle navigation still last", () => {
+    expect(ids(navigation({ workspaceType: "PERSONAL" }))).toEqual([
+      "navigate.home", "navigate.inbox", "navigate.updates", "navigate.shares", "navigate.agents", "navigate.tasks",
+      "navigate.agent-context", "navigate.knowledge", "navigate.graph", "navigate.search", "navigate.sources",
+      "navigate.settings", "navigate.insights", "navigate.help", "navigate.toggle-nav",
+    ]);
+  });
+
+  it("sends each new row to its page", () => {
+    const actions = navigation({ workspaceType: "PERSONAL" });
+    expect(href(actions, "navigate.inbox")).toBe("/w/w1/inbox");
+    expect(href(actions, "navigate.updates")).toBe("/w/w1/updates");
+    expect(href(actions, "navigate.agents")).toBe("/w/w1/agents");
+    expect(href(actions, "navigate.tasks")).toBe("/w/w1/tasks");
+    expect(href(actions, "navigate.insights")).toBe("/w/w1/profile");
+    expect(href(actions, "navigate.help")).toBe("/help");
+  });
+
+  it("names each row for the reader", () => {
+    const labels = Object.fromEntries(navigation({ workspaceType: "PERSONAL" }).map((action) => [action.id, action.label]));
+    expect(labels).toMatchObject({
+      "navigate.inbox": "Go to Inbox", "navigate.updates": "Go to Updates", "navigate.agents": "Go to Agents",
+      "navigate.tasks": "Go to Task results", "navigate.insights": "Go to Insights", "navigate.help": "Open user guide",
+    });
+  });
+
+  it("offers Agents and Task results only with search, as the page switch's Agents is", () => {
+    const actions = ids(navigation({ workspaceType: "PERSONAL", can: noSearch }));
+    expect(actions).not.toContain("navigate.agents");
+    expect(actions).not.toContain("navigate.tasks");
+    expect(actions).toEqual(expect.arrayContaining(["navigate.inbox", "navigate.updates", "navigate.insights", "navigate.help"]));
+  });
+
+  it("gives a team the user guide but none of My Space's pages", () => {
+    const actions = ids(navigation({ workspaceType: "TEAM" }));
+    expect(actions).toContain("navigate.help");
+    for (const id of ["navigate.inbox", "navigate.updates", "navigate.agents", "navigate.tasks", "navigate.insights"]) {
+      expect(actions, id).not.toContain(id);
+    }
+  });
+
+  it("finds each row by the words a reader would type", () => {
+    const actions = availableActions(context({ workspaceType: "PERSONAL" }));
+    const found = (query: string) => ids(matchActions(actions, query));
+    expect(found("notifications")).toContain("navigate.inbox");
+    expect(found("feed")).toContain("navigate.updates");
+    expect(found("bindings")).toContain("navigate.agents");
+    expect(found("task results")).toContain("navigate.tasks");
+    expect(found("statistics")).toContain("navigate.insights");
+    expect(found("guide")).toContain("navigate.help");
+    expect(found("folder format")).toContain("navigate.help");
+  });
+
+  it("keeps every destination in the palette only, never on a row or the create menu", () => {
+    for (const action of navigation({ workspaceType: "PERSONAL" })) expect(action.surfaces, action.id).toEqual(["palette"]);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, Database, Network, Share2, type LucideIcon } from "lucide-react";
+import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -10,28 +10,36 @@ export type Destination = {
   name: string;
   href: string;
   Icon: LucideIcon;
+  /** Further pages that are inside this one: on them it is the location (2026-12-24-navigation-findability-design.md §2). */
+  within?: readonly string[];
 };
 
 export function knowledgeDestinations(workspaceId: string, access: WorkspaceAccessView): readonly Destination[] {
   const prefix = `/w/${workspaceId}`;
   return [
-    { name: "Graph", href: `${prefix}/graph`, Icon: Network },
+    // Orbit, not Network: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
+    { name: "Graph", href: `${prefix}/graph`, Icon: Orbit },
     ...(access.actions.canInspectSources ? [{ name: "Sources", href: `${prefix}/sources`, Icon: Database }] : []),
     ...(access.workspace.type === "PERSONAL" && access.actions.canSearch
-      ? [{ name: "Shares", href: `${prefix}/shares`, Icon: Share2 }, { name: "Agents", href: `${prefix}/agents`, Icon: Bot }] : []),
+      ? [{ name: "Shares", href: `${prefix}/shares`, Icon: Share2 },
+        { name: "Agents", href: `${prefix}/agents`, Icon: Bot, within: [`${prefix}/tasks`, `${prefix}/agent-context`] }] : []),
   ];
 }
 
-function currentness(pathname: string, href: string): "page" | "location" | undefined {
+const at = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/** `page` on the destination itself, `location` below it or on a page it holds (`within`); `/tasks-extra` is not `/tasks`. */
+export function currentness(pathname: string, { href, within = [] }: Pick<Destination, "href" | "within">): "page" | "location" | undefined {
   if (pathname === href) return "page";
-  return pathname.startsWith(`${href}/`) ? "location" : undefined;
+  return at(pathname, href) || within.some((page) => at(pathname, page)) ? "location" : undefined;
 }
 
 /**
  * The expanded sidebar's page switch: Home, Graph, Sources, Shares and Agents in one track under Search. The page the
  * reader is on is a raised item with its icon and name; the others are icons, named by tooltip and accessible
  * name. They are links, so on a page that is none of them (a document, Inbox, Settings) nothing is raised
- * (2026-11-23-knowledge-destination-icons-design.md).
+ * (2026-11-23-knowledge-destination-icons-design.md); Agents is raised on the pages it holds, Task results and
+ * Copy for Agent (2026-12-24-navigation-findability-design.md §2).
  */
 export function PageSwitch({ items, pathname }: { items: readonly Destination[]; pathname: string }) {
   // The raised item moves on click, not when the route commits: a dynamic page can take a server round trip,
@@ -48,8 +56,8 @@ export function PageSwitch({ items, pathname }: { items: readonly Destination[];
   };
   return (
     <div className="flex min-w-0 items-center gap-0.5 rounded-lg bg-kh-switch-track p-0.5">
-      {items.map(({ name, href, Icon }) => {
-        const current = currentness(pathname, href);
+      {items.map(({ name, href, Icon, within }) => {
+        const current = currentness(pathname, { href, within });
         const raised = target ? href === target : Boolean(current);
         // One element per item whatever the page: the thumb and label animate in place instead of remounting.
         return (

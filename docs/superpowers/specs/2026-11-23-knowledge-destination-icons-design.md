@@ -21,6 +21,10 @@ switch of their own under Search, and gives the explorer back a plain heading.
   as before (exact path, or a path below it; `/sources-extra` is not Sources). On a page that
   is none of them — a document, Inbox, Tasks, Settings — nothing is raised and the switch is
   four icons on the track.
+  *Amended 2026-12-24:* Agents is the location of Task results (`/tasks`, a task result) and
+  Copy for Agent (`/agent-context`), so it is raised there; Tasks leaves the list above
+  ([navigation findability](2026-12-24-navigation-findability-design.md) §2). Graph's glyph
+  is `Orbit`, not `Network` (§3).
 - **Raised on click (amended 2026-11-24).** A plain click raises the clicked item at once,
   before the route commits, since a dynamic page can take a server round trip. It is
   appearance only: `aria-current` stays on the page showing. The raise is dropped when the

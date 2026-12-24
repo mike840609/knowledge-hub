@@ -59,16 +59,27 @@ describe("secondary destinations in the primary rail", () => {
     expect(agentsLink()!.getAttribute("aria-current")).toBe("page");
   });
 
+  it("is the location on Task results and Copy for Agent in the compact rail too", () => {
+    for (const pathname of ["/w/w1/tasks", "/w/w1/tasks/t1", "/w/w1/agent-context"]) {
+      state.pathname = pathname;
+      act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1", compact: true })));
+      expect(agentsLink()!.getAttribute("aria-current"), pathname).toBe("location");
+    }
+    state.pathname = "/w/w1/tasks-extra";
+    act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1", compact: true })));
+    expect(agentsLink()!.hasAttribute("aria-current")).toBe(false);
+  });
+
   it("is not in a Team Workspace", () => {
     state.type = "TEAM";
     act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1", compact: true })));
     expect(agentsLink()).toBeNull();
   });
 
-  it("keeps Home and Agents, but not Insights, in the expanded personal rail", () => {
+  it("keeps Home and Agents, but not Insights, in the expanded personal rail, with Agents the location of Task results", () => {
     state.pathname = "/w/w1/tasks";
     act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1" })));
-    expect(agentsLink()?.hasAttribute("aria-current")).toBe(false);
+    expect(agentsLink()?.getAttribute("aria-current")).toBe("location");
     expect(insightsLink()).toBeNull();
     expect(container.querySelector('a[href="/w/w1/home"]')?.hasAttribute("aria-current")).toBe(false);
   });
@@ -155,6 +166,32 @@ describe("the expanded page switch", () => {
     render();
     expect(link("/w/w1/sources").getAttribute("aria-current")).toBe("location");
     expect(link("/w/w1/sources").textContent).toBe("Sources");
+  });
+
+  // 2026-12-24-navigation-findability-design.md §2: Agents is the location of the pages it holds.
+  it("raises Agents as the location on Task results, a task result and Copy for Agent", () => {
+    for (const pathname of ["/w/w1/tasks", "/w/w1/tasks/t1", "/w/w1/agent-context"]) {
+      state.pathname = pathname;
+      render();
+      expect(link("/w/w1/agents").getAttribute("aria-current"), pathname).toBe("location");
+      expect(link("/w/w1/agents").querySelector<HTMLElement>("span")!.style.opacity, pathname).toBe("1");
+      expect(container.querySelectorAll('nav[aria-label="Primary"] [aria-current]'), pathname).toHaveLength(1);
+    }
+  });
+
+  it("keeps Agents dark on a route that only shares a prefix with a page it holds", () => {
+    for (const pathname of ["/w/w1/tasks-extra", "/w/w1/agent-contexts"]) {
+      state.pathname = pathname;
+      render();
+      expect(link("/w/w1/agents").hasAttribute("aria-current"), pathname).toBe(false);
+    }
+  });
+
+  it("draws Graph as an orbit, apart from Shares' glyph", () => {
+    render();
+    expect(link("/w/w1/graph").querySelector("svg.lucide-orbit")).not.toBeNull();
+    expect(link("/w/w1/graph").querySelector("svg.lucide-network")).toBeNull();
+    expect(link("/w/w1/shares").querySelector("svg.lucide-share-2, svg.lucide-share2")).not.toBeNull();
   });
 
   it("raises nothing on a page that is none of them, nor on a similarly prefixed route", () => {
