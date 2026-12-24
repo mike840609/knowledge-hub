@@ -307,6 +307,8 @@ async function shoot(browser: Browser, origin: string, label: string, scenes: Sc
 }
 
 async function shootOne(browser: Browser, origin: string, label: string, scene: Scene, theme: Theme, seeded: Seed, output: string) {
+  const file = path.join(output, `${label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
+  await rm(file, { force: true }); // a scene that fails now must not leave the last run's picture to be committed
   const context = await browser.newContext({ baseURL: origin, viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
   try {
     await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
@@ -316,7 +318,6 @@ async function shootOne(browser: Browser, origin: string, label: string, scene: 
     const target = await scene.shoot(page, seeded);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(300);
-    const file = path.join(output, `${label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
     if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
     else {
       const box = await target.boundingBox();
@@ -337,6 +338,7 @@ async function main() {
   const [set, beforeRef, afterRef] = process.argv.slice(2);
   const scenes = SETS[set];
   if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref> [after-ref]; sets: ${Object.keys(SETS).join(", ")}`);
+  if (process.env.SHOTS_ONLY && !["before", "after"].includes(process.env.SHOTS_ONLY)) throw Error(`SHOTS_ONLY is before or after, not ${process.env.SHOTS_ONLY}`);
   // SHOTS_OUT writes elsewhere and SHOTS_ONLY=before|after shoots one side, for looking before deciding what to change.
   const output = process.env.SHOTS_OUT ? path.resolve(process.env.SHOTS_OUT) : path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
   await mkdir(output, { recursive: true });
