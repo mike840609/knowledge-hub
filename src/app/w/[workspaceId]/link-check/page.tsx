@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 export default async function LinkCheckPage({params}:{params:Promise<{workspaceId:string}>}) {
   const {workspaceId}=await params;
-  redirect(`/w/${workspaceId}/sources/health`);
+  // Straight to where /sources/health now leads (2026-12-24-page-merges-design.md §3), not through it.
+  redirect(`/w/${workspaceId}/sources?sync=folders`);
 }

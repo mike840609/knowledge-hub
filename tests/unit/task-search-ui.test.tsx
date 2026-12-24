@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parseTaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { TaskSearchForm } from "@/components/task-knowledge/task-search-form";
 import { TaskSearchResults } from "@/components/task-knowledge/task-search-results";
+
+// The Archived filter navigates, so the results read the router (page-merges design §1).
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/w/ws/tasks" }));
 
 describe("Tasks-only compact search UI", () => {
   it("keeps a native accessible GET form and selected filter chips", () => {
@@ -65,8 +68,9 @@ describe("Tasks-only compact search UI", () => {
         }]} nextCursor={null} hasTasksInLifecycle={true} />,
     );
     expect(html).toContain("Showing 1 task");
-    expect(html).toContain("kh-tab-list");
-    expect(html).toContain("border-kh-primary");
+    // Archived is a filter beside the count, not a second tab strip under the Agents tabs.
+    expect(html).not.toContain("kh-tab-list");
+    expect(html).toMatch(/<label[^>]*><input type="checkbox"[^>]*\/>Archived<\/label>/);
     expect(html).toContain("data-list-row");
     expect(html).toContain('data-status-kind="success"');
     expect(html).toContain("Fix Task Index");

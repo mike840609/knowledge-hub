@@ -14,11 +14,11 @@ const profile:PersonalProfile={
 it("renders analysis without duplicating Home identity and counters and matching drilldown/period links",()=>{
  const html=renderToStaticMarkup(<PersonalProfileView profile={profile}/>);
  expect(html).not.toContain("Mike Chen");expect(html).toContain(">Insights</h1>");expect(html).not.toContain("Knowledge overview");expect(html).toContain("Synced folders");expect(html).toContain("Recent changes");expect(html).toContain("Sync overview");expect(html).not.toContain("Continue reading");
- expect(html).toContain('/w/ws/profile/articles?filter=synced');expect(html).toContain('/w/ws/profile/sync?filter=pending');expect(html).toContain('/w/ws/profile?days=30');expect(html).toContain("3 other folders");expect(html).toContain("My Space only");expect(html).toContain("How counts work");
+ expect(html).toContain('/w/ws/profile/articles?filter=synced');expect(html).toContain('/w/ws/sources?sync=successful');expect(html).toContain('/w/ws/sources?sync=failed');expect(html).toContain('/w/ws/sources?sync=pending');expect(html).toContain('/w/ws/sources?sync=folders');expect(html).not.toContain('/profile/sync');expect(html).toContain('/w/ws/profile?days=30');expect(html).toContain("3 other folders");expect(html).toContain("My Space only");expect(html).toContain("How counts work");
 });
 it("renders useful empty states and explains incomplete legacy history",()=>{
  const html=renderToStaticMarkup(<PersonalProfileView profile={{...profile,counts:{articles:0,synced:0,notes:0,agent:0,agentBrowsed:0,archived:0,folders:0,favorites:0,unread:0,browsed:0,syncedBrowsed:0},sources:[],legacyChangesUnavailable:true}}/>);
- expect(html).toContain("Review pending previews");expect(html).toContain("Older syncs");expect(html).not.toContain("NaN");expect(html).not.toContain("Infinity");
+ expect(html).toContain("Review pending previews");expect(html).toContain('href="/w/ws/sources?sync=pending"');expect(html).toContain("Older syncs");expect(html).not.toContain("NaN");expect(html).not.toContain("Infinity");
 });
 it("shows unread updates and how much of each folder has been viewed",()=>{
  const html=renderToStaticMarkup(<PersonalProfileView profile={profile}/>);

@@ -5,10 +5,10 @@ import { ListChecks } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Status } from "@/components/ui/status";
-import { tabClasses, tabListClasses } from "@/components/ui/tab";
 import { Timestamp } from "@/components/ui/timestamp";
 import { navigateListRows } from "@/lib/list-row-navigation";
 import { agentName } from "./agent-name";
+import { TaskArchivedToggle } from "./task-archived-toggle";
 
 export type TaskListItemView = {
   taskResultId: string;
@@ -25,10 +25,9 @@ export function TaskList({ workspaceId, archived, items, nextCursor }: { workspa
   const base = `/w/${workspaceId}/tasks`;
   return (
     <div className="space-y-4">
-      <nav aria-label="Task lifecycle" className={tabListClasses}>
-        <Link href={base} className={tabClasses(!archived)} aria-current={archived ? undefined : "page"}>Active</Link>
-        <Link href={`${base}?archived=1`} className={tabClasses(archived)} aria-current={archived ? "page" : undefined}>Archived</Link>
-      </nav>
+      <div className="flex items-center">
+        <TaskArchivedToggle key={String(archived)} archived={archived} activeHref={base} archivedHref={`${base}?archived=1`} />
+      </div>
       {items.length === 0 ? (
         <EmptyState
           icon={ListChecks}

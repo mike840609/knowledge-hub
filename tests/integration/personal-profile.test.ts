@@ -55,6 +55,15 @@ it("counts only private current previews and separates previews from completed s
   await pool.query("UPDATE source_import_snapshots SET expires_at=DATE_SUB(NOW(6),INTERVAL 1 SECOND) WHERE id=?",[preview]);
   expect((await s.personalProfile.get(fixtureCaller(),ws,7)).sync.pending).toBe(0);
 });
+it("counts a folder with two previews awaiting Apply once, and still lists both previews",async()=>{
+  const source=await apply(files(1));
+  const first=await prepareReadingImport(uow,ws,source.sourceId,files(1));
+  const second=await prepareReadingImport(uow,ws,source.sourceId,files(1));
+  expect((await s.personalProfile.get(fixtureCaller(),ws,7)).sync.pending).toBe(1);
+  const pending=await s.personalProfile.syncItems(fixtureCaller(),ws,{filter:"pending"});
+  expect(pending.items.map(item=>item.previewId).sort()).toEqual([first,second].sort());
+  expect(new Set(pending.items.map(item=>item.sourceId))).toEqual(new Set([source.sourceId]));
+});
 it("paginates exact matching article totals and excludes archived sources from active counts",async()=>{
   const source=await apply(files(53));
   const first=await s.personalProfile.documents(fixtureCaller(),ws,{filter:"all",days:7});expect(first.total).toBe(53);expect(first.items).toHaveLength(50);expect(first.nextCursor).toBeTruthy();

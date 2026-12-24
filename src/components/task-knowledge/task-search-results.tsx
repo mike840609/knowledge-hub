@@ -6,9 +6,9 @@ import { HighlightedSearchText } from "@/components/search/highlighted-search-te
 import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Status } from "@/components/ui/status";
-import { tabClasses, tabListClasses } from "@/components/ui/tab";
 import { Timestamp } from "@/components/ui/timestamp";
 import { navigateListRows } from "@/lib/list-row-navigation";
+import { TaskArchivedToggle } from "./task-archived-toggle";
 import type { TaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { agentName } from "./agent-name";
 import type { TaskListItemView } from "./task-list";
@@ -38,10 +38,8 @@ export function TaskSearchResults({
   return (
     <section className="space-y-2">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <nav aria-label="Task lifecycle" className={tabListClasses}>
-          <Link href={taskSearchHref(base, query, { lifecycle: "ACTIVE" })} className={tabClasses(!archived)} aria-current={!archived ? "page" : undefined}>Active</Link>
-          <Link href={taskSearchHref(base, query, { lifecycle: "ARCHIVED" })} className={tabClasses(archived)} aria-current={archived ? "page" : undefined}>Archived</Link>
-        </nav>
+        <TaskArchivedToggle key={String(archived)} archived={archived}
+          activeHref={taskSearchHref(base, query, { lifecycle: "ACTIVE" })} archivedHref={taskSearchHref(base, query, { lifecycle: "ARCHIVED" })} />
         <span className="self-center text-caption text-kh-text-muted">
           {nextCursor ? "50+ tasks" : items.length > 0 ? `Showing ${items.length} ${items.length === 1 ? "task" : "tasks"}` : null}
         </span>

@@ -120,7 +120,7 @@ export class MariaDbPersonalProfileRepository implements PersonalProfileReposito
      COUNT(DISTINCT CASE WHEN ${active} AND s.source_type='FOLDER_SYNC' AND p.document_id IS NOT NULL THEN d.id END) synced_browsed,
      COALESCE(SUM(${active} AND ${unread}),0) unread ${documentsFrom}),
 sync_stats AS (SELECT COUNT(*) folders,COALESCE(SUM(last_status='APPLIED'),0) successful,COALESCE(SUM(last_status='FAILED'),0) failed,COALESCE(SUM(last_status IS NULL),0) never_synced FROM (SELECT s.id,${latestAttempt} last_status FROM knowledge_sources s WHERE s.workspace_id=? AND s.status='ACTIVE' AND s.source_type='FOLDER_SYNC') states),
-pending_stats AS (SELECT COUNT(*) total ${pendingFrom}),
+pending_stats AS (SELECT COUNT(DISTINCT COALESCE(i.source_id,i.id)) total ${pendingFrom}),
 source_stats AS (SELECT s.id,s.name,COUNT(d.id) articles,COUNT(p.document_id) viewed,${lastSuccessful} last_synced_at FROM knowledge_sources s LEFT JOIN knowledge_documents d ON d.source_id=s.id AND d.status='ACTIVE' AND d.current_revision_id IS NOT NULL LEFT JOIN document_read_progress p ON p.user_id=? AND p.workspace_id=s.workspace_id AND p.document_id=d.id WHERE s.workspace_id=? AND s.status='ACTIVE' AND s.source_type='FOLDER_SYNC' GROUP BY s.id,s.name ORDER BY articles DESC,s.name,s.id LIMIT 3),
 change_stats AS (
  SELECT origin, DATE_FORMAT(added_at + INTERVAL 8 HOUR,'%Y-%m-%d') added_day,

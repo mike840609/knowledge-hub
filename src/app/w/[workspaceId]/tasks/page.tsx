@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { PageHeader } from "@/components/shell/page-header";
+import { AgentsHeader } from "@/components/task-knowledge/agents-header";
 import { TaskList } from "@/components/task-knowledge/task-list";
 import { TaskSearchForm } from "@/components/task-knowledge/task-search-form";
 import { TaskSearchResults } from "@/components/task-knowledge/task-search-results";
@@ -71,10 +71,8 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
   const showSearchForm = Boolean(validationError) || hasTasks || hasCriteria;
   return (
     <main className="kh-page pb-6">
-      <PageHeader
-        location="Agents"
-        locationHref={`/w/${workspaceId}/agents`}
-        title="Tasks"
+      <AgentsHeader
+        workspaceId={workspaceId}
         actions={showSetupAction ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/agents`}>Set up export</Link> : undefined}
       />
       <div className="mt-6">
