@@ -11,7 +11,7 @@ import { LinkIndexNote } from "./link-index-note";
 
 // Link repair and mention controls must be ready as soon as the tab opens.
 // Only connected documents need the canvas, which has a fixed-height container.
-const GraphCanvas = dynamic(() => import("./graph-canvas").then(module => module.GraphCanvas));
+const GraphCanvas = dynamic(() => import("./graph-canvas").then(module => module.GraphCanvas), { loading: () => null });
 
 export type LocalGraphData = {
   data: GraphViewData;

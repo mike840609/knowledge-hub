@@ -8,7 +8,7 @@ import { getMarkdown } from "@milkdown/kit/utils";
 import type { Session } from "./agent-dialog";
 import { sectionAt } from "./agent-excerpts";
 
-const AgentDialog = dynamic(() => import("./agent-dialog").then(module => module.AgentDialog));
+const AgentDialog = dynamic(() => import("./agent-dialog").then(module => module.AgentDialog), { loading: () => null });
 
 /** Scope the collected passages to this editor, including teardown on navigation. */
 export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {

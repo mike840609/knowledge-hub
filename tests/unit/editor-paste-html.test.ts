@@ -66,3 +66,43 @@ describe("clipboard HTML (21)", () => {
     expect(extractDocumentLinks(md).map(l => l.target)).toEqual(["Some Page", "Other"]);
   });
 });
+
+// The editor draws a link to an address it will not open (`javascript:`, `data:`) with no address at all, so the
+// person pasting never sees it; it must not reach the saved Markdown, which other readers and agents are given.
+describe("pasted links to an address the editor will not draw", () => {
+  it.each([
+    ["javascript:", "javascript:alert(1)"],
+    ["a capitalised scheme", "JavaScript:alert(1)"],
+    ["leading space", "  javascript:alert(1)"],
+    ["a tab inside the scheme", "java&#x09;script:alert(1)"],
+    ["an entity-encoded scheme", "&#106;avascript:alert(1)"],
+    ["vbscript:", "vbscript:msgbox(1)"],
+    ["data:", "data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;"],
+    // An allowlist, not a list of dangerous schemes: an app's own scheme opens nowhere in the Hub either.
+    ["an app scheme", "obsidian://open?vault=notes&amp;file=plan"],
+    ["file:", "file:///etc/passwd"],
+  ])("keeps the text and drops the link: %s", async (_, href) => {
+    const md = await pasted(`<p>see <a href="${href}">this page</a> now</p>`);
+    expect(md).toBe("see this page now\n");
+  });
+
+  it("keeps the formatting of the text whose link it drops", async () => {
+    const { editor, view } = await open("\n");
+    pasteHtml(view, '<p><a href="javascript:alert(1)"><strong>bold</strong> text</a></p>');
+    expect(editor.getMarkdown()).toBe("**bold** text\n");
+  });
+
+  it.each([
+    ["https", "https://example.com/page", "[this page](https://example.com/page)"],
+    ["mailto", "mailto:someone@example.com", "[this page](mailto:someone@example.com)"],
+    ["a document path", "other.md#section", "[this page](other.md#section)"],
+    ["an anchor", "#section", "[this page](#section)"],
+  ])("keeps a link the editor draws: %s", async (_, href, written) => {
+    expect(await pasted(`<p>see <a href="${href}">this page</a> now</p>`)).toBe(`see ${written} now\n`);
+  });
+
+  it("keeps the safe link beside a dropped one", async () => {
+    const md = await pasted('<p><a href="javascript:void(0)">bad</a> and <a href="https://example.com">good</a></p>');
+    expect(md).toBe("bad and [good](https://example.com)\n");
+  });
+});

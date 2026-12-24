@@ -76,3 +76,24 @@ radius or elevation token is added.
   link targets afterwards; an address in a pasted sentence in the saved
   Markdown; the tab title and the breadcrumb following the title field.
 - `make verify`.
+
+## Amendment 2026-12-24: the tab on open, and pasted links the editor will not draw
+
+An edit-mode scan found decision 2 unmet on open and a paste path that stored what nobody saw.
+
+- **Decision 2, on open.** The tab read "Knowledge Hub" until the title was typed in: the layout's `<title>` is
+  streamed and React commits it after the page has named the tab, writing it into the first `<title>` or putting a
+  new one in front. The page now holds the tab while it is open (`use-tab-title.ts`): a title anyone else writes is
+  taken as the app's name and the page's name goes back in front of it, compared as the browser reads a title back
+  (whitespace collapsed). One page names the tab at a time.
+- **Decision 5: a pasted link keeps its address only if the editor draws it.** The allowlist is Milkdown's
+  `sanitizeLinkHref`, the rule the editor's own link view applies: no scheme (a path, a `.md` document link,
+  `#anchor`) or `http:`, `https:`, `mailto:`, `tel:`, `ftp:`. Any other link keeps its text and loses the link, in
+  HTML, Markdown and drop pastes alike (`paste-links.ts`). The editor drew such a link with no address, so the person
+  pasting never saw that `[text](javascript:…)` was being saved, and the saved Markdown is what exports and agents
+  are given. App schemes (`obsidian://`, `notion://`) go too; the reader opens none of them, so only an export loses
+  them. A link written in the Markdown source is kept as written: that is the author's text, not a clipboard's.
+
+Verification adds: `tests/unit/use-tab-title.test.tsx`; the hostile, app-scheme and kept-link cases in
+`tests/unit/editor-paste-html.test.ts` and the Markdown case in `tests/unit/editor-markdown-paste.test.ts`; and in
+`tests/e2e/zz-links-and-paste.spec.ts`, the tab named as soon as a document opens.

@@ -19,7 +19,7 @@ import {
 import { useTheme, type Theme } from "./use-theme";
 import { useDensity, type Density } from "./use-density";
 
-const FeedbackReport = dynamic(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport));
+const FeedbackReport = dynamic(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport), { loading: () => null });
 
 /**
  * The account affordance, and where personal preferences live.

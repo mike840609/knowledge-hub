@@ -9,6 +9,7 @@ import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
 import { smartPaste } from "./smart-paste";
 import { pasteSpreadsheet } from "./spreadsheet";
+import { dropUnsafeLinks } from "./paste-links";
 import { FENCE_WORD } from "./code-language-memory";
 import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
 
@@ -109,7 +110,9 @@ const markdownPaste = $prose(
       const parsed = prepared ?? ctx.get(parserCtx)(text);
       if (!parsed || typeof parsed === "string" || parsed.content.size === 0) return false;
       // The parser leaves an address in a sentence as text, which is written back `https\://…`: link it.
-      const doc = /https?:\/\//.test(text) ? parsed.copy(linkAddresses(parsed.content, state.schema)) : parsed;
+      const linked = /https?:\/\//.test(text) ? linkAddresses(parsed.content, state.schema) : parsed.content;
+      // Not through `transformPasted`, which this paste does not run: a link the editor would not draw is dropped here.
+      const doc = parsed.copy(dropUnsafeLinks(linked, state.schema));
       event?.preventDefault();
       // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
       // stays the block it is, splitting that line, and takes the place of an empty one.

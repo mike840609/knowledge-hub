@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
+import { useTabTitle } from "./use-tab-title";
 import { LinkEditingContext } from "./link-editing";
 import { DocumentDetailClient } from "./document-inspector";
 import { OwnerReviewPanel } from "./owner-review-panel";
@@ -48,7 +49,7 @@ import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
 
-const RecoveryComparison = dynamic(() => import("./recovery-comparison").then(module => module.RecoveryComparison));
+const RecoveryComparison = dynamic(() => import("./recovery-comparison").then(module => module.RecoveryComparison), { loading: () => null });
 
 type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" | "titleControl" | "editorActions">;
 
@@ -701,13 +702,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   }
   const displayTitle = dirty || recovery ? resolved.title || "Untitled" : savedTitle;
   // The browser tab names the page as it is being written, as Notion's does; the app's name when it goes.
-  useEffect(() => {
-    const app = document.title;
-    const named = `${displayTitle} · ${app}`;
-    document.title = named;
-    // Only if the tab is still ours: a page the reader has gone to may have named it already.
-    return () => { if (document.title === named) document.title = app; };
-  }, [displayTitle]);
+  useTabTitle(displayTitle);
   // After the commit that makes the editor writable again: a read-only one takes no focus.
   useEffect(() => {
     if (importing || !focusImported.current) return;
@@ -821,27 +816,33 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     <RenameImpact previous={detail.title} title={displayTitle} links={detail.inspectorData.links} />
     {editable && <EditingNotice userId={userId} documentId={detail.inspectorData.documentId} />}
     {recovery && <p role="status" className="mb-3 text-body-sm">
-      This document changed while you were away. Saving is paused. Preview the draft to restore it or save a copy.
+      This document changed while you were away. Saving is paused. Preview the draft to restore it or save a copy.{" "}
       <Button variant="link" onClick={() => setDiscarding(true)}>Discard recovered changes</Button>
     </p>}
     {recovery === "stale" && recoveryMetadata === "loading" ? <p role="status" className="mb-3 text-body-sm">Loading the draft's original metadata…</p> : null}
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
-    {error && <div className="mb-3"><GovernanceError error={error} />
-      {conflict ? <p className="text-body-sm">Someone updated this document. Your text is still here. Compare the two versions before saving.</p> : null}
+    {error && <div className="mb-3">
+      {/* A conflict is said once, in the reader's words; the server's wording would say it again. */}
+      <GovernanceError error={conflict ? { ...error, message: "Someone updated this document." } : error} />
+      {conflict ? <p className="text-body-sm">Your text is still here. Compare the two versions before saving.</p> : null}
       {lockedOut ? <p className="text-body-sm">This page was locked while you were editing. Your text is still here and has not been saved. Download your changes, or unlock the page and retry.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
-      {!conflict && <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>}
-      <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {!conflict && <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>}
+        <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
+      </div>
     </div>}
-    {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>
-      {recovery ? "Preview draft" : "Compare changes"}
-    </Button>}
-    {(error || recovery) && <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
-      flushEditor();
-      const value = queue.current!.current;
-      const output = await buildRecoveryMarkdown({ ...value, metadata: currentMetadata.current });
-      downloadMarkdown(output.title, output.markdown, { recovery: output.recovery });
-    }}>Download my changes</Button>}
+    {(error || recovery) && <div className="flex flex-wrap items-center gap-2">
+      {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>
+        {recovery ? "Preview draft" : "Compare changes"}
+      </Button>}
+      <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
+        flushEditor();
+        const value = queue.current!.current;
+        const output = await buildRecoveryMarkdown({ ...value, metadata: currentMetadata.current });
+        downloadMarkdown(output.title, output.markdown, { recovery: output.recovery });
+      }}>Download my changes</Button>
+    </div>}
     {(error || recovery) && resolved.title ? <p className="mb-3 text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading this draft to restore it accurately.</p> : null}
     {failed && <p role="status" className="mb-3 text-body-sm">Rendered editing is unavailable. You can continue in Markdown.</p>}
     <div ref={pressArea} data-tab-stays="" onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {

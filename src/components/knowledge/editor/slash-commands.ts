@@ -11,6 +11,7 @@ import { blockKind, canTurnInto, codeText, dispatchBlockAction, duplicateBlock, 
 import { sections } from "./outline-sections";
 import { BLOCK_BY_ALT_DIGIT, TURN_OPTIONS } from "./block-turn-options";
 import { detailsSkeleton, insertDetailsSkeleton, toggleHeadingSkeleton } from "./details-toggle";
+import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { isoDate } from "./date-text";
 import { typingCode } from "./typing-code";
 import { keepsAsText } from "./wiki-link";
@@ -396,7 +397,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       if ("target" in command && !canTurnInto(doc.nodeAt(pos)!, command.target)) return;
       const offset = from - selection.$from.start();
       // Undo the block action back to the clean original, even after pauses while typing the query.
-      view.dispatch(tr.delete(from, selection.from).setMeta("addToHistory", false));
+      view.dispatch(tr.delete(from, selection.from).setMeta("addToHistory", false).setMeta(UNRECORDED_EDIT, true));
       if (command.id === "duplicate") duplicateBlock(view, pos);
       else {
         const tr = view.state.tr;
@@ -564,7 +565,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       const before = key.getState(old)?.added;
       if (before == null || key.getState(state)?.added != null) return null;
       const range = loneSlash(state, transactions.reduce((pos, transaction) => transaction.mapping.map(pos), before));
-      return range ? state.tr.delete(...range).setMeta("addToHistory", false) : null;
+      return range ? state.tr.delete(...range).setMeta("addToHistory", false).setMeta(UNRECORDED_EDIT, true) : null;
     },
     props: {
       decorations(state) {

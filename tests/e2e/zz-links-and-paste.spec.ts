@@ -68,6 +68,20 @@ test.describe("links and paste", () => {
     expect(markdown).not.toContain("\\");
   });
 
+  test("the browser tab names a document as soon as it opens, and keeps the name", async ({ page }) => {
+    const workspaceId = await mySpace(page);
+    const title = unique("Opened");
+    const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown: "Start.\n" } });
+    expect(response.ok()).toBe(true);
+    const created = (await response.json()) as { sourceId: string; documentId: string };
+    await page.goto(`/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`);
+    await expect(page.locator("main").getByRole("textbox", { name: "Content" })).toBeEditable(ROUND_TRIP);
+    await expect(page).toHaveTitle(new RegExp(`^${title} · `));
+    // The layout's own <title> is streamed in and committed after the page; it must not take the tab back.
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveTitle(new RegExp(`^${title} · `));
+  });
+
   test("the browser tab and the breadcrumb follow the title as it is typed", async ({ page }) => {
     await openNew(page, await mySpace(page), unique("Tab"));
     const field = page.locator("main").getByRole("textbox", { name: "Title", exact: true });

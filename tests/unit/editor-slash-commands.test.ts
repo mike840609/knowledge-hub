@@ -309,6 +309,28 @@ it('a list + opened, dismissed by Escape or by leaving with the "/" alone, takes
   expect(third.view.state.doc.child(1).textContent).toBe('');
 });
 
+// Writing the "/" told the autosave the page changed; taking it back must too, or the saved
+// revision keeps a "/" the page no longer shows.
+it.each([
+  ['Escape', (view: EditorView) => key(view.dom, 'Escape')],
+  ['leaving the editor', (view: EditorView) => { view.dom.blur(); view.dom.dispatchEvent(new FocusEvent('blur')); }],
+  ['the caret leaving the line', (view: EditorView) => view.dispatch(view.state.tr.setSelection(TextSelection.atStart(view.state.doc)))],
+])('the "/" a list + wrote, taken back by %s, is an edit the autosave is told of', async (_, letGo) => {
+  const { view, editor, changed } = await plusLine();
+  expect(changed).toHaveBeenCalled();
+  changed.mockClear();
+  letGo(view);
+  expect(editor.getMarkdown()).toBe('Opening line.\n');
+  expect(changed).toHaveBeenCalled();
+});
+
+it('the "/" a list + wrote, once taken back, does not come back on undo', async () => {
+  const { view, editor } = await plusLine();
+  key(view.dom, 'Escape');
+  undo(view.state, view.dispatch);
+  expect(editor.getMarkdown()).not.toContain('/');
+});
+
 it('a list + opened keeps what follows its "/" when dismissed, and a typed "/" is never taken back', async () => {
   const { view } = await plusLine();
   view.dispatch(view.state.tr.insertText('quo'));

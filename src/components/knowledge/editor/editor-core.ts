@@ -22,6 +22,8 @@ import { configureEmptyQuoteStringify } from "./empty-quote";
 import { configureCellBreakStringify, remarkCellBreaks } from "./table-cell-breaks";
 import { flipToggleAtTitle, notionKeys, tickTodo } from "./notion-keys";
 import { pasteHtml } from "./paste-html";
+import { pasteLinks } from "./paste-links";
+import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
@@ -199,7 +201,8 @@ export type EditorOptions = {
   ariaLabel: string;
   editable: boolean;
   /**
-   * A change made by the person typing — not the initial parse, not `replaceMarkdown`. Synchronous.
+   * A change made by the person typing — not the initial parse, not `replaceMarkdown`, not a transaction
+   * marked `addToHistory: false` unless it is also marked `UNRECORDED_EDIT`. Synchronous.
    * It can fire more than once for one keystroke (transactions appended to it pass through as well),
    * and it runs inside ProseMirror's state update: do not call back into the editor from it —
    * `getMarkdown()` there would read the document from before the edit.
@@ -283,7 +286,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         state: {
           init: () => null,
           apply: (transaction) => {
-            if (transaction.docChanged && transaction.getMeta("addToHistory") !== false) options.onUserEdit();
+            if (transaction.docChanged && (transaction.getMeta("addToHistory") !== false || transaction.getMeta(UNRECORDED_EDIT))) options.onUserEdit();
             return null;
           },
         },
@@ -425,6 +428,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(readerHints)
     .use(blockLinkPlugin)
     .use(pasteHtml)
+    .use(pasteLinks)
     .use(notionKeys)
     .use(focusWriting)
     .use(history)
