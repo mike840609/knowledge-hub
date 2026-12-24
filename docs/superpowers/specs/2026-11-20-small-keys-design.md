@@ -28,6 +28,13 @@ the wikilink rule (CLAUDE.md). No colour, radius or elevation token is added.
    node.** `**bold** /h` and `[[Page]]/h` open it; the line is read with inline
    nodes as one non-word character, so `and/or` and `a**b**/c` still do not. Inline code and link text keep a `/`
    as text (a path, an address), as `[[` does (`keepsAsText`).
+   *Amended 2026-12-24:* a `/` alone on its line is held to the same rule. A line
+   whose bold, italic or struck words were deleted types the next character in that
+   formatting, so its `/` was `**/**` and the list never opened, in every browser
+   (reported on Safari). It opens now; the chosen block replaces the line, so none
+   of the formatting is kept. Inline code and link text still keep a lone `/` as
+   text. A deleted link's text leaves its `/` in the link, so that line stays
+   closed; `+`, which writes a `/` of its own, opens it there.
 5. **Two entries are added to the `/` list.** `/diagram` (alias `mermaid`)
    writes a fenced `mermaid` block holding a two-node sample, which the reader
    and the code preview already draw. `/date` (aliases `today`) writes today's

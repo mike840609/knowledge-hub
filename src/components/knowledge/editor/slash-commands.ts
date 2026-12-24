@@ -143,7 +143,9 @@ function detect(state: EditorState): Trigger | null {
   const { $from, empty } = state.selection;
   const at = empty ? line(state) : null;
   if (!at || $from.parentOffset !== $from.parent.content.size) return null;
-  if ($from.parent.childCount !== 1 || !$from.parent.firstChild?.isText || $from.parent.firstChild.marks.length) return null;
+  // A line whose formatted words were deleted types its "/" in that formatting; only inline code and link text keep a
+  // "/" as text, as mid-line (small-keys spec, decision 4). The chosen block replaces the line, formatting and all.
+  if ($from.parent.childCount !== 1 || !$from.parent.firstChild?.isText || $from.parent.firstChild.marks.some(keepsAsText)) return null;
   const match = /^\/([^/\n]{0,40})$/.exec($from.parent.textContent);
   // A colon query belongs to the emoji list; both menus must not claim the same line.
   return match && !match[1].includes(":") ? { ...at, from: $from.start(), query: match[1].toLowerCase().trim(), inline: false } : null;
