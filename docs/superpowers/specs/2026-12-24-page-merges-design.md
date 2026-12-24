@@ -49,6 +49,13 @@ apply on top. With `pending`, previews for a folder that has no Source yet, whic
 show as a row, are listed first as their own rows, "New folder · Review preview", linking to the
 preview; until now Insights was the only place they were listed at all.
 
+The unit is a folder. A Source with two previews ready is one row in Sources and is counted once,
+by the filter and by Insights' Awaiting Apply (`COUNT(DISTINCT COALESCE(source_id, id))`, worded
+"folders"); a new folder's preview is its own folder. Applying one preview makes the others stale,
+so the folder is what the reader acts on. *Amended after review:* Insights counted previews, and
+two previews of one Source read "Awaiting Apply · 2" above one row. `syncItems` still lists every
+preview.
+
 Insights' links (the three sync overview counts, "N other folders" and the empty state's Review
 pending previews) point at `/sources?sync=…`. `PersonalStatsSummary`, whose Synced folders count
 was the other way in, has had no caller since #123 took it off Home; it is deleted rather than

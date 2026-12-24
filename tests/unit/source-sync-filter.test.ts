@@ -38,6 +38,16 @@ describe("the sync filter's rows", () => {
     expect(view?.newFolders).toEqual([{ previewId: "p2", name: "New notes" }]);
   });
 
+  it("count a Source once however many of its previews await Apply, as Sources lists it once", async () => {
+    service.pages = [
+      { items: [row("p1", { sourceId: "s1", previewId: "p1" }), row("p2", { sourceId: "s1", previewId: "p2" })], total: 3, nextCursor: "p2" },
+      { items: [row("p3", { sourceId: "s1", previewId: "p3" })], total: 3, nextCursor: null },
+    ];
+    const view = await sourceSyncFilter("ws", "pending");
+    expect(view?.sourceIds).toEqual(["s1"]);
+    expect(view?.newFolders).toEqual([]);
+  });
+
   it("are no filter at all when the service refuses the caller", async () => {
     service.refuse = true;
     expect(await sourceSyncFilter("ws", "folders")).toBeNull();
@@ -51,7 +61,8 @@ describe("the sync filter's rows", () => {
   it("stop after a bounded number of pages if a cursor never ends", async () => {
     service.pages = Array.from({ length: 500 }, (_, i) => ({ items: [row(`r${i}`)], total: 500, nextCursor: `r${i}` }));
     const view = await sourceSyncFilter("ws", "folders");
-    expect(view!.sourceIds.length).toBeLessThan(500);
+    expect(view!.sourceIds).toHaveLength(200);
+    expect(service.calls).toHaveLength(200);
   });
 });
 

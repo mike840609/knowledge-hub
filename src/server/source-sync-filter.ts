@@ -27,18 +27,19 @@ const MAX_PAGES = 200;
 export async function sourceSyncFilter(workspaceId: string, filter: unknown): Promise<SourceSyncFilterView | null> {
   if (!isSyncFilter(filter)) return null;
   return personalProfileRequest(async (services, caller) => {
-    const sourceIds: string[] = [];
+    // A Source can have more than one preview awaiting Apply; it is one row in Sources, so it is counted once.
+    const sourceIds = new Set<string>();
     const newFolders: NewFolderPreview[] = [];
     let after: string | undefined;
     for (let pages = 0; pages < MAX_PAGES; pages++) {
       const page = await services.personalProfile.syncItems(caller, workspaceId, { filter, after });
       for (const item of page.items) {
-        if (item.sourceId) sourceIds.push(item.sourceId);
+        if (item.sourceId) sourceIds.add(item.sourceId);
         else if (item.previewId) newFolders.push({ previewId: item.previewId, name: item.name });
       }
       if (!page.nextCursor) break;
       after = page.nextCursor;
     }
-    return { filter, label: SYNC_FILTER_LABELS[filter], sourceIds, newFolders };
+    return { filter, label: SYNC_FILTER_LABELS[filter], sourceIds: [...sourceIds], newFolders };
   });
 }

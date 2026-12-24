@@ -45,7 +45,8 @@ describe("a sync filter on Sources", () => {
   it("names itself and its count in a button that removes it", async () => {
     await render([source("one"), source("two")], filter());
     expect(chip()?.getAttribute("href")).toBe("/w/ws/sources");
-    expect(chip()?.getAttribute("aria-label")).toBe("Remove filter: Last sync failed");
+    // The count is in the name too, so what it says is what a screen reader hears (WCAG 2.5.3).
+    expect(chip()?.getAttribute("aria-label")).toBe("Remove filter: Last sync failed (1)");
     expect(chip()?.textContent).toBe("Last sync failed · 1");
   });
 

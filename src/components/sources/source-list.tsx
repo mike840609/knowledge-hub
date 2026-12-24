@@ -89,7 +89,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
       <div className="flex flex-wrap items-center gap-2">
         <FilterToggle checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} count={attentionCount}>Needs attention</FilterToggle>
         {syncFilter ? (
-          <Link href={`/w/${workspaceId}/sources`} aria-label={`Remove filter: ${syncFilter.label}`} className={filterChipClasses}>
+          <Link href={`/w/${workspaceId}/sources`} aria-label={`Remove filter: ${syncFilter.label} (${syncFilter.sourceIds.length + syncFilter.newFolders.length})`} className={filterChipClasses}>
             <span className="min-w-0 truncate">{syncFilter.label} · {syncFilter.sourceIds.length + newFolders.length}</span>
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </Link>
