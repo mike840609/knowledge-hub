@@ -69,7 +69,23 @@ const primary = (page: Page) => page.getByRole("navigation", { name: "Primary" }
 /** The page's own `main`, inside the shell's scrolling one. */
 const pageMain = (page: Page) => page.locator("#kh-workspace-main main").first();
 
+const phone = { width: 390, height: 844 };
+const settled = async (page: Page) => { await expect(pageMain(page).locator("h1")).toBeVisible(); await page.mouse.move(0, 0); };
+
 const SETS: Record<string, Scene[]> = {
+  // The surfaces the three PRs changed, at phone width, in dark, under keyboard focus and with a long name.
+  polish: [
+    { name: "phone-agents", viewport: phone, shoot: async (page, { ws }) => { await open(page, `/w/${ws}/agents`); await settled(page); return "page"; } },
+    { name: "phone-task-results", viewport: phone, shoot: async (page, { ws }) => { await open(page, `/w/${ws}/tasks`); await settled(page); return "page"; } },
+    { name: "phone-sources-pending", viewport: phone, themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources?sync=pending`); await settled(page); return "page"; } },
+    { name: "phone-sources-failed", viewport: phone, shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources?sync=failed`); await settled(page); return "page"; } },
+    { name: "phone-insights-sync", viewport: phone, shoot: async (page, { ws }) => { await open(page, `/w/${ws}/profile`); await settled(page); const sync = pageMain(page).locator('section[aria-labelledby="sync-overview"]').filter({ visible: true }).first(); await sync.scrollIntoViewIfNeeded(); return sync; } },
+    { name: "phone-palette", viewport: phone, shoot: async (page, { ws }) => { await open(page, `/w/${ws}/home`); await palette(page, "insights"); return "page"; } },
+    { name: "sources-chip-focus", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources?sync=pending`); await settled(page); await focusVisibly(page, page.getByRole("link", { name: /^Remove filter/ })); return pageMain(page); }, maxHeight: 640 },
+    { name: "sources-new-folder-hover", themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/sources?sync=pending`); await settled(page); const rows = page.getByRole("list", { name: "New folders awaiting Apply" }); await rows.locator("a").first().hover(); return rows; } },
+    { name: "agents-tab-focus", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/agents`); await settled(page); await focusVisibly(page, page.getByRole("navigation", { name: "Agents", exact: true }).getByRole("link", { name: "Task results" })); return pageMain(page); }, maxHeight: 220 },
+    { name: "task-results-lifecycle", themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/tasks`); await settled(page); return pageMain(page); }, maxHeight: 300 },
+  ],
   "page-merges": [
     { name: "agents-overview", shoot: async (page, { ws }) => { await open(page, `/w/${ws}/agents`); await expect(pageMain(page).locator("h1")).toBeVisible(); return pageMain(page); }, maxHeight: 520 },
     { name: "task-results", themes: ["light", "dark"], shoot: async (page, { ws }) => { await open(page, `/w/${ws}/tasks`); await expect(pageMain(page).locator("h1")).toBeVisible(); return pageMain(page); }, maxHeight: 420 },
@@ -207,6 +223,7 @@ async function seed(api: APIRequestContext, ws: string): Promise<Seed> {
   const product = await apply(await stageReadingFolder(api, { workspaceId: ws, sourceName: "Product docs", fixture: "reading-flow-v1" }));
   await stageReadingFolder(api, { workspaceId: ws, sourceId: product.sourceId, sourceName: "Product docs", fixture: "reading-flow-v2" });
   await stageReadingFolder(api, { workspaceId: ws, sourceName: "Research notes", fixture: "reading-flow-v1" });
+  await stageReadingFolder(api, { workspaceId: ws, sourceName: "Quarterly planning notes from the platform reliability working group, 2026", fixture: "reading-flow-v1" });
   const source = { id: first.sourceId };
   expect((await api.put(`/api/workspaces/${ws}/onboarding`, { data: { value: { schemaVersion: 1, dismissed: true }, version: 0 } })).ok()).toBe(true);
   expect((await api.post(`/api/workspaces/${ws}/documents`, { data: { title: "Untitled", markdown: "" } })).ok()).toBe(true);
@@ -280,27 +297,36 @@ async function stop(server: ChildProcess) {
 async function shoot(browser: Browser, origin: string, label: string, scenes: Scene[], seeded: Seed, output: string) {
   for (const scene of scenes) {
     for (const theme of scene.themes ?? ["light"]) {
-      const context = await browser.newContext({ baseURL: origin, viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
-      await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
-      const page = await context.newPage();
-      page.setDefaultTimeout(180_000);
-      page.setDefaultNavigationTimeout(600_000); // a cold `next dev` compiles each route on its first request
-      const target = await scene.shoot(page, seeded);
-      await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(300);
-      const file = path.join(output, `${label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
-      if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
-      else {
-        const box = await target.boundingBox();
-        if (!box) throw Error(`${scene.name}: nothing to photograph on ${label}`);
-        const pad = scene.pad ?? 16;
-        const height = Math.min(box.height, scene.maxHeight ?? Infinity) + pad * 2;
-        await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height } });
-      }
-      console.log(`[ui-review] ${path.relative(project, file)}`);
-      await context.close();
+      // One scene that cannot be shot is reported, not the end of the run: the rest are still evidence.
+      await shootOne(browser, origin, label, scene, theme, seeded, output).catch(error => {
+        process.exitCode = 1;
+        console.error(`[ui-review] FAILED ${label}-${scene.name}-${theme}: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
+      });
     }
   }
+}
+
+async function shootOne(browser: Browser, origin: string, label: string, scene: Scene, theme: Theme, seeded: Seed, output: string) {
+  const context = await browser.newContext({ baseURL: origin, viewport: scene.viewport ?? { width: 1440, height: 900 }, timezoneId: "Asia/Taipei", locale: "en-US", deviceScaleFactor: 2 });
+  try {
+    await context.addInitScript(value => localStorage.setItem("kh:theme", value), theme);
+    const page = await context.newPage();
+    page.setDefaultTimeout(180_000);
+    page.setDefaultNavigationTimeout(600_000); // a cold `next dev` compiles each route on its first request
+    const target = await scene.shoot(page, seeded);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(300);
+    const file = path.join(output, `${label}-${scene.name}${scene.themes ? `-${theme}` : ""}.png`);
+    if (target === "page") await page.screenshot({ path: file, animations: "disabled" });
+    else {
+      const box = await target.boundingBox();
+      if (!box) throw Error(`${scene.name}: nothing to photograph on ${label}`);
+      const pad = scene.pad ?? 16;
+      const height = Math.min(box.height, scene.maxHeight ?? Infinity) + pad * 2;
+      await page.screenshot({ path: file, animations: "disabled", clip: { x: Math.max(0, box.x - pad), y: Math.max(0, box.y - pad), width: box.width + pad * 2, height } });
+    }
+    console.log(`[ui-review] ${path.relative(project, file)}`);
+  } finally { await context.close(); }
 }
 
 /**
@@ -311,7 +337,8 @@ async function main() {
   const [set, beforeRef, afterRef] = process.argv.slice(2);
   const scenes = SETS[set];
   if (!scenes || !beforeRef) throw Error(`usage: <set> <before-ref> [after-ref]; sets: ${Object.keys(SETS).join(", ")}`);
-  const output = path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
+  // SHOTS_OUT writes elsewhere and SHOTS_ONLY=before|after shoots one side, for looking before deciding what to change.
+  const output = process.env.SHOTS_OUT ? path.resolve(process.env.SHOTS_OUT) : path.join(project, `docs/superpowers/verification/2026-12-24-${set}`);
   await mkdir(output, { recursive: true });
   await mkdir(logs, { recursive: true });
   // Everything made below is undone by cleanup(), on success, on error and on Ctrl-C: an isolated database left
@@ -343,7 +370,7 @@ async function main() {
     browser = launched;
     const pool = createDatabasePool(db);
     await runMigrations(pool); await pool.end();
-    const sides = [{ label: "before", ref: beforeRef }, { label: "after", ref: afterRef ?? null }];
+    const sides = [{ label: "before", ref: beforeRef }, { label: "after", ref: afterRef ?? null }].filter(side => !process.env.SHOTS_ONLY || side.label === process.env.SHOTS_ONLY);
     for (const side of sides) await prepare(path.join(base, side.label), side.ref);
     console.log("[ui-review] trees ready");
     let seeded: Seed | null = null;
