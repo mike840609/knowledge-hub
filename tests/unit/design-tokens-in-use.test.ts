@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 import config from "../../tailwind.config";
 
 /**
- * `tailwind.config.ts` replaces the type, radius, elevation and motion scales (design contract §3), so a utility
- * spelled from Tailwind's default scale — `rounded`, `shadow-sm`, `text-sm`, `duration-150` — compiles to nothing.
+ * `tailwind.config.ts` replaces the type, radius, elevation, motion, spacing and max-width scales (design contract
+ * §3, §4), so a utility spelled from Tailwind's default scale — `rounded`, `shadow-sm`, `text-sm`, `duration-150`,
+ * `mt-8`, `max-w-xs` — compiles to nothing.
  * It renders as if it were not there: a "rounded" control with square corners and a square focus ring, a floating
  * button with no elevation. Nothing else fails, so this reads every string in the UI and checks each such utility
  * against the scales the config actually names.
@@ -18,14 +19,20 @@ const shadow = keys("boxShadow");
 const type = keys("fontSize");
 const duration = keys("transitionDuration");
 const easing = keys("transitionTimingFunction");
+const padding = keys("padding");
+const margin = keys("margin");
+const gap = keys("gap");
+const space = keys("space");
+const maxWidth = keys("maxWidth");
 
 /** Tailwind's own font sizes; `text-<anything else>` is a colour, an alignment or a wrap, not a size. */
 const DEFAULT_TYPE = new Set(["xs", "sm", "base", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl", "8xl", "9xl"]);
 const SIDES = "(?:-(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|es|ee))?";
-const UTILITY = new RegExp(
-  `(?<![\\w\\-\\[])(?:[a-z0-9\\-\\[\\]&>:*@/]+:)*(?:(rounded${SIDES})|(shadow)|(text)|(duration)|(ease))(?:-([a-z0-9.]+))?(?![\\w\\-\\]])`,
-  "g",
-);
+const VARIANTS = "(?<![\\w\\-\\[])(?:[a-z0-9\\-\\[\\]&>:*@/]+:)*";
+const KEY = "([a-z0-9]+(?:\\.[0-9]+)?(?:-[a-z0-9]+)*)"; // 0.5 and 2.5; hyphenated keys too: ease-in-out, max-w-screen-sm
+const UTILITY = new RegExp(`${VARIANTS}(?:(rounded${SIDES})|(shadow)|(text)|(duration)|(ease))(?:-${KEY})?(?![\\w\\-\\].])`, "g");
+/** Padding, margin (negatives derive), gap and space read the rhythm scale; `max-w` reads the container widths. */
+const SPACING = new RegExp(`${VARIANTS}-?(?:(p[xytrblse]?)|(m[xytrblse]?)|(gap(?:-[xy])?)|(space-[xy])|(max-w))-${KEY}(?![\\w\\-\\].])`, "g");
 
 /** The utilities in one string that name a value their replaced scale does not have. */
 export function deadUtilities(value: string): string[] {
@@ -38,6 +45,17 @@ export function deadUtilities(value: string): string[] {
       : text ? key !== undefined && DEFAULT_TYPE.has(key) && !type.has(key)
       : timed ? key !== undefined && !duration.has(key)
       : eased ? key !== undefined && !easing.has(key)
+      : false;
+    if (bad) dead.push(whole);
+  }
+  for (const match of value.matchAll(SPACING)) {
+    const [whole, padded, margined, gapped, spaced, capped, key] = match;
+    const bad =
+      padded ? !padding.has(key)
+      : margined ? !margin.has(key)
+      : gapped ? !gap.has(key)
+      : spaced ? key !== "reverse" && !space.has(key)
+      : capped ? !maxWidth.has(key)
       : false;
     if (bad) dead.push(whole);
   }
@@ -66,7 +84,7 @@ function strings(file: string): string[] {
 }
 
 describe("utilities in use exist in the replaced scales", () => {
-  it("names no radius, elevation, type size or motion the config does not have", () => {
+  it("names no radius, elevation, type size, motion, spacing or max width the config does not have", () => {
     const root = path.resolve(__dirname, "../..");
     const offenders = ["src/components", "src/app"].flatMap(dir => files(path.join(root, dir)))
       .flatMap(file => strings(file).flatMap(value => deadUtilities(value).map(utility => `${path.relative(root, file)}: ${utility}`)));
@@ -79,7 +97,11 @@ describe("utilities in use exist in the replaced scales", () => {
     expect(deadUtilities("shadow-sm md:shadow-lg")).toEqual(["shadow-sm", "md:shadow-lg"]);
     expect(deadUtilities("shadow-popover shadow-none")).toEqual([]);
     expect(deadUtilities("text-sm text-xs text-body text-kh-text text-left text-caption")).toEqual(["text-sm", "text-xs"]);
-    expect(deadUtilities("duration-150 duration-120 ease-in ease-out ease-linear")).toEqual(["duration-150", "ease-in"]);
+    expect(deadUtilities("duration-150 duration-120 ease-in ease-out ease-linear ease-in-out")).toEqual(["duration-150", "ease-in", "ease-in-out"]);
+    expect(deadUtilities("py-10 -mx-6 mt-12 gap-8 space-y-6 space-x-reverse p-px mx-auto p-16 m-16 hover:-mt-2 sm:pt-8 gap-x-3")).toEqual(["py-10", "mt-12", "gap-8", "m-16", "sm:pt-8"]);
+    expect(deadUtilities("max-w-0 max-w-xs max-w-page max-w-full max-w-screen-sm max-w-[12rem]")).toEqual(["max-w-0", "max-w-xs", "max-w-screen-sm"]);
+    // Words that only look like utilities are not read as them.
+    expect(deadUtilities("em-dash top-8 w-8 h-10 inset-x-0 translate-y-2 my-space.zip p-0.5 gap-2.5")).toEqual([]);
     // An arbitrary value is design/contract's to judge.
     expect(deadUtilities("rounded-[3px] p-[3px]")).toEqual([]);
   });

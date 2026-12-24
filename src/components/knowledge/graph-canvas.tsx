@@ -45,7 +45,7 @@ function NodeCard({ node, left, top, below }: { node: GraphViewNode; left: numbe
       role="tooltip"
       data-graph-card
       style={{ left, top }}
-      className={`kh-fade-in pointer-events-none absolute z-10 max-w-64 rounded-lg border border-kh-border bg-kh-bg px-2.5 py-1.5 shadow-popover ${
+      className={`kh-fade-in pointer-events-none absolute z-10 max-w-[16rem] rounded-lg border border-kh-border bg-kh-bg px-2.5 py-1.5 shadow-popover ${
         below ? "-translate-x-1/2" : "-translate-x-1/2 -translate-y-full"
       }`}
     >

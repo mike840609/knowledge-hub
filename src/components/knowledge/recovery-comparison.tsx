@@ -87,7 +87,7 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
     <Dialog.Portal>
       <Dialog.Backdrop className={dialogBackdropClasses()} />
       <Dialog.Popup className={dialogPopupClasses("flex max-h-[90dvh] w-[min(46rem,94vw)] flex-col gap-3")}>
-        <Dialog.Title className="pr-8 text-title font-semibold">{draft ? "Preview draft" : "Compare changes"}</Dialog.Title>
+        <Dialog.Title className="pr-6 text-title font-semibold">{draft ? "Preview draft" : "Compare changes"}</Dialog.Title>
         <Dialog.Description className="text-body-sm text-kh-text-muted">
           Removed lines are from the saved version. Added lines are from {draft ? "your recovered draft" : "your edits"}.
         </Dialog.Description>

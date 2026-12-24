@@ -65,7 +65,7 @@ export function CopyCodeButton({ language, text, label = "Copy code", failureHin
     <div data-code-corner className="absolute right-1.5 top-1.5 flex items-center rounded-md bg-kh-bg-subtle print:hidden">
       {leading}
       {!leading && language && (
-        <span title={language} className="max-w-32 truncate pl-1.5 font-mono text-caption text-kh-text-muted">
+        <span title={language} className="max-w-[8rem] truncate pl-1.5 font-mono text-caption text-kh-text-muted">
           {language}
         </span>
       )}

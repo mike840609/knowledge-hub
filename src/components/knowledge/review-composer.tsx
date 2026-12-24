@@ -103,7 +103,7 @@ export function ReviewSelectionBubble({ place, ready, hint, onComment, signInHre
       ? <a href={signInHref} className={buttonClasses({ variant: "ghost" })} onPointerDown={event => event.preventDefault()} onClick={onComment}><LogIn className="size-4" aria-hidden="true" />Sign in to comment</a>
       : ready
       ? <Button type="button" variant="ghost" aria-label="Comment on selection" aria-keyshortcuts={COMMENT_SHORTCUT} onPointerDown={event => event.preventDefault()} onClick={onComment}><MessageSquarePlus className="size-4" aria-hidden="true" />Comment</Button>
-      : <p role="status" className="max-w-xs px-3 py-2 text-body-sm text-kh-text-muted">{hint}</p>}
+      : <p role="status" className="max-w-[20rem] px-3 py-2 text-body-sm text-kh-text-muted">{hint}</p>}
   </div>;
 }
 

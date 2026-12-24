@@ -42,7 +42,7 @@ export default async function UserGuidePage({searchParams}:{searchParams:Promise
         <GuideActionLinks links={s.links} base={base}/>
         <div className="mt-4 space-y-3">{s.details.map(detail=><details key={detail.title}><summary className="kh-focus-ring cursor-pointer rounded-md text-body font-medium text-kh-text-secondary">{detail.title}</summary><GuideContentBlock block={{kind:"ul",items:detail.items}} caption={detail.title}/><GuideActionLinks links={detail.links??[]} base={base}/></details>)}</div>
       </section>)}
-      <section id="format-reference" aria-labelledby="format-reference-heading" className="mt-12 scroll-mt-6 border-t border-kh-border pt-8">
+      <section id="format-reference" aria-labelledby="format-reference-heading" className="mt-6 scroll-mt-6 border-t border-kh-border pt-6">
         <p className="text-body-sm font-medium text-kh-text-muted">{zh?"參考":"Reference"}</p>
         <h2 id="format-reference-heading" tabIndex={-1} className="kh-focus-ring mt-1 rounded-md text-title font-semibold">{format.title}</h2>
         <p className="mt-2 text-body text-kh-text-muted">{format.intro}</p>
