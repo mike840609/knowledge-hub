@@ -22,7 +22,7 @@ test("task results in My Space: export, browse, version, archive and restore, al
   const home = page.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Home", exact: true });
   await expect(home).toBeVisible();
   await expect(home).not.toHaveAttribute("aria-current", /.+/);
-  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Agents", exact: true }).getByRole("link", { name: "Task results", exact: true })).toHaveAttribute("aria-current", "page");
 
   await page.getByRole("link", { name: "Set up export" }).click();
   // With a binding already there the form sits behind "Add a machine".
@@ -78,6 +78,9 @@ test("task results in My Space: export, browse, version, archive and restore, al
 
   await page.goto(url);
   await expect(page.getByRole("heading", { name: "Ünïcödé 任務 v2" })).toBeVisible();
+  // A task result is a detail page: no Agents tabs, and its crumb is the list it came from (page merges design §1).
+  await expect(page.getByRole("navigation", { name: "Agents", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Task results", exact: true })).toHaveAttribute("href", `/w/${ws}/tasks`);
   await expect(page.getByText(HOSTILE, { exact: true })).toBeVisible();
   await expect(page.getByText("data:text/html,<script>alert(1)</script>", { exact: true })).toBeVisible();
   await expect(page.locator('img[src="x"]')).toHaveCount(0);
@@ -142,7 +145,7 @@ test("the Tasks page and the Agents page list task results by completion time, n
   const expected = [`${tag} B`, `${tag} C`, `${tag} A`];
 
   await page.goto(`/w/${ws}/tasks`);
-  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Agents", exact: true }).getByRole("link", { name: "Task results", exact: true })).toHaveAttribute("aria-current", "page");
   const rows = page.locator("#kh-workspace-main li a").filter({ hasText: tag });
   await expect(rows).toHaveCount(3);
   expect(await rows.evaluateAll((links) => links.map((link) => link.querySelector("span span")?.textContent))).toEqual(expected);

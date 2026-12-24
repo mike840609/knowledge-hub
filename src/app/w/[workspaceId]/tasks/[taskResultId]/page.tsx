@@ -25,7 +25,7 @@ export default async function TaskResultPage({ params, searchParams }: Props) {
   return (
     <main className="kh-page pb-6">
       <PageHeader
-        location="Tasks"
+        location="Task results"
         locationHref={`/w/${workspaceId}/tasks`}
         title={detail.content.title}
         actions={<TaskLifecycleAction workspaceId={workspaceId} taskResultId={taskResultId} lifecycle={detail.lifecycle} />}

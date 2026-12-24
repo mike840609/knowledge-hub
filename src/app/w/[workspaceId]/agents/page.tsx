@@ -1,14 +1,12 @@
 import { Repeat } from "lucide-react";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/shell/page-header";
+import { AgentsHeader } from "@/components/task-knowledge/agents-header";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
 import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
 import { RecentTaskResults } from "@/components/task-knowledge/recent-task-results";
 import { RecentAgentDocuments, type AgentDocumentsView } from "@/components/task-knowledge/recent-agent-documents";
 import { SkillsWithTerminal } from "@/components/task-knowledge/skills-list";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
-import { buttonClasses } from "@/components/ui/button";
 import { applicationServices } from "@/server/composition";
 import { DomainError } from "@/shared/domain/errors";
 
@@ -51,13 +49,8 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
   }
   return (
     <main className="kh-page kh-agents pb-6">
-      <PageHeader
-        location="My Space"
-        locationHref={`/w/${workspaceId}/home`}
-        title="Agents"
-        description="Let your AI agent search and read My Space, save finished tasks to it, and push documents for review."
-        actions={bindings.length === 0 ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/tasks`}>Task results</Link> : undefined}
-      />
+      {/* No Task results action: the tab beside Overview is that link. */}
+      <AgentsHeader workspaceId={workspaceId} />
       <div className="mt-6">
         <TaskExportSetup
           workspaceId={workspaceId}

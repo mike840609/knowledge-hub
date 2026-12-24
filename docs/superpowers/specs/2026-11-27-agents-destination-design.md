@@ -20,7 +20,8 @@ Agents will be able to do more later, such as creating documents. So the place i
   ("Which items", "Unchanged").
 - **Width.** Five items leave the current page's label too little room at `px-2`, so each switch item's side padding is `px-1.5`. `zz-explorer-collapse.spec.ts` checks that each of Graph, Sources, Shares and Agents fits when it is the current page, in both densities.
 - **`/w/<ws>/agents`** has two layouts, chosen by whether a binding exists. In the no-binding layout a header
-  action, **Task results**, links to `/tasks`.
+  action, **Task results**, links to `/tasks`. *(Amended 2026-12-24: that action is gone; Agents and
+  Task results are two tabs under one header, [page merges](2026-12-24-page-merges-design.md) §1.)*
   - **No binding yet** (and while the first binding's setup line is still on screen): the
     diagram, then three numbered steps, each holding its own control. ① Create a binding
     (the form). ② Run the setup line on that machine (a muted preview until the binding
@@ -60,7 +61,9 @@ Agents will be able to do more later, such as creating documents. So the place i
   unchanged. Home's actions menu keeps Open Tasks.
 
 Not now: an activity log of what agents read or wrote, and moving `/tasks` under `/agents`.
-Both wait until there is a second kind of agent output.
+Both wait until there is a second kind of agent output. *(Amended 2026-12-24: Agent Documents
+was that second kind; Task results became an Agents tab at its own address,
+[page merges](2026-12-24-page-merges-design.md) §1. The activity log is still not now.)*
 
 ## Amendment (2026-11-30): bounded Documents Write
 

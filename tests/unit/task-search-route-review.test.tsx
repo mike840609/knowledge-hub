@@ -15,7 +15,7 @@ vi.mock("@/server/composition", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
-  notFound: mocks.notFound, redirect: mocks.redirect, useRouter: () => ({replace: vi.fn()}),
+  notFound: mocks.notFound, redirect: mocks.redirect, useRouter: () => ({replace: vi.fn()}), usePathname: () => `/w/${ws}/tasks`,
 }));
 import TasksPage from "@/app/w/[workspaceId]/tasks/page";
 
@@ -55,6 +55,12 @@ describe("Task Search server route guard", () => {
     expect(html).toContain("No tasks yet");
     expect(html).toContain("Set up task export");
     expect(html).toContain("Archived");
+  });
+  it("is the Agents page's Task results tab, keeping its own Set up export action (page merges design §1)", async () => {
+    const html = await render({archived:"1"});
+    expect(html).toMatch(/<h1[^>]*>Agents<\/h1>/);
+    expect(html).toMatch(new RegExp(`<nav aria-label="Agents".*<a [^>]*href="/w/${ws}/agents"[^>]*>Overview</a><a aria-current="page" [^>]*href="/w/${ws}/tasks"[^>]*>Task results</a>`));
+    expect(html).toContain(">Set up export</a>");
   });
   it("removes invalid cursor from bookmark after authorized read", async()=>{
     mocks.list.mockResolvedValueOnce({items:[],nextCursor:null,hasTasksInLifecycle:true,resetCursor:true});

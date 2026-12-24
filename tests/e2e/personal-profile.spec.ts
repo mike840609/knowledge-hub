@@ -64,7 +64,10 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  await addedTotal.hover();
  await expect(addedTotal).toHaveCSS("text-decoration-line","underline");
  await expect(main.getByRole("region",{name:"Knowledge sources"}).getByRole("link",{name:/^Agent/})).toHaveAttribute("href",/filter=agent&days=30/);
- await page.getByRole("link",{name:/^Awaiting Apply:/}).click();await expect(page).toHaveURL(new RegExp(`/w/${ws}/profile/sync\\?filter=pending$`));await expect(page.getByRole("heading",{name:"Awaiting Apply",exact:true,level:1})).toBeVisible();await expect(page.getByRole("link",{name:/Product docs.*Review preview before Apply/})).toBeVisible();
+ // Insights' folder lists are a Sources filter now (2026-12-24-page-merges-design.md §2): the same rows, with Sources' own.
+ await page.getByRole("link",{name:/^Awaiting Apply:/}).click();await expect(page).toHaveURL(new RegExp(`/w/${ws}/sources\\?sync=pending$`));await expect(page.getByRole("link",{name:"Remove filter: Awaiting Apply"})).toBeVisible();
+ // Other specs share this user and may leave previews of their own, so only Product docs is asserted, and no folder without one.
+ const productDocs=page.locator("li").filter({has:page.locator("a[data-list-row]",{hasText:"Product docs"})});await expect(productDocs.getByRole("link",{name:"Awaiting Apply · Review preview"})).toBeVisible();await expect(page.locator("a[data-list-row]",{hasText:"Work Wiki"})).toHaveCount(0);
  await page.goto(`/w/${ws}/profile?days=7`);
  await page.getByText("How counts work",{exact:true}).filter({visible:true}).click();await expect(page.getByText("When these statistics were requested.",{exact:false}).filter({visible:true})).toBeVisible();await page.getByText("How counts work",{exact:true}).filter({visible:true}).click();
  const oldTime=await page.locator("footer time").filter({visible:true}).getAttribute("datetime");await page.getByRole("button",{name:"Refresh statistics"}).click();await expect(page.locator("footer time").filter({visible:true})).not.toHaveAttribute("datetime",oldTime!);

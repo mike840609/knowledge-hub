@@ -27,9 +27,11 @@ test("folder preview → durable result → revision-aware personal reading", as
   await page.goto(`/w/${ws}/sources`);
   await page.setViewportSize({width:390,height:844});
   await expect(page.getByText("Last synced", {exact:false}).first()).toBeVisible();
-  await page.goto(`/w/${ws}/sources`);
+  // Source health is each folder's own page; the old overview lands on Sources' synced folders (2026-12-24-page-merges-design.md §3).
+  await page.goto(`/w/${ws}/sources/health`);
+  await expect(page).toHaveURL(new RegExp(`/w/${ws}/sources\\?sync=folders$`));
+  await page.locator("a[data-list-row]").filter({hasText:"Reading workflow"}).click();
   await page.getByRole("link", {name:"Check source health"}).click();
-  await page.getByRole("link", {name:"Reading workflow",exact:true}).click();
   await expect(page).toHaveURL(new RegExp(`/sources/${source}/health$`));
   await page.goto(`/w/${ws}/sources/${source}/update`);
   await page.getByText("Excluded paths", {exact:true}).click();

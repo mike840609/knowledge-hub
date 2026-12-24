@@ -2,6 +2,7 @@
 import { Illustration } from "@/components/knowledge/illustration";
 
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
+import Link from "next/link";
 import { useState } from "react";
 import { DisplayMenu } from "@/components/ui/display-menu";
 import { FilterToggle } from "@/components/ui/filter-toggle";
@@ -9,8 +10,10 @@ import { MenuCheckboxItem, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioI
 import { Button } from "@/components/ui/button";
 import type { FolderImportClientLimits } from "@/components/imports/folder-import-form";
 import { navigateListRows } from "@/lib/list-row-navigation";
-import { Database } from "lucide-react";
+import { Database, X } from "lucide-react";
 import type { SourceListItemModel } from "@/server/source-read";
+import type { SourceSyncFilterView } from "@/server/source-sync-filter";
+import { filterChipClasses } from "@/components/ui/filter-chip";
 import { SourceListRow } from "@/components/sources/source-list-row";
 import { WorkspaceImportLink } from "@/components/shell/workspace-import-link";
 import { buttonClasses } from "@/components/ui/button";
@@ -24,7 +27,15 @@ const SORTS = [
   { value: "recent", label: "Last successful sync" },
 ];
 
-export function SourceList({ workspaceId, items, limits }: { workspaceId: string; items: SourceListItemModel[]; limits?: FolderImportClientLimits }) {
+/** What a sync filter says when nothing matches it: the words Insights' own lists used. */
+const NOTHING_MATCHES: Record<SourceSyncFilterView["filter"], string> = {
+  folders: "No synced folders yet.",
+  successful: "No active folders have a successful latest sync attempt.",
+  failed: "No active folders have a failed latest sync attempt.",
+  pending: "No previews are waiting for Apply.",
+};
+
+export function SourceList({ workspaceId, items, limits, syncFilter = null }: { workspaceId: string; items: SourceListItemModel[]; limits?: FolderImportClientLimits; syncFilter?: SourceSyncFilterView | null }) {
   const { access, confirmed } = useWorkspaceAuthorization();
   const accessConfirmed = confirmed && access.workspace.id === workspaceId;
   const canImport = accessConfirmed && access.actions.canImport;
@@ -33,12 +44,15 @@ export function SourceList({ workspaceId, items, limits }: { workspaceId: string
   const [sort, setSort] = useState(DEFAULT_SORT);
   const needsAttention = (item: SourceListItemModel) => !!item.pendingPreviewId || item.latestRun?.status === "FAILED";
   const attentionCount = items.filter(needsAttention).length;
-  const visible = items.filter(item => (showArchived || item.source.status === "ACTIVE") && (!attentionOnly || needsAttention(item))).sort((a,b) => {
+  // A sync filter (from Insights) keeps the rows its service named; the toggle and Display apply on top of it.
+  const inSyncFilter = syncFilter ? new Set(syncFilter.sourceIds) : null;
+  const newFolders = syncFilter?.newFolders ?? [];
+  const visible = items.filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE") && (!attentionOnly || needsAttention(item))).sort((a,b) => {
     if (sort === "attention") return Number(needsAttention(b)) - Number(needsAttention(a)) || a.source.name.localeCompare(b.source.name);
     if (sort === "recent") return (b.latestSuccessfulRun?.completedAt?.getTime() ?? 0) - (a.latestSuccessfulRun?.completedAt?.getTime() ?? 0) || a.source.name.localeCompare(b.source.name);
     return a.source.name.localeCompare(b.source.name);
   });
-  if (items.length === 0) {
+  if (items.length === 0 && newFolders.length === 0) {
     return (
       <EmptyState
         icon={Database} illustration={<Illustration kind="sources" />}
@@ -60,7 +74,7 @@ export function SourceList({ workspaceId, items, limits }: { workspaceId: string
     ? [...groups].sort((a, b) => Number(b.items.some(needsAttention)) - Number(a.items.some(needsAttention)))
     : groups;
   const labelled = showSourceGroupLabels(orderedGroups);
-  const showCount = attentionOnly || visible.length !== items.length;
+  const showCount = attentionOnly || Boolean(syncFilter) || visible.length !== items.length;
   const sourceNoun = items.length === 1 ? "source" : "sources";
   const rows = (groupItems: SourceListItemModel[], showType: (item: SourceListItemModel) => boolean = () => true) => (
     <ul className="-mx-3 flex flex-col gap-1">
@@ -72,7 +86,15 @@ export function SourceList({ workspaceId, items, limits }: { workspaceId: string
   return (
     <div className="space-y-3" onKeyDown={navigateListRows}>
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-kh-border pb-2">
-      <FilterToggle checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} count={attentionCount}>Needs attention</FilterToggle>
+      <div className="flex flex-wrap items-center gap-2">
+        <FilterToggle checked={attentionOnly} onChange={e => setAttentionOnly(e.target.checked)} count={attentionCount}>Needs attention</FilterToggle>
+        {syncFilter ? (
+          <Link href={`/w/${workspaceId}/sources`} aria-label={`Remove filter: ${syncFilter.label}`} className={filterChipClasses}>
+            <span className="min-w-0 truncate">{syncFilter.label} · {syncFilter.sourceIds.length + newFolders.length}</span>
+            <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
       <DisplayMenu changed={showArchived || sort !== DEFAULT_SORT}>
         <MenuGroup>
           <MenuGroupLabel>Order</MenuGroupLabel>
@@ -85,7 +107,20 @@ export function SourceList({ workspaceId, items, limits }: { workspaceId: string
       </DisplayMenu>
     </div>
     {showCount ? <p role="status" className="text-caption text-kh-text-muted">{visible.length} of {items.length} {sourceNoun}{attentionOnly ? " · failed sync or awaiting Apply" : ""}</p> : null}
-    {!visible.length ? <div className="space-y-2"><p className="text-body text-kh-text-muted">No sources match these filters.</p>{attentionOnly ? <Button variant="ghost" size="sm" onClick={() => setAttentionOnly(false)}>Show all sources</Button> : null}</div> : null}
+    {newFolders.length ? (
+      <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">
+        {newFolders.map(preview => (
+          <li key={preview.previewId} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 px-1">
+            <span className="flex h-8 w-8 items-center justify-center"><Database size={16} aria-hidden="true" className="text-kh-text-muted" /></span>
+            <Link data-list-row href={`/w/${workspaceId}/sources/imports/${preview.previewId}`} className="group kh-focus-ring flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover">
+              <span className="min-w-0 flex-1 truncate text-body font-medium text-kh-text group-hover:text-kh-link group-hover:underline">{preview.name}</span>
+              <span className="shrink-0 text-body-sm font-medium text-kh-link">New folder · Review preview</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    ) : null}
+    {!visible.length && !newFolders.length ? <div className="space-y-2"><p className="text-body text-kh-text-muted">{syncFilter && !attentionOnly ? NOTHING_MATCHES[syncFilter.filter] : "No sources match these filters."}</p>{attentionOnly ? <Button variant="ghost" size="sm" onClick={() => setAttentionOnly(false)}>Show all sources</Button> : null}</div> : null}
     {labelled ? (
       <div className="space-y-4">
         {orderedGroups.map((group) => (
