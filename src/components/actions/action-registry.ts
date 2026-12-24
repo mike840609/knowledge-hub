@@ -288,13 +288,16 @@ export function availableActions(context: ActionContext): readonly Action[] {
   const go = (id: ActionId, label: string, icon: ActionIconName, href: string, keywords: string[]): Action =>
     ({ id, label, group: "navigate", icon, keywords, surfaces: ["palette"], effect: { kind: "navigate", href } });
   const page = (path: string) => `/w/${workspaceId}/${path}`;
+  // A keyword typed exactly puts its row above the documents and gives it Enter (quick-search's commandRank), so
+  // a single word is a keyword only when it can mean nothing but that page. Words a document could be about are
+  // phrases: still found as you type them, listed after the documents.
   if (personal) actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/home` } });
-  if (personal) actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["discussions", "comments", "replies", "mentions", "notifications"]));
-  if (personal) actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["changes", "sync", "folder", "unread", "feed"]));
+  if (personal) actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["notifications", "comments and replies", "mentions and discussions", "unread replies"]));
+  if (personal) actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["folder updates", "sync changes", "unread changes", "change feed"]));
 
   if (personal && can.canSearch) actions.push({ id: "navigate.shares", label: "Manage shares", group: "navigate", icon: "share", keywords: ["sharing", "links", "revoke", "expired"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/shares` } });
-  if (personal && can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "token", "skills", "machine", "cli", "setup"]));
-  if (personal && can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "exports", "results"]));
+  if (personal && can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "export token", "agent skills", "machine setup", "cli setup"]));
+  if (personal && can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "task exports", "agent results"]));
   if (personal && can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/agent-context` } });
   actions.push({
     id: "navigate.knowledge",
@@ -349,10 +352,10 @@ export function availableActions(context: ActionContext): readonly Action[] {
       effect: { kind: "navigate", href: `/w/${workspaceId}/settings` },
     });
   }
-  if (personal) actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading", "activity", "profile"]));
+  if (personal) actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));
   // The guide is one address for everyone (`/help`), so every workspace offers it. No "import" keyword: that
   // word already means Sources and Import folder, and a third row would push Import folder down.
-  actions.push(go("navigate.help", "Open user guide", "help", "/help", ["help", "guide", "docs", "manual", "folder format", "rules"]));
+  actions.push(go("navigate.help", "Open user guide", "help", "/help", ["help", "user guide", "user manual", "help docs", "folder format", "format rules"]));
   // Last of the navigation, not first: the first row is what Enter does in an empty palette, and that has
   // always been where to go, never a change to the page.
   actions.push({

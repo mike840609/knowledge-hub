@@ -24,15 +24,24 @@ Six rows join the `navigate` group, palette only, each gated where its page answ
 
 | Row | Destination | Shown when | Keywords |
 |---|---|---|---|
-| Go to Inbox | `/w/<ws>/inbox` | personal | discussions, comments, replies, mentions, notifications |
-| Go to Updates | `/w/<ws>/updates` | personal | changes, sync, folder, unread, feed |
-| Go to Agents | `/w/<ws>/agents` | personal, search | bindings, token, skills, machine, cli, setup |
-| Go to Task results | `/w/<ws>/tasks` | personal, search | tasks, exports, results |
-| Go to Insights | `/w/<ws>/profile` | personal | statistics, stats, reading, activity, profile |
-| Open user guide | `/help` | always | help, guide, docs, manual, folder format, rules |
+| Go to Inbox | `/w/<ws>/inbox` | personal | notifications, comments and replies, mentions and discussions, unread replies |
+| Go to Updates | `/w/<ws>/updates` | personal | folder updates, sync changes, unread changes, change feed |
+| Go to Agents | `/w/<ws>/agents` | personal, search | bindings, export token, agent skills, machine setup, cli setup |
+| Go to Task results | `/w/<ws>/tasks` | personal, search | tasks, task exports, agent results |
+| Go to Insights | `/w/<ws>/profile` | personal | statistics, stats, reading activity, my profile |
+| Open user guide | `/help` | always | help, user guide, user manual, help docs, folder format, format rules |
 
-The guide has no "import" keyword: that word already finds Sources and Import folder, and a third
-row would push Import folder down.
+A keyword typed exactly ranks its row above the documents and gives it Enter (`commandRank` in
+`quick-search.tsx`, from #367). So a single word is a keyword only where it can mean nothing but
+that page: notifications, bindings, tasks, statistics, stats, help. A word a document could be
+about (guide, setup, results, comments, reading) is a phrase instead: a keyword matches as a
+substring, so typing the word still lists the row, after the documents, and Enter still opens the
+first document. *Amended after review:* the first draft had single words throughout, and "folder"
+and "sync" moved Enter from Import folder and Go to Sources to Updates.
+
+The guide has no "import" in any keyword: that word already finds Sources and Import folder, and a
+third row would push Import folder down. `tests/unit/quick-search-command-order.test.tsx` pins the
+first row for each of these words.
 
 Order: Home, Inbox, Updates, Shares, Agents, Task results, Copy for Agent, Knowledge, Graph,
 Search, Sources, Settings, Insights, user guide, then Toggle navigation, which stays last (the

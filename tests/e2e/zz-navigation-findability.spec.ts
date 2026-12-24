@@ -13,15 +13,16 @@ test("the palette goes to Insights and to the user guide", async ({ page }) => {
   await page.goto(`/w/${workspace}/home`);
   const field = await openPalette(page);
   await field.fill("statistics");
-  await expect(page.getByRole("option", { name: /Go to Insights/ })).toBeVisible();
+  // The row must be the one Enter takes, not merely on screen: until the query settles, Enter searches.
+  await expect(page.getByRole("option", { name: /Go to Insights/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/profile`), ROUND_TRIP);
+  await expect(page).toHaveURL(new RegExp(`/w/${workspace}/profile$`), ROUND_TRIP);
 
   const again = await openPalette(page);
   await again.fill("user guide");
-  await expect(page.getByRole("option", { name: /Open user guide/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Open user guide/ })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/help/, ROUND_TRIP);
+  await expect(page).toHaveURL(/\/help$/, ROUND_TRIP);
 });
 
 test("Agents is the location on Task results and Copy for Agent, and Graph is an orbit", async ({ page }) => {
