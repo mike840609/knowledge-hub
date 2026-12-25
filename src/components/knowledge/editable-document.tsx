@@ -753,8 +753,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     if (!input || !focusDraftMarkdown.current) return;
     focusDraftMarkdown.current = false;
     input.value = queue.current!.current.markdown;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    focusArrival(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
   }, [ready, source, failed, content.markdown]);
   // ArrowUp on the content's first line, or Backspace in its empty first paragraph, leads to the title,
   // at its end (keys spec, decision 3). The editor fires `kh:editor-exit-top` (notion-keys' EXIT_TOP; the

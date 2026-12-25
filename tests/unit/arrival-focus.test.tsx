@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { focusArrival } from "@/components/knowledge/arrival-focus";
 import { NewNoteStarter } from "@/components/knowledge/new-note-starter";
-import { takeTyped } from "@/components/knowledge/typing-ahead";
+import { bufferTyping, takeTyped } from "@/components/knowledge/typing-ahead";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -56,6 +56,23 @@ it("the arriving field keeps the focus", async () => {
 it("so does a new note's starting page", async () => {
   await closeMenuInto(createElement(NewNoteStarter, { workspaceId: "ws-1", userId: "user-1", folderId: null, seedTitle: null, composeHref: "/x?compose=" }));
   expect(focused()).toBe("Title");
+});
+
+it("keeps the starter's caret after a body typed early", async () => {
+  bufferTyping({ text: "Plan", body: "First words", entered: true });
+  await closeMenuInto(createElement(NewNoteStarter, { workspaceId: "ws-1", userId: "user-1", folderId: null, seedTitle: null, composeHref: "/x?compose=" }));
+  const body = document.activeElement as HTMLTextAreaElement;
+  expect([focused(), body.value, body.selectionStart, body.selectionEnd]).toEqual(["Content", "First words", 11, 11]);
+});
+
+it("does not try again when the field took no focus", async () => {
+  const field = host.appendChild(document.createElement("textarea"));
+  field.disabled = true;
+  const place = vi.fn(() => field.focus());
+  focusArrival(place);
+  host.appendChild(document.createElement("button")).focus();
+  await Promise.resolve();
+  expect(place).toHaveBeenCalledOnce();
 });
 
 it("places once when nothing takes the focus, and never after the field is gone", async () => {

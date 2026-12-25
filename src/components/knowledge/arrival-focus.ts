@@ -7,6 +7,8 @@
 export function focusArrival(place: () => void): void {
   place();
   const placed = document.activeElement;
+  // A field that took no focus has none to keep.
+  if (placed === document.body) return;
   queueMicrotask(() => {
     if (placed?.isConnected && document.activeElement !== placed) place();
   });

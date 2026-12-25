@@ -39,7 +39,7 @@ decides each and amends the design-language contract. Nothing stored changes.
      has already started, the editor keeps the last visible composition text.
    - **A menu closing as the page arrives (2026-12-26).** A row's menu hands
      focus back to its button just after the starter or the editor has put
-     the caret in the title, when both happen in one commit. The arriving
+     the caret in the active field, when both happen in one commit. The arriving
      field takes it back at once (`arrival-focus.ts`).
    - **On failure.** Both fields remain visible and editable. Retry opens the
      same draft after creation succeeds. The new-document form can also
