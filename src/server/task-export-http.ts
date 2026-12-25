@@ -29,7 +29,6 @@ export async function taskExportHttp(
     return NextResponse.json(result, { status, headers: NO_STORE });
   } catch (error) {
     const mapped = taskExportError(error) ?? toWorkspaceErrorResponse(error);
-    if (mapped.status === 500) console.error("Task export request failed.", error instanceof Error ? error.name : "UnknownError");
     return NextResponse.json(mapped.body, { status: mapped.status, headers: NO_STORE });
   }
 }
