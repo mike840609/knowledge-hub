@@ -20,7 +20,7 @@ describe("isCrossSiteWrite", () => {
   it.each(["POST", "PUT", "PATCH", "DELETE"])("judges %s", (method) => {
     expect(crossSite({ "sec-fetch-site": "cross-site" }, { method })).toBe(true);
   });
-  it.each(["GET", "HEAD"])("leaves %s alone", (method) => {
+  it.each(["GET", "HEAD", "OPTIONS"])("leaves %s alone", (method) => {
     expect(crossSite({ "sec-fetch-site": "cross-site" }, { method })).toBe(false);
   });
   it.each(["/w/ws/home", "/s/token", "/api/auth/callback/google"])("leaves %s alone", (path) => {
@@ -35,6 +35,20 @@ describe("isCrossSiteWrite", () => {
       expect(crossSite({ origin: "http://km.lan:3000", host: "km.lan:3000" })).toBe(false);
       expect(crossSite({ origin: "https://km.lan", host: "KM.lan" })).toBe(false);
       expect(crossSite({ origin: "https://km.lan", host: "127.0.0.1:3000", "x-forwarded-host": "km.lan" })).toBe(false);
+    });
+    it.each([
+      ["http://km.lan", { host: "km.lan:80" }],
+      ["https://km.lan", { host: "km.lan:443" }],
+      ["http://km.lan", { host: "127.0.0.1:3000", "x-forwarded-host": "km.lan, inner.lan" }],
+    ])("reads the page's host as proxies write it: %s, %j", (origin, headers) => {
+      expect(crossSite({ origin, ...headers })).toBe(false);
+      expect(crossSite({ origin: "http://evil.test", ...headers })).toBe(true);
+    });
+    it("a port that is not the scheme's own still counts", () => {
+      expect(crossSite({ origin: "http://km.lan", host: "km.lan:443" })).toBe(true);
+    });
+    it("an empty or malformed host matches nothing", () => {
+      expect(crossSite({ origin: "http://km.lan", host: "", "x-forwarded-host": " , a b" })).toBe(true);
     });
     it("lets the configured public origin through when the proxy rewrites Host", () => {
       expect(crossSite({ origin: "http://km.lan", host: "127.0.0.1:3000" }, { publicOrigin: " http://km.lan/ " })).toBe(false);
@@ -65,6 +79,14 @@ describe("middleware", () => {
   it("refuses it before Google's gate too", async () => {
     vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
     expect((await middleware(form(PATH))).status).toBe(403);
+  });
+  it.each(["/api/auth/%2e%2e/workspaces", "/x/%2e%2e/api/workspaces"])("judges %s by the path it becomes", async (path) => {
+    expect((await middleware(form(path))).status).toBe(403);
+  });
+  it("leaves a client that is no browser to the route's own credential", async () => {
+    vi.stubEnv("KM_SITE_PASSWORD", "s3cret");
+    const response = await middleware(new NextRequest("https://km.example.com/api/task-results/ingest", { method: "POST", body: "{}" }));
+    expect(response.status).toBe(200);
   });
   it("passes the page's own write on", async () => {
     const response = await middleware(form(PATH, { origin: "https://km.example.com", "sec-fetch-site": "same-origin" }));

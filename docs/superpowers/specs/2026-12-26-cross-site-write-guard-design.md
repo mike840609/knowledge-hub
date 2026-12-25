@@ -23,7 +23,8 @@ One check in `src/middleware.ts`, before every gate, for each `/api/*` request t
 
 1. `Sec-Fetch-Site`, when present, decides: `same-origin` and `none` pass. No page can set it.
 2. Otherwise `Origin`, when present, must be `KM_PUBLIC_ORIGIN` or have the host of `Host` or
-   `X-Forwarded-Host`. Browsers leave `Sec-Fetch-Site` out on plain http to a network name.
+   `X-Forwarded-Host` (a default port ignored, any entry of a list). Browsers leave `Sec-Fetch-Site`
+   out on plain http to a network name, and old ones (Safari before 16.4) always do.
 3. With neither, the request passes: browsers send `Origin` with every cross-origin write, so this is
    the CLI, a script or a server, and no other page can make those act for a reader.
 
@@ -35,8 +36,7 @@ out is another site's page, which cannot set it without a preflight.
 ## Not changed
 
 - The routes that call `assertReviewOrigin` keep it: it is stricter (a missing `Origin` is refused).
-- No deployment needs a new setting.
-- A gateway on plain http that rewrites `Host`, sends no `X-Forwarded-Host` and has no
-  `KM_PUBLIC_ORIGIN` now has its browser writes refused. Setting `KM_PUBLIC_ORIGIN` fixes it, as
-  discussions there already required.
+- No deployment needs a new setting, except one behind a gateway that rewrites `Host`, sends no
+  `X-Forwarded-Host` and has no `KM_PUBLIC_ORIGIN`: where the browser sends no `Sec-Fetch-Site`, its
+  writes are now refused. `KM_PUBLIC_ORIGIN` fixes it, as discussions there already required.
 - DNS rebinding is not covered: such a page is same-origin to the browser.

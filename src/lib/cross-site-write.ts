@@ -19,25 +19,21 @@ export function isCrossSiteWrite(request: Request, pathname: string, publicOrigi
 
   const origin = request.headers.get("origin");
   if (!origin) return false;
-  const host = hostOf(origin);
+  const from = parse(origin);
   // An opaque origin ("null": a sandboxed frame, a data: page) is nobody's own page.
-  if (!host) return true;
-  if (origin === parseOrigin(publicOrigin)) return false;
+  if (!from) return true;
+  if (from.origin === parse(publicOrigin?.trim())?.origin) return false;
   // Hosts, not origins: behind a proxy that ends TLS this server sees http. A cross-site form can set neither header.
-  return host !== request.headers.get("host")?.toLowerCase() && host !== request.headers.get("x-forwarded-host")?.toLowerCase();
+  // Read with the page's scheme, so a proxy's `km.lan:80` is `km.lan`; chained proxies list several.
+  return ![request.headers.get("host"), ...(request.headers.get("x-forwarded-host") ?? "").split(",")]
+    .some((host) => host?.trim() && parse(`${from.protocol}//${host.trim()}`)?.host === from.host);
 }
 
-function parseOrigin(value: string | undefined): string | null {
+/** The URL of an http(s) origin, or null: any other scheme has the opaque origin "null", which must equal nothing. */
+function parse(value: string | undefined): URL | null {
   try {
-    return value?.trim() ? new URL(value.trim()).origin : null;
-  } catch {
-    return null;
-  }
-}
-
-function hostOf(origin: string): string | null {
-  try {
-    return new URL(origin).host;
+    const url = new URL(value ?? "");
+    return url.protocol === "http:" || url.protocol === "https:" ? url : null;
   } catch {
     return null;
   }
