@@ -84,7 +84,8 @@ function testDestinations() {
       }, { once: true }));
       await graph.click({ modifiers: ["ControlOrMeta"] });
       await expect(page.locator("html")).toHaveAttribute("data-modified-click", "left to the browser");
-      await expect(drawer).toBeVisible();
+      // Not `toBeVisible`: a closing drawer stays visible while it slides away.
+      await expect(drawer).toHaveAttribute("data-open", "");
       await graph.tap();
       await expect(page).toHaveURL(`${workspace}/graph`, ROUND_TRIP);
       await expect(drawer).toBeHidden();
@@ -257,11 +258,11 @@ test("the phone uses one Menu for primary navigation and Knowledge", async ({ pa
   const note = tree.getByRole("link", { name: sidebarNote.title, exact: true });
 
   // Modified clicks behave like links: no same-page navigation, and the
-  // drawer stays open. Opening the tab itself is covered once, in the
-  // destinations test above.
+  // drawer stays open. That the click is left to the browser, whose part the
+  // new tab is, is covered in the destinations test above.
   await note.click({ modifiers: ["ControlOrMeta"] });
   await expect(page).toHaveURL(home);
-  await expect(menu).toBeVisible();
+  await expect(menu).toHaveAttribute("data-open", "");
 
   await note.click();
   await expect(page).toHaveURL(sidebarNote.href, ROUND_TRIP);
