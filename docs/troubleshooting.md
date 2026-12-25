@@ -10,6 +10,7 @@
 | Import cannot be applied | Resolve blockers in Preview. A 409 version conflict requires a new preview; there is no Force Apply. |
 | Links or graph entries are missing | Ensure migrations are complete, then run `make db-reindex-links`. Fix wikilinks in synced documents at the original source. |
 | Comments cannot be added | Set `KM_REVIEW_WRITES_ENABLED=true` and restart. Behind a Gateway, also set `KM_PUBLIC_ORIGIN`. |
+| Saving answers `403 CROSS_SITE_REQUEST` | Behind a Gateway or reverse proxy, set `KM_PUBLIC_ORIGIN` to the origin the browser uses and restart. |
 | Resetting development data | `make db-reset` deletes the development database volume and all its contents. Back up anything you need first. |
 
 ---
