@@ -143,6 +143,8 @@ test.describe("typing rules and keys in the rendered editor", () => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Keys"), "Item\n\n## Head"));
     await page.keyboard.press("Control+Home");
+    // The same wait as below: a list made before it takes the block the caret was in, the heading.
+    await page.waitForTimeout(150);
     await page.keyboard.press("Control+Shift+8");
     await expect(surface.locator("ul > li")).toHaveCount(1);
     await surface.locator("h2").click();
