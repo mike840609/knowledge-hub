@@ -698,6 +698,12 @@ Motion is two durations and one ease-out curve. Overlays enter and leave;
 nothing appears instantly. `prefers-reduced-motion` is honoured by one global
 rule, so no component has to remember it.
 
+The graph is the one exception to the two durations (2026-12-25,
+`2026-12-25-graph-motion-design.md`): a node pulled and let go swings back as a
+spring with no fixed duration, in under two seconds. It moves by script, which
+the global rule does not reach, so it asks for `prefers-reduced-motion` itself
+and then puts the node back at once. Nothing else moves this way.
+
 ## 10. Focus and keyboard
 
 One focus idiom: the ring, composed from `.kh-focus-ring`. Every interactive

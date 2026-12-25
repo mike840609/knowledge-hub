@@ -93,6 +93,23 @@ export function adjacency(edges: readonly GraphEdge[]): Map<string, Set<string>>
   return neighbours;
 }
 
+/** How far below its caption the opening view reaches: the caption and the shelf's first row, which say there is more. */
+const BELOW_CAPTION = 40;
+/** A shelf that adds less than this to the drawing's height is simply shown. */
+const TALL_SHELF = 1.25;
+
+/**
+ * How much of the drawing's height the graph opens on. A tall shelf of unlinked
+ * nodes would shrink the linked ones to make itself fit, so the view stops just
+ * under its caption. The whole drawing where there is no such shelf.
+ */
+export function openingHeight(data: Pick<GraphViewData, "height" | "unlinked"> & { nodes: readonly Pick<GraphViewNode, "y">[] }): number {
+  const caption = data.unlinked;
+  if (!caption || !data.nodes.some((node) => node.y < caption.y)) return data.height;
+  const opening = caption.y + BELOW_CAPTION;
+  return data.height > opening * TALL_SHELF ? opening : data.height;
+}
+
 /** How a title is shortened where it labels a node. */
 export function nodeLabel(title: string, max = 28): string {
   const points = Array.from(title);
@@ -109,6 +126,14 @@ export function matchesQuery(node: Pick<GraphViewNode, "title">, query: string):
 export const LABEL_PX = 11;
 /** More labels than this stops helping anyone find anything. */
 export const LABEL_LIMIT = 140;
+/** Up to this many nodes, a graph names whatever it has room for at any zoom. */
+export const QUIET_ABOVE = 60;
+/** The links a node needs to be named in a large graph seen whole, and how many such nodes make that worth asking. */
+const HUB_LINKS = 3;
+const ENOUGH_HUBS = 5;
+/** From these zooms on, every linked node may be named, then every node. */
+const LINKED_FROM = 1.5;
+const ALL_FROM = 2;
 
 /**
  * How wide a label will be at `px`, without measuring it: a full-width
@@ -129,6 +154,18 @@ export function estimateLabelWidth(text: string, px: number): number {
 type LabelNode = Pick<GraphViewNode, "id" | "title" | "x" | "y" | "radius" | "inDegree" | "outDegree">;
 
 /**
+ * How many links a node needs before it is named unasked. Room alone would
+ * fill the space the hubs leave with notes that link to nothing. Asks for less
+ * where the graph has too few hubs, so that no graph opens without names.
+ */
+function linksToBeNamed(nodes: readonly LabelNode[], zoom: number): number {
+  if (nodes.length <= QUIET_ABOVE || zoom >= ALL_FROM) return 0;
+  const withLinks = (least: number) => nodes.filter((node) => node.inDegree + node.outDegree >= least).length;
+  if (zoom < LINKED_FROM && withLinks(HUB_LINKS) >= ENOUGH_HUBS) return HUB_LINKS;
+  return withLinks(1) > 0 ? 1 : 0;
+}
+
+/**
  * Which nodes get a label at this zoom (spec §10.3).
  *
  * Labelling all of them makes a dense graph unreadable, and labelling none of
@@ -140,20 +177,24 @@ type LabelNode = Pick<GraphViewNode, "id" | "title" | "x" | "y" | "radius" | "in
  * room: the drawing shows what a reader can act on at this scale and reveals
  * the rest as they come closer.
  *
- * `pxPerUnit` is screen pixels per unit of the drawing, zoom included. Pure
+ * `pxPerUnit` is screen pixels per unit of the drawing, zoom included. `zoom` is
+ * the reader's own, 1 being the graph seen whole; without it, room alone
+ * decides. `caption` is a line of text already in the drawing (centred on `x`,
+ * baseline at `y`) that only a forced label may cover. Pure
  * and order-independent: the same nodes and scale always give the same set.
  */
 export function selectVisibleLabels(
   nodes: readonly LabelNode[],
-  options: { pxPerUnit: number; forced?: ReadonlySet<string>; boosted?: ReadonlySet<string>; limit?: number; labelPx?: number },
+  options: { pxPerUnit: number; forced?: ReadonlySet<string>; boosted?: ReadonlySet<string>; limit?: number; labelPx?: number; zoom?: number; caption?: { x: number; y: number; text: string } | null },
 ): Set<string> {
-  const { pxPerUnit, forced = new Set<string>(), boosted = new Set<string>(), limit = LABEL_LIMIT, labelPx = LABEL_PX } = options;
+  const { pxPerUnit, forced = new Set<string>(), boosted = new Set<string>(), limit = LABEL_LIMIT, labelPx = LABEL_PX, zoom = Infinity, caption = null } = options;
   if (!(pxPerUnit > 0)) return new Set();
   const unit = 1 / pxPerUnit;
   const height = labelPx * 1.3 * unit;
   const gap = 2 * unit;
   const margin = 3 * unit;
   const obstacles = nodes.length <= 400;
+  const least = linksToBeNamed(nodes, zoom);
 
   const ordered = [...nodes].sort((left, right) => {
     const force = Number(forced.has(right.id)) - Number(forced.has(left.id));
@@ -171,9 +212,14 @@ export function selectVisibleLabels(
 
   type Box = { left: number; right: number; top: number; bottom: number };
   const placed: Box[] = [];
+  if (caption) {
+    const half = (estimateLabelWidth(caption.text, labelPx) * unit) / 2 + margin;
+    placed.push({ left: caption.x - half, right: caption.x + half, top: caption.y - labelPx * unit, bottom: caption.y + labelPx * 0.3 * unit });
+  }
   const shown = new Set<string>();
   for (const node of ordered) {
     if (shown.size >= limit && !forced.has(node.id)) break;
+    if (node.inDegree + node.outDegree < least && !forced.has(node.id) && !boosted.has(node.id)) continue;
     const width = estimateLabelWidth(nodeLabel(node.title), labelPx) * unit;
     const box: Box = {
       left: node.x - width / 2 - margin,
