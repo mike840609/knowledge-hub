@@ -17,6 +17,10 @@ const ZOOM_STEP = 1.3;
 const STEP_MS = 1000 / 60;
 /** In screen pixels: a press that travels less than this is a click on the node, not a pull. */
 const PULL_THRESHOLD = 4;
+/** The same for a finger or a pen, which roll as they tap. */
+const TOUCH_PULL_THRESHOLD = 10;
+/** How far outside its dot, in screen pixels, a node swinging home can still be caught. */
+const CATCH_REACH = 6;
 
 /** A point on screen, in the drawing's own coordinates. */
 function toDrawing(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
@@ -118,6 +122,8 @@ export function GraphCanvas({
   const drag = useRef<{ pointerId: number; last: { x: number; y: number } } | null>(null);
   const pull = useRef<{ pointerId: number; id: string; x: number; y: number; started: boolean } | null>(null);
   const pulled = useRef(false);
+  /** The node pressed while it was swinging home. It is on the canvas, so the click that may follow lands on no link. */
+  const caught = useRef<string | null>(null);
   const motion = useRef<GraphMotion | null>(null);
   const frame = useRef(0);
   const litRef = useRef<SVGPathElement>(null);
@@ -153,6 +159,14 @@ export function GraphCanvas({
     (): View => (soughtBelow ? { k: wholeZoom, x: ((1 - wholeZoom) * data.width) / 2, y: 0 } : OPENING),
     [soughtBelow, wholeZoom, data.width],
   );
+  // The reader's place belongs to the drawing it was chosen in, and to what they were
+  // looking for: a refresh keeps it; a filter that changes the drawing, or a new focus, starts over.
+  const drawing = useMemo(() => [focusId, data.width, data.height, ...data.nodes.map((node) => node.id)].join(" "), [data, focusId]);
+  const [movedIn, setMovedIn] = useState(drawing);
+  if (movedIn !== drawing) {
+    setMovedIn(drawing);
+    setMoved(null);
+  }
   const view = moved ?? home;
   // Zooming out keeps the middle in place, so it takes half the zoom that fits the whole drawing to bring in its foot.
   const minZoom = Math.min(MIN_ZOOM, wholeZoom / 2);
@@ -213,7 +227,7 @@ export function GraphCanvas({
 
   const movingEdges = useMemo(() => (moving ? data.edges.filter((edge) => moving.has(edge.from) || moving.has(edge.to)) : []), [data.edges, moving]);
   // Read once for a pull, from the drawing itself, so the canvas has its colours in either theme and declares none.
-  const inks = useRef<{ edge: string; nodes: Map<string, { fill: string; stroke: string }>; label: { fill: string; halo: string; font: string } | null } | null>(null);
+  const inks = useRef<{ edge: string; nodes: Map<string, { fill: string; stroke: string; alpha: number }>; label: { fill: string; halo: string; font: string } | null } | null>(null);
   const paint = useCallback(() => {
     const canvas = overlayRef.current, svg = svgRef.current, ink = inks.current;
     const at = motion.current?.positions;
@@ -244,11 +258,11 @@ export function GraphCanvas({
       context.lineTo(b.x, b.y);
     }
     context.stroke();
-    context.globalAlpha = 1;
-    for (const [id, { fill, stroke }] of ink.nodes) {
+    for (const [id, { fill, stroke, alpha }] of ink.nodes) {
       const node = positions.get(id), now = at.get(id);
       if (!node || !now) continue;
       const { x, y } = place(now);
+      context.globalAlpha = alpha;
       context.beginPath();
       context.arc(x, y, node.radius * zoom, 0, 2 * Math.PI);
       context.fillStyle = fill;
@@ -259,6 +273,7 @@ export function GraphCanvas({
       context.stroke();
       context.setLineDash([]);
     }
+    context.globalAlpha = 1;
     const node = held ? positions.get(held) : undefined, now = held ? at.get(held) : undefined;
     if (!node || !now || !ink.label) return;
     const { x, y } = place(now);
@@ -280,7 +295,6 @@ export function GraphCanvas({
     cancelAnimationFrame(frame.current);
     frame.current = 0;
     motion.current = null;
-    pull.current = null;
     setMoving(null);
     setHeld(null);
   }, []);
@@ -288,11 +302,13 @@ export function GraphCanvas({
   useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!moving || !svg) return;
-    const nodes = new Map<string, { fill: string; stroke: string }>();
+    const nodes = new Map<string, { fill: string; stroke: string; alpha: number }>();
     for (const element of svg.querySelectorAll("[data-node-id]")) {
       const id = element.getAttribute("data-node-id") ?? "";
       const dot = moving.has(id) ? element.querySelector("[data-dot]") : null;
-      if (dot) nodes.set(id, { fill: getComputedStyle(dot).fill, stroke: getComputedStyle(dot).stroke });
+      if (!dot) continue;
+      const { fill, stroke, fillOpacity } = getComputedStyle(dot);
+      nodes.set(id, { fill, stroke, alpha: Number(fillOpacity || 1) });
     }
     const text = svg.querySelector(`[data-node-id="${CSS.escape(motionHeld.current ?? "")}"] text`);
     const type = text ? getComputedStyle(text) : null;
@@ -321,7 +337,11 @@ export function GraphCanvas({
     return () => cancelAnimationFrame(frame.current);
   }, [moving, stop]);
   // Another graph (a filter, another page): what was in motion is not in it.
-  useEffect(() => stop, [data, stop]);
+  useEffect(() => () => {
+    pull.current = null;
+    caught.current = null;
+    stop();
+  }, [data, stop]);
 
   const pullTo = (event: ReactPointerEvent<SVGSVGElement>) => {
     const active = pull.current;
@@ -333,8 +353,9 @@ export function GraphCanvas({
       return;
     }
     if (!active.started) {
-      if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < PULL_THRESHOLD) return;
+      if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < (event.pointerType === "mouse" ? PULL_THRESHOLD : TOUCH_PULL_THRESHOLD)) return;
       active.started = true;
+      caught.current = null;
       // Only now: capturing at the press would take the click away from the link.
       svg.setPointerCapture(event.pointerId);
       setHeld(active.id);
@@ -350,11 +371,32 @@ export function GraphCanvas({
     motion.current?.hold(active.id, (point.x - view.x) / view.k, (point.y - view.y) / view.k);
   };
 
+  /** The node in motion under a point on screen; the drawing beneath does not have it. */
+  const movingAt = (clientX: number, clientY: number): string | undefined => {
+    const matrix = svgRef.current?.getScreenCTM();
+    if (!matrix || !motion.current) return undefined;
+    let nearest: string | undefined;
+    let within = Infinity;
+    for (const [id, now] of motion.current.positions) {
+      const at = new DOMPoint(now.x * view.k + view.x, now.y * view.k + view.y).matrixTransform(matrix);
+      const outside = Math.hypot(at.x - clientX, at.y - clientY) - (positions.get(id)?.radius ?? 0) * view.k * matrix.a;
+      if (outside <= CATCH_REACH && outside < within) [nearest, within] = [id, outside];
+    }
+    return nearest;
+  };
+
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    // One pointer at a time: a second finger neither takes a pull over nor pans the graph under it.
+    const busy = pull.current?.started ? pull.current : drag.current;
+    if (busy && busy.pointerId !== event.pointerId) return;
     pulled.current = false;
+    caught.current = null;
+    pull.current = null;
     if (!interactive || event.button !== 0) return;
-    const id = (event.target as Element).closest("[data-node-id]")?.getAttribute("data-node-id");
+    const inPlace = (event.target as Element).closest("[data-node-id]")?.getAttribute("data-node-id");
+    const id = inPlace ?? movingAt(event.clientX, event.clientY);
     if (id) {
+      if (!inPlace) caught.current = id;
       pull.current = { pointerId: event.pointerId, id, x: event.clientX, y: event.clientY, started: false };
       return;
     }
@@ -389,6 +431,16 @@ export function GraphCanvas({
   };
   // The click that ends a pull is not a click on the node. One from the keyboard (`detail` 0) always is.
   const onClickCapture = (event: MouseEvent) => {
+    const id = caught.current;
+    if (id && event.detail !== 0) {
+      caught.current = null;
+      event.preventDefault();
+      event.stopPropagation();
+      const { ctrlKey, metaKey, shiftKey, altKey } = event;
+      svgRef.current?.querySelector(`[data-node-id="${CSS.escape(id)}"]`)
+        ?.dispatchEvent(new window.MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey, metaKey, shiftKey, altKey }));
+      return;
+    }
     if (!pulled.current || event.detail === 0) return;
     pulled.current = false;
     event.preventDefault();
@@ -566,9 +618,10 @@ export function GraphCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onClickCapture={onClickCapture}
         // The browser's own link drag would take the pointer away from a pull.
-        onDragStart={(event) => event.preventDefault()}
+        onDragStart={interactive ? (event) => event.preventDefault() : undefined}
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           <path

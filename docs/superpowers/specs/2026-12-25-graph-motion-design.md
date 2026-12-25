@@ -4,7 +4,7 @@ Date: 2026-12-25. Amends the knowledge graph design (`2026-09-29-personal-worksp
 
 ## 1. What changes
 
-On the graph page, and the demo's full graph, a node can be pulled. The nodes nearest it by links follow, up to 60 in all; let go, they swing back. A press that travels under 4px is still a click, and the keyboard is unaffected. The small graph in the document inspector does not have it.
+On the graph page, and the demo's full graph, a node can be pulled. The nodes nearest it by links follow, up to 60 in all; let go, they swing back. A press that travels under 4px (10px for a finger or a pen, which roll as they tap) is still a click, and the keyboard is unaffected. A node on its way home can be caught again, or clicked open. One pointer at a time: a second finger is ignored until the first is lifted. The small graph in the document inspector does not have it.
 
 ## 2. The server still decides the drawing
 
@@ -16,7 +16,7 @@ What D7 gives up: the browser runs a small force simulation, so `d3-force` is ne
 
 ## 3. Drawing it
 
-The graph itself is not touched while a node is pulled. The nodes in motion are hidden in it and drawn on a canvas above it, in colours read from the drawing; only the node in hand keeps its label.
+The graph itself is not touched while a node is pulled. The nodes in motion are hidden in it and drawn on a canvas above it, in colours read from the drawing; only the node in hand keeps its label, dimmed nodes stay dimmed, and the focused document is without its halo until it is home.
 
 Measured in Chrome at 2x on 1000 nodes and 737 links, moving the nodes in the SVG took about 550ms a frame, nearly all of it the GPU redrawing. The canvas costs the page about 1.5ms a frame and redraws nothing beneath it.
 
