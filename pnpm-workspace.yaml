@@ -8,6 +8,8 @@ allowBuilds:
 overrides:
   # Mirrors package.json "overrides" (npm); pnpm reads only this one.
   cross-spawn: ^7.1.1
+  # next 15 pins postcss 8.4.31, which has known advisories; use the project's own.
+  next>postcss: ^8.4.49
 minimumReleaseAgeExclude:
   - eslint-config-next@15.5.31
   - next@15.5.31
