@@ -92,8 +92,8 @@ test.describe("the workspace graph", () => {
 
     // The find box only highlights: what does not match is dimmed, and nothing moves.
     await page.getByRole("searchbox", { name: "Find a document" }).fill(`Graph B ${stamp}`);
-    await expect(node(page, a)).toHaveClass(/opacity-25/);
-    await expect(node(page, b)).not.toHaveClass(/opacity-25/);
+    await expect(node(page, a).locator("[data-dim]")).toHaveCount(1);
+    await expect(node(page, b).locator("[data-dim]")).toHaveCount(0);
     await page.getByRole("searchbox", { name: "Find a document" }).fill("");
 
     // Zooming changes the view, and Reset brings it back.
@@ -118,6 +118,39 @@ test.describe("the workspace graph", () => {
     await node(page, a).locator("circle").last().click();
     await expect(page).toHaveURL(docA.url, ROUND_TRIP);
   });
+
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    test(`a node can be pulled and comes back without opening (reduced motion: ${reducedMotion})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion });
+      const stamp = Date.now();
+      const near = `Pull Near ${stamp}`;
+      const held = `Pull Held ${stamp}`;
+      await createMySpaceDocument(page, near, "The neighbour.");
+      const doc = await createMySpaceDocument(page, held, `Links to [[${near}]].`);
+      const graph = `/w/${doc.workspaceId}/graph`;
+      await page.goto(graph);
+      const circle = node(page, held).locator("[data-dot]");
+      await circle.hover();
+      await expect(page.locator("[data-graph-card]")).toContainText(held);
+      const box = (await circle.boundingBox())!;
+      const overlay = page.locator("[data-graph-pull]");
+      await page.mouse.down();
+      await page.mouse.move(box.x + 90, box.y + 60, { steps: 8 });
+      // In motion they are drawn above the graph, and not twice; the card would point at where the node was.
+      await expect(overlay).toBeVisible();
+      await expect(circle).toBeHidden();
+      await expect(node(page, near).locator("[data-dot]")).toBeHidden();
+      await expect(page.locator("[data-graph-card]")).toHaveCount(0);
+      await page.mouse.up();
+      await expect(overlay).toHaveCount(0, ROUND_TRIP);
+      expect(await circle.boundingBox()).toEqual(box);
+      expect(new URL(page.url()).pathname).toBe(graph);
+
+      // After a pull, a node still opens.
+      await circle.click();
+      await expect(page).toHaveURL(doc.url, ROUND_TRIP);
+    });
+  }
 
   test("the document's own Links tab draws its neighbourhood and opens the full graph on it", async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 });

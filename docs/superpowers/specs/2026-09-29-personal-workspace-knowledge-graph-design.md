@@ -290,6 +290,8 @@ Pure `buildWorkspaceGraph(catalog, edges, options)` and `buildLocalGraph(graph, 
 
 ### 10.2 Layout
 
+> **Amended 2026-12-25** by `2026-12-25-graph-motion-design.md`: the server still decides every position; a node can be pulled away from its own in the browser, and returns to it.
+
 `layoutGraph(nodes, edges)` runs synchronous d3-force with forceLink/ManyBody/Center/Collide, fixed ticks then stop; no simulation animation. Ticks depend on count: ≤200 → 300, ≤500 → 200, otherwise 150. Not a time budget, which makes output machine-load-dependent. Seed `simulation.randomSource` with LCG and canonically sort nodes/edges by ID: edge ordering affects accumulation, caught by determinism tests. **Identical graphs yield identical coordinates regardless of input order**, ensuring SSR/hydration consistency and reproducible tests. Measured 1000 nodes/3000 edges ≈1 second (§14).
 
 **Unlinked nodes do not participate in force layout.** Without edges, forceCenter scatters them around the outskirts, expanding bounds and shrinking connected content. Split connected/unlinked: force-layout connected nodes, arrange others on a **shelf** 64 units below, cell width 116, row height 34, columns limited by width and √(2.4n), each row centered. Cell sizing follows title length for alignment. Include shelf in extent/fit, but constrain width to connected bounds with minimum 348. `GraphLayout.unlinked` returns “Not linked · N” title anchor, or null. Pure deterministic tests cover below-graph placement, no width inflation, alignment, all-orphan bounds, input order, and width ≤700 for 60 orphans.
@@ -312,11 +314,15 @@ Client `GraphCanvas` draws SVG, targeting **quiet presentation, one accent, legi
 
 **Decluttering, pure `selectVisibleLabels`.** Client selects by **current zoom**, not count threshold. Total ordering: forced → weighted → degree → title → ID. Estimate screen-pixel label boxes with fullwidth/CJK 1em and others ≈0.58em, conservatively wide. Skip collisions with placed labels/node circles; max 140. Forced hover/focus/current labels **always show**, uncapped. Weighted neighbor/search labels precede ordinary labels but do not overlap placed ones. Zooming lets more labels fit, solving both no labels on large graphs and overlap on small graphs. Above 400 nodes, check label-label collisions only, avoiding quadratic circle checks with negligible visual benefit.
 
+**Amended 2026-12-25: room is not enough reason to name a node.** In a graph of more than 60 nodes, room alone filled the space the hubs left with notes that link to nothing (28 labels on a 1,000-node graph, 14 of them on unlinked notes). There, on the graph page, a node is named unasked from 3 links; from 150% zoom, from 1 link; from 200%, always. Where fewer than 5 nodes have 3 links, any linked node may be named from the start, and where nothing is linked, every node, so no graph opens without names. Forced and weighted labels are exempt; graphs of up to 60 nodes and the inspector's graph are unchanged. The shelf's “Not linked · N” caption takes its room first; only a forced label may cover it.
+
+**Amended 2026-12-25: the graph page opens on the linked part.** Fitting a tall shelf shrank the linked graph to a corner of the canvas. Where the shelf adds more than a quarter to the height, the opening view (100%, and Reset view) ends just under its caption, with the first row showing; the rest is reached by panning or zooming out, whose limit drops below 30% as far as the whole drawing needs. Nothing is hidden: when the focused document or a search match is on the shelf, and the reader has not moved the view, the whole drawing is shown, and keyboard focus on a node out of sight brings it into view. Graphs with a short shelf, no links or no unlinked nodes, and the inspector's graph, open whole as before.
+
 **Contract alignment.** Replace custom segmented Graph/List control and overlay-only shadow-popover with shared `ui/tab.ts` links (`aria-current="page"`, as NavTabs). Canvas changes chrome bg-kh-bg-raised to canvas bg-kh-bg/border-kh-border/no shadow. Remove nested List table border: one border, sticky header, row hover. Toolbar becomes one row: tabs left, find/filter/statistics with tabular-nums right.
 
 ### 10.4 Interaction
 
-Background drag pans. Wheel, `+`/`−`/`0`, and three zoom buttons zoom ×1.3 within 0.3–6, keyboard-accessible. Hover emphasizes neighbors, dims others, and shows tooltip. Click uses client navigation; modifiers preserve browser behavior. Title search highlights. Source/orphans/unresolved/focus filters use URL search params and server recomputation for bookmarks/sharing/Back. Reduced motion disables zoom/hover transitions.
+Background drag pans. Wheel, `+`/`−`/`0`, and three zoom buttons zoom ×1.3 within 0.3–6 (lower limit amended in §10.3), keyboard-accessible. Hover emphasizes neighbors, dims others, and shows tooltip. Click uses client navigation; modifiers preserve browser behavior. Title search highlights. Source/orphans/unresolved/focus filters use URL search params and server recomputation for bookmarks/sharing/Back. Reduced motion disables zoom/hover transitions.
 
 ### 10.5 Accessibility
 

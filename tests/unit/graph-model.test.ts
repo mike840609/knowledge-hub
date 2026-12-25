@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, selectVisibleLabels, toGraphViewData } from "@/components/knowledge/graph-model";
+import { adjacency, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, QUIET_ABOVE, selectVisibleLabels, toGraphViewData } from "@/components/knowledge/graph-model";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
 const doc = (id: string, title: string, sourceId = "s1"): GraphNode => ({ id, kind: "DOCUMENT", title, sourceId, inDegree: 1, outDegree: 1 });
@@ -99,6 +99,24 @@ describe("estimateLabelWidth", () => {
   });
 });
 
+describe("openingHeight", () => {
+  const linked = [{ y: 100 }, { y: 500 }];
+  const shelf = (last: number) => [{ y: 564 }, { y: last }];
+
+  it("stops just under the caption of a tall shelf, with its first row in view", () => {
+    const opening = openingHeight({ nodes: [...linked, ...shelf(1960)], height: 2000, unlinked: { x: 0, y: 542 } });
+    expect(opening).toBeGreaterThan(564);
+    expect(opening).toBeLessThan(600);
+  });
+
+  it("shows the whole drawing when the shelf is short, absent, or all there is", () => {
+    expect(openingHeight({ nodes: [...linked, ...shelf(598)], height: 640, unlinked: { x: 0, y: 542 } })).toBe(640);
+    expect(openingHeight({ nodes: linked, height: 540, unlinked: null })).toBe(540);
+    expect(openingHeight({ nodes: shelf(1960), height: 2000, unlinked: { x: 0, y: 542 } })).toBe(2000);
+    expect(openingHeight({ nodes: [], height: 80, unlinked: null })).toBe(80);
+  });
+});
+
 describe("selectVisibleLabels", () => {
   type N = Parameters<typeof selectVisibleLabels>[0][number];
   const node = (id: string, x: number, y: number, degree = 1, title = id): N => ({ id, title, x, y, radius: 4, inDegree: degree, outDegree: 0 });
@@ -159,6 +177,45 @@ describe("selectVisibleLabels", () => {
   it("gives the same answer whatever order the nodes arrive in", () => {
     const nodes = Array.from({ length: 25 }, (_, index) => node(`n${index}`, (index * 37) % 200, (index * 53) % 200, index % 4, `Note ${index}`));
     expect([...selectVisibleLabels([...nodes].reverse(), { pxPerUnit: 1.5 })].sort()).toEqual([...selectVisibleLabels(nodes, { pxPerUnit: 1.5 })].sort());
+  });
+
+  describe("in a large graph", () => {
+    // Far enough apart that there is room for every label: only the links decide.
+    const graph = (degrees: number[]) => degrees.map((degree, index) => node(`n${index}`, index * 500, 0, degree));
+    const fill = (count: number, degree: number) => Array.from({ length: count }, () => degree);
+    const named = (nodes: N[], zoom?: number) => selectVisibleLabels(nodes, { pxPerUnit: 1, zoom }).size;
+    const large = graph([...fill(6, 3), ...fill(10, 2), ...fill(10, 1), ...fill(60, 0)]);
+
+    it("names the hubs when seen whole, the linked ones closer in, and then everything", () => {
+      expect([0.3, 1, 1.49].map((zoom) => named(large, zoom))).toEqual([6, 6, 6]);
+      expect([1.5, 1.99].map((zoom) => named(large, zoom))).toEqual([26, 26]);
+      expect([2, 6].map((zoom) => named(large, zoom))).toEqual([86, 86]);
+      expect(named(large)).toBe(86);
+    });
+
+    it("still names what is looked at or searched for", () => {
+      const shown = selectVisibleLabels(large, { pxPerUnit: 1, zoom: 1, forced: new Set(["n80"]), boosted: new Set(["n20", "n81"]) });
+      expect(["n80", "n20", "n81"].every((id) => shown.has(id))).toBe(true);
+      expect(shown.size).toBe(9);
+    });
+
+    it("never opens without names for want of hubs", () => {
+      expect(named(graph([...fill(4, 3), ...fill(5, 1), ...fill(60, 0)]), 1)).toBe(9);
+      expect(named(graph(fill(70, 0)), 1)).toBe(70);
+    });
+
+    it("leaves a small graph as it was", () => {
+      expect(named(graph([...fill(6, 3), ...fill(QUIET_ABOVE - 6, 0)]), 1)).toBe(QUIET_ABOVE);
+      expect(named(graph([...fill(6, 3), ...fill(QUIET_ABOVE - 5, 0)]), 1)).toBe(6);
+    });
+  });
+
+  it("keeps labels off the caption, except one being looked at", () => {
+    const nodes = [node("over", 0, 0, 9, "Over it"), node("clear", 300, 0, 1, "Clear")];
+    const caption = { x: 0, y: 16, text: "Not linked · 3" };
+    expect([...selectVisibleLabels(nodes, { pxPerUnit: 1, caption })]).toEqual(["clear"]);
+    expect(selectVisibleLabels(nodes, { pxPerUnit: 1, caption, forced: new Set(["over"]) }).has("over")).toBe(true);
+    expect(selectVisibleLabels(nodes, { pxPerUnit: 1, caption: null }).size).toBe(2);
   });
 
   it("shows nothing at a scale that is not a scale, and nothing for no nodes", () => {
