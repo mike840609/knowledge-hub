@@ -60,7 +60,13 @@ test.describe("document share link", () => {
     await page.goto(path!);
     await page.getByRole("link", { name: "Open in Knowledge Hub", exact: true }).click();
     await expect(page).toHaveURL(originalDocumentUrl);
-    await page.locator("main").getByRole("button", { name: "Share link…" }).click();
+    // This was a full navigation: the server-rendered button can take a click before the dialog host
+    // listens, and the dialog's code loads after the click. Wait for the dialog itself, or the Escape
+    // below comes first and the dialog then opens over the editor.
+    await expect(async () => {
+      if (!await dialog.isVisible()) await page.locator("main").getByRole("button", { name: "Share link…" }).click({ timeout: 2_000 });
+      await expect(dialog).toBeVisible({ timeout: 1_000 });
+    }).toPass(ROUND_TRIP);
 
     const reader = await playwright.request.newContext({ baseURL: phase3UnconfiguredOrigin() });
     try {
@@ -97,6 +103,7 @@ test.describe("document share link", () => {
 
       // The owner edits; the reader sees the new text on the next load (A2).
       await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
       const editorForm = page.locator("main");
       const source = await showMarkdown(editorForm);
       await source.fill("second shared body");
