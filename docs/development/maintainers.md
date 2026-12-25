@@ -30,6 +30,7 @@ allowBuilds:
 - `packageImportMethod: clone-or-copy` is required: without it pnpm may hardlink packages from the shared store, and `patch-package` would then modify that store for every project that uses it. The `pnpm store status` note below only holds with this setting.
 - `publicHoistPattern` matches the root hoisting this repository relies on: it imports `mdast-util-to-hast`, `mdast-util-gfm`, and `@next/eslint-plugin-next` without declaring them; declaring them is the durable fix.
 - `allowBuilds` names the dependencies allowed to run build scripts. If pnpm warns that build scripts were ignored (or reports `ERR_PNPM_IGNORED_BUILDS` with `strictDepBuilds`), add the named package after confirming it is expected, or run `pnpm approve-builds`.
+- `overrides` repeats `package.json`'s `overrides`, which only npm reads: change both together. The one for Next's `postcss` can go once the Next version in use no longer pins a vulnerable one.
 
 If you created either file locally before it was tracked, remove its `.git/info/exclude` entry so Git picks up the committed copy.
 
