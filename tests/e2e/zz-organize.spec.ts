@@ -57,8 +57,12 @@ async function chooseFromFolderMenu(page: Page, folder: string, item: string) {
 
 /** New document in a folder, through the folder's own menu: it is made at once and opened in the editor. */
 async function createDocumentIn(page: Page, folder: string, title: string) {
+  const before = page.url();
   await chooseFromFolderMenu(page, folder, "New document here");
-  await expect(page).toHaveURL(/\/knowledge\/[^/]+\/[^/?#]+$/, ROUND_TRIP);
+  // The document open before has an address of the same shape: wait for the new one, and for its editor. Text filled while
+  // the starting page gives way to the editor is lost, since `fill` sends no key for the page to carry over.
+  await expect(page).toHaveURL((url) => url.href !== before && /\/knowledge\/[^/]+\/[^/]+$/.test(url.pathname), ROUND_TRIP);
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
   const form = page.locator("main");
   await expect(form.getByLabel("Title", { exact: true })).toBeFocused(ROUND_TRIP);
   await form.getByLabel("Title", { exact: true }).fill(title);

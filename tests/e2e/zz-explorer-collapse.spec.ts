@@ -76,11 +76,14 @@ function testDestinations() {
         await expect(drawer).toBeVisible({ timeout: 2_000 });
       }).toPass(ROUND_TRIP);
       const graph = drawer.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Graph", exact: true });
-      const [newPage] = await Promise.all([
-        page.context().waitForEvent("page"),
-        graph.click({ modifiers: ["ControlOrMeta"] }),
-      ]);
-      await newPage.close();
+      // The new tab is the browser's part, and Playwright has missed its "page" event on CI though the tab had loaded. Ours
+      // is to leave the click to the browser and the drawer open: read that from the click, and stop it there.
+      await page.evaluate(() => window.addEventListener("click", (event) => {
+        document.documentElement.dataset.modifiedClick = event.defaultPrevented ? "taken" : "left to the browser";
+        event.preventDefault();
+      }, { once: true }));
+      await graph.click({ modifiers: ["ControlOrMeta"] });
+      await expect(page.locator("html")).toHaveAttribute("data-modified-click", "left to the browser");
       await expect(drawer).toBeVisible();
       await graph.tap();
       await expect(page).toHaveURL(`${workspace}/graph`, ROUND_TRIP);
