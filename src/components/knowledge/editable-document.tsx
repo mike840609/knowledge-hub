@@ -23,6 +23,7 @@ import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
 import dynamic from "next/dynamic";
 import { NoteTemplates } from "./note-templates";
+import { focusArrival } from "./arrival-focus";
 import { ImportMarkdown, canImportInto, type MarkdownFile } from "./import-markdown";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { DocumentSkeleton } from "./knowledge-skeletons";
@@ -734,16 +735,18 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     }
     if (arrived.entered) {
       if (source || failed) focusDraftMarkdown.current = true;
-      else if (!focusDraftMarkdown.current) editor.current?.focusEnd(false);
+      else if (!focusDraftMarkdown.current) focusArrival(() => editor.current?.focusEnd(false));
       return;
     }
     const input = titleInput.current;
     if (!input) return;
     // Update before focusing, so the selection is in the handed-over value in this frame.
     if (arrived.text) input.value = arrived.text;
-    input.focus();
-    if (arrived.text) input.setSelectionRange(arrived.text.length, arrived.text.length);
-    else if (input.value === "Untitled") input.select();
+    focusArrival(() => {
+      input.focus();
+      if (arrived.text) input.setSelectionRange(arrived.text.length, arrived.text.length);
+      else if (input.value === "Untitled") input.select();
+    });
   }, [editable, ready, source, failed]);
   useLayoutEffect(() => {
     const input = sourceTextarea.current;
