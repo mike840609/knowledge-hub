@@ -1,3 +1,4 @@
+import { expectCaret } from "./fixtures/editor-caret";
 import { expect, test, type Page } from "./fixtures/test";
 import { openPalette } from "./fixtures/palette";
 import { personalWorkspaceId } from "./fixtures/my-space";
@@ -671,13 +672,13 @@ test("Markdown source keeps the caret when another tab inserts earlier text", as
   })).json();
   const editor = await surface(page, `/w/${workspace}/knowledge/${created.sourceId}/${created.documentId}`);
   // Source mode follows the rendered caret. Edit the last line so the remote insertion is disjoint.
-  await editor.getByText("Last.", { exact: true }).click();
-  // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key.
-  await page.waitForTimeout(150);
+  const last = editor.getByText("Last.", { exact: true });
+  await last.click();
+  await expectCaret(last);
   await page.keyboard.press("End");
-  await page.waitForTimeout(150);
+  await expectCaret(last, "Last.".length);
   await page.keyboard.press("ArrowLeft");
-  await page.waitForTimeout(150);
+  await expectCaret(last, "Last".length);
   await page.getByRole("button", { name: "Markdown source" }).click();
   const source = page.getByRole("textbox", { name: "Markdown", exact: true });
   await expect(source).toBeFocused();
