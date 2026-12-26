@@ -1,3 +1,4 @@
+import { expectCaret } from "./fixtures/editor-caret";
 import { expect, test, type Page } from "./fixtures/test";
 import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 
@@ -25,10 +26,11 @@ async function openEditor(page: Page, documentUrl: string) {
   await page.goto(documentUrl);
   const surface = composer(page).getByRole("textbox", { name: "Content" });
   await expect(surface).toBeEditable(ROUND_TRIP);
-  await surface.locator("p").first().click();
+  // The middle of the first paragraph can be a link to another note.
+  await surface.focus();
+  await expect(surface).toBeFocused();
   await page.keyboard.press("Control+End");
-  // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key.
-  await page.waitForTimeout(150);
+  await expectCaret(surface);
   return surface;
 }
 
@@ -143,12 +145,12 @@ test.describe("typing rules and keys in the rendered editor", () => {
     const workspaceId = await mySpace(page);
     const surface = await openEditor(page, await createNote(page, workspaceId, unique("Keys"), "Item\n\n## Head"));
     await page.keyboard.press("Control+Home");
+    await expectCaret(surface.locator("p").first(), 0);
     await page.keyboard.press("Control+Shift+8");
     await expect(surface.locator("ul > li")).toHaveCount(1);
     await surface.locator("h2").click();
     await page.keyboard.press("Home");
-    // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key.
-    await page.waitForTimeout(150);
+    await expectCaret(surface.locator("h2"), 0);
     await page.keyboard.press("Backspace");
     await expect(surface.locator("h2")).toHaveCount(0);
     await expect(surface.locator(":scope > p")).toHaveText(["Head"]);

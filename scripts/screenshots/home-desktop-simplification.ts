@@ -105,6 +105,8 @@ async function main() {
     await expect(page.getByRole("menuitem",{name:"Copy for Agent",exact:true})).toBeVisible();
     await page.getByRole("menuitem",{name:"Manage sources",exact:true}).click();
     await page.getByRole("heading",{name:"Sources",exact:true}).waitFor();
+    await page.getByRole("checkbox",{name:/Needs attention/}).check();
+    await page.getByText("Freshness reminder settings",{exact:true}).click();
     await expect(page.getByRole("combobox",{name:"Freshness threshold"})).toBeVisible();
     evidence.sourceSettingsMoved=true;
    }

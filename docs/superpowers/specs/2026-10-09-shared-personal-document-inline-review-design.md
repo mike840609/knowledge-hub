@@ -304,7 +304,7 @@ Authentication status for review endpoints: 401 (not signed in), 404 uniform (in
 - **UI:** new client-only SharedReviewPanel adjacent to MarkdownRenderer; owner document review panel using shared thread components. Keep light/dark tokens and keyboard focus behavior from frontend-design-language.md.
 - **Canonical docs:** change precisely the contracts enumerated in §13 (including Phase 3 §13, the old share-link non-goals, dialog text, Gateway checklist and invariant guard tests). These belong in the **future implementation PR** so this PR stays a single-document proposal.
 - **Identity side effects:** reusing `establishTrustedCaller` will upsert/ensure each reviewer Hub user and their My Space, without sharing the owner's workspace (§4.4). This is a deliberate onboarding/deployment consideration.
-- **CSRF scope:** add Origin/CSRF protection to the review API and login-start endpoint in this feature's implementation. Existing unrelated mutation APIs are **not implicitly protected**; a separate security-hardening task must audit and apply common safeguards there, rather than implying this spec retroactively fixes them.
+- **CSRF scope:** add Origin/CSRF protection to the review API and login-start endpoint in this feature's implementation. Existing unrelated mutation APIs are **not implicitly protected**; a separate security-hardening task must audit and apply common safeguards there, rather than implying this spec retroactively fixes them. (Done: `2026-12-26-cross-site-write-guard-design.md`.)
 
 No System or Module model, Team Workspace write access, external collaborative editor, Git source connection, notification bus, or publishing workflow is required.
 

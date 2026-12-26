@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- API writes that a browser sends for another site are refused with `403 CROSS_SITE_REQUEST`. Behind a proxy that does not pass the original host on, set `KM_PUBLIC_ORIGIN`.
+
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 
 ### Editing and navigation

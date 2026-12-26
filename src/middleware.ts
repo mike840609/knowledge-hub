@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { NextAuthRequest } from "next-auth";
 import { contentSecurityPolicy, NONCE_HEADER } from "@/lib/content-security-policy";
+import { isCrossSiteWrite } from "@/lib/cross-site-write";
 import { googleGate } from "@/lib/auth-paths";
 import { REQUEST_PATH_HEADER } from "@/lib/share-paths";
 import { isSitePasswordExempt, verifySitePassword } from "@/lib/site-password";
@@ -44,6 +45,13 @@ async function applyLegacyPolicy(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function middleware(request: NextRequest): Promise<Response> {
+  // Before any gate: a cross-site form carries the reader's own password or session.
+  if (isCrossSiteWrite(request, request.nextUrl.pathname)) {
+    return NextResponse.json(
+      { error: { code: "CROSS_SITE_REQUEST", message: "A same-origin request is required." } },
+      { status: 403, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   if (process.env.KM_IDENTITY_PROVIDER !== "google") return applyLegacyPolicy(request);
 
   const { googleAuth } = await import("@/auth.edge");

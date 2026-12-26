@@ -1,3 +1,4 @@
+import { rememberOrigin } from "@/shared/error-origin";
 import { IntegrityError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import { importError } from "@/modules/sources/domain/import-errors";
 import { ContentTooLargeError, DatabaseBusyError, WorkspaceBusyError } from "@/shared/domain/errors";
@@ -90,7 +91,7 @@ export function mapDatabaseError(error: unknown): Error {
   }
   const wrapped = new Error("Database operation failed.");
   wrapped.cause = { code, message };
-  return wrapped;
+  return rememberOrigin(wrapped, error);
 }
 
 export function affectedRows(result: unknown): number {
