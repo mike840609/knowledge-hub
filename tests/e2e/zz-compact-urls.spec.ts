@@ -3,6 +3,7 @@ import { urlCode, compactSharePath } from "../fixtures/url";
 import { expect, test, type APIRequestContext } from "./fixtures/test";
 import { teamsClosedOrigin } from "./fixtures/teams-closed";
 import { recordedAsRecent } from "./fixtures/my-space";
+import { revealAppendedNote } from "./fixtures/organize";
 
 test.use({ baseURL: teamsClosedOrigin() });
 
@@ -20,15 +21,16 @@ test("private links stay short on reload, preserve old bookmarks and keep the ac
   const doc = await note(request);
   await page.goto("/");
   await expect(page).toHaveURL("/");
-  const tree = page.getByRole("navigation", { name: "Document tree" });
-  const row = tree.getByRole("treeitem", { name: doc.title, exact: true });
-  await expect(row.locator("a").first()).toHaveAttribute("href", doc.path);
-  await row.click();
+  const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
+  const link = await revealAppendedNote(explorer, doc.title);
+  await expect(link).toHaveAttribute("href", doc.path);
+  await link.click();
   await expect(page).toHaveURL(doc.path);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(doc.title);
   await recordedAsRecent(page, doc.documentId);
   await page.reload();
   await expect(page).toHaveURL(doc.path);
+  const row = explorer.getByRole("treeitem", { name: doc.title, exact: true });
   await expect(row).toHaveAttribute("aria-current", "page");
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
@@ -138,7 +140,9 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     await expect.poll(() => fetch(origin, { redirect: "manual" }).then(response => response.status, () => 0), { timeout: 30_000 }).toBe(307);
     await page.goto(origin + "/?includeArchived=true");
     await expect(page).toHaveURL(origin + `/w/${doc.workspaceId}/home?includeArchived=true`);
-    await expect(page.getByRole("treeitem", { name: doc.title, exact: true }).locator("a").first()).toHaveAttribute("href", doc.old + "?includeArchived=true");
+    const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
+    const noteLink = await revealAppendedNote(explorer, doc.title);
+    await expect(noteLink).toHaveAttribute("href", doc.old + "?includeArchived=true");
     await page.goto(origin + doc.path);
     const editor = page.getByRole("textbox", { name: "Content", exact: true });
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
