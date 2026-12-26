@@ -39,6 +39,9 @@ test("a page named by its content names the tab, and gives it back on the way ou
   await expect(page).toHaveTitle(`${sourceName} · Knowledge Hub`);
   await page.getByRole("navigation", { name: "Breadcrumb", exact: true }).getByRole("link", { name: "Sources" }).click();
   await expect(page).toHaveTitle("Sources · Knowledge Hub");
+  // Opened from another page of the app, whose own title is still arriving.
+  await page.locator(`a[data-list-row][href="/w/${ws}/sources/${sourceId}"]`).click();
+  await expect(page).toHaveTitle(`${sourceName} · Knowledge Hub`);
 
   // A synced document is read-only: the editor, which named the tab before, is not there to do it.
   await page.goto(`/w/${ws}/knowledge/${sourceId}`);
@@ -47,6 +50,10 @@ test("a page named by its content names the tab, and gives it back on the way ou
   await expect(page).toHaveTitle(`${title} · Knowledge Hub`);
   await page.waitForTimeout(1500);
   await expect(page).toHaveTitle(`${title} · Knowledge Hub`);
+
+  // An unknown list is not found, and its tab still has a name.
+  await page.goto(`/w/${ws}/profile/articles?filter=nonsense`);
+  await expect(page).toHaveTitle("Insights · Knowledge Hub");
 });
 
 test("a source row's actions share one line", async ({ page, request }) => {
@@ -60,4 +67,18 @@ test("a source row's actions share one line", async ({ page, request }) => {
   await expect(share).toBeVisible();
   const middle = async (target: typeof share) => { const box = (await target.boundingBox())!; return box.y + box.height / 2; };
   expect(await middle(share)).toBeCloseTo(await middle(more), 0);
+});
+
+test("a document called Home leaves Home its title", async ({ page, request }) => {
+  const ws = await mySpace(request);
+  const created = await request.post(`/api/workspaces/${ws}/documents`, { data: { title: "Home", markdown: "Start.\n" } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = await created.json();
+  await page.goto(`/w/${ws}/knowledge/${sourceId}/${documentId}`);
+  await expect(page).toHaveTitle("Home · Knowledge Hub");
+  await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/w/${ws}/home$`));
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page).toHaveTitle("Home · Knowledge Hub");
 });

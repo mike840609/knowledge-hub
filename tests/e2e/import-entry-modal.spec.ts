@@ -7,12 +7,12 @@ async function personalWorkspaceId(page: Page): Promise<string> {
 }
 
 const openImport = (page: Page) =>
-  page.locator("main.kh-page").getByRole("link", { name: "Import folder", exact: true }).first().click();
+  page.locator("#kh-workspace-main .kh-page").getByRole("link", { name: "Import folder", exact: true }).first().click();
 
 test("Import folder opens over Sources; Escape and Back return to the list", async ({ page }) => {
   const ws = await personalWorkspaceId(page);
   await page.goto(`/w/${ws}/sources`);
-  const surface = page.locator("main.kh-page");
+  const surface = page.locator("#kh-workspace-main .kh-page");
   await expect(surface).toBeVisible();
 
   await openImport(page);

@@ -66,7 +66,7 @@ async function palette(page: Page, query: string) {
 
 const primary = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 
-/** The page's own `main`, inside the shell's scrolling one. */
+/** The shell's `main`, which holds the page. */
 const pageMain = (page: Page) => page.locator("#kh-workspace-main").first();
 
 const phone = { width: 390, height: 844 };

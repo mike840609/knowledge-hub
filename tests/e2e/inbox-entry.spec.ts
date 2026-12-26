@@ -134,7 +134,7 @@ test("Inbox keeps the desktop sidebar expanded", async ({ page, request }) => {
   await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toHaveCount(0);
   await expect(inbox).toHaveAttribute("aria-current", "page");
   // The expanded sidebar leaves 1168px, so Inbox is the plain list.
-  await expect(page.locator("main.kh-page")).toBeVisible();
+  await expect(page.locator("#kh-workspace-main .kh-page")).toBeVisible();
   await expect(page.locator("main.grid")).toHaveCount(0);
   const collapse = sidebar.getByRole("button", { name: "Collapse navigation", exact: true });
   await expect(collapse).toBeVisible();

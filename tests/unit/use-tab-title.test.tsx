@@ -133,3 +133,16 @@ it("gives the tab back to the app's name when the page is left, and lets go of i
   await settle();
   expect(document.title).toBe("Graph · Knowledge Hub");
 });
+
+// A document may be called what the next page is called: "Home", left for Home.
+it.each([
+  ["at once", false, frameworkRewrites],
+  ["and the page leaves later", true, frameworkRewrites],
+  ["in a new element", false, frameworkInsertsInFront],
+])("leaves the next page its title when it reads the same as this one's, written %s", async (_, wait, write) => {
+  await render("Home");
+  write("Home · Knowledge Hub");
+  if (wait) await settle();
+  await unmount();
+  expect(document.title).toBe("Home · Knowledge Hub");
+});

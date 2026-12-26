@@ -8,7 +8,11 @@ import {PageHeader} from "@/components/shell/page-header";
 import {buttonClasses} from "@/components/ui/button";
 const titles:Record<string,string>={all:"Knowledge documents",synced:"Synced documents",notes:"Knowledge notes",agent:"Agent documents","agent-unviewed":"Unopened Agent documents",favorites:"Favorites",unread:"Unread updates",archived:"Archived documents",added:"Recently added",updated:"Recently updated","recent-archived":"Recently archived"};
 export const dynamic="force-dynamic";
-export async function generateMetadata({searchParams}:{searchParams:Promise<{filter?:string}>}){return {title:titles[(await searchParams).filter??"all"]};}
+export async function generateMetadata({searchParams}:{searchParams:Promise<{filter?:string|string[]}>}){
+ const {filter="all"}=await searchParams;
+ // An unknown filter is a page not found, and that page still has a name.
+ return {title:typeof filter==="string"&&Object.hasOwn(titles,filter)?titles[filter]:"Insights"};
+}
 export default async function ProfileArticlesPage({params,searchParams}:{params:Promise<{workspaceId:string}>;searchParams:Promise<{filter?:string;days?:string;after?:string}>}){
  const {workspaceId}=await params,q=await searchParams,filter=q.filter??"all";
  const result=await personalProfileRequest((s,c)=>s.personalProfile.documents(c,workspaceId,{filter,days:q.days,after:q.after}));

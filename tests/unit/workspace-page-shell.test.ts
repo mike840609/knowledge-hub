@@ -10,21 +10,21 @@ const SHELL = join("src", "components", "shell", "app-shell.tsx");
 
 describe("pages inside the shell", () => {
   it("leave the one <main> to the shell", () => {
-    const inside = [...files("src/app/w"), ...files("src/app/help"), ...files("src/components")];
-    expect(inside.filter((file) => /<main[\s>]/.test(readFileSync(file, "utf8")))).toEqual([SHELL]);
+    const inside = [...files("src/app/w"), ...files("src/app/help"), ...files("src/components"), "src/app/s/[token]/shared-folder-page.tsx"];
+    expect(inside.filter((file) => /<main[\s>]|role="main"/.test(readFileSync(file, "utf8")))).toEqual([SHELL]);
   });
 
   it("name the tab, unless they only redirect", () => {
     const settings = join(WORKSPACE, "settings");
-    const unnamed = files(WORKSPACE).filter((file) => file.endsWith("page.tsx") && !file.includes("@modal")).filter((file) => {
-      const source = readFileSync(file, "utf8");
-      const named = /export const metadata|export async function generateMetadata|<TabTitle /.test(source);
-      const onlyRedirects = /\bredirect\(/.test(source) && !/return\s*\(?\s*</.test(source);
-      // Settings' tabs are one page to the reader: their layout names them all.
-      return !named && !onlyRedirects && !file.startsWith(settings);
-    });
-    expect(unnamed).toEqual([]);
+    const unnamed = files(WORKSPACE).filter((file) => file.endsWith("page.tsx") && !file.includes("@modal") && !file.startsWith(settings)).filter((file) =>
+      !/export const metadata|export async function generateMetadata|<TabTitle /.test(readFileSync(file, "utf8")));
+    // Listed, not guessed from the source: a page may redirect on one branch and draw on another.
+    expect(unnamed.map((file) => file.slice(WORKSPACE.length + 1, -"/page.tsx".length)).sort()).toEqual([
+      "help", "knowledge/[sourceId]/[documentId]/edit", "link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup",
+    ]);
+    // Settings' tabs are one page to the reader: their layout names them all.
     expect(readFileSync(join(settings, "layout.tsx"), "utf8")).toContain("export const metadata");
+    expect(readFileSync("src/app/help/page.tsx", "utf8")).toContain("export async function generateMetadata");
   });
 
   it("lead from the workspace's name to where that workspace opens", () => {
