@@ -705,11 +705,12 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The browser tab names the page as it is being written, as Notion's does; the app's name when it goes.
   useTabTitle(displayTitle);
   // After the commit that makes the editor writable again: a read-only one takes no focus.
+  // A fast import can commit the new content without ever rendering importing=true.
   useEffect(() => {
     if (importing || !focusImported.current) return;
     focusImported.current = false;
     editor.current?.focusStart();
-  }, [importing]);
+  }, [importing, content]);
   /** Enter, or ArrowDown on the last line, in the title: on to the start of the content (never a line break in the title). */
   function leaveTitle() {
     if (source || failed) {

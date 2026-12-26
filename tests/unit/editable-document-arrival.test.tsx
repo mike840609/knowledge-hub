@@ -94,6 +94,24 @@ it("an untitled note's title keeps the caret, all of it selected", async () => {
   expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Untitled", 0, 8]);
 });
 
+it("a file imported in one render moves the caret from the title to the content", async () => {
+  const title = await arrive({ text: "", body: "", entered: false });
+  const input = host.querySelector<HTMLInputElement>('input[type="file"][accept=".md,.markdown"]')!;
+  const bytes = new TextEncoder().encode("Notes");
+  const file = { name: "plan.md", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer };
+  Object.defineProperty(input, "files", { value: [file] });
+  vi.mocked(fetch).mockResolvedValueOnce(Response.json({
+    title: "Plan", markdown: "Notes", metadata: {}, revisionId: "imported", revisionNo: 2,
+  }));
+  // A fast response can be batched with the start of the import, skipping the busy render.
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(title.value).toBe("Plan");
+  expect(document.activeElement).toBe(host.querySelector('[aria-label="Content"]'));
+});
+
 it("a title typed early is kept, with the caret after it", async () => {
   const field = await arrive({ text: "Plan", body: "", entered: false });
   expect(field.getAttribute("aria-label")).toBe("Title");
