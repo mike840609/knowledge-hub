@@ -27,7 +27,6 @@ export function KnowledgeEmptyState() {
   const { access, confirmed } = useWorkspaceAuthorization();
   const actions = startActions({
     workspaceId: access.workspace.id,
-    workspaceType: access.workspace.type,
     isPersonalOwner: access.isPersonalOwner,
     can: access.actions,
     confirmed,
@@ -36,7 +35,7 @@ export function KnowledgeEmptyState() {
 
   return (
     <section className="kh-page pb-6">
-      <PageHeader location={access.workspace.type === "PERSONAL" ? "My Space" : access.workspace.name} locationHref={workspacePath(access.workspace.id, access.workspace.type === "PERSONAL" ? "/home" : "/sources")} title="Knowledge" />
+      <PageHeader location="My Space" locationHref={workspacePath(access.workspace.id, "/home")} title="Knowledge" />
       <EmptyState
         icon={FileText} illustration={<Illustration kind="start" importFirst={first?.id !== "create.document"} />}
         title="No documents yet"

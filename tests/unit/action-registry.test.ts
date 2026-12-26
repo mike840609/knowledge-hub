@@ -23,7 +23,6 @@ const allCapabilities = {
 function context(overrides: Partial<ActionContext> = {}): ActionContext {
   return {
     workspaceId: "w1",
-    workspaceType: "TEAM",
     isPersonalOwner: true,
     can: { ...allCapabilities },
     confirmed: true,
@@ -72,12 +71,11 @@ describe("action registry — the workspace capability axis", () => {
     });
     // Reading is what makes the graph available: membership, nothing more. Collapsing the navigation is not
     // an action on anything, and the user guide is one page for everyone, so both are there for everyone.
-    expect(ids(availableActions(none))).toEqual(["navigate.knowledge", "navigate.graph", "navigate.help", "navigate.toggle-nav"]);
+    expect(ids(availableActions(none))).toEqual(["navigate.home", "navigate.inbox", "navigate.updates", "navigate.knowledge", "navigate.graph", "navigate.insights", "navigate.help", "navigate.toggle-nav"]);
   });
 
   it("leaves the first row of the palette — what Enter does in an empty one — a place to go, not Toggle navigation", () => {
-    expect(availableActions(context())[0].id).toBe("navigate.knowledge");
-    expect(availableActions(context({ workspaceType: "PERSONAL" }))[0].id).toBe("navigate.home");
+    expect(availableActions(context())[0].id).toBe("navigate.home");
     const navigate = availableActions(context()).filter((action) => action.group === "navigate");
     expect(navigate[navigate.length - 1].id).toBe("navigate.toggle-nav");
   });
@@ -144,12 +142,11 @@ describe("action registry — surfaces", () => {
   });
 
   it("says \"your first\" only where that is true: a personal workspace, at its empty state", () => {
-    const personal = { workspaceType: "PERSONAL" } as const;
-    const onboarding = actionsFor("empty", context({ ...personal, onboarding: true }));
+    const onboarding = actionsFor("empty", context({ onboarding: true }));
     expect(onboarding.find((action) => action.id === "create.import")?.label).toBe(
       "Import your first knowledge source",
     );
-    const palette = actionsFor("palette", context(personal));
+    const palette = actionsFor("palette", context());
     expect(palette.find((action) => action.id === "create.import")?.label).toBe("Import knowledge");
   });
 
@@ -198,7 +195,7 @@ describe("action registry — hrefs", () => {
     [{ status: "ARCHIVED", revision: "HISTORICAL", revisionNo: 3 }, "?includeArchived=true&revision=3"],
     [{ revision: "CURRENT", revisionNo: 6 }, ""],
   ])("copies the displayed document view for %j even outside the archived sidebar", (view, suffix) => {
-    const actions = availableActions(context({ workspaceType: "PERSONAL", target: target(view) }));
+    const actions = availableActions(context({ target: target(view) }));
     for (const id of ["document.copy-link", "document.open-new-tab"]) {
       expect(actions.find(action => action.id === id)?.effect).toMatchObject({ href: "/w/w1/knowledge/s1/d1" + suffix });
     }
@@ -256,26 +253,25 @@ describe("action registry — document.share (share-link spec §10.1)", () => {
     ids(availableActions(context({ target: target(), ...overrides }))).includes("document.share");
 
   it("is offered on an active, current document in My Space, in the row menu and the palette", () => {
-    const share = availableActions(context({ workspaceType: "PERSONAL", target: target() })).find((action) => action.id === "document.share");
+    const share = availableActions(context({ target: target() })).find((action) => action.id === "document.share");
     expect(share?.label).toBe("Share link…");
     expect(share?.surfaces).toEqual(["palette", "row"]);
     expect(share?.effect).toEqual({ kind: "command", command: "document.open-share", documentId: "d1", sourceId: "s1" });
   });
 
   it("is offered on SOURCE_MANAGED content: ownership decides writing, not sharing", () => {
-    expect(shareOffered({ workspaceType: "PERSONAL", target: target({ ownership: "SOURCE_MANAGED" }) })).toBe(true);
+    expect(shareOffered({ target: target({ ownership: "SOURCE_MANAGED" }) })).toBe(true);
   });
 
   it("does not depend on the write capability", () => {
-    expect(shareOffered({ workspaceType: "PERSONAL", can: { ...allCapabilities, canWrite: false } })).toBe(true);
+    expect(shareOffered({ can: { ...allCapabilities, canWrite: false } })).toBe(true);
   });
 
   it.each([
-    ["a Team workspace", { workspaceType: "TEAM" }],
-    ["a My Space member who does not own it", { workspaceType: "PERSONAL", isPersonalOwner: false }],
-    ["an unconfirmed access check", { workspaceType: "PERSONAL", confirmed: false }],
-    ["an archived document", { workspaceType: "PERSONAL", target: target({ status: "ARCHIVED" }) }],
-    ["a historical revision", { workspaceType: "PERSONAL", target: target({ revision: "HISTORICAL" }) }],
+    ["a My Space member who does not own it", { isPersonalOwner: false }],
+    ["an unconfirmed access check", { confirmed: false }],
+    ["an archived document", { target: target({ status: "ARCHIVED" }) }],
+    ["a historical revision", { target: target({ revision: "HISTORICAL" }) }],
   ] as const)("is not offered on %s", (_, overrides) => {
     expect(shareOffered(overrides as Partial<ActionContext>)).toBe(false);
   });
@@ -546,40 +542,38 @@ describe("action registry — folder.share (folder share spec §8)", () => {
     status: ["ACTIVE", "ARCHIVED"],
     sourceStatus: ["ACTIVE", "ARCHIVED"],
     confirmed: [true, false],
-    workspaceType: ["PERSONAL", "TEAM"],
     isPersonalOwner: [true, false],
   } as const);
   const shareOffered = (ctx: ActionContext) => ids(availableActions(ctx)).includes("folder.share");
 
   // Sharing is reading: neither capability nor source ownership is a rule, only where the folder is and its state.
-  it.each(cells)("canWrite=$canWrite $ownership folder $status in a $sourceStatus source, confirmed=$confirmed, $workspaceType, owner=$isPersonalOwner", (cell) => {
+  it.each(cells)("canWrite=$canWrite $ownership folder $status in a $sourceStatus source, confirmed=$confirmed, owner=$isPersonalOwner", (cell) => {
     const offered = shareOffered(context({
-      workspaceType: cell.workspaceType,
       isPersonalOwner: cell.isPersonalOwner,
       can: { ...allCapabilities, canWrite: cell.canWrite },
       confirmed: cell.confirmed,
       folder: folder({ ownership: cell.ownership, status: cell.status, sourceStatus: cell.sourceStatus }),
     }));
-    expect(offered).toBe(cell.workspaceType === "PERSONAL" && cell.isPersonalOwner && cell.confirmed && cell.status === "ACTIVE" && cell.sourceStatus === "ACTIVE");
+    expect(offered).toBe(cell.isPersonalOwner && cell.confirmed && cell.status === "ACTIVE" && cell.sourceStatus === "ACTIVE");
   });
 
   it("is not offered to a member who does not own this My Space", () => {
-    expect(shareOffered(context({ workspaceType: "PERSONAL", isPersonalOwner: false, folder: folder() }))).toBe(false);
+    expect(shareOffered(context({ isPersonalOwner: false, folder: folder() }))).toBe(false);
   });
 
   it("is labelled Share link… and asks the share dialog for the folder, on the row menu only", () => {
-    const share = availableActions(context({ workspaceType: "PERSONAL", folder: folder() })).find((action) => action.id === "folder.share");
+    const share = availableActions(context({ folder: folder() })).find((action) => action.id === "folder.share");
     expect(share).toMatchObject({ label: "Share link…", group: "folder", icon: "share", surfaces: ["row"], section: "keep" });
     expect(share?.effect).toEqual({ kind: "folder-command", command: "folder.share", nodeId: "n1", sourceId: "s1", label: "Runbooks" });
   });
 
   it("is the only folder action a read-only source's folder is offered", () => {
-    const readOnly = context({ workspaceType: "PERSONAL", can: { ...allCapabilities, canWrite: false }, folder: folder({ ownership: "SOURCE_MANAGED" }) });
+    const readOnly = context({ can: { ...allCapabilities, canWrite: false }, folder: folder({ ownership: "SOURCE_MANAGED" }) });
     expect(ids(availableActions(readOnly)).filter((id) => id.startsWith("folder."))).toEqual(["folder.share"]);
   });
 
   it("is not on offer where there is no folder", () => {
-    expect(shareOffered(context({ workspaceType: "PERSONAL", target: target() }))).toBe(false);
+    expect(shareOffered(context({ target: target() }))).toBe(false);
   });
 });
 
@@ -612,7 +606,7 @@ describe("action registry — a folder's actions (daily-driver spec §7.2)", () 
   });
 
   it("is row-only: the palette describes the document being read, and has no folder to point at", () => {
-    const withFolder = context({ folder: folder() });
+    const withFolder = context({ folder: folder(), isPersonalOwner: false });
     expect(ids(actionsFor("palette", withFolder)).filter((id) => FOLDER_ACTIONS.includes(id))).toEqual([]);
     expect(ids(actionsFor("empty", withFolder)).filter((id) => FOLDER_ACTIONS.includes(id))).toEqual([]);
     expect(ids(actionsFor("row", withFolder))).toEqual(["folder.new-document", "folder.new-folder", "folder.rename", "folder.move", "folder.archive"]);
@@ -687,7 +681,7 @@ describe("action registry — Open document is not a row action (the row itself 
   it("is offered on no surface, for a document in any state", () => {
     const states = [target(), target({ ownership: "SOURCE_MANAGED" }), target({ status: "ARCHIVED" }), target({ revision: "HISTORICAL" })];
     for (const state of states) {
-      const all = availableActions(context({ workspaceType: "PERSONAL", target: state }));
+      const all = availableActions(context({ target: state }));
       expect(all.map((action) => action.label)).not.toContain("Open document");
       expect(ids(all)).not.toContain("document.open");
     }
@@ -695,17 +689,16 @@ describe("action registry — Open document is not a row action (the row itself 
 });
 
 describe("action registry — the row menu's sections (frontend-design-language §10)", () => {
-  const personal = { workspaceType: "PERSONAL" } as const;
   const sectionsOf = (ctx: ActionContext) => rowMenuSections(actionsFor("row", ctx)).map(ids);
 
   const readOnlyCaller = { ...allCapabilities, canWrite: false };
   const rowContexts = [
-    context({ ...personal, target: target() }),
-    context({ ...personal, target: target({ ownership: "SOURCE_MANAGED" }) }),
-    context({ ...personal, target: target({ status: "ARCHIVED" }) }),
-    context({ ...personal, target: target({ status: "ARCHIVED", sourceStatus: "ARCHIVED" }) }),
-    context({ ...personal, target: target({ revision: "HISTORICAL" }) }),
-    context({ ...personal, can: readOnlyCaller, target: target() }),
+    context({ target: target() }),
+    context({ target: target({ ownership: "SOURCE_MANAGED" }) }),
+    context({ target: target({ status: "ARCHIVED" }) }),
+    context({ target: target({ status: "ARCHIVED", sourceStatus: "ARCHIVED" }) }),
+    context({ target: target({ revision: "HISTORICAL" }) }),
+    context({ can: readOnlyCaller, target: target() }),
     context({ folder: folder() }),
     context({ folder: folder({ status: "ARCHIVED" }) }),
   ];
@@ -720,7 +713,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
 
   it("puts the actions in the sections the design names", () => {
     const sectionById = Object.fromEntries(
-      [...availableActions(context({ ...personal, target: target(), folder: folder() })), ...availableActions(context({ ...personal, target: target({ status: "ARCHIVED" }), folder: folder({ status: "ARCHIVED" }) })), ...availableActions(context({ ...personal, source: { sourceId: "s1", label: "Notes", status: "ACTIVE" } }))]
+      [...availableActions(context({ target: target(), folder: folder() })), ...availableActions(context({ target: target({ status: "ARCHIVED" }), folder: folder({ status: "ARCHIVED" }) })), ...availableActions(context({ source: { sourceId: "s1", label: "Notes", status: "ACTIVE" } }))]
         .filter((action) => action.surfaces.includes("row"))
         .map((action) => [action.id, action.section]),
     );
@@ -748,7 +741,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("groups an editable document: open in, keep, export, change, remove, each in its own order", () => {
-    expect(sectionsOf(context({ ...personal, target: target() }))).toEqual([
+    expect(sectionsOf(context({ target: target() }))).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],
       ["document.copy-link", "document.share", "document.favorite"],
       ["document.agent-context", "document.export"],
@@ -758,13 +751,13 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("puts Lock with the other changes, after export and before Archive", () => {
-    const sections = sectionsOf(context({ ...personal, target: target({ locked: false }) }));
+    const sections = sectionsOf(context({ target: target({ locked: false }) }));
     expect(sections[3]).toEqual(["document.duplicate", "document.move", "document.lock"]);
     expect(sections.at(-1)).toEqual(["document.archive"]);
   });
 
   it("leaves out Copy for Agent where it is not offered, without leaving a hole", () => {
-    expect(sectionsOf(context({ target: target() }))).toEqual([
+    expect(sectionsOf(context({ isPersonalOwner: false, can: { ...allCapabilities, canSearch: false }, target: target() }))).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],
       ["document.copy-link", "document.favorite"],
       ["document.export"],
@@ -774,7 +767,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("has no change or remove section for a read-only (source-managed) document, and no empty section", () => {
-    const sections = sectionsOf(context({ ...personal, target: target({ ownership: "SOURCE_MANAGED" }) }));
+    const sections = sectionsOf(context({ target: target({ ownership: "SOURCE_MANAGED" }) }));
     expect(sections).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],
       ["document.copy-link", "document.share", "document.favorite"],
@@ -793,7 +786,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("puts Restore alone at the end for an archived document", () => {
-    expect(sectionsOf(context({ ...personal, target: target({ status: "ARCHIVED" }) }))).toEqual([
+    expect(sectionsOf(context({ target: target({ status: "ARCHIVED" }) }))).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],
       ["document.copy-link", "document.favorite"],
       ["document.export"],
@@ -802,14 +795,14 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("groups a folder: what to make or change, then Archive alone", () => {
-    expect(sectionsOf(context({ folder: folder() }))).toEqual([
+    expect(sectionsOf(context({ isPersonalOwner: false, folder: folder() }))).toEqual([
       ["folder.new-document", "folder.new-folder", "folder.rename", "folder.move"],
       ["folder.archive"],
     ]);
   });
 
   it("puts a My Space folder's Share link apart from what changes the folder, as a document's is", () => {
-    expect(sectionsOf(context({ ...personal, folder: folder() }))).toEqual([
+    expect(sectionsOf(context({ folder: folder() }))).toEqual([
       ["folder.share"],
       ["folder.new-document", "folder.new-folder", "folder.rename", "folder.move"],
       ["folder.archive"],
@@ -828,7 +821,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("keeps an action that has no section, in the edit section, rather than dropping it", () => {
-    const rows = actionsFor("row", context({ ...personal, target: target() }));
+    const rows = actionsFor("row", context({ target: target() }));
     const unsectioned = { ...rows[0], id: "document.details", section: undefined } as const;
     const sections = rowMenuSections([...rows, unsectioned]).map(ids);
     expect(sections.flat()).toHaveLength(rows.length + 1);
@@ -837,7 +830,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("keeps an action whose section is not one the menu knows, in the edit section", () => {
-    const rows = actionsFor("row", context({ ...personal, target: target() }));
+    const rows = actionsFor("row", context({ target: target() }));
     const unknown = { ...rows[0], id: "document.details", section: "bogus" } as unknown as (typeof rows)[number];
     const sections = rowMenuSections([...rows, unknown]).map(ids);
     expect(sections.flat()).toHaveLength(rows.length + 1);
@@ -849,7 +842,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("orders by section whatever order the actions arrive in, and keeps the arrival order inside a section", () => {
-    const rows = actionsFor("row", context({ ...personal, target: target() }));
+    const rows = actionsFor("row", context({ target: target() }));
     const shuffled = [...rows].reverse();
     const sections = rowMenuSections(shuffled).map(ids);
     expect(sections.map((section) => section.length)).toEqual([2, 3, 2, 2, 1]);
@@ -857,7 +850,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("leaves the palette's own grouping and order alone", () => {
-    expect(ids(actionsFor("palette", context({ ...personal, target: target() })))).toEqual([
+    expect(ids(actionsFor("palette", context({ target: target() })))).toEqual([
       "navigate.home",
       "navigate.inbox",
       "navigate.updates",
@@ -895,7 +888,7 @@ describe("action registry — source.share", () => {
   const offered = (ctx: ActionContext) => ids(availableActions(ctx)).includes("source.share");
   const source = (status: "ACTIVE" | "ARCHIVED" = "ACTIVE") => ({ sourceId: "s1", label: "Notes", status });
   it("is offered to the confirmed owner on an active source, and asks the dialog for the source", () => {
-    const ctx = context({ workspaceType: "PERSONAL", isPersonalOwner: true, confirmed: true, source: source() });
+    const ctx = context({ isPersonalOwner: true, confirmed: true, source: source() });
     expect(offered(ctx)).toBe(true);
     expect(availableActions(ctx).find((a) => a.id === "source.share")?.effect).toEqual({ kind: "share-source", sourceId: "s1", label: "Notes" });
   });
@@ -903,10 +896,9 @@ describe("action registry — source.share", () => {
     ["an archived source", { source: source("ARCHIVED") }],
     ["a non-owner", { isPersonalOwner: false }],
     ["an unconfirmed caller", { confirmed: false }],
-    ["a team workspace", { workspaceType: "TEAM" as const }],
     ["no source", { source: undefined }],
   ])("is not offered for %s", (_, override) => {
-    expect(offered(context({ workspaceType: "PERSONAL", isPersonalOwner: true, confirmed: true, source: source(), ...override }))).toBe(false);
+    expect(offered(context({ isPersonalOwner: true, confirmed: true, source: source(), ...override }))).toBe(false);
   });
 });
 
@@ -949,7 +941,7 @@ describe("action registry — palette destinations", () => {
   const noSearch = { ...allCapabilities, canSearch: false };
 
   it("lists My Space's destinations in the order the spec gives, Toggle navigation still last", () => {
-    expect(ids(navigation({ workspaceType: "PERSONAL" }))).toEqual([
+    expect(ids(navigation({}))).toEqual([
       "navigate.home", "navigate.inbox", "navigate.updates", "navigate.shares", "navigate.agents", "navigate.tasks",
       "navigate.agent-context", "navigate.knowledge", "navigate.graph", "navigate.search", "navigate.sources",
       "navigate.insights", "navigate.help", "navigate.toggle-nav",
@@ -957,7 +949,7 @@ describe("action registry — palette destinations", () => {
   });
 
   it("sends each new row to its page", () => {
-    const actions = navigation({ workspaceType: "PERSONAL" });
+    const actions = navigation({});
     expect(href(actions, "navigate.inbox")).toBe("/w/w1/inbox");
     expect(href(actions, "navigate.updates")).toBe("/w/w1/updates");
     expect(href(actions, "navigate.agents")).toBe("/w/w1/agents");
@@ -967,7 +959,7 @@ describe("action registry — palette destinations", () => {
   });
 
   it("names each row for the reader", () => {
-    const labels = Object.fromEntries(navigation({ workspaceType: "PERSONAL" }).map((action) => [action.id, action.label]));
+    const labels = Object.fromEntries(navigation({}).map((action) => [action.id, action.label]));
     expect(labels).toMatchObject({
       "navigate.inbox": "Go to Inbox", "navigate.updates": "Go to Updates", "navigate.agents": "Go to Agents",
       "navigate.tasks": "Go to Task results", "navigate.insights": "Go to Insights", "navigate.help": "Open user guide",
@@ -975,22 +967,14 @@ describe("action registry — palette destinations", () => {
   });
 
   it("offers Agents and Task results only with search, as the page switch's Agents is", () => {
-    const actions = ids(navigation({ workspaceType: "PERSONAL", can: noSearch }));
+    const actions = ids(navigation({ can: noSearch }));
     expect(actions).not.toContain("navigate.agents");
     expect(actions).not.toContain("navigate.tasks");
     expect(actions).toEqual(expect.arrayContaining(["navigate.inbox", "navigate.updates", "navigate.insights", "navigate.help"]));
   });
 
-  it("gives a team the user guide but none of My Space's pages", () => {
-    const actions = ids(navigation({ workspaceType: "TEAM" }));
-    expect(actions).toContain("navigate.help");
-    for (const id of ["navigate.inbox", "navigate.updates", "navigate.agents", "navigate.tasks", "navigate.insights"]) {
-      expect(actions, id).not.toContain(id);
-    }
-  });
-
   it("finds each row by the words a reader would type", () => {
-    const actions = availableActions(context({ workspaceType: "PERSONAL" }));
+    const actions = availableActions(context());
     const found = (query: string) => ids(matchActions(actions, query));
     expect(found("notifications")).toContain("navigate.inbox");
     expect(found("feed")).toContain("navigate.updates");
@@ -1002,6 +986,6 @@ describe("action registry — palette destinations", () => {
   });
 
   it("keeps every destination in the palette only, never on a row or the create menu", () => {
-    for (const action of navigation({ workspaceType: "PERSONAL" })) expect(action.surfaces, action.id).toEqual(["palette"]);
+    for (const action of navigation({})) expect(action.surfaces, action.id).toEqual(["palette"]);
   });
 });

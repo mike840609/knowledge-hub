@@ -3,10 +3,10 @@ import { ActionIcon } from "@/components/actions/action-icon";
 import { actionsFor, type Action, type ActionContext } from "@/components/actions/action-registry";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 
-/** The ways to put a first document in a workspace, in the order offered; Personal leads with the import. */
+/** Offer import first when My Space has no documents. */
 export function startActions(context: Omit<ActionContext, "onboarding">): Action[] {
   const actions = [...actionsFor("empty", { ...context, onboarding: true })];
-  if (context.workspaceType === "PERSONAL") actions.sort((a, b) => Number(b.id === "create.import") - Number(a.id === "create.import"));
+  actions.sort((a, b) => Number(b.id === "create.import") - Number(a.id === "create.import"));
   return actions;
 }
 

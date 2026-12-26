@@ -201,7 +201,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   const addNote = <Tooltip label="Create document"><Link href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
   // What can be made here, from the registry like everything else: the button exists when the action does.
-  const actionContext = { workspaceId, workspaceType: access.workspace.type, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
+  const actionContext = { workspaceId, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
   const createActions = actionsFor("create", actionContext);
   const createFolder = createActions.find((action) => action.id === "create.folder");
   const importAction = createActions.find((action) => action.id === "create.import");
@@ -327,7 +327,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
           const kind = sourceGroupKind(candidate);
           const sourceActions = actionsFor("row", {
             workspaceId,
-            workspaceType: access.workspace.type,
             isPersonalOwner: access.isPersonalOwner,
             can: access.actions,
             confirmed,
@@ -374,7 +373,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
                   onToggleFavorite={(documentId) => toggleFavorite(candidate.id, documentId)}
                   documentActions={(item) => actionsFor("row", {
                     workspaceId,
-                    workspaceType: access.workspace.type,
                     isPersonalOwner: access.isPersonalOwner,
                     can: access.actions,
                     confirmed,
@@ -396,7 +394,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
                   })}
                   folderActions={(item) => actionsFor("row", {
                     workspaceId,
-                    workspaceType: access.workspace.type,
                     isPersonalOwner: access.isPersonalOwner,
                     can: access.actions,
                     confirmed,

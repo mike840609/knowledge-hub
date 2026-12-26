@@ -63,24 +63,21 @@ export function PrimaryNav({
 }) {
   const { access } = useWorkspaceAuthorization();
   const pathname = usePathname();
-  const personal = access.workspace.type === "PERSONAL";
-  const home: NavItem[] = personal ? [{ name: "Home", href: workspacePath(workspaceId, "/home"), Icon: Home }] : [];
+  const home: NavItem[] = [{ name: "Home", href: workspacePath(workspaceId, "/home"), Icon: Home }];
   if (!compact) {
     // Expanded: Inbox (the drawer's row; the desktop header owns it otherwise), then the page switch.
     return (
       <nav aria-label="Primary" className="flex flex-col gap-1 p-2">
-        {personal && inboxUnread !== undefined ? <NavigationLink item={inboxItem(workspaceId, inboxUnread)} pathname={pathname} appearance="row" /> : null}
+        {inboxUnread !== undefined ? <NavigationLink item={inboxItem(workspaceId, inboxUnread)} pathname={pathname} appearance="row" /> : null}
         <PageSwitch items={[...home, ...knowledgeDestinations(workspaceId, access)]} pathname={pathname} />
       </nav>
     );
   }
   const items: NavItem[] = [
-    ...(personal && inboxUnread !== undefined ? [inboxItem(workspaceId, inboxUnread)] : []),
+    ...(inboxUnread !== undefined ? [inboxItem(workspaceId, inboxUnread)] : []),
     ...home,
     ...knowledgeDestinations(workspaceId, access).map((item) => ({ ...item, compactOnly: true })),
-    ...(personal ? [
-      { name: "Insights", href: workspacePath(workspaceId, "/profile"), Icon: BarChart3, compactOnly: true },
-    ] : []),
+    { name: "Insights", href: workspacePath(workspaceId, "/profile"), Icon: BarChart3, compactOnly: true },
   ];
   // The current place is a neutral step above hover, not the accent: the accent marks what is selected in the
   // content (the explorer's document, a menu's row), and two accent blocks side by side competed for the eye.

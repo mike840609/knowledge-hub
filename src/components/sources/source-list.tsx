@@ -59,7 +59,7 @@ function writeAttentionParam(on: boolean) {
   window.history.replaceState(null, "", url);
 }
 
-export function SourceList({ workspaceId, items, limits, syncFilter = null, freshness = null }: { workspaceId: string; items: SourceListItemModel[]; limits?: FolderImportClientLimits; syncFilter?: SourceSyncFilterView | null; /** My Space's reminder preference and the request's time; null in a team. */ freshness?: { preference: FreshnessPreference; now: string } | null }) {
+export function SourceList({ workspaceId, items, limits, syncFilter = null, freshness = null }: { workspaceId: string; items: SourceListItemModel[]; limits?: FolderImportClientLimits; syncFilter?: SourceSyncFilterView | null; /** My Space's reminder preference and the request's time. */ freshness?: { preference: FreshnessPreference; now: string } | null }) {
   const { access, confirmed } = useWorkspaceAuthorization();
   const accessConfirmed = confirmed && access.workspace.id === workspaceId;
   const canImport = accessConfirmed && access.actions.canImport;

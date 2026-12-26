@@ -154,7 +154,6 @@ export function QuickSearch({
     () =>
       open ? actionsFor("palette", {
         workspaceId,
-        workspaceType: access.workspace.type,
         isPersonalOwner: access.isPersonalOwner,
         can: access.actions,
         confirmed,
@@ -167,7 +166,7 @@ export function QuickSearch({
             }
           : undefined,
       }) : [],
-    [open, workspaceId, access.workspace.type, access.isPersonalOwner, access.actions, confirmed, reading, favorites],
+    [open, workspaceId, access.isPersonalOwner, access.actions, confirmed, reading, favorites],
   );
 
   const matched = useMemo(() => prioritizePaletteActions(matchActions(actions, trimmed), pathname, trimmed), [actions, trimmed, pathname]);

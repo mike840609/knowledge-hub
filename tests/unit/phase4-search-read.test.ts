@@ -13,7 +13,7 @@ type Services = ReturnType<typeof ApplicationServicesFn>;
 
 const WORKSPACE_ID = "0199f400-0000-7000-8000-0000000004b1";
 const caller = callerFromIdentity({ id: "0199f400-0000-7000-8000-0000000004b2", emp_id: "P4-READ", name: "Reader", org_code: "HRSD" });
-const navigationItem = { id: WORKSPACE_ID, name: "Workspace", type: "TEAM" as const, lifecycleState: "ACTIVE" as const };
+const navigationItem = { id: WORKSPACE_ID, name: "Workspace", type: "PERSONAL" as const, lifecycleState: "ACTIVE" as const };
 const baseInput = { q: "needle", scope: "workspace" as const, sourceId: null, includeArchived: false, page: 1 };
 
 function fakeServices(overrides: {
@@ -26,7 +26,8 @@ function fakeServices(overrides: {
       navigation: vi.fn(async () => ({ items: [navigationItem] })),
       workspaceState: overrides.workspaceState ?? vi.fn(async () => ({ workspace: navigationItem, effectiveCapabilities: [], actions: { canSearch: true } })),
     },
-    queries: { listSources: vi.fn(async () => []) },
+    queries: { listSources: vi.fn(async () => []), listDocumentSummaries: vi.fn(async () => []) },
+    personalPreferences: { get: vi.fn(async () => ({ value: { completed: true } })) },
     search: { search: overrides.search ?? vi.fn(async () => { throw new Error("not configured"); }) },
   } as unknown as Services;
 }

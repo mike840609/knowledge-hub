@@ -31,8 +31,7 @@ export class AgentContextService {
         const formatter = new AgentContextFormatter(workspaceId, origin, includeDiscussions);
         if (map) formatter.addLinks(map); else formatter.addLinkMapOmitted();
         for (const id of ids) {
-          const { document, policy } = await requireVisibleDocument(r, caller, id, false);
-          if (policy.workspaceId !== workspaceId) throw new DocumentNotFoundError();
+          const { document, policy } = await requireVisibleDocument(r, caller, id, false, workspaceId);
           let tree = treesBySource.get(document.sourceId);
           if (!tree) {
             tree = await r.tree.listBySource(document.sourceId);

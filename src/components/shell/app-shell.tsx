@@ -61,7 +61,7 @@ function WorkspaceSidebarContent({
           identityEmpId={model.identityEmpId}
           workspaceId={workspaceId}
           compact={compact}
-          insightsHref={!compact && model.workspace.type === "PERSONAL" ? workspacePath(workspaceId, "/profile") : undefined}
+          insightsHref={!compact ? workspacePath(workspaceId, "/profile") : undefined}
         />
       </div>
     </>
@@ -87,9 +87,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
   const workspaceId = model.workspace.id;
   const pathname = usePathname();
   const authorization = useWorkspaceAuthorizationRefresh(model.access, model.navigation);
-  const personal = model.workspace.type === "PERSONAL";
-  const unread = useInboxUnread(personal);
-  const inboxUnread = personal ? unread : undefined;
+  const inboxUnread = useInboxUnread();
   const [documentTopbar, setDocumentTopbar] = useState<DocumentTopbarState | null>(null);
   const [navOpen, setNavOpen] = useState(false);
   const [navCollapsed, setNavCollapsed, navReady] = usePersistedJson("kh:nav-collapsed", false, isBoolean);
@@ -258,7 +256,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
                       <>
                         <BrandMark />
                         <span className="min-w-0 flex-1 truncate text-caption font-semibold text-kh-text">Knowledge Hub</span>
-                        {inboxUnread !== undefined && <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />}
+                        <InboxHeaderLink workspaceId={workspaceId} unread={inboxUnread} />
                       </>
                     )}
                     <Tooltip label={desktopToggleLabel} shortcut={NAV_TOGGLE_SHORTCUT} side={compact ? "right" : "bottom"}>

@@ -21,7 +21,7 @@ export function knowledgeDestinations(workspaceId: string, access: WorkspaceAcce
     // Orbit, not Network: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
     { name: "Graph", href: `${prefix}/graph`, Icon: Orbit },
     ...(access.actions.canInspectSources ? [{ name: "Sources", href: `${prefix}/sources`, Icon: Database }] : []),
-    ...(access.workspace.type === "PERSONAL" && access.actions.canSearch
+    ...(access.actions.canSearch
       ? [{ name: "Shares", href: `${prefix}/shares`, Icon: Share2 },
         { name: "Agents", href: `${prefix}/agents`, Icon: Bot, within: [`${prefix}/tasks`, `${prefix}/agent-context`] }] : []),
   ];
@@ -40,7 +40,7 @@ export function currentness(pathname: string, { href, within = [] }: Pick<Destin
 /**
  * The expanded sidebar's page switch: Home, Graph, Sources, Shares and Agents in one track under Search. The page the
  * reader is on is a raised item with its icon and name; the others are icons, named by tooltip and accessible
- * name. They are links, so on a page that is none of them (a document, Inbox, Settings) nothing is raised
+ * name. They are links, so on a page that is none of them (a document, Inbox, Updates) nothing is raised
  * (2026-11-23-knowledge-destination-icons-design.md); Agents is raised on the pages it holds, Task results and
  * Copy for Agent (2026-12-24-navigation-findability-design.md §2).
  */

@@ -6,12 +6,7 @@ export type WorkspaceMembership = {
   workspaceId: string;
   userId: string;
   createdAt: Date;
-  /**
-   * Nullable on reads through migration 008: rows written by legacy writers
-   * or read before the Team role/owner bootstrap carry NULL until Task 4
-   * backfills them. Canonical write APIs are strict from Task 5 onward
-   * (see WorkspaceMembershipInsert).
-   */
+  /** Pre-migration rows can lack role and provenance. They confer no access. */
   role?: WorkspaceRole | null;
   membershipSource?: WorkspaceMembershipSource | null;
   /**
