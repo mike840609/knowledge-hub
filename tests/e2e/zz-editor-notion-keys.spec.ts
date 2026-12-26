@@ -26,10 +26,11 @@ async function openEditor(page: Page, documentUrl: string) {
   await page.goto(documentUrl);
   const surface = composer(page).getByRole("textbox", { name: "Content" });
   await expect(surface).toBeEditable(ROUND_TRIP);
-  await surface.locator("p").first().click();
+  // The middle of the first paragraph can be a link to another note.
+  await surface.focus();
+  await expect(surface).toBeFocused();
   await page.keyboard.press("Control+End");
-  // ProseMirror learns of a caret the browser moved on `selectionchange`, a task later than the key.
-  await page.waitForTimeout(150);
+  await expectCaret(surface);
   return surface;
 }
 
