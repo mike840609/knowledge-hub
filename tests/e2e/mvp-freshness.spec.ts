@@ -60,6 +60,10 @@ test("freshness preference persists and reminders link to source actions",async(
  const saved=page.waitForResponse(r=>r.url().endsWith("/personal/freshness")&&r.request().method()==="PUT");
  await chooseOption(region.getByLabel("Freshness threshold"), "30");expect((await saved).ok()).toBe(true);
  await expect(row("Older folder")).toHaveCount(0);
+ // Back to Home and forward again: neither page may keep the count of the old threshold.
+ await page.goBack();await expect(page).toHaveURL(/\/home$/);await expect.poll(async()=>Number.parseInt(await reminder.innerText(),10)).toBeLessThan(counted);
+ const recounted=Number.parseInt(await reminder.innerText(),10);
+ await page.goForward();await expect(page.locator("a[data-list-row]")).toHaveCount(recounted);
  await page.reload();await region.getByText("Freshness reminder settings", {exact:true}).click();await expectChosen(region.getByLabel("Freshness threshold"), "30");
  const changed=page.waitForResponse(r=>r.url().endsWith("/personal/freshness")&&r.request().method()==="PUT");await chooseOption(region.getByLabel("Freshness threshold"), "7");expect((await changed).ok()).toBe(true);
  await expect(row("Older folder").getByText("Check for folder updates",{exact:true})).toBeVisible();

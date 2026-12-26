@@ -29,7 +29,8 @@ as a separate item ("Not changed"). This is that item, and it replaces that para
 5. **"Folders to review" goes.** It would be the filtered list a second time. Each of its actions is on
    the Source's row (the folder button, "Awaiting Apply · Review preview"). The threshold setting stays
    and moves under the toolbar, shown while the filter is on: it decides which folders are listed, so
-   it belongs beside them. A changed threshold applies to the list at once.
+   it belongs beside them. A changed threshold applies to the list at once,
+   and refreshes the pages kept for Back, so Home does not return with the old count.
 
 ## Not changed
 

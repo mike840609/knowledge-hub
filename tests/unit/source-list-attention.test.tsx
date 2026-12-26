@@ -11,7 +11,8 @@ import type { SourceListItemModel } from "@/server/source-read";
 import type { SourceSyncFilterView } from "@/server/source-sync-filter";
 
 /** 2026-12-26-one-attention-rule-design.md: Home's number and Sources' Needs attention are one rule. */
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: () => {} }) }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: () => {}, refresh }) }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: true, access: { workspace: { id: "ws", lifecycleState: "ACTIVE" }, actions: { canImport: true } } }) }));
 vi.mock("@/components/imports/folder-handle-store", () => ({
   isDirectoryPickerSupported: () => false, getRememberedFolderMeta: () => null, loadRememberedHandle: async () => null,
@@ -44,6 +45,7 @@ const ITEMS = [
 
 let root: Root; let container: HTMLDivElement;
 beforeEach(() => {
+  refresh.mockClear();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   window.history.replaceState(null, "", "/w/ws/sources");
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
@@ -153,6 +155,11 @@ describe("the threshold setting", () => {
     const [, init] = request.mock.calls.find(([url]) => url === "/api/workspaces/ws/personal/freshness")!;
     expect(JSON.parse(init.body as string)).toEqual({ value: { thresholdDays: 30 }, version: 3 });
     expect(rows()).not.toContain("a-old");
+    // Back would otherwise show Sources and Home as they were counted before the change.
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // A newer answer from the server (another tab's change) wins over what was saved here.
+    await act(async () => root.render(<SourceList workspaceId="ws" items={ITEMS} freshness={{ preference: { thresholdDays: 7, version: 5 }, now: NOW }} />));
+    expect(rows()).toContain("a-old");
   });
 
   it("keeps the list and says so when saving fails", async () => {
@@ -162,6 +169,7 @@ describe("the threshold setting", () => {
     await chooseMonth();
     expect(container.querySelector('[role="alert"]')?.textContent).toBe("Changed elsewhere.");
     expect(rows()).toContain("a-old");
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("is absent without an active synced folder", () => {
@@ -174,7 +182,9 @@ describe("the threshold setting", () => {
 
 it("in a team, only a failed or waiting run needs attention, and there is no threshold", async () => {
   window.history.replaceState(null, "", "/w/ws/sources?attention=1");
-  await render(ITEMS, { freshness: null });
+  const archivedFailed = item("h-archived-failed", { latestRun: run("h-archived-failed", "FAILED", 1) }, { status: "ARCHIVED" });
+  await render([...ITEMS, archivedFailed], { freshness: null });
+  expect(toggle().parentElement!.textContent).toBe("Needs attention 2");
   expect(rows()).toEqual(["d-failed", "c-pending"]);
   expect(container.querySelector('p[role="status"]')?.textContent).toContain("failed sync or awaiting Apply");
   expect(container.querySelector('[aria-label="Knowledge freshness"]')).toBeNull();

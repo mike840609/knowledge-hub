@@ -3,7 +3,7 @@ import { Illustration } from "@/components/knowledge/illustration";
 
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { DisplayMenu } from "@/components/ui/display-menu";
 import { FilterToggle } from "@/components/ui/filter-toggle";
@@ -46,7 +46,7 @@ const NOTHING_MATCHES: Record<SourceSyncFilterView["filter"], string> = {
 function attentionOf(items: SourceListItemModel[], freshness: { preference: FreshnessPreference; now: string } | null): Map<string, AttentionStatus> {
   if (freshness) return new Map(knowledgeFreshness(items, freshness.preference.thresholdDays, new Date(freshness.now)).map(reminder => [reminder.sourceId, reminder.status]));
   return new Map(items.flatMap((item): [string, AttentionStatus][] =>
-    item.pendingPreviewId ? [[item.source.id, "pending"]] : item.latestRun?.status === "FAILED" ? [[item.source.id, "failed"]] : []));
+    item.source.status !== "ACTIVE" ? [] : item.pendingPreviewId ? [[item.source.id, "pending"]] : item.latestRun?.status === "FAILED" ? [[item.source.id, "failed"]] : []));
 }
 
 /** `?attention=1` is the filter being on. Replaced, not navigated to: the rows are already here. */
@@ -71,7 +71,12 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
     setAttentionOnly(inAddress);
   }
   const changeAttention = (on: boolean) => { setAttentionOnly(on); writeAttentionParam(on); };
-  const [preference, setPreference] = useState(freshness?.preference);
+  const router = useRouter();
+  const [saved, setSaved] = useState<FreshnessPreference | null>(null);
+  // What was saved here holds until the server's own answer is as new.
+  const preference = freshness && saved && saved.version > freshness.preference.version ? saved : freshness?.preference;
+  // The refresh drops the pages kept for Back, Home among them: each still counts with the old threshold.
+  const changePreference = (next: FreshnessPreference) => { setSaved(next); router.refresh(); };
   const [sort, setSort] = useState(DEFAULT_SORT);
   const attention = attentionOf(items, freshness && preference ? { preference, now: freshness.now } : null);
   const needsAttention = (item: SourceListItemModel) => attention.has(item.source.id);
@@ -146,7 +151,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
       </DisplayMenu>
     </div>
     {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
-    {attentionOnly && preference ? <FreshnessSettings workspaceId={workspaceId} items={items} preference={preference} onChange={setPreference} /> : null}
+    {attentionOnly && preference ? <FreshnessSettings workspaceId={workspaceId} items={items} preference={preference} onChange={changePreference} /> : null}
     {newFolders.length ? (
       <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">
         {/* Laid out as a Source row is, so the status drops under the name at phone width instead of truncating it. */}
