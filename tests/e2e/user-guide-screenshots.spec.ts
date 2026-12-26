@@ -177,7 +177,7 @@ test("capture user guide screenshots",async({page,request})=>{
       await expect(rows.first()).toBeVisible({timeout:15_000});
       await rows.first().getByRole("link").click();
       await expect(page.getByRole("region",{name:"Selected discussion"}).getByText("Could we name a backup rollback owner for the release window?")).toBeVisible({timeout:15_000});
-      await capture(page,"inbox",page.locator("main.grid"),[
+      await capture(page,"inbox",page.locator("#kh-workspace-main div.grid.h-dvh"),[
         page.getByRole("group",{name:"Inbox relationships"}),
         rows.first(),
         page.getByRole("region",{name:"Selected discussion"}).getByRole("region",{name:"Comment thread"}),
