@@ -1,5 +1,4 @@
 import { applicationServices } from "@/server/composition";
-import { FreshnessReminders } from "@/components/knowledge/freshness-reminders";
 import { FRESHNESS_KEY, freshnessThreshold } from "@/modules/personal/application/knowledge-freshness";
 import { importRuntimeConfig } from "@/server/import-config";
 import { notFound } from "next/navigation";
@@ -44,9 +43,8 @@ export default async function WorkspaceSourcesPage({
         </WorkspaceImportLink>}
       />
       <div className="mt-6">
-        <SourceList workspaceId={workspaceId} items={model.items} syncFilter={sync} limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} />
+        <SourceList workspaceId={workspaceId} items={model.items} syncFilter={sync} freshness={preference ? { preference: { thresholdDays: freshnessThreshold(preference.value), version: preference.version }, now: new Date().toISOString() } : null} limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} />
       </div>
-      {preference ? <div className="-mx-3 mt-6"><FreshnessReminders workspaceId={workspaceId} items={model.items} preference={{thresholdDays: freshnessThreshold(preference.value), version: preference.version}} now={new Date().toISOString()} /></div> : null}
     </main>
   );
 }

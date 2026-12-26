@@ -11,17 +11,30 @@ const VIEW: SourceSyncFilterView = { filter: "failed", label: "Last sync failed"
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("notFound"); } }));
 vi.mock("@/server/source-read", () => ({ getSourceListModel: async () => ({ workspace: { id: "ws", name: "My Space", type: state.type }, items: [{ source: { id: "s1" } }] }) }));
 vi.mock("@/server/source-sync-filter", () => ({ sourceSyncFilter: async (...args: unknown[]) => { state.asked.push(args); return VIEW; } }));
-vi.mock("@/server/composition", () => ({ applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: {} }), personalPreferences: { get: async () => null } }) }));
+vi.mock("@/server/composition", () => ({ applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: {} }), personalPreferences: { get: async () => ({ value: null, version: 0 }) } }) }));
 vi.mock("@/server/import-config", () => ({ importRuntimeConfig: () => ({ limits: { maxMarkdownFileBytes: 1, maxAssetFileBytes: 1, maxAssetTotalBytes: 1 } }) }));
 vi.mock("@/components/sources/source-list", () => ({ SourceList: (props: Record<string, unknown>) => { state.listProps = props; return null; } }));
 vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, actions }: { title: string; actions?: React.ReactNode }) => <header><h1>{title}</h1>{actions}</header> }));
 vi.mock("@/components/shell/workspace-import-link", () => ({ WorkspaceImportLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("@/components/knowledge/freshness-reminders", () => ({ FreshnessReminders: () => null }));
 
 import WorkspaceSourcesPage from "@/app/w/[workspaceId]/sources/page";
 
 const render = async (sync?: string) => renderToStaticMarkup(await WorkspaceSourcesPage({ params: Promise.resolve({ workspaceId: "ws" }), searchParams: Promise.resolve(sync === undefined ? {} : { sync }) }));
 beforeEach(() => { state.type = "PERSONAL"; state.asked = []; state.listProps = null; });
+
+describe("Sources and the freshness preference", () => {
+  it("in My Space, hands the list the threshold Home counts with", async () => {
+    await render();
+    // No stored value: the same 30-day default Home falls back to.
+    expect(state.listProps?.freshness).toMatchObject({ preference: { thresholdDays: 30, version: 0 }, now: expect.any(String) });
+  });
+
+  it("in a team workspace, hands it none", async () => {
+    state.type = "TEAM";
+    await render();
+    expect(state.listProps?.freshness).toBeNull();
+  });
+});
 
 describe("Sources and the sync filter", () => {
   it("in My Space, asks the service for the filter's rows and hands them to the list", async () => {

@@ -39,32 +39,39 @@ test("freshness preference persists and reminders link to source actions",async(
   await pool.query("DELETE FROM sync_run_changes WHERE source_id=?",[sources["Never imported folder"]]);
   await pool.query("DELETE FROM sync_runs WHERE source_id=?",[sources["Never imported folder"]]);
  } finally {await pool.end();}
- await page.goto(`/w/${ws}/sources`);
+ // Home's link opens the rows it counted (2026-12-26-one-attention-rule-design.md §2).
+ const attention=`/w/${ws}/sources?attention=1`;
+ await page.goto(`/w/${ws}/home`);
+ const reminder=page.getByRole("region",{name:"Needs attention",exact:true}).getByRole("link",{name:/sources need attention/});
+ const counted=Number.parseInt(await reminder.innerText(),10);
+ await reminder.click();await expect(page).toHaveURL(new RegExp("/sources\\?attention=1$"));
+ await expect(page.getByRole("checkbox",{name:/Needs attention/})).toBeChecked();
+ await expect(page.locator("a[data-list-row]")).toHaveCount(counted);
  const region=page.getByRole("region",{name:"Knowledge freshness"});
  await region.getByText("Freshness reminder settings", {exact:true}).click();
  // Other full-suite tests may leave pending or old folders in the shared workspace.
- expect(await region.getByRole("link",{name:"Review preview"}).count()).toBeGreaterThan(1);
- const row=(name:string)=>region.getByRole("listitem").filter({has:page.locator(`a[href="/w/${ws}/sources/${sources[name]}"]`)});
- await expect(row("Older folder").getByText("Check for folder updates",{exact:false})).toBeVisible();
- await expect(row("Failed folder").getByText("Latest sync failed",{exact:false})).toBeVisible();
- await expect(row("Never imported folder").getByText("Never imported",{exact:true})).toBeVisible();
- await expect(row("Pending folder").getByRole("link",{name:"Review preview"})).toHaveAttribute("href",`/w/${ws}/sources/imports/${pending}`);
- await expect(row("Failed folder").getByRole("link",{name:"Retry import"})).toHaveAttribute("href",`/w/${ws}/sources/${sources["Failed folder"]}/update`);
+ expect(await page.getByRole("link",{name:"Awaiting Apply · Review preview"}).count()).toBeGreaterThan(1);
+ const row=(name:string)=>page.getByRole("listitem").filter({has:page.locator(`a[data-list-row][href="/w/${ws}/sources/${sources[name]}"]`)});
+ await expect(row("Older folder").getByText("Check for folder updates",{exact:true})).toBeVisible();
+ await expect(row("Failed folder").getByText("Failed",{exact:true})).toBeVisible();
+ await expect(row("Never imported folder").getByText("Never synced",{exact:true})).toBeVisible();
+ await expect(row("Pending folder").getByRole("link",{name:/Review preview/})).toHaveAttribute("href",`/w/${ws}/sources/imports/${pending}`);
+ await expect(row("Failed folder").getByRole("link",{name:/^Update from folder/})).toHaveAttribute("href",`/w/${ws}/sources/${sources["Failed folder"]}/update`);
  const saved=page.waitForResponse(r=>r.url().endsWith("/personal/freshness")&&r.request().method()==="PUT");
  await chooseOption(region.getByLabel("Freshness threshold"), "30");expect((await saved).ok()).toBe(true);
- await expect(row("Older folder").getByText("Check for folder updates",{exact:false})).toHaveCount(0);
+ await expect(row("Older folder")).toHaveCount(0);
  await page.reload();await region.getByText("Freshness reminder settings", {exact:true}).click();await expectChosen(region.getByLabel("Freshness threshold"), "30");
  const changed=page.waitForResponse(r=>r.url().endsWith("/personal/freshness")&&r.request().method()==="PUT");await chooseOption(region.getByLabel("Freshness threshold"), "7");expect((await changed).ok()).toBe(true);
- await expect(row("Older folder").getByText("Check for folder updates",{exact:false})).toBeVisible();
+ await expect(row("Older folder").getByText("Check for folder updates",{exact:true})).toBeVisible();
  await page.goto(`/w/${ws}/home`);
  await expect(page.getByRole("region",{name:"Knowledge freshness"})).toHaveCount(0);
- await expect(page.getByRole("region",{name:"Needs attention",exact:true}).getByRole("link",{name:/sources need attention/})).toHaveAttribute("href",`/w/${ws}/sources`);
- await page.goto(`/w/${ws}/sources`);
+ await expect(reminder).toHaveAttribute("href",attention);
+ await page.goto(attention);await region.getByText("Freshness reminder settings", {exact:true}).click();
  await expectChosen(region.getByLabel("Freshness threshold"), "7");
  const output=comparisonDir("mvp-freshness");await mkdir(output,{recursive:true});
  await page.setViewportSize({width:1440,height:1100});await page.screenshot({path:path.join(output,"desktop.png"),fullPage:true,animations:"disabled"});
  await page.setViewportSize({width:390,height:844});await region.scrollIntoViewIfNeeded();await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:path.join(output,"mobile.png"),fullPage:true,animations:"disabled"});
- await row("Pending folder").getByRole("link",{name:"Review preview"}).click();await expect(page).toHaveURL(new RegExp(`/sources/imports/${pending}$`));
+ await row("Pending folder").getByRole("link",{name:/Review preview/}).click();await expect(page).toHaveURL(new RegExp(`/sources/imports/${pending}$`));
  } finally {
   // Cancellation protects READY previews; apply only this test's unchanged previews to release quota.
   for(const snapshot of previewsToApply) {

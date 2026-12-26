@@ -15,7 +15,10 @@ export function validateFreshnessValue(value: unknown): { thresholdDays: Freshne
 export function freshnessThreshold(value: unknown): FreshnessThreshold {
   try { return validateFreshnessValue(value).thresholdDays; } catch { return 30; }
 }
-export type FreshnessReminder = { sourceId: string; sourceName: string; status: "pending" | "failed" | "never" | "old"; previewId: string | null; lastImportedAt: string | null };
+/** Why a Source needs attention, most pressing first: Home names the first, Sources lists in this order. */
+export const ATTENTION_ORDER = ["failed", "pending", "never", "old"] as const;
+export type AttentionStatus = typeof ATTENTION_ORDER[number];
+export type FreshnessReminder = { sourceId: string; sourceName: string; status: AttentionStatus; previewId: string | null; lastImportedAt: string | null };
 /** The slice of a source list item this computation reads; callers pass their own list models. */
 export type FreshnessSourceItem = {
   source: SourceView;

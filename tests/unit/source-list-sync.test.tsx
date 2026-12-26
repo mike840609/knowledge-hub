@@ -7,7 +7,7 @@ import type { runFolderImport } from "@/components/imports/folder-import-form";
 import type { SourceListItemModel } from "@/server/source-read";
 
 const state = vi.hoisted(() => ({ canImport: true, confirmed: true, supported: true, remembered: true, handleAvailable: true, push: vi.fn(), run: vi.fn<typeof runFolderImport>(async () => "preview-1") }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: state.push }) }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: state.confirmed, access: { workspace: { id: "ws", lifecycleState: "ACTIVE" }, actions: { canImport: state.canImport } } }) }));
 vi.mock("@/components/imports/folder-handle-store", () => ({
   isDirectoryPickerSupported: () => state.supported,
@@ -19,6 +19,7 @@ vi.mock("@/components/imports/folder-import-form", async (importOriginal) => ({ 
 let root: Root; let container: HTMLDivElement;
 const source = (id: string, overrides = {}): SourceListItemModel => ({ source: {id,workspaceId:"ws",name:`Source ${id}`,sourceType:"FOLDER_SYNC",ownership:"SOURCE_MANAGED",status:"ACTIVE",syncVersion:1,...overrides}, latestRun:null });
 beforeEach(() => {
+  window.history.replaceState(null, "", "/w/ws/sources");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   Object.assign(state,{canImport:true,confirmed:true,supported:true,remembered:true,handleAvailable:true});
   state.push.mockReset(); state.run.mockReset(); state.run.mockResolvedValue("preview-1");

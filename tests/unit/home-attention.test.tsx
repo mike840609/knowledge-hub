@@ -27,10 +27,10 @@ describe("AttentionList", () => {
     expect(html).not.toContain("bg-kh-primary");
   });
 
-  it("sends several reminders to the sources list", () => {
+  it("sends several reminders to the sources it counted", () => {
     const html = render([reminder("old", "a"), reminder("never", "b")]);
     expect(html).toContain("2 sources need attention");
-    expect(html).toContain('href="/w/ws/sources"');
+    expect(html).toContain('href="/w/ws/sources?attention=1"');
   });
 });
 
