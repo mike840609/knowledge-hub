@@ -429,7 +429,8 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       // Text, not a block: today's date goes where the "/query" was (ISO, the way a Markdown note dates a line).
       const date = isoDate();
       const caretAt = view.state.selection.from;
-      if (trigger.inline || trigger.item !== null) dispatchBlockAction(view, view.state.tr.insertText(date, trigger.from, caretAt), trigger.from + date.length);
+      if (trigger.inline) dispatchBlockAction(view, view.state.tr.insertText(date, trigger.from, caretAt), trigger.from + date.length);
+      else if (trigger.item !== null) dispatchBlockAction(view, view.state.tr.replaceWith(trigger.from, caretAt, view.state.schema.text(date)), trigger.from + date.length);
       else dispatchBlockAction(view, view.state.tr.replaceWith(trigger.pos, trigger.pos + current.nodeSize, nodes.paragraph.create(null, view.state.schema.text(date))), trigger.pos + 1 + date.length);
       return;
     }
@@ -470,7 +471,9 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   function chooseInItem(view: EditorView, command: Command, trigger: Trigger, itemPos: number) {
     const caretAt = view.state.selection.from;
     if (command.id === "link") {
-      dispatchBlockAction(view, view.state.tr.insertText("[[", trigger.from, caretAt), trigger.from + 2);
+      const tr = trigger.inline ? view.state.tr.insertText("[[", trigger.from, caretAt)
+        : view.state.tr.replaceWith(trigger.from, caretAt, view.state.schema.text("[["));
+      dispatchBlockAction(view, tr, trigger.from + 2);
       return;
     }
     const tr = view.state.tr.delete(trigger.from, caretAt);

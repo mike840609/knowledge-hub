@@ -1075,3 +1075,14 @@ describe("where the list goes", () => {
     expect(placeList(caret(2), 300, 30).maxHeight).toBeGreaterThanOrEqual(0);
   });
 });
+
+it.each(["/date", "/link"])("clears deleted formatting for %s alone in a list item", async query => {
+  const { view } = await open("- **gone**");
+  inItem(view, 0, "");
+  view.dispatch(view.state.tr.addStoredMark(view.state.schema.marks.strong.create()));
+  view.dispatch(view.state.tr.insertText(query));
+  expect(menu().hidden).toBe(false);
+  key(view.dom, "Enter");
+  view.dispatch(view.state.tr.insertText(" more"));
+  expect(view.state.selection.$from.parent.firstChild?.marks).toEqual([]);
+});

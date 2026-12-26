@@ -350,6 +350,8 @@ test.describe("blocks in the rendered editor", () => {
     await page.keyboard.press("Escape");
     await expect(surface.locator("p[data-placeholder]")).toHaveAttribute("data-placeholder", 'Type "/" for commands');
     await surface.evaluate((dom) => dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" })));
+    // Clicking clears ProseMirror's own flag without resuming the surrounding autosave queue.
+    await surface.locator("p[data-placeholder]").click();
     await page.keyboard.type("/quo");
     const list = page.getByRole("listbox");
     await expect(list.getByRole("option", { name: /^Quote\b/ })).toHaveAttribute("aria-selected", "true");

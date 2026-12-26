@@ -15,12 +15,23 @@ const NOT_TYPING = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock", "Fn",
  */
 export const endStaleComposition = $prose(() => new Plugin({
   view(view) {
+    // A mousedown can clear ProseMirror's flag without ending the composition
+    // seen by the surrounding autosave handler. Track both until the DOM event.
+    let pending = false;
+    const start = () => { pending = true; };
+    const end = () => { pending = false; };
     const keydown = (event: KeyboardEvent) => {
-      if (!view.composing || event.isComposing || event.keyCode === 229 || NOT_TYPING.has(event.key)) return;
+      if ((!pending && !view.composing) || event.isComposing || event.keyCode === 229 || NOT_TYPING.has(event.key)) return;
       if (!(event.target instanceof Node) || !view.dom.contains(event.target)) return;
       view.dom.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "" }));
     };
+    view.dom.addEventListener("compositionstart", start, true);
+    view.dom.addEventListener("compositionend", end, true);
     window.addEventListener("keydown", keydown, true);
-    return { destroy: () => window.removeEventListener("keydown", keydown, true) };
+    return { destroy() {
+      view.dom.removeEventListener("compositionstart", start, true);
+      view.dom.removeEventListener("compositionend", end, true);
+      window.removeEventListener("keydown", keydown, true);
+    } };
   },
 }));

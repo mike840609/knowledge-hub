@@ -104,3 +104,16 @@ describe("a composition still being typed", () => {
     expect(view.composing).toBe(true);
   });
 });
+
+it("unpauses the surrounding editor even when a click already cleared ProseMirror's composition", async () => {
+  const { view } = await open();
+  const ended = vi.fn();
+  view.dom.parentElement!.addEventListener("compositionend", ended);
+  strandComposition(view);
+  view.posAtCoords = () => null;
+  view.dom.querySelector("p")!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  expect(view.composing).toBe(false);
+  typeSlash(view);
+  press(view.dom, "q");
+  expect(ended).toHaveBeenCalledTimes(1);
+});
