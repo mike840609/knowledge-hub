@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { FileText } from "lucide-react";
 import { HighlightedSearchText } from "./highlighted-search-text";
@@ -19,7 +20,7 @@ export function SearchResultRow({
   /** Only when results can span workspaces; otherwise the column is noise. */
   showWorkspace: boolean;
 }) {
-  const href = `/w/${hit.workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}${includeArchived ? "?includeArchived=true" : ""}`;
+  const href = `${documentPath(hit.workspaceId, hit.sourceId, hit.documentId)}${includeArchived ? "?includeArchived=true" : ""}`;
   const snippet = plainSearchSnippet(hit.snippet, hit.snippetClipped);
   const updatedAt = asDate(hit.updatedAt);
   return (

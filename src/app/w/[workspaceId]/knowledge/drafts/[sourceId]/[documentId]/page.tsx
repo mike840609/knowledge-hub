@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -17,10 +18,10 @@ export default async function DraftRecoveryPage({
   const draft = model.draft;
   if (!draft) {
     const suffix = model.document.status === "ARCHIVED" || model.document.sourceStatus === "ARCHIVED" ? "?includeArchived=true" : "";
-    return redirect(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}${suffix}`);
+    return redirect(`${documentPath(workspaceId, sourceId, documentId)}${suffix}`);
   }
   if (model.document.status === "ACTIVE" && model.document.sourceStatus === "ACTIVE" && model.canWrite && !model.workspaceArchived && !model.folderArchived && !model.treeNodeMissing && model.document.ownership === "HUB_MANAGED") {
-    return redirect(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`);
+    return redirect(documentPath(workspaceId, sourceId, documentId));
   }
 
   const explanation = model.workspaceArchived
@@ -42,7 +43,7 @@ export default async function DraftRecoveryPage({
       <TabTitle name={draft.title || "Untitled draft"} />
       <PageHeader
         location="Home"
-        locationHref={`/w/${workspaceId}/home`}
+        locationHref={workspacePath(workspaceId, "/home")}
         title={draft.title || "Untitled draft"}
         description={explanation}
         actions={<DraftRecoveryActions
@@ -58,7 +59,7 @@ export default async function DraftRecoveryPage({
       <p className="text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading a downloaded draft to restore it accurately.{draft.metadataMayDiffer ? " The original draft metadata is unavailable; the download uses metadata from the latest saved version." : ""}</p>
       {(model.sourceArchived || model.folderArchived || model.treeNodeMissing) && !model.workspaceArchived ? (
         <p className="text-body-sm text-kh-text-muted">
-          <Link className="kh-focus-ring rounded-md text-kh-link" href={`/w/${workspaceId}/sources/${sourceId}`}>Open Sources</Link>
+          <Link className="kh-focus-ring rounded-md text-kh-link" href={workspacePath(workspaceId, `/sources/${sourceId}`)}>Open Sources</Link>
         </p>
       ) : null}
       <div className="kh-reading-column py-6">

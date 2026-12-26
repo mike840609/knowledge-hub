@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { Illustration } from "@/components/knowledge/illustration";
 import { Search, FileText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -15,7 +16,7 @@ function pageHref(model: SearchPageModel, page: number): string {
   for (const key of ["path", "from", "to", "offset", "sort"] as const) if (model[key]) params.set(key, model[key]!);
   if (model.includeArchived) params.set("archived", "1");
   if (page > 1) params.set("page", String(page));
-  return `/w/${model.workspaceId}/search?${params.toString()}`;
+  return workspacePath(model.workspaceId, `/search?${params.toString()}`);
 }
 
 export function SearchResults({ model }: { model: SearchPageModel }) {
@@ -38,7 +39,7 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
   if (result.hits.length === 0) {
     const filtered = Boolean(model.sourceId || model.path || model.from || model.to || model.includeArchived || model.page > 1);
     const params = new URLSearchParams({ q: model.q, scope: model.scope });
-    return <EmptyState icon={Search} title="No results for this query." description={filtered ? "Keep your keyword and remove the source, path or date filters to search more broadly." : "Try a shorter keyword or a phrase from a document. You can also browse your saved knowledge."} action={filtered ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${model.workspaceId}/search?${params}`}>Search without filters</Link> : <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${model.workspaceId}/knowledge`}>Browse documents</Link>} />;
+    return <EmptyState icon={Search} title="No results for this query." description={filtered ? "Keep your keyword and remove the source, path or date filters to search more broadly." : "Try a shorter keyword or a phrase from a document. You can also browse your saved knowledge."} action={filtered ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, `/search?${params}`)}>Search without filters</Link> : <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, "/knowledge")}>Browse documents</Link>} />;
   }
   const start = (result.page - 1) * SEARCH_PAGE_SIZE + 1;
   const end = start + result.hits.length - 1;

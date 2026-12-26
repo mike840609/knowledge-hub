@@ -66,7 +66,7 @@ describe("Updates folder filter", () => {
       await UpdatesPage({ params: Promise.resolve({ workspaceId: WORKSPACE_ID }), searchParams: Promise.resolve({ unread: "true" }) }),
     );
 
-    expect(html).toMatch(new RegExp(`<form [^>]*action="/w/${WORKSPACE_ID}/updates"`));
+    expect(html).toMatch(/<form [^>]*action="\/updates"/);
     expect(html).toMatch(/<form [^>]*aria-label="Filter updates"/);
     expect(html).toMatch(/<input type="checkbox"[^>]* name="unread" checked="" value="true"\/>Unread only/);
     expect(html.match(/<button[^>]*type="submit"/g) ?? []).toHaveLength(1);

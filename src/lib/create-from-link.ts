@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
 import { titleForNewDocument } from "@/modules/knowledge/domain/wiki-link-title";
 
@@ -8,11 +9,11 @@ import { titleForNewDocument } from "@/modules/knowledge/domain/wiki-link-title"
  * links are worth offering, and to whom.
  */
 
-/** `/w/:ws/knowledge/new` with the title to start from, and the document to go back to on Cancel. */
+/** The new note address with the title to start from, and the document to go back to on Cancel. */
 export function newDocumentHref(workspaceId: string, title: string, from: string | null = null): string {
   const query = new URLSearchParams({ title });
   if (from) query.set("from", from);
-  return `/w/${workspaceId}/knowledge/new?${query.toString()}`;
+  return `${workspacePath(workspaceId, "/knowledge/new")}?${query.toString()}`;
 }
 
 /**

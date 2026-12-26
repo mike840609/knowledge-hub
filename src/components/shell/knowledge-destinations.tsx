@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceBase } from "@/lib/hub-paths";
 import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
@@ -15,7 +16,7 @@ export type Destination = {
 };
 
 export function knowledgeDestinations(workspaceId: string, access: WorkspaceAccessView): readonly Destination[] {
-  const prefix = `/w/${workspaceId}`;
+  const prefix = workspaceBase(workspaceId);
   return [
     // Orbit, not Network: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
     { name: "Graph", href: `${prefix}/graph`, Icon: Orbit },
@@ -30,8 +31,10 @@ const at = (pathname: string, href: string) => pathname === href || pathname.sta
 
 /** `page` on the destination itself, `location` below it or on a page it holds (`within`); `/tasks-extra` is not `/tasks`. */
 export function currentness(pathname: string, { href, within = [] }: Pick<Destination, "href" | "within">): "page" | "location" | undefined {
-  if (pathname === href) return "page";
-  return at(pathname, href) || within.some((page) => at(pathname, page)) ? "location" : undefined;
+  // An existing personal bookmark can be open while the server emits scoped links.
+  const matchPath = (path: string) => pathname.startsWith("/w/") ? path : path.replace(/^\/w\/[^/]+(?=\/)/, "");
+  if (pathname === matchPath(href)) return "page";
+  return at(pathname, matchPath(href)) || within.some(page => at(pathname, matchPath(page))) ? "location" : undefined;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { notFound } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
@@ -29,5 +30,5 @@ export default async function AgentContextPage({ params, searchParams }: { param
   const preselected = new Set(initialDocumentIds);
   const documents = [...choices.filter(d => preselected.has(d.documentId)), ...choices.filter(d => !preselected.has(d.documentId))];
   const nearby = neighbourhood && neighbourhood.ids.length ? { selected: neighbourhood.ids.length, total: neighbourhood.total } : undefined;
-  return <div className="kh-page pb-6"><PageHeader location="Agents" locationHref={`/w/${workspaceId}/agents`} title="Copy for Agent" /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></div>;
+  return <div className="kh-page pb-6"><PageHeader location="Agents" locationHref={workspacePath(workspaceId, "/agents")} title="Copy for Agent" /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></div>;
 }

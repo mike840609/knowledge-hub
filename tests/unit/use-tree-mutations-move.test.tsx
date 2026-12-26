@@ -5,13 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
+  push: vi.fn(),
+  pathname: "/w/w1/knowledge/s1/d1",
   toast: vi.fn(),
   request: vi.fn(async () => undefined),
 }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: mocks.refresh }),
-  usePathname: () => "/w/w1/knowledge/s1/d1",
+  useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }),
+  usePathname: () => mocks.pathname,
   useParams: () => ({ workspaceId: "w1" }),
 }));
 // The real hook reads the provider; without one it throws, and the test only wants the request it makes.
@@ -30,10 +32,11 @@ const request = mocks.request;
 const toast = mocks.toast;
 
 /** The hook needs a component to live in; this one hands its `moveNode` to the test. */
-const harness: { moveNode: TreeMutations["moveNode"] | null; reorderNode: TreeMutations["reorderNode"] | null } = { moveNode: null, reorderNode: null };
+const harness: { archiveDocument?: TreeMutations["archiveDocument"]; moveNode: TreeMutations["moveNode"] | null; reorderNode: TreeMutations["reorderNode"] | null } = { moveNode: null, reorderNode: null };
 
 function Harness({ workspaceId }: { workspaceId?: string }) {
   const mutations = useTreeMutations(workspaceId);
+  harness.archiveDocument = mutations.archiveDocument;
   harness.moveNode = mutations.moveNode;
   harness.reorderNode = mutations.reorderNode;
   return null;
@@ -204,4 +207,18 @@ describe("the move request", () => {
     expect(request).toHaveBeenLastCalledWith("/api/tree-nodes/n1", "PATCH", { parentId: null, position: 0 });
     expect(mocks.refresh).toHaveBeenCalledTimes(2);
   });
+});
+
+it("leaves an archived note even when a scoped deployment opened it via a personal alias", async () => {
+  const previous = mocks.pathname;
+  try {
+    mocks.pathname = "/d/AZLzpFtsfY6fASNFZ4mrzQ";
+    await act(async () => root.render(<Harness workspaceId="w1" />));
+    await act(async () => harness.archiveDocument!({
+      documentId: "0192f3a4-5b6c-7d8e-9f01-23456789abcd", sourceId: "s1", title: "Note",
+    }));
+    expect(mocks.push).toHaveBeenCalledWith("/w/w1/knowledge/s1");
+  } finally {
+    mocks.pathname = previous;
+  }
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath } from "@/lib/hub-paths";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Copy, Download, RotateCcw } from "lucide-react";
@@ -28,7 +29,7 @@ export function DraftRecoveryActions({ workspaceId, sourceId, documentId, title,
     try {
       await governanceRequest(`/api/documents/${documentId}/restore`, "POST");
       toast({ message: `Restored “${title}”.` });
-      router.push(`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`);
+      router.push(documentPath(workspaceId, sourceId, documentId));
     } catch (error) {
       toast({ message: organizeFailure(governanceFailure(error)), tone: "danger" });
     } finally {

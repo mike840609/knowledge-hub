@@ -1,6 +1,7 @@
+import { ownerDiscussionPath } from "@/lib/hub-paths";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 
-type Entry = Pick<ShareCommentNotificationView, "kind" | "linkAvailable" | "replyCount" | "workspaceId" | "sourceId" | "documentId" | "threadId" | "authorName" | "excerpt" | "documentTitle" | "href" | "proposalStatus" | "personName" | "targetKind">;
+type Entry = Pick<ShareCommentNotificationView, "includeArchived" | "kind" | "linkAvailable" | "replyCount" | "workspaceId" | "sourceId" | "documentId" | "threadId" | "authorName" | "excerpt" | "documentTitle" | "href" | "proposalStatus" | "personName" | "targetKind">;
 
 /** SHARED_WITH_YOU is a document, not a discussion: it has no thread to show beside the list, only a page to open. */
 export const isSharedEntry = (kind?: string) => kind === "SHARED_WITH_YOU";
@@ -29,7 +30,7 @@ export const notificationLabel = (entry: Pick<ShareCommentNotificationView, "kin
  */
 export function notificationHref(entry: Entry): string | null {
   if (isProposalEntry(entry.kind)) return null;
-  if (!isLinkEntry(entry.kind)) return `/w/${entry.workspaceId}/knowledge/${entry.sourceId}/${entry.documentId}?thread=${entry.threadId}`;
+  if (!isLinkEntry(entry.kind)) return ownerDiscussionPath(entry.workspaceId, entry.sourceId, entry.documentId, entry.threadId, entry.includeArchived);
   return entry.linkAvailable && entry.href ? entry.href : null;
 }
 

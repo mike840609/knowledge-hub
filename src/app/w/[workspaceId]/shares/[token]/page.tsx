@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { SharedDownloadButton } from "@/components/knowledge/shared-download-button";
 import { SharedReviewPanel } from "@/components/knowledge/shared-review-panel";
 import { SharedReading, SharedSkipLink, SHARED_CONTENT_ID } from "@/components/knowledge/shared-reading";
-import { hubSharePath, sharedDocumentParam, sharedSignInTarget } from "@/lib/share-paths";
+import { REQUEST_PATH_HEADER, hubSharePath, sharedDocumentParam, sharedSignInTarget, shareTokenParam } from "@/lib/share-paths";
 import type { SharedView } from "@/modules/knowledge/application/document-share-service";
 import { SHARED_PREFIX } from "@/modules/knowledge/domain/share-comment-event";
 import { applicationServices } from "@/server/composition";
@@ -23,12 +24,16 @@ type HubShareRead = { token: string; ownPath: string | null; pagePath: string; t
  * `ownPath` is where the page sends the reader instead.
  */
 async function readPage({ params, searchParams }: HubSharePageProps): Promise<HubShareRead> {
-  const { workspaceId, token } = await params;
+  const { workspaceId, token: code } = await params;
+  const token = shareTokenParam(code);
   const query = (await searchParams) ?? {};
   const documentId = sharedDocumentParam(query.d);
   const { caller, personalWorkspace } = await applicationServices().establishTrustedCaller();
   const pagePath = hubSharePath(personalWorkspace.id, token);
-  if (workspaceId !== personalWorkspace.id) {
+  // Next can render the page and metadata before the parent layout redirects.
+  // The old personal shell must not count an extra view or clear an Inbox entry.
+  const legacy = pagePath.startsWith("/shares/") && (await headers()).get(REQUEST_PATH_HEADER)?.startsWith("/w/");
+  if (legacy || workspaceId !== personalWorkspace.id) {
     // The whole query goes along: `?d=` and `?thread=` are where the reader was sent.
     const search = new URLSearchParams(Object.entries(query).flatMap(([key, value]) => [value ?? []].flat().map(item => [key, item]))).toString();
     return { token, pagePath, ownPath: search ? `${pagePath}?${search}` : pagePath, shared: null };

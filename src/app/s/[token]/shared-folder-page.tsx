@@ -21,7 +21,7 @@ import { buttonClasses } from "@/components/ui/button";
  * Save keeps the folder link, as one entry. Open takes the document being read into the Hub, where
  * ordinary access decides what opens.
  *
- * The Hub's own share reader (`/w/<ws>/shares/<token>`, a named share) draws the same page inside the
+ * The Hub's own share reader (`/shares/<code>` for a personal deployment) draws the same page inside the
  * app shell: `platformEntry` is null there, so it has no brand, Save, Open or footer, and `pagePath`
  * points the tree and the in-folder links at that reader instead of `/s/<token>`.
  */
@@ -55,7 +55,7 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
   );
   const enter = platformEntry === null ? null : (
     <>
-      <SaveShareButton token={token} />
+      <SaveShareButton token={token} signInHref={signInHref} />
       <span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" />
       <a href={platformEntry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a>
     </>

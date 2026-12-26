@@ -1,3 +1,5 @@
+import { shortDocumentId } from "./hub-paths";
+
 export type DocumentShortcuts = { recent: string[]; favorites: string[]; openedAt?: Record<string, string> };
 
 export const emptyDocumentShortcuts: DocumentShortcuts = { recent: [], favorites: [] };
@@ -34,11 +36,12 @@ export function rememberDocument(shortcuts: DocumentShortcuts, key: string): Doc
 }
 
 /**
- * The document a Knowledge path is on (`/w/:workspace/knowledge/:source/:document`, and under it `/edit`
+ * The document a Knowledge path is on (`/d/:code`, `/w/:workspace/knowledge/:source/:document`, or its `/edit`
  * and the like), read from the path itself — which is there from the first render, where the page's own
  * report of what it is showing is an effect later.
  */
 export function documentIdInPath(pathname: string): string | undefined {
+  if (pathname.startsWith("/d/")) return shortDocumentId(pathname);
   // The shape of an ID, not a check of one: this only takes a document out of a list, it grants nothing.
   const match = /^\/w\/[^/]+\/knowledge\/[^/]+\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/|$)/i.exec(pathname);
   // Stored IDs are lower case; a path may not be.

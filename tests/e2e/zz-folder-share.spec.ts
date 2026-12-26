@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { expect, test, type Page } from "./fixtures/test";
 import { ROUND_TRIP, mySpace, openKnowledge, row, unique } from "./fixtures/organize";
 import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
@@ -63,12 +64,12 @@ test.describe("folder share link", () => {
     const dialog = page.getByRole("dialog", { name: `Share folder ${names.folder}` });
     await expect(dialog.getByText("every document in this folder and its subfolders")).toBeVisible();
     await dialog.getByLabel(/Label/).fill("for readers");
-    await dialog.getByRole("button", { name: "Create link" }).click();
+    await dialog.getByRole("button", { name: "Create share link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("for readers", ROUND_TRIP);
     const path = (await item.getAttribute("data-share-link"))!;
-    expect(path).toMatch(/^\/s\/[0-9a-f-]{36}$/);
-    await item.getByRole("button", { name: "Copy link" }).click();
+    expect(path).toMatch(/^\/s\/[A-Za-z0-9_-]{21}[AQgw]$/);
+    await item.getByRole("button", { name: "Copy share link" }).click();
     await expect(item.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${owner}${path}`);
     await page.keyboard.press("Escape");
@@ -97,7 +98,7 @@ test.describe("folder share link", () => {
       if ((await sub.getAttribute("aria-expanded")) === "false") await sub.click();
       await expect(sub).toHaveAttribute("aria-expanded", "true");
       await tree.getByRole("link", { name: names.deep, exact: true }).click();
-      await expect(reader).toHaveURL(`${base}${path}?d=${ids.deep}`);
+      await expect(reader).toHaveURL(`${base}${path}?d=${urlCode(ids.deep)}`);
       await expect(reader.getByRole("heading", { level: 1 })).toHaveText(names.deep);
       await expect(tree.getByRole("link", { name: names.deep, exact: true })).toHaveAttribute("aria-current", "page");
 
@@ -112,9 +113,9 @@ test.describe("folder share link", () => {
 
       // In the folder, it is an anchor into the same link.
       const inFolder = article.getByRole("link", { name: names.intro, exact: true });
-      await expect(inFolder).toHaveAttribute("href", `${path}?d=${ids.intro}`);
+      await expect(inFolder).toHaveAttribute("href", `${path}?d=${urlCode(ids.intro)}`);
       await inFolder.click();
-      await expect(reader).toHaveURL(`${base}${path}?d=${ids.intro}`);
+      await expect(reader).toHaveURL(`${base}${path}?d=${urlCode(ids.intro)}`);
       await expect(reader.getByRole("heading", { level: 1 })).toHaveText(names.intro);
 
       // The bar: comments, save and open are there for a reader who is not signed in.
@@ -142,7 +143,7 @@ test.describe("folder share link", () => {
       const phoneSub = tree.getByRole("button", { name: names.sub, exact: true });
       if ((await phoneSub.getAttribute("aria-expanded")) === "false") await phoneSub.click();
       await tree.getByRole("link", { name: names.deep, exact: true }).click();
-      await expect(reader).toHaveURL(`${base}${path}?d=${ids.deep}`);
+      await expect(reader).toHaveURL(`${base}${path}?d=${urlCode(ids.deep)}`);
       await expect(reader.getByRole("heading", { level: 1 })).toHaveText(names.deep);
       await expect(tree).toBeHidden();
       expect(await reader.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

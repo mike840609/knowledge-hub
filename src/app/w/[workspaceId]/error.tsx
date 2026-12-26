@@ -21,7 +21,7 @@ export default function WorkspaceError({ reset }: { error: Error & { digest?: st
       description="Check your connection and try again. If the problem continues, return to Knowledge and try opening another document."
       action={<>
         <Button variant="secondary" size="lg" onClick={retry}>Retry this page</Button>
-        <Link className={buttonClasses({ variant: "ghost", size: "lg" })} href={`/w/${encodeURIComponent(workspaceId)}/knowledge`}>Return to Knowledge</Link>
+        <Link className={buttonClasses({ variant: "ghost", size: "lg" })} href={workspaceId ? `/w/${encodeURIComponent(workspaceId)}/knowledge` : "/knowledge"}>Return to Knowledge</Link>
       </>}
     />
   );

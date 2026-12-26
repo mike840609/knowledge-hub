@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import type { SyncRun } from "../domain/sync-run";
@@ -81,8 +82,8 @@ export class GetSyncRunDetailService {
           ...c,
           revisionUnavailable,
           href:
-            selected && !revisionUnavailable
-              ? `/w/${workspaceId}/knowledge/${sourceId}/${c.documentId}?revision=${selected.revisionNo}&includeArchived=true`
+            selected && c.documentId && !revisionUnavailable
+              ? `${documentPath(workspaceId, sourceId, c.documentId)}?revision=${selected.revisionNo}&includeArchived=true`
               : null,
           diff:
             !revisionUnavailable && c.kind === "DOCUMENT" && (before || after)

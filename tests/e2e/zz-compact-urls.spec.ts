@@ -1,0 +1,187 @@
+import { spawn } from "node:child_process";
+import { urlCode, compactSharePath } from "../fixtures/url";
+import { expect, test, type APIRequestContext } from "./fixtures/test";
+import { teamsClosedOrigin } from "./fixtures/teams-closed";
+import { recordedAsRecent } from "./fixtures/my-space";
+import { revealAppendedNote } from "./fixtures/organize";
+
+test.use({ baseURL: teamsClosedOrigin() });
+
+async function note(request: APIRequestContext) {
+  const workspaceId = (await (await request.get("/api/workspaces")).json()).items[0].id;
+  const title = `Personal URL ${crypto.randomUUID()}`;
+  const response = await request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown: "## Instructions\n\nHome screen instructions" } });
+  expect(response.ok()).toBe(true);
+  const { documentId, sourceId } = await response.json();
+  return { title, documentId, workspaceId, sourceId, path: `/d/${urlCode(documentId)}`, old: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}` };
+}
+
+test("private links stay short on reload, preserve old bookmarks and keep the active note in the tree", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const doc = await note(request);
+  await page.goto("/");
+  await expect(page).toHaveURL("/");
+  await expect(page).toHaveTitle("Home · Knowledge Hub");
+  const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
+  const link = await revealAppendedNote(explorer, doc.title);
+  await expect(link).toHaveAttribute("href", doc.path);
+  await link.click();
+  await expect(page).toHaveURL(doc.path);
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(doc.title);
+  await recordedAsRecent(page, doc.documentId);
+  await page.reload();
+  await expect(page).toHaveURL(doc.path);
+  const row = explorer.getByRole("treeitem", { name: doc.title, exact: true });
+  await expect(row).toHaveAttribute("aria-current", "page");
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(teamsClosedOrigin() + doc.path);
+  await page.goto(doc.old + "?revision=1&graph=2#instructions");
+  await expect(page).toHaveURL(doc.path + "?revision=1&graph=2#instructions");
+  await expect(page.getByText("Home screen instructions", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(doc.path);
+  const denied = await page.goto(doc.old.replace(doc.sourceId, crypto.randomUUID()));
+  expect(denied?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  await expect(page.getByText("Home screen instructions")).toHaveCount(0);
+});
+
+test("copying the displayed revision or archived document reopens that view", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const doc = await note(request);
+  const copyView = async (expected: string) => {
+    await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(teamsClosedOrigin() + expected);
+    await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
+    await expect(page.getByText("Home screen instructions", { exact: true })).toBeVisible();
+  };
+  await page.goto(doc.old + "/edit?revision=1#instructions");
+  await expect(page).toHaveURL(doc.path + "?revision=1#instructions");
+  await copyView(doc.path + "?revision=1");
+  expect((await request.post(`/api/documents/${doc.documentId}/archive`)).ok()).toBe(true);
+  await page.goto(doc.path + "?includeArchived=true");
+  await copyView(doc.path + "?includeArchived=true");
+});
+
+test("the same document grant works in both spellings and revocation disables both", async ({ page, request }) => {
+  const doc = await note(request);
+  const linksPath = `/api/documents/${doc.documentId}/share-links`;
+  // Full-page navigations can take as long as the server's idle connection timeout.
+  // Close the fixture connection before each one so the next count uses a fresh socket.
+  const headers = { Connection: "close" };
+  const response = await request.post(linksPath, { headers, data: { label: "A reader" } });
+  expect(response.ok()).toBe(true);
+  const { link } = await response.json();
+  const expectViews = async (totalViews: number) => {
+    const listing = await request.get(linksPath, { headers });
+    expect(listing.ok()).toBe(true);
+    expect((await listing.json()).links).toMatchObject([{ id: link.id, totalViews }]);
+  };
+  const path = compactSharePath(link.path);
+  await page.goto(doc.path);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable();
+  await page.locator("main").getByRole("button", { name: "Share link…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Share link" });
+  await expect(dialog).toContainText("This link shares only this document.");
+  await dialog.locator("summary").first().click();
+  await expect(dialog.getByRole("textbox", { name: "Link for A reader" })).toHaveValue(teamsClosedOrigin() + path);
+  await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeVisible();
+  for (const address of [link.path, path]) {
+    const shared = await page.goto(address);
+    expect(shared?.headers()["referrer-policy"]).toBe("no-referrer");
+    await expect(page.getByRole("article")).toContainText("Home screen instructions");
+    await expect(page.getByRole("link", { name: "Open in Knowledge Hub", exact: true })).toHaveAttribute("href", path + "/open");
+  }
+  await expectViews(2);
+  await page.getByRole("link", { name: "Open in Knowledge Hub", exact: true }).click();
+  await expect(page).toHaveURL(doc.path);
+  const hubPath = "/shares/" + path.slice(3);
+  const legacyHub = `/w/${doc.workspaceId}/shares/${link.path.slice(3)}`;
+  const reader = await page.goto(legacyHub);
+  await expect(page).toHaveURL(hubPath);
+  expect(reader?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(page.getByRole("article")).toContainText("Home screen instructions");
+  await expectViews(3);
+  const other = await request.post(linksPath, { data: { label: "Another reader" } });
+  const otherPath = compactSharePath((await other.json()).link.path);
+  expect(otherPath).not.toBe(path);
+  expect((await request.get(path + "?d=" + urlCode(doc.documentId))).status()).toBe(404);
+  expect((await request.post(`/api/share-links/${link.id}/revoke`)).ok()).toBe(true);
+  expect((await request.get(otherPath)).ok()).toBe(true);
+  for (const address of [link.path, path, legacyHub, hubPath]) expect((await request.get(address)).status()).toBe(404);
+});
+
+test("personal navigation keeps the Sources modal, desktop history and direct import route", async ({ page }) => {
+  await page.goto("/sources");
+  const surface = page.getByRole("main");
+  const link = surface.getByRole("link", { name: "Import folder", exact: true }).first();
+  await expect(link).toHaveAttribute("href", "/sources/import");
+  await link.click();
+  const modal = page.getByRole("dialog", { name: "Import folder", exact: true });
+  await expect(modal).toBeVisible();
+  await expect(page).toHaveURL("/sources/import");
+  await page.goBack();
+  await expect(page).toHaveURL("/sources");
+  await expect(modal).toBeHidden();
+  await page.goto("/sources/import");
+  await expect(page.getByRole("heading", { level: 1, name: "Import folder", exact: true })).toBeVisible();
+  await expect(modal).toHaveCount(0);
+});
+
+test("rollback keeps issued links readable and produces scoped editor links on the same build", async ({ page, request, context }) => {
+  test.setTimeout(60_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const doc = await note(request);
+  const created = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "An earlier grant" } });
+  expect(created.ok()).toBe(true);
+  const { link } = await created.json();
+  const port = String(Number(process.env.KM_E2E_PORT ?? "3101") + 57);
+  const origin = "http://127.0.0.1:" + port;
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", port], {
+    env: { ...process.env, PORT: port, NODE_ENV: "production", KM_IDENTITY_PROVIDER: "local",
+      KM_TEAM_WORKSPACES_ENABLED: "false", KM_COMPACT_URLS_ENABLED: "false" },
+    stdio: "inherit",
+  });
+  try {
+    await expect.poll(() => fetch(origin, { redirect: "manual" }).then(response => response.status, () => 0), { timeout: 30_000 }).toBe(307);
+    await page.goto(origin + "/?includeArchived=true");
+    await expect(page).toHaveURL(origin + `/w/${doc.workspaceId}/home?includeArchived=true`);
+    const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
+    const noteLink = await revealAppendedNote(explorer, doc.title);
+    await expect(noteLink).toHaveAttribute("href", doc.old + "?includeArchived=true");
+    await page.goto(origin + doc.path);
+    const editor = page.getByRole("textbox", { name: "Content", exact: true });
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect(editor).toBeEditable();
+    const paragraph = editor.getByText("Home screen instructions", { exact: true });
+    await paragraph.click();
+    await editor.getByText("Instructions", { exact: true }).click();
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Move block" }).click();
+    await page.getByRole("menuitem", { name: "Copy link to heading", exact: true }).click();
+    await expect.poll(clipboard).toBe(origin + doc.old + "#instructions");
+    await paragraph.click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await page.getByRole("button", { name: "Agent tools" }).click();
+    await page.getByRole("button", { name: "Copy with context" }).click();
+    await expect.poll(clipboard).toContain(origin + doc.old + "\n\nHome screen instructions");
+    await page.keyboard.press("Escape");
+    await paragraph.click();
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Move block" }).click();
+    await page.getByRole("menuitem", { name: "Copy link to block", exact: true }).click();
+    await expect.poll(clipboard).toMatch(/#kh-block-[0-9a-f-]{36}$/);
+    expect(new URL(await clipboard()).pathname).toBe(doc.old);
+
+    for (const path of [link.path, compactSharePath(link.path)]) {
+      await page.goto(origin + path);
+      await expect(page.getByRole("article")).toContainText("Home screen instructions");
+      await expect(page.getByRole("link", { name: "Open in Knowledge Hub", exact: true })).toHaveAttribute("href", link.path + "/open");
+    }
+  } finally {
+    server.kill("SIGTERM");
+  }
+});

@@ -26,6 +26,24 @@
 | **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
 | **Team workspaces** *(opt-in)* | Workspace administration, membership, roles and capabilities, external group mapping, and audit records |
 
+### Private and shared addresses
+
+In the default personal setup, Home is `/`, a new note starts at `/new`, and
+a note opens at `/d/<code>`. **Copy private link** copies an address for your
+own use. Anyone opening it still needs permission to read the note.
+
+To grant access, open **Share link…**, choose an audience, then choose
+**Create share link** and **Copy share link**. Anyone with a public
+`/s/<code>` link can read until it expires or you revoke it. Treat the
+address as private. Named links end in `/open` and check the signed-in reader.
+An article selected with `?d=<code>` in a shared folder or source still
+allows access to the rest of that share. To share just one article, create a
+link on the article itself.
+
+Old bookmarks and UUID share links continue to work. Revoking a link
+disables both spellings of that link. Other links keep their own access.
+Team-enabled deployments keep workspace IDs in private addresses.
+
 ### Page links
 
 Picking a page from the editor's `[[` or `@` list writes `[[Page title]]`. If

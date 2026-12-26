@@ -1,5 +1,7 @@
 "use client";
-import Link from "next/link";
+
+import { workspacePath } from "@/lib/hub-paths";
+import { ReaderLink } from "./reader-link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessagesSquare } from "lucide-react";
@@ -37,7 +39,7 @@ export function FollowedDiscussionsView({ workspaceId, items, filter, unread, fi
   }
   return <div className="kh-page pb-6">
     <SharesHeader workspaceId={workspaceId} active="discussions" discussionsUnread={unread} description="Discussions you follow on shared articles. Following never extends a link's access."/>
-    <form ref={filterForm} action={`/w/${workspaceId}/shares`} method="get" aria-label="Filter discussions" className="mt-4 flex flex-wrap items-center gap-2">
+    <form ref={filterForm} action={workspacePath(workspaceId, "/shares")} method="get" aria-label="Filter discussions" className="mt-4 flex flex-wrap items-center gap-2">
       <Input type="hidden" name="tab" value="discussions"/>
       <label className="sr-only" htmlFor="discussions-status">Discussion status</label>
       <SelectMenu id="discussions-status" name="status" value={status} onValueChange={(value) => applyAndSearch(filterForm.current, () => setStatus(value))} options={[{ value: "all", label: "All" }, { value: "unread", label: "Unread" }]}/>
@@ -48,11 +50,11 @@ export function FollowedDiscussionsView({ workspaceId, items, filter, unread, fi
     <ul aria-label="Followed discussions" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:space-y-0">{shown.map(item => <li key={item.threadId} data-thread-id={item.threadId} className="rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-2">
       {item.linkAvailable
         ? <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-            <Link prefetch={false} data-list-row className="kh-focus-ring min-w-0 rounded-md" href={item.href}>
+            <ReaderLink prefetch={false} data-list-row className="kh-focus-ring min-w-0 rounded-md" href={item.href}>
               <span className="flex items-center gap-2">{item.unread > 0 && <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full bg-kh-primary"/>}<span className="truncate text-body font-medium text-kh-text">{item.documentTitle || "Untitled"}</span></span>
               <span className="block truncate text-caption text-kh-text-muted">{item.authorName ?? "Someone"}: {item.excerpt}</span>
               <span className="block text-caption text-kh-text-muted">{item.threadStatus === "OPEN" ? "Open" : "Resolved"} · <Timestamp value={item.latestAt}/>{item.unread > 0 && <> · {item.unread} new {item.unread === 1 ? "reply" : "replies"}</>}</span>
-            </Link>
+            </ReaderLink>
             <Button variant="ghost" size="sm" aria-label={`Unfollow: ${item.documentTitle || "Untitled"}`} disabled={busy !== null} onClick={() => void drop(item)}>Unfollow</Button>
           </div>
         : <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">

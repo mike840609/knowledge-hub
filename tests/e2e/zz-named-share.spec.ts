@@ -1,3 +1,4 @@
+import { compactSharePath, idFromUrlCode, urlCode } from "../fixtures/url";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3UnconfiguredOrigin, phase3UserId } from "./fixtures/phase3-identities";
 import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
@@ -28,7 +29,7 @@ async function namedShare(request: APIRequestContext) {
   expect(created.ok()).toBe(true);
   const link = (await created.json()).link as { path: string; audience: string };
   expect(link.audience).toBe("NAMED");
-  return { doc, path: link.path, token: link.path.slice("/s/".length), recipientOrigin, recipientWorkspace };
+  return { doc, path: link.path, token: urlCode(link.path.slice("/s/".length)), recipientOrigin, recipientWorkspace };
 }
 
 const A = "nonCreator", B = "viewer";
@@ -91,7 +92,7 @@ test.describe("named-recipient share, end to end", () => {
     await dialog.getByRole("button", { name: "Revoke all public links" }).click();
     await dialog.getByRole("button", { name: "Confirm revoke all" }).click();
     await expect(dialog.getByText("No active public links", { exact: true })).toBeVisible(ROUND_TRIP);
-    await expect(dialog.locator(`[data-share-link="${named}"]`)).toContainText("Phase3 nonCreator");
+    await expect(dialog.locator(`[data-share-link="${compactSharePath(named)}"]`)).toContainText("Phase3 nonCreator");
     for (const path of paths) expect((await request.get(phase3UnconfiguredOrigin() + path)).status()).toBe(404);
     expect((await request.get(phase3Origin(A) + named + "/open")).status()).toBe(200);
   });
@@ -112,7 +113,7 @@ test.describe("named-recipient share, end to end", () => {
     // keeps every row inside the dialog, which would otherwise clip them.
     // Measured once the links below have loaded, since the centred dialog moves while they do.
     await expect(dialog.getByText("No active public links")).toBeVisible(ROUND_TRIP);
-    const create = dialog.getByRole("button", { name: "Create link" });
+    const create = dialog.getByRole("button", { name: "Create share link" });
     const before = (await create.boundingBox())!;
     await dialog.getByRole("combobox", { name: "People who can open it" }).fill("Phase3");
     const suggestions = dialog.getByRole("listbox", { name: "People matching your search" });
@@ -127,11 +128,11 @@ test.describe("named-recipient share, end to end", () => {
     await pickRecipient(dialog, "P3-102", "Phase3 nonCreator");
     await pickRecipient(dialog, "P3-105", "Phase3 viewer");
     await dialog.getByLabel(/^Label/).fill("named flow");
-    await dialog.getByRole("button", { name: "Create link" }).click();
+    await dialog.getByRole("button", { name: "Create share link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("2 people", ROUND_TRIP);
     const token = (await item.getAttribute("data-share-link"))!.slice("/s/".length);
-    expect(token).toMatch(/^[0-9a-f-]{36}$/);
+    expect(token).toMatch(/^[A-Za-z0-9_-]{21}[AQgw]$/);
     await item.getByText(/Link details/).click();
     await expect(item.getByRole("textbox", { name: "Link for named flow" })).toHaveValue(`${owner}/s/${token}/open`);
 
@@ -145,13 +146,14 @@ test.describe("named-recipient share, end to end", () => {
     await expect(page.getByText("passage to review.")).toBeVisible(ROUND_TRIP);
 
     // A comments; the mention list puts the recipient B first, then outsiders who need the owner's approval (never A herself).
-    const query = await (await request.post(`${reader}/api/share-review/threads/query`, { headers: { Origin: reader }, data: { token } })).json();
-    const created = await request.post(`${reader}/api/share-review/threads`, { headers: { Origin: reader }, data: { token, expectedRevisionId: query.revisionId, anchor: PASSAGE, body: "Reader remark @Phase3 viewer", idempotencyKey: crypto.randomUUID(), mentions: [phase3UserId(B)] } });
+    const grant = idFromUrlCode(token);
+    const query = await (await request.post(`${reader}/api/share-review/threads/query`, { headers: { Origin: reader }, data: { token: grant } })).json();
+    const created = await request.post(`${reader}/api/share-review/threads`, { headers: { Origin: reader }, data: { token: grant, expectedRevisionId: query.revisionId, anchor: PASSAGE, body: "Reader remark @Phase3 viewer", idempotencyKey: crypto.randomUUID(), mentions: [phase3UserId(B)] } });
     expect(created.status()).toBe(201);
     const threadId = ((await created.json()) as { id: string }).id;
     type Candidate = { id: string; needsApproval: boolean };
     for (const text of ["Phase3", "P3-"]) {
-      const offered = (await (await request.get(`${reader}/api/review-mentions/candidates?token=${token}&query=${text}`)).json()).candidates as Candidate[];
+      const offered = (await (await request.get(`${reader}/api/review-mentions/candidates?token=${grant}&query=${text}`)).json()).candidates as Candidate[];
       expect(offered[0]).toMatchObject({ id: phase3UserId(B), needsApproval: false });
       expect(offered.slice(1).every(person => person.needsApproval)).toBe(true);
       expect(offered.map(person => person.id)).not.toContain(phase3UserId(A));
@@ -200,7 +202,7 @@ test.describe("named-recipient share, end to end", () => {
     const doc = await apiDocument(request, owner, ownerWorkspace, title, "A 😀 **bold** passage to review.");
     const created = await request.post(`${owner}/api/documents/${doc.documentId}/share-links`, { data: { label: "proposals", recipients: [phase3UserId(A)] } });
     expect(created.ok()).toBe(true);
-    const token = ((await created.json()).link.path as string).slice("/s/".length);
+    const token = urlCode(((await created.json()).link.path as string).slice("/s/".length));
     const body = "Please weigh in @Phase3 viewer on this";
 
     // The recipient mentions the outsider from the composer; the row says the owner has to approve.
@@ -261,16 +263,16 @@ test.describe("named-recipient share, end to end", () => {
     expect(created.status()).toBe(201);
     const link = (await created.json()).link as { path: string; audience: string };
     expect(link.audience).toBe("NAMED");
-    const token = link.path.slice("/s/".length);
+    const token = urlCode(link.path.slice("/s/".length));
     const base = `/w/${readerWorkspace}/shares/${token}`;
 
     await page.goto(`${reader}${link.path}/open?d=${intro.documentId}`);
-    await expect(page).toHaveURL(`${reader}${base}?d=${intro.documentId}`, ROUND_TRIP);
+    await expect(page).toHaveURL(`${reader}${base}?d=${urlCode(intro.documentId)}`, ROUND_TRIP);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(names.intro, ROUND_TRIP);
     const inFolder = page.locator("article").first().getByRole("link", { name: names.deep, exact: true });
-    await expect(inFolder).toHaveAttribute("href", `${base}?d=${deep.documentId}`);
+    await expect(inFolder).toHaveAttribute("href", `${base}?d=${urlCode(deep.documentId)}`);
     await inFolder.click();
-    await expect(page).toHaveURL(`${reader}${base}?d=${deep.documentId}`, ROUND_TRIP);
+    await expect(page).toHaveURL(`${reader}${base}?d=${urlCode(deep.documentId)}`, ROUND_TRIP);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(names.deep);
     expect(new URL(page.url()).pathname.startsWith("/s/")).toBe(false);
   });
@@ -313,7 +315,7 @@ test.describe("named-recipient share routing", () => {
     try {
       const page = await context.newPage();
       const titles: string[] = [];
-      for (const [visit, opens] of [[path, `/s/${token}/open`], [unknownPath, `${unknownPath}/open`]]) {
+      for (const [visit, opens] of [[path, `/s/${token}/open`], [unknownPath, `${compactSharePath(unknownPath)}/open`]]) {
         await page.goto(`${anonymous}${visit}`);
         await expect(page.getByRole("heading", { name: "This link is not available" })).toBeVisible(ROUND_TRIP);
         await expect(page.getByRole("link", { name: "If this was shared with you, open it in the Hub", exact: true })).toHaveAttribute("href", opens);
@@ -321,14 +323,23 @@ test.describe("named-recipient share routing", () => {
       }
       expect(titles[0]).toBe(titles[1]);
       await page.goto(`${anonymous}${path}?d=0199f300-0000-7000-8000-0000000000aa`);
-      await expect(page.getByRole("link", { name: "If this was shared with you, open it in the Hub", exact: true })).toHaveAttribute("href", `/s/${token}/open?d=0199f300-0000-7000-8000-0000000000aa`);
+      await expect(page.getByRole("link", { name: "If this was shared with you, open it in the Hub", exact: true })).toHaveAttribute("href", `/s/${token}/open?d=${urlCode("0199f300-0000-7000-8000-0000000000aa")}`);
     } finally {
       await context.close();
     }
   });
 
   test("the recipient opens it through /open and reads it in the Hub", async ({ page, request }) => {
-    const { path, token, recipientOrigin, recipientWorkspace } = await namedShare(request);
+    const { doc, path, token, recipientOrigin, recipientWorkspace } = await namedShare(request);
+    // A recipient may use the named grant but has no private workspace access.
+    const privatePath = "/d/" + urlCode(doc.documentId);
+    const owner = phase3Origin("reviewOwner");
+    expect((await request.get(owner + privatePath)).ok()).toBe(true);
+    for (const address of [privatePath, "/d/" + token, "/s/" + urlCode(doc.documentId)]) {
+      const denied = await request.get(recipientOrigin + address, { maxRedirects: 0 });
+      expect(denied.status(), address).toBe(404);
+      expect(await denied.text()).not.toContain(doc.markdown);
+    }
     await page.goto(`${recipientOrigin}${path}/open`);
     await expect(page).toHaveURL(`${recipientOrigin}/w/${recipientWorkspace}/shares/${token}`, ROUND_TRIP);
     // createReviewDocument titles it `Review <time>`; the not-available title would not match.

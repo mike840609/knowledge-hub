@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -135,9 +136,10 @@ export function QuickSearch({
   // every intermediate query can block input on a long document.
   const [answeredQuery, setAnsweredQuery] = useState("");
   const terms = useMemo(() => parseSearchQuery(answeredQuery).terms, [answeredQuery]);
-  const allHref = `/w/${workspaceId}/search${trimmed ? `?q=${encodeURIComponent(trimmed)}` : ""}`;
+  const allHref = workspacePath(workspaceId, `/search${trimmed ? `?q=${encodeURIComponent(trimmed)}` : ""}`);
 
   const runAction = useActionRunner({
+    workspaceId,
     onToggleFavorite: (sourceId, documentId) =>
       updateShortcuts((previous) =>
         toggleFavoriteDocument(previous, documentShortcutKey(sourceId, documentId)),
@@ -366,7 +368,7 @@ export function QuickSearch({
   }, [remember]);
 
   const openDocument = (hit: QuickHit, destination: "page" | "tab" | "peek" = "page") => {
-    const href = `/w/${workspaceId}/knowledge/${hit.sourceId}/${hit.documentId}`;
+    const href = documentPath(workspaceId, hit.sourceId, hit.documentId);
     if (destination === "tab") {
       window.open(href, "_blank", "noopener,noreferrer");
       remember(trimmed);

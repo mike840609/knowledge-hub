@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, shortDocumentId, workspacePath } from "@/lib/hub-paths";
 import { useCallback, useMemo } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { refreshOnArrival, refreshOnArrivalElsewhere } from "@/components/shell/refresh-on-arrival";
@@ -90,13 +91,14 @@ export function useTreeMutations(workspace?: string): TreeMutations {
   );
 
   return useMemo<TreeMutations>(() => {
-    const documentHref = (sourceId: string, documentId: string) => `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
-    const isOpen = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+    const documentHref = (sourceId: string, documentId: string) => documentPath(workspaceId, sourceId, documentId);
+    const isOpen = (href: string, id: string, path = pathname) =>
+      path === href || path.startsWith(`${href}/`) || shortDocumentId(path) === id;
 
     async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
       const href = documentHref(input.sourceId, input.documentId);
       // Archiving the document that is open leaves the reader on a page that no longer exists for them.
-      const viewing = action === "archive" && isOpen(href);
+      const viewing = action === "archive" && isOpen(href, input.documentId);
       try {
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
         const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
@@ -113,7 +115,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
         };
         const message = action === "archive" ? archivedDocument(input.title, result?.backlinks ?? null) : restoredDocument(input.title);
         if (viewing) {
-          const listHref = `/w/${workspaceId}/knowledge/${input.sourceId}`;
+          const listHref = workspacePath(workspaceId, `/knowledge/${input.sourceId}`);
           // The toast is shown first and told to outlive the navigation it is about to cause.
           toast({ message, undo, survivesNavigation: true });
           // The source's page redirects, so where the reader lands is not known from here.
@@ -233,7 +235,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       async duplicateDocument({ documentId, sourceId, title }) {
         try {
           const created = await governanceRequest<{ documentId: string }>(`/api/documents/${documentId}/duplicate`, "POST");
-          const href = `/w/${workspaceId}/knowledge/${sourceId}/${created.documentId}`;
+          const href = documentPath(workspaceId, sourceId, created.documentId);
           const originalHref = documentHref(sourceId, documentId);
           // A copy is opened, as a reader expects from Duplicate; the Undo
           // follows it rather than the page it came from, and takes the reader
@@ -244,7 +246,8 @@ export function useTreeMutations(workspace?: string): TreeMutations {
               label: UNDO_LABEL,
               run: async () => {
                 await governanceRequest(`/api/documents/${created.documentId}/archive`, "POST");
-                if (isOpen(href)) {
+                // Undo can outlive the route that started the copy.
+                if (isOpen(href, created.documentId, window.location.pathname)) {
                   refreshOnArrival(originalHref);
                   router.push(originalHref);
                 } else refresh();

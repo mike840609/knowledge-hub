@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { redirect } from "next/navigation";
 import { isSyncFilter } from "@/server/source-sync-filter";
 
@@ -8,5 +9,5 @@ import { isSyncFilter } from "@/server/source-sync-filter";
 export default async function ProfileSyncRedirect({ params, searchParams }: { params: Promise<{ workspaceId: string }>; searchParams: Promise<{ filter?: string | string[] }> }) {
   const { workspaceId } = await params;
   const { filter = "folders" } = await searchParams;
-  redirect(isSyncFilter(filter) ? `/w/${workspaceId}/sources?sync=${filter}` : `/w/${workspaceId}/sources`);
+  redirect(isSyncFilter(filter) ? workspacePath(workspaceId, `/sources?sync=${filter}`) : workspacePath(workspaceId, "/sources"));
 }

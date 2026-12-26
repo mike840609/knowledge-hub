@@ -1,8 +1,9 @@
 "use client";
 
+import { readerReturnTarget, sharedPagePath } from "@/lib/share-paths";
 import { usePathname, useSearchParams } from "next/navigation";
 
-const SHARE_PATH = /^\/s\/([^/]+)/;
+const SHARE_PATH = /^\/s\/([A-Za-z0-9_-]{1,128})\/?$/;
 
 /**
  * The share not-found page's one line into the Hub (named-recipient share spec, "Where a NAMED share
@@ -12,11 +13,14 @@ const SHARE_PATH = /^\/s\/([^/]+)/;
  */
 export function OpenInHubHint() {
   const pathname = usePathname();
-  const documentId = useSearchParams()?.get("d");
+  const query = useSearchParams();
   const token = pathname ? SHARE_PATH.exec(pathname)?.[1] : undefined;
   // The open route's own not-found would link to itself: there is nowhere further to go.
-  if (!token || /\/open\/?$/.test(pathname!)) return null;
-  const href = `/s/${token}/open${documentId ? `?${new URLSearchParams({ d: documentId })}` : ""}`;
+  if (!token) return null;
+  const open = `${sharedPagePath(token)}/open`;
+  // Keep the neutral hint identical on every error page. An empty selector
+  // stays invalid on /open without echoing arbitrary input or picking a note.
+  const href = readerReturnTarget(open, query) ?? `${open}?d=`;
   return (
     <a href={href} className="rounded-md text-body text-kh-link underline underline-offset-4 kh-focus-ring">
       If this was shared with you, open it in the Hub

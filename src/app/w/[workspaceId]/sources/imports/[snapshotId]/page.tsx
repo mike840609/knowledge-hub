@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { PageHeader } from "@/components/shell/page-header";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,7 +24,7 @@ export default async function WorkspaceSourceImportPreviewPage({
     const state = classifyImportPreviewPageError(error);
     if (state === "NOT_FOUND") notFound();
     if (state === "ACCESS_DENIED") {
-      return <ResourceAccessDenied backHref={`/w/${workspaceId}/sources`} />;
+      return <ResourceAccessDenied backHref={workspacePath(workspaceId, "/sources")} />;
     }
     throw error;
   }
@@ -32,7 +33,7 @@ export default async function WorkspaceSourceImportPreviewPage({
   if (preview.workspaceId !== workspaceId) notFound();
   return (
     <div className="kh-page min-h-screen supports-[min-height:100dvh]:min-h-dvh pb-6">
-      <PageHeader location="Sources" locationHref={`/w/${workspaceId}/sources`} title="Import preview" />
+      <PageHeader location="Sources" locationHref={workspacePath(workspaceId, "/sources")} title="Import preview" />
       <p className="mt-1 text-body text-kh-text-muted">
         Review changes before applying. Resolve blockers to continue.
       </p>

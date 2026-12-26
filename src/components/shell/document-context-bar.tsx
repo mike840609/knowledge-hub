@@ -35,7 +35,7 @@ export function DocumentContextBar({ workspaceId, className = "" }: { workspaceI
   const toggleFavorite = () => {
     if (active) update((previous) => toggleFavoriteDocument(previous, favoriteKey));
   };
-  const runAction = useActionRunner({ onToggleFavorite: () => toggleFavorite() });
+  const runAction = useActionRunner({ workspaceId, onToggleFavorite: () => toggleFavorite() });
   const hidden = new Set<ActionId>(["document.favorite", "document.open-side-peek", "document.open-new-tab"]);
   const contextual = active
     ? actionsFor("row", { workspaceId, workspaceType: access.workspace.type, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed, target: { ...state.target, favorite } })

@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { test, expect } from "./fixtures/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -54,13 +55,13 @@ test("a draft survives archiving and can be restored from Home", { tag: "@smoke-
   await page.goto(`/w/${workspaceId}/home`);
   const drafts = page.getByRole("region", { name: "Drafts", exact: true });
   const row = drafts.getByRole("link").filter({ has: page.getByText("Draft recovery", { exact: true }) });
-  await expect(row).toHaveAttribute("href", `/w/${workspaceId}/knowledge/drafts/${document.sourceId}/${document.documentId}`);
+  await expect(row).toHaveAttribute("href", `/drafts/${urlCode(document.documentId)}`);
   await row.click();
   await expect(page.getByText("Unsaved draft body", { exact: true })).toBeVisible();
   await expect(page.getByText("The original document is archived", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: "Restore document", exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`${document.documentId}$`));
+  await expect(page).toHaveURL(`/d/${urlCode(document.documentId)}`);
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable();
   await page.getByRole("button", { name: "Markdown source", exact: true }).click();
   await expect(page.getByRole("textbox", { name: "Markdown", exact: true })).toHaveValue("Unsaved draft body");
@@ -77,6 +78,6 @@ test("a stale draft recovery URL redirects to the document", async ({ page }) =>
   const document = await created.json();
 
   await page.goto(`/w/${workspaceId}/knowledge/drafts/${document.sourceId}/${document.documentId}`);
-  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/knowledge/${document.sourceId}/${document.documentId}$`));
+  await expect(page).toHaveURL(`/d/${urlCode(document.documentId)}`);
   await expect(page.getByRole("region", { name: "Document content", exact: true }).getByRole("article").getByText("Saved body", { exact: true })).toBeVisible();
 });

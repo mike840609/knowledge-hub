@@ -66,12 +66,15 @@ test("capture user guide screenshots",async({page,request})=>{
     const article=page.getByRole("region",{name:"Document content",exact:true}).getByRole("heading",{level:1}).first();
     if (wanted("existing")) await capture(page,"reading",page.locator("main"),[tree.getByRole("treeitem",{name:"連結",exact:true}),article],{maxHeight:520,margin:0});
 
+    // Wait for the reader to hydrate before using the shell's share dialog.
+    await expect(page.locator("main [data-review-ready]")).toBeVisible(ROUND_TRIP);
     await page.locator("main").getByRole("button",{name:"Share link…"}).click();
     const dialog=page.getByRole("dialog",{name:"Share link"});
-    await dialog.getByRole("textbox",{name:/^Label/}).fill("給專案夥伴");
-    await dialog.getByRole("button",{name:"Create link"}).click();
-    await expect(dialog.getByRole("button",{name:"Copy link"})).toBeVisible(ROUND_TRIP);
-    await capture(page,"share",dialog,[dialog.getByRole("button",{name:"Copy link"}),dialog.getByRole("button",{name:"Revoke",exact:true})],{maxHeight:800});
+    await expect(dialog).toBeVisible(ROUND_TRIP);
+    await dialog.getByLabel(/^Label/).fill("給專案夥伴");
+    await dialog.getByRole("button",{name:"Create share link"}).click();
+    await expect(dialog.getByRole("button",{name:"Copy share link"})).toBeVisible(ROUND_TRIP);
+    await capture(page,"share",dialog,[dialog.getByRole("button",{name:"Copy share link"}),dialog.getByRole("button",{name:"Revoke",exact:true})],{maxHeight:800});
 
     if (only?.length === 1 && wanted("share")) return;
     await page.goto(`/w/${ws}/profile?days=30`);

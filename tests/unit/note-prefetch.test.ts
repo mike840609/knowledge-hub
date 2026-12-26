@@ -122,3 +122,15 @@ it("bounds repeated and distinct requests during rapid browsing", () => {
   vi.advanceTimersByTime(120);
   expect(prefetch).toHaveBeenCalledTimes(9);
 });
+
+it("warms the same-origin short document route without touching grant links", () => {
+  link.href = "/s/bxwsnkxeS4qdLjobLD1OXw";
+  enter();
+  vi.advanceTimersByTime(200);
+  expect(prefetch).not.toHaveBeenCalled();
+  link.dispatchEvent(new PointerEvent("pointerout", { bubbles: true }));
+  link.href = "/d/AZLzpFtsfY6fASNFZ4mrzQ?revision=2";
+  enter();
+  vi.advanceTimersByTime(200);
+  expect(prefetch).toHaveBeenCalledWith("/d/AZLzpFtsfY6fASNFZ4mrzQ?revision=2", { kind: "auto" });
+});

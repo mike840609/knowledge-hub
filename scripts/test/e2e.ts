@@ -17,7 +17,7 @@ const environmentNames = [
   "KM_E2E_DB_HOST", "KM_E2E_DB_PORT", "KM_E2E_DB_USER", "KM_E2E_DB_PASSWORD", "KM_E2E_DB_NAME",
   "KM_LOCAL_IDENTITY_ENABLED", "KM_LOCAL_ID", "KM_LOCAL_EMP_ID", "KM_LOCAL_NAME", "KM_LOCAL_ORG_CODE",
   "KM_REVIEW_WRITES_ENABLED", "KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION", "KM_TEAM_WORKSPACES_ENABLED",
-  "TASK_SEARCH_READ_ENABLED",
+  "TASK_SEARCH_READ_ENABLED", "KM_COMPACT_URLS_ENABLED",
 ];
 
 function createCancellation() {
@@ -142,6 +142,8 @@ async function main(): Promise<void> {
         TASK_SEARCH_READ_ENABLED: "false",
         ...identity,
         KM_TEAM_WORKSPACES_ENABLED: teamMode,
+        // A developer may be staging the rollout. Only the rollback spec disables short output.
+        KM_COMPACT_URLS_ENABLED: "true",
         KM_E2E_PORT: e2ePort,
         KM_E2E_DB_HOST: dbHost,
         KM_E2E_DB_PORT: dbPort,

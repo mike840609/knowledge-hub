@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SharedDocumentView, SharedFolderView, SharedSourceView, SharedTreeNode } from "@/modules/knowledge/application/document-share-service";
@@ -6,7 +7,7 @@ import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 /** The page a folder link opens (folder share spec §4, §5). */
 const fixture = vi.hoisted(() => ({ getShared: vi.fn() }));
 vi.mock("@/server/share-read", () => ({ getShared: fixture.getShared }));
-vi.mock("@/components/knowledge/save-share-button", () => ({ SaveShareButton: ({ token }: { token: string }) => <button data-save={token}>Save</button> }));
+vi.mock("@/components/knowledge/save-share-button", () => ({ SaveShareButton: ({ token, signInHref }: { token: string; signInHref: string }) => <button data-save={token} data-save-sign-in={signInHref}>Save</button> }));
 type PanelProps = { token: string; documentId?: string; revisionId: string; signInHref: string; wide?: boolean; brand?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode };
 vi.mock("@/components/knowledge/shared-review-panel", () => ({
   SharedReviewPanel: ({ token, documentId, revisionId, signInHref, wide, brand, actions, children }: PanelProps) => (
@@ -84,8 +85,10 @@ describe("a folder link's page", () => {
       params: Promise.resolve({ token: "tok" }),
       searchParams: Promise.resolve({ d: ids.setup, thread: ids.review }),
     }));
-    const target = `/s/tok?d=${ids.setup}&thread=${ids.review}`;
+    const target = `/s/tok?d=${urlCode(ids.setup)}&thread=${ids.review}`;
     expect(html).toContain(`data-sign-in="/?returnTo=${encodeURIComponent(target)}"`);
+    expect(html).toContain(`data-save-sign-in="/?returnTo=${encodeURIComponent(target)}"`);
+    expect(html).toContain(`href="/s/tok/open?d=${urlCode(ids.setup)}&amp;thread=${ids.review}"`);
   });
 
   it("names where the document sits, from the shared folder down, in the pinned bar", async () => {
@@ -101,17 +104,17 @@ describe("a folder link's page", () => {
     const html = await render(ids.setup);
     const current = [...html.matchAll(/<a\b[^>]*>/g)].map(([tag]) => tag).filter(tag => tag.includes('aria-current="page"'));
     expect(current).toHaveLength(1);
-    expect(current[0]).toContain(`href="/s/tok?d=${ids.setup}"`);
+    expect(current[0]).toContain(`href="/s/tok?d=${urlCode(ids.setup)}"`);
     expect(html).toMatch(/<button[^>]*aria-expanded="true"[^>]*>.*?Engineering/);
     expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*>.*?HR/);
-    expect(html).toContain(`href="/s/tok?d=${ids.faq}"`);
+    expect(html).toContain(`href="/s/tok?d=${urlCode(ids.faq)}"`);
     expect(html.match(/aria-current="page"/g)).toHaveLength(1);
   });
 
   it("links an in-folder wikilink within the link, and reads every other link as its text", async () => {
     shared(folderView(setup));
     const article = (await render(ids.setup)).match(/<article[^>]*>(.*)<\/article>/)![1];
-    expect(article).toMatch(new RegExp(`<a[^>]*href="/s/tok\\?d=${ids.review}"[^>]*>Code review</a>`));
+    expect(article).toMatch(new RegExp(`<a[^>]*href="/s/tok\\?d=${urlCode(ids.review)}"[^>]*>Code review</a>`));
     expect(article).toContain("<span>Secret plan</span>");
     expect(article).toContain("<span>the wiki</span>");
     expect(article).not.toContain("data-unresolved-link");
@@ -130,9 +133,9 @@ describe("a folder link's page", () => {
     shared(folderView(setup));
     const html = await render(ids.setup);
     expect(html).toContain('data-save="tok"');
-    expect(html).toContain(`href="/s/tok/open?d=${ids.setup}"`);
+    expect(html).toContain(`href="/s/tok/open?d=${urlCode(ids.setup)}"`);
     vi.stubEnv("KM_PUBLIC_ORIGIN", "https://hub.example.com/");
-    expect(await render(ids.setup)).toContain(`href="https://hub.example.com/?${new URLSearchParams({ returnTo: `/s/tok/open?d=${ids.setup}` }).toString().replace(/&/g, "&amp;")}"`);
+    expect(await render(ids.setup)).toContain(`href="https://hub.example.com/?${new URLSearchParams({ returnTo: `/s/tok/open?d=${urlCode(ids.setup)}` }).toString().replace(/&/g, "&amp;")}"`);
   });
 
   it("offers the discussions of the document read, naming it, in the folder page's own wide bar (spec §6)", async () => {
@@ -145,13 +148,13 @@ describe("a folder link's page", () => {
     expect(panel).toContain("data-wide");
     // The bar keeps the tree, brand, breadcrumb, Save and Open, now beside Comments.
     const bar = html.match(/<header data-bar="">(.*?)<\/header>/s)![1];
-    for (const part of ['aria-label="Breadcrumb"', "Knowledge Hub", 'data-save="tok"', `/s/tok/open?d=${ids.setup}`, "Folder contents"]) expect(bar).toContain(part);
+    for (const part of ['aria-label="Breadcrumb"', "Knowledge Hub", 'data-save="tok"', `/s/tok/open?d=${urlCode(ids.setup)}`, "Folder contents"]) expect(bar).toContain(part);
   });
 
   it("signs a reader in to comment and brings them back to the document they were reading", async () => {
     shared(folderView(setup));
     const signIn = (await render(ids.setup)).match(/data-sign-in="([^"]*)"/)![1].replace(/&amp;/g, "&");
-    expect(new URLSearchParams(signIn.split("?")[1]).get("returnTo")).toBe(`/s/tok?d=${ids.setup}`);
+    expect(new URLSearchParams(signIn.split("?")[1]).get("returnTo")).toBe(`/s/tok?d=${urlCode(ids.setup)}`);
   });
 
   it("says an empty folder has no documents yet, and draws no article", async () => {
@@ -255,4 +258,17 @@ describe("metadata", () => {
     expect(metadata.title).toBe("Link not available");
     expect(fixture.getShared).not.toHaveBeenCalled();
   });
+});
+
+it("decodes the public code and article before reading, saving or discussing the share", async () => {
+  shared(folderView(setup));
+  const html = renderToStaticMarkup(await SharedPage({
+    params: Promise.resolve({ token: "bxwsnkxeS4qdLjobLD1OXw" }),
+    searchParams: Promise.resolve({ d: "AZLzpAAAcACAAAAAAAAAAg" }),
+  }));
+  const token = "6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f";
+  expect(fixture.getShared).toHaveBeenCalledWith(token, ids.setup);
+  expect(html).toContain(`data-save="${token}"`);
+  expect(html).toContain(`data-token="${token}"`);
+  expect(html).toContain(`data-document="${ids.setup}"`);
 });

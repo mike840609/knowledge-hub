@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { importRuntimeConfig } from "@/server/import-config";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
@@ -29,7 +30,7 @@ export default async function WorkspaceSourceDetailPage({
   return (
     <div className="kh-page pb-6">
       <TabTitle name={model.source.name} />
-      <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}`} />
+      <RefreshOnArrival pathname={workspacePath(workspaceId, `/sources/${sourceId}`)} />
       <SourceDetail limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} model={model} showImportSuccess={importParam === "success"} />
     </div>
   );

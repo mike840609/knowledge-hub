@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { useWorkspaceAuthorization } from "./use-workspace-authorization";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -11,7 +12,7 @@ import { currentness, knowledgeDestinations, PageSwitch } from "./knowledge-dest
 type NavItem = { name: string; href: string; Icon: LucideIcon; badge?: number; label?: string; compactOnly?: boolean; within?: readonly string[] };
 
 function inboxItem(workspaceId: string, unread: number): NavItem {
-  return { name: "Inbox", href: `/w/${workspaceId}/inbox`, Icon: Inbox, badge: unread, label: unread > 0 ? `Inbox, ${unread} unread` : "Inbox" };
+  return { name: "Inbox", href: workspacePath(workspaceId, "/inbox"), Icon: Inbox, badge: unread, label: unread > 0 ? `Inbox, ${unread} unread` : "Inbox" };
 }
 
 function NavigationLink({ item, pathname, appearance }: { item: NavItem; pathname: string; appearance: "row" | "rail" | "header" }) {
@@ -63,7 +64,7 @@ export function PrimaryNav({
   const { access } = useWorkspaceAuthorization();
   const pathname = usePathname();
   const personal = access.workspace.type === "PERSONAL";
-  const home: NavItem[] = personal ? [{ name: "Home", href: `/w/${workspaceId}/home`, Icon: Home }] : [];
+  const home: NavItem[] = personal ? [{ name: "Home", href: workspacePath(workspaceId, "/home"), Icon: Home }] : [];
   if (!compact) {
     // Expanded: Inbox (the drawer's row; the desktop header owns it otherwise), then the page switch.
     return (
@@ -78,9 +79,9 @@ export function PrimaryNav({
     ...home,
     ...knowledgeDestinations(workspaceId, access).map((item) => ({ ...item, compactOnly: true })),
     ...(personal ? [
-      { name: "Insights", href: `/w/${workspaceId}/profile`, Icon: BarChart3, compactOnly: true },
+      { name: "Insights", href: workspacePath(workspaceId, "/profile"), Icon: BarChart3, compactOnly: true },
     ] : []),
-    ...(access.actions.canOpenSettings ? [{ name: "Settings", href: `/w/${workspaceId}/settings`, Icon: Settings, compactOnly: true }] : []),
+    ...(access.actions.canOpenSettings ? [{ name: "Settings", href: workspacePath(workspaceId, "/settings"), Icon: Settings, compactOnly: true }] : []),
   ];
   // The current place is a neutral step above hover, not the accent: the accent marks what is selected in the
   // content (the explorer's document, a menu's row), and two accent blocks side by side competed for the eye.

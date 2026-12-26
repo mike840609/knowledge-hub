@@ -1,10 +1,11 @@
+import { documentPath } from "@/lib/hub-paths";
 // Request-bound private routes must bypass Next auto-mode Request proxies.
 export const dynamic = "force-dynamic";
 import { ensureAgentDocumentsSource, findAgentDocumentsSource } from "@/modules/sources/application/ensure-agent-documents-source";
 import { agentDocumentHttp, agentDocumentMethodNotAllowed, agentDocumentScope } from "@/server/agent-read";
 import { parseAgentDocumentCreate, parseAgentDocumentGet, parseAgentDocumentUpdate, readAgentDocumentBody } from "@/server/agent-document-input";
 
-const url = (space: string, sourceId: string, documentId: string) => `/w/${space}/knowledge/${sourceId}/${documentId}`;
+const url = (space: string, sourceId: string, documentId: string) => documentPath(space, sourceId, documentId);
 
 /**
  * `/api/agent/agent-documents` (agent documents design §4): an export credential uploads

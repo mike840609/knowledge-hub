@@ -39,6 +39,7 @@ services:
       KM_SITE_PASSWORD: ${KH_SITE_PASSWORD:?Run bash scripts/self-host.sh init}
       KM_PUBLIC_ORIGIN: ${KH_PUBLIC_ORIGIN:-http://127.0.0.1:${KH_PORT:-3000}}
       KM_REVIEW_WRITES_ENABLED: ${KH_REVIEW_WRITES_ENABLED:-false}
+      KM_COMPACT_URLS_ENABLED: ${KH_COMPACT_URLS_ENABLED:-true}
       # Single operator only. Every authenticated request uses this same identity.
       KM_IDENTITY_PROVIDER: local
       KM_LOCAL_IDENTITY_ENABLED: "true"

@@ -4,10 +4,10 @@ import { DomainError } from "@/shared/domain/errors";
 import type { KnowledgeMetadata } from "@/modules/knowledge/domain/content";
 import { APPEND_POSITION, MAX_FOLDER_NAME_LENGTH, normalizeFolderName } from "@/modules/knowledge/domain/tree-rules";
 import { isUuid } from "@/shared/ids/uuidv7";
-import { MAX_MARKDOWN_BYTES, markdownBytes } from "@/lib/markdown-limits";
+import { MAX_MARKDOWN_BYTES, MAX_TITLE_LENGTH, markdownBytes } from "@/lib/markdown-limits";
 import { isRecoveryFilename } from "@/lib/recovered-title";
 
-export const MAX_TITLE_LENGTH = 512;
+export { MAX_TITLE_LENGTH };
 export { MAX_FOLDER_NAME_LENGTH };
 export { MAX_MARKDOWN_BYTES };
 

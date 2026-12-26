@@ -48,10 +48,12 @@ jobs:
           docker pull mariadb:10.11
           bash scripts/self-host.sh compose build app
           bash scripts/self-host.sh up --no-build --pull never
-      - name: Verify authentication, migrations and persistence
+      - name: Verify authentication, persistence and URL rollback
         run: |
           path=$(node scripts/test/self-host.mjs)
           bash scripts/self-host.sh compose down
+          KH_COMPACT_URLS_ENABLED=false bash scripts/self-host.sh up --no-build --pull never
+          KH_COMPACT_URLS_ENABLED=false node scripts/test/self-host.mjs "$path"
           bash scripts/self-host.sh up --no-build --pull never
           node scripts/test/self-host.mjs "$path"
       - name: Exercise backup, safe recovery and upgrade on disposable data

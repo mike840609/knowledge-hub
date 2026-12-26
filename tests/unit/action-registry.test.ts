@@ -192,6 +192,19 @@ describe("action registry — what the browser's own menu used to offer", () => 
 });
 
 describe("action registry — hrefs", () => {
+  it.each<[Partial<ActionTarget>, string]>([
+    [{ status: "ARCHIVED" }, "?includeArchived=true"],
+    [{ sourceStatus: "ARCHIVED" }, "?includeArchived=true"],
+    [{ revision: "HISTORICAL", revisionNo: 7 }, "?revision=7"],
+    [{ status: "ARCHIVED", revision: "HISTORICAL", revisionNo: 3 }, "?includeArchived=true&revision=3"],
+    [{ revision: "CURRENT", revisionNo: 6 }, ""],
+  ])("copies the displayed document view for %j even outside the archived sidebar", (view, suffix) => {
+    const actions = availableActions(context({ workspaceType: "PERSONAL", target: target(view) }));
+    for (const id of ["document.copy-link", "document.open-new-tab"]) {
+      expect(actions.find(action => action.id === id)?.effect).toMatchObject({ href: "/w/w1/knowledge/s1/d1" + suffix });
+    }
+  });
+
   it("keeps an archived view archived when it links onwards", () => {
     const archived = availableActions(context({ includeArchived: true, target: target() }));
     const open = archived.find((action) => action.id === "document.open-new-tab");

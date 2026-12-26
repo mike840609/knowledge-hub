@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3UserId } from "./fixtures/phase3-identities";
 import { createReviewDocument, openReviewDiscussions } from "./fixtures/document-review";
@@ -40,7 +41,7 @@ test("a shared page's discussion link reopens it, even resolved", async ({ page,
   await page.goto(`${viewer}${doc.links[0].path}`);
   await openReviewDiscussions(page);
   const copied = await copyLink(page, threadId);
-  expect(copied).toBe(`${viewer}/s/${token}?thread=${threadId}`);
+  expect(copied).toBe(`${viewer}/s/${urlCode(token)}?thread=${threadId}`);
   // Resolved since, it is still where the link leads, though the list starts on Open.
   const owner = phase3Origin("reviewOwner");
   expect((await request.post(`${owner}/api/documents/${doc.documentId}/review-threads/${threadId}/resolution`, { headers: { Origin: owner }, data: { status: "RESOLVED" } })).ok()).toBe(true);
@@ -73,9 +74,9 @@ test("a NAMED share's discussion link is its /open form, which leads each recipi
   await expect(page).toHaveURL(/\/w\/[^/]+\/shares\//);
   await openReviewDiscussions(page);
   const copied = await copyLink(page, threadId);
-  expect(copied).toBe(`${recipient}/s/${token}/open?thread=${threadId}`);
+  expect(copied).toBe(`${recipient}/s/${urlCode(token)}/open?thread=${threadId}`);
   await expectOpenedOn(page, copied, threadId);
-  await expect(page).toHaveURL(new RegExp(`/w/[^/]+/shares/${token}\\?thread=${threadId}$`));
+  await expect(page).toHaveURL(new RegExp(`/w/[^/]+/shares/${urlCode(token)}\\?thread=${threadId}$`));
 });
 
 test("where the clipboard refuses, the link is shown, focused and selected, to copy by hand", async ({ page, request }) => {
@@ -93,10 +94,10 @@ test("where the clipboard refuses, the link is shown, focused and selected, to c
   await page.getByRole("menuitem", { name: "Copy link to discussion" }).click();
   await expect(card.getByRole("status")).toContainText("Couldn’t copy the link.");
   const field = card.getByRole("textbox", { name: "Link to discussion" });
-  await expect(field).toHaveValue(`${viewer}/s/${token}?thread=${threadId}`);
+  await expect(field).toHaveValue(`${viewer}/s/${urlCode(token)}?thread=${threadId}`);
   await expect(page.getByRole("menu")).toHaveCount(0);
   // Focus stays in the field after the menu has closed: nothing hands it back to the menu's trigger.
   await page.waitForTimeout(400);
   await expect(field).toBeFocused();
-  expect(await field.evaluate((input: HTMLInputElement) => input.selectionEnd! - input.selectionStart!)).toBe(`${viewer}/s/${token}?thread=${threadId}`.length);
+  expect(await field.evaluate((input: HTMLInputElement) => input.selectionEnd! - input.selectionStart!)).toBe(`${viewer}/s/${urlCode(token)}?thread=${threadId}`.length);
 });

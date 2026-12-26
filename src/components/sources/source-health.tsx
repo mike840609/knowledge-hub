@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import type { SourceHealthPage } from "@/modules/sources/application/get-source-health";
 import { PageHeader } from "@/components/shell/page-header";
@@ -7,7 +8,7 @@ export function SourceHealth({ model }: { model: SourceHealthPage }) {
     <div className="flex flex-col gap-5">
       <PageHeader
         location={model.sourceName}
-        locationHref={`/w/${model.workspaceId}/sources/${model.sourceId}`}
+        locationHref={workspacePath(model.workspaceId, `/sources/${model.sourceId}`)}
         title="Source health"
       />
       {model.indexIncomplete ? (

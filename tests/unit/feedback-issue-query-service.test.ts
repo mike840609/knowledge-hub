@@ -46,3 +46,13 @@ describe("FeedbackReportQueryService.list", () => {
     expect(store.calls).toHaveLength(0);
   });
 });
+
+it("redacts grants from older reports before another user can read the board", async () => {
+  const paths = [
+    "/s/bxwsnkxeS4qdLjobLD1OXw", "/shares/bxwsnkxeS4qdLjobLD1OXw",
+    "/w/old/shares/6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f",
+  ];
+  const store = new FakeStore(paths.map((pagePath, n) => ({ ...record(n + 1, "someone-else"), pagePath })));
+  const page = await new FeedbackReportQueryService(store).list(fixtureCaller(), {});
+  expect(page.items.map(item => item.pagePath)).toEqual(paths.map(() => "/shares"));
+});

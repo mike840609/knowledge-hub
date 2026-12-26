@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import { getOnboardingProgress } from "@/server/onboarding-progress";
 import type { ReactNode } from "react";
 import { getSourceListModel } from "@/server/source-read";
@@ -34,7 +35,7 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const profile = hasContent ? null : await s.personalProfile.get(caller, workspaceId);
   const onboarding = await getHomeOnboardingState(s.personalPreferences, caller, workspaceId,
     hasContent || Boolean(profile && (profile.counts.archived > 0 || profile.sync.pending > 0)));
-  slots.guidance = <FirstUseGuidance key={onboarding.version} workspaceId={workspaceId} initial={onboarding} imported={folderIds.size > 0} progress={progress} firstDocumentHref={firstReadableDocument ? `/w/${workspaceId}/knowledge/${firstReadableDocument.sourceId}/${firstReadableDocument.documentId}` : undefined} />;
+  slots.guidance = <FirstUseGuidance key={onboarding.version} workspaceId={workspaceId} initial={onboarding} imported={folderIds.size > 0} progress={progress} firstDocumentHref={firstReadableDocument ? documentPath(workspaceId, firstReadableDocument.sourceId, firstReadableDocument.documentId) : undefined} />;
   const locations=await s.unitOfWork.run(r=>r.entries.findByDocumentIds(activeDocuments.map(d=>d.documentId)));
   const paths=new Map(locations.map(e=>[e.documentId,e.sourcePath]));
   const sourceNames=new Map(folderModel?.items.map(i=>[i.source.id,i.source.name])??[]);

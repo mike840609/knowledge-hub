@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { DESKTOP_NOTE_MEDIA, listenForNoteIntent } from "./note-prefetch";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { bufferTyping, plainClick } from "./typing-ahead";
@@ -183,7 +184,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
     return (
       <MenuItem
         key={key}
-        render={<Link href={`/w/${workspaceId}/knowledge/${document.sourceId}/${document.documentId}${showArchived ? "?includeArchived=true" : ""}`} prefetch={selected || !viewportPrefetch ? false : undefined} data-note-prefetch={selected ? undefined : ""} aria-current={selected ? "page" : undefined} aria-describedby={document.ownership === "SOURCE_MANAGED" ? readOnlyDescriptionId : undefined} />}
+        render={<Link href={`${documentPath(workspaceId, document.sourceId, document.documentId)}${showArchived ? "?includeArchived=true" : ""}`} prefetch={selected || !viewportPrefetch ? false : undefined} data-note-prefetch={selected ? undefined : ""} aria-current={selected ? "page" : undefined} aria-describedby={document.ownership === "SOURCE_MANAGED" ? readOnlyDescriptionId : undefined} />}
         className={selected ? "bg-kh-bg-selected font-medium text-kh-selected-text" : ""}
       >
         {document.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{document.pageIcon}</span> : <FileText size={14} className="shrink-0" aria-hidden="true" />}
@@ -197,7 +198,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const matches = visibleCollections.filter(({ source: candidate, tree }) => !needle || (ensureTree && treeStates?.[candidate.id]?.status !== "loaded") || candidate.name.toLowerCase().includes(needle) || tree.some((item) => item.label.toLowerCase().includes(needle)));
   const hasNotes = visibleCollections.some(({ source: candidate }) => isNotesSource(candidate));
   const canCreate = access.actions.canWrite && confirmed;
-  const newNoteHref = `/w/${workspaceId}/knowledge/new`;
+  const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   const addNote = <Tooltip label="Create document"><Link href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
   // What can be made here, from the registry like everything else: the button exists when the action does.
   const actionContext = { workspaceId, workspaceType: access.workspace.type, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
@@ -311,7 +312,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
           scrollIntoView the pane could not satisfy scrolled the whole shell away. */}
       <nav aria-label="Document tree" className="kh-scroll-hover relative min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
         <span id={readOnlyDescriptionId} hidden>{READ_ONLY_DESCRIPTION}</span>
-        {getStarted ? <SidebarGetStarted actions={getStarted} compact={pathname === `/w/${workspaceId}/knowledge`} /> : null}
+        {getStarted ? <SidebarGetStarted actions={getStarted} compact={pathname === workspacePath(workspaceId, "/knowledge")} /> : null}
         {!getStarted && !hasNotes && canCreate && (!needle || "notes".includes(needle)) ? (
           <div className="flex items-center justify-between pl-2">
             <Link href={newNoteHref} className="rounded-md text-body font-medium text-kh-text hover:underline kh-focus-ring">Notes</Link>

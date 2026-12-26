@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -130,7 +131,7 @@ describe("the Inbox discussion index", () => {
     expect(page.discussions).toEqual([expect.objectContaining({
       threadId: thread.id, kind: "FOLLOW", following: true, mentioned: false,
       documentTitle: "Review", quote: "secret passage", commentCount: 2, unreadCount: 1, status: "OPEN",
-      token: f.token, href: `/s/${f.token}?thread=${thread.id}`,
+      token: f.token, href: `/s/${urlCode(f.token)}?thread=${thread.id}`,
     })]);
     expect(page.discussions[0].latest).toMatchObject({ authorName: "Owner", excerpt: "Owner answers" });
   });
@@ -144,7 +145,7 @@ describe("the Inbox discussion index", () => {
     expect(mentionPage.discussions).toEqual([expect.objectContaining({
       threadId: thread.id, kind: "MENTION", mentioned: true,
       documentTitle: "Review", quote: "secret passage", commentCount: 2, unreadCount: 1, status: "OPEN",
-      token: f.token, href: `/s/${f.token}?thread=${thread.id}`,
+      token: f.token, href: `/s/${urlCode(f.token)}?thread=${thread.id}`,
     })]);
     // The mention also made the reader follow the discussion, so the All tab shows one row, not two.
     expect((await f.inbox(f.mentionedCaller)).discussions).toEqual([

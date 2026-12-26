@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import Link from "next/link";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -26,6 +27,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  delete document.documentElement.dataset.workspaceUrls;
   vi.unstubAllGlobals();
 });
 
@@ -163,16 +165,24 @@ describe("search form fields", () => {
   });
 
   // Catches a search that was never answered being taken for the source of a later link's address.
-  it.each(["a saved search", "Back"])("follows %s to a search the reader once typed and undid", async (by) => {
-    await act(async () => root.render(<><SearchForm {...props} q="pay" /><a href="/w/ws/search?q=payr&source=src-1&archived=1&path=docs%2Frunbooks&from=2026-01-01&to=2026-02-01&sort=newest">Payr</a></>));
+  it.each([
+    ["a saved search", "personal"], ["Back", "personal"],
+    ["a saved search", "scoped"], ["Back", "scoped"],
+  ])("follows %s to a search the reader once typed and undid (%s URLs)", async (by, mode) => {
+    document.documentElement.dataset.workspaceUrls = mode;
+    const workspaceId = "0199f100-0000-7000-8000-000000000001";
+    const path = mode === "personal" ? "/search" : `/w/${workspaceId}/search`;
+    const saved = path + "?q=payr&source=src-1&archived=1&path=docs%2Frunbooks&from=2026-01-01&to=2026-02-01&sort=newest";
+    await act(async () => root.render(<><SearchForm {...props} workspaceId={workspaceId} q="pay" /><Link href={saved}>Payr</Link></>));
     const form = host.querySelector("form")!;
+    expect(form.getAttribute("action")).toBe(path);
     await type("q", "payr");
     await act(async () => form.requestSubmit());
     await type("q", "pay");
     await act(async () => form.requestSubmit());
     if (by === "Back") window.dispatchEvent(new PopStateEvent("popstate"));
     else await press([...host.querySelectorAll("a")].at(-1)!);
-    await act(async () => root.render(<SearchForm {...props} q="payr" />));
+    await act(async () => root.render(<SearchForm {...props} workspaceId={workspaceId} q="payr" />));
     expect(host.querySelector<HTMLInputElement>("#search-q")!.value).toBe("payr");
   });
 });

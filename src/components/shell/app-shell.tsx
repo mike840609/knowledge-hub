@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode, type Ref } from "react";
 import { BrandMark } from "@/components/ui/brand-mark";
 import { usePathname } from "next/navigation";
@@ -63,7 +64,7 @@ function WorkspaceSidebarContent({
           identityEmpId={model.identityEmpId}
           workspaceId={workspaceId}
           compact={compact}
-          insightsHref={!compact && model.workspace.type === "PERSONAL" ? `/w/${workspaceId}/profile` : undefined}
+          insightsHref={!compact && model.workspace.type === "PERSONAL" ? workspacePath(workspaceId, "/profile") : undefined}
         />
       </div>
     </>
@@ -106,7 +107,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
   const navOpener = useRef<HTMLElement | null>(null);
   const restoreNavFocus = useRef(true);
   const desktop = useIsWide();
-  const inboxHref = `/w/${workspaceId}/inbox`;
+  const inboxHref = workspacePath(workspaceId, "/inbox");
   const compact = navCollapsed;
   const sidebarWidth = navCollapsed ? "w-12" : "w-[17rem]";
   // Keep the first-paint width current for a later shell remount in this tab.
@@ -221,7 +222,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
 
   const desktopToggleLabel = compact ? "Expand navigation" : "Collapse navigation";
   const content = (
-    <main ref={mainRef} id="kh-workspace-main" data-diagram-scope={model.identityId ? JSON.stringify([model.identityId, workspaceId]) : undefined} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kh-bg outline-none has-[[data-document-pane]]:overflow-hidden">
+    <main ref={mainRef} id="kh-workspace-main" data-workspace-id={workspaceId} data-workspace-type={model.workspace.type} data-diagram-scope={model.identityId ? JSON.stringify([model.identityId, workspaceId]) : undefined} tabIndex={-1} className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-kh-bg outline-none has-[[data-document-pane]]:overflow-hidden">
       {authorization.revoked ? <p role="status">Workspace access changed. Returning to My Space…</p> : children}
     </main>
   );

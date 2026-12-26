@@ -1,5 +1,11 @@
 import { expect, type Page } from "@playwright/test";
 
+/** Paths for the harness's default server, which can run in personal or Team mode. */
+export function mySpacePaths(workspaceId: string) {
+  const base = process.env.KM_TEAM_WORKSPACES_ENABLED === "false" ? "" : `/w/${workspaceId}`;
+  return { base, home: base ? `${base}/home` : "/" };
+}
+
 /** Resolve fixture setup's workspace without visiting the landing page. */
 export async function personalWorkspaceId(page: Page): Promise<string> {
   const response = await page.request.get("/api/workspaces");

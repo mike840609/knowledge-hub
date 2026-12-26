@@ -1,4 +1,6 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
 import { PageHeader } from "@/components/shell/page-header";
 import { Illustration } from "@/components/knowledge/illustration";
 
@@ -34,7 +36,7 @@ export function KnowledgeEmptyState() {
 
   return (
     <section className="kh-page pb-6">
-      <PageHeader location={access.workspace.type === "PERSONAL" ? "My Space" : access.workspace.name} locationHref={`/w/${access.workspace.id}/${access.workspace.type === "PERSONAL" ? "home" : "sources"}`} title="Knowledge" />
+      <PageHeader location={access.workspace.type === "PERSONAL" ? "My Space" : access.workspace.name} locationHref={workspacePath(access.workspace.id, access.workspace.type === "PERSONAL" ? "/home" : "/sources")} title="Knowledge" />
       <EmptyState
         icon={FileText} illustration={<Illustration kind="start" importFirst={first?.id !== "create.document"} />}
         title="No documents yet"

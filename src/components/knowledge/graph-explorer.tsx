@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { Illustration } from "@/components/knowledge/illustration";
 import { Orbit } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -203,7 +204,7 @@ export function GraphExplorer({
             </p>
             {firstDocumentHref ? <Link className={buttonClasses({ variant: "secondary", className: "mt-4" })} href={firstDocumentHref}>Open a document</Link> : null}
             {data.nodes.length > 0 ? (
-              <Link href={`/w/${workspaceId}/graph${graphQuery({ ...filters, view: "list" })}`} prefetch={false} className="mt-4 rounded-md text-body text-kh-link underline underline-offset-2 kh-focus-ring">
+              <Link href={workspacePath(workspaceId, `/graph${graphQuery({ ...filters, view: "list" })}`)} prefetch={false} className="mt-4 rounded-md text-body text-kh-link underline underline-offset-2 kh-focus-ring">
                 See the {data.nodes.length} {data.nodes.length === 1 ? "document" : "documents"} as a list
               </Link>
             ) : null}

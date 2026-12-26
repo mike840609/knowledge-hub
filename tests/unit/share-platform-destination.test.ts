@@ -14,3 +14,14 @@ it.each(["WORKSPACE_ACCESS_DENIED", "DOCUMENT_NOT_FOUND", "SOURCE_NOT_FOUND", "I
 it("does not hide database failures as missing access", async () => {
   await expect(sharePlatformDestination(caller, "doc", "personal", { getDocument: vi.fn().mockRejectedValue(new Error("database unavailable")) })).rejects.toThrow("database unavailable");
 });
+
+it("opens the thread only on an authorized document, never on the fallback home", async () => {
+  const thread = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
+  const getDocument = vi.fn()
+    .mockResolvedValueOnce({ workspaceId: "ws", sourceId: "source", documentId: "doc" })
+    .mockRejectedValueOnce(new DomainError("WORKSPACE_ACCESS_DENIED", "Denied"));
+  expect(await sharePlatformDestination(caller, "doc", "me", { getDocument }, thread))
+    .toBe(`/w/ws/knowledge/source/doc?thread=${thread}`);
+  expect(await sharePlatformDestination(caller, "doc", "me", { getDocument }, thread))
+    .toBe("/w/me/home");
+});

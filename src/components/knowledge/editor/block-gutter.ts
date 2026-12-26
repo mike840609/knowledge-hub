@@ -210,7 +210,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const at = headingPosition();
         const slug = at === null ? null : headingSlugAt(view, at);
         closeMenu();
-        if (slug !== null) copyLink(window.location.pathname, slug);
+        if (slug !== null) copyLink(linkTo?.() ?? window.location.pathname, slug);
         focusGripOrText();
       }
       function runTurn(kind: BlockKind, label: string) {

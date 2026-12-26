@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { History } from "lucide-react";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
@@ -39,7 +40,7 @@ export function ImportHistory({ runs, workspaceId, actors = {} }: { runs: SyncRu
               {actors[run.triggeredBy] ?? UNKNOWN_RUN_ACTOR}
             </p>
           </div>
-          {workspaceId ? <Link className="shrink-0 rounded-md text-caption text-kh-link kh-focus-ring" href={`/w/${workspaceId}/sources/${run.sourceId}/runs/${run.id}`}>View sync details</Link> : null}
+          {workspaceId ? <Link className="shrink-0 rounded-md text-caption text-kh-link kh-focus-ring" href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}>View sync details</Link> : null}
         </li>
       ))}
     </ul>

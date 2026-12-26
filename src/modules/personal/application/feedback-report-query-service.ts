@@ -1,6 +1,7 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import {
   FEEDBACK_ISSUE_PAGE_SIZE,
+  feedbackPagePath,
   parseFeedbackIssueFilter,
   type FeedbackCategory,
   type FeedbackStatus,
@@ -36,7 +37,7 @@ function toView(row: FeedbackIssueRecord, callerId: string): FeedbackIssueView {
     userName: row.userName,
     category: row.category,
     description: row.description,
-    pagePath: row.pagePath,
+    pagePath: feedbackPagePath(row.pagePath),
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     // The reporter's id never leaves the application boundary.

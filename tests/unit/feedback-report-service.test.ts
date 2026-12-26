@@ -52,3 +52,14 @@ describe("FeedbackReportService", () => {
     await expect(service.submit(fixtureCaller(), valid)).resolves.toEqual({ id: "report-21" });
   });
 });
+
+it.each([
+  "/s/6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f",
+  "/s/bxwsnkxeS4qdLjobLD1OXw/open",
+  "/shares/bxwsnkxeS4qdLjobLD1OXw",
+  "/w/my-space/shares/6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f",
+])("does not persist a share credential from %s", async pagePath => {
+  const store = new MemoryStore();
+  await new FeedbackReportService(store).submit(fixtureCaller(), { ...valid, pagePath });
+  expect(store.reports[0].pagePath).toBe("/shares");
+});

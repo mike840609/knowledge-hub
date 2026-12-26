@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import { cache } from "react";
 import { findFirstReadableDocument, sortSourcesByName } from "@/lib/knowledge-navigation";
 import { isHiddenReadFailure } from "./read-errors";
@@ -28,6 +29,13 @@ export type KnowledgeDocumentModel = {
  */
 export type RevisionSummary = KnowledgeRevisionSummary;
 
+/** Share the authorization and current-revision read within one server render only. */
+export const getRouteDocument = cache(async (documentId: string, includeArchived: boolean | undefined) => {
+  const services = applicationServices();
+  const { caller } = await services.establishTrustedCaller();
+  return services.queries.getDocument(caller, documentId, { includeArchived });
+});
+
 /**
  * Task 5 read model: Workspace/Source-scoped Document load. Trusted caller
  * identity comes from the provider and the query service re-enforces
@@ -45,7 +53,7 @@ export async function getKnowledgeDocumentModel(
   try {
     const services = applicationServices();
     const { caller } = await services.establishTrustedCaller();
-    const view = await services.queries.getDocument(caller, documentId, { includeArchived: input.includeArchived });
+    const view = await getRouteDocument(documentId, input.includeArchived);
     if (view.workspaceId !== workspaceId || view.sourceId !== sourceId) return null;
     const [revisions, selectedRevision, sourcePath] = await Promise.all([
       services.queries.listRevisionSummaries(caller, documentId, { includeArchived: input.includeArchived }),
@@ -213,7 +221,7 @@ export async function findReadableDocumentHref(workspaceId: string, documentId: 
     const services = applicationServices();
     const { caller } = await services.establishTrustedCaller();
     const view = await services.queries.getDocument(caller, documentId, {});
-    return view.workspaceId === workspaceId ? `/w/${workspaceId}/knowledge/${view.sourceId}/${view.documentId}` : null;
+    return view.workspaceId === workspaceId ? documentPath(workspaceId, view.sourceId, view.documentId) : null;
   } catch {
     return null;
   }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { urlCode } from "../fixtures/url";
 import { editorViewCtx } from "@milkdown/kit/core";
 import { redo, undo } from "@milkdown/kit/prose/history";
 import { TextSelection } from "@milkdown/kit/prose/state";
@@ -108,4 +109,34 @@ it("drops the menu when the caret moves", async () => {
   expect(choices()).not.toBeNull();
   caretAt(view, 1);
   expect(choices()).toBeNull();
+});
+
+it("resolves a compact document link in the current personal shell without sending the short id to the API", async () => {
+  const shell = document.body.appendChild(document.createElement("main"));
+  shell.id = "kh-workspace-main";
+  shell.dataset.workspaceId = workspaceId;
+  shell.dataset.workspaceType = "PERSONAL";
+  history.replaceState({}, "", "/d/AZLzpFtsfY6fASNFZ4mrzQ");
+  const fetch = vi.fn(async () => Response.json({ documentId, workspaceId, sourceId, title: "Field guide", pageIcon: null, mention: true }));
+  vi.stubGlobal("fetch", fetch);
+  const { view } = await open("");
+  paste(view, { "text/plain": location.origin + "/d/" + urlCode(documentId) });
+  await vi.waitFor(() => expect(choice("Mention page")?.textContent).toContain("Field guide"));
+  expect(fetch).toHaveBeenCalledWith(`/api/documents/${documentId}/peek?paste`, expect.anything());
+});
+
+it("never treats a personal URL as a page mention inside a Team workspace", async () => {
+  const shell = document.body.appendChild(document.createElement("main"));
+  shell.id = "kh-workspace-main";
+  shell.dataset.workspaceId = workspaceId;
+  shell.dataset.workspaceType = "TEAM";
+  history.replaceState({}, "", path);
+  const fetch = vi.fn(async () => Response.json({ documentId, workspaceId, sourceId, title: "Team note", pageIcon: null, mention: true }));
+  vi.stubGlobal("fetch", fetch);
+  const { view } = await open("");
+  paste(view, { "text/plain": location.origin + "/d/" + urlCode(documentId) });
+  await Promise.resolve();
+  expect(choice("Bookmark")).toBeDefined();
+  expect(fetch).not.toHaveBeenCalled();
+  expect(choice("Mention page")).toBeUndefined();
 });

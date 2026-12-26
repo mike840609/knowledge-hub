@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { describe, expect, it } from "vitest";
 import { googleGate, isGooglePublicPath, isSharedReturn, safeReturnTo } from "@/lib/auth-paths";
 import { shareDiscussionHref } from "@/lib/share-paths";
@@ -95,8 +96,18 @@ describe("returning to a shared folder page", () => {
     });
   });
 
+  it.each(["?d=", "?d=x&next=https://evil.test", `?d=${uuid}&d=${uuid}`])(
+    "does not turn a malformed selection into a valid landing page after login: %s", search => {
+      for (const pathname of ["/s/token/open", "/shares/token", "/w/ws1/shares/token"]) {
+        expect(googleGate({ pathname, search, hasSession: false })).toEqual({
+          kind: "redirect", location: "/login?returnTo=%2F",
+        });
+      }
+    },
+  );
+
   it("any other query on `/open` is dropped, not carried into the return", () => {
-    expect(googleGate({ pathname: "/s/token/open", search: "?d=x&next=https://evil.test", hasSession: false })).toEqual({
+    expect(googleGate({ pathname: "/s/token/open", search: "?next=https://evil.test", hasSession: false })).toEqual({
       kind: "redirect",
       location: "/login?returnTo=%2Fs%2Ftoken%2Fopen",
     });
@@ -150,16 +161,25 @@ describe("returning to a discussion link (?thread=)", () => {
   it.each([
     `/w/ws1/knowledge/src1/doc?d=${uuid}`,
     `/w/ws1/shares/tok/extra?d=${uuid}`,
-    `/w/ws1/shares/tok?d=bad&thread=${threadId}`,
-    `/w/ws1/shares/tok?d=${uuid}&thread=bad`,
-    `/w/ws1/shares/tok?d=${uuid}&d=${uuid}`,
-    `/w/ws1/shares/tok?d=${uuid}&thread=${threadId}&extra=1`,
   ])("drops unsupported workspace queries from %s", (destination) => {
     const { pathname, search } = new URL(destination, "https://hub.example");
     expect(safeReturnTo(destination)).toBe("/");
     expect(googleGate({ pathname, search, hasSession: false })).toEqual({
       kind: "redirect",
       location: `/login?returnTo=${encodeURIComponent(pathname)}`,
+    });
+  });
+
+  it.each([
+    [`?d=bad&thread=${threadId}`, "/"],
+    [`?d=${uuid}&d=${uuid}`, "/"],
+    [`?d=${uuid}&thread=bad`, `/w/ws1/shares/tok?d=${urlCode(uuid)}`],
+    [`?d=${uuid}&thread=${threadId}&extra=1`, `/w/ws1/shares/tok?d=${urlCode(uuid)}&thread=${threadId}`],
+  ])("only carries a validated reader selection through sign-in for %s", (search, target) => {
+    const pathname = "/w/ws1/shares/tok";
+    expect(safeReturnTo(pathname + search)).toBe("/");
+    expect(googleGate({ pathname, search, hasSession: false })).toEqual({
+      kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}`,
     });
   });
 

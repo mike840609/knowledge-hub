@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -419,7 +420,7 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
       ? { title: "No discussions match these filters.", detail: null }
       : { title: "No discussions yet.", detail: "Comments on your shared documents, replies in discussions you follow, and mentions will appear here." };
 
-  const header = <PageHeader location="My Space" locationHref={`/w/${workspaceId}/home`} title="Inbox" actions={
+  const header = <PageHeader location="My Space" locationHref={workspacePath(workspaceId, "/home")} title="Inbox" actions={
     <div className="flex items-center gap-2">
       <Button variant="ghost" icon aria-label="Refresh discussions" onClick={refresh} disabled={loading || busy}><RefreshCw size={16} /></Button>
       <Button variant="ghost" onClick={() => void markAll()} disabled={busy || badge === 0}><CheckCheck size={16} />Mark all read</Button>

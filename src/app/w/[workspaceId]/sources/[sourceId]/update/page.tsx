@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { PageHeader } from "@/components/shell/page-header";
 import { FolderImportForm } from "@/components/imports/folder-import-form";
@@ -27,7 +28,7 @@ export default async function WorkspaceSourceUpdatePage({
   return (
     <div className="kh-page pb-6">
       <TabTitle name={`Update from folder: ${model.source.name}`} />
-      <PageHeader location={model.source.name} locationHref={`/w/${workspaceId}/sources/${sourceId}`} title="Update from folder" />
+      <PageHeader location={model.source.name} locationHref={workspacePath(workspaceId, `/sources/${sourceId}`)} title="Update from folder" />
       <div className="mt-5">
         {model.actions.canImport ? <FolderImportForm
           target={{ kind: "existing", workspaceId, sourceId: model.source.id, sourceName: model.source.name }}

@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -118,7 +119,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     const draft = bufferTyping({ text: titleField.current?.value, body: bodyField.current?.value, entered: entered.current, keepFocus: true });
     carry.current = draft;
     arriving = { documentId: created.documentId, draft, at: Date.now() };
-    const href = `/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`;
+    const href = documentPath(workspaceId, created.sourceId, created.documentId);
     refreshOnArrival(href);
     router.replace(href);
   }, [created, composing, router, workspaceId]);

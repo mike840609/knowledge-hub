@@ -1,5 +1,7 @@
 "use client";
 
+import { shareAddress } from "@/lib/share-paths";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe, LockKeyhole, Users } from "lucide-react";
 import { Dialog } from "@base-ui-components/react/dialog";
@@ -47,7 +49,7 @@ const MODES: readonly { value: Mode; label: string; hint: string }[] = [
 ];
 
 /** What a holder is given: a named share opens through the sign-in-aware route. */
-const sharePath = (link: ShareLink) => (link.audience === "NAMED" ? `${link.path}/open` : link.path);
+const sharePath = (link: ShareLink) => shareAddress(link.path, link.audience);
 
 const EXPIRY_OPTIONS = [
   { days: 1, label: "1 day" },
@@ -270,10 +272,10 @@ export function ShareLinkDialog({
         )}
         <div className="flex w-full flex-col items-end gap-3 sm:flex-row sm:items-start sm:justify-between">
           <Dialog.Description className="min-w-0 text-body-sm text-kh-text-muted">
-            {audienceSummary} {isDocument ? "Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
+            {audienceSummary} {isDocument ? "This link shares only this document. Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
             {!named && reviewCapability.read && <> Anyone with a valid link can read existing comments.{reviewCapability.write ? " Sign in to add comments and replies." : " Adding comments is currently disabled."}</>}
           </Dialog.Description>
-          <Button type="submit" disabled={busy || !target || (isDocument && !links) || (named && recipients.length === 0)}>{busy ? "Creating…" : "Create link"}</Button>
+          <Button type="submit" disabled={busy || !target || (isDocument && !links) || (named && recipients.length === 0)}>{busy ? "Creating…" : "Create share link"}</Button>
         </div>
       </form>
     );
@@ -292,7 +294,7 @@ export function ShareLinkDialog({
   const linkRows = (items: ShareLink[]) => items.length > 0 && (
     <ul className="divide-y divide-kh-border rounded-md border border-kh-border">
       {items.map((link) => (
-        <li key={link.id} className="space-y-2 px-3 py-2" data-share-link={link.path}>
+        <li key={link.id} className="space-y-2 px-3 py-2" data-share-link={shareAddress(link.path)}>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <div className="min-w-0 flex-1">
               <p className="truncate text-body text-kh-text">
@@ -308,7 +310,7 @@ export function ShareLinkDialog({
               <Button variant="ghost" size="sm" type="button" aria-expanded={managing === link.id} onClick={() => setManaging((open) => (open === link.id ? null : link.id))}>Manage people</Button>
             ) : null}
             <Button variant={created === link.id ? "primary" : "secondary"} size="sm" type="button" onClick={() => void copy(link)}>
-              {copied === link.id ? "Copied" : "Copy link"}
+              {copied === link.id ? "Copied" : "Copy share link"}
             </Button>
             {confirmingRevoke === link.id ? (
               <span className="flex items-center gap-1">

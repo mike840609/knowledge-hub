@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { Illustration } from "@/components/knowledge/illustration";
 import { History } from "lucide-react";
 import Link from "next/link";
@@ -33,7 +34,7 @@ export function UpdatesList({
             <div className="flex items-baseline justify-between gap-3 pb-1">
               <Link
                 className="text-body font-medium text-kh-text hover:underline"
-                href={`/w/${workspaceId}/sources/${run.sourceId}/runs/${run.id}`}
+                href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
               >
                 {sourceName} · Added {added}, updated {updated}
               </Link>
@@ -42,11 +43,11 @@ export function UpdatesList({
               </span>
             </div>
             <ul className="-mx-3 space-y-0.5">
-              {changes.map((c) => (
+              {changes.map((c) => c.documentId && (
                 <li key={c.id} className="kh-interactive-row relative px-3 py-2">
                   <Link
                     className="flex gap-2 text-body text-kh-text"
-                    href={`/w/${workspaceId}/knowledge/${run.sourceId}/${c.documentId}?revision=${c.afterRevisionNo}`}
+                    href={`${documentPath(workspaceId, run.sourceId, c.documentId)}?revision=${c.afterRevisionNo}`}
                   >
                     {/* Unread is a dot in the row's gutter, so titles and paths keep one left edge; a read row says nothing. */}
                     {c.unread ? <span aria-hidden="true" className="absolute left-0 top-4 size-1.5 rounded-full bg-kh-primary" /> : null}
@@ -65,7 +66,7 @@ export function UpdatesList({
             {totalChanges > changes.length ? (
               <Link
                 className="block py-2 text-caption text-kh-link"
-                href={`/w/${workspaceId}/sources/${run.sourceId}/runs/${run.id}`}
+                href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
               >
                 View all changes
               </Link>
@@ -83,7 +84,7 @@ export function UpdatesList({
         {filtered ? "Show all updates to include read changes and other folders." : "Applied folder imports that add or update active documents appear here."}
         {page.nextCursor ? " Older updates may contain more changes." : ""}
       </>}
-      action={<Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/${showAll ? "updates" : "sources"}`}>
+      action={<Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(workspaceId, showAll ? "/updates" : "/sources")}>
         {showAll ? "Show all updates" : "Manage folders"}
       </Link>}
     />

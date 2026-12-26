@@ -153,6 +153,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"開啟 Tasks"},{target:"taskSetup",label:"設定 Task export"}]),
       section("sharing-export","分享、匯出與使用範圍",[
+        "Copy private link 只複製私人網址，不會授權他人閱讀。要分享給別人，請開啟 Share link…，選好對象後按 Create share link，再按 Copy share link。",
+        "資料夾或來源分享網址中的 ?d= 只指定先開啟哪篇文章，讀者仍能瀏覽整個分享範圍。若只想分享一篇，請在該篇文章建立分享連結。",
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
         "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Saved shares，或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
@@ -311,7 +313,9 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]}]:[]),
       ],[{target:"tasks",label:"Open Tasks"},{target:"taskSetup",label:"Set up export"}]),
       section("sharing-export","Share, export and workspace scope",[
-        "Choose an audience for a new link at the top. Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
+        "Copy private link copies the page address without granting access. To share the note, open Share link…, choose the audience, select Create share link, then Copy share link.",
+        "On a shared folder or source, ?d= selects the first article a reader sees. The whole shared collection remains accessible. To share just one article, create the link on that article.",
+        "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
         "Manage expiry and revocation in Share link. Open Shares for My shares, Saved shares, or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
         "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",

@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
@@ -102,7 +103,7 @@ export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compa
       await rememberFolderHandle(sourceId, remembered.handle, remembered.rootName);
       assertAllowed();
       setStatus("Opening preview… Review changes and select Apply to update this source.");
-      router.push(`/w/${workspaceId}/sources/imports/${snapshotId}`);
+      router.push(workspacePath(workspaceId, `/sources/imports/${snapshotId}`));
     } catch (error) {
       if (!mountedRef.current) return;
       if (controller.signal.aborted) { setStatus("Checking cancelled. No changes were applied."); return; }
@@ -119,7 +120,7 @@ export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compa
   if (!confirmed || !access.actions.canImport) return null;
   if (!meta) return null;
 
-  const updateHref = `/w/${workspaceId}/sources/${sourceId}/update`;
+  const updateHref = workspacePath(workspaceId, `/sources/${sourceId}/update`);
   return (
     <span className={compact ? "contents" : "flex flex-wrap items-center gap-2"}>
       <Tooltip label={compact ? `Check for changes — scan ${meta.rootName}, then preview changes before Apply` : `Check for changes - re-scan ${meta.rootName}`}>

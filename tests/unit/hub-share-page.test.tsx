@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { isValidElement, type ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,14 +7,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * is read"): the caller's own shell only, judged as `/s/<token>` is, one counted read per visit, and
  * the recipient's Inbox entry cleared.
  */
-const fixture = vi.hoisted(() => ({ read: vi.fn(), markEventRead: vi.fn() }));
+const fixture = vi.hoisted(() => ({ read: vi.fn(), markEventRead: vi.fn(), mine: "mine", path: "" }));
 vi.mock("@/server/share-read", () => ({ getSharedForViewer: fixture.read }));
 vi.mock("@/server/composition", () => ({
   applicationServices: () => ({
-    establishTrustedCaller: async () => ({ caller: { identity: { id: "reader" } }, personalWorkspace: { id: "mine" } }),
+    establishTrustedCaller: async () => ({ caller: { identity: { id: "reader" } }, personalWorkspace: { id: fixture.mine } }),
     reviews: { markEventRead: fixture.markEventRead },
   }),
 }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-hub-path": fixture.path }) }));
 vi.mock("next/navigation", () => ({
   redirect: (destination: string) => { throw new Error(`redirect:${destination}`); },
   notFound: () => { throw new Error("notFound"); },
@@ -95,7 +97,7 @@ describe("/w/:ws/shares/:token", () => {
     const page = await HubSharePage(props("mine", inFolder));
     expect(fixture.read).toHaveBeenCalledWith("tok", "reader", inFolder);
     expect(isValidElement(page) && page.type).toBe(SharedFolderPage);
-    expect((page as ReactElement).props).toMatchObject({ token: "tok", platformEntry: null, pagePath: "/w/mine/shares/tok", signInHref: `/w/mine/shares/tok?d=${inFolder}` });
+    expect((page as ReactElement).props).toMatchObject({ token: "tok", platformEntry: null, pagePath: "/w/mine/shares/tok", signInHref: `/w/mine/shares/tok?d=${urlCode(inFolder)}` });
     expect(fixture.markEventRead).toHaveBeenCalledWith({ identity: { id: "reader" } }, "shared:link-2");
   });
 
@@ -103,7 +105,7 @@ describe("/w/:ws/shares/:token", () => {
     fixture.read.mockResolvedValue(folderView);
     const thread = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
     const page = await HubSharePage({ ...props(), searchParams: Promise.resolve({ d: inFolder, thread }) });
-    expect((page as ReactElement).props).toMatchObject({ signInHref: `/w/mine/shares/tok?d=${inFolder}&thread=${thread}` });
+    expect((page as ReactElement).props).toMatchObject({ signInHref: `/w/mine/shares/tok?d=${urlCode(inFolder)}&thread=${thread}` });
   });
 
   it("offers Download Markdown, and no Save, on a named document", async () => {
@@ -126,4 +128,21 @@ describe("/w/:ws/shares/:token", () => {
     const page = SharedFolderPage({ token: "tok", shared: { ...folderView, document: null } as never, platformEntry: null, signInHref: "/" });
     expect(elements(page).some((element) => element.type === SharedDownloadButton)).toBe(false);
   });
+});
+
+it("does not count or mark a shared note read during an old personal URL redirect", async () => {
+  const w = "0199f100-0000-7000-8000-000000000001";
+  const token = "6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f";
+  fixture.mine = w;
+  fixture.path = `/w/${w}/shares/${token}`;
+  try {
+    const page = { params: Promise.resolve({ workspaceId: w, token }) };
+    await generateMetadata(page);
+    await expect(HubSharePage(page)).rejects.toThrow(`redirect:/shares/${urlCode(token)}`);
+    expect(fixture.read).not.toHaveBeenCalled();
+    expect(fixture.markEventRead).not.toHaveBeenCalled();
+  } finally {
+    fixture.path = "";
+    fixture.mine = "mine";
+  }
 });

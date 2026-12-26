@@ -6,6 +6,7 @@ import { useFullWidth } from "./use-full-width";
 /** Shared geometry for a document and its loading state. */
 export function DocumentPane({
   children,
+  documentHref,
   outline,
   inspector,
   inspectorOpen = false,
@@ -17,6 +18,8 @@ export function DocumentPane({
   loading = false,
 }: {
   children: ReactNode;
+  /** Authorized destination used for links copied from the displayed document. */
+  documentHref?: string;
   outline?: ReactNode;
   inspector?: ReactNode;
   inspectorOpen?: boolean;
@@ -30,7 +33,7 @@ export function DocumentPane({
   const fullWidth = useFullWidth();
   return (
     <div data-document-pane className="flex h-full min-h-0 overflow-hidden bg-kh-bg">
-      <div ref={contentRef} role="region" aria-label="Document content" aria-busy={loading || undefined} data-focused-reading={focusMode || undefined}
+      <div ref={contentRef} data-document-href={documentHref} role="region" aria-label="Document content" aria-busy={loading || undefined} data-focused-reading={focusMode || undefined}
         data-focus-font={preferences?.font} data-focus-size={preferences?.size}
         data-focus-narrow={preferences?.narrow || undefined} data-focus-relaxed={preferences?.relaxed || undefined}
         data-width-pending={fullWidth === undefined || undefined} data-full-width={(!focusMode && fullWidth) || undefined} tabIndex={0}

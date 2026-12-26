@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import type { Pool } from "mariadb";
@@ -299,7 +300,7 @@ describe("mentions in the Inbox", () => {
     expect(await unread(f)).toEqual([{
       id: `mention:${commentId}`, kind: "MENTION", workspaceId: "", documentId: "", sourceId: "", documentTitle: "Review",
       threadId, commentId, authorName: "Bob", excerpt: "Alice, please check this passage", createdAt: at(10), readAt: null,
-      threadStatus: "OPEN", token: f.token, linkAvailable: true, href: `/s/${f.token}?thread=${threadId}`,
+      threadStatus: "OPEN", token: f.token, linkAvailable: true, href: `/s/${urlCode(f.token)}?thread=${threadId}`,
     }]);
     expect(await count(f)).toBe(1);
     expect(mentionsOf(await f.service.listUnreadForOwner(callers(f).carol))).toEqual([]);

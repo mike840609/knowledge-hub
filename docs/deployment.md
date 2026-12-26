@@ -21,6 +21,7 @@ Open **http://127.0.0.1:3000**. Enter any username and the `KH_SITE_PASSWORD` va
 - The app binds to loopback. All signed-in visitors share one Local identity. Keep this setup private. For remote personal use, tunnel over SSH. Use a trusted identity provider for shared deployments. Public share links and token-protected agent APIs follow the [existing access rules](operations/vercel-layerbase.md).
 - MariaDB 10.11 stores data in a dedicated named volume with no published database port. The app checks the migration ledger and applies pending migrations before serving traffic. No demo documents are seeded.
 - To change the port, add `KH_PORT=3100` to `.env.self-hosted` and start again. Optional `KH_REVIEW_WRITES_ENABLED=true` enables comments. Set `KH_PUBLIC_ORIGIN` only if the browser uses a different origin.
+- To resume generating long links, set `KH_COMPACT_URLS_ENABLED=false` in `.env.self-hosted` and run `bash scripts/self-host.sh up --no-build --pull never`. Both link formats remain readable. Remove the setting and rerun the command to resume short links.
 - Check `bash scripts/self-host.sh compose ps` and `curl -fsS http://127.0.0.1:3000/api/health`. Stop with `bash scripts/self-host.sh compose down`. Keep the volume. Never use `down -v` on a live installation.
 
 ### Prebuilt image
@@ -53,9 +54,15 @@ npm run start
 
 The reader must return the company account name as `account` and the optional English display name as `name_en`, alongside the subject, employee id, name, org code, and group IDs.
 
-Shared-page **Open in Knowledge Hub** and **Get started** links navigate to `KM_PUBLIC_ORIGIN` with a full browser navigation when it is configured, so the company Gateway at that origin can challenge anonymous users for SSO. The entry URL carries `returnTo=/s/:token/open`; the Gateway must preserve this query string through SSO. After authentication, the Hub accepts only a share-opening path and resumes the existing link-validity and document-access checks. Invalid or absent continuation parameters fall back to the ordinary home destination. Without `KM_PUBLIC_ORIGIN`, these links keep the local `/s/:token/open` flow.
+When `KM_PUBLIC_ORIGIN` is configured, the shared reader sends **Open in Knowledge Hub**, **Get started** and sign-in links to that origin through full browser navigation. Preserve the URL-encoded `returnTo` query through SSO, including any selected document (`d`) and discussion (`thread`). The Hub validates the shared reader or opening route and checks access again after sign-in. Without a public origin the same flow uses the local site.
 
 </details>
+
+**Rolling out shorter URLs**
+
+The default personal deployment uses `/d/<code>` for private notes and `/s/<code>` for shared content. Codes are case-sensitive. Configure the proxy to pass the existing UUID form and the new 22-character Base64url form unchanged, including `-` and `_`. Keep `/d/*`, `/shares/*` and `/s/<code>/open` behind sign-in. Treat the full sharing address as a credential in access logs, analytics and support reports.
+
+For a rolling update, first set `KM_COMPACT_URLS_ENABLED=false` on every instance. Once every instance can read both forms, remove the override and restart. To switch output back, set it to `false` again and restart while retaining both readers. Team access and the database schema stay unchanged. See the [URL design](superpowers/specs/2026-12-26-compact-urls-design.md).
 
 **Production checklist**
 

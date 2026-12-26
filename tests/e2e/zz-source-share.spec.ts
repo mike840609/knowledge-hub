@@ -1,3 +1,4 @@
+import { idFromUrlCode, urlCode } from "../fixtures/url";
 import { expect, test, type Page } from "./fixtures/test";
 import { mySpace, ROUND_TRIP, unique } from "./fixtures/organize";
 import { chooseDisplay } from "./fixtures/select-menu";
@@ -43,11 +44,11 @@ test.describe("source share link", () => {
     await sourceRow.getByRole("button", { name: `Share source ${name}` }).click();
     const dialog = page.getByRole("dialog", { name: `Share source ${name}` });
     await dialog.getByLabel(/Label/).fill("for readers");
-    await dialog.getByRole("button", { name: "Create link" }).click();
+    await dialog.getByRole("button", { name: "Create share link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("for readers", ROUND_TRIP);
     const path = (await item.getAttribute("data-share-link"))!;
-    await item.getByRole("button", { name: "Copy link" }).click();
+    await item.getByRole("button", { name: "Copy share link" }).click();
     await expect(item.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${new URL(page.url()).origin}${path}`);
     await page.keyboard.press("Escape");
@@ -63,7 +64,7 @@ test.describe("source share link", () => {
     // The sidebar is an entry point of its own: make a link here, then revoke it so the
     // Sources-page link stays the only one this source has.
     await sidebarDialog.getByLabel(/Label/).fill("from sidebar");
-    await sidebarDialog.getByRole("button", { name: "Create link" }).click();
+    await sidebarDialog.getByRole("button", { name: "Create share link" }).click();
     const fromSidebar = sidebarDialog.locator("[data-share-link]").filter({ hasText: "from sidebar" });
     await expect(fromSidebar).toBeVisible(ROUND_TRIP);
     await fromSidebar.getByRole("button", { name: "Revoke", exact: true }).click();
@@ -85,7 +86,7 @@ test.describe("source share link", () => {
       await tree.getByRole("link", { name: deep, exact: true }).click();
       await expect(reader).toHaveURL(/\?d=/);
       deepId = new URL(reader.url()).searchParams.get("d")!;
-      expect(deepId).toMatch(/^[0-9a-f-]{36}$/);
+      expect(deepId).toMatch(/^[A-Za-z0-9_-]{21}[AQgw]$/);
       await expect(reader.getByRole("heading", { level: 1 })).toHaveText(deep);
       const article = reader.locator("article").first();
       await expect(article.getByText(outside, { exact: true })).toBeVisible();
@@ -97,7 +98,7 @@ test.describe("source share link", () => {
       const introId = new URL(reader.url()).searchParams.get("d")!;
       const unknown = await unavailable(reader, `${base}/s/${crypto.randomUUID()}`);
       const foreign = await createReviewDocument(page.request);
-      for (const id of [outsideId, foreign.documentId, "junk"]) expect(await unavailable(reader, `${base}${path}?d=${id}`)).toBe(unknown);
+      for (const id of [outsideId, urlCode(outsideId), foreign.documentId, urlCode(foreign.documentId), "junk"]) expect(await unavailable(reader, `${base}${path}?d=${id}`)).toBe(unknown);
       await reader.setViewportSize({ width: 390, height: 844 });
       await reader.goto(`${base}${path}?d=${introId}`);
       const disclosure = reader.getByRole("button", { name: "Source contents" });
@@ -134,7 +135,7 @@ test.describe("source share link", () => {
     const shares = page.getByRole("list", { name: "Share links" });
     const shareRow = shares.getByRole("listitem").filter({ has: page.getByRole("link", { name: `Source ${name}`, exact: true }) });
     await expect(shareRow.getByRole("link", { name: /unread comments for/ })).toContainText("1 new", ROUND_TRIP);
-    await page.goto(`/w/${workspace}/knowledge/${sourceId}/${deepId}`);
+    await page.goto(`/w/${workspace}/knowledge/${sourceId}/${idFromUrlCode(deepId)}`);
     await page.locator("main").getByRole("button", { name: "Share link…" }).click();
     await expect(page.getByRole("list", { name: "Also shared through sources" })).toContainText("Also visible through the shared source", ROUND_TRIP);
     await page.keyboard.press("Escape");

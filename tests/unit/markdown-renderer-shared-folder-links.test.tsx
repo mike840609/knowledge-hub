@@ -73,7 +73,7 @@ describe("sharedFolderLinks", () => {
   it("points each in-folder link at the folder page's ?d=, with no preview id and no other-documents count", () => {
     const built = sharedFolderLinks("tok", [{ lookupKey: linkLookupKey("WIKI", "In"), documentId: "0192f3a4-5b6c-7d8e-9f01-23456789abcd", title: "In" }]);
     expect(built).toEqual({
-      [linkLookupKey("WIKI", "In")]: { status: "RESOLVED", basePath: "/s/tok?d=0192f3a4-5b6c-7d8e-9f01-23456789abcd", title: "In", ambiguousWith: 0 },
+      [linkLookupKey("WIKI", "In")]: { status: "RESOLVED", basePath: "/s/tok?d=AZLzpFtsfY6fASNFZ4mrzQ", title: "In", ambiguousWith: 0 },
     });
     const html = render("[[In]]", built);
     expect(html).not.toContain("share this name");

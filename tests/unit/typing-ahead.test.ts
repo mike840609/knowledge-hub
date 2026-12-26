@@ -88,6 +88,12 @@ describe("typing ahead of a new note", () => {
   });
 
   it("knows the new-note address, but not the compose form", () => {
+    expect(isNewNoteHref("/new")).toBe(true);
+    expect(isNewNoteHref("/new?folder=x")).toBe(true);
+    expect(isNewNoteHref("/new?title=compose")).toBe(true);
+    expect(isNewNoteHref("/new?compose")).toBe(false);
+    expect(isNewNoteHref("/new?folder=x&compose=")).toBe(false);
+    expect(isNewNoteHref("/somewhere/new")).toBe(false);
     expect(isNewNoteHref("/w/a/knowledge/new")).toBe(true);
     expect(isNewNoteHref("/w/a/knowledge/new?folder=x")).toBe(true);
     expect(isNewNoteHref("/w/a/knowledge/new?compose")).toBe(false);

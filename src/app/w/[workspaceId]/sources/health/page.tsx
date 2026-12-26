@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { redirect } from "next/navigation";
 
 /**
@@ -6,5 +7,5 @@ import { redirect } from "next/navigation";
  */
 export default async function SourceHealthRedirect({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
-  redirect(`/w/${workspaceId}/sources?sync=folders`);
+  redirect(workspacePath(workspaceId, "/sources?sync=folders"));
 }

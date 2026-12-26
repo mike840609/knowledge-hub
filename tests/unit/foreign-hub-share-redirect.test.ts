@@ -9,8 +9,8 @@ const OWN = "0199f300-0000-7000-8000-00000000000b";
 /** Named-recipient share spec, "Where a NAMED share is read": a copied Hub reader URL on someone else's Workspace. */
 describe("foreignHubShareRedirect", () => {
   it("sends a share reader path to the caller's own Workspace, keeping the whole query", () => {
-    expect(foreignHubShareRedirect(`/w/other/shares/${TOKEN}`, OWN)).toBe(`/w/${OWN}/shares/${TOKEN}`);
-    expect(foreignHubShareRedirect(`/w/other/shares/${TOKEN}?d=doc&thread=t`, OWN)).toBe(`/w/${OWN}/shares/${TOKEN}?d=doc&thread=t`);
+    expect(foreignHubShareRedirect(`/w/other/shares/${TOKEN}`, OWN)).toBe(`/shares/Lxx-mks9TF6fanuMnQ4fKg`);
+    expect(foreignHubShareRedirect(`/w/other/shares/${TOKEN}?d=doc&thread=t`, OWN)).toBe(`/shares/Lxx-mks9TF6fanuMnQ4fKg?d=doc&thread=t`);
   });
 
   it("leaves every other path alone, so it stays a 404", () => {

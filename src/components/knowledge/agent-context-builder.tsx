@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath } from "@/lib/hub-paths";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { Illustration } from "@/components/knowledge/illustration";
 import { FileText, Search } from "lucide-react";
@@ -70,7 +71,7 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
           <input type="checkbox" aria-label={`Select ${d.title} · ${d.sourceName}${d.sourcePath ? ` · ${d.sourcePath}` : ""}`} checked={selected.includes(d.documentId)} disabled={busy || (!selected.includes(d.documentId) && selected.length >= 20)} onChange={() => toggle(d.documentId)} />
           <span className="min-w-0"><span className="block truncate text-kh-text">{d.title}</span><span className="block truncate text-caption text-kh-text-muted">{[d.sourceName, d.sourcePath].filter(Boolean).join(" · ")}</span></span>
         </label>
-        <Link data-list-row className="kh-focus-ring rounded-md text-caption text-kh-link" href={`/w/${workspaceId}/knowledge/${d.sourceId}/${d.documentId}`}>Read</Link>
+        <Link data-list-row className="kh-focus-ring rounded-md text-caption text-kh-link" href={documentPath(workspaceId, d.sourceId, d.documentId)}>Read</Link>
       </li>)}
     </ul>
     {!matches.length ? <EmptyState icon={Search} title="No matching documents." description="Try another title, source or path. Clearing this search keeps your selected documents." action={<Button variant="secondary" onClick={() => setQuery("")}>Clear search</Button>} /> : null}

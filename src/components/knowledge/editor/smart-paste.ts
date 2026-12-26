@@ -3,21 +3,27 @@ import { Fragment, Slice } from "@milkdown/kit/prose/model";
 import { Plugin, TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
+import { shortDocumentId } from "@/lib/hub-paths";
+import { editorWorkspaceId, inPersonalEditor } from "./editor-location";
 import { isUuid } from "@/shared/ids/uuid";
 import { pastedUrl } from "./paste-url";
 
 type Target = { workspaceId: string; sourceId: string; documentId: string; title: string; pageIcon: string | null; mention: boolean };
 
 async function pageTarget(url: URL, signal: AbortSignal) {
+  if (url.origin !== location.origin || url.username || url.password) return;
+  const workspaceId = editorWorkspaceId() ?? /^\/w\/([^/]+)\//.exec(location.pathname)?.[1];
+  if (!workspaceId || !isUuid(workspaceId)) return;
   const path = /^\/w\/([^/]+)\/knowledge\/([^/]+)\/([^/]+)\/?$/.exec(url.pathname);
-  if (url.origin !== location.origin || url.username || url.password || !path ||
-      !path.slice(1).every(isUuid) || !location.pathname.startsWith(`/w/${path[1]}/`)) return;
-  const [, workspaceId, sourceId, documentId] = path;
+  if (path && (!path.slice(1).every(isUuid) || path[1] !== workspaceId)) return;
+  if (!path && !inPersonalEditor()) return;
+  const documentId = path?.[3] ?? shortDocumentId(url.pathname);
+  if (!documentId) return;
   // Never request an external URL or let a pasted path choose a different endpoint.
   const response = await fetch(`/api/documents/${documentId}/peek?paste`, { cache: "no-store", signal });
   if (!response.ok) return;
   const target: Target = await response.json();
-  if (target.workspaceId === workspaceId && target.sourceId === sourceId && target.documentId === documentId) return target;
+  if (target.workspaceId === workspaceId && (!path || target.sourceId === path[2]) && target.documentId === documentId) return target;
 }
 
 // Re-create just the pasted paragraph(s) using the pre-paste selection. Other

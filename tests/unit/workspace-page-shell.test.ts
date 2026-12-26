@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { workspaceLandingHref } from "@/lib/workspace-landing";
 
 /** Frontend design language, "A page's header is one line": what every page inside the shell owes it. */
@@ -10,7 +10,7 @@ const SHELL = join("src", "components", "shell", "app-shell.tsx");
 
 describe("pages inside the shell", () => {
   it("leave the one <main> to the shell", () => {
-    const inside = [...files("src/app/w"), ...files("src/app/help"), ...files("src/components"), "src/app/s/[token]/shared-folder-page.tsx"];
+    const inside = [...files("src/app/w"), ...files("src/app/(personal)"), ...files("src/app/help"), ...files("src/components"), "src/app/s/[token]/shared-folder-page.tsx"];
     expect(inside.filter((file) => /<main[\s>]|role="main"/.test(readFileSync(file, "utf8")))).toEqual([SHELL]);
   });
 
@@ -25,6 +25,21 @@ describe("pages inside the shell", () => {
     // Settings' tabs are one page to the reader: their layout names them all.
     expect(readFileSync(join(settings, "layout.tsx"), "utf8")).toContain("export const metadata");
     expect(readFileSync("src/app/help/page.tsx", "utf8")).toContain("export async function generateMetadata");
+  });
+
+  it("keeps My Space on Home and a Team on its scoped knowledge page in either URL mode", () => {
+    const id = "0199f100-0000-7000-8000-000000000001";
+    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
+    try {
+      vi.stubEnv("KM_COMPACT_URLS_ENABLED", "true");
+      expect(workspaceLandingHref({ id, type: "PERSONAL" })).toBe("/");
+      expect(workspaceLandingHref({ id, type: "TEAM" })).toBe(`/w/${id}/knowledge`);
+      vi.stubEnv("KM_COMPACT_URLS_ENABLED", "false");
+      expect(workspaceLandingHref({ id, type: "PERSONAL" })).toBe(`/w/${id}/home`);
+      expect(workspaceLandingHref({ id, type: "TEAM" })).toBe(`/w/${id}/knowledge`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("lead from the workspace's name to where that workspace opens", () => {

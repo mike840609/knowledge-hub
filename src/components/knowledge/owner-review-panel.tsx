@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCheck, MessageSquarePlus, RefreshCw, X } from "lucide-react";
 import type { OwnerReviewThreadView } from "@/modules/knowledge/domain/document-review";
+import { readerDocumentPath } from "./editor/editor-location";
+import { ownerDiscussionUrl } from "@/lib/hub-paths";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
@@ -187,7 +189,10 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const commentOnSelection = useCallback(() => { selection.capture(); changeOpen(true); }, [selection.capture, changeOpen]);
   useCommentShortcut(readingRef, canComment && !prepareComment, commentOnSelection);
   // A discussion's link reopens it on the document's page (`?thread=`), for the owner; anyone else it is passed to gets what the page gives them.
-  const linkTo = useCallback((threadId: string) => { const url = new URL(documentPath ?? window.location.pathname, window.location.origin); url.search = `?thread=${encodeURIComponent(threadId)}`; return url.href; }, [documentPath]);
+  const linkTo = useCallback((threadId: string) => {
+    const page = new URL(documentPath ?? readerDocumentPath(readingRef.current), window.location.origin);
+    return ownerDiscussionUrl(page, threadId);
+  }, [documentPath]);
   // The owner mentions through one of the document's live links, which the `@` list loads when it first opens.
   const mentionScope = readOnly ? undefined : { documentId };
   const composer = selection.chosen && <ReviewComposer anchor={selection.chosen} onCancel={cancelComment} cancelOnEscape={!!prepared} mentionScope={mentionScope}

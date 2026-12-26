@@ -1,9 +1,11 @@
 import type { ShareCommentEvent } from "../domain/share-comment-event";
+/** Read-time state for the owner's link, independent of the event's creation date. */
+export type OwnerCommentEvent = ShareCommentEvent & { includeArchived?: boolean };
 /** One row per document link's document, or per folder link (`shareLinkId` set; `documentId` is then the newest unread comment's document). */
-export type ShareDocumentUnreadCount = { documentId: string; shareLinkId: string | null; unreadCount: number; latestThreadId: string };
+export type ShareDocumentUnreadCount = { documentId: string; shareLinkId: string | null; unreadCount: number; latestThreadId: string; includeArchived?: boolean };
 /** One discussion (thread) on an owner's shared document, for the Inbox index. */
 export type InboxOwnerSummary = {
-  threadId: string; documentId: string; sourceId: string; documentTitle: string;
+  threadId: string; documentId: string; sourceId: string; documentTitle: string; includeArchived?: boolean;
   quote: string; latestAt: Date; commentCount: number; unreadCount: number;
   status: "OPEN" | "RESOLVED"; mentioned: boolean;
 };
@@ -19,9 +21,9 @@ export type InboxOwnerQuery = {
 };
 export interface ShareCommentEventRepository {
   insert(event: ShareCommentEvent): Promise<void>;
-  listUnreadByRecipient(recipientUserId: string): Promise<ShareCommentEvent[]>;
+  listUnreadByRecipient(recipientUserId: string): Promise<OwnerCommentEvent[]>;
   listUnreadCountsByRecipient(recipientUserId: string): Promise<ShareDocumentUnreadCount[]>;
-  listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<ShareCommentEvent[]>;
+  listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<OwnerCommentEvent[]>;
   markEventRead(recipientUserId: string, eventId: string, at: Date): Promise<void>;
   markAllRead(recipientUserId: string, at: Date): Promise<void>;
   markDocumentRead(recipientUserId: string, documentId: string, at: Date): Promise<void>;

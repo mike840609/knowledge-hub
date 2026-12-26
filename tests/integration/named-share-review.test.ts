@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -110,7 +111,7 @@ describe("mentions through a NAMED link", () => {
     const thread = await f.start(f.recipient, [f.ids.colleague.id]);
     expect(await f.storedMentions()).toEqual([f.ids.colleague.id]);
     expect((await f.service.listUnreadForOwner(f.colleague)).notifications.filter(n => n.kind === "MENTION"))
-      .toEqual([expect.objectContaining({ threadId: thread.id, token: f.link.token, linkAvailable: true, href: `/w/${f.colleagueWorkspace.id}/shares/${f.link.token}?thread=${thread.id}` })]);
+      .toEqual([expect.objectContaining({ threadId: thread.id, token: f.link.token, linkAvailable: true, href: `/w/${f.colleagueWorkspace.id}/shares/${urlCode(f.link.token)}?thread=${thread.id}` })]);
   });
 
   it("store a recipient's mention of a non-recipient on a thread or a reply as dead, opening nothing to them", async () => {
@@ -152,10 +153,10 @@ describe("a recipient's follow on a NAMED link", () => {
     await f.service.replyForOwner(f.owner, { documentId: f.doc.documentId, threadId: thread.id, body: "Owner answers", idempotencyKey: randomUUID() });
     // Being named also put the share itself in their Inbox (named-share-inbox.test.ts); this is about the follow.
     expect((await f.service.listUnreadForOwner(f.recipient)).notifications.filter(n => n.kind === "FOLLOW"))
-      .toEqual([expect.objectContaining({ kind: "FOLLOW", threadId: thread.id, token: f.link.token, linkAvailable: true, href: `/w/${f.recipientWorkspace.id}/shares/${f.link.token}?thread=${thread.id}` })]);
+      .toEqual([expect.objectContaining({ kind: "FOLLOW", threadId: thread.id, token: f.link.token, linkAvailable: true, href: `/w/${f.recipientWorkspace.id}/shares/${urlCode(f.link.token)}?thread=${thread.id}` })]);
     // Shares → Discussions opens the same Hub reader: `/s/<token>` is the dead link's page for a NAMED share.
     expect((await f.service.listFollowedDiscussions(f.recipient)).items)
-      .toEqual([expect.objectContaining({ threadId: thread.id, linkAvailable: true, href: `/w/${f.recipientWorkspace.id}/shares/${f.link.token}?thread=${thread.id}` })]);
+      .toEqual([expect.objectContaining({ threadId: thread.id, linkAvailable: true, href: `/w/${f.recipientWorkspace.id}/shares/${urlCode(f.link.token)}?thread=${thread.id}` })]);
     await f.reply(f.recipient, thread.id);
     await f.removeRecipient(f.ids.recipient.id);
     expect((await f.service.listUnreadForOwner(f.recipient)).notifications).toEqual([]);

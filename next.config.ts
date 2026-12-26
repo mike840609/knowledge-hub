@@ -29,22 +29,21 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: [{ key: "Content-Security-Policy", value: "img-src 'self' blob:; media-src 'none'" }],
       },
-      {
-        // Share links need no sign-in (share-link spec §6.4): the token must
-        // not leak through Referer, a revoked link must not be served from a
-        // cache, crawlers must not index it, and no site may frame it.
+      // Both public and signed-in readers carry a grant in the address.
+      // Keep it out of Referer, caches, search results and frames.
+      ...["/s/:path*", "/shares/:token", "/w/:workspaceId/shares/:token"].map(source => ({
         // Next.js keeps only the LAST matching header per key, so this CSP
         // repeats the global img-src and media-src directives; setting
         // frame-ancestors alone would silently drop the Issue #20 image lockdown
         // on the one page that needs no sign-in.
-        source: "/s/:path*",
+        source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "Cache-Control", value: "private, no-store" },
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Content-Security-Policy", value: "img-src 'self' blob:; media-src 'none'; frame-ancestors 'none'" },
         ],
-      },
+      })),
     ];
   },
 };

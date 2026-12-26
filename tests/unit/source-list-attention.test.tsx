@@ -128,6 +128,22 @@ describe("the filter's address", () => {
     expect(toggle().checked).toBe(false);
   });
 
+  it("uses the same short address from Home and when removing an Insights filter in personal mode", () => {
+    const workspaceId = "0199f100-0000-7000-8000-000000000001";
+    const syncFilter: SourceSyncFilterView = { filter: "folders", label: "Synced folders", sourceIds: ["a-old"], newFolders: [] };
+    window.history.replaceState(null, "", "/sources?sync=folders&attention=1");
+    document.documentElement.dataset.workspaceUrls = "personal";
+    try {
+      const reminders = knowledgeFreshness(ITEMS, 14, new Date(NOW));
+      const home = renderToStaticMarkup(<AttentionList workspaceId={workspaceId} reminders={reminders} />);
+      const list = renderToStaticMarkup(<SourceList workspaceId={workspaceId} items={ITEMS} freshness={freshness()} syncFilter={syncFilter} />);
+      expect(home).toContain('href="/sources?attention=1"');
+      expect(list).toContain('href="/sources?attention=1"');
+    } finally {
+      delete document.documentElement.dataset.workspaceUrls;
+    }
+  });
+
   it("survives removing an Insights filter", async () => {
     const syncFilter: SourceSyncFilterView = { filter: "folders", label: "Synced folders", sourceIds: ["a-old"], newFolders: [] };
     const chip = () => container.querySelector('a[aria-label^="Remove filter"]')!.getAttribute("href");

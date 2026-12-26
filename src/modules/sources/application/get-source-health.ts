@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import { buildLinkResolver } from "@/modules/knowledge/domain/link-resolution";
@@ -90,7 +91,7 @@ export class GetSourceHealthService {
               sourcePath: doc.sourcePath,
               code,
               message: `${code === "UNRESOLVED_LINK" ? "Cannot resolve" : "Multiple articles match"} “${link.target}” (line ${link.line}).`,
-              href: `/w/${workspaceId}/knowledge/${sourceId}/${doc.documentId}`,
+              href: documentPath(workspaceId, sourceId, doc.documentId),
             });
           if (diagnostics.length > 50)
             return {
@@ -138,7 +139,7 @@ export class GetSourceHealthService {
             code: d.code,
             message: d.message,
             href: c.documentId
-              ? `/w/${workspaceId}/sources/${sourceId}/runs/${latest.id}`
+              ? workspacePath(workspaceId, `/sources/${sourceId}/runs/${latest.id}`)
               : null,
           });
           if (diagnostics.length > 50)

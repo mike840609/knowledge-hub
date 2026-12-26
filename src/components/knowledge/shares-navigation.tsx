@@ -1,12 +1,13 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { PageHeader } from "@/components/shell/page-header";
 import { tabClasses, tabListClasses } from "@/components/ui/tab";
 
 export function SharesNavigation({ workspaceId, active, discussionsUnread = 0 }: { workspaceId: string; active: "mine" | "saved" | "discussions"; discussionsUnread?: number }) {
   const sections = [
-    { id: "mine", label: "My shares", href: `/w/${workspaceId}/shares` },
-    { id: "saved", label: "Saved shares", href: `/w/${workspaceId}/shares?tab=saved` },
-    { id: "discussions", label: "Discussions", href: `/w/${workspaceId}/shares?tab=discussions` },
+    { id: "mine", label: "My shares", href: workspacePath(workspaceId, "/shares") },
+    { id: "saved", label: "Saved shares", href: workspacePath(workspaceId, "/shares?tab=saved") },
+    { id: "discussions", label: "Discussions", href: workspacePath(workspaceId, "/shares?tab=discussions") },
   ] as const;
 
   return (
@@ -26,7 +27,7 @@ export function SharesNavigation({ workspaceId, active, discussionsUnread = 0 }:
 export function SharesHeader({ workspaceId, active, discussionsUnread = 0, description }: { workspaceId: string; active: "mine" | "saved" | "discussions"; discussionsUnread?: number; description: string }) {
   return (
     <>
-      <PageHeader location="My Space" locationHref={`/w/${workspaceId}/home`} title="Shares" />
+      <PageHeader location="My Space" locationHref={workspacePath(workspaceId, "/home")} title="Shares" />
       <SharesNavigation workspaceId={workspaceId} active={active} discussionsUnread={discussionsUnread} />
       <p className="mt-3 text-body-sm text-kh-text-muted">{description}</p>
     </>

@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { ArrowRight, ListChecks } from "lucide-react";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -9,7 +10,7 @@ import type { TaskListItemView } from "./task-list";
  * completed first, as `taskResults.list` returns them with task search on or off, so the page takes the first five.
  */
 export function RecentTaskResults({ workspaceId, items }: { workspaceId: string; items: TaskListItemView[] }) {
-  const base = `/w/${workspaceId}/tasks`;
+  const base = workspacePath(workspaceId, "/tasks");
   return (
     <section className="space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-3">

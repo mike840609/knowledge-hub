@@ -46,6 +46,8 @@ it("returns to the linked discussion after signing in to reply, ignoring invalid
       params: Promise.resolve({ token: "share-token" }),
       searchParams: Promise.resolve({ thread }),
     }));
+    const open = thread === id ? `/s/share-token/open?thread=${id}` : "/s/share-token/open";
+    expect(html).toContain(`href="https://hub.example.com/?returnTo=${encodeURIComponent(open)}"`);
     const target = thread === id ? `/s/share-token?thread=${id}` : "/s/share-token";
     expect(html).toContain(`data-sign-in="https://hub.example.com/?returnTo=${encodeURIComponent(target)}"`);
   }

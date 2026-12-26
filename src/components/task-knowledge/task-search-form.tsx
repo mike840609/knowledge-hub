@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,7 @@ function offsetLabel(minutes: number): string {
 export function TaskSearchForm({
   workspaceId, query, error,
 }: { workspaceId: string; query: TaskSearchQuery; error?: string | null }) {
-  const base = `/w/${workspaceId}/tasks`;
+  const base = workspacePath(workspaceId, "/tasks");
   const chips = [
     ...(query.q ? [{ key: "q" as const, label: `Search: ${query.q}` }] : []),
     ...(query.agent ? [{ key: "agent" as const, label: `Agent: ${query.agent === "opencode" ? "OpenCode" : "Claude Code"}` }] : []),

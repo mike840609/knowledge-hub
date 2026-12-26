@@ -1,13 +1,15 @@
-import { SHARED_DOCUMENT_ID } from "./share-paths";
+import { isPrivateDocumentPath, isPrivateReturn, readingQuery } from "./private-return";
+import { decodeUrlId } from "@/shared/ids/url-id";
+import { isShareReaderPath, readerReturnTarget, SHARED_DOCUMENT_ID, sharedDocumentParam } from "./share-paths";
 
 const SHARED_READ = /^\/s\/[A-Za-z0-9_-]{1,128}$/;
-const FOLDER_QUERY = `d=${SHARED_DOCUMENT_ID}(?:&thread=${SHARED_DOCUMENT_ID})?`;
+const FOLDER_QUERY = `d=(?:${SHARED_DOCUMENT_ID}|[A-Za-z0-9_-]{22})(?:&thread=${SHARED_DOCUMENT_ID})?`;
 const SHARED_RETURN = new RegExp(
   `^/s/[A-Za-z0-9_-]{1,128}(?:/open)?(?:\\?(?:${FOLDER_QUERY}|thread=${SHARED_DOCUMENT_ID}))?$`,
 );
 // Only the Hub's share reader uses ?d= inside a workspace. It still requires a session.
 const WORKSPACE_FOLDER_RETURN = new RegExp(
-  `^/w/[A-Za-z0-9-]+/shares/[A-Za-z0-9_-]{1,128}\\?${FOLDER_QUERY}$`,
+  `^/(?:w/[A-Za-z0-9-]+/)?shares/[A-Za-z0-9_-]{1,128}\\?${FOLDER_QUERY}$`,
 );
 const WORKSPACE_RETURN = new RegExp(
   `^/w/[A-Za-z0-9-]+(?:/[A-Za-z0-9._~/-]*)?(?:\\?thread=${SHARED_DOCUMENT_ID})?$`,
@@ -31,8 +33,15 @@ export function isGooglePublicPath(pathname: string): boolean {
 
 /** Whether a sign-in may continue to this shared page or its opening route. */
 export function isSharedReturn(value: string): boolean {
-  return SHARED_RETURN.test(value);
+  return SHARED_RETURN.test(value) && validSharedDocument(value);
 }
+
+function validSharedDocument(value: string): boolean {
+  const d = /[?&]d=([^&]*)/.exec(value)?.[1];
+  return sharedDocumentParam(d) !== null;
+}
+
+const PRIVATE_READER = new RegExp(`^/shares/[A-Za-z0-9_-]{1,128}(?:\\?thread=${SHARED_DOCUMENT_ID})?$`);
 
 /**
  * Only same-origin paths the app knows how to restore are accepted. Absolute
@@ -40,8 +49,11 @@ export function isSharedReturn(value: string): boolean {
  */
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || value === "/") return "/";
-  if (value.startsWith("//") || value.includes("..") || value.includes("\\")) return "/";
-  if (WORKSPACE_RETURN.test(value) || WORKSPACE_FOLDER_RETURN.test(value) || isSharedReturn(value)) return value;
+  if (value.startsWith("//") || value.split("?", 1)[0].includes("..") || value.includes("\\")) return "/";
+  if (WORKSPACE_RETURN.test(value) || isSharedReturn(value) || PRIVATE_READER.test(value)) return value;
+  if (WORKSPACE_FOLDER_RETURN.test(value) && validSharedDocument(value)) return value;
+  if (isPrivateReturn(value)) return value;
+  if (value.startsWith("/drafts/") && decodeUrlId(value.slice(8))) return value;
   return "/";
 }
 
@@ -61,11 +73,16 @@ export function googleGate(input: {
 
   // Drop an unsupported query without losing an otherwise valid destination.
   const withQuery = `${input.pathname}${input.search}`;
-  const requested = input.pathname === "/"
-    ? new URLSearchParams(input.search).get("returnTo")
-    : safeReturnTo(withQuery) === withQuery
-      ? withQuery
-      : input.pathname;
+  let requested: string | null = withQuery;
+  if (input.pathname === "/") {
+    requested = new URLSearchParams(input.search).get("returnTo") ?? withQuery;
+  } else if (safeReturnTo(withQuery) !== withQuery) {
+    // A malformed or repeated selector must never become a request for the landing note.
+    const query = new URLSearchParams(input.search);
+    if (isShareReaderPath(input.pathname)) requested = readerReturnTarget(input.pathname, query);
+    else if (isPrivateDocumentPath(input.pathname)) requested = input.pathname + readingQuery(query);
+    else requested = input.pathname;
+  }
   const target = safeReturnTo(requested);
   return { kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}` };
 }

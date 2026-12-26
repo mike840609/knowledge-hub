@@ -83,7 +83,7 @@ async function open(target: ShareTarget = DOC) {
 }
 const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 const byText = <T extends HTMLElement>(selector: string, text: string) => [...document.querySelectorAll<T>(selector)].find((node) => node.textContent?.trim() === text);
-const createButton = () => byText<HTMLButtonElement>("button", "Create link")!;
+const createButton = () => byText<HTMLButtonElement>("button", "Create share link")!;
 // The audience choice is a native radio group; a reader clicks its label.
 const mode = (name: string) => [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) => label.querySelector('input[type="radio"]') && label.querySelector("span")?.textContent === name)!;
 const combobox = () => document.querySelector<HTMLInputElement>('form input[role="combobox"]')!;
@@ -117,7 +117,7 @@ it("shows an empty public list, then only per-link revocation for one public lin
   await act(async () => { mode("Specific people").click(); });
   expect(createSummary()).toMatch(/after signing in.*no expiry.*download.*Markdown.*frontmatter/i);
   await act(async () => { mode("Anyone with the link").click(); });
-  await click("Create link");
+  await click("Create share link");
   expect(posts()[0].body).toEqual({ expiresInDays: 30 });
   expect(byText("button", "Revoke")).toBeTruthy();
   expect(byText("button", "Revoke all public links")).toBeUndefined();
@@ -204,14 +204,14 @@ it("a named link's row says no expiry and how many people, and copies the /open 
   expect(row.textContent).toContain("1 person");
   const field = row.querySelector<HTMLInputElement>("input[readonly]")!;
   expect(field.value).toBe(`${window.location.origin}/s/tok-new/open`);
-  await act(async () => { byText<HTMLButtonElement>("button", "Copy link")!.click(); });
+  await act(async () => { byText<HTMLButtonElement>("button", "Copy share link")!.click(); });
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok-new/open`);
 });
 
 it("an anyone-with-the-link row copies the plain /s address", async () => {
   existingLinks = [link({ id: "l1", path: "/s/tok-1", expiresAt: "2099-12-03T00:00:00.000Z" })];
   await open();
-  await act(async () => { byText<HTMLButtonElement>("button", "Copy link")!.click(); });
+  await act(async () => { byText<HTMLButtonElement>("button", "Copy share link")!.click(); });
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok-1`);
   expect(byText("button", "Manage people")).toBeUndefined();
 });
@@ -296,7 +296,7 @@ it("drops an older expiry response if a new general link was created meanwhile",
     let release!: (response: Response) => void;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>(resolve => { release = resolve; }));
     await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
-    await click("Create link");
+    await click("Create share link");
     await act(async () => { release(json({ links: [] })); });
     expect(document.querySelector('[data-share-link="/s/tok-new"]')).toBeTruthy();
     expect(document.body.textContent).toContain("Revoke all public links");
@@ -340,12 +340,12 @@ it("reveals the correct URL for manual copying when clipboard access fails", asy
   existingLinks = [link({ id: "one", path: "/s/one" }), link({ id: "two", path: "/s/two" })];
   await open();
   writeText.mockRejectedValue(new Error("blocked"));
-  await click("Copy link");
+  await click("Copy share link");
   expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')?.open).toBe(true);
   expect(document.querySelector<HTMLDetailsElement>('[data-share-link="/s/two"] details')?.open).toBe(false);
   const details = document.querySelector<HTMLDetailsElement>('[data-share-link="/s/one"] details')!;
   await act(async () => { details.open = false; });
   await flush();
-  await click("Copy link");
+  await click("Copy share link");
   expect(details.open).toBe(true);
 });

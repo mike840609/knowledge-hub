@@ -31,7 +31,7 @@ The first time the reviewer's server answers a request, it creates the reviewer'
 
 1. Open `http://127.0.0.1:3000` and go to My Space. A share link can only be made for a document in a personal workspace.
 2. Create a document with two or three paragraphs and save it.
-3. Open the document and choose **Share link…** in its header. In the dialog, choose **Create link**, then **Copy link**.
+3. Open the document and choose **Share link…** in its header. In the dialog, choose **Create share link**, then **Copy share link**.
 
 Expect: the new link is listed in the dialog, and the copied address looks like `http://127.0.0.1:3000/s/<token>`.
 

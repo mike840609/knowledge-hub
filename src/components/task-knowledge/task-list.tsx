@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { ListChecks } from "lucide-react";
 import { buttonClasses } from "@/components/ui/button";
@@ -22,7 +23,7 @@ export type TaskListItemView = {
 };
 
 export function TaskList({ workspaceId, archived, items, nextCursor }: { workspaceId: string; archived: boolean; items: TaskListItemView[]; nextCursor: string | null }) {
-  const base = `/w/${workspaceId}/tasks`;
+  const base = workspacePath(workspaceId, "/tasks");
   return (
     <div className="space-y-4">
       <div className="flex items-center">
@@ -33,7 +34,7 @@ export function TaskList({ workspaceId, archived, items, nextCursor }: { workspa
           icon={ListChecks}
           title={archived ? "No archived tasks" : "No tasks yet"}
           description={archived ? "Tasks you archive appear here and stay readable." : "Finish a task in Claude Code or OpenCode, then run /hub-export to save it here."}
-          action={archived ? undefined : <Link className={buttonClasses({ variant: "primary" })} href={`/w/${workspaceId}/agents`}>Set up export</Link>}
+          action={archived ? undefined : <Link className={buttonClasses({ variant: "primary" })} href={workspacePath(workspaceId, "/agents")}>Set up export</Link>}
         />
       ) : (
         <ul className="-mx-3 flex flex-col" onKeyDown={navigateListRows}>

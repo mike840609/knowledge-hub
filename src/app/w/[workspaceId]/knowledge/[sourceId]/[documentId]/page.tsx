@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { editorOpening } from "@/server/editor-opening";
 import { EditableDocument } from "@/components/knowledge/editable-document";
@@ -96,7 +97,7 @@ export default async function KnowledgeDocumentPage({
     : [{ label: selectedRevision.title }];
 
   // The current address with one parameter changed, for the depth toggle.
-  const documentHrefBase = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+  const documentHrefBase = documentPath(workspaceId, sourceId, documentId);
   const withParams = (change: { graph: string | undefined }) => {
     const next = new URLSearchParams();
     if (includeArchived) next.set("includeArchived", "true");
@@ -152,7 +153,7 @@ export default async function KnowledgeDocumentPage({
         revisionNo !== undefined
           ? {
               viewingNo: selectedRevision.revisionNo,
-              backHref: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}${archivedSuffix}`,
+              backHref: `${documentHrefBase}${archivedSuffix}`,
             }
           : null
       }
@@ -160,7 +161,7 @@ export default async function KnowledgeDocumentPage({
       readOnlyReason={!sourceManaged && !canEdit ? <span>Read only{revisionNo !== undefined ? " · revision snapshot" : view.status === "ARCHIVED" || explorer?.source.status === "ARCHIVED" || shell?.access.workspace.lifecycleState === "ARCHIVED" ? " · archived" : " · no edit permission"}</span> : undefined}
       sourceStatus={explorer?.source.status ?? "ARCHIVED"}
       readOnly={sourceManaged}
-      syncHref={explorer?.source.sourceType === "FOLDER_SYNC" && explorer.source.status === "ACTIVE" ? `/w/${workspaceId}/sources/${sourceId}/update` : null}
+      syncHref={explorer?.source.sourceType === "FOLDER_SYNC" && explorer.source.status === "ACTIVE" ? workspacePath(workspaceId, `/sources/${sourceId}/update`) : null}
       ownership={explorer?.source.ownership ?? "SOURCE_MANAGED"}
       contentOwnsTitle={contentOwnsTitle}
       pageIcon={view.pageIcon}
@@ -170,7 +171,7 @@ export default async function KnowledgeDocumentPage({
       <div className="kh-reading-column py-6">
         <TabTitle name={selectedRevision.title} />
         {shell && !isHistorical && <DocumentPosition userId={shell.identityId} documentId={documentId} />}
-        {isHistorical && <RevisionRestore documentId={documentId} href={`/w/${workspaceId}/knowledge/${sourceId}/${documentId}`} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
+        {isHistorical && <RevisionRestore documentId={documentId} href={documentHrefBase} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}
         {shell?.workspace.type === "PERSONAL" && !isHistorical
