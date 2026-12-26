@@ -15,7 +15,7 @@
 
 pnpm 12 是本機預設的套件管理器；`pnpm-workspace.yaml` 與 `pnpm-lock.yaml` 已提交。pnpm 無法使用時以 npm 作為備援；CI、Vercel 與部署仍一律使用 npm（`npm ci`、`package-lock.json`）。請以 `brew install pnpm`（或 `npm install -g pnpm@12`）安裝，並確認 `pnpm -v` 回報 12.x。
 
-已提交的 `pnpm-workspace.yaml` 含三項必要設定：
+請在已提交的 `pnpm-workspace.yaml` 保留下列設定。
 
 ```yaml
 packageImportMethod: clone-or-copy
@@ -25,11 +25,15 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
+overrides:
+  cross-spawn: ^7.1.1
+  next>postcss: ^8.5.23
 ```
 
 - `packageImportMethod: clone-or-copy` 是必要的：若省略，pnpm 可能從共用 store hardlink 套件，`patch-package` 就會修改該 store，影響所有使用它的專案。下方的 `pnpm store status` 說明只在這個設定成立時有效。
 - `publicHoistPattern` 對應此 repository 目前依賴的 root hoisting：它匯入 `mdast-util-to-hast`、`mdast-util-gfm` 與 `@next/eslint-plugin-next` 時並未宣告這些依賴；正式解是把這些依賴宣告進 `package.json`。
 - `allowBuilds` 列出允許執行 build script 的依賴；若 pnpm 警告有 build script 被忽略（或在啟用 `strictDepBuilds` 時回報 `ERR_PNPM_IGNORED_BUILDS`），確認該套件確實需要後再加入，或執行 `pnpm approve-builds`。
+- `overrides` 與 `package.json` 的 `overrides`（只有 npm 會讀）內容相同，兩處須一起修改。待所用的 Next 版本不再固定使用有漏洞的 `postcss`，即可移除對應那一項。
 
 若你曾在這兩個檔案被追蹤前於本機建立它們，請移除其 `.git/info/exclude` 條目，讓 Git 採用已提交的版本。
 

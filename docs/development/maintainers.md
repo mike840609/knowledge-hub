@@ -15,7 +15,7 @@ Toolchain pins, their caveats, and the index of canonical design documents. The 
 
 pnpm 12 is the default local package manager; `pnpm-workspace.yaml` and `pnpm-lock.yaml` are committed. npm is the fallback when pnpm is unavailable, and remains the package manager for CI, Vercel, and deployment (`npm ci`, `package-lock.json`). Install pnpm with `brew install pnpm` (or `npm install -g pnpm@12`) and confirm `pnpm -v` reports 12.x.
 
-The committed `pnpm-workspace.yaml` carries three required settings:
+Keep these settings in the committed `pnpm-workspace.yaml`.
 
 ```yaml
 packageImportMethod: clone-or-copy
@@ -25,11 +25,15 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
+overrides:
+  cross-spawn: ^7.1.1
+  next>postcss: ^8.5.23
 ```
 
 - `packageImportMethod: clone-or-copy` is required: without it pnpm may hardlink packages from the shared store, and `patch-package` would then modify that store for every project that uses it. The `pnpm store status` note below only holds with this setting.
 - `publicHoistPattern` matches the root hoisting this repository relies on: it imports `mdast-util-to-hast`, `mdast-util-gfm`, and `@next/eslint-plugin-next` without declaring them; declaring them is the durable fix.
 - `allowBuilds` names the dependencies allowed to run build scripts. If pnpm warns that build scripts were ignored (or reports `ERR_PNPM_IGNORED_BUILDS` with `strictDepBuilds`), add the named package after confirming it is expected, or run `pnpm approve-builds`.
+- `overrides` repeats `package.json`'s `overrides`, which only npm reads: change both together. The one for Next's `postcss` can go once the Next version in use no longer pins a vulnerable one.
 
 If you created either file locally before it was tracked, remove its `.git/info/exclude` entry so Git picks up the committed copy.
 
