@@ -113,3 +113,12 @@ describe("Tasks-only compact search UI", () => {
   });
 });
 
+
+it.each([false, true])("keeps the search in the native lifecycle link, archived=%s", archived => {
+  const query = parseTaskSearchQuery({ q: "payroll", ...(archived ? { archived: "1" } : {}) });
+  const html = renderToStaticMarkup(<TaskSearchResults workspaceId="ws" query={query}
+    items={[]} nextCursor={null} hasTasksInLifecycle={true} />);
+  const fallback = html.match(/<noscript>.*?href="([^"]+)"/)?.[1]?.replaceAll("&amp;", "&");
+  expect(fallback).toContain("q=payroll");
+  expect(fallback?.includes("archived=1")).toBe(!archived);
+});

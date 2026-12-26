@@ -10,7 +10,7 @@ export const SYNC_FILTER_LABELS: Record<ProfileSyncFilter, string> = {
 
 /** Previews for a folder that has no Source yet: Sources has no row for them, so they are listed apart. */
 export type NewFolderPreview = { previewId: string; name: string };
-export type SourceSyncFilterView = { filter: ProfileSyncFilter; label: string; sourceIds: string[]; newFolders: NewFolderPreview[] };
+export type SourceSyncFilterView = { filter: ProfileSyncFilter; label: string; sourceIds: string[]; newFolders: NewFolderPreview[]; pendingBySource?: Record<string, string>; truncated?: boolean };
 
 export function isSyncFilter(value: unknown): value is ProfileSyncFilter {
   return typeof value === "string" && (PROFILE_SYNC_FILTERS as readonly string[]).includes(value);
@@ -29,17 +29,24 @@ export async function sourceSyncFilter(workspaceId: string, filter: unknown): Pr
   return personalProfileRequest(async (services, caller) => {
     // A Source can have more than one preview awaiting Apply; it is one row in Sources, so it is counted once.
     const sourceIds = new Set<string>();
+    const pendingBySource = new Map<string, string>();
     const newFolders: NewFolderPreview[] = [];
     let after: string | undefined;
     for (let pages = 0; pages < MAX_PAGES; pages++) {
       const page = await services.personalProfile.syncItems(caller, workspaceId, { filter, after });
       for (const item of page.items) {
-        if (item.sourceId) sourceIds.add(item.sourceId);
-        else if (item.previewId) newFolders.push({ previewId: item.previewId, name: item.name });
+        if (item.sourceId) {
+          sourceIds.add(item.sourceId);
+          // The unfiltered list can point to a newer preview with blockers.
+          if (item.previewId) pendingBySource.set(item.sourceId, item.previewId);
+        } else if (item.previewId) newFolders.push({ previewId: item.previewId, name: item.name });
       }
-      if (!page.nextCursor) break;
-      after = page.nextCursor;
+      after = page.nextCursor ?? undefined;
+      if (!after) break;
     }
-    return { filter, label: SYNC_FILTER_LABELS[filter], sourceIds: [...sourceIds], newFolders };
+    return { filter, label: SYNC_FILTER_LABELS[filter], sourceIds: [...sourceIds], newFolders,
+      ...(pendingBySource.size ? { pendingBySource: Object.fromEntries(pendingBySource) } : {}),
+      ...(after ? { truncated: true } : {}),
+    };
   });
 }

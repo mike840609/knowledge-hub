@@ -13,6 +13,7 @@ import { sourceBounds, sourceCaret } from "./source-caret";
 import { mergeSelection } from "./merge-selection";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { focusWriting } from "./focus-writing";
+import { endStaleComposition } from "./stale-composition";
 import { formatMark, configureFormatStringify } from "./format-mark";
 import { readerHints } from "./reader-hints";
 import { codeBlockBackspace, liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
@@ -435,6 +436,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(options.onMarkdown ? [listener] : [])
     .use(prepared ? [prepareOpening] : [])
     .use(editWatcher)
+    .use(endStaleComposition)
     .use(options.extraPlugins ?? [])
     .create();
 

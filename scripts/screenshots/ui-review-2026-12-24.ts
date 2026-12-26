@@ -9,6 +9,8 @@
  * docs/superpowers/verification/2026-12-24-<set>/.
  */
 import "dotenv/config";
+import { randomUUID } from "node:crypto";
+import { screenshotWorkspace } from "./screenshot-server";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -273,21 +275,6 @@ function serve(label: string, root: string, port: number, db: ReturnType<typeof 
   return server;
 }
 
-async function ready(server: ChildProcess, origin: string): Promise<string> {
-  const api = await request.newContext({ baseURL: origin, timeout: 60_000 });
-  try {
-    for (let attempt = 0; attempt < 1200; attempt++) {
-      if (server.exitCode !== null) throw Error(`${origin} exited; see coverage/agent-logs/ui-review-*.log`);
-      try {
-        const response = await api.get("/api/workspaces");
-        if (response.ok()) return (await response.json()).items.find((w: { type: string }) => w.type === "PERSONAL").id;
-      } catch { /* still compiling */ }
-      await new Promise(resolve => setTimeout(resolve, 500));
-    }
-    throw Error(`${origin} never answered; see coverage/agent-logs/ui-review-*.log`);
-  } finally { await api.dispose(); }
-}
-
 async function stop(server: ChildProcess) {
   if (server.exitCode !== null) return;
   server.kill("SIGTERM");
@@ -378,8 +365,17 @@ async function main() {
     let seeded: Seed | null = null;
     for (const side of sides) {
       const origin = "http://127.0.0.1:3211";
-      server = serve(side.label, path.join(base, side.label), 3211, db);
-      const ws = await ready(server, origin);
+      const root = path.join(base, side.label);
+      const marker = randomUUID();
+      await writeFile(path.join(root, "public/ui-review-run.txt"), marker);
+      const child = serve(side.label, root, 3211, db);
+      server = child;
+      const ws = await screenshotWorkspace(origin, marker, () => child.exitCode !== null || child.signalCode !== null);
+      const check = createDatabasePool(db);
+      try {
+        const rows = await check.query("SELECT id FROM workspaces WHERE id = ?", [ws]);
+        if (!rows.length || (seeded && seeded.ws !== ws)) throw Error("Refusing to seed or photograph an unrelated workspace");
+      } finally { await check.end(); }
       if (!seeded) {
         const api = await request.newContext({ baseURL: origin, timeout: 600_000 });
         seeded = await seed(api, ws);

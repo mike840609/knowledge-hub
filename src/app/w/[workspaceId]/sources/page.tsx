@@ -25,6 +25,13 @@ export default async function WorkspaceSourcesPage({
   if (!model) notFound();
   // Insights' folder lists live here as a filter (2026-12-24-page-merges-design.md §2). My Space only: a team has no Insights.
   const sync = model.workspace.type === "PERSONAL" ? await sourceSyncFilter(workspaceId, (await searchParams)?.sync) : null;
+  // A newer blocked preview can be the latest one in Sources. Both links
+  // should lead to a preview that qualified for the Insights filter.
+  const pending = sync?.pendingBySource;
+  const items = pending ? model.items.map(item => {
+    const previewId = pending[item.source.id];
+    return previewId ? { ...item, pendingPreviewId: previewId } : item;
+  }) : model.items;
   const preference = model.workspace.type === "PERSONAL" ? await (async () => {
     const services = applicationServices();
     const { caller } = await services.establishTrustedCaller();
@@ -47,9 +54,9 @@ export default async function WorkspaceSourcesPage({
         </WorkspaceImportLink>}
       />
       <div className="mt-6">
-        <SourceList workspaceId={workspaceId} items={model.items} syncFilter={sync} limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} />
+        <SourceList workspaceId={workspaceId} items={items} syncFilter={sync} limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} />
       </div>
-      {preference ? <div className="-mx-3 mt-6"><FreshnessReminders workspaceId={workspaceId} items={model.items} preference={{thresholdDays: freshnessThreshold(preference.value), version: preference.version}} now={new Date().toISOString()} /></div> : null}
+      {preference ? <div className="-mx-3 mt-6"><FreshnessReminders workspaceId={workspaceId} items={items} preference={{thresholdDays: freshnessThreshold(preference.value), version: preference.version}} now={new Date().toISOString()} /></div> : null}
     </div>
   );
 }

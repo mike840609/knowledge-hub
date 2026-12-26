@@ -46,6 +46,7 @@ describe("the sync filter's rows", () => {
     const view = await sourceSyncFilter("ws", "pending");
     expect(view?.sourceIds).toEqual(["s1"]);
     expect(view?.newFolders).toEqual([]);
+    expect(view?.pendingBySource).toEqual({ s1: "p3" });
   });
 
   it("are no filter at all when the service refuses the caller", async () => {
@@ -62,6 +63,7 @@ describe("the sync filter's rows", () => {
     service.pages = Array.from({ length: 500 }, (_, i) => ({ items: [row(`r${i}`)], total: 500, nextCursor: `r${i}` }));
     const view = await sourceSyncFilter("ws", "folders");
     expect(view!.sourceIds).toHaveLength(200);
+    expect(view?.truncated).toBe(true);
     expect(service.calls).toHaveLength(200);
   });
 });
