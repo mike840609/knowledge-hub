@@ -72,5 +72,10 @@ export async function redirectPersonalBookmark(workspaceId: string, requestPath:
     destination = workspacePath(workspaceId, path);
     if (!isPersonalPage(destination)) return;
   }
-  redirect(destination === "/" || !query ? destination : `${destination}?${query}`);
+  if (destination === "/") {
+    // Home also handles sign-in callbacks. Forward sidebar state only.
+    const archived = new URLSearchParams(query).getAll("includeArchived");
+    redirect(archived.length === 1 && archived[0] === "true" ? "/?includeArchived=true" : "/");
+  }
+  redirect(query ? `${destination}?${query}` : destination);
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ownerDiscussionUrl, workspacePath } from "@/lib/hub-paths";
 import { googleGate, isGooglePublicPath, safeReturnTo } from "@/lib/auth-paths";
 import { documentIdInPath } from "@/lib/document-shortcuts";
 import { documentPath } from "@/components/knowledge/rendered-links";
@@ -14,6 +15,27 @@ const grant = "bxwsnkxeS4qdLjobLD1OXw";
 afterEach(() => vi.unstubAllEnvs());
 
 describe("private document navigation", () => {
+  it("keeps the displayed revision and archive flag on an owner discussion without carrying unrelated state", () => {
+    const url = new URL(`https://hub.example/d/${code}?graph=2&thread=old&revision=4&includeArchived=true#heading`);
+    expect(ownerDiscussionUrl(url, documentId)).toBe(`https://hub.example/d/${code}?includeArchived=true&revision=4&thread=${documentId}`);
+    const other = new URL("https://hub.example/w/w1/knowledge/s1/d1?revision=not-a-number&includeArchived=false");
+    expect(ownerDiscussionUrl(other, documentId)).toBe(`https://hub.example/w/w1/knowledge/s1/d1?thread=${documentId}`);
+  });
+
+  it("can roll back every emitted address without enabling Team or disabling new links", () => {
+    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
+    vi.stubEnv("KM_COMPACT_URLS_ENABLED", "false");
+    expect(workspacePath(workspace, "/home")).toBe(`/w/${workspace}/home`);
+    expect(documentPath(workspace, source, documentId)).toBe(`/w/${workspace}/knowledge/${source}/${documentId}`);
+    expect(sharedPagePath(grant)).toBe(`/s/${token}`);
+    expect(sharedFolderHref(token, documentId)).toBe(`/s/${token}?d=${documentId}`);
+    expect(hubSharePath(workspace, grant)).toBe(`/w/${workspace}/shares/${token}`);
+    expect(shareDiscussionLink(token, source, { documentId })).toBe(`/s/${token}?d=${documentId}&thread=${source}`);
+    expect(documentIdInPath(`/d/${code}`)).toBe(documentId);
+    expect(sharedDocumentParam(code)).toBe(documentId);
+    expect(safeReturnTo(`/s/${grant}?d=${code}`)).toBe(`/s/${grant}?d=${code}`);
+  });
+
   it("makes one 25-character address independent of source and workspace", () => {
     vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
     expect(documentPath(workspace, source, documentId)).toBe(`/d/${code}`);
@@ -56,8 +78,13 @@ describe("public and named share navigation", () => {
 
 describe("sign-in continuations", () => {
   it.each([
+    "/?includeArchived=true", `/w/${workspace}/home?includeArchived=true`,
     "/search", "/search?q=notes+%E7%AD%86%E8%A8%98", "/new", "/new?compose", `/new?compose=&folder=${source}`,
     `/knowledge/${source}?includeArchived=true`, `/sources/${source}/runs/${documentId}`, `/tasks/${documentId}`,
+    `/new?compose=&recovery=${token}`,
+    `/new?compose=&folder=${source}&title=%E8%A8%88%E7%95%AB+%26+notes&recovery=${token}`,
+    `/w/${workspace}/knowledge/new?compose&title=My+notes&recovery=${token}`,
+    `/new?title=Review...&from=${documentId}`,
     "/inbox", "/agents", "/profile/articles", "/sources/import",
     `/d/${code}?revision=3&includeArchived=true&graph=2`, `/d/${code}?thread=${source}`,
     `/s/${grant}/open?d=${code}&thread=${source}`, `/shares/${grant}?d=${code}`,
@@ -70,6 +97,8 @@ describe("sign-in continuations", () => {
 
   it.each([
     "/tasks/bad", "/sources/aaa", "/sources/imports/---", "/new?compose&next=/", "/search?q=one&q=two",
+    "/new?title=x%0D%0Ay", "/new?compose&recovery=arbitrary", `/new?recovery=${token}&recovery=${token}`,
+    "/w/me/knowledge/new?compose&next=//external", "/new?title=%FF",
     "/login", "//foreign.example", "/sources/../login", "/d/example", `/d/${code}?returnTo=//other`,
     `/s/${grant}/open?d=${code}&d=${code}`, `/s/${grant}/open?d=${code}!`, `/shares/${grant}?d=${code}&next=//other`,
     `/d/${code}?revision=1&revision=2`, `/s/${grant}?d=${code.slice(0, -1)}R`,
@@ -94,5 +123,28 @@ describe("the compact UUID encoding", () => {
   it("does not confuse the nil UUID with a valid code", async () => {
     const { decodeUrlId } = await import("@/shared/ids/url-id");
     expect(decodeUrlId("A".repeat(22))).toBeNull();
+  });
+});
+
+describe("signed-out navigation to a filtered destination", () => {
+  it.each([
+    `/graph?focus=${documentId}&source=${source}&view=list&orphans=0&unresolved=1`,
+    `/agent-context?document=${documentId}`, `/agent-context?around=${documentId}&depth=2`,
+    `/tasks/${documentId}?revision=3`, "/shares?tab=saved", "/shares?tab=discussions",
+    `/inbox?kind=mention&status=open&unread=1&item=${documentId}`, "/sources?sync=folders",
+    "/tasks?q=review&archived=1", "/profile?days=30", "/sources/import/guide?lang=zh-TW",
+  ])("restores the exact personal and scoped destination %s", page => {
+    for (const address of [page, `/w/${workspace}${page}`]) {
+      expect(safeReturnTo(address)).toBe(address);
+    }
+  });
+
+  it.each([
+    "/graph?focus=oops", `/graph?focus=${source}&focus=${documentId}`,
+    `/agent-context?around=${source}&depth=3`, "/inbox?item=invalid", "/shares?tab=private",
+    `/tasks/${documentId}?revision=-1`, "/shares?tab=saved&returnTo=https://other.example",
+  ])("drops malformed controls %s", page => {
+    expect(safeReturnTo(page)).toBe("/");
+    expect(safeReturnTo(`/w/${workspace}${page}`)).toBe("/");
   });
 });

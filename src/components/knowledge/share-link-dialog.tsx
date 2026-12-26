@@ -272,7 +272,7 @@ export function ShareLinkDialog({
         )}
         <div className="flex w-full flex-col items-end gap-3 sm:flex-row sm:items-start sm:justify-between">
           <Dialog.Description className="min-w-0 text-body-sm text-kh-text-muted">
-            {audienceSummary} {isDocument ? "Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
+            {audienceSummary} {isDocument ? "This link shares only this document. Viewers can download the latest Markdown, including frontmatter." : <>Viewers can read and download the latest Markdown, including frontmatter, for {documentScope}.</>}
             {!named && reviewCapability.read && <> Anyone with a valid link can read existing comments.{reviewCapability.write ? " Sign in to add comments and replies." : " Adding comments is currently disabled."}</>}
           </Dialog.Description>
           <Button type="submit" disabled={busy || !target || (isDocument && !links) || (named && recipients.length === 0)}>{busy ? "Creating…" : "Create share link"}</Button>

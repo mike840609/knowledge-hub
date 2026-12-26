@@ -10,6 +10,11 @@ export const FEEDBACK_PAGE_PATH_MAX = 1024;
 export const FEEDBACK_HOURLY_LIMIT = 20;
 export const FEEDBACK_ISSUE_PAGE_SIZE = 20;
 
+/** The issues board is visible to other users. A share path itself carries a credential. */
+export function feedbackPagePath(pathname: string): string {
+  return /^\/(?:s|(?:w\/[^/]+\/)?shares)\//.test(pathname) ? "/shares" : pathname;
+}
+
 /** What the reporter wrote. Who sent it never comes from here: the service takes that from the trusted caller. */
 export type FeedbackReportInput = { category: FeedbackCategory; description: string; pagePath: string };
 
@@ -25,7 +30,7 @@ export function parseFeedbackReport(body: unknown): FeedbackReportInput {
   // A pathname only: a query or fragment can carry tokens the report has no need to keep.
   if (typeof pagePath !== "string" || !pagePath.startsWith("/") || pagePath.length > FEEDBACK_PAGE_PATH_MAX || /[?#\s]/.test(pagePath))
     throw new DomainError("INVALID_REQUEST", "Provide the page path the report was made on.");
-  return { category: category as FeedbackCategory, description: text, pagePath };
+  return { category: category as FeedbackCategory, description: text, pagePath: feedbackPagePath(pagePath) };
 }
 
 /** Which reports the issues list asks for: an absent field means "any", newest page first. */

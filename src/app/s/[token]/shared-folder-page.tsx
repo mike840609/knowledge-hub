@@ -55,7 +55,7 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
   );
   const enter = platformEntry === null ? null : (
     <>
-      <SaveShareButton token={token} />
+      <SaveShareButton token={token} signInHref={signInHref} />
       <span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" />
       <a href={platformEntry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a>
     </>

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ReaderLink } from "./reader-link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { buttonClasses } from "@/components/ui/button";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
@@ -28,7 +28,7 @@ export function InboxDiscussion({ entry, onChanged }: { entry: InboxDiscussionVi
   return <section aria-label="Selected discussion" className="flex h-full min-h-0 min-w-0 flex-col">
     <header className="flex h-12 shrink-0 items-center justify-between gap-3 px-6">
       <h2 className="min-w-0 truncate text-body text-kh-text-muted">{entry.documentTitle || "Untitled"}</h2>
-      {entry.href && <Link className={buttonClasses({ variant: "secondary", size: "sm" })} href={entry.href} prefetch={follow ? false : undefined}>Open document</Link>}
+      {entry.href && <ReaderLink className={buttonClasses({ variant: "secondary", size: "sm" })} href={entry.href} prefetch={follow ? false : undefined}>Open document</ReaderLink>}
     </header>
     {follow ? <FollowedDiscussion entry={entry} onChanged={onChanged} /> : <OwnerDocument entry={entry} onChanged={onChanged} />}
   </section>;

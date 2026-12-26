@@ -43,6 +43,24 @@ test("private links stay short on reload, preserve old bookmarks and keep the ac
   await expect(page.getByText("Home screen instructions")).toHaveCount(0);
 });
 
+test("copying the displayed revision or archived document reopens that view", async ({ page, request, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const doc = await note(request);
+  const copyView = async (expected: string) => {
+    await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(teamsClosedOrigin() + expected);
+    await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
+    await expect(page.getByText("Home screen instructions", { exact: true })).toBeVisible();
+  };
+  await page.goto(doc.old + "/edit?revision=1#instructions");
+  await expect(page).toHaveURL(doc.path + "?revision=1#instructions");
+  await copyView(doc.path + "?revision=1");
+  expect((await request.post(`/api/documents/${doc.documentId}/archive`)).ok()).toBe(true);
+  await page.goto(doc.path + "?includeArchived=true");
+  await copyView(doc.path + "?includeArchived=true");
+});
+
 test("the same document grant works in both spellings and revocation disables both", async ({ page, request }) => {
   const doc = await note(request);
   const response = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "A reader" } });
@@ -53,6 +71,7 @@ test("the same document grant works in both spellings and revocation disables bo
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable();
   await page.locator("main").getByRole("button", { name: "Share link…" }).click();
   const dialog = page.getByRole("dialog", { name: "Share link" });
+  await expect(dialog).toContainText("This link shares only this document.");
   await dialog.locator("summary").first().click();
   await expect(dialog.getByRole("textbox", { name: "Link for A reader" })).toHaveValue(teamsClosedOrigin() + path);
   await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeVisible();
@@ -66,13 +85,21 @@ test("the same document grant works in both spellings and revocation disables bo
   expect(listed.links).toMatchObject([{ id: link.id, totalViews: 2 }]);
   await page.getByRole("link", { name: "Open in Knowledge Hub", exact: true }).click();
   await expect(page).toHaveURL(doc.path);
+  const hubPath = "/shares/" + path.slice(3);
+  const legacyHub = `/w/${doc.workspaceId}/shares/${link.path.slice(3)}`;
+  const reader = await page.goto(legacyHub);
+  await expect(page).toHaveURL(hubPath);
+  expect(reader?.headers()["referrer-policy"]).toBe("no-referrer");
+  await expect(page.getByRole("article")).toContainText("Home screen instructions");
+  const afterRedirect = await (await request.get(`/api/documents/${doc.documentId}/share-links`)).json();
+  expect(afterRedirect.links).toMatchObject([{ id: link.id, totalViews: 3 }]);
   const other = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "Another reader" } });
   const otherPath = compactSharePath((await other.json()).link.path);
   expect(otherPath).not.toBe(path);
   expect((await request.get(path + "?d=" + urlCode(doc.documentId))).status()).toBe(404);
   expect((await request.post(`/api/share-links/${link.id}/revoke`)).ok()).toBe(true);
   expect((await request.get(otherPath)).ok()).toBe(true);
-  for (const address of [link.path, path]) expect((await request.get(address)).status()).toBe(404);
+  for (const address of [link.path, path, legacyHub, hubPath]) expect((await request.get(address)).status()).toBe(404);
 });
 
 test("personal navigation keeps the Sources modal, desktop history and direct import route", async ({ page }) => {

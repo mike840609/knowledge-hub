@@ -40,13 +40,13 @@ describe("/s/:token/open for a folder link", () => {
     fixture.target.mockResolvedValue({ kind: "FOLDER", documentId: inFolder });
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${inFolder}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {});
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, undefined);
   });
 
   it("opens the landing document the one read chose when the requested one is no longer reachable", async () => {
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${landing}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, "personal", {});
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, "personal", {}, undefined);
   });
 
   it("opens the landing document without `?d=`", async () => {
@@ -136,4 +136,13 @@ it("resolves the compact grant before judging an authenticated open", async () =
     searchParams: Promise.resolve({ d: "AZLzpFtsfY6fASNFZ4mrzQ" }),
   })).rejects.toThrow(`redirect:/w/ws/knowledge/src/${landing}`);
   expect(fixture.target).toHaveBeenCalledWith("6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f", inFolder);
+});
+
+it("takes a public folder discussion to the ordinary document access check", async () => {
+  const thread = "0192f3a4-5b6c-7d8e-9f01-0000000000aa";
+  fixture.target.mockResolvedValue({ kind: "FOLDER", audience: "LINK", documentId: inFolder });
+  await expect(OpenSharedDocument({
+    params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: urlCode(inFolder), thread }),
+  })).rejects.toThrow("redirect:");
+  expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, thread);
 });

@@ -8,7 +8,8 @@ let host:HTMLDivElement,root:Root;
 beforeEach(()=>{host=document.createElement("div");document.body.append(host);root=createRoot(host);});
 afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
 const state={saved:false,id:null,workspaceId:"reader"};
-const mount=async(token="token")=>{await act(async()=>root.render(<SaveShareButton token={token}/>));};
+const signInHref = "/?returnTo=" + encodeURIComponent("/s/token?d=AZLzpFtsfY6fASNFZ4mrzQ&thread=0192f3a4-5b6c-7d8e-9f01-abcdef012345");
+const mount=async(token="token")=>{await act(async()=>root.render(<SaveShareButton token={token} signInHref={signInHref}/>));};
 const click=async(name:string)=>{await act(async()=>[...host.querySelectorAll("button")].find(b=>b.textContent===name)!.click());};
 it("loads saved state and removes without revoking",async()=>{
  vi.stubGlobal("fetch",async(_url:string,init?:RequestInit)=>init?.method==="DELETE" ? new Response(null,{status:204}) : Response.json({...state,saved:true,id:"record"}));
@@ -26,7 +27,8 @@ it("disables pending duplicate clicks and waits for server confirmation",async()
  await act(async()=>finish(Response.json({...state,saved:true,id:"record"})));expect(host.textContent).toContain("Saved to Shares");
 });
 it.each([[401,"AUTH_REQUIRED","Sign in to save"],[503,"AUTH_UNAVAILABLE","Sign-in is unavailable"]])("keeps anonymous reading usable for %s",async(status,code,text)=>{
- vi.stubGlobal("fetch",async()=>Response.json({error:{code,message:text}},{status}));await mount();await click("Save share");expect(host.textContent).toContain(text);expect(host.querySelector('a[href="/s/token/open"]')).not.toBeNull();
+ vi.stubGlobal("fetch",async()=>Response.json({error:{code,message:text}},{status}));await mount();await click("Save share");expect(host.textContent).toContain(text);expect(host.querySelector("a")?.getAttribute("href")).toBe(status===401?signInHref:undefined);
+ expect(host.textContent?.match(/Sign in to save/g)??[]).toHaveLength(status===401?1:0);
 });
 it("retains state after failed write and retries",async()=>{
  let failed=true;vi.stubGlobal("fetch",async(_url:string,init?:RequestInit)=>{

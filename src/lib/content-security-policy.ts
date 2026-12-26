@@ -1,3 +1,4 @@
+import { isShareReaderPath } from "./share-paths";
 import { THEME_PRE_PAINT_SCRIPT_HASH } from "@/app/theme-script";
 
 /** The request header the middleware hands the nonce to the layout in. */
@@ -28,6 +29,6 @@ export function contentSecurityPolicy({ nonce, pathname, development }: { nonce:
   // React's development build evaluates strings to rebuild stack traces; the production one does not.
   if (development) scripts.push("'unsafe-eval'");
   const policy = [`script-src ${scripts.join(" ")}`, "img-src 'self' blob:", "media-src 'none'", "worker-src 'self'", "object-src 'none'", "base-uri 'self'"];
-  if (pathname.startsWith("/s/") || /^\/(?:w\/[^/]+\/)?shares\/[^/]+\/?$/.test(pathname)) policy.push("frame-ancestors 'none'");
+  if (isShareReaderPath(pathname)) policy.push("frame-ancestors 'none'");
   return policy.join("; ");
 }

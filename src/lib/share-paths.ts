@@ -1,5 +1,10 @@
 import { decodeUrlId, urlId } from "@/shared/ids/url-id";
-import { workspacePath } from "./hub-paths";
+import { urlMode, workspacePath } from "./hub-paths";
+
+/** A rollback changes only output. Both forms always resolve to the same UUID. */
+function shareCode(id: string): string {
+  return urlMode() === "legacy" ? decodeUrlId(id) ?? id : urlId(id);
+}
 
 /**
  * The lowercase UUID form of a shared folder document id or discussion id
@@ -32,15 +37,28 @@ export function sharedThreadParam(value: string | string[] | undefined): string 
 /** Return to the document actually read and only carry a single valid discussion id through sign-in. */
 export function sharedSignInTarget(pagePath: string, documentId: string | undefined, thread: string | string[] | undefined): string {
   const query = new URLSearchParams();
-  if (documentId) query.set("d", urlId(documentId));
+  if (documentId) query.set("d", shareCode(documentId));
   const threadId = sharedThreadParam(thread);
   if (threadId) query.set("thread", threadId);
   return query.size ? `${pagePath}?${query}` : pagePath;
 }
 
+/** Keep only a single valid selection and discussion when re-entering a reader. */
+export function readerReturnTarget(path: string, query: Pick<URLSearchParams, "getAll"> | null): string | null {
+  const documents = query?.getAll("d") ?? [];
+  const threads = query?.getAll("thread") ?? [];
+  const id = sharedDocumentParam(documents.length > 1 ? documents : documents[0]);
+  return id === null ? null : sharedSignInTarget(path, id, threads.length === 1 ? threads[0] : undefined);
+}
+
+/** Reader responses carry a grant and require a fresh document security policy. */
+export function isShareReaderPath(pathname: string) {
+  return pathname.startsWith("/s/") || /^\/(?:w\/[^/]+\/)?shares\/[^/]+\/?$/.test(pathname);
+}
+
 /** The anonymous page a share link opens. */
 export function sharedPagePath(token: string): string {
-  return `/s/${encodeURIComponent(urlId(token))}`;
+  return `/s/${encodeURIComponent(shareCode(token))}`;
 }
 
 /** The API path remains a source of full UUID tokens for existing clients. */
@@ -51,7 +69,7 @@ export function shareAddress(path: string, audience?: "LINK" | "NAMED"): string 
 
 /** The Hub's own reader of a share, in the caller's personal Workspace shell (named-recipient share spec). */
 export function hubSharePath(workspaceId: string, token: string): string {
-  return workspacePath(workspaceId, `/shares/${encodeURIComponent(urlId(token))}`);
+  return workspacePath(workspaceId, `/shares/${encodeURIComponent(shareCode(token))}`);
 }
 
 /** The page request's path and query, which the middleware passes on because Next gives a layout neither. */
@@ -93,10 +111,10 @@ export function shareDiscussionLink(token: string, threadId: string, options: { 
 }
 
 function discussionPath(page: string, threadId: string, documentId?: string) {
-  return `${page}?${documentId ? `d=${urlId(documentId)}&` : ""}thread=${encodeURIComponent(threadId)}`;
+  return `${page}?${documentId ? `d=${shareCode(documentId)}&` : ""}thread=${encodeURIComponent(threadId)}`;
 }
 
 /** A document of a shared folder, read through the folder's link on `pagePath`: the anonymous page, or the Hub's reader. */
 export function sharedFolderHref(token: string, documentId: string, pagePath = sharedPagePath(token)): string {
-  return `${pagePath}?d=${urlId(documentId)}`;
+  return `${pagePath}?d=${shareCode(documentId)}`;
 }

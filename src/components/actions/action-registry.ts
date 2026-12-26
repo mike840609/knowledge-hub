@@ -1,4 +1,4 @@
-import { documentPath, workspacePath } from "@/lib/hub-paths";
+import { documentViewPath, workspacePath } from "@/lib/hub-paths";
 import type { WorkspaceActions } from "@/server/workspace-admin";
 
 /**
@@ -212,6 +212,7 @@ export type ActionTarget = {
   sourceStatus: "ACTIVE" | "ARCHIVED";
   /** A historical revision is a reading view: it is not the document's current state. */
   revision: "CURRENT" | "HISTORICAL";
+  revisionNo?: number;
   favorite: boolean;
   /**
    * Whether the page is locked (page lock design), where the surface knows it: the document header and the palette
@@ -415,7 +416,13 @@ export function availableActions(context: ActionContext): readonly Action[] {
   if (target) {
     if (context.workspaceType === "PERSONAL" && can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`) } });
     actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export` } });
-    const documentHref = `${documentPath(workspaceId, target.sourceId, target.documentId)}${suffix}`;
+    const documentHref = documentViewPath({
+      workspaceId,
+      sourceId: target.sourceId,
+      documentId: target.documentId,
+      includeArchived: archived || target.status === "ARCHIVED" || target.sourceStatus === "ARCHIVED",
+      revisionNo: target.revision === "HISTORICAL" ? target.revisionNo : undefined,
+    });
     // A row's link used to answer right-click with the browser's own menu,
     // which offers these two. Replacing that menu took them away, so the
     // replacement has to give them back — a context menu that is poorer than

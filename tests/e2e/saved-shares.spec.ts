@@ -1,3 +1,4 @@
+import { compactSharePath } from "../fixtures/url";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3NoSessionOrigin, phase3UnconfiguredOrigin } from "./fixtures/phase3-identities";
 import { createReviewDocument } from "./fixtures/document-review";
@@ -31,7 +32,19 @@ test("recipient saves a foreign article, reopens its current content across cont
  const favorite=await request.put(`${reader}/api/workspaces/${workspace}/personal`,{data:{key:`favorite:${doc.documentId}`,value:{favorite:true},version:0}});expect(favorite.status()).toBe(404);
  const context=await browser.newContext();try{const fresh=await context.newPage();await fresh.goto(`${reader}${doc.links[0].path}`);await expect(fresh.getByRole("button",{name:"Saved",exact:true})).toBeVisible();}finally{await context.close();}
  const update=await request.patch(`${owner}/api/documents/${doc.documentId}`,{data:{title:"A shared handbook",markdown:"The latest handbook content.",expectedCurrentRevisionId:revision.revisionId}});expect(update.ok()).toBe(true);
- await list.getByRole("link",{name:"A shared handbook",exact:true}).click();await expect(page.getByText("The latest handbook content.",{exact:true})).toBeVisible();
+ // Begin with the list's own response policy, even when it was reached from the reader.
+ await page.reload();
+ const link = list.getByRole("link", { name: "A shared handbook", exact: true });
+ const path = compactSharePath(doc.links[0].path);
+ await expect(link).toHaveAttribute("href", path);
+ const [navigation, state] = await Promise.all([
+   page.waitForResponse(response => response.request().isNavigationRequest() && new URL(response.url()).pathname === path),
+   page.waitForRequest(request => new URL(request.url()).pathname === "/api/saved-shares/state"),
+   link.click(),
+ ]);
+ expect(navigation.headers()["referrer-policy"]).toBe("no-referrer");
+ expect((await state.allHeaders()).referer).toBeUndefined();
+ await expect(page.getByText("The latest handbook content.",{exact:true})).toBeVisible();
  const second=await request.post(`${reader}/api/saved-shares`,{headers:{Origin:reader},data:{token:doc.links[1].path.slice(3)}});expect(second.ok()).toBe(true);
  await request.post(`${owner}/api/share-links/${doc.links[0].id}/revoke`);
  await page.goto(`${reader}/w/${workspace}/shares?tab=saved`);const unavailable=page.getByRole("listitem").filter({hasText:"Link unavailable"});await expect(unavailable).toHaveCount(1);await expect(unavailable.getByRole("link")).toHaveCount(0);
@@ -49,6 +62,13 @@ test("anonymous reader sees clear sign-in feedback without losing the article",a
  const doc=await createReviewDocument(request,"Public article remains readable.");
  for(const [origin,message] of [[phase3NoSessionOrigin(),"Sign in to save"],[phase3UnconfiguredOrigin(),"Sign-in is unavailable"]]){
   await page.goto(`${origin}${doc.links[0].path}`);await expect(page.getByText("Public article remains readable.",{exact:true})).toBeVisible();const save=page.getByRole("button",{name:"Save share",exact:true});await expect(save).toBeEnabled();await save.click();await expect(page.getByRole("status").filter({hasText:message})).toBeVisible();
+  const entry = page.getByRole("link", { name: "Sign in to save", exact: true });
+  if (origin === phase3NoSessionOrigin()) {
+    const href = await entry.getAttribute("href");
+    expect(new URL(href!, origin).searchParams.get("returnTo")).toBe(compactSharePath(doc.links[0].path));
+  } else {
+    await expect(entry).toHaveCount(0);
+  }
  }
 });
 

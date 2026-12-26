@@ -1,6 +1,6 @@
 "use client";
 
-import { documentPath, workspacePath } from "@/lib/hub-paths";
+import { documentPath, documentViewPath, workspacePath } from "@/lib/hub-paths";
 import { FocusNavigation } from "./focus-navigation";
 import { useFocusMode } from "./use-focus-mode";
 import { PageLockChip, type PageLock } from "./page-lock-chip";
@@ -43,19 +43,6 @@ import type { DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { buttonClasses } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { Timestamp } from "@/components/ui/timestamp";
-
-function revisionHref(input: {
-  workspaceId: string;
-  sourceId: string;
-  documentId: string;
-  revisionNo: number;
-  includeArchived: boolean;
-}): string {
-  const params = new URLSearchParams();
-  if (input.includeArchived) params.set("includeArchived", "true");
-  params.set("revision", String(input.revisionNo));
-  return `${documentPath(input.workspaceId, input.sourceId, input.documentId)}?${params.toString()}`;
-}
 
 export type DocumentInspectorData = {
   headingAliases?: HeadingAlias[];
@@ -241,7 +228,7 @@ function InspectorTabs({
               <li key={revision.id}>
                 {revision.history?.activityId && revision.history.activityId !== visible[index - 1]?.history?.activityId ? <p className="px-2.5 pb-1 pt-3 text-caption text-kh-text-muted">Editing activity{revision.history.windowStartedAt ? <> · <Timestamp value={revision.history.windowStartedAt} /></> : null}</p> : null}
                 {revision.history?.state === "WORKING" ? <div className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-body-sm"><span>Latest saved content</span><Timestamp value={revision.createdAt} /></div> : <Link
-                  href={revisionHref({
+                  href={documentViewPath({
                     workspaceId: data.workspaceId,
                     sourceId: data.sourceId,
                     documentId: data.documentId,
@@ -481,6 +468,7 @@ export function DocumentDetailClient({
       ownership,
       status: status === "ACTIVE" && sourceStatus === "ACTIVE" ? ("ACTIVE" as const) : ("ARCHIVED" as const),
       sourceStatus,
+      revisionNo: revisionBanner?.viewingNo,
       revision: revisionBanner ? ("HISTORICAL" as const) : ("CURRENT" as const),
       // Only a Hub page can be locked; elsewhere nothing is said, and Lock is not offered.
       ...(ownership === "HUB_MANAGED" ? { locked: !!lock } : {}),

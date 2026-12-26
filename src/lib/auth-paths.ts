@@ -1,6 +1,6 @@
-import { isPersonalPage } from "./hub-paths";
+import { isPrivateReturn } from "./private-return";
 import { decodeUrlId } from "@/shared/ids/url-id";
-import { SHARED_DOCUMENT_ID, sharedDocumentParam } from "./share-paths";
+import { isShareReaderPath, readerReturnTarget, SHARED_DOCUMENT_ID, sharedDocumentParam } from "./share-paths";
 
 const SHARED_READ = /^\/s\/[A-Za-z0-9_-]{1,128}$/;
 const FOLDER_QUERY = `d=(?:${SHARED_DOCUMENT_ID}|[A-Za-z0-9_-]{22})(?:&thread=${SHARED_DOCUMENT_ID})?`;
@@ -42,30 +42,6 @@ function validSharedDocument(value: string): boolean {
 }
 
 const PRIVATE_READER = new RegExp(`^/shares/[A-Za-z0-9_-]{1,128}(?:\\?thread=${SHARED_DOCUMENT_ID})?$`);
-const LEGACY_DOCUMENT = /^\/w\/[a-z0-9-]+\/knowledge\/[a-z0-9-]+\/[a-z0-9-]+(?:\/edit)?$/i;
-const THREAD = new RegExp(`^thread=${SHARED_DOCUMENT_ID}$`);
-
-const NEW_NOTE_FIELD = new RegExp(`^(?:folder|from)=${SHARED_DOCUMENT_ID}$`);
-const SEARCH_FIELD = /^(?:q|scope|source|archived|page|path|from|to|offset|sort)=(?:[a-zA-Z0-9_.~*+-]|%[A-Fa-f0-9]{2})*$/;
-
-/** Preserve only controls understood by the destination, once each. */
-function isPrivateReturn(value: string): boolean {
-  const [path, query, extra] = value.split("?");
-  if (extra !== undefined) return false;
-  const note = LEGACY_DOCUMENT.test(path) || (path.startsWith("/d/") && !!decodeUrlId(path.slice(3)));
-  if (!note && !isPersonalPage(path)) return false;
-  if (query === undefined) return true;
-  const seen = new Set<string>();
-  return query.split("&").every(pair => {
-    const key = pair.split("=")[0];
-    if (seen.has(key)) return false;
-    seen.add(key);
-    if (note) return THREAD.test(pair) || /^(?:revision=[1-9]\d*|graph=[12]|includeArchived=true)$/.test(pair);
-    if (path === "/new") return /^compose=?$/.test(pair) || NEW_NOTE_FIELD.test(pair);
-    if (path === "/search") return SEARCH_FIELD.test(pair);
-    return path.startsWith("/knowledge/") && pair === "includeArchived=true";
-  });
-}
 
 /**
  * Only same-origin paths the app knows how to restore are accepted. Absolute
@@ -73,7 +49,7 @@ function isPrivateReturn(value: string): boolean {
  */
 export function safeReturnTo(value: string | null | undefined): string {
   if (!value || value === "/") return "/";
-  if (value.startsWith("//") || value.includes("..") || value.includes("\\")) return "/";
+  if (value.startsWith("//") || value.split("?", 1)[0].includes("..") || value.includes("\\")) return "/";
   if (WORKSPACE_RETURN.test(value) || isSharedReturn(value) || PRIVATE_READER.test(value)) return value;
   if (WORKSPACE_FOLDER_RETURN.test(value) && validSharedDocument(value)) return value;
   if (isPrivateReturn(value)) return value;
@@ -97,11 +73,15 @@ export function googleGate(input: {
 
   // Drop an unsupported query without losing an otherwise valid destination.
   const withQuery = `${input.pathname}${input.search}`;
-  const requested = input.pathname === "/"
-    ? new URLSearchParams(input.search).get("returnTo")
-    : safeReturnTo(withQuery) === withQuery
-      ? withQuery
+  let requested: string | null = withQuery;
+  if (input.pathname === "/") {
+    requested = new URLSearchParams(input.search).get("returnTo") ?? withQuery;
+  } else if (safeReturnTo(withQuery) !== withQuery) {
+    // A malformed or repeated selector must never become a request for the landing note.
+    requested = isShareReaderPath(input.pathname)
+      ? readerReturnTarget(input.pathname, new URLSearchParams(input.search))
       : input.pathname;
+  }
   const target = safeReturnTo(requested);
   return { kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}` };
 }

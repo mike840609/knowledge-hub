@@ -57,7 +57,11 @@ it("preserves a named share's document and discussion using the short grant", ()
   expect(hintHref()).toBe(`/s/bxwsnkxeS4qdLjobLD1OXw/open?d=${urlCode(DOCUMENT_ID)}&thread=${DOCUMENT_ID}`);
 });
 
-it("does not turn ambiguous document selectors into an invitation to the first one", () => {
-  navigation.search = `d=${DOCUMENT_ID}&d=${DOCUMENT_ID}`;
-  expect(hintHref()).toBeNull();
-});
+it.each(["d=", "d=junk", `d=${DOCUMENT_ID}&d=${DOCUMENT_ID}`, "d=bad&thread=" + DOCUMENT_ID])(
+  "keeps the same neutral hint on malformed selections without choosing an article: %s",
+  search => {
+    navigation.search = search;
+    expect(hintHref()).toBe("/s/abc/open?d=");
+    expect(renderToStaticMarkup(<OpenInHubHint />)).toContain("If this was shared with you, open it in the Hub");
+  },
+);

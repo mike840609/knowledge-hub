@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { ReaderLink } from "./reader-link";
 import type { MouseEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -38,7 +38,7 @@ export function InboxDiscussionRow({
   };
   return <li className={`flex items-start gap-3 py-2.5 ${selected ? "-mx-2 rounded-md bg-kh-bg-selected px-2" : ""}`}>
     <span aria-hidden="true" className={`mt-2 h-2 w-2 shrink-0 rounded-full ${unread ? "bg-kh-primary" : "bg-transparent"}`} />
-    <Link
+    <ReaderLink
       className="kh-focus-ring min-w-0 flex-1 rounded-md px-1 py-1 text-left hover:bg-kh-bg-hover"
       href={discussion.href}
       prefetch={discussion.kind === "OWNER" ? undefined : false}
@@ -62,7 +62,7 @@ export function InboxDiscussionRow({
           <span>{discussion.unreadCount} unread</span>
         </>}
       </span>
-    </Link>
+    </ReaderLink>
     {unread && <Button variant="ghost" size="sm" disabled={busy} aria-label={`Mark read: ${discussion.documentTitle || "Untitled"}`} onClick={() => onMarkRead(discussion)}>Mark read</Button>}
   </li>;
 }

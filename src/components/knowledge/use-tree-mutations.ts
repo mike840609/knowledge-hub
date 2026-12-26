@@ -1,6 +1,6 @@
 "use client";
 
-import { documentPath, workspacePath } from "@/lib/hub-paths";
+import { documentPath, shortDocumentId, workspacePath } from "@/lib/hub-paths";
 import { useCallback, useMemo } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { refreshOnArrival, refreshOnArrivalElsewhere } from "@/components/shell/refresh-on-arrival";
@@ -92,12 +92,13 @@ export function useTreeMutations(workspace?: string): TreeMutations {
 
   return useMemo<TreeMutations>(() => {
     const documentHref = (sourceId: string, documentId: string) => documentPath(workspaceId, sourceId, documentId);
-    const isOpen = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+    const isOpen = (href: string, id: string, path = pathname) =>
+      path === href || path.startsWith(`${href}/`) || shortDocumentId(path) === id;
 
     async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
       const href = documentHref(input.sourceId, input.documentId);
       // Archiving the document that is open leaves the reader on a page that no longer exists for them.
-      const viewing = action === "archive" && isOpen(href);
+      const viewing = action === "archive" && isOpen(href, input.documentId);
       try {
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
         const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
@@ -245,7 +246,8 @@ export function useTreeMutations(workspace?: string): TreeMutations {
               label: UNDO_LABEL,
               run: async () => {
                 await governanceRequest(`/api/documents/${created.documentId}/archive`, "POST");
-                if (isOpen(href)) {
+                // Undo can outlive the route that started the copy.
+                if (isOpen(href, created.documentId, window.location.pathname)) {
                   refreshOnArrival(originalHref);
                   router.push(originalHref);
                 } else refresh();

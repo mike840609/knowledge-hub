@@ -5,10 +5,17 @@ import { isUuid } from "@/shared/ids/uuid";
  * The same build can serve either deployment. The root layout carries the
  * server's URL preference to hydrated links. This is never an access check.
  */
+export function urlMode(): "personal" | "scoped" | "legacy" {
+  if (typeof document !== "undefined") {
+    const mode = document.documentElement.dataset.workspaceUrls;
+    return mode === "personal" || mode === "legacy" ? mode : "scoped";
+  }
+  if (process.env.KM_COMPACT_URLS_ENABLED === "false") return "legacy";
+  return process.env.KM_TEAM_WORKSPACES_ENABLED === "true" ? "scoped" : "personal";
+}
+
 export function personalUrls(): boolean {
-  return typeof document === "undefined"
-    ? process.env.KM_TEAM_WORKSPACES_ENABLED !== "true"
-    : document.documentElement.dataset.workspaceUrls === "personal";
+  return urlMode() === "personal";
 }
 
 /** An unresolved scope must not accidentally become a link into the signed-in person's space. */
@@ -28,6 +35,36 @@ export function documentPath(workspaceId: string, sourceId: string, documentId: 
   return !workspaceBase(workspaceId) && isUuid(documentId)
     ? `/d/${urlId(documentId)}`
     : `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+}
+
+function documentViewQuery(includeArchived: boolean, revisionNo?: number): URLSearchParams {
+  const query = new URLSearchParams();
+  if (includeArchived) query.set("includeArchived", "true");
+  if (revisionNo && Number.isSafeInteger(revisionNo) && revisionNo > 0) query.set("revision", String(revisionNo));
+  return query;
+}
+
+export function documentViewPath(input: {
+  workspaceId: string;
+  sourceId: string;
+  documentId: string;
+  includeArchived: boolean;
+  revisionNo?: number;
+}): string {
+  const path = documentPath(input.workspaceId, input.sourceId, input.documentId);
+  const query = documentViewQuery(input.includeArchived, input.revisionNo);
+  return query.size ? `${path}?${query}` : path;
+}
+
+/** An owner may copy a discussion in the Inbox or while reading an archived document. */
+export function ownerDiscussionUrl(page: URL, threadId: string): string {
+  const url = new URL(page.pathname, page.origin);
+  const revision = page.searchParams.get("revision");
+  const query = documentViewQuery(page.searchParams.get("includeArchived") === "true",
+    revision && /^[1-9]\d*$/.test(revision) ? Number(revision) : undefined);
+  query.set("thread", threadId);
+  url.search = query.toString();
+  return url.href;
 }
 
 export function draftPath(workspaceId: string, sourceId: string, documentId: string): string {
@@ -59,4 +96,9 @@ export function isPersonalPage(path: string): boolean {
   if (page !== "sources") return false;
   if (action === "runs") return isUuid(runId);
   return runId === undefined && (action === undefined || action === "health" || action === "update");
+}
+
+/** Both starters buffer early keystrokes. The full composer owns its own input. */
+export function isNewNotePath(path: string) {
+  return path === "/new" || /^\/w\/[a-z0-9-]+\/knowledge\/new$/i.test(path);
 }

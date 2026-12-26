@@ -66,3 +66,23 @@ it("rejects a malformed personal code before fetching a document", async () => {
   await expect(personalDocumentParams("AZLzpFtsfY6fASNFZ4mrzR", false)).rejects.toThrow("notFound");
   expect(state.getDocument).not.toHaveBeenCalled();
 });
+
+it("keeps the archived sidebar at home without forwarding arbitrary return targets", async () => {
+  state.path = `/w/${w}/home?includeArchived=true&returnTo=/s/link`;
+  await expect(open()).rejects.toThrow(/^redirect:\/\?includeArchived=true$/);
+});
+
+it("keeps old URLs in place while the rollback flag is off and continues to resolve compact URLs", async () => {
+  vi.stubEnv("KM_COMPACT_URLS_ENABLED", "false");
+  try {
+    const { default: HomePage } = await import("@/app/(personal)/page");
+    await expect(HomePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/w/" + w + "/home");
+    await expect(open()).resolves.toBeDefined();
+    const { personalDocumentParams } = await import("@/server/personal-routes");
+    await expect(personalDocumentParams("AZLzpFtsfY6fASNFZ4mrzQ", false)).resolves.toEqual({
+      workspaceId: w, sourceId: s, documentId: d,
+    });
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

@@ -1,6 +1,7 @@
 "use client";
 
 import { workspacePath } from "@/lib/hub-paths";
+import { ReaderLink } from "./reader-link";
 import Link from "next/link";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -39,7 +40,7 @@ export function InboxSharedWithYou({
         </>;
         return <li key={entry.id} className="flex items-start gap-3 py-3">
           {href
-            ? <Link className="kh-focus-ring min-w-0 flex-1 rounded-md px-1 py-1 text-left hover:bg-kh-bg-hover" href={href} prefetch={false} data-inbox-entry={entry.id}>{content}</Link>
+            ? <ReaderLink className="kh-focus-ring min-w-0 flex-1 rounded-md px-1 py-1 text-left hover:bg-kh-bg-hover" href={href} prefetch={false} data-inbox-entry={entry.id}>{content}</ReaderLink>
             : <div className="min-w-0 flex-1 px-1 py-1">{content}</div>}
           <Button variant="ghost" size="sm" disabled={busy} aria-label={`Mark read: ${notificationTitle(entry)}`} onClick={() => onMarkRead(entry)}>Mark read</Button>
         </li>;

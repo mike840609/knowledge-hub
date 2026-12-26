@@ -47,5 +47,7 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
     redirect(sharedSignInTarget(hubSharePath(personalWorkspace.id, token), selected, thread));
   }
   // An empty folder has nothing to open in the Hub; the reader lands in their own home.
-  redirect(target.documentId ? await sharePlatformDestination(caller, target.documentId, personalWorkspace.id, services.queries) : workspacePath(personalWorkspace.id, "/home"));
+  if (!target.documentId) redirect(workspacePath(personalWorkspace.id, "/home"));
+  const discussion = requested && requested !== target.documentId ? undefined : thread;
+  redirect(await sharePlatformDestination(caller, target.documentId, personalWorkspace.id, services.queries, discussion));
 }

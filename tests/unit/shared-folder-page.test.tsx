@@ -7,7 +7,7 @@ import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 /** The page a folder link opens (folder share spec §4, §5). */
 const fixture = vi.hoisted(() => ({ getShared: vi.fn() }));
 vi.mock("@/server/share-read", () => ({ getShared: fixture.getShared }));
-vi.mock("@/components/knowledge/save-share-button", () => ({ SaveShareButton: ({ token }: { token: string }) => <button data-save={token}>Save</button> }));
+vi.mock("@/components/knowledge/save-share-button", () => ({ SaveShareButton: ({ token, signInHref }: { token: string; signInHref: string }) => <button data-save={token} data-save-sign-in={signInHref}>Save</button> }));
 type PanelProps = { token: string; documentId?: string; revisionId: string; signInHref: string; wide?: boolean; brand?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode };
 vi.mock("@/components/knowledge/shared-review-panel", () => ({
   SharedReviewPanel: ({ token, documentId, revisionId, signInHref, wide, brand, actions, children }: PanelProps) => (
@@ -87,6 +87,8 @@ describe("a folder link's page", () => {
     }));
     const target = `/s/tok?d=${urlCode(ids.setup)}&thread=${ids.review}`;
     expect(html).toContain(`data-sign-in="/?returnTo=${encodeURIComponent(target)}"`);
+    expect(html).toContain(`data-save-sign-in="/?returnTo=${encodeURIComponent(target)}"`);
+    expect(html).toContain(`href="/s/tok/open?d=${urlCode(ids.setup)}&amp;thread=${ids.review}"`);
   });
 
   it("names where the document sits, from the shared folder down, in the pinned bar", async () => {

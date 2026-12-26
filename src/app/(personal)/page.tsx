@@ -1,6 +1,7 @@
 import PersonalHomePage from "@/app/w/[workspaceId]/home/page";
 import { redirect } from "next/navigation";
 import { applicationServices } from "@/server/composition";
+import { urlMode } from "@/lib/hub-paths";
 import { isSharedReturn } from "@/lib/auth-paths";
 
 export const dynamic = "force-dynamic";
@@ -12,5 +13,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   // rechecks link validity, and the opening route document access.
   if (typeof returnTo === "string" && isSharedReturn(returnTo)) redirect(returnTo);
   if (!caller.personalWorkspaceOnly) redirect(`/w/${personalWorkspace.id}/knowledge`);
+  if (urlMode() === "legacy") redirect(`/w/${personalWorkspace.id}/home`);
   return <PersonalHomePage params={Promise.resolve({ workspaceId: personalWorkspace.id })} />;
 }
