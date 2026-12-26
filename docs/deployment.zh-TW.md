@@ -21,6 +21,7 @@ bash scripts/self-host.sh up --build
 - 網站只綁定本機。所有登入者共用同一個 Local 身分，請勿公開。個人遠端連線可使用 SSH 通道。多人部署須設定可信任的身分驗證。公開分享及使用權杖的 Agent API 遵循[既有存取規則](operations/vercel-layerbase.zh-TW.md)。
 - MariaDB 10.11 使用獨立的具名磁碟區，不公開資料庫連接埠。應用程式在開始接收請求前檢查並執行資料庫遷移，不會寫入範例文件。
 - 如需更改連接埠，在 `.env.self-hosted` 加入 `KH_PORT=3100` 後重新啟動。可設 `KH_REVIEW_WRITES_ENABLED=true` 開放留言。只有瀏覽器使用不同來源時才需設定 `KH_PUBLIC_ORIGIN`。
+- 若要切回長網址輸出，在 `.env.self-hosted` 加入 `KH_COMPACT_URLS_ENABLED=false`，執行 `bash scripts/self-host.sh up --no-build --pull never`。兩種格式都能開啟。若要恢復短網址，移除設定後再執行一次相同指令。
 - 用 `bash scripts/self-host.sh compose ps` 和 `curl -fsS http://127.0.0.1:3000/api/health` 檢查服務。執行 `bash scripts/self-host.sh compose down` 停止並保留資料，正式環境請勿加上 `-v`。
 
 ### 預先建置的映像

@@ -29,5 +29,12 @@ if (process.argv[2]) {
   assert.equal(created.status, 201);
   const { sourceId, documentId } = await created.json();
   assert.ok(sourceId && documentId);
+  const compact = "/d/" + Buffer.from(documentId.replaceAll("-", ""), "hex").toString("base64url");
+  assert.equal((await fetch(origin + compact, { redirect: "manual" })).status, 401);
+  const note = await get(compact);
+  assert.equal(note.status, 200);
+  assert.equal(new URL(note.url).pathname, compact);
+  assert.ok((await note.text()).includes(title));
+  // Use a legacy bookmark for the restart and backup/restore checks.
   console.log(`/w/${personal.id}/knowledge/${sourceId}/${documentId}`);
 }

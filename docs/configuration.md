@@ -12,7 +12,7 @@ See [`.env.example`](../.env.example) for local settings and import limits. Rest
 | `KM_LOCAL_IDENTITY_ENABLED` | Local development identity; `true` in the example |
 | `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | Server-configured local identity, rather than a login form |
 | `KM_TEAM_WORKSPACES_ENABLED` | Defaults to `false`; set to `true` to enable Team navigation and access |
-| `KM_COMPACT_URLS_ENABLED` | Defaults to `true`. Set to `false` to generate the old workspace and UUID links while keeping both URL formats readable. Team access stays unchanged. |
+| `KM_COMPACT_URLS_ENABLED` | Defaults to `true`. Set to `false` to generate the old workspace and UUID links while keeping both URL formats readable. Team access stays unchanged. Self-hosted Compose reads this setting from `KH_COMPACT_URLS_ENABLED` in `.env.self-hosted`. |
 | `KM_IDENTITY_PROVIDER` | `local` by default; production uses `company-sso` with a session reader, or `google` for the demo login |
 | `KM_REVIEW_WRITES_ENABLED` | Defaults to `false`; enables new discussion threads and replies |
 | `KM_PUBLIC_ORIGIN` | Browser-facing origin when the Hub sits behind a Gateway or reverse proxy; required for discussion requests there, and for saving when the proxy does not pass the original host on |

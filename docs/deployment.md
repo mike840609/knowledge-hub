@@ -21,6 +21,7 @@ Open **http://127.0.0.1:3000**. Enter any username and the `KH_SITE_PASSWORD` va
 - The app binds to loopback. All signed-in visitors share one Local identity. Keep this setup private. For remote personal use, tunnel over SSH. Use a trusted identity provider for shared deployments. Public share links and token-protected agent APIs follow the [existing access rules](operations/vercel-layerbase.md).
 - MariaDB 10.11 stores data in a dedicated named volume with no published database port. The app checks the migration ledger and applies pending migrations before serving traffic. No demo documents are seeded.
 - To change the port, add `KH_PORT=3100` to `.env.self-hosted` and start again. Optional `KH_REVIEW_WRITES_ENABLED=true` enables comments. Set `KH_PUBLIC_ORIGIN` only if the browser uses a different origin.
+- To resume generating long links, set `KH_COMPACT_URLS_ENABLED=false` in `.env.self-hosted` and run `bash scripts/self-host.sh up --no-build --pull never`. Both link formats remain readable. Remove the setting and rerun the command to resume short links.
 - Check `bash scripts/self-host.sh compose ps` and `curl -fsS http://127.0.0.1:3000/api/health`. Stop with `bash scripts/self-host.sh compose down`. Keep the volume. Never use `down -v` on a live installation.
 
 ### Prebuilt image
