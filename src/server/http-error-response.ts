@@ -1,5 +1,6 @@
 import { DomainError } from "@/shared/domain/errors";
 import type { SourceImportError } from "@/modules/sources/domain/import-errors";
+import { logUnexpectedError } from "@/server/log-unexpected-error";
 
 export type ImportHttpErrorBody = { error: { code: string; message: string; details?: Record<string, unknown> } };
 export type ImportHttpError = { status: number; body: ImportHttpErrorBody };
@@ -74,6 +75,7 @@ export function toImportErrorResponse(error: unknown): ImportHttpError {
       };
     }
   }
+  logUnexpectedError("Import request failed.", error);
   return { status: 500, body: { error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred." } } };
 }
 
@@ -101,5 +103,6 @@ export function toWorkspaceErrorResponse(error: unknown): { status: number; body
          "INVALID_SHARE_LINK_EXPIRY", "INVALID_SHARE_LINK_LABEL"].includes(error.code) ? 400 : 500;
     if (status !== 500) return { status, body: { error: { code: error.code, message: error.message, ...(error.code === "INVALID_WORKSPACE_NAME" ? { field: "name" } : {}) } } };
   }
+  logUnexpectedError("API request failed.", error);
   return { status: 500, body: { error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred." } } };
 }
