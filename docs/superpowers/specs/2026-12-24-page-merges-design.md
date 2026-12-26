@@ -83,6 +83,8 @@ the overview, goes. `/link-check` redirects straight to `/sources?sync=folders`.
 Who may open what: every redirect lands on a page that authorizes as before, and `sync` is a
 display filter whose ids come from a service that authorizes the caller. "Needs attention" keeps
 its own predicate (unifying it with Home's and Insights' is a separate finding, not chosen here).
+*Amended 2026-12-26:* Home and Sources now share one rule
+([one attention rule](2026-12-26-one-attention-rule-design.md)); Insights keeps its own.
 
 ## Verification
 

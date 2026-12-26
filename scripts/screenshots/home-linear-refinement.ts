@@ -117,6 +117,8 @@ async function main() {
     await expect(page.getByRole("menuitem",{name:"Copy for Agent",exact:true})).toBeVisible();
     await page.getByRole("menuitem",{name:"Manage sources",exact:true}).click();
     await page.getByRole("heading",{name:"Sources",exact:true}).waitFor();
+    await page.getByRole("checkbox",{name:/Needs attention/}).check();
+    await page.getByText("Freshness reminder settings",{exact:true}).click();
     await expect(page.getByRole("combobox",{name:"Freshness threshold"})).toBeVisible();
     evidence.sourceSettingsMoved=true;
    }
@@ -135,7 +137,7 @@ async function main() {
    await page.evaluate(()=>document.fonts.ready);
    if(instance.label==="after") {
     const warning=page.getByRole("link",{name:"2 sources need attention · Import failed · Review sources"});
-    await expect(warning).toHaveAttribute("href",`/w/${instance.ws}/sources`);
+    await expect(warning).toHaveAttribute("href",`/w/${instance.ws}/sources?attention=1`);
     evidence.failureWarning={className:await warning.getAttribute("class"),href:await warning.getAttribute("href")};
    }
    await page.screenshot({animations:"disabled",path:path.join(output,`${instance.label}-desktop-failure.png`)});
