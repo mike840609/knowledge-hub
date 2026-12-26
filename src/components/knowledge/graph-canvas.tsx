@@ -152,7 +152,7 @@ export function GraphCanvas({
   const height = useMemo(() => (interactive ? openingHeight(data) : data.height), [interactive, data]);
   const wholeZoom = height / data.height;
   const soughtBelow = useMemo(
-    () => height < data.height && data.nodes.some((node) => node.y > height && (node.id === focusId || (searching && matches.has(node.id)))),
+    () => height < data.height && data.nodes.some((node) => node.inDegree + node.outDegree === 0 && (node.id === focusId || (searching && matches.has(node.id)))),
     [height, data, focusId, searching, matches],
   );
   const home = useMemo(
@@ -343,6 +343,21 @@ export function GraphCanvas({
     stop();
   }, [data, stop]);
 
+  // A press below the threshold has no explicit capture. It can end outside
+  // the SVG, and must then stop reserving the next pointer.
+  useEffect(() => {
+    if (!interactive) return;
+    const release = (event: PointerEvent) => {
+      if (pull.current?.pointerId === event.pointerId && !pull.current.started) pull.current = null;
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [interactive]);
+
   const pullTo = (event: ReactPointerEvent<SVGSVGElement>) => {
     const active = pull.current;
     const svg = svgRef.current;
@@ -387,7 +402,7 @@ export function GraphCanvas({
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     // One pointer at a time: a second finger neither takes a pull over nor pans the graph under it.
-    const busy = pull.current?.started ? pull.current : drag.current;
+    const busy = pull.current ?? drag.current;
     if (busy && busy.pointerId !== event.pointerId) return;
     pulled.current = false;
     caught.current = null;
@@ -618,7 +633,11 @@ export function GraphCanvas({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
-        onLostPointerCapture={endDrag}
+        onLostPointerCapture={event => {
+          // A touch starts with implicit capture on the child. Its loss bubbles
+          // during transfer to the SVG and must not end the pull we just began.
+          if (event.target === event.currentTarget) endDrag(event);
+        }}
         onClickCapture={onClickCapture}
         // The browser's own link drag would take the pointer away from a pull.
         onDragStart={interactive ? (event) => event.preventDefault() : undefined}

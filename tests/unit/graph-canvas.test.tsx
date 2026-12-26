@@ -103,6 +103,14 @@ describe("the opening view", () => {
     whole();
   });
 
+  it("shows the whole shelf even when the match is on its first row", () => {
+    const first = tall.nodes.find(node => node.y > tall.unlinked!.y && node.y < tall.unlinked!.y + 40)!;
+    render({ data: tall, focusId: first.id });
+    whole();
+    render({ data: tall, query: first.title });
+    whole();
+  });
+
   it("leaves the view alone once the reader has moved it, until Reset", () => {
     render({ data: tall });
     press("Zoom in");
@@ -169,6 +177,34 @@ describe("pulling a node", () => {
     pointer(svg(), type, node.x + 60, node.y);
     wait(6000);
     expect(overlay()).toBeNull();
+  });
+
+  it("keeps pulling when implicit touch capture transfers from the node to the SVG", () => {
+    const touch = { pointerType: "touch" };
+    pull(touch);
+    pointer(link("n0"), "lostpointercapture", node.x + 60, node.y, touch);
+    pointer(svg(), "pointermove", node.x + 90, node.y, touch);
+    wait(6000);
+    expect(overlay()).not.toBeNull();
+    pointer(svg(), "pointerup", node.x + 90, node.y, touch);
+    wait(6000);
+    expect(overlay()).toBeNull();
+  });
+
+  it("reserves the first finger before the pull threshold", () => {
+    const touch = { pointerType: "touch" };
+    pointer(link("n0"), "pointerdown", node.x, node.y, touch);
+    pointer(svg(), "pointerdown", 10, 10, { ...touch, pointerId: 2 });
+    pointer(svg(), "pointermove", node.x + 60, node.y, touch);
+    wait(50);
+    expect(overlay()).not.toBeNull();
+  });
+
+  it("allows another pointer after an uncaptured press ends outside the graph", () => {
+    pointer(link("n0"), "pointerdown", node.x, node.y);
+    pointer(document.body, "pointerup", 0, 0);
+    pull({ pointerType: "touch", pointerId: 2 });
+    expect(overlay()).not.toBeNull();
   });
 
   it("is not taken over by a second finger, on a node or beside one", () => {
