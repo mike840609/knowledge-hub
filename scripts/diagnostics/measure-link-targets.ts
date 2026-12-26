@@ -17,7 +17,7 @@ import { MariaDbUnitOfWork } from "../../src/infrastructure/database/mariadb/tra
 import { callerFromIdentity } from "../../src/modules/identity/domain/caller-context";
 import { KnowledgeLinkServiceImpl, type LinkTargetsView } from "../../src/modules/knowledge/application/knowledge-link-service";
 import { rankSuggestions } from "../../src/components/knowledge/editor/link-suggestions";
-import { hubDocument, linkOwner, provisionLinkDatabase, setupLinkScope } from "../../tests/fixtures/link-graph";
+import { hubDocument, provisionLinkDatabase, setupLinkScope } from "../../tests/fixtures/link-graph";
 
 const WORDS = ["Kubernetes", "ClickHouse", "Airflow", "NATS", "Spring Boot", "payroll", "headcount", "attrition", "runbook", "upgrade", "incident", "review", "design", "migration", "薪資報表", "人力盤點", "離職分析", "部署流程", "資料管線", "效能調校"];
 const title = (index: number) => `${WORDS[index % WORDS.length]} ${WORDS[(index * 7 + 3) % WORDS.length]} notes ${index}`;
@@ -32,10 +32,10 @@ async function main() {
   const sizes = process.argv.slice(2).map(Number).filter((value) => Number.isInteger(value) && value > 0);
   const { pool, dispose } = await provisionLinkDatabase();
   try {
-    const owner = callerFromIdentity(linkOwner);
     const service = new KnowledgeLinkServiceImpl(new MariaDbUnitOfWork(pool));
     for (const size of sizes.length ? sizes : [2000, 5000]) {
-      const scope = await setupLinkScope(pool, { name: `Measure ${size}` });
+      const scope = await setupLinkScope(pool, { foreign: true });
+      const owner = callerFromIdentity(scope.owner);
       const seeding = performance.now();
       for (let index = 0; index < size; index += 1) await hubDocument(pool, scope, title(index), `body ${index}`);
       console.log(`\n== ${size} documents (seeded in ${((performance.now() - seeding) / 1000).toFixed(1)} s)`);

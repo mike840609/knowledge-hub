@@ -2,8 +2,13 @@ import { asDate, asNullableDate, asNumber, type DbRow, type QueryConnection } fr
 import type { ShareCommentEvent } from "@/modules/knowledge/domain/share-comment-event";
 import type { InboxOwnerQuery, InboxOwnerSummary, OwnerCommentEvent, ShareCommentEventRepository, ShareDocumentUnreadCount } from "@/modules/knowledge/ports/share-comment-event-repository";
 const archiveState = (row: DbRow) => Number(row.include_archived) === 1 ? { includeArchived: true } : {};
+// Owner notifications and read markers follow the same membership rule as the document.
+const ownerMembership = `JOIN workspace_memberships owner_membership
+  ON owner_membership.workspace_id = w.id AND owner_membership.user_id = w.personal_owner_user_id
+  AND owner_membership.membership_source = 'SYSTEM_PERSONAL' AND owner_membership.role = 'OWNER'
+  AND w.workspace_type = 'PERSONAL'`;
 const ownerEvents = `SELECT e.*, (d.status='ARCHIVED' OR s.status='ARCHIVED') AS include_archived
-  FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+  FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
   JOIN knowledge_documents d ON d.id=e.document_id
   JOIN knowledge_sources s ON s.id=d.source_id AND s.workspace_id=w.id`;
 
@@ -51,7 +56,7 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
                 ROW_NUMBER() OVER (PARTITION BY COALESCE(l.id, e.document_id)
                                    ORDER BY e.created_at DESC, e.id DESC) AS row_num
          FROM share_comment_events e
-         JOIN workspaces w ON w.id = e.workspace_id
+         JOIN workspaces w ON w.id = e.workspace_id ${ownerMembership}
          LEFT JOIN document_share_links l ON l.id = e.origin_share_link_id AND (l.folder_node_id IS NOT NULL OR l.source_id IS NOT NULL)
          JOIN document_review_threads t ON t.id = e.thread_id
          JOIN document_review_comments c ON c.id = e.comment_id
@@ -88,28 +93,28 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
   }
   async markEventRead(recipientUserId: string, eventId: string, at: Date): Promise<void> {
     await this.connection.query(
-      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
        SET e.read_at=? WHERE w.personal_owner_user_id=? AND e.id=? AND e.read_at IS NULL`,
       [at, recipientUserId, eventId],
     );
   }
   async markAllRead(recipientUserId: string, at: Date): Promise<void> {
     await this.connection.query(
-      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
        SET e.read_at=? WHERE w.personal_owner_user_id=? AND e.read_at IS NULL`,
       [at, recipientUserId],
     );
   }
   async markDocumentRead(recipientUserId: string, documentId: string, at: Date): Promise<void> {
     await this.connection.query(
-      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
        SET e.read_at=? WHERE w.personal_owner_user_id=? AND e.document_id=? AND e.read_at IS NULL`,
       [at, recipientUserId, documentId],
     );
   }
   async markThreadRead(recipientUserId: string, documentId: string, threadId: string, at: Date): Promise<void> {
     await this.connection.query(
-      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `UPDATE share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
        SET e.read_at=? WHERE w.personal_owner_user_id=? AND e.document_id=? AND e.thread_id=? AND e.read_at IS NULL`,
       [at, recipientUserId, documentId, threadId],
     );
@@ -158,7 +163,7 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
        FROM document_review_threads t
        JOIN knowledge_documents d ON d.id=t.document_id
        JOIN knowledge_sources s ON s.id=d.source_id
-       JOIN workspaces w ON w.id=s.workspace_id
+       JOIN workspaces w ON w.id=s.workspace_id ${ownerMembership}
        JOIN knowledge_revisions rv ON rv.id=d.current_revision_id
        JOIN document_review_comments c ON c.thread_id=t.id AND c.deleted_at IS NULL AND c.visibility='VISIBLE'
        WHERE ${where}

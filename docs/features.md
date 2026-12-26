@@ -24,7 +24,6 @@
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
 | **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
 | **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
-| **Team workspaces** *(opt-in)* | Workspace administration, membership, roles and capabilities, external group mapping, and audit records |
 
 ### Private and shared addresses
 
@@ -42,7 +41,7 @@ link on the article itself.
 
 Old bookmarks and UUID share links continue to work. Revoking a link
 disables both spellings of that link. Other links keep their own access.
-Team-enabled deployments keep workspace IDs in private addresses.
+Private URLs resolve using the signed-in owner’s My Space.
 
 ### Page links
 
@@ -66,7 +65,7 @@ A preview is a fixed, staged snapshot. Resolve blocking diagnostics before apply
 - ZIP exports include the latest saved versions of archived documents, but exclude drafts, revision history, and attachment bytes. The limit is 64 MiB / 9,999 documents.
 - Documents use archive and restore for their lifecycle; there is no general end-user permanent deletion.
 - Search is keyword-based. An MCP server, semantic/hybrid retrieval, and advanced agent memory are future directions, not shipped features.
-- The default rollout opens My Space directly. Team workspaces and the workspace switcher appear when `KM_TEAM_WORKSPACES_ENABLED=true`. Production identity still requires its own configuration.
+- Each account has one My Space. Sharing a link grants access only to its target.
 - Discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`. Existing discussion reads and owner moderation remain available when writes are off.
 - Hiding a discussion does not physically erase stored data.
 

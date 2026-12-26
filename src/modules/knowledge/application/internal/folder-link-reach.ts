@@ -88,7 +88,7 @@ async function linkOpensAfterAudience(
   now: Date,
 ): Promise<boolean> {
   const membership = await repositories.workspaceMemberships.find(workspace.id, link.createdBy);
-  return linkOpens(link, targetStatus, source, workspace, membership ? membership.role ?? null : undefined, now);
+  return linkOpens(link, targetStatus, source, workspace, membership?.membershipSource === "SYSTEM_PERSONAL" ? membership.role : undefined, now);
 }
 
 /**

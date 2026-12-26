@@ -19,8 +19,8 @@ import {
 } from "@/modules/knowledge/domain/errors";
 import { revisionContentHash, normalizeRevisionContent } from "@/modules/knowledge/domain/content";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -61,7 +61,9 @@ type AuthorityFixture = {
   archivedFolderId: string;
 };
 
-async function setupAuthorityFixture(pool: Pool): Promise<AuthorityFixture> {
+async function setupAuthorityFixture(pool: Pool, ownerIdentity = owner): Promise<AuthorityFixture> {
+  ownerIdentity.id = uuidv7();
+  ownerIdentity.emp_id = ownerIdentity.id;
   const workspaceId = uuidv7();
   const hubSourceId = uuidv7();
   const hubFolderId = uuidv7();
@@ -71,24 +73,24 @@ async function setupAuthorityFixture(pool: Pool): Promise<AuthorityFixture> {
   const archivedFolderId = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-    await repositories.users.upsertIdentity(owner);
+    await repositories.users.upsertIdentity(ownerIdentity);
     await repositories.users.upsertIdentity(outsider);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Authority Workspace", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: ownerIdentity.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: ownerIdentity.id, now }));
     await repositories.sources.insert({
       id: hubSourceId, name: "Hub Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
-      status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
+      status: "ACTIVE", syncVersion: 0, createdBy: ownerIdentity.id, updatedBy: ownerIdentity.id,
       archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
     await repositories.sources.insert({
       id: managedSourceId, name: "Managed Source", workspaceId, sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED",
-      status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
+      status: "ACTIVE", syncVersion: 0, createdBy: ownerIdentity.id, updatedBy: ownerIdentity.id,
       archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
     await repositories.sources.insert({
       id: archivedSourceId, name: "Archived Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
-      status: "ARCHIVED", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
-      archivedBy: owner.id, archivedAt: now, createdAt: now, updatedAt: now,
+      status: "ARCHIVED", syncVersion: 0, createdBy: ownerIdentity.id, updatedBy: ownerIdentity.id,
+      archivedBy: ownerIdentity.id, archivedAt: now, createdAt: now, updatedAt: now,
     });
     for (const [folderId, sourceId, name] of [
       [hubFolderId, hubSourceId, "Hub Folder"],
@@ -97,7 +99,7 @@ async function setupAuthorityFixture(pool: Pool): Promise<AuthorityFixture> {
     ] as const) {
       await repositories.tree.insert({
         id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name,
-        documentId: null, position: 0, status: "ACTIVE", updatedBy: owner.id, archivedBy: null, archivedAt: null,
+        documentId: null, position: 0, status: "ACTIVE", updatedBy: ownerIdentity.id, archivedBy: null, archivedAt: null,
       });
     }
   });
@@ -195,7 +197,7 @@ describe("hub command authority", () => {
 
   it("rejects invalid parents", async () => {
     const fixture = await setupAuthorityFixture(poolA);
-    const other = await setupAuthorityFixture(poolA);
+    const other = await setupAuthorityFixture(poolA, { ...owner });
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(poolA));
     const base = { sourceId: fixture.hubSourceId, title: "No", markdown: "no", metadata: {} } as const;
     await expect(hub.createDocument(callerFromIdentity(owner), { ...base, parentId: other.hubFolderId })).rejects.toBeInstanceOf(InvalidParentError);

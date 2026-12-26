@@ -8,13 +8,12 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { InvalidParentError, TreeCycleError } from "@/modules/knowledge/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
 const first: UserIdentity = { id: "0199f300-0000-7000-8000-000000000001", emp_id: "CONC-ONE", name: "Conc One", org_code: "HRSD" };
-const second: UserIdentity = { id: "0199f300-0000-7000-8000-000000000002", emp_id: "CONC-TWO", name: "Conc Two", org_code: "HRSD" };
 
 let handle: IsolatedDatabaseHandle;
 let poolA: Pool;
@@ -41,6 +40,8 @@ afterAll(async () => {
 });
 
 async function setupConcurrencyFixture(pool: Pool): Promise<{ sourceId: string; folderA: string; folderB: string }> {
+  first.id = uuidv7();
+  first.emp_id = first.id;
   const workspaceId = uuidv7();
   const sourceId = uuidv7();
   const folderA = uuidv7();
@@ -48,10 +49,8 @@ async function setupConcurrencyFixture(pool: Pool): Promise<{ sourceId: string; 
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(first);
-    await repositories.users.upsertIdentity(second);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Concurrency Workspace", createdBy: first.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: first.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: second.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: first.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: first.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Concurrency Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: first.id, updatedBy: first.id,
@@ -76,7 +75,7 @@ describe("tree concurrency on two real connections", () => {
     const hubB = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(poolB));
     const outcomes = await Promise.allSettled([
       hubA.moveTreeNode(callerFromIdentity(first), { nodeId: fixture.folderA, newParentId: fixture.folderB, newPosition: 0 }),
-      hubB.moveTreeNode(callerFromIdentity(second), { nodeId: fixture.folderB, newParentId: fixture.folderA, newPosition: 0 }),
+      hubB.moveTreeNode(callerFromIdentity(first), { nodeId: fixture.folderB, newParentId: fixture.folderA, newPosition: 0 }),
     ]);
     const fulfilled = outcomes.filter((outcome) => outcome.status === "fulfilled");
     const rejected = outcomes.filter((outcome) => outcome.status === "rejected");

@@ -5,11 +5,19 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { contentFingerprint } from "@/modules/knowledge/domain/content";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
-export const fixtureIdentity: UserIdentity = { id: "0199f000-0000-7000-8000-000000000011", emp_id: "FIXTURE-0011", name: "Fixture User", org_code: "FIXTURE" };
+// A personal account owns exactly one workspace. Isolate suites sharing the same database.
+function freshOwner(): UserIdentity {
+  const id = uuidv7();
+  return { id, emp_id: id, name: "Fixture User", org_code: "FIXTURE" };
+}
+export let fixtureIdentity = freshOwner();
+export function resetFixtureOwner() {
+  fixtureIdentity = freshOwner();
+}
 export const secondFixtureIdentity: UserIdentity = { id: "0199f000-0000-7000-8000-000000000012", emp_id: "FIXTURE-0012", name: "Fixture User Two", org_code: "FIXTURE" };
 
 export function fixtureCaller(identity = fixtureIdentity) {
@@ -21,25 +29,30 @@ export async function ensureUser(pool: Pool, identity: UserIdentity): Promise<vo
   await uow.run(async ({ users }) => users.upsertIdentity(identity));
 }
 
-export async function createSourceFixture(pool: Pool, options: { managed?: boolean; orgCode?: string; workspaceId?: string } = {}): Promise<{ source: KnowledgeSource; folderId: string; workspaceId: string }> {
+export async function createSourceFixture(pool: Pool, options: { owner?: UserIdentity; managed?: boolean; orgCode?: string; workspaceId?: string } = {}): Promise<{ source: KnowledgeSource; folderId: string; workspaceId: string }> {
+  const owner = options.owner ?? fixtureIdentity;
   const uow = new MariaDbUnitOfWork(pool);
   const sourceId = uuidv7();
   const folderId = uuidv7();
-  const workspaceId = options.workspaceId ?? uuidv7();
+  const existing = await new MariaDbUnitOfWork(pool).read(r => r.workspaces.findPersonalByOwnerUserId(owner.id));
+  const workspaceId = existing?.id ?? options.workspaceId ?? uuidv7();
   const now = new Date();
   const source: KnowledgeSource = {
     id: sourceId, name: options.managed ? "Managed Fixture Source" : "Hub Fixture Source", workspaceId,
     sourceType: options.managed ? "FOLDER_SYNC" : "HUB", ownership: options.managed ? "SOURCE_MANAGED" : "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
-    createdBy: fixtureIdentity.id, updatedBy: fixtureIdentity.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
+    createdBy: owner.id, updatedBy: owner.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
   };
   await uow.run(async (repositories) => {
-    await repositories.users.upsertIdentity(fixtureIdentity);
-    await repositories.users.upsertIdentity(secondFixtureIdentity);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: options.orgCode ? `Fixture ${options.orgCode}` : "Fixture Workspace", createdBy: fixtureIdentity.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: fixtureIdentity.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: secondFixtureIdentity.id, role: "OWNER", now }));
+    await repositories.users.upsertIdentity(owner);
+    if (owner.id !== secondFixtureIdentity.id) await repositories.users.upsertIdentity(secondFixtureIdentity);
+    if (!existing) {
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
+    }
+    if (!(await repositories.workspaceMemberships.find(workspaceId, owner.id))) {
+      await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
+    }
     await repositories.sources.insert(source);
-    await repositories.tree.insert({ id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Fixture Folder", documentId: null, position: 0, status: "ACTIVE", updatedBy: fixtureIdentity.id, archivedBy: null, archivedAt: null });
+    await repositories.tree.insert({ id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Fixture Folder", documentId: null, position: 0, status: "ACTIVE", updatedBy: owner.id, archivedBy: null, archivedAt: null });
   });
   return { source, folderId, workspaceId };
 }
@@ -50,12 +63,12 @@ export async function createDocumentFixture(pool: Pool, sourceId: string, folder
   return hub.createDocument(callerFromIdentity(identity), { sourceId, parentId: folderId, title: "Fixture Document", markdown: "fixture body", metadata: { fixture: true } });
 }
 
-export async function createDocumentForAnySource(pool: Pool, sourceId: string, folderId: string, identity = fixtureIdentity) {
+export async function createDocumentForAnySource(pool: Pool, sourceId: string, folderId: string | null, identity = fixtureIdentity, markdown = "fixture body") {
   await ensureUser(pool, identity);
   const documentId = uuidv7();
   const revisionId = uuidv7();
   const now = new Date();
-  const content = { title: "Fixture Document", markdown: "fixture body", metadata: { fixture: true } };
+  const content = { title: "Fixture Document", markdown, metadata: { fixture: true } };
   const uow = new MariaDbUnitOfWork(pool);
   await uow.run(async (repositories) => {
     await repositories.documents.insertDraft({ id: documentId, sourceId, currentRevisionId: null, status: "ACTIVE", createdBy: identity.id, updatedBy: identity.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now });

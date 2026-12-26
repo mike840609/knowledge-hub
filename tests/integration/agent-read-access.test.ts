@@ -28,7 +28,7 @@ describe("agent read access", () => {
     expect(scope.workspaceId).toBe(seed.workspaceId);
     expect(scope.bindingId).toBe(bindingId);
     expect(scope.documentId).toBeNull();
-    expect(scope.caller).toEqual({ identity: seed.owner, identitySynced: true, personalWorkspaceOnly: seed.workspaceId, validatedExternalGroupIds: [], platformCapabilities: [] });
+    expect(scope.caller).toEqual({ identity: seed.owner, identitySynced: true, personalWorkspaceOnly: seed.workspaceId });
   });
 
   it("refuses an unknown token, a rotated token and a revoked binding", async () => {

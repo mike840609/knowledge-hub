@@ -4,7 +4,7 @@ import { expect, it } from "vitest";
 
 /**
  * Workspace shared write lock design: writers take the Workspace row shared; only
- * governance takes it FOR UPDATE. Two writers that each held it shared and then asked
+ * check-then-insert takes it FOR UPDATE. Two writers that each held it shared and then asked
  * for FOR UPDATE would deadlock, so the exclusive lock must stay out of writer paths.
  * Read from the source so a new call site has to be added here on purpose.
  */
@@ -21,10 +21,8 @@ function callers(pattern: RegExp): string[] {
   return files(ROOT).filter((path) => pattern.test(readFileSync(path, "utf8"))).map((path) => relative(ROOT, path)).sort();
 }
 
-it("takes the Workspace row exclusively only in governance and in the guard's exclusive branch", () => {
+it("takes the Workspace row exclusively only in the guard's exclusive branch", () => {
   expect(callers(/workspaces\.lockById\(/)).toEqual([
-    "modules/workspaces/application/team-governance-service.ts",
-    "modules/workspaces/application/team-workspace-service.ts",
     "modules/workspaces/application/workspace-mutation-guard.ts",
   ]);
 });

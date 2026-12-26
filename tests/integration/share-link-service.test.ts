@@ -20,7 +20,7 @@ import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createDocumentFixture, createDocumentForAnySource, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
+import { createDocumentForAnySource } from "../fixtures/knowledge";
 
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -131,13 +131,6 @@ describe("DocumentShareService.create (share-link spec §5.1, §7.3, §8)", () =
       .rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     expect(await linkRows(documentId)).toBe(0);
     expect(await auditRows(workspaceId, "DOCUMENT_SHARE_LINK_CREATED")).toBe(0);
-  });
-
-  it("refuses a Team document", async () => {
-    const { source, folderId } = await createSourceFixture(pool);
-    const { documentId } = await createDocumentFixture(pool, source.id, folderId);
-    await expect(service().create(fixtureCaller(), { documentId })).rejects.toMatchObject({ code: "SHARE_LINK_NOT_PERSONAL" });
-    expect(await linkRows(documentId)).toBe(0);
   });
 
   it("shares SOURCE_MANAGED content: ownership decides writing, not sharing", async () => {

@@ -9,13 +9,13 @@ import { assertE2eCounts, createE2eRunDirectory, e2eHtmlReportDirectory, e2eRepo
 const temporary: string[] = [];
 async function directory() { const dir = await mkdtemp(path.join(os.tmpdir(), "e2e-report-test-")); temporary.push(dir); return dir; }
 afterEach(async () => { await Promise.all(temporary.splice(0).map(dir => rm(dir, { recursive: true, force: true }))); });
-const report = (): E2eRunReport => ({ version: 1, runId: randomUUID(), suite: "full", mode: "Team-enabled", startedAt: new Date().toISOString(), durationMs: 1250, status: "passed", stages: [{ name: "build", durationMs: 1100, status: "passed" }], counts: { passed: 1, failed: 0, flaky: 0, skipped: 0 }, error: null });
+const report = (): E2eRunReport => ({ version: 1, runId: randomUUID(), suite: "full", mode: "scoped", startedAt: new Date().toISOString(), durationMs: 1250, status: "passed", stages: [{ name: "build", durationMs: 1100, status: "passed" }], counts: { passed: 1, failed: 0, flaky: 0, skipped: 0 }, error: null });
 
 describe("E2E result artifacts", () => {
   test("unique runs survive each other and retain millisecond timings without environment", async () => {
     const root = await directory();
-    const first = await createE2eRunDirectory(root, "team-smoke");
-    const second = await createE2eRunDirectory(root, "team-smoke");
+    const first = await createE2eRunDirectory(root, "legacy-smoke");
+    const second = await createE2eRunDirectory(root, "legacy-smoke");
     expect(first).not.toBe(second);
     await writeE2eRunReport(first, report()); await writeE2eRunReport(second, report());
     const saved = JSON.parse(await readFile(path.join(first, "runner.json"), "utf8"));
@@ -35,26 +35,26 @@ describe("E2E result artifacts", () => {
   test("browser failure survives successful cleanup and original plus cleanup failures both propagate", async () => {
     const dir = await directory(); const original = new Error("browser failed with secret-password");
     let cleaned = false;
-    await expect(recordE2eRun(dir, "full", "Team-enabled", async r => { r.counts = {passed:0,failed:1,flaky:0,skipped:0}; throw original; }, async () => { cleaned = true; })).rejects.toBe(original);
+    await expect(recordE2eRun(dir, "full", "scoped", async r => { r.counts = {passed:0,failed:1,flaky:0,skipped:0}; throw original; }, async () => { cleaned = true; })).rejects.toBe(original);
     expect(cleaned).toBe(true);
     const saved = JSON.parse(await readFile(path.join(dir,"runner.json"),"utf8"));
     expect(saved.status).toBe("failed"); expect(saved.counts.failed).toBe(1); expect(saved.error).not.toContain("secret-password");
     const cleanup = new Error("cleanup failed");
-    await expect(recordE2eRun(dir, "full", "Team-enabled", async () => { throw original; }, async () => { throw cleanup; })).rejects.toMatchObject({errors:[original,cleanup]});
+    await expect(recordE2eRun(dir, "full", "scoped", async () => { throw original; }, async () => { throw cleanup; })).rejects.toMatchObject({errors:[original,cleanup]});
     expect(JSON.parse(await readFile(path.join(dir,"runner.json"),"utf8")).error).toBe("Error; Error");
   });
   test("cancelled orchestration records cancellation and rejects", async () => {
     const dir = await directory();
-    await expect(recordE2eRun(dir,"full","Team-enabled",async () => {throw new Error("cancelled");},async () => {},() => true)).rejects.toThrow("cancelled");
+    await expect(recordE2eRun(dir,"full","scoped",async () => {throw new Error("cancelled");},async () => {},() => true)).rejects.toThrow("cancelled");
     expect(JSON.parse(await readFile(path.join(dir,"runner.json"),"utf8")).status).toBe("cancelled");
   });
   test("a late cancellation cannot exit successfully", async () => {
     const dir = await directory();
-    await expect(recordE2eRun(dir,"full","Team-enabled",async () => {},async () => {},() => true)).rejects.toThrow("cancelled");
+    await expect(recordE2eRun(dir,"full","scoped",async () => {},async () => {},() => true)).rejects.toThrow("cancelled");
   });
   test("empty or incomplete smoke outcomes cannot pass", () => {
     expect(() => assertE2eCounts({ passed: 0, failed: 0, flaky: 0, skipped: 0 }, "full")).toThrow();
-    expect(() => assertE2eCounts({ passed: 1, failed: 0, flaky: 0, skipped: 1 }, "team-smoke")).toThrow();
+    expect(() => assertE2eCounts({ passed: 1, failed: 0, flaky: 0, skipped: 1 }, "legacy-smoke")).toThrow();
     expect(() => assertE2eCounts({ passed: 1, failed: 0, flaky: 1, skipped: 0 }, "personal-smoke")).toThrow();
     expect(() => assertE2eCounts({ passed: 219, failed: 0, flaky: 0, skipped: 2 }, "full")).not.toThrow();
   });

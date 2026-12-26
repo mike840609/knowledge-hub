@@ -19,9 +19,7 @@ import { GetFolderImportDiffService } from "@/modules/sources/application/get-fo
 import { DocumentReadProgressService } from "@/modules/personal/application/document-read-progress-service";
 import { PersonalService } from "@/modules/personal/application/personal-service";
 import { MariaDbPersonalStore } from "@/infrastructure/database/mariadb/repositories/personal-items";
-import { WorkspaceAdminService } from "./workspace-admin";
-import { TeamWorkspaceService } from "@/modules/workspaces/application/team-workspace-service";
-import { TeamGovernanceService } from "@/modules/workspaces/application/team-governance-service";
+import { WorkspaceAccessService } from "./workspace-access";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
@@ -99,9 +97,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
   const feedbackIssues = new FeedbackReportQueryService(feedbackReportStore);
   const shares = new DocumentShareService(unitOfWork, new RandomShareTokenIssuer());
   const sources = new SourceApplicationService(unitOfWork);
-  const workspaceAdmin = new WorkspaceAdminService(unitOfWork);
-  const teams = new TeamWorkspaceService(unitOfWork);
-  const governance = new TeamGovernanceService(unitOfWork);
+  const workspaceAccess = new WorkspaceAccessService(unitOfWork);
   const workspaces = new WorkspaceQueryService(unitOfWork);
   const search = new KnowledgeSearchService(unitOfWork, workspaces);
   const resolver = new HubIdentityResolver(unitOfWork);
@@ -137,9 +133,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
       unitOfWork,
       usesDirectIdentity: providerKind !== "company-sso",
     });
-    if (process.env.KM_TEAM_WORKSPACES_ENABLED !== "true") {
-      trusted.caller.personalWorkspaceOnly = trusted.personalWorkspace.id;
-    }
+    trusted.caller.personalWorkspaceOnly = trusted.personalWorkspace.id;
     return trusted;
   });
   const importConfig = importRuntimeConfig();
@@ -163,7 +157,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     personalProfile: new PersonalProfileService(unitOfWork),
     agentContext: new AgentContextService(unitOfWork),
     agentDocuments: new AgentDocumentService(unitOfWork),
-    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAdmin, teams, governance, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, shares, savedShares, reviews, sources, workspaces, search, imports };
+    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, shares, savedShares, reviews, sources, workspaces, search, imports };
 }
 
 export function applicationServices() {

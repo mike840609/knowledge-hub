@@ -3,8 +3,8 @@ import { ROUND_TRIP, header, mySpace, openKnowledge, row, unique } from "./fixtu
 import { openPalette } from "./fixtures/palette";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS: a workspace with a SOURCE_MANAGED source in it, read here and never changed.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 /**
  * Row keys (row-keyboard-actions spec): the key goes to the row in focus, not the document being read.
@@ -211,7 +211,7 @@ test("the row menu offers actions without single-letter key hints", async ({ pag
   await expect(menu.getByRole("menuitem", { name: /Move document/ }).locator("kbd")).toHaveCount(0);
   // Grouped by what the reader is doing (open in, keep, export, change, remove), one rule between each pair of sections.
   const shape = await menuShape(menu);
-  expect(shape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy link", "Add to favorites", RULE, "Download Markdown", RULE, "Duplicate document", "Move document…", RULE, "Archive document"]);
+  expect(shape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy private link", "Share link…", "Add to favorites", RULE, "Copy for Agent", "Download Markdown", RULE, "Duplicate document", "Move document…", RULE, "Archive document"]);
   expectRulesOnlyBetweenItems(shape);
   expect(await menu.getByRole("separator").count()).toBe(4);
   const labels = menu.getByRole("menuitem").locator("span.truncate");
@@ -231,7 +231,7 @@ test("the row menu offers actions without single-letter key hints", async ({ pag
   for (const gone of ["Move document…", "Archive document"]) await expect(page.getByRole("menuitem", { name: gone })).toHaveCount(0);
   // Only what is offered is drawn, and a rule only between two sections that both have something in them.
   const readOnlyShape = await menuShape(page.getByRole("menu"));
-  expect(readOnlyShape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy link", "Add to favorites", RULE, "Download Markdown"]);
+  expect(readOnlyShape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy private link", "Share link…", "Add to favorites", RULE, "Copy for Agent", "Download Markdown"]);
   expectRulesOnlyBetweenItems(readOnlyShape);
 });
 

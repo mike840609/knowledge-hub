@@ -62,7 +62,6 @@ Runtime:
 | `KM_LOCAL_IDENTITY_ENABLED` | `true` |
 | `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` | `true` — single-operator only; never on a shared deployment |
 | `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | the same values as the local `.env` |
-| `KM_TEAM_WORKSPACES_ENABLED` | `false` |
 | `KM_REVIEW_WRITES_ENABLED` | `true` (requires `KM_PUBLIC_ORIGIN`) |
 | `KM_PUBLIC_ORIGIN` | `https://<production-domain>` |
 | `KM_SITE_PASSWORD` | optional; strongly recommended for a public URL. Edge middleware reads it at build time: after setting it, redeploy and verify `/` returns 401. |
@@ -220,7 +219,7 @@ This is an additive provider for the public demo. `local` and `company-sso` are 
    - `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
    - `AUTH_URL=https://<origin>` — must equal `KM_PUBLIC_ORIGIN`
    - remove `KM_SITE_PASSWORD` and `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION`
-   - `KM_REVIEW_WRITES_ENABLED=true`, `KM_TEAM_WORKSPACES_ENABLED=false`
+   - `KM_REVIEW_WRITES_ENABLED=true`
 3. Redeploy. The build fails if a Google auth variable is missing or the two origins differ.
 4. The first sign-in creates a Hub user with `emp_id = DEMO-…`, `org_code = DEMO`, and a personal
    workspace. The bottom-left shows the Google profile name (email local-part if Google returns no

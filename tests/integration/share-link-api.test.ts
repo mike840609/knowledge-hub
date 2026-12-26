@@ -10,7 +10,7 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createDocumentFixture, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
+import { fixtureCaller } from "../fixtures/knowledge";
 
 const injected = vi.hoisted(() => ({ caller: null as unknown, shares: null as unknown }));
 vi.mock("@/server/composition", () => ({
@@ -70,14 +70,7 @@ describe("share-link API (share-link spec §9.4)", () => {
     expect((await invalid.json()).error.code).toBe("INVALID_SHARE_LINK_EXPIRY");
   });
 
-  it("answers 409 for a Team document and 404 for someone else's My Space", async () => {
-    const { source, folderId } = await createSourceFixture(pool);
-    const team = await createDocumentFixture(pool, source.id, folderId);
-    as(fixtureCaller());
-    const conflict = await createLink(post({}), documentParams(team.documentId));
-    expect(conflict.status).toBe(409);
-    expect((await conflict.json()).error.code).toBe("SHARE_LINK_NOT_PERSONAL");
-
+  it("answers 404 for someone else's My Space", async () => {
     const { documentId } = await mySpaceDocument();
     as(fixtureCaller());
     expect((await listLinks(new Request("http://hub.test"), documentParams(documentId))).status).toBe(404);

@@ -1,11 +1,11 @@
 import { spawn } from "node:child_process";
 import { urlCode, compactSharePath } from "../fixtures/url";
 import { expect, test, type APIRequestContext } from "./fixtures/test";
-import { teamsClosedOrigin } from "./fixtures/teams-closed";
+import { compactOrigin } from "./fixtures/compact-urls";
 import { recordedAsRecent } from "./fixtures/my-space";
 import { revealAppendedNote } from "./fixtures/organize";
 
-test.use({ baseURL: teamsClosedOrigin() });
+test.use({ baseURL: compactOrigin() });
 
 async function note(request: APIRequestContext) {
   const workspaceId = (await (await request.get("/api/workspaces")).json()).items[0].id;
@@ -35,7 +35,7 @@ test("private links stay short on reload, preserve old bookmarks and keep the ac
   await expect(row).toHaveAttribute("aria-current", "page");
   await row.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(teamsClosedOrigin() + doc.path);
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(compactOrigin() + doc.path);
   await page.goto(doc.old + "?revision=1&graph=2#instructions");
   await expect(page).toHaveURL(doc.path + "?revision=1&graph=2#instructions");
   await expect(page.getByText("Home screen instructions", { exact: true })).toBeVisible();
@@ -53,7 +53,7 @@ test("copying the displayed revision or archived document reopens that view", as
   const copyView = async (expected: string) => {
     await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
     await page.getByRole("menuitem", { name: "Copy private link", exact: true }).click();
-    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(teamsClosedOrigin() + expected);
+    await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(compactOrigin() + expected);
     await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
     await expect(page.getByText("Home screen instructions", { exact: true })).toBeVisible();
   };
@@ -86,7 +86,7 @@ test("the same document grant works in both spellings and revocation disables bo
   const dialog = page.getByRole("dialog", { name: "Share link" });
   await expect(dialog).toContainText("This link shares only this document.");
   await dialog.locator("summary").first().click();
-  await expect(dialog.getByRole("textbox", { name: "Link for A reader" })).toHaveValue(teamsClosedOrigin() + path);
+  await expect(dialog.getByRole("textbox", { name: "Link for A reader" })).toHaveValue(compactOrigin() + path);
   await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeVisible();
   for (const address of [link.path, path]) {
     const shared = await page.goto(address);
@@ -141,7 +141,7 @@ test("rollback keeps issued links readable and produces scoped editor links on t
   const origin = "http://127.0.0.1:" + port;
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", port], {
     env: { ...process.env, PORT: port, NODE_ENV: "production", KM_IDENTITY_PROVIDER: "local",
-      KM_TEAM_WORKSPACES_ENABLED: "false", KM_COMPACT_URLS_ENABLED: "false" },
+      KM_COMPACT_URLS_ENABLED: "false" },
     stdio: "inherit",
   });
   try {
@@ -155,11 +155,19 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     const editor = page.getByRole("textbox", { name: "Content", exact: true });
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     await expect(editor).toBeEditable();
+    const openBlockMenu = async () => {
+      // Stay on the selected block while the gutter moves from the previous paragraph.
+      await page.keyboard.press("Alt+F10");
+      await expect(page.getByRole("button", { name: "Add block below" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Move block" })).toBeFocused();
+      await page.keyboard.press("Enter");
+    };
     const paragraph = editor.getByText("Home screen instructions", { exact: true });
     await paragraph.click();
     await editor.getByText("Instructions", { exact: true }).click();
-    await page.keyboard.press("Alt+F10");
-    await page.getByRole("button", { name: "Move block" }).click();
+    await expect.poll(() => editor.evaluate(element => element.ownerDocument.getSelection()?.anchorNode?.parentElement?.closest("h2")?.textContent)).toBe("Instructions");
+    await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to heading", exact: true }).click();
     await expect.poll(clipboard).toBe(origin + doc.old + "#instructions");
     await paragraph.click();
@@ -170,8 +178,7 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     await expect.poll(clipboard).toContain(origin + doc.old + "\n\nHome screen instructions");
     await page.keyboard.press("Escape");
     await paragraph.click();
-    await page.keyboard.press("Alt+F10");
-    await page.getByRole("button", { name: "Move block" }).click();
+    await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to block", exact: true }).click();
     await expect.poll(clipboard).toMatch(/#kh-block-[0-9a-f-]{36}$/);
     expect(new URL(await clipboard()).pathname).toBe(doc.old);

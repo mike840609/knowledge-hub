@@ -13,14 +13,14 @@ import { showMarkdown } from "./composer-helpers";
  */
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const RESTRICTED_WORKSPACE = "0199f100-0000-7000-8000-000000000003";
+const RESTRICTED_WORKSPACE = "0199f110-0000-7000-8000-000000000003";
 
 // Same budget and reasoning as phase5-authoring.spec.ts.
 const ROUND_TRIP = { timeout: 15_000 };
 
 async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {
   await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+  await page.waitForURL(/\/w\/[^/]+\/home/);
   const workspaceId = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
   // The composer opens in rendered editing; exact Markdown is typed in its source view (composer-helpers).
@@ -200,7 +200,7 @@ test.describe("the workspace graph", () => {
 
   test("is the command palette's Open graph", async ({ page }) => {
     await page.goto("/");
-    await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+    await page.waitForURL(/\/w\/[^/]+\/home/);
     const workspaceId = new URL(page.url()).pathname.split("/")[2];
     await (await openPalette(page)).fill("graph");
     await page.getByRole("option", { name: /Open graph/ }).click();
@@ -218,7 +218,7 @@ test.describe("the workspace graph", () => {
 test("the source filter stays inside its slot and clear of the Display menu beside it", async ({ page }) => {
   // Query Master has two sources, so the filter is offered. A native select sizes itself to its longest
   // option; drawn wider than its 176px slot, it lay over the control after it.
-  await page.goto("/w/0199f100-0000-7000-8000-000000000001/graph");
+  await page.goto("/w/0199f110-0000-7000-8000-000000000001/graph");
   const select = page.locator("#graph-source");
   await expect(select).toBeVisible(ROUND_TRIP);
   const box = (await select.boundingBox())!;

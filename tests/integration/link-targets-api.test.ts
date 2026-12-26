@@ -1,3 +1,4 @@
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -9,8 +10,8 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
 const injected = vi.hoisted(() => ({ caller: null as unknown, services: null as unknown }));
@@ -67,10 +68,10 @@ async function world(): Promise<World> {
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const person of [owner, viewer, outsider]) await repositories.users.upsertIdentity(person);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: `Targets ${workspaceId}`, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
   });
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
   const ownerCaller = callerFromIdentity(owner);
   const notes = await ensureDefaultHubSource(unitOfWork, ownerCaller, workspaceId);
   return { workspaceId, owner: ownerCaller, viewer: callerFromIdentity(viewer), outsider: callerFromIdentity(outsider), notes };
@@ -134,12 +135,12 @@ describe("GET /api/workspaces/:id/link-targets", () => {
     expect(Object.keys(target).sort()).toEqual(["documentId", "editedAt", "sourceId", "sourceName", "title"]);
   });
 
-  it("gives a member who can only read the same list, since it is what they could read anyway", async () => {
+  it("hides documents from legacy viewers", async () => {
     const w = await world();
     const only = await makeDocument(w, "Readable");
     const { response, body } = await targetsOf(w.viewer, w.workspaceId);
-    expect(response.status).toBe(200);
-    expect(body.targets.map((target: { documentId: string }) => target.documentId)).toEqual([only.documentId]);
+    expect(response.status).toBe(404);
+    expect(JSON.stringify(body)).not.toContain(only.documentId);
   });
 
   it("stops offering a document the moment it is archived", async () => {
@@ -157,16 +158,11 @@ describe("GET /api/workspaces/:id/link-targets", () => {
     const theirs = await world();
     await makeDocument(mine, "Mine");
     await makeDocument(theirs, "Theirs only");
-    // The owner of `mine` joins `theirs` as well: the list is still per workspace.
-    await unitOfWork.run(async (repositories) => {
-      await repositories.workspaceMemberships.insert(
-        createDirectMembership({ workspaceId: theirs.workspaceId, userId: mine.owner.identity.id, role: "VIEWER", createdBy: theirs.owner.identity.id, now: new Date() }),
-      );
-    });
+    await insertLegacyGrant(pool, theirs.workspaceId, mine.owner.identity.id, "VIEWER");
     const inMine = await targetsOf(mine.owner, mine.workspaceId);
     const inTheirs = await targetsOf(mine.owner, theirs.workspaceId);
     expect(inMine.body.targets.map((target: { title: string }) => target.title)).toEqual(["Mine"]);
-    expect(inTheirs.body.targets.map((target: { title: string }) => target.title)).toEqual(["Theirs only"]);
+    expect(inTheirs.response.status).toBe(404);
   });
 
   it("tells someone outside the workspace nothing: the same 404 as for a workspace that does not exist", async () => {

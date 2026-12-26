@@ -1,3 +1,4 @@
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -7,8 +8,8 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { DEFAULT_HUB_SOURCE_NAME, ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
 import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
 let pool: Pool;
@@ -20,14 +21,16 @@ const viewer: UserIdentity = { id: "00000000-0000-0000-0000-000000000512", emp_i
 
 async function createWorkspace(): Promise<string> {
   const unitOfWork = new MariaDbUnitOfWork(pool);
+  owner.id = uuidv7();
+  owner.emp_id = owner.id;
   const workspaceId = uuidv7();
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const identity of [owner, viewer]) await repositories.users.upsertIdentity(identity);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: `WS ${workspaceId}`, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
   });
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
   return workspaceId;
 }
 

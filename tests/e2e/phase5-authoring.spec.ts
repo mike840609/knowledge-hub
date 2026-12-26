@@ -2,10 +2,9 @@ import { expect, test, type Page } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const EMPTY_WORKSPACE = "0199f100-0000-7000-8000-000000000004";
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SOURCE_MANAGED_SOURCE = "0199f100-0000-7000-8000-000000000105";
-const SOURCE_MANAGED_DOCUMENT = "0199f100-0000-7000-8000-000000000210";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const SOURCE_MANAGED_SOURCE = "0199f110-0000-7000-8000-000000000105";
+const SOURCE_MANAGED_DOCUMENT = "0199f110-0000-7000-8000-000000000210";
 
 // Creating, saving or uploading is a POST, a client navigation and a fresh
 // server render before anything appears on screen. Playwright's 5s default is
@@ -48,8 +47,8 @@ async function gotoKnowledgeReadyToUpload(page: Page, workspaceId: string) {
   await title.fill("");
 }
 
-test("creates the first document in a workspace with no sources", async ({ page }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+test("creates a document in My Space", async ({ page }) => {
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("My First Note");
   await page.getByRole("button", { name: "Create document" }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
@@ -58,7 +57,7 @@ test("creates the first document in a workspace with no sources", async ({ page 
 });
 
 test("edits a hub-managed document and records a second revision", async ({ page }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Editable Note");
   await page.getByRole("button", { name: "Create document" }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
@@ -84,7 +83,7 @@ test("after a save, the sidebar names the document by its new title", async ({ p
   const run = Date.now().toString(36);
   const before = `Tree Title Before ${run}`;
   const after = `Tree Title After ${run}`;
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill(before);
   await page.getByRole("button", { name: "Create document" }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
@@ -104,7 +103,7 @@ test("after a save, the sidebar names the document by its new title", async ({ p
 });
 
 test("uploads a markdown file and takes its title from frontmatter", async ({ page }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await page.setInputFiles('input[type="file"]', {
     name: "leave.md",
     mimeType: "text/markdown",
@@ -130,7 +129,7 @@ test("never shows Edit on source-managed content", async ({ page }) => {
 // their typed input survives on screen, and the first editor's content is what persisted.
 // Ruling B skips React component unit tests, so this browser behavior is E2E-only.
 test("a stale second editor gets a conflict, keeps their input, and does not overwrite the winner", async ({ page, browser }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Conflict Note");
   await page.getByRole("button", { name: "Create document" }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
@@ -171,7 +170,7 @@ test("a stale second editor gets a conflict, keeps their input, and does not ove
 // Blocking framework chunks allows streamed HTML to appear without hydration.
 // The inline title must remain disabled and there must be no native submit path.
 test("the editor cannot accept changes before hydration", async ({ page, browser }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Pre-hydration Note");
   await page.getByRole("button", { name: "Create document" }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
@@ -194,7 +193,7 @@ test("the editor cannot accept changes before hydration", async ({ page, browser
 // Spec §6.2 parity: folder import decodes with a fatal UTF-8 decoder, so a single
 // upload must reject malformed UTF-8 too rather than storing U+FFFD replacements.
 test("rejects a malformed UTF-8 upload instead of storing replacement characters", async ({ page }) => {
-  await gotoKnowledgeReadyToUpload(page, EMPTY_WORKSPACE);
+  await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await page.setInputFiles('input[type="file"]', {
     name: "broken.md",
     mimeType: "text/markdown",

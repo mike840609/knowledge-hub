@@ -52,7 +52,6 @@ vercel link          # 或在 Vercel dashboard 匯入 mike840609/knowledge-hub
 | `KM_LOCAL_IDENTITY_ENABLED` | `true` |
 | `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` | `true` — 僅限單人操作；切勿用於共用部署 |
 | `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | 與本機 `.env` 相同的值 |
-| `KM_TEAM_WORKSPACES_ENABLED` | `false` |
 | `KM_REVIEW_WRITES_ENABLED` | `true`（需要 `KM_PUBLIC_ORIGIN`） |
 | `KM_PUBLIC_ORIGIN` | `https://<正式網域>` |
 | `KM_SITE_PASSWORD` | 選用；公開網址強烈建議設定。Edge middleware 在 build time 讀取：設定後要重新部署，並確認 `/` 回 401。 |
@@ -183,7 +182,6 @@ Vercel Hobby 方案僅限非商業用途。此部署為個人使用；商業用�
    - `AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`
    - `AUTH_URL=https://<origin>` — 必須等於 `KM_PUBLIC_ORIGIN`
    - 移除 `KM_SITE_PASSWORD` 與 `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION`
-   - `KM_REVIEW_WRITES_ENABLED=true`、`KM_TEAM_WORKSPACES_ENABLED=false`
 3. 重新部署。缺少任何 Google auth 變數，或兩個 origin 不一致，build 會直接失敗。
 4. 第一次登入會建立 Hub user：`emp_id = DEMO-…`、`org_code = DEMO`，並自動得到 personal
    workspace。左下角顯示 Google profile name（Google 沒回傳名稱時用 email local-part）；

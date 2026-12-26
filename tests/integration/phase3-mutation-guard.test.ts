@@ -1,3 +1,4 @@
+import { insertLegacyGrant, insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -9,9 +10,7 @@ import { lockWorkspaceForMutation } from "@/modules/workspaces/application/works
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { CreateFolderImportService } from "@/modules/sources/application/create-folder-import";
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
-import { PersonalWorkspaceFrozenError, WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
@@ -25,7 +24,7 @@ let pool: Pool;
 let workspaceId: string;
 
 function callerFor(identity: UserIdentity): CallerContext {
-  return { identity: { ...identity }, validatedExternalGroupIds: [], platformCapabilities: [] };
+  return { identity: { ...identity } };
 }
 
 beforeAll(async () => {
@@ -39,17 +38,14 @@ beforeAll(async () => {
     else process.env.KM_TEST_DB_NAME = previous;
   }
   await runMigrations(pool);
-  workspaceId = uuidv7();
-  const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(editor);
     await repositories.users.upsertIdentity(viewer);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Guard Team", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: editor.id, role: "EDITOR", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", now }));
   });
+  workspaceId = await insertLegacySpace(pool, owner.id);
+  await insertLegacyGrant(pool, workspaceId, editor.id, "EDITOR");
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
 });
 
 afterAll(async () => {
@@ -74,14 +70,12 @@ describe("Phase 3 mutation guard direct-role write gate (F1)", () => {
     ).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
   });
 
-  it("allows content-write and source-import for direct OWNER and EDITOR", async () => {
-    const uow = new MariaDbUnitOfWork(pool);
-    await expect(
-      uow.run((repositories) => lockWorkspaceForMutation(repositories, callerFor(owner), workspaceId, "content-write")),
-    ).resolves.toMatchObject({ id: workspaceId });
-    await expect(
-      uow.run((repositories) => lockWorkspaceForMutation(repositories, callerFor(editor), workspaceId, "source-import")),
-    ).resolves.toMatchObject({ id: workspaceId });
+  it("rejects stale direct owner and editor rows", async () => {
+    for (const user of [owner, editor]) {
+      await expect(new MariaDbUnitOfWork(pool).run((r) =>
+        lockWorkspaceForMutation(r, callerFor(user), workspaceId, "content-write")
+      )).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+    }
   });
 });
 
@@ -110,11 +104,5 @@ describe("Phase 3 My-Space content pass-through (F3)", () => {
     );
     expect(created.state).toBe("BUILDING");
 
-    await expect(
-      uow.run((repositories) => lockWorkspaceForMutation(repositories, callerFor(me), workspace.id, "add-member")),
-    ).rejects.toBeInstanceOf(PersonalWorkspaceFrozenError);
-    await expect(
-      uow.run((repositories) => lockWorkspaceForMutation(repositories, callerFor(me), workspace.id, "rename")),
-    ).rejects.toBeInstanceOf(PersonalWorkspaceFrozenError);
   });
 });

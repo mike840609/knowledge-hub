@@ -48,8 +48,6 @@ export class GoogleIdentityProvider implements IdentityProvider {
         name: identity.name,
         org_code: identity.org_code,
       },
-      validatedExternalGroupIds: [],
-      platformCapabilities: [],
       refreshedAt: new Date(),
     };
   }

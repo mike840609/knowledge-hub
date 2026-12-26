@@ -2,15 +2,15 @@ import { urlCode } from "../fixtures/url";
 import { test, expect } from "./fixtures/test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
-test.skip(process.env.KM_TEAM_WORKSPACES_ENABLED !== "false", "Runs with the personal-only rollout.");
+test.skip(process.env.KM_COMPACT_URLS_ENABLED !== "true", "Runs with the compact rollout.");
 const wait = { timeout: 15000 };
-test("personal rollout: disabled teams, drafts across browsers, organize, export, restore and favorites", { tag: "@smoke-personal" }, async ({ page, browser }, testInfo) => {
+test("personal rollout: drafts across browsers, organize, export, restore and favorites", { tag: "@smoke-personal" }, async ({ page, browser }, testInfo) => {
   await page.goto("/"); await expect(page).toHaveURL("/", wait);
   const navigation = await (await page.request.get("/api/workspaces")).json();
-  expect(navigation.teamsOpen).toBe(false); expect(navigation.items).toHaveLength(1);
+  expect(navigation.items).toHaveLength(1);
   const workspaceId = navigation.items[0].id;
   await expect(page.getByRole("button", { name: "Workspace: My Space" })).toHaveCount(0);
-  const blocked = await page.request.post("/api/workspaces", { data: { name: "Not available" } }); expect(blocked.status()).toBe(403);
+  const blocked = await page.request.post("/api/workspaces", { data: { name: "Not available" } }); expect(blocked.status()).toBe(405);
   const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: "Personal lifecycle", markdown: "Original body" } });
   expect(response.ok()).toBe(true); const doc = await response.json();
   const href = `/d/${urlCode(doc.documentId)}`;

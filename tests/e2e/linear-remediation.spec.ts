@@ -35,18 +35,17 @@ test('reader and composer keep their column and expose commands during long scro
   const primary = page.getByRole('navigation', { name: 'Primary', exact: true });
   const sidebar = page.locator('aside').filter({ has: primary });
   const explorer = sidebar.getByRole('complementary', { name: 'Knowledge explorer' });
-  const workspace = sidebar.getByRole('button', { name: /^Workspace:/ });
+  await expect(sidebar.getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   const search = sidebar.getByRole('button', { name: 'Search ⌘K', exact: true });
   const brand = sidebar.getByText('Knowledge Hub', { exact: true });
   const controlsFit = async (width: number) => {
     await expect(sidebar).toHaveCSS('width', `${width}px`);
     const sidebarBox = (await sidebar.boundingBox())!;
-    for (const control of [workspace, search]) {
+    for (const control of [search, primary]) {
       const box = (await control.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(sidebarBox.x);
       expect(box.x + box.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width);
     }
-    expect((await workspace.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y);
     expect((await search.boundingBox())!.y).toBeLessThan((await primary.boundingBox())!.y);
   };
   await controlsFit(272);
@@ -55,7 +54,7 @@ test('reader and composer keep their column and expose commands during long scro
   expect(mainBox.x).toBe(sidebarBox.x + sidebarBox.width);
   expect(sidebarBox.y).toBe(0);
   expect(mainBox.y).toBe(sidebarBox.y);
-  expect((await brand.boundingBox())!.y).toBeLessThan((await workspace.boundingBox())!.y);
+  expect((await brand.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y);
   const primaryBox = (await primary.boundingBox())!;
   expect((await explorer.boundingBox())!.y).toBeGreaterThanOrEqual(primaryBox.y + primaryBox.height);
   // With no topbar, the sidebar's wordmark and the breadcrumb share one top line.
@@ -123,7 +122,7 @@ test('mobile menu contains contextual navigation and closes after selecting a do
   const menu = page.getByRole('dialog', { name: 'Menu', exact: true });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
-  await expect(menu.getByRole('button', { name: /^Workspace:/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   await expect(page.locator('header').getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.locator('header').getByRole('button', { name: 'Quick search', exact: true }).click();
@@ -171,7 +170,7 @@ test('history presents changed lines before optional full Markdown', async ({ pa
 });
 
 test('Sources support row keys and importing uses the shared field and folder trigger', async ({ page }) => {
-  const workspace = '0199f100-0000-7000-8000-000000000001';
+  const workspace = '0199f110-0000-7000-8000-000000000001';
   await page.goto(`/w/${workspace}/sources`);
   // A page that opens with PageHeader puts its location › title on the rail's top line, as a document does.
   const heading = page.getByRole('heading', { level: 1, name: 'Sources', exact: true });
@@ -312,7 +311,7 @@ test('long explorer reveals the selected document after portal layout settles', 
     await route.fulfill({ json: favorites });
   });
   await page.goto(selected.href);
-  const row = page.getByRole('treeitem', { name: 'Long explorer 34', exact: true });
+  const row = page.getByRole('treeitem', { name: 'Long explorer 34', exact: true, selected: true });
   try {
     await expect(row).toHaveAttribute('aria-current', 'page');
     await expect(row).toBeInViewport();
@@ -337,5 +336,28 @@ test('long explorer reveals the selected document after portal layout settles', 
       expect(await scroller.evaluate(el => el.scrollTop)).toBe(0);
     }
   }
+
+  // Refreshing favorite metadata must not reveal the current document again.
+  const explorer = page.getByRole('complementary', { name: 'Knowledge explorer' });
+  await expect(explorer).toHaveAttribute('aria-busy', 'false');
+  // The tree is virtualized in a populated account. Use a mounted row at the top of the list.
+  const star = scroller.getByRole('button', { name: /^Add to favorites:/ }).first();
+  await star.scrollIntoViewIfNeeded();
+  await star.hover();
+  await expect(row).not.toBeInViewport();
+  const position = await scroller.evaluate(el => el.scrollTop);
+  let releaseMetadata!: () => void;
+  const metadata = new Promise<void>(resolve => { releaseMetadata = resolve; });
+  await page.route('**/sidebar-shortcuts?*', async route => {
+    await metadata;
+    await route.continue();
+  });
+  try {
+    await star.click();
+    await expect(explorer).toHaveAttribute('aria-busy', 'true');
+    expect(await scroller.evaluate(el => el.scrollTop)).toBe(position);
+  } finally { releaseMetadata(); }
+  await expect(explorer).toHaveAttribute('aria-busy', 'false', wait);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(position);
 });
 import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";

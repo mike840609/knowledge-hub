@@ -4,7 +4,7 @@ import { findFirstReadableDocument, sortSourcesByName } from "@/lib/knowledge-na
 import { isHiddenReadFailure } from "./read-errors";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { KnowledgeRevisionSummary } from "@/modules/knowledge/domain/revision";
-import type { WorkspaceAccessView, WorkspaceNavigationModel, WorkspaceNavigationItem } from "@/server/workspace-admin";
+import type { WorkspaceAccessView, WorkspaceNavigationModel, WorkspaceNavigationItem } from "@/server/workspace-access";
 import { applicationServices } from "@/server/composition";
 
 export type KnowledgeDocumentModel = {
@@ -114,8 +114,8 @@ export const getWorkspaceShellModel = cache(async (
   // Both reads authorize this caller themselves; the access read is discarded if
   // the navigation list shows no such workspace.
   const [navigation, accessResult] = await Promise.all([
-    services.workspaceAdmin.navigation(caller),
-    services.workspaceAdmin
+    services.workspaceAccess.navigation(caller),
+    services.workspaceAccess
       .workspaceState(caller, workspaceId)
       .then((access) => ({ access }))
       .catch((error: unknown) => ({ error })),

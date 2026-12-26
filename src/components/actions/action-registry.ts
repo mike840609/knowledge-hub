@@ -1,5 +1,5 @@
 import { documentViewPath, workspacePath } from "@/lib/hub-paths";
-import type { WorkspaceActions } from "@/server/workspace-admin";
+import type { WorkspaceActions } from "@/server/workspace-access";
 
 /**
  * The one list of what a reader can do, and where each of those things is
@@ -32,7 +32,6 @@ export type ActionId =
   | "navigate.search"
   | "navigate.graph"
   | "navigate.sources"
-  | "navigate.settings"
   | "navigate.insights"
   | "navigate.help"
   | "create.document"
@@ -98,7 +97,6 @@ export type ActionIconName =
   | "search"
   | "graph"
   | "sources"
-  | "settings"
   | "create"
   | "import"
   | "open"
@@ -241,13 +239,12 @@ export type SourceTarget = { sourceId: string; label: string; status: "ACTIVE" |
 
 export type ActionContext = {
   workspaceId: string;
-  workspaceType: "PERSONAL" | "TEAM";
   /** The server says the caller owns this My Space. Sharing is an owner's act, not a member's. */
   isPersonalOwner: boolean;
   /** Capabilities as the server derived them — never a claim read off the URL. */
   can: Pick<
     WorkspaceActions,
-    "canWrite" | "canImport" | "canSearch" | "canInspectSources" | "canOpenSettings"
+    "canWrite" | "canImport" | "canSearch" | "canInspectSources"
   >;
   /** False while an access re-check is in flight; nothing that mutates is offered then. */
   confirmed: boolean;
@@ -270,7 +267,7 @@ export type ActionContext = {
  * Availability has three axes, and conflating them is the mistake this
  * codebase is most exposed to:
  *
- *   1. workspace capability — `canWrite`, `canImport`, `canOpenSettings`, …
+ *   1. workspace capability — `canWrite`, `canImport`, …
  *   2. source ownership — `SOURCE_MANAGED` content is read-only in the Hub
  *      however capable the caller is
  *   3. target state — an archived document offers reading, not editing
@@ -284,7 +281,6 @@ export function availableActions(context: ActionContext): readonly Action[] {
   const archived = context.includeArchived === true;
   const suffix = archived ? "?includeArchived=true" : "";
   const actions: Action[] = [];
-  const personal = context.workspaceType === "PERSONAL";
   // Each page a reader can reach by pointer is reachable here too, gated where the page itself answers
   // (2026-12-24-navigation-findability-design.md §1).
   const go = (id: ActionId, label: string, icon: ActionIconName, href: string, keywords: string[]): Action =>
@@ -293,14 +289,14 @@ export function availableActions(context: ActionContext): readonly Action[] {
   // A keyword typed exactly puts its row above the documents and gives it Enter (quick-search's commandRank), so
   // a single word is a keyword only when it can mean nothing but that page. Words a document could be about are
   // phrases: still found as you type them, listed after the documents.
-  if (personal) actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });
-  if (personal) actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["notifications", "comments and replies", "mentions and discussions", "unread replies"]));
-  if (personal) actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["folder updates", "sync changes", "unread changes", "change feed"]));
+  actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });
+  actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["notifications", "comments and replies", "mentions and discussions", "unread replies"]));
+  actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["folder updates", "sync changes", "unread changes", "change feed"]));
 
-  if (personal && can.canSearch) actions.push({ id: "navigate.shares", label: "Manage shares", group: "navigate", icon: "share", keywords: ["sharing", "links", "revoke", "expired"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/shares") } });
-  if (personal && can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "export token", "agent skills", "machine setup", "cli setup"]));
-  if (personal && can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "task exports", "agent results"]));
-  if (personal && can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/agent-context") } });
+  if (can.canSearch) actions.push({ id: "navigate.shares", label: "Manage shares", group: "navigate", icon: "share", keywords: ["sharing", "links", "revoke", "expired"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/shares") } });
+  if (can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "export token", "agent skills", "machine setup", "cli setup"]));
+  if (can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "task exports", "agent results"]));
+  if (can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/agent-context") } });
   actions.push({
     id: "navigate.knowledge",
     label: "Go to Knowledge",
@@ -343,18 +339,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       effect: { kind: "navigate", href: workspacePath(workspaceId, "/sources") },
     });
   }
-  if (can.canOpenSettings) {
-    actions.push({
-      id: "navigate.settings",
-      label: "Go to Settings",
-      group: "navigate",
-      icon: "settings",
-      keywords: ["members", "groups", "audit", "rename", "archive"],
-      surfaces: ["palette"],
-      effect: { kind: "navigate", href: workspacePath(workspaceId, "/settings") },
-    });
-  }
-  if (personal) actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));
+  actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));
   // The guide is one address for everyone (`/help`), so every workspace offers it. No "import" keyword: that
   // word already means Sources and Import folder, and a third row would push Import folder down.
   actions.push(go("navigate.help", "Open user guide", "help", "/help", ["help", "user guide", "user manual", "help docs", "folder format", "format rules"]));
@@ -401,7 +386,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     actions.push({
       id: "create.import",
       label:
-        context.onboarding && context.workspaceType === "PERSONAL"
+        context.onboarding
           ? "Import your first knowledge source"
           : "Import knowledge",
       group: "create",
@@ -414,7 +399,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   }
 
   if (target) {
-    if (context.workspaceType === "PERSONAL" && can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`) } });
+    if (can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`) } });
     actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export` } });
     const documentHref = documentViewPath({
       workspaceId,
@@ -449,10 +434,10 @@ export function availableActions(context: ActionContext): readonly Action[] {
     });
     actions.push({
       id: "document.copy-link",
-      label: context.workspaceType === "PERSONAL" ? "Copy private link" : "Copy link",
+      label: "Copy private link",
       group: "document",
       icon: "copy-link",
-      keywords: ["share", "url", "address"],
+      keywords: ["copy link", "share", "url", "address"],
       section: "keep",
       // The palette's target is the document being read, so this is also
       // "copy a link to this page" — which has no other home.
@@ -465,7 +450,6 @@ export function availableActions(context: ActionContext): readonly Action[] {
     // historical revision is excluded because the link always shows the
     // current one, and offering it there would suggest otherwise.
     if (
-      context.workspaceType === "PERSONAL" &&
       context.isPersonalOwner &&
       confirmed &&
       target.status === "ACTIVE" &&
@@ -634,7 +618,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   // Folder share spec §8. Outside the writable block below, as document.share is outside the
   // document's: sharing is reading, so source ownership and canWrite are not consulted — only that
   // the caller owns the My Space the folder is in, and the folder's own state and its source's.
-  if (folder && context.workspaceType === "PERSONAL" && context.isPersonalOwner && confirmed && folder.status === "ACTIVE" && folder.sourceStatus === "ACTIVE") {
+  if (folder && context.isPersonalOwner && confirmed && folder.status === "ACTIVE" && folder.sourceStatus === "ACTIVE") {
     actions.push({
       id: "folder.share",
       label: "Share link…",
@@ -648,7 +632,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   }
 
   // Same gate as the folder's, one level up (source share spec): the owner, confirmed, on an active source.
-  if (source && context.workspaceType === "PERSONAL" && context.isPersonalOwner && confirmed && source.status === "ACTIVE") {
+  if (source && context.isPersonalOwner && confirmed && source.status === "ACTIVE") {
     actions.push({
       id: "source.share",
       label: "Share link…",

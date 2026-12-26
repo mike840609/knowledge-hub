@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, startTransition } from "react";
-import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { migrateLocalFavorites, enqueueFavoriteWrite, pendingFavoriteWrites } from "@/lib/favorite-sync";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -102,8 +101,6 @@ export function useDocumentShortcuts(workspaceId: string): {
   update: (change: (previous: DocumentShortcuts) => DocumentShortcuts) => void;
   ready: boolean;
 } {
-  const { access } = useWorkspaceAuthorization();
-  const personal = access.workspace.type === "PERSONAL";
   const toast = useToast();
   const generation = useRef(0);
   const storageKey = `kh:document-shortcuts:${workspaceId}`;
@@ -147,7 +144,6 @@ export function useDocumentShortcuts(workspaceId: string): {
       startTransition(() => setSettledFor(null));
       const requestGeneration = generation.current;
       try {
-        if (!personal) return;
         const items = await loadFavoriteItems(workspaceId);
         if (!live || requestGeneration !== generation.current) return;
         const next = { ...current.current, favorites: items.filter(i => i.key.startsWith("favorite:") && i.sourceId).map(i => `${i.sourceId}:${i.key.split(":")[1]}`) };
@@ -166,7 +162,7 @@ export function useDocumentShortcuts(workspaceId: string): {
     void refresh();
     const unsubscribe = subscribeFavoritesFocus(workspaceId, refresh);
     return () => { live = false; unsubscribe(); window.removeEventListener(CHANGED, onChange); };
-  }, [storageKey, workspaceId, personal, toast]);
+  }, [storageKey, workspaceId, toast]);
 
   const update = useCallback(
     (change: (previous: DocumentShortcuts) => DocumentShortcuts) => {
@@ -179,38 +175,36 @@ export function useDocumentShortcuts(workspaceId: string): {
       writeStored("local", storageKey, JSON.stringify(next));
       window.dispatchEvent(new CustomEvent<Broadcast>(CHANGED, { detail: { key: storageKey, value: next } }));
       startTransition(() => setShortcuts(next));
-      if (personal) {
-        const changed = [...new Set([...before.favorites, ...next.favorites])].filter(key => before.favorites.includes(key) !== next.favorites.includes(key));
-        // A newly mounted hook must not reuse a list requested before this change;
-        // the queued write below makes the next request read the new state.
-        if (changed.length) {
-          recentFavorites.delete(workspaceId);
-          favoritesInFlight.delete(workspaceId);
-        }
-        for (const key of changed) {
-          const selected = next.favorites.includes(key);
-          void enqueueFavoriteWrite(workspaceId, async () => {
-            const itemKey = `favorite:${key.split(":")[1]}`;
-            const endpoint = `/api/workspaces/${workspaceId}/personal`;
-            const response = await fetch(`${endpoint}?key=${encodeURIComponent(itemKey)}`, { cache: "no-store" });
-            if (!response.ok) throw new Error();
-            const item = await response.json() as { version: number };
-            const saved = await fetch(endpoint, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: itemKey, value: selected ? { favorite: true } : null, version: item.version }) });
-            if (!saved.ok) throw new Error();
-          }).catch(() => {
-            const favorites = current.current.favorites.filter(k => k !== key);
-            if (!selected) favorites.push(key);
-            const reverted = { ...current.current, favorites };
-            generation.current++;
-            current.current = reverted; startTransition(() => setShortcuts(reverted));
-            writeStored("local", storageKey, JSON.stringify(reverted));
-            window.dispatchEvent(new CustomEvent<Broadcast>(CHANGED, { detail: { key: storageKey, value: reverted } }));
-            toast({ message: "Favorite was not saved. Please try again.", tone: "danger" });
-          });
-        }
+      const changed = [...new Set([...before.favorites, ...next.favorites])].filter(key => before.favorites.includes(key) !== next.favorites.includes(key));
+      // A newly mounted hook must not reuse a list requested before this change;
+      // the queued write below makes the next request read the new state.
+      if (changed.length) {
+        recentFavorites.delete(workspaceId);
+        favoritesInFlight.delete(workspaceId);
+      }
+      for (const key of changed) {
+        const selected = next.favorites.includes(key);
+        void enqueueFavoriteWrite(workspaceId, async () => {
+          const itemKey = `favorite:${key.split(":")[1]}`;
+          const endpoint = `/api/workspaces/${workspaceId}/personal`;
+          const response = await fetch(`${endpoint}?key=${encodeURIComponent(itemKey)}`, { cache: "no-store" });
+          if (!response.ok) throw new Error();
+          const item = await response.json() as { version: number };
+          const saved = await fetch(endpoint, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: itemKey, value: selected ? { favorite: true } : null, version: item.version }) });
+          if (!saved.ok) throw new Error();
+        }).catch(() => {
+          const favorites = current.current.favorites.filter(k => k !== key);
+          if (!selected) favorites.push(key);
+          const reverted = { ...current.current, favorites };
+          generation.current++;
+          current.current = reverted; startTransition(() => setShortcuts(reverted));
+          writeStored("local", storageKey, JSON.stringify(reverted));
+          window.dispatchEvent(new CustomEvent<Broadcast>(CHANGED, { detail: { key: storageKey, value: reverted } }));
+          toast({ message: "Favorite was not saved. Please try again.", tone: "danger" });
+        });
       }
     },
-    [storageKey, workspaceId, personal, toast],
+    [storageKey, workspaceId, toast],
   );
 
   return { shortcuts, update, ready: settledFor === storageKey };

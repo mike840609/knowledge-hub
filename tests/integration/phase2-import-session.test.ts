@@ -96,7 +96,7 @@ describe("Phase 2 BUILDING import sessions", () => {
     const created = await create.createInitial(fixtureCaller(), {
       workspaceId: fixture.workspaceId, sourceName: "Draft", rootName: "wiki", manifest: markdownManifest(),
     });
-    await new MariaDbUnitOfWork(pool).run(({ workspaceMemberships }) => workspaceMemberships.remove(fixture.workspaceId, fixtureIdentity.id));
+    await pool.query("DELETE FROM workspace_memberships WHERE workspace_id=? AND user_id=?", [fixture.workspaceId, fixtureIdentity.id]);
     await expect(abandon.abandon(fixtureCaller(), created.snapshotId)).resolves.toEqual({ abandoned: true });
     expect(await pool.query("SELECT id FROM source_import_snapshots WHERE id=?", [created.snapshotId])).toHaveLength(0);
   });

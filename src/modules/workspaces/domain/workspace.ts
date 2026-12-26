@@ -30,8 +30,8 @@ export type Workspace = {
 export type WorkspaceInsert = {
   id: string;
   name: string;
-  workspaceType: WorkspaceType;
-  personalOwnerUserId: string | null;
+  workspaceType: "PERSONAL";
+  personalOwnerUserId: string;
   lifecycleState: WorkspaceLifecycleState;
   createdBy: string | null;
   archivedBy: string | null;
@@ -39,22 +39,6 @@ export type WorkspaceInsert = {
   createdAt: Date;
   updatedAt: Date;
 };
-
-/** TEAM workspaces are never personally owned and start ACTIVE. */
-export function createTeamWorkspaceInsert(options: { id: string; name: string; createdBy: string | null; now: Date }): WorkspaceInsert {
-  return {
-    id: options.id,
-    name: options.name,
-    workspaceType: "TEAM",
-    personalOwnerUserId: null,
-    lifecycleState: "ACTIVE",
-    createdBy: options.createdBy,
-    archivedBy: null,
-    archivedAt: null,
-    createdAt: options.now,
-    updatedAt: options.now,
-  };
-}
 
 /** PERSONAL workspaces are pinned to exactly one owner user and start ACTIVE. */
 export function createPersonalWorkspaceInsert(options: { id: string; name: string; ownerUserId: string; now: Date }): WorkspaceInsert {

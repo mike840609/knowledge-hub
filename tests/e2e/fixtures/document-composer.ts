@@ -1,7 +1,7 @@
 import { expect, type Dialog, type Locator, type Page } from "@playwright/test";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-export const EMPTY_WORKSPACE = "0199f100-0000-7000-8000-000000000004";
+export const PERSONAL_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
 // Server-bound assertions only; see the note in phase5-authoring.spec.ts.
 export const ROUND_TRIP = { timeout: 15_000 };
 
@@ -26,10 +26,21 @@ export function surfaceOf(page: Page) {
  * how that page looks.
  */
 export async function createNote(page: Page, title: string, markdown = "") {
-  const response = await page.request.post(`/api/workspaces/${EMPTY_WORKSPACE}/documents`, { data: { title, markdown } });
+  const response = await page.request.post(`/api/workspaces/${PERSONAL_WORKSPACE}/documents`, { data: { title, markdown } });
   expect(response.ok()).toBe(true);
   const created = (await response.json()) as { sourceId: string; documentId: string };
-  return `/w/${EMPTY_WORKSPACE}/knowledge/${created.sourceId}/${created.documentId}`;
+  return `/w/${PERSONAL_WORKSPACE}/knowledge/${created.sourceId}/${created.documentId}`;
+}
+
+/** Simulate a writer that saves a new revision without opening or consuming the account draft. */
+export async function saveOtherRevision(page: Page, url: string, markdown: string) {
+  const id = url.split("/").pop();
+  const endpoint = `/api/documents/${id}`;
+  const current = await page.request.get(`${endpoint}/peek?brief`);
+  expect(current.ok()).toBe(true);
+  const { title, revisionId } = await current.json();
+  const saved = await page.request.patch(endpoint, { data: { title, markdown, expectedCurrentRevisionId: revisionId } });
+  expect(saved.ok()).toBe(true);
 }
 
 /**

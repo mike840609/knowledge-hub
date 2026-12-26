@@ -62,14 +62,16 @@ reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群�
 
 預設個人模式用 `/d/<代碼>` 開啟私人文件，用 `/s/<代碼>` 開啟分享內容。代碼區分大小寫。反向代理須原樣轉送既有 UUID 和新的 22 字元 Base64url 代碼，包括 `-` 與 `_`。請保留 `/d/*`、`/shares/*` 與 `/s/<代碼>/open` 的登入保護。完整分享網址具有憑證效力，存取紀錄、分析工具和問題回報都應遮蔽分享碼。
 
-分批更新時，先在所有執行個體設定 `KM_COMPACT_URLS_ENABLED=false`。確認每台都能讀取兩種格式後，移除設定並重新啟動。如需切回長網址，重新設為 `false` 並重新啟動，保留新舊網址的讀取能力。這個開關不會改變 Team 權限或資料庫結構。詳見[短網址設計](superpowers/specs/2026-12-26-compact-urls-design.zh-TW.md)。
+本版本只開放個人空間。舊有團隊、成員和群組資料會保留，但已無法從應用程式存取。部署前請確認不再需要使用這些空間。已分享的個人內容仍依原有連結與收件人規則開放。
+
+分批更新時，先在所有執行個體設定 `KM_COMPACT_URLS_ENABLED=false`。確認每台都能讀取兩種格式後，移除設定並重新啟動。如需切回長網址，重新設為 `false` 並重新啟動，保留新舊網址的讀取能力。這個開關不會改變資料庫結構。詳見[短網址設計](superpowers/specs/2026-12-26-compact-urls-design.zh-TW.md)。
 
 **上線檢查清單**
 
 - 配置獨立資料庫憑證、資料備份、HTTPS 與可信任的 session 整合。勿公開使用範例開發憑證或測試設定。
 - `start` script 綁定 `127.0.0.1`，可搭配同機 reverse proxy；容器部署需自行調整啟動指令的 bind address。
 - **Try with a sample wiki** 會從 `/sample-wiki/*` 取得靜態檔案（`manifest.json` 與各個 Markdown 檔），反向代理或 SSO 允許清單必須讓已登入的使用者存取這個路徑。這些網址是絕對路徑，因此不支援 Next.js `basePath`。
-- 既有資料庫升級前請先閱讀 [Workspace governance cutover](operations/phase3-workspace-governance-cutover.zh-TW.md)，部分 migration 有資料 readiness gate。文件連結索引可依 [rollout 文件](operations/document-link-index-rollout.zh-TW.md) 使用 `npm run db:reindex-document-links` 回填或修復；Team 開關操作見 [Team workspace availability](operations/team-workspaces-availability.zh-TW.md)。
+- 既有資料庫升級前請先閱讀 [Workspace governance cutover](operations/phase3-workspace-governance-cutover.zh-TW.md)，部分 migration 有資料 readiness gate。文件連結索引可依 [rollout 文件](operations/document-link-index-rollout.zh-TW.md) 使用 `npm run db:reindex-document-links` 回填或修復。
 
 ### 文件評論部署
 

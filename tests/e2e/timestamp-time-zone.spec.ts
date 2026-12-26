@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Page } from "./fixtures/test";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS.
-const WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SOURCE = "0199f100-0000-7000-8000-000000000101";
+const WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 /**
  * Timestamps follow the reader's browser, which the server cannot know.

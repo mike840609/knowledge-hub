@@ -11,7 +11,7 @@ import {
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
-import { createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
+import { resetFixtureOwner, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
 import { CreateFolderImportService } from "@/modules/sources/application/create-folder-import";
 import { UploadFolderImportEntriesService } from "@/modules/sources/application/upload-folder-import-entries";
 import { FinalizeFolderImportService } from "@/modules/sources/application/finalize-folder-import";
@@ -205,6 +205,7 @@ async function stageNewSource(
   return session.snapshotId;
 }
 it("groups applied runs in run order with unread flags and stable pagination", async () => {
+  resetFixtureOwner();
   const updatesWorkspaceId = (await createSourceFixture(pool)).workspaceId;
   await pool.query(
     "UPDATE workspaces SET name='My Space',workspace_type='PERSONAL',personal_owner_user_id=? WHERE id=?",

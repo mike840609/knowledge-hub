@@ -1,3 +1,4 @@
+import { insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -58,18 +59,17 @@ describe("personal workspace flows", () => {
     const zip = Buffer.from(await workspaceExport(services.queries, caller, workspaceId));
     expect(zip.includes(Buffer.from("Projects"))).toBe(true); expect(zip.includes(Buffer.from("manifest.json"))).toBe(true); expect(zip.includes(Buffer.from("Original"))).toBe(true);
   });
-  it("hides pre-existing teams from navigation, direct reads and creation; reopening preserves data", async () => {
-    const { caller } = await setup(); const privileged = { ...caller, personalWorkspaceOnly: undefined, platformCapabilities: ["workspace.create_team" as const] };
-    const team = await services.teams.createTeamWorkspace(privileged, { name: "Existing team" });
-    const sourceId = await ensureDefaultHubSource(services.unitOfWork, privileged, team.id);
-    const doc = await services.hub.createDocument(privileged, { sourceId, parentId: null, title: "Team secret", markdown: "Secret", metadata: {} });
-    expect((await services.workspaceAdmin.navigation(caller)).items.some(i => i.id === team.id)).toBe(false);
-    await expect(services.queries.getCurrentRevision(caller, doc.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
-    await expect(services.hub.archiveDocument(caller, doc.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
-    await expect(workspaceExport(services.queries, caller, team.id)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
+  it("keeps legacy grants inaccessible even with the retired flag set", async () => {
     vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "true");
-    const reopened = (await services.establishTrustedCaller()).caller;
-    expect((await services.workspaceAdmin.navigation(reopened)).items.some(i => i.id === team.id)).toBe(true);
-    expect((await services.queries.getCurrentRevision(reopened, doc.documentId)).markdown).toBe("Secret");
+    const { caller, workspaceId } = await setup();
+    const legacy = await insertLegacySpace(pool, caller.identity.id);
+    expect(caller.personalWorkspaceOnly).toBe(workspaceId);
+    for (const request of [caller, { identity: caller.identity }]) {
+      expect((await services.workspaceAccess.navigation(request)).items.map(item => item.id)).toEqual([workspaceId]);
+      await expect(services.workspaceAccess.workspaceState(request, legacy)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+      await expect(ensureDefaultHubSource(services.unitOfWork, request, legacy)).rejects.toThrow();
+      await expect(workspaceExport(services.queries, request, legacy)).rejects.toThrow();
+    }
+    expect(await pool.query("SELECT id FROM workspaces WHERE id = ?", [legacy])).toHaveLength(1);
   });
 });

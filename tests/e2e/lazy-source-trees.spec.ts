@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures/test";
 
-const workspace = "0199f100-0000-7000-8000-000000000001";
-const source = "0199f100-0000-7000-8000-000000000101";
-const otherSource = "0199f100-0000-7000-8000-000000000105";
+const workspace = "0199f110-0000-7000-8000-000000000001";
+const source = "0199f110-0000-7000-8000-000000000101";
+const otherSource = "0199f110-0000-7000-8000-000000000105";
 const trees = `/api/workspaces/${workspace}/sources/`;
 
 test("source trees load on expansion, retry failures and reuse loaded results", async ({ page }) => {

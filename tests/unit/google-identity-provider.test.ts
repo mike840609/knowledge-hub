@@ -35,8 +35,6 @@ describe("GoogleIdentityProvider", () => {
       name: "Wang",
       org_code: "DEMO",
     });
-    expect(claims.validatedExternalGroupIds).toEqual([]);
-    expect(claims.platformCapabilities).toEqual([]);
   });
 
   it("throws AuthRequiredError without a session", async () => {

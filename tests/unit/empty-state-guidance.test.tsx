@@ -8,7 +8,7 @@ import { SearchForm } from "@/components/search/search-form";
 import { WorkspaceContentActions } from "@/components/knowledge/workspace-content-actions";
 import type { SearchPageModel } from "@/server/search-read";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/w/ws/graph" }));
-const auth = vi.hoisted(() => ({ confirmed: true, workspaceId: "ws", type: "PERSONAL" as "PERSONAL" | "TEAM", lifecycleState: "ACTIVE", canImport: true, canWrite: true }));
+const auth = vi.hoisted(() => ({ confirmed: true, workspaceId: "ws", type: "PERSONAL", lifecycleState: "ACTIVE", canImport: true, canWrite: true }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: auth.confirmed, access: { workspace: { id: auth.workspaceId, type: auth.type, lifecycleState: auth.lifecycleState }, actions: { canImport: auth.canImport, canWrite: auth.canWrite } } }) }));
 const base: SearchPageModel = { workspaceId: "ws", workspaceName: "My Space", q: "needle", scope: "workspace", sourceId: null, includeArchived: false, page: 1, sources: [], result: { terms: ["needle"], hits: [], page: 1, hasNext: false, tooLong: false }, timedOut: false };
 beforeEach(() => Object.assign(auth, { confirmed: true, workspaceId: "ws", type: "PERSONAL", lifecycleState: "ACTIVE", canImport: true, canWrite: true }));
@@ -24,10 +24,6 @@ describe("contextual empty-state recovery", () => {
     const html = renderToStaticMarkup(<WorkspaceContentActions workspaceId="ws" />);
     expect(html).not.toMatch(/<p[\s>]/);
     expect(html).not.toMatch(/Read-only here|edit it any time/);
-  });
-  it("keeps the registry's order in a Team workspace", () => {
-    auth.type = "TEAM";
-    expect(links(renderToStaticMarkup(<WorkspaceContentActions workspaceId="ws" />)).map(({ label, primary }) => [label, primary])).toEqual([["Create document", true], ["Import knowledge", false]]);
   });
   it("offers only what the confirmed capabilities of this workspace allow", () => {
     auth.canImport = false;

@@ -292,12 +292,11 @@ describe("FinalizeFolderImportService staged rawMarkdown release", () => {
       },
       sources: { lockById: async () => null, findById: async () => null },
       workspaces: {
-        lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "TEAM", lifecycleState: "ACTIVE" }),
+        lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "PERSONAL", personalOwnerUserId: fixtureIdentity.id, lifecycleState: "ACTIVE" }),
         findById: async () => ({ name: "Fixture Workspace" }),
       },
       workspaceAccess: { requireMembership: async () => undefined },
-      workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, role: "OWNER" }) },
-      groupMappings: { listByWorkspace: async () => [] },
+      workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
     } as unknown as SourceRepositories;
     const uow: SourceUnitOfWork = {
       async run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
@@ -362,7 +361,6 @@ function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], list
     sources: { lockById: async () => null, findById: async () => null },
     workspaceAccess: { requireMembership: async () => undefined },
     workspaceMemberships: { find: async () => null },
-    groupMappings: { listByWorkspace: async () => [] },
     workspaces: { lockSharedById: async () => null, findById: async () => null },
   } as unknown as SourceRepositories;
   return {

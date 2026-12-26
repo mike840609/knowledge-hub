@@ -11,8 +11,7 @@
 | `KM_DB_URL`／`KM_DB_SSL` | 部署環境的資料庫 URL 與 TLS 模式；優先於個別 `KM_DB_*` 設定 |
 | `KM_LOCAL_IDENTITY_ENABLED` | 本機開發身分；範例為 `true` |
 | `KM_LOCAL_ID`／`KM_LOCAL_EMP_ID`／`KM_LOCAL_NAME`／`KM_LOCAL_ORG_CODE` | 伺服器設定的本機身分，並非登入表單 |
-| `KM_TEAM_WORKSPACES_ENABLED` | 預設 `false`；設為 `true` 開啟 Team 導覽與存取 |
-| `KM_COMPACT_URLS_ENABLED` | 預設 `true`。設為 `false` 時產生原本的工作區與 UUID 連結。兩種網址均可讀取，Team 權限維持原設定。 自架版 Compose 會讀取 `.env.self-hosted` 的 `KH_COMPACT_URLS_ENABLED`。 |
+| `KM_COMPACT_URLS_ENABLED` | 預設 `true`。`shares` 只縮短分享連結，`false` 產生舊格式。所有模式都能開啟新舊網址。 |
 | `KM_IDENTITY_PROVIDER` | 預設 `local`；正式環境使用 `company-sso` 並接入 session reader，或使用 `google` demo login |
 | `KM_REVIEW_WRITES_ENABLED` | 預設 `false`；開啟後可建立新討論與回覆 |
 | `KM_PUBLIC_ORIGIN` | Hub 位於 Gateway 或反向代理之後時，瀏覽器實際使用的 origin；討論請求需要此設定；代理未轉送原始 host 時，儲存也需要 |

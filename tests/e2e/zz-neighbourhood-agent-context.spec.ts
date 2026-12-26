@@ -3,12 +3,12 @@ import { openPalette } from "./fixtures/palette";
 import { showMarkdown } from "./composer-helpers";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const TEAM_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
+const FOREIGN_DOCUMENT = "0199f110-0000-7000-8000-000000000201";
 const ROUND_TRIP = { timeout: 15_000 };
 
 async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {
   await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+  await page.waitForURL(/\/w\/[^/]+\/home/);
   const workspaceId = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
   const form = page.locator("main");
@@ -64,20 +64,11 @@ test.describe("Copy for Agent from a document's neighbourhood", () => {
     await expect(box(page, d)).not.toBeChecked();
   });
 
-  test("is not offered in a Team workspace, and a Team document preselects nothing in My Space", async ({ page }) => {
-    await page.setViewportSize({ width: 1500, height: 900 });
-    await page.goto(`/w/${TEAM_WORKSPACE}/graph?view=list`);
-    const href = await page.locator(`a[href*="/w/${TEAM_WORKSPACE}/knowledge/"]`).first().getAttribute("href");
-    expect(href).toBeTruthy();
-    const teamDocumentId = new URL(href!, page.url()).pathname.split("/").at(-1)!;
-    await page.goto(href!);
-    await openLinksTab(page);
-    await expect(page.locator('[data-links-section="graph"]').getByRole("link", { name: "Copy for Agent" })).toHaveCount(0);
-
+  test("a foreign document preselects nothing in My Space", async ({ page }) => {
     await page.goto("/");
-    await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+    await page.waitForURL(/\/w\/[^/]+\/home/);
     const personal = new URL(page.url()).pathname.split("/")[2];
-    await page.goto(`/w/${personal}/agent-context?around=${teamDocumentId}&depth=2`);
+    await page.goto(`/w/${personal}/agent-context?around=${FOREIGN_DOCUMENT}&depth=2`);
     await expect(page.getByRole("heading", { name: /Selected documents/ })).toContainText("0 / 20");
     await expect(page.getByText(/nearby documents\./)).toHaveCount(0);
   });

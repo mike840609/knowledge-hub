@@ -1,3 +1,4 @@
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -11,8 +12,8 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -52,18 +53,21 @@ type QueryScope = {
 };
 
 async function setupQueryScope(): Promise<QueryScope> {
+  hrMember.id = uuidv7();
+  hrMember.emp_id = hrMember.id;
   const workspaceX = uuidv7();
+  rdMember.id = uuidv7();
+  rdMember.emp_id = rdMember.id;
   const workspaceY = uuidv7();
   const sourceX = uuidv7();
   const folderX = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     for (const user of [hrMember, rdMember, hrOutsider]) await repositories.users.upsertIdentity(user);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceX, name: "Shared X", createdBy: hrMember.id, now }));
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceY, name: "RD Only Y", createdBy: rdMember.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: hrMember.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: rdMember.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceY, userId: rdMember.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "My Space", ownerUserId: hrMember.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "My Space", ownerUserId: rdMember.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceX, userId: hrMember.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceY, userId: rdMember.id, now }));
     await repositories.sources.insert({
       id: sourceX, name: "Shared Hub", workspaceId: workspaceX, sourceType: "HUB", ownership: "HUB_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: hrMember.id, updatedBy: hrMember.id,
@@ -74,6 +78,7 @@ async function setupQueryScope(): Promise<QueryScope> {
       documentId: null, position: 0, status: "ACTIVE", updatedBy: hrMember.id, archivedBy: null, archivedAt: null,
     });
   });
+  await insertLegacyGrant(pool, workspaceX, rdMember.id, "OWNER");
   const unitOfWork = new MariaDbUnitOfWork(pool);
   const hub = new HubKnowledgeCommandServiceImpl(unitOfWork);
   const member = callerFromIdentity(hrMember);
@@ -99,10 +104,10 @@ function queryServices() {
 }
 
 describe("knowledge query workspace access", () => {
-  it("lets a cross-org member read while hiding the workspace from a same-org non-member", async () => {
+  it("lets the owner read while hiding the workspace from a same-org non-member", async () => {
     const scope = await setupQueryScope();
     const { queries, workspaces } = queryServices();
-    const member = callerFromIdentity(rdMember);
+    const member = callerFromIdentity(hrMember);
     const outsider = callerFromIdentity(hrOutsider);
 
     expect((await workspaces.listWorkspaces(member)).map((workspace) => workspace.id)).toContain(scope.workspaceX);
@@ -119,13 +124,13 @@ describe("knowledge query workspace access", () => {
     await expect(queries.listSources(outsider, scope.workspaceX)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
   });
 
-  it("serves a caller who belongs to two workspaces in each scope", async () => {
+  it("ignores stale direct access to another personal space", async () => {
     const scope = await setupQueryScope();
     const { queries, workspaces } = queryServices();
     const member = callerFromIdentity(rdMember);
     const listed = await workspaces.listWorkspaces(member);
-    expect(listed.map((workspace) => workspace.id)).toEqual(expect.arrayContaining([scope.workspaceX, scope.workspaceY]));
-    await expect(queries.listSources(member, scope.workspaceX)).resolves.toHaveLength(1);
+    expect(listed.map((workspace) => workspace.id)).toEqual([scope.workspaceY]);
+    await expect(queries.listSources(member, scope.workspaceX)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
     await expect(queries.listSources(member, scope.workspaceY)).resolves.toEqual([]);
   });
 
@@ -160,11 +165,7 @@ describe("knowledge query workspace access", () => {
   it("serves a non-Web caller from a trusted CallerContext", async () => {
     const scope = await setupQueryScope();
     const { queries } = queryServices();
-    const agentCaller = callerFromIdentity({ id: "0199f400-0000-7000-8000-000000000009", emp_id: "AGENT-01", name: "Agent", org_code: "AGENT" });
-    await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-      await repositories.users.upsertIdentity(agentCaller.identity);
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: scope.workspaceX, userId: agentCaller.identity.id, role: "OWNER", now: new Date() }));
-    });
+    const agentCaller = callerFromIdentity(hrMember);
     await expect(queries.listSources(agentCaller, scope.workspaceX)).resolves.toHaveLength(1);
     await expect(queries.getDocument(agentCaller, scope.documentId)).resolves.toMatchObject({ documentId: scope.documentId });
   });
@@ -350,13 +351,13 @@ describe("Home metadata summaries", () => {
   it("scopes summaries by workspace, enforces membership, and preserves archive filtering", async () => {
     const scope = await setupQueryScope();
     const { queries, hub, sources } = queryServices();
-    const member = callerFromIdentity(rdMember);
+    const member = callerFromIdentity(hrMember);
     const summaries = await queries.listDocumentSummaries(member, scope.workspaceX);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({ documentId: scope.documentId, sourceId: scope.sourceX, title: "Secret Title", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE" });
     expect(summaries[0].updatedAt).toBeInstanceOf(Date);
     expect(summaries[0]).not.toHaveProperty("markdown");
-    await expect(queries.listDocumentSummaries(member, scope.workspaceY)).resolves.toEqual([]);
+    await expect(queries.listDocumentSummaries(member, scope.workspaceY)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await expect(queries.listDocumentSummaries(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await hub.archiveDocument(member, scope.documentId);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);

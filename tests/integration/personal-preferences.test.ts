@@ -1,3 +1,4 @@
+import { insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { getOnboardingProgress, recordOnboardingStep } from "@/server/onboarding-progress";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -35,8 +36,8 @@ it("persists separate feature namespaces and prevents concurrent lost updates", 
 });
 it("denies other users and Team workspaces before accessing preferences", async () => {
   await expect(services.personalPreferences.get(fixtureCaller(secondFixtureIdentity), workspaceId, "prefs:onboarding")).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
-  const team = await createSourceFixture(pool);
-  await expect(services.personalPreferences.put(fixtureCaller(), team.workspaceId, "prefs:freshness", { days: 7 }, 0)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+  const legacyId = await insertLegacySpace(pool, fixtureIdentity.id);
+  await expect(services.personalPreferences.put(fixtureCaller(), legacyId, "prefs:freshness", { days: 7 }, 0)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
 });
 
 it("persists concurrent onboarding steps across service restarts without changing dismissal", async () => {

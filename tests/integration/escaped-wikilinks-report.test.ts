@@ -1,10 +1,11 @@
 import type { Pool, PoolConnection } from "mariadb";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import { formatReport, reportEscapedWikiLinks } from "../../scripts/db/report-escaped-wikilinks";
-import { hubDocument, linkOwner, managedDocument, provisionLinkDatabase, reviseHubDocument, setupLinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, hubDocument, linkOwner, managedDocument, provisionLinkDatabase, reviseHubDocument, setupLinkScope } from "../fixtures/link-graph";
 
 let pool: Pool;
 let dispose: () => Promise<void>;
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
 });

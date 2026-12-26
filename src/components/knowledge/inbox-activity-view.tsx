@@ -124,7 +124,7 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   const [reload, setReload] = useState(0);
   const { ref, split } = useSplit();
   // The rail badge is the only number; the page asks it only to disable `Mark all read`.
-  const badge = useInboxUnread(true);
+  const badge = useInboxUnread();
 
   const filters: Filters = { kind, status, unread };
   const filtersRef = useRef(filters);

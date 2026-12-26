@@ -9,17 +9,7 @@ import type { WorkspaceCapability } from "@/modules/workspaces/domain/workspace-
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import type { WorkspaceRepositories, WorkspaceUnitOfWork } from "@/modules/workspaces/ports/unit-of-work";
 
-// Spec §5.2/§9 U5: the caller's readable-workspace filter (knowledge-search-service.ts
-// readableWorkspaces, which calls evaluateWorkspaceCapabilities per candidate) must
-// drop any Workspace where the caller lacks document.read, even though it was
-// discoverable enough to appear in WorkspaceQueryService.listWorkspaces(). The four
-// currently assignable roles always bundle document.read with document.discover
-// (locked by the U3 tripwire in phase4-search-capability.test.ts), so there is no way
-// to reach a real "discover but not read" membership row through genuine role data.
-// evaluateWorkspaceCapabilities is mocked to supply that otherwise-unreachable
-// capability set directly; everything else (WorkspaceQueryService.listWorkspaces,
-// KnowledgeSearchService.search, and the readableWorkspaces filter itself) runs for
-// real. No production seam was needed for this.
+// Model a discover-only grant to verify that all-scope search independently checks read access.
 vi.mock("@/modules/workspaces/application/workspace-authorization", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/modules/workspaces/application/workspace-authorization")>();
   return { ...actual, evaluateWorkspaceCapabilities: vi.fn() };
@@ -35,21 +25,17 @@ const READABLE_WORKSPACE_ID = "00000000-0000-0000-0000-0000000004a2";
 const DISCOVER_ONLY_WORKSPACE_ID = "00000000-0000-0000-0000-0000000004a3";
 
 function fakeWorkspace(id: string): Workspace {
-  return { id, name: `WS ${id}`, createdAt: new Date(), updatedAt: new Date(), workspaceType: "TEAM", personalOwnerUserId: null, lifecycleState: "ACTIVE" };
+  return { id, name: `WS ${id}`, createdAt: new Date(), updatedAt: new Date(), workspaceType: "PERSONAL", personalOwnerUserId: caller.identity.id, lifecycleState: "ACTIVE" };
 }
 
-/** listWorkspaces() only needs to enumerate both candidates; membership/group
- * checks it performs itself (PERSONAL ownership, group role allow-list) don't
- * apply to TEAM workspaces returned from listForUser, so both pass through. */
-function fakeWorkspaceUnitOfWork(): WorkspaceUnitOfWork {
+function fakeWorkspaceUnitOfWork(id = READABLE_WORKSPACE_ID): WorkspaceUnitOfWork {
   const repositories = {
     users: { upsertIdentity: vi.fn(async () => {}) },
     workspaces: {
-      listForUser: vi.fn(async () => [fakeWorkspace(READABLE_WORKSPACE_ID), fakeWorkspace(DISCOVER_ONLY_WORKSPACE_ID)]),
+      findPersonalByOwnerUserId: vi.fn(async () => fakeWorkspace(id)),
       findById: vi.fn(async () => null),
     },
-    workspaceMemberships: { find: vi.fn(async () => null) },
-    groupMappings: { listByExternalGroupIds: vi.fn(async () => []) },
+    workspaceMemberships: { find: vi.fn(async () => ({ role: "OWNER", membershipSource: "SYSTEM_PERSONAL" })) },
     auditEvents: {},
     identityLinks: {},
   } as unknown as WorkspaceRepositories;
@@ -61,7 +47,6 @@ function fakeKnowledgeUnitOfWork(searchSpy: (criteria: KnowledgeSearchCriteria) 
     users: { upsertIdentity: vi.fn(async () => {}) },
     workspaceMemberships: { find: vi.fn() },
     workspaceAccess: { requireWorkspaceRead: vi.fn() },
-    groupMappings: { listByWorkspace: vi.fn() },
     search: {
       search: vi.fn(async (criteria: KnowledgeSearchCriteria) => {
         searchSpy(criteria);
@@ -91,6 +76,13 @@ describe("KnowledgeSearchService all-scope authorization filter (U5)", () => {
     expect(seenCriteria?.workspaceIds).toEqual([READABLE_WORKSPACE_ID]);
     expect(seenCriteria?.workspaceIds).not.toContain(DISCOVER_ONLY_WORKSPACE_ID);
     expect(result.hits).toEqual([]);
+
+    const hiddenSearch = vi.fn();
+    await new KnowledgeSearchService(
+      fakeKnowledgeUnitOfWork(hiddenSearch),
+      new WorkspaceQueryService(fakeWorkspaceUnitOfWork(DISCOVER_ONLY_WORKSPACE_ID)),
+    ).search(caller, { q: "needle", scope: { kind: "all" } });
+    expect(hiddenSearch).toHaveBeenCalledWith(expect.objectContaining({ workspaceIds: [] }));
   });
 });
 
