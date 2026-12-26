@@ -8,6 +8,8 @@ import { getSourceImportPreview } from "@/server/source-imports";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Import preview" };
+
 export default async function WorkspaceSourceImportPreviewPage({
   params,
 }: {
@@ -29,7 +31,7 @@ export default async function WorkspaceSourceImportPreviewPage({
   // context only. A mismatch gets the same inaccessible/not-found treatment.
   if (preview.workspaceId !== workspaceId) notFound();
   return (
-    <main className="kh-page min-h-screen supports-[min-height:100dvh]:min-h-dvh pb-6">
+    <div className="kh-page min-h-screen supports-[min-height:100dvh]:min-h-dvh pb-6">
       <PageHeader location="Sources" locationHref={`/w/${workspaceId}/sources`} title="Import preview" />
       <p className="mt-1 text-body text-kh-text-muted">
         Review changes before applying. Resolve blockers to continue.
@@ -38,6 +40,6 @@ export default async function WorkspaceSourceImportPreviewPage({
       <div className="mt-4">
         <ImportPreview workspaceId={workspaceId} preview={preview} />
       </div>
-    </main>
+    </div>
   );
 }

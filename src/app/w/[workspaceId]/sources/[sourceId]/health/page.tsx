@@ -1,3 +1,4 @@
+import { TabTitle } from "@/components/shell/tab-title";
 import { notFound } from "next/navigation";
 import { getSourceHealth } from "@/server/source-health";
 import { SourceHealth } from "@/components/sources/source-health";
@@ -13,8 +14,9 @@ export default async function HealthPage({
   const model = await getSourceHealth(workspaceId, sourceId, after);
   if (!model) notFound();
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
+      <TabTitle name={`Source health: ${model.sourceName}`} />
       <SourceHealth model={model} />
-    </main>
+    </div>
   );
 }

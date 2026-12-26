@@ -25,6 +25,8 @@ function DocumentFlow() {
   );
 }
 
+export const metadata = { title: "Agents" };
+
 export default async function AgentsPage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params;
   const services = applicationServices();
@@ -48,7 +50,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
     agentDocuments = found && { sourceId: found.sourceId, documents: found.documents.map((document) => ({ ...document, updatedAt: document.updatedAt.toISOString() })) };
   }
   return (
-    <main className="kh-page kh-agents pb-6">
+    <div className="kh-page kh-agents pb-6">
       {/* No Task results action: the tab beside Overview is that link. */}
       <AgentsHeader workspaceId={workspaceId} />
       <div className="mt-6">
@@ -60,6 +62,6 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
           recent={<><RecentTaskResults workspaceId={workspaceId} items={recent} /><RecentAgentDocuments workspaceId={workspaceId} view={agentDocuments} /></>}
         />
       </div>
-    </main>
+    </div>
   );
 }

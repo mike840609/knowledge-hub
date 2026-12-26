@@ -1,3 +1,4 @@
+import { TabTitle } from "@/components/shell/tab-title";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
@@ -38,6 +39,7 @@ export default async function DraftRecoveryPage({
 
   return (
     <div className="kh-page space-y-6 pb-6">
+      <TabTitle name={draft.title || "Untitled draft"} />
       <PageHeader
         location="Home"
         locationHref={`/w/${workspaceId}/home`}
