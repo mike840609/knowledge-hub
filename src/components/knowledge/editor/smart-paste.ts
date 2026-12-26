@@ -4,7 +4,7 @@ import { Plugin, TextSelection, type EditorState, type Transaction } from "@milk
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { shortDocumentId } from "@/lib/hub-paths";
-import { editorWorkspaceId } from "./editor-location";
+import { editorWorkspaceId, inPersonalEditor } from "./editor-location";
 import { isUuid } from "@/shared/ids/uuid";
 import { pastedUrl } from "./paste-url";
 
@@ -16,6 +16,7 @@ async function pageTarget(url: URL, signal: AbortSignal) {
   if (!workspaceId || !isUuid(workspaceId)) return;
   const path = /^\/w\/([^/]+)\/knowledge\/([^/]+)\/([^/]+)\/?$/.exec(url.pathname);
   if (path && (!path.slice(1).every(isUuid) || path[1] !== workspaceId)) return;
+  if (!path && !inPersonalEditor()) return;
   const documentId = path?.[3] ?? shortDocumentId(url.pathname);
   if (!documentId) return;
   // Never request an external URL or let a pasted path choose a different endpoint.

@@ -54,7 +54,7 @@ function OwnerDocument({ entry, onChanged }: { entry: InboxDiscussionView; onCha
     <DocumentPane>
       <div className="kh-reading-column py-6">
         {!markdownOpensWithHeading(peek.markdown) && <h1 className="mb-6 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{peek.title}</h1>}
-        <OwnerReviewPanel documentId={entry.documentId} revisionId={peek.revisionId} markdown={peek.markdown} thread={entry.threadId} onChanged={onChanged} documentPath={entry.href ? entry.href.split("?")[0] : undefined}
+        <OwnerReviewPanel documentId={entry.documentId} revisionId={peek.revisionId} markdown={peek.markdown} thread={entry.threadId} onChanged={onChanged} documentPath={entry.href || undefined}
           readOnly={peek.status !== "ACTIVE" || peek.sourceStatus !== "ACTIVE"}>
           <article data-review-document className={MARKDOWN_ARTICLE}>
             <MarkdownRenderer markdown={peek.markdown} links={peek.linkView ? renderedLinksFrom(peek.linkView) : undefined} />

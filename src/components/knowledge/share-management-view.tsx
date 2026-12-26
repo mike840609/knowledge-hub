@@ -1,6 +1,7 @@
 "use client";
 
-import { documentPath, workspacePath } from "@/lib/hub-paths";
+import type { ShareDocumentUnreadCount as UnreadShareCount } from "@/modules/knowledge/ports/share-comment-event-repository";
+import { documentPath, ownerDiscussionPath, workspacePath } from "@/lib/hub-paths";
 import { shareAddress } from "@/lib/share-paths";
 import { SharesHeader } from "./shares-navigation";
 import { Illustration } from "@/components/knowledge/illustration";
@@ -31,7 +32,6 @@ import { announceShareLinksChanged } from "./shared-folders";
 import { peopleCount } from "./people-count";
 import type { ManagedShareLink, ShareManagementQuery, ShareManagementStatus } from "@/modules/knowledge/domain/share-management";
 const labels: Record<ShareManagementStatus, string> = { active: "Active", expired: "Expired", revoked: "Revoked", unavailable: "Unavailable" };
-type UnreadShareCount = { documentId: string; shareLinkId: string | null; unreadCount: number; latestThreadId: string };
 /** What a holder is given: a named share opens through the sign-in-aware route. */
 const sharePath = (item: ManagedShareLink) => shareAddress(item.path, item.audience);
 export type ShareManagementModel = { query: ShareManagementQuery; items: ManagedShareLink[]; hasNext: boolean };
@@ -146,7 +146,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
                   <span className="min-w-0 truncate">{item.title}</span>
                 </Link>
                 {notice ? <Link
-                  href={`${documentPath(workspaceId, item.sourceId, notice.documentId)}?thread=${notice.latestThreadId}`}
+                  href={ownerDiscussionPath(workspaceId, item.sourceId, notice.documentId, notice.latestThreadId, notice.includeArchived)}
                   aria-label={`Open ${notice.unreadCount} unread comments for ${named}`}
                   className="kh-focus-ring shrink-0 rounded-full bg-kh-bg-selected px-2 py-0.5 text-caption font-semibold text-kh-selected-text hover:bg-kh-highlight"
                 >{notice.unreadCount} new</Link> : null}

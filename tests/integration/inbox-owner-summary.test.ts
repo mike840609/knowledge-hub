@@ -96,6 +96,21 @@ const summaries = (f: Fixture, over: Partial<InboxOwnerQuery> = {}) => f.uow.run
 }));
 
 describe("the owner discussion summary", () => {
+  it("keeps discussion links readable after archiving the owner's note", async () => {
+    const f = await fixture();
+    const inbox = () => f.service.listInbox(f.owner, { kind: "owner", status: "all", unread: false });
+    const note = `/w/${f.workspace.id}/knowledge/${f.sourceId}/${f.documentId}`;
+    const active = await inbox();
+    expect(active.discussions[0].href).toBe(note + "?thread=" + f.thread.id);
+    await new HubKnowledgeCommandServiceImpl(f.uow).archiveDocument(f.owner, f.documentId);
+    const archived = await inbox();
+    expect(archived.discussions[0].href).toBe(note + "?includeArchived=true&thread=" + f.thread.id);
+    const counts = await f.service.listUnreadShareCountsForOwner(f.owner);
+    expect(counts[0]).toMatchObject({ documentId: f.documentId, includeArchived: true });
+    const unread = await f.service.listUnreadForOwner(f.owner);
+    expect(unread.notifications.find(item => item.kind === "OWNER")).toMatchObject({ documentId: f.documentId, includeArchived: true });
+  });
+
   it("is one row per discussion, with the latest visible comment, its count and its unread count", async () => {
     const f = await fixture();
     const rows = await summaries(f);

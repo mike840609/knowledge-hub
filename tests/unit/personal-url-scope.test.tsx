@@ -77,6 +77,7 @@ it("keeps old URLs in place while the rollback flag is off and continues to reso
   try {
     const { default: HomePage } = await import("@/app/(personal)/page");
     await expect(HomePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/w/" + w + "/home");
+    await expect(HomePage({ searchParams: Promise.resolve({ includeArchived: "true" }) })).rejects.toThrow("redirect:/w/" + w + "/home?includeArchived=true");
     await expect(open()).resolves.toBeDefined();
     const { personalDocumentParams } = await import("@/server/personal-routes");
     await expect(personalDocumentParams("AZLzpFtsfY6fASNFZ4mrzQ", false)).resolves.toEqual({
@@ -85,4 +86,28 @@ it("keeps old URLs in place while the rollback flag is off and continues to reso
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+it("preserves validated reading state on the old edit bookmark even when scoped links are emitted", async () => {
+  const { default: EditPage } = await import("@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/edit/page");
+  const params = Promise.resolve({ workspaceId: w, sourceId: s, documentId: d });
+  const searchParams = Promise.resolve({ includeArchived: "true", revision: "4", graph: "2", thread: d, bad: "x" });
+  await expect(EditPage({ params, searchParams })).rejects.toThrow(
+    `redirect:/w/${w}/knowledge/${s}/${d}?includeArchived=true&revision=4&graph=2&thread=${d}`,
+  );
+  const malformed = Promise.resolve({ revision: ["1", "2"], thread: "invalid", graph: "0", returnTo: "//foreign" });
+  await expect(EditPage({ params, searchParams: malformed })).rejects.toThrow(
+    new RegExp(`^redirect:/w/${w}/knowledge/${s}/${d}$`),
+  );
+});
+
+it("marks a personal alias current when a workspace or rollback deployment emits scoped links", async () => {
+  const { currentness } = await import("@/components/shell/knowledge-destinations");
+  expect(currentness("/graph", { href: `/w/${w}/graph` })).toBe("page");
+  expect(currentness("/inbox", { href: `/w/${w}/inbox` })).toBe("page");
+  expect(currentness("/sources/health", { href: `/w/${w}/sources` })).toBe("location");
+  expect(currentness("/shares/abc", { href: `/w/${w}/shares` })).toBe("location");
+  expect(currentness("/tasks", { href: `/w/${w}/agents`, within: [`/w/${w}/tasks`] })).toBe("location");
+  expect(currentness(`/w/${s}/graph`, { href: `/w/${w}/graph` })).toBeUndefined();
+  expect(currentness("/tasks-extra", { href: `/w/${w}/tasks` })).toBeUndefined();
 });

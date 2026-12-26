@@ -56,6 +56,13 @@ export function documentViewPath(input: {
   return query.size ? `${path}?${query}` : path;
 }
 
+/** An owner's notification or Inbox entry always reopens the private document. */
+export function ownerDiscussionPath(workspaceId: string, sourceId: string, documentId: string, threadId: string, includeArchived = false): string {
+  const query = documentViewQuery(includeArchived);
+  query.set("thread", threadId);
+  return `${documentPath(workspaceId, sourceId, documentId)}?${query}`;
+}
+
 /** An owner may copy a discussion in the Inbox or while reading an archived document. */
 export function ownerDiscussionUrl(page: URL, threadId: string): string {
   const url = new URL(page.pathname, page.origin);

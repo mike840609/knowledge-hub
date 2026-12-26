@@ -541,6 +541,13 @@ export function DocumentDetailClient({
   return (
     <ReviewEntryProvider>
       <DocumentPane
+        documentHref={documentViewPath({
+          workspaceId: inspectorData.workspaceId,
+          sourceId: inspectorData.sourceId,
+          documentId: inspectorData.documentId,
+          includeArchived: inspectorData.includeArchived || target.status === "ARCHIVED",
+          revisionNo: revisionBanner?.viewingNo,
+        })}
         contentRef={contentRef}
         focusMode={focus.active}
         preferences={focus.active ? focus : undefined}

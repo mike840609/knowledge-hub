@@ -32,7 +32,7 @@ function accepts(page: string, key: string, value: string): boolean {
       return (key === "item" && isUuid(value)) || (key === "unread" && value === "1");
     case "/shares":
       if (key === "tab") return ["mine", "saved", "discussions"].includes(value);
-      if (key === "status") return /^(?:all|active|expired|revoked|available|unavailable|open|resolved)$/.test(value);
+      if (key === "status") return /^(?:all|active|expired|revoked|available|unavailable|open|resolved|unread)$/.test(value);
       return key === "q" || (key === "page" && POSITIVE.test(value));
     case "/tasks":
       return ["q", "agent", "verification", "from", "to", "offset", "archived", "cursor"].includes(key);
@@ -53,6 +53,16 @@ function accepts(page: string, key: string, value: string): boolean {
       if (page.startsWith("/sources/")) return (key === "after" && /^\d+$/.test(value)) || (key === "import" && value === "success");
       return false;
   }
+}
+
+/** The old edit page now opens the reader. Keep only valid reading controls. */
+export function readingQuery(query: Record<string, string | string[] | undefined>): string {
+  const search = new URLSearchParams();
+  for (const key of ["includeArchived", "revision", "graph", "thread"]) {
+    const value = query[key];
+    if (typeof value === "string" && accepts("/d", key, value)) search.set(key, value);
+  }
+  return search.size ? "?" + search.toString() : "";
 }
 
 export function isPrivateReturn(destination: string): boolean {

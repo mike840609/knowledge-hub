@@ -1,6 +1,6 @@
 "use client";
 
-import { blockOrigin } from "./editor-location";
+import { blockOrigin, readerDocumentPath } from "./editor-location";
 import { createRoot } from "react-dom/client";
 import dynamic from "next/dynamic";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -13,7 +13,7 @@ const AgentDialog = dynamic(() => import("./agent-dialog").then(module => module
 
 /** Scope the collected passages to this editor, including teardown on navigation. */
 export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {
-  const origin = blockOrigin(location.pathname);
+  const origin = blockOrigin(readerDocumentPath(view.dom));
   if (!origin || !view.dom.closest(".kh-document-pane")) return;
   const session: Session = { excerpts: [] };
   let dispose: (() => void) | undefined;
@@ -28,7 +28,7 @@ export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {
     if (dispose || !view.editable || view.state.selection.empty) return;
     const original = view.state;
     const title = view.dom.closest(".kh-document-pane")?.querySelector<HTMLTextAreaElement>("textarea[name=title]")?.value || view.dom.querySelector("h1")?.textContent || document.title;
-    const source = [title, location.origin + location.pathname].join("\n");
+    const source = [title, location.origin + readerDocumentPath(view.dom)].join("\n");
     const range = sectionAt(original.doc, original.selection);
     const serialize = (selected: { from: number; to: number }) => {
       try { return getMarkdown(selected)(ctx).trimEnd(); }

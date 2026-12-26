@@ -273,6 +273,37 @@ it("follows a compact personal link inside the preview and offers its short full
   }
 });
 
+it("leaves private URLs to full navigation when a Team preview cannot establish the personal scope", async () => {
+  stubPeeks({ d1: peekD1, d2: peekD2 });
+  const { host, root } = await renderPane();
+  try {
+    const link = host.querySelector<HTMLAnchorElement>('a[href="/w/w1/knowledge/s1/d2"]')!;
+    link.setAttribute("href", "/d/AZLzpFtsfY6fASNFZ4mrzQ");
+    const seen: boolean[] = [];
+    const watch = (event: Event) => { seen.push(event.defaultPrevented); event.preventDefault(); };
+    document.addEventListener("click", watch, { once: true });
+    await act(async () => link.click());
+    expect(seen).toEqual([false]);
+    expect(host.querySelector("h1")?.textContent).toBe("First");
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each([{workspaceId:"foreign"}, {sourceId:"other"}, {documentId:"another"}])(
+  "refuses a mismatched preview response %j", async mismatch => {
+    stubPeeks({ d1: peekD1, d2: { ...peekD2, ...mismatch } });
+    const { host, root } = await renderPane();
+    try {
+      await act(async () => host.querySelector<HTMLAnchorElement>('a[href="/w/w1/knowledge/s1/d2"]')!.click());
+      expect(host.querySelector("[data-peek-markdown]")).toBeNull();
+      expect(host.textContent).not.toContain("Second");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  },
+);
+
 it("calls onClose from the Close button", async () => {
   stubPeeks({ d1: peekD1 });
   const { host, root, onClose } = await renderPane();

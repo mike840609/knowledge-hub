@@ -6,6 +6,8 @@ export type ShareCommentEvent = {
   createdAt: Date; readAt: Date | null;
 };
 export type ShareCommentNotificationView = {
+  /** Only for a discussion opened on the owner's archived document or source. */
+  includeArchived?: boolean;
   id: string; workspaceId: string; documentId: string; sourceId: string; documentTitle: string;
   threadId: string; commentId: string; authorName: string | undefined;
   excerpt: string; createdAt: Date;

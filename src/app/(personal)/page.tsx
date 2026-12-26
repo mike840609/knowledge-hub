@@ -5,14 +5,17 @@ import { urlMode } from "@/lib/hub-paths";
 import { isSharedReturn } from "@/lib/auth-paths";
 
 export const dynamic = "force-dynamic";
-export default async function HomePage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[] }> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[]; includeArchived?: string | string[] }> }) {
   const services = applicationServices();
   const { caller, personalWorkspace } = await services.establishTrustedCaller();
-  const { returnTo } = await searchParams;
+  const { returnTo, includeArchived } = await searchParams;
   // Only a shared page (to comment, signed in) or its opening route may continue a login; each
   // rechecks link validity, and the opening route document access.
   if (typeof returnTo === "string" && isSharedReturn(returnTo)) redirect(returnTo);
   if (!caller.personalWorkspaceOnly) redirect(`/w/${personalWorkspace.id}/knowledge`);
-  if (urlMode() === "legacy") redirect(`/w/${personalWorkspace.id}/home`);
+  if (urlMode() === "legacy") {
+    const suffix = includeArchived === "true" ? "?includeArchived=true" : "";
+    redirect(`/w/${personalWorkspace.id}/home${suffix}`);
+  }
   return <PersonalHomePage params={Promise.resolve({ workspaceId: personalWorkspace.id })} />;
 }

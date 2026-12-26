@@ -1,6 +1,6 @@
 "use client";
 
-import { documentPath, shortDocumentId } from "@/lib/hub-paths";
+import { documentPath, personalUrls, shortDocumentId } from "@/lib/hub-paths";
 import Link from "next/link";
 import {
   useCallback,
@@ -79,18 +79,20 @@ function safeDecode(value: string): string {
 function parsePaneDocumentHref(href: string, workspaceId: string): {
   workspaceId: string;
   documentId: string;
+  sourceId?: string;
   fragment: string | null;
 } | null {
   const hashIndex = href.indexOf("#");
   const path = hashIndex < 0 ? href : href.slice(0, hashIndex);
   const rawFragment = hashIndex < 0 ? "" : href.slice(hashIndex + 1);
   const fragment = rawFragment === "" ? null : safeDecode(rawFragment);
-  const documentId = shortDocumentId(path);
+  const documentId = personalUrls() ? shortDocumentId(path) : undefined;
   if (documentId) return { workspaceId, documentId, fragment };
   const match = /^\/w\/([^/]+)\/knowledge\/([^/]+)\/([^/?#]+)$/.exec(path);
   if (!match) return null;
   return {
     workspaceId: safeDecode(match[1]),
+    sourceId: safeDecode(match[2]),
     documentId: safeDecode(match[3]),
     fragment,
   };
@@ -134,14 +136,21 @@ export function PeekPane({
   const [scrolledPast, setScrolledPast] = useState(false);
   const pendingFragment = useRef<string | null>(null);
 
-  const load = useCallback(async (id: string, fragment: string | null = null) => {
+  const load = useCallback(async ({ documentId: id, workspaceId, sourceId, fragment = null }: {
+    documentId: string; workspaceId?: string; sourceId?: string; fragment?: string | null;
+  }) => {
     current.current = id;
     pendingFragment.current = fragment;
     setPeek(null);
     setError(null);
     try {
       const result = await governanceRequest<PeekResult>(`/api/documents/${id}/peek`);
-      if (current.current === id) setPeek(result);
+      if (current.current !== id) return;
+      if (result.documentId !== id || (workspaceId && result.workspaceId !== workspaceId) || (sourceId && result.sourceId !== sourceId)) {
+        setError({ code: "NOT_FOUND", message: "Document not found." });
+        return;
+      }
+      setPeek(result);
     } catch (failure) {
       if (current.current === id) setError(governanceFailure(failure));
     }
@@ -149,7 +158,8 @@ export function PeekPane({
 
   useEffect(() => {
     setDocumentId(request.documentId);
-    void load(request.documentId);
+    void load({ documentId: request.documentId, sourceId: request.sourceId,
+      workspaceId: document.getElementById("kh-workspace-main")?.dataset.workspaceId });
   }, [request.documentId, request.sourceId, load]);
 
   // A dialog above the pane owns Escape while focus is inside it; this is not
@@ -264,13 +274,14 @@ export function PeekPane({
       if (!peek) return;
       const parsed = parsePaneDocumentHref(href, peek.workspaceId);
       if (!parsed || parsed.workspaceId !== peek.workspaceId) return;
+      if (parsed.documentId === documentId && parsed.sourceId && parsed.sourceId !== peek.sourceId) return;
       event.preventDefault();
       if (parsed.documentId === documentId) {
         if (parsed.fragment) scrollToSlugInPane(contentRef.current, parsed.fragment);
         return;
       }
       setDocumentId(parsed.documentId);
-      void load(parsed.documentId, parsed.fragment);
+      void load(parsed);
     },
     [documentId, load, peek],
   );

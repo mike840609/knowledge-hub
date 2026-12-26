@@ -1,4 +1,4 @@
-import { documentPath } from "@/lib/hub-paths";
+import { ownerDiscussionPath } from "@/lib/hub-paths";
 import { createHash } from "node:crypto";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { DomainError } from "@/shared/domain/errors";
@@ -111,7 +111,7 @@ export class DocumentReviewService {
         threadId: e.threadId, commentId: e.commentId,
         authorName: author?.name, body: comment.body, createdAt: e.createdAt,
         readAt: e.readAt, threadStatus: thread.status,
-      }), kind: "OWNER" as const });
+      }), kind: "OWNER" as const, ...(e.includeArchived ? { includeArchived: true } : {}) });
     }
     return views;
   }
@@ -217,7 +217,7 @@ export class DocumentReviewService {
       return {
         threadId: row.threadId, kind: "OWNER" as const, documentId: row.documentId, sourceId: row.sourceId,
         documentTitle: row.documentTitle, quote: quoteOf(row.quote),
-        href: personal ? `${documentPath(personal.id, row.sourceId, row.documentId)}?thread=${row.threadId}` : "",
+        href: personal ? ownerDiscussionPath(personal.id, row.sourceId, row.documentId, row.threadId, row.includeArchived) : "",
         latest: latest
           ? { authorName: authors.get(latest.authorUserId), excerpt: excerpt(latest.body), createdAt: latest.createdAt }
           : { excerpt: "", createdAt: row.latestAt },

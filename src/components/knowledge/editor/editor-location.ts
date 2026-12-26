@@ -5,12 +5,23 @@ export function editorWorkspaceId() {
   return typeof document === "undefined" ? undefined : document.getElementById("kh-workspace-main")?.dataset.workspaceId;
 }
 
+/** Personal aliases never identify a Team note, even for a member of that Team. */
+export function inPersonalEditor(): boolean {
+  return typeof document !== "undefined" && document.getElementById("kh-workspace-main")?.dataset.workspaceType === "PERSONAL";
+}
+
+/** An old bookmark can be open when a different output format is active. */
+export function readerDocumentPath(element: Element | null): string {
+  return element?.closest<HTMLElement>(".kh-document-pane")?.dataset.documentHref ?? window.location.pathname;
+}
+
 export function blockOrigin(path?: string) {
-  const documentId = shortDocumentId(path ?? "");
+  const pathname = path?.split(/[?#]/, 1)[0];
+  const documentId = shortDocumentId(pathname ?? "");
   if (documentId) {
     const workspaceId = editorWorkspaceId();
     return workspaceId ? { workspaceId, documentId } : null;
   }
-  const match = path?.match(/^\/w\/([a-z0-9-]+)\/knowledge\/[a-z0-9-]+\/([a-z0-9-]+)\/?$/i);
+  const match = pathname?.match(/^\/w\/([a-z0-9-]+)\/knowledge\/[a-z0-9-]+\/([a-z0-9-]+)\/?$/i);
   return match ? { workspaceId: match[1], documentId: match[2] } : null;
 }

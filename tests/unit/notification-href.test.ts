@@ -18,6 +18,9 @@ describe("where an Inbox entry leads, and what it says", () => {
     expect(notificationHref(view({ kind: "OWNER" }))).toBe("/w/w/knowledge/s/d?thread=t");
     expect(notificationLine(view())).toBe("Ann: Looks good");
   });
+  it("opens an archived owner's discussion with the archive flag", () => {
+    expect(notificationHref(view({ kind: "OWNER", includeArchived: true }))).toBe("/w/w/knowledge/s/d?includeArchived=true&thread=t");
+  });
   it("a followed or mentioning discussion opens where the server says, never a path the client builds", () => {
     for (const kind of ["FOLLOW", "MENTION"] as const) {
       const linked = view({ kind, token: "tok", linkAvailable: true, workspaceId: "", documentId: "", sourceId: "", href: "/s/tok?thread=t" });

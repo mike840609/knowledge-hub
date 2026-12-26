@@ -131,6 +131,7 @@ describe("signed-out navigation to a filtered destination", () => {
     `/graph?focus=${documentId}&source=${source}&view=list&orphans=0&unresolved=1`,
     `/agent-context?document=${documentId}`, `/agent-context?around=${documentId}&depth=2`,
     `/tasks/${documentId}?revision=3`, "/shares?tab=saved", "/shares?tab=discussions",
+    "/shares?tab=discussions&status=unread",
     `/inbox?kind=mention&status=open&unread=1&item=${documentId}`, "/sources?sync=folders",
     "/tasks?q=review&archived=1", "/profile?days=30", "/sources/import/guide?lang=zh-TW",
   ])("restores the exact personal and scoped destination %s", page => {
