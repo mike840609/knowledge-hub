@@ -311,7 +311,7 @@ test('long explorer reveals the selected document after portal layout settles', 
     await route.fulfill({ json: favorites });
   });
   await page.goto(selected.href);
-  const row = page.getByRole('treeitem', { name: 'Long explorer 34', exact: true });
+  const row = page.getByRole('treeitem', { name: 'Long explorer 34', exact: true, selected: true });
   try {
     await expect(row).toHaveAttribute('aria-current', 'page');
     await expect(row).toBeInViewport();
@@ -340,7 +340,8 @@ test('long explorer reveals the selected document after portal layout settles', 
   // Refreshing favorite metadata must not reveal the current document again.
   const explorer = page.getByRole('complementary', { name: 'Knowledge explorer' });
   await expect(explorer).toHaveAttribute('aria-busy', 'false');
-  const star = explorer.getByRole('button', { name: 'Add to favorites: Long explorer 5', exact: true });
+  // The tree is virtualized in a populated account. Use a mounted row at the top of the list.
+  const star = scroller.getByRole('button', { name: /^Add to favorites:/ }).first();
   await star.scrollIntoViewIfNeeded();
   await star.hover();
   await expect(row).not.toBeInViewport();

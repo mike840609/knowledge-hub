@@ -155,11 +155,19 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     const editor = page.getByRole("textbox", { name: "Content", exact: true });
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     await expect(editor).toBeEditable();
+    const openBlockMenu = async () => {
+      // Stay on the selected block while the gutter moves from the previous paragraph.
+      await page.keyboard.press("Alt+F10");
+      await expect(page.getByRole("button", { name: "Add block below" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "Move block" })).toBeFocused();
+      await page.keyboard.press("Enter");
+    };
     const paragraph = editor.getByText("Home screen instructions", { exact: true });
     await paragraph.click();
     await editor.getByText("Instructions", { exact: true }).click();
-    await page.keyboard.press("Alt+F10");
-    await page.getByRole("button", { name: "Move block" }).click();
+    await expect.poll(() => editor.evaluate(element => element.ownerDocument.getSelection()?.anchorNode?.parentElement?.closest("h2")?.textContent)).toBe("Instructions");
+    await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to heading", exact: true }).click();
     await expect.poll(clipboard).toBe(origin + doc.old + "#instructions");
     await paragraph.click();
@@ -170,8 +178,7 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     await expect.poll(clipboard).toContain(origin + doc.old + "\n\nHome screen instructions");
     await page.keyboard.press("Escape");
     await paragraph.click();
-    await page.keyboard.press("Alt+F10");
-    await page.getByRole("button", { name: "Move block" }).click();
+    await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to block", exact: true }).click();
     await expect.poll(clipboard).toMatch(/#kh-block-[0-9a-f-]{36}$/);
     expect(new URL(await clipboard()).pathname).toBe(doc.old);
