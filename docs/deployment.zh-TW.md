@@ -53,9 +53,15 @@ npm run start
 
 reader 必須在回傳的 subject、員工編號、姓名、組織代碼與群組 ID 之外，一併回傳公司帳號名稱 `account` 與選填的英文顯示名稱 `name_en`。
 
-分享頁的 **Open in Knowledge Hub** 與 **Get started** 連結在設定 `KM_PUBLIC_ORIGIN` 後，會以完整瀏覽器導覽前往該 origin，讓公司 Gateway 對匿名使用者發起 SSO。入口網址會帶 `returnTo=/s/:token/open`；Gateway 必須在 SSO 流程中保留這個 query string。驗證完成後，Hub 只接受開啟分享的路徑，並重跑既有的連結有效性與文件存取檢查。無效或缺少 continuation 參數時，會回到一般 home 目的地；未設定 `KM_PUBLIC_ORIGIN` 時，這些連結維持本機 `/s/:token/open` 流程。
+設定 `KM_PUBLIC_ORIGIN` 後，分享頁的 **Open in Knowledge Hub**、**Get started** 與登入連結會透過完整瀏覽器導覽前往該網域。公司閘道須在 SSO 流程保留經過網址編碼的 `returnTo`，包括其中指定的文章（`d`）與討論（`thread`）。登入後，Hub 會驗證分享閱讀或開啟路徑並重新檢查存取權限。未設定公開網域時，整個流程在原站完成。
 
 </details>
+
+**短網址的分批上線方式**
+
+預設個人模式用 `/d/<代碼>` 開啟私人文件，用 `/s/<代碼>` 開啟分享內容。代碼區分大小寫。反向代理須原樣轉送既有 UUID 和新的 22 字元 Base64url 代碼，包括 `-` 與 `_`。請保留 `/d/*`、`/shares/*` 與 `/s/<代碼>/open` 的登入保護。完整分享網址具有憑證效力，存取紀錄、分析工具和問題回報都應遮蔽分享碼。
+
+分批更新時，先在所有執行個體設定 `KM_COMPACT_URLS_ENABLED=false`。確認每台都能讀取兩種格式後，移除設定並重新啟動。如需切回長網址，重新設為 `false` 並重新啟動，保留新舊網址的讀取能力。這個開關不會改變 Team 權限或資料庫結構。詳見[短網址設計](superpowers/specs/2026-12-26-compact-urls-design.zh-TW.md)。
 
 **上線檢查清單**
 

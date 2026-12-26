@@ -1,3 +1,5 @@
+import { urlCode } from "../fixtures/url";
+import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";
 import { expect, test } from "./fixtures/test";
 
 const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
@@ -24,6 +26,15 @@ test.describe("Team-enabled fixture routes", () => {
     await expect(page).toHaveURL(
       new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}/[0-9a-f-]+`),
     );
+    const scoped = new URL(page.url()).pathname;
+    const id = scoped.split("/").at(-1)!;
+    // Team membership does not give this note a personal address.
+    const blocked = await page.request.get("/d/" + urlCode(id), { maxRedirects: 0 });
+    expect(blocked.status()).toBe(404);
+    expect(await blocked.text()).not.toMatch(/Query Master architecture notes|Team runbooks for Query Master operations/i);
+
+    await page.goto(scoped + "/edit?revision=1&graph=2");
+    await expect(page).toHaveURL(scoped + "?revision=1&graph=2");
   });
 
   test("renders the persistent Workspace shell", async ({ page }) => {
@@ -35,4 +46,3 @@ test.describe("Team-enabled fixture routes", () => {
     await expect(page.getByText(/Organization:/)).toHaveCount(0);
   });
 });
-import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";

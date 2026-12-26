@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { urlCode, compactSharePath } from "../fixtures/url";
 import { expect, test, type APIRequestContext } from "./fixtures/test";
 import { teamsClosedOrigin } from "./fixtures/teams-closed";
@@ -117,4 +118,58 @@ test("personal navigation keeps the Sources modal, desktop history and direct im
   await page.goto("/sources/import");
   await expect(page.getByRole("heading", { level: 1, name: "Import folder", exact: true })).toBeVisible();
   await expect(modal).toHaveCount(0);
+});
+
+test("rollback keeps issued links readable and produces scoped editor links on the same build", async ({ page, request, context }) => {
+  test.setTimeout(60_000);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const doc = await note(request);
+  const created = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "An earlier grant" } });
+  expect(created.ok()).toBe(true);
+  const { link } = await created.json();
+  const port = String(Number(process.env.KM_E2E_PORT ?? "3101") + 57);
+  const origin = "http://127.0.0.1:" + port;
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", port], {
+    env: { ...process.env, PORT: port, NODE_ENV: "production", KM_IDENTITY_PROVIDER: "local",
+      KM_TEAM_WORKSPACES_ENABLED: "false", KM_COMPACT_URLS_ENABLED: "false" },
+    stdio: "inherit",
+  });
+  try {
+    await expect.poll(() => fetch(origin, { redirect: "manual" }).then(response => response.status, () => 0), { timeout: 30_000 }).toBe(307);
+    await page.goto(origin + "/?includeArchived=true");
+    await expect(page).toHaveURL(origin + `/w/${doc.workspaceId}/home?includeArchived=true`);
+    await expect(page.getByRole("treeitem", { name: doc.title, exact: true }).locator("a").first()).toHaveAttribute("href", doc.old + "?includeArchived=true");
+    await page.goto(origin + doc.path);
+    const editor = page.getByRole("textbox", { name: "Content", exact: true });
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await expect(editor).toBeEditable();
+    const paragraph = editor.getByText("Home screen instructions", { exact: true });
+    await paragraph.click();
+    await editor.getByText("Instructions", { exact: true }).click();
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Move block" }).click();
+    await page.getByRole("menuitem", { name: "Copy link to heading", exact: true }).click();
+    await expect.poll(clipboard).toBe(origin + doc.old + "#instructions");
+    await paragraph.click();
+    await page.keyboard.press("Home");
+    await page.keyboard.press("Shift+End");
+    await page.getByRole("button", { name: "Agent tools" }).click();
+    await page.getByRole("button", { name: "Copy with context" }).click();
+    await expect.poll(clipboard).toContain(origin + doc.old + "\n\nHome screen instructions");
+    await page.keyboard.press("Escape");
+    await paragraph.click();
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Move block" }).click();
+    await page.getByRole("menuitem", { name: "Copy link to block", exact: true }).click();
+    await expect.poll(clipboard).toMatch(/#kh-block-[0-9a-f-]{36}$/);
+    expect(new URL(await clipboard()).pathname).toBe(doc.old);
+
+    for (const path of [link.path, compactSharePath(link.path)]) {
+      await page.goto(origin + path);
+      await expect(page.getByRole("article")).toContainText("Home screen instructions");
+      await expect(page.getByRole("link", { name: "Open in Knowledge Hub", exact: true })).toHaveAttribute("href", link.path + "/open");
+    }
+  } finally {
+    server.kill("SIGTERM");
+  }
 });

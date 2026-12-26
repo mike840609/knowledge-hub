@@ -330,7 +330,16 @@ test.describe("named-recipient share routing", () => {
   });
 
   test("the recipient opens it through /open and reads it in the Hub", async ({ page, request }) => {
-    const { path, token, recipientOrigin, recipientWorkspace } = await namedShare(request);
+    const { doc, path, token, recipientOrigin, recipientWorkspace } = await namedShare(request);
+    // A recipient may use the named grant but has no private workspace access.
+    const privatePath = "/d/" + urlCode(doc.documentId);
+    const owner = phase3Origin("reviewOwner");
+    expect((await request.get(owner + privatePath)).ok()).toBe(true);
+    for (const address of [privatePath, "/d/" + token, "/s/" + urlCode(doc.documentId)]) {
+      const denied = await request.get(recipientOrigin + address, { maxRedirects: 0 });
+      expect(denied.status(), address).toBe(404);
+      expect(await denied.text()).not.toContain(doc.markdown);
+    }
     await page.goto(`${recipientOrigin}${path}/open`);
     await expect(page).toHaveURL(`${recipientOrigin}/w/${recipientWorkspace}/shares/${token}`, ROUND_TRIP);
     // createReviewDocument titles it `Review <time>`; the not-available title would not match.

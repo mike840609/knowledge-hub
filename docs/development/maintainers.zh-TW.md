@@ -86,6 +86,7 @@ make test-mermaid-assumptions
 | 擁有者的留言側欄 | [規格](../../docs/superpowers/specs/2026-10-12-owner-comments-rail-design.md) | — | 擁有者的留言顯示在對應段落右側、取代大綱的位置；文件區太窄時改用抽屜。 |
 | 留言錨點與擁有者討論 | [規格](../../docs/superpowers/specs/2026-10-13-review-anchors-and-owner-threads-design.md) | — | 可在表格儲存格與程式碼留言；無法留言的選取會說明原因；擁有者可發起討論；callout、task list 或 footnote 不再停用留言。 |
 | 已儲存的分享 | [規格](../../docs/superpowers/specs/2026-10-12-saved-shares-design.md) | [計畫](../../docs/superpowers/plans/2026-10-12-saved-shares.md) | 保存別人分享的文章連結，可跨裝置使用；與最愛分開，閱讀權限仍由原分享連結控制。 |
+| 個人與分享短網址 | [規格](../../docs/superpowers/specs/2026-12-26-compact-urls-design.zh-TW.md) | — | 網址格式、私人與分享範圍、相容性及分批上線。 |
 | 資料夾分享 | [規格](../../docs/superpowers/specs/2026-10-29-folder-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-folder-share-link.md) | 以單一可到期、可撤銷的連結分享個人空間資料夾的即時內容：閱讀頁旁有目錄樹，資料夾內的連結可跟隨，其餘顯示為文字；評論、儲存與擁有者收件匣的行為與文件連結相同。 |
 | 來源分享 | [規格](../../docs/superpowers/specs/2026-11-05-source-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-11-05-source-share-link.md) | 分享個人空間中單一來源的即時文件樹，不公開來源設定、歷史或資產。 |
 | 指定人員分享 | [規格](../../docs/superpowers/specs/2026-11-03-named-recipient-share-design.md) | — | 具名對象的分享連結：只有擁有者列出的已登入人員能開啟，在 Hub 內閱讀而非 `/s/:token`，永不過期，授權範圍不超過一般連結。 |
