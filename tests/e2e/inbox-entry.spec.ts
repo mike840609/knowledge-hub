@@ -134,8 +134,8 @@ test("Inbox keeps the desktop sidebar expanded", async ({ page, request }) => {
   await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toHaveCount(0);
   await expect(inbox).toHaveAttribute("aria-current", "page");
   // The expanded sidebar leaves 1168px, so Inbox is the plain list.
-  await expect(page.locator("main.kh-page")).toBeVisible();
-  await expect(page.locator("main.grid")).toHaveCount(0);
+  await expect(page.locator("#kh-workspace-main .kh-page")).toBeVisible();
+  await expect(page.locator("#kh-workspace-main div.grid.h-dvh")).toHaveCount(0);
   const collapse = sidebar.getByRole("button", { name: "Collapse navigation", exact: true });
   await expect(collapse).toBeVisible();
   await expect(collapse).not.toHaveAttribute("aria-haspopup");
@@ -177,7 +177,7 @@ test("Inbox keeps the desktop sidebar collapsed", async ({ page, request }) => {
   await expect(inbox).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toHaveCount(0);
   // The collapsed rail leaves 1392px, so Inbox returns to its split layout.
-  await expect(page.locator("main.grid")).toBeVisible();
+  await expect(page.locator("#kh-workspace-main div.grid.h-dvh")).toBeVisible();
   await expect(page.getByText("Select a discussion", { exact: true })).toBeVisible();
 
   await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();

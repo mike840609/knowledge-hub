@@ -1,4 +1,5 @@
 import { workspacePath } from "@/lib/hub-paths";
+import { TabTitle } from "@/components/shell/tab-title";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { TaskDetail } from "@/components/task-knowledge/task-detail";
@@ -24,7 +25,8 @@ export default async function TaskResultPage({ params, searchParams }: Props) {
     throw error;
   }
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
+      <TabTitle name={detail.content.title} />
       <PageHeader
         location="Task results"
         locationHref={workspacePath(workspaceId, "/tasks")}
@@ -40,6 +42,6 @@ export default async function TaskResultPage({ params, searchParams }: Props) {
           }}
         />
       </div>
-    </main>
+    </div>
   );
 }

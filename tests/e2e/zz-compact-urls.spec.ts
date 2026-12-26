@@ -107,7 +107,7 @@ test("the same document grant works in both spellings and revocation disables bo
 
 test("personal navigation keeps the Sources modal, desktop history and direct import route", async ({ page }) => {
   await page.goto("/sources");
-  const surface = page.locator("main.kh-page");
+  const surface = page.getByRole("main");
   const link = surface.getByRole("link", { name: "Import folder", exact: true }).first();
   await expect(link).toHaveAttribute("href", "/sources/import");
   await link.click();

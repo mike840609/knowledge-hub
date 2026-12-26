@@ -4,6 +4,7 @@ import { applicationServices } from "@/server/composition";
 import { urlMode } from "@/lib/hub-paths";
 import { isSharedReturn } from "@/lib/auth-paths";
 
+export { metadata } from "@/app/w/[workspaceId]/home/page";
 export const dynamic = "force-dynamic";
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[]; includeArchived?: string | string[] }> }) {
   const services = applicationServices();

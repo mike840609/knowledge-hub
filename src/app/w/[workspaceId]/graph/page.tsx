@@ -1,4 +1,4 @@
-import { workspacePath } from "@/lib/hub-paths";
+import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { GraphExplorer, type GraphFilters } from "@/components/knowledge/graph-explorer";
 import { graphViewFrom } from "@/components/knowledge/graph-model";
 import { graphFocusContextHref } from "@/server/document-inspector-data";
@@ -56,7 +56,7 @@ export default async function WorkspaceGraphPage({
 
   return (
     <div className="flex h-full min-h-0 flex-col pb-4">
-      <div className="kh-page shrink-0"><PageHeader location={shell.workspace.name} locationHref={workspacePath(workspaceId, "/knowledge")} title="Graph" /></div>
+      <div className="kh-page shrink-0"><PageHeader location={shell.workspace.name} locationHref={workspaceLandingHref(shell.workspace)} title="Graph" /></div>
       <div className="kh-page-wide mt-3 min-h-0 flex-1">
         <GraphExplorer
           workspaceId={workspaceId}

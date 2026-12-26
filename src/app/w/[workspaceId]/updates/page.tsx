@@ -9,6 +9,8 @@ import { getFolderUpdates } from "@/server/sync-reading";
 import { UpdatesList } from "@/components/knowledge/updates-list";
 import { PageHeader } from "@/components/shell/page-header";
 import { LiveSearch } from "@/components/search/live-search-submit";
+export const metadata = { title: "Updates" };
+
 export default async function UpdatesPage({
   params,
   searchParams,
@@ -43,7 +45,7 @@ export default async function UpdatesPage({
     next.set("run", page.nextCursor.runId);
   }
   return (
-    <main className="kh-page flex flex-col gap-5 pb-6">
+    <div className="kh-page flex flex-col gap-5 pb-6">
       <PageHeader
         location="My Space"
         locationHref={workspacePath(workspaceId, "/home")}
@@ -77,6 +79,6 @@ export default async function UpdatesPage({
           Older updates
         </Link>
       ) : null}
-    </main>
+    </div>
   );
 }

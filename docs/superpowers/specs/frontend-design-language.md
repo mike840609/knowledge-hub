@@ -341,6 +341,17 @@ with `PageHeader` keeps `py-6`. `py-8` appeared on four sources pages for no
 reason anyone recorded. The `py-16` of a centred message state belongs to
 `StatusMessage` and `EmptyState`, not to the pages that show one.
 
+The shell (`app-shell.tsx`) draws the one `<main>`; a page inside it is a `div`.
+Pages used to bring their own, and a screen reader then met a main region
+inside a main region.
+
+The tab names the page, `Page · Knowledge Hub`: a page with a fixed name
+exports it as `metadata.title` (the Workspace layout adds the app's name), and
+a page named by its content renders `TabTitle` with the name it has read.
+
+The location, where it is the workspace, leads to where that workspace opens:
+My Space to Home, a team to its knowledge (`workspaceLandingHref`).
+
 ### A row's fill hangs outside the column; its text does not
 
 A row that fills on hover carries padding so the fill has room around the

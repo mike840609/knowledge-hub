@@ -68,8 +68,8 @@ async function palette(page: Page, query: string) {
 
 const primary = (page: Page) => page.getByRole("navigation", { name: "Primary" });
 
-/** The page's own `main`, inside the shell's scrolling one. */
-const pageMain = (page: Page) => page.locator("#kh-workspace-main main").first();
+/** The shell's `main`, which holds the page. */
+const pageMain = (page: Page) => page.locator("#kh-workspace-main").first();
 
 const phone = { width: 390, height: 844 };
 const settled = async (page: Page) => { await expect(pageMain(page).locator("h1")).toBeVisible(); await page.mouse.move(0, 0); };

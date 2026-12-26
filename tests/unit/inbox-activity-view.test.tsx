@@ -662,7 +662,7 @@ it("in a narrow box the index is a plain list: rows navigate and no pane exists"
   expect(host.textContent).not.toContain("Select a discussion");
   // The list says what it holds; the page does not open with a sentence about it.
   expect(host.textContent).not.toContain("Every discussion on your shared documents");
-  expect(host.querySelector("main")?.classList.contains("kh-page")).toBe(true);
+  expect(host.querySelector(".kh-page")).not.toBeNull();
   expect(host.textContent).toContain("Shared with you");
   const link = host.querySelector<HTMLAnchorElement>('[aria-label="Inbox discussions"] a')!;
   expect(link.getAttribute("href")).toBe("/w/ws/knowledge/src/doc-t1?thread=t1");

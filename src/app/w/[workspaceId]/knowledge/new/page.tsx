@@ -7,6 +7,8 @@ import { parseSeedTitle } from "@/server/authoring-input";
 import { findHubFolderLabel, findReadableDocumentHref, getWorkspaceShellModel } from "@/server/knowledge-read";
 import { isUuid } from "@/shared/ids/uuidv7";
 
+export const metadata = { title: "New document" };
+
 /**
  * `?folder=<tree node ID>` makes the new document go inside that folder. It is a navigation input, not
  * proof of anything: a value that is not an ID is ignored, and one that is an ID but names nothing the

@@ -459,14 +459,14 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   </>;
 
   // The wrapper is measured; it is the same box in both layouts.
-  return <div ref={ref} className="w-full">{!split ? <main className="kh-page space-y-5 pb-6">
+  return <div ref={ref} className="w-full">{!split ? <div className="kh-page space-y-5 pb-6">
     {header}
     {errorLine}
     {list}
-  </main>
+  </div>
   // Both columns are the window's height and scroll on their own; each opens on a 48px line, as the rail,
   // the explorer and a document do, so the Inbox's header and the document's title share one top edge.
-  : <main className="grid h-dvh w-full grid-cols-[25rem_minmax(0,1fr)]">
+  : <div className="grid h-dvh w-full grid-cols-[25rem_minmax(0,1fr)]">
     <div className="flex min-h-0 flex-col border-r border-kh-border">
       <div className="space-y-2 px-6">{header}{errorLine}</div>
       <div className="kh-scroll-hover min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6">{list}</div>
@@ -480,5 +480,5 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
           <p className="mt-1 max-w-measure text-body-sm">{ABOUT}</p>
         </div>}
     </div>
-  </main>}</div>;
+  </div>}</div>;
 }

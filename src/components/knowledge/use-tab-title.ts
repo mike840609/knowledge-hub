@@ -2,6 +2,11 @@ import { useEffect } from "react";
 
 const WATCH: MutationObserverInit = { childList: true, subtree: true, characterData: true };
 
+/** Whether something wrote a title, as against anything else changing in the head. */
+const wroteTitle = (record: MutationRecord) =>
+  (record.target instanceof Element ? record.target : record.target.parentElement)?.closest("title") != null
+  || [...record.addedNodes].some((node) => node.nodeName === "TITLE");
+
 /**
  * Names the tab `name · <app's name>` while the calling page is open, and gives it back when the page is left
  * (docs/superpowers/specs/2026-11-20-links-and-paste-design.md §2).
@@ -19,8 +24,12 @@ export function useTabTitle(name: string) {
     let app = document.title;
     let named: string | null = null;
     const observer = new MutationObserver(hold);
-    function hold() {
-      if (document.title === named) return;
+    function hold(records: MutationRecord[] = []) {
+      if (document.title === named) {
+        // Someone else's title, reading the same: a document called "Home" is left for Home. It is not ours to take back.
+        if (records.some(wroteTitle)) app = named;
+        return;
+      }
       if (document.title) app = document.title;
       document.title = app ? `${name} · ${app}` : name;
       // As the browser reads it back, whitespace collapsed: compared with what was written, a name holding two
@@ -29,9 +38,12 @@ export function useTabTitle(name: string) {
       observer.observe(document.head, WATCH);
       const element = document.querySelector("title");
       if (element && !document.head.contains(element)) observer.observe(element, WATCH);
+      // What is left to hear about is written by someone else.
+      observer.takeRecords();
     }
     hold();
     return () => {
+      hold(observer.takeRecords());
       observer.disconnect();
       if (document.title === named) document.title = app;
     };

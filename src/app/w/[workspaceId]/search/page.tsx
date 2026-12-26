@@ -1,10 +1,12 @@
-import { workspacePath } from "@/lib/hub-paths";
+import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { SavedSearches } from "@/components/search/saved-searches";
 import { SearchForm } from "@/components/search/search-form";
 import { SearchResults } from "@/components/search/search-results";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
 import { getSearchPageModel } from "@/server/search-read";
 import { PageHeader } from "@/components/shell/page-header";
+
+export const metadata = { title: "Search" };
 
 export default async function WorkspaceSearchPage({
   params,
@@ -37,8 +39,8 @@ export default async function WorkspaceSearchPage({
     page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
   });
   return (
-    <main className="kh-page pb-6">
-      <PageHeader location={model.workspaceName} locationHref={workspacePath(workspaceId, "/knowledge")} title="Search"
+    <div className="kh-page pb-6">
+      <PageHeader location={model.workspaceName} locationHref={workspaceLandingHref({ id: workspaceId, type: model.isPersonal ? "PERSONAL" : "TEAM" })} title="Search"
         actions={model.isPersonal ? <SavedSearches workspaceId={model.workspaceId} /> : null} />
       <div className="mt-6">
         <SearchForm
@@ -55,6 +57,6 @@ export default async function WorkspaceSearchPage({
       <div className="mt-6">
         <SearchResults model={model} />
       </div>
-    </main>
+    </div>
   );
 }

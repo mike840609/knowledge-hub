@@ -5,6 +5,8 @@ import { redirect, notFound } from "next/navigation";
 import { getDefaultKnowledgeTarget, getKnowledgeExplorerModel } from "@/server/knowledge-read";
 import { applicationServices } from "@/server/composition";
 
+export const metadata = { title: "Knowledge" };
+
 export default async function WorkspaceKnowledgePage({
   params,
 }: {

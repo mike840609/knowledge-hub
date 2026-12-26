@@ -1,4 +1,5 @@
 import { documentPath, workspacePath } from "@/lib/hub-paths";
+import { TabTitle } from "@/components/shell/tab-title";
 import { editorOpening } from "@/server/editor-opening";
 import { EditableDocument } from "@/components/knowledge/editable-document";
 import { OwnerReviewPanel } from "@/components/knowledge/owner-review-panel";
@@ -168,6 +169,7 @@ export default async function KnowledgeDocumentPage({
       outline={extractOutline(selectedRevision.markdown)}
     >
       <div className="kh-reading-column py-6">
+        <TabTitle name={selectedRevision.title} />
         {shell && !isHistorical && <DocumentPosition userId={shell.identityId} documentId={documentId} />}
         {isHistorical && <RevisionRestore documentId={documentId} href={documentHrefBase} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}

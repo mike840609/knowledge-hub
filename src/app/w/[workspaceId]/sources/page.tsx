@@ -1,4 +1,5 @@
 import { workspacePath } from "@/lib/hub-paths";
+import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { applicationServices } from "@/server/composition";
 import { FRESHNESS_KEY, freshnessThreshold } from "@/modules/personal/application/knowledge-freshness";
 import { importRuntimeConfig } from "@/server/import-config";
@@ -9,6 +10,8 @@ import { getSourceListModel } from "@/server/source-read";
 import { sourceSyncFilter } from "@/server/source-sync-filter";
 import { PageHeader } from "@/components/shell/page-header";
 import { buttonClasses } from "@/components/ui/button";
+
+export const metadata = { title: "Sources" };
 
 export default async function WorkspaceSourcesPage({
   params,
@@ -36,10 +39,10 @@ export default async function WorkspaceSourcesPage({
   })() : null;
   const limits = importRuntimeConfig().limits;
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
       <PageHeader
         location={model.workspace.name}
-        locationHref={workspacePath(workspaceId, "/knowledge")}
+        locationHref={workspaceLandingHref(model.workspace)}
         title="Sources"
         // The empty state carries the same action as its primary; two of them on one screen is one too many.
         // Source health is each folder's own page, one click from it (2026-12-24-page-merges-design.md §3).
@@ -53,6 +56,6 @@ export default async function WorkspaceSourcesPage({
       <div className="mt-6">
         <SourceList workspaceId={workspaceId} items={items} syncFilter={sync} freshness={preference ? { preference: { thresholdDays: freshnessThreshold(preference.value), version: preference.version }, now: new Date().toISOString() } : null} limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} />
       </div>
-    </main>
+    </div>
   );
 }

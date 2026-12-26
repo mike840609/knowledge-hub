@@ -1,11 +1,15 @@
 import { redirectPersonalBookmark } from "@/server/personal-routes";
 import type { ReactNode } from "react";
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { AppShell } from "@/components/shell/app-shell";
 import { foreignHubShareRedirect, REQUEST_PATH_HEADER } from "@/lib/share-paths";
 import { applicationServices } from "@/server/composition";
 import { getWorkspaceKnowledgeSources, getWorkspaceShellModel } from "@/server/knowledge-read";
+
+/** A page names itself; the tab reads `Page · Knowledge Hub`. A page named by its content uses `TabTitle`. */
+export const metadata: Metadata = { title: { template: "%s · Knowledge Hub", default: "Knowledge Hub" } };
 
 export default async function WorkspaceLayout({
   params,
