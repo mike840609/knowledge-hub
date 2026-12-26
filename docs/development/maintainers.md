@@ -15,7 +15,7 @@ Toolchain pins, their caveats, and the index of canonical design documents. The 
 
 pnpm 12 is the default local package manager; `pnpm-workspace.yaml` and `pnpm-lock.yaml` are committed. npm is the fallback when pnpm is unavailable, and remains the package manager for CI, Vercel, and deployment (`npm ci`, `package-lock.json`). Install pnpm with `brew install pnpm` (or `npm install -g pnpm@12`) and confirm `pnpm -v` reports 12.x.
 
-The committed `pnpm-workspace.yaml` carries three required settings:
+Keep these settings in the committed `pnpm-workspace.yaml`.
 
 ```yaml
 packageImportMethod: clone-or-copy
@@ -25,6 +25,9 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
+overrides:
+  cross-spawn: ^7.1.1
+  next>postcss: ^8.5.23
 ```
 
 - `packageImportMethod: clone-or-copy` is required: without it pnpm may hardlink packages from the shared store, and `patch-package` would then modify that store for every project that uses it. The `pnpm store status` note below only holds with this setting.

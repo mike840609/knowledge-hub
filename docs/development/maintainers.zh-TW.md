@@ -15,7 +15,7 @@
 
 pnpm 12 是本機預設的套件管理器；`pnpm-workspace.yaml` 與 `pnpm-lock.yaml` 已提交。pnpm 無法使用時以 npm 作為備援；CI、Vercel 與部署仍一律使用 npm（`npm ci`、`package-lock.json`）。請以 `brew install pnpm`（或 `npm install -g pnpm@12`）安裝，並確認 `pnpm -v` 回報 12.x。
 
-已提交的 `pnpm-workspace.yaml` 含三項必要設定：
+請在已提交的 `pnpm-workspace.yaml` 保留下列設定。
 
 ```yaml
 packageImportMethod: clone-or-copy
@@ -25,6 +25,9 @@ allowBuilds:
   esbuild: true
   fsevents: true
   unrs-resolver: true
+overrides:
+  cross-spawn: ^7.1.1
+  next>postcss: ^8.5.23
 ```
 
 - `packageImportMethod: clone-or-copy` 是必要的：若省略，pnpm 可能從共用 store hardlink 套件，`patch-package` 就會修改該 store，影響所有使用它的專案。下方的 `pnpm store status` 說明只在這個設定成立時有效。
