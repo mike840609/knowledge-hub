@@ -83,11 +83,13 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
   const attention = attentionOf(items, freshness && preference ? { preference, now: freshness.now } : null);
   const needsAttention = (item: SourceListItemModel) => attention.has(item.source.id);
   const urgency = (item: SourceListItemModel) => { const status = attention.get(item.source.id); return status ? ATTENTION_ORDER.indexOf(status) : ATTENTION_ORDER.length; };
-  const attentionCount = items.filter(needsAttention).length;
   // A sync filter (from Insights) keeps the rows its service named; the toggle and Display apply on top of it.
   const inSyncFilter = syncFilter ? new Set(syncFilter.sourceIds) : null;
   const newFolders = syncFilter?.newFolders ?? [];
-  const visible = items.filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE") && (!attentionOnly || needsAttention(item))).sort((a,b) => {
+  const matching = items
+    .filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE"));
+  const attentionCount = matching.filter(needsAttention).length;
+  const visible = (attentionOnly ? matching.filter(needsAttention) : matching).sort((a,b) => {
     if (sort === "attention") return urgency(a) - urgency(b) || a.source.name.localeCompare(b.source.name);
     if (sort === "recent") return (b.latestSuccessfulRun?.completedAt?.getTime() ?? 0) - (a.latestSuccessfulRun?.completedAt?.getTime() ?? 0) || a.source.name.localeCompare(b.source.name);
     return a.source.name.localeCompare(b.source.name);
@@ -152,6 +154,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
         <MenuCheckboxItem checked={showArchived} onCheckedChange={setShowArchived}>Show archived</MenuCheckboxItem>
       </DisplayMenu>
     </div>
+    {syncFilter?.truncated && <p role="status" className="text-caption text-kh-text-muted">Only the first 10,000 matching records are included.</p>}
     {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
     {attentionOnly && preference ? <FreshnessSettings workspaceId={workspaceId} items={items} preference={preference} onChange={changePreference} settling={refreshing} /> : null}
     {newFolders.length ? (

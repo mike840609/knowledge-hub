@@ -145,6 +145,12 @@ test("flag-on Task Search GET form works without JavaScript", async ({ browser, 
     await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page).toHaveURL(/q=absentsearchterm999/);
     await expect(page.getByText("No matching tasks")).toBeVisible();
+    await page.getByRole("link", { name: "Show archived tasks" }).click();
+    await expect(page).toHaveURL(/archived=1/);
+    await expect(page).toHaveURL(/q=absentsearchterm999/);
+    await page.getByRole("link", { name: "Show active tasks" }).click();
+    await expect(page).not.toHaveURL(/archived=1/);
+    await expect(page).toHaveURL(/q=absentsearchterm999/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   } finally {
     await context.close();

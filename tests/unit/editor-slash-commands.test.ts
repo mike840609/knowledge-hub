@@ -826,6 +826,47 @@ it("turns plain text into a Toggle and puts the caret in its body", async () => 
 });
 
 // 2026-12-24 slash menu columns spec: a "/" alone on its line, on a wide viewport, lays the list out in three columns.
+/**
+ * A line whose words were formatted and then deleted keeps that formatting for what is typed next, so its "/" is bold
+ * or italic. That "/" opens the list as a plain one does; only inline code and link text keep a "/" as text, the rule
+ * the mid-line "/" already keeps (2026-11-20-small-keys-design.md, decision 4, amended 2026-12-24).
+ */
+describe('a "/" alone on a line, in the formatting the line remembers', () => {
+  async function typeMarked(markName: string, text: string) {
+    const opened = await open();
+    const { view } = opened;
+    const mark = view.state.schema.marks[markName];
+    expect(mark, markName).toBeDefined();
+    view.dispatch(view.state.tr.addStoredMark(markName === 'link' ? mark.create({ href: 'https://example.com' }) : mark.create()));
+    view.dispatch(view.state.tr.insertText(text));
+    expect(view.state.doc.firstChild?.firstChild?.marks.map(m => m.type.name)).toEqual([markName]);
+    return opened;
+  }
+
+  it.each(['strong', 'emphasis', 'strike_through'])('opens for a %s "/"', async (markName) => {
+    await typeMarked(markName, '/');
+    expect(menu().hidden).toBe(false);
+  });
+
+  it('filters by a formatted query, and the chosen block keeps none of the formatting', async () => {
+    const { editor, view } = await typeMarked('strong', '/quo');
+    expect(menu().hidden).toBe(false);
+    expect(menu().querySelector('[aria-selected="true"]')?.textContent).toContain('Quote');
+    key(view.dom, 'Enter');
+    expect(view.state.doc.firstChild?.type.name).toBe('blockquote');
+    expect(menu().hidden).toBe(true);
+    view.dispatch(view.state.tr.insertText('Quoted words'));
+    const markdown = editor.getMarkdown();
+    expect(markdown).toContain('> Quoted words');
+    expect(markdown).not.toContain('**');
+  });
+
+  it.each(['inlineCode', 'link'])('keeps a %s "/" as text, as mid-line', async (markName) => {
+    await typeMarked(markName, '/');
+    expect(menu().hidden).toBe(true);
+  });
+});
+
 describe("the unfiltered list in columns", () => {
   /** A viewport at least 48rem wide with a fine pointer, or (`false`) a narrower one or a coarse pointer. */
   function viewport(wide: boolean) {
@@ -1033,4 +1074,15 @@ describe("where the list goes", () => {
   it("never asks for a negative height", () => {
     expect(placeList(caret(2), 300, 30).maxHeight).toBeGreaterThanOrEqual(0);
   });
+});
+
+it.each(["/date", "/link"])("clears deleted formatting for %s alone in a list item", async query => {
+  const { view } = await open("- **gone**");
+  inItem(view, 0, "");
+  view.dispatch(view.state.tr.addStoredMark(view.state.schema.marks.strong.create()));
+  view.dispatch(view.state.tr.insertText(query));
+  expect(menu().hidden).toBe(false);
+  key(view.dom, "Enter");
+  view.dispatch(view.state.tr.insertText(" more"));
+  expect(view.state.selection.$from.parent.firstChild?.marks).toEqual([]);
 });

@@ -14,14 +14,23 @@ export function TaskArchivedToggle({ archived, activeHref, archivedHref }: { arc
   const router = useRouter();
   const [checked, setChecked] = useState(archived);
   return (
-    <FilterToggle
-      checked={checked}
-      onChange={(event) => {
-        setChecked(event.target.checked);
-        router.push(event.target.checked ? archivedHref : activeHref);
-      }}
-    >
-      Archived
-    </FilterToggle>
+    <>
+      <span className="[@media(scripting:none)]:hidden">
+        <FilterToggle
+          checked={checked}
+          onChange={(event) => {
+            setChecked(event.target.checked);
+            router.push(event.target.checked ? archivedHref : activeHref);
+          }}
+        >
+          Archived
+        </FilterToggle>
+      </span>
+      <noscript>
+        <a className="text-body-sm text-kh-link underline" href={archived ? activeHref : archivedHref}>
+          {archived ? "Show active tasks" : "Show archived tasks"}
+        </a>
+      </noscript>
+    </>
   );
 }

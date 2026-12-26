@@ -306,6 +306,62 @@ test.describe("blocks in the rendered editor", () => {
     }).toBe(true);
   });
 
+  test('"/" opens on a line whose bold word was deleted, and the pick keeps none of the bold', async ({ page }) => {
+    // A deleted bold word leaves its formatting for the next key, so that "/" is bold; it opens the list as a plain one
+    // does (small-keys spec, decision 4, amended 2026-12-24). Reported on Safari; the engines behave alike.
+    const url = await createNote(page, await mySpace(page), unique("Bold slash"), "Opening line.\n\n**gone**");
+    await page.goto(url);
+    const surface = composer(page).locator('.ProseMirror[aria-label="Content"]');
+    await expect(surface).toBeEditable(ROUND_TRIP);
+    await surface.locator("p strong").click();
+    // The caret at the end of the bold word by the selection itself: End is not a line-end key on macOS.
+    await surface.evaluate((root) => {
+      const range = document.createRange();
+      range.selectNodeContents(root.querySelector("p strong")!);
+      range.collapse(false);
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+    });
+    for (let i = 0; i < "gone".length; i++) await page.keyboard.press("Backspace");
+    await expect(surface.locator("p")).toHaveText(["Opening line.", ""]);
+    await page.keyboard.type("/quo");
+    const list = page.getByRole("listbox");
+    await expect(list.getByRole("option", { name: /^Quote\b/ })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await page.keyboard.type("Quoted words");
+    await expect(surface.locator("blockquote")).toHaveText("Quoted words");
+    await expect(surface.locator("blockquote strong")).toHaveCount(0);
+
+    const markdown = await save(page);
+    expect(markdown).toContain("> Quoted words");
+    expect(markdown).not.toContain("**");
+  });
+
+  test('"/" opens after a composition the browser never ended, and its keys pick a block', async ({ page }) => {
+    // Safari leaves a compositionstart without its compositionend when the input source is switched (Zhuyin and back).
+    // Until a click, every key counted as composing: no keymap ran and "/" never opened the list
+    // (2026-12-25-editor-stale-composition-design.md). This is that event, sent as Safari sends it.
+    const url = await createNote(page, await mySpace(page), unique("Stale composition"), "Opening line.");
+    await openEditor(page, url);
+    const surface = composer(page).locator('.ProseMirror[aria-label="Content"]');
+    await page.keyboard.press("Alt+F10");
+    await page.getByRole("button", { name: "Add block below" }).click();
+    await page.keyboard.press("Escape");
+    await expect(surface.locator("p[data-placeholder]")).toHaveAttribute("data-placeholder", 'Type "/" for commands');
+    await surface.evaluate((dom) => dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" })));
+    // Clicking clears ProseMirror's own flag without resuming the surrounding autosave queue.
+    await surface.locator("p[data-placeholder]").click();
+    await page.keyboard.type("/quo");
+    const list = page.getByRole("listbox");
+    await expect(list.getByRole("option", { name: /^Quote\b/ })).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("Enter");
+    await expect(list).toBeHidden();
+    await page.keyboard.type("Quoted words");
+    await expect(surface.locator("blockquote")).toHaveText("Quoted words");
+    expect(await save(page)).toContain("> Quoted words");
+  });
+
   test('"/" on an empty line lists the blocks, and the pick is saved as Markdown', async ({ page }) => {
     const workspaceId = await mySpace(page);
     const url = await createNote(page, workspaceId, unique("Slash"), "Opening line.");
