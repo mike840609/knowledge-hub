@@ -85,6 +85,27 @@ describe.each([["workspace", toWorkspaceErrorResponse], ["import", toImportError
     expect(logged()).not.toContain("SECRET");
   });
 
+  it("does not treat a cached message shortened at a newline as a stack frame", () => {
+    const failure = new Error("Query failed\n    at SECRET (file.ts:1:1)");
+    expect(failure.stack).toContain("SECRET");
+    failure.message = "Query failed";
+    map(failure);
+    expect(logged()).not.toContain("SECRET");
+  });
+
+  it("restores the server formatter after a stack getter fails", () => {
+    const original = Error.prepareStackTrace;
+    const failure = Object.defineProperty(new Error(), "stack", { get() { throw new Error("private"); } });
+    expect(map(failure).status).toBe(500);
+    expect(Error.prepareStackTrace).toBe(original);
+    expect(logged()).not.toContain("private");
+  });
+
+  it("still returns the generic response when logging fails", () => {
+    error.mockImplementationOnce(() => { throw new Error("logging unavailable"); });
+    expect(map(new Error("private"))).toEqual({ status: 500, body: { error: { code: "INTERNAL_ERROR", message: "An unexpected error occurred." } } });
+  });
+
   it("keeps the frames of an error without a message", () => {
     map(new Error());
     expect(logged()).toMatch(/^\s+at .*log-unexpected-error\.test/m);

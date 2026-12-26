@@ -4,9 +4,6 @@ const FRAMES = 8;
 const LEVELS = 4;
 const NAME = /^[A-Za-z_$][\w$]{0,63}$/;
 const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
-/** A place in a file, or one of V8's own: `(<anonymous>)`, `(native)`, `(index 0)`. */
-const FRAME = /^\s+at .*(?::\d+:\d+\)?|\((?:<anonymous>|native|index \d+)\))$/;
-
 /**
  * Leaves a trace of an error a route answers as a bare 500. A driver's message can carry the statement
  * and its values — a title, a document's text — so no message is ever written: only the class, the
@@ -19,7 +16,11 @@ export function logUnexpectedError(label: string, error: unknown): void {
   } catch {
     // An error whose own properties throw must not take the answer with it.
   }
-  console.error(label, trace);
+  try {
+    console.error(label, trace);
+  } catch {
+    // The caller must still receive the generic response if the log sink fails.
+  }
 }
 
 function describe(error: unknown): string {
@@ -35,15 +36,33 @@ function describe(error: unknown): string {
   return levels.join("\nfrom ") || "UnknownError";
 }
 
-/** The stack repeats the message, whose own lines may look like frames. Where its end is not certain nothing is kept. */
+/**
+ * A formatted stack may contain an earlier, longer message whose lines look
+ * exactly like frames. Take only structured V8 locations on first access.
+ * Cached or custom stack strings yield no locations. Preserve Node's original
+ * formatter and restore it synchronously, even if an error getter throws.
+ */
 function frames(error: Error): string[] {
-  const { stack, message } = error as { stack: unknown; message: unknown };
-  if (typeof stack !== "string" || typeof message !== "string") return [];
-  const at = message ? stack.indexOf(message) : stack.search(/\n|$/);
-  // Without a message the first line is the class alone, which source maps write with its colon.
-  if (at < 0 || (!message && !NAME.test(stack.slice(0, at).replace(/: ?$/, "")))) return [];
-  const rest = stack.slice(at + message.length);
-  // The message was changed after the stack was written: what follows may be the rest of the old one.
-  if (rest && !rest.startsWith("\n")) return [];
-  return rest.split("\n").filter((line) => FRAME.test(line)).slice(0, FRAMES);
+  const format = Error.prepareStackTrace;
+  if (typeof format !== "function") return [];
+  const locations: string[] = [];
+  try {
+    Error.prepareStackTrace = (target, sites) => {
+      if (target === error) {
+        for (const site of sites.slice(0, FRAMES)) {
+          const file = site.getFileName();
+          const line = site.getLineNumber();
+          const column = site.getColumnNumber();
+          if (file && line && column && !site.isEval() && !/[\r\n?#]/.test(file)) {
+            locations.push(`    at ${file}:${line}:${column}`);
+          }
+        }
+      }
+      return format(target, sites);
+    };
+    void error.stack;
+  } finally {
+    Error.prepareStackTrace = format;
+  }
+  return locations;
 }
