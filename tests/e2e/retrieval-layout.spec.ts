@@ -114,7 +114,7 @@ test("Recent menu is closed on drawer reopening and page reload", async ({ page 
   const recent = menu.getByRole("button", { name: "Recent documents", exact: true });
 
   await trigger.click();
-  await expect(menu.getByRole("button", { name: /^Workspace:/ })).toBeVisible();
+  await expect(menu.getByRole("button", { name: /^Workspace:/ })).toHaveCount(0);
   await expect(menu.getByRole("button", { name: "Search ⌘K", exact: true })).toBeVisible();
   await expect(menu.getByRole("navigation", { name: "Primary", exact: true })).toBeVisible();
   await expect(menu.getByRole("navigation", { name: "Document tree", exact: true })).toBeVisible();

@@ -9,7 +9,7 @@ test("an empty workspace offers its first import regardless of other test data",
     const page = await context.newPage();
     await page.goto(`/w/${workspace.id}/knowledge`);
     await expect(page.getByRole("heading", { name: "No documents yet", exact: true })).toBeVisible();
-    const importLink = page.getByRole("link", { name: "Import knowledge", exact: true });
+    const importLink = page.getByRole("link", { name: "Import your first knowledge source", exact: true });
     await expect(importLink).toBeVisible();
     await expect(importLink).toHaveAttribute("href", `/w/${workspace.id}/sources/import`);
 

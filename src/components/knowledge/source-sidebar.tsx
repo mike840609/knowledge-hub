@@ -95,7 +95,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const { shortcuts, update: updateShortcuts, ready: shortcutsReady } = useDocumentShortcuts(workspaceId);
   const [recentMenuOpen, setRecentMenuOpen] = useState(false);
   const [recentMenuKeys, setRecentMenuKeys] = useState<string[] | null>(null);
-  const sidebarReady = queryReady && filterReady && expandedReady && shortcutsReady;
   const recentMenuPopulated = useRef(false);
   const showArchived = searchParams.get("includeArchived") === "true";
   const initiallyOpen = source && (showArchived || source.status === "ACTIVE") ? source.id : defaultSourceId;
@@ -145,6 +144,8 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }, [visibleCollections, shortcutMetadata.documents, recentMetadata.documents, collections, treeStates]);
   const favoriteKeys = shortcuts.favorites.filter((key) => documents.has(key));
   const favoritesLoading = !shortcutsReady || shortcutMetadata.loading;
+  // Keyboard navigation needs the first favorite's metadata before it can receive focus.
+  const sidebarReady = queryReady && filterReady && expandedReady && !favoritesLoading;
   const recentCandidates = (recentMenuKeys ?? shortcuts.recent).filter((key) => documents.has(key) && !shortcuts.favorites.includes(key) && key !== currentDocumentKey);
   // Freeze only after a usable link has appeared. Raw history can contain
   // exclusively current, favorite, or inaccessible documents and still be empty.

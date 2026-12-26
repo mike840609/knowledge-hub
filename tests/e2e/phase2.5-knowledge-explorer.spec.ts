@@ -159,7 +159,11 @@ test("a favorite from a synced source carries the read-only cue; one from a Hub 
     await page.keyboard.press("Escape");
     for (const title of ["Compliance Policy", "Runbooks"]) {
       const remove = explorer.getByRole("button", { name: `Remove from favorites: ${title}`, exact: true }).first();
-      if (await remove.count()) await remove.click();
+      const removed = page.waitForResponse(response =>
+        response.url().endsWith("/personal") && response.request().method() === "PUT" &&
+        response.request().postDataJSON().value === null);
+      await remove.click();
+      expect((await removed).ok()).toBe(true);
     }
   }
 });

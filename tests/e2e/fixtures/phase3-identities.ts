@@ -7,8 +7,8 @@ export const PHASE3_PERSONAS = {
   editor: { suffix: "104", groups: [] },
   viewer: { suffix: "105", groups: [] },
   groupAdmin: { suffix: "106", groups: [] },
-  groupEditor: { suffix: "107", groups: [] },
-  mixedEditor: { suffix: "108", groups: [] },
+  firstUse: { suffix: "107", groups: [] },
+  onboarding: { suffix: "108", groups: [] },
   reviewOwner: { suffix: "109", groups: [] },
 } as const;
 export type Phase3Persona = keyof typeof PHASE3_PERSONAS;

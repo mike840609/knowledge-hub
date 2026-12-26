@@ -148,7 +148,14 @@ test("favouriting from the row menu reaches the sidebar without a reload", async
 
   // And the registry now offers the inverse, because the target's state changed.
   await row.click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Remove from favorites" })).toBeVisible();
+  const remove = page.getByRole("menuitem", { name: "Remove from favorites" });
+  await expect(remove).toBeVisible();
+  // The next browser context shares the account, including saved favorites.
+  const removed = page.waitForResponse(response =>
+    response.url().endsWith("/personal") && response.request().method() === "PUT" &&
+    response.request().postDataJSON().value === null);
+  await remove.click();
+  expect((await removed).ok()).toBe(true);
 });
 
 /**

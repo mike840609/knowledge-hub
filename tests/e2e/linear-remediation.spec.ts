@@ -35,18 +35,17 @@ test('reader and composer keep their column and expose commands during long scro
   const primary = page.getByRole('navigation', { name: 'Primary', exact: true });
   const sidebar = page.locator('aside').filter({ has: primary });
   const explorer = sidebar.getByRole('complementary', { name: 'Knowledge explorer' });
-  const workspace = sidebar.getByRole('button', { name: /^Workspace:/ });
+  await expect(sidebar.getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   const search = sidebar.getByRole('button', { name: 'Search ⌘K', exact: true });
   const brand = sidebar.getByText('Knowledge Hub', { exact: true });
   const controlsFit = async (width: number) => {
     await expect(sidebar).toHaveCSS('width', `${width}px`);
     const sidebarBox = (await sidebar.boundingBox())!;
-    for (const control of [workspace, search]) {
+    for (const control of [search, primary]) {
       const box = (await control.boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(sidebarBox.x);
       expect(box.x + box.width).toBeLessThanOrEqual(sidebarBox.x + sidebarBox.width);
     }
-    expect((await workspace.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y);
     expect((await search.boundingBox())!.y).toBeLessThan((await primary.boundingBox())!.y);
   };
   await controlsFit(272);
@@ -55,7 +54,7 @@ test('reader and composer keep their column and expose commands during long scro
   expect(mainBox.x).toBe(sidebarBox.x + sidebarBox.width);
   expect(sidebarBox.y).toBe(0);
   expect(mainBox.y).toBe(sidebarBox.y);
-  expect((await brand.boundingBox())!.y).toBeLessThan((await workspace.boundingBox())!.y);
+  expect((await brand.boundingBox())!.y).toBeLessThan((await search.boundingBox())!.y);
   const primaryBox = (await primary.boundingBox())!;
   expect((await explorer.boundingBox())!.y).toBeGreaterThanOrEqual(primaryBox.y + primaryBox.height);
   // With no topbar, the sidebar's wordmark and the breadcrumb share one top line.
@@ -123,7 +122,7 @@ test('mobile menu contains contextual navigation and closes after selecting a do
   const menu = page.getByRole('dialog', { name: 'Menu', exact: true });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
-  await expect(menu.getByRole('button', { name: /^Workspace:/ })).toBeVisible();
+  await expect(menu.getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   await expect(page.locator('header').getByRole('button', { name: /^Workspace:/ })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.locator('header').getByRole('button', { name: 'Quick search', exact: true }).click();

@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
-import { EMPTY_WORKSPACE, ROUND_TRIP, unique, composer, createNote, EDITOR_CODE, HELD, holdEditorCode, openEditor } from "./fixtures/document-composer";
+import { PERSONAL_WORKSPACE, ROUND_TRIP, unique, composer, createNote, EDITOR_CODE, HELD, holdEditorCode, openEditor } from "./fixtures/document-composer";
 
 test("the rendered editor mounts without hydration or page errors", { tag: "@smoke-legacy" }, async ({ page }) => {
   const problems: string[] = [];
@@ -19,7 +19,7 @@ test("the rendered editor mounts without hydration or page errors", { tag: "@smo
 });
 
 test("new documents focus Title while existing documents wait for an editing gesture", async ({ page }) => {
-  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
+  await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
   await expect(composer(page).getByLabel("Title", { exact: true })).toBeFocused(ROUND_TRIP);
 
   const title = unique("Focus H1");
@@ -315,7 +315,7 @@ test("deleting the opening H1 brings back the title field, filled with it", asyn
 
 test("a frontmatter title survives editing the H1", async ({ page }) => {
   const title = unique("Frontmatter Title");
-  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
+  await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
   // Enabled once hydrated and authorized.
   await expect(page.locator('input[type="file"]')).toBeEnabled(ROUND_TRIP);
   await page.setInputFiles('input[type="file"]', {
@@ -350,7 +350,7 @@ test("the Markdown text re-fits its height when the column rewraps", async ({ pa
 
 // Live code block spec, decision 9: a new note's code block is the document page's — the corner, the typed language and the colour.
 test("a new note's code block has the corner and is coloured once it names a language", async ({ page }) => {
-  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
+  await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
   const surface = composer(page).getByRole("textbox", { name: "Content" });
   await expect(surface).toBeEditable(ROUND_TRIP);
   await surface.click();

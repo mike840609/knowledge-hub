@@ -2,6 +2,11 @@ import { test, expect } from "./fixtures/test";
 import { mkdir } from "node:fs/promises";
 import { comparisonDir } from "./fixtures/ui-comparisons";
 
+import { phase3Origin } from "./fixtures/phase3-identities";
+
+// First-use assertions require a personal library independent of the seeded account.
+test.use({ baseURL: phase3Origin("firstUse") });
+
 test("new users get actionable guidance on every empty page and can reopen Home guidance", async ({ page, request }) => {
   const nav = await (await request.get("/api/workspaces")).json();
   const ws = nav.items.find((item: { type: string }) => item.type === "PERSONAL").id;
