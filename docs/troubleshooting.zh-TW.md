@@ -10,6 +10,7 @@
 | 匯入無法 Apply | 先處理 Preview 的 blockers；409 版本衝突需重建 Preview，沒有 Force Apply。 |
 | 連結或圖譜缺少資料 | 確認 migrations 已完成，再執行 `make db-reindex-links`；同步文件的 wikilink 問題請回來源修改。 |
 | 無法新增留言 | 設定 `KM_REVIEW_WRITES_ENABLED=true` 並重啟。若在 Gateway 之後，還要設定 `KM_PUBLIC_ORIGIN`。 |
+| 儲存時回應 `403 CROSS_SITE_REQUEST` | 若在 Gateway 或反向代理之後，將 `KM_PUBLIC_ORIGIN` 設為瀏覽器實際使用的 origin 並重啟。 |
 | 需要重建本機示範資料 | `make db-reset` 會刪除開發資料庫 volume 及其中全部內容，執行前先備份。 |
 
 ---
