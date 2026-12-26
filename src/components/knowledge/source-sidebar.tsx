@@ -144,8 +144,8 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }, [visibleCollections, shortcutMetadata.documents, recentMetadata.documents, collections, treeStates]);
   const favoriteKeys = shortcuts.favorites.filter((key) => documents.has(key));
   const favoritesLoading = !shortcutsReady || shortcutMetadata.loading;
-  // Keyboard navigation needs the first favorite's metadata before it can receive focus.
-  const sidebarReady = queryReady && filterReady && expandedReady && !favoritesLoading;
+  // Only the initial sync may reposition the tree. Later star changes refresh menu labels.
+  const sidebarReady = queryReady && filterReady && expandedReady && shortcutsReady;
   const recentCandidates = (recentMenuKeys ?? shortcuts.recent).filter((key) => documents.has(key) && !shortcuts.favorites.includes(key) && key !== currentDocumentKey);
   // Freeze only after a usable link has appeared. Raw history can contain
   // exclusively current, favorite, or inaccessible documents and still be empty.
@@ -233,7 +233,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }
 
   return (
-    <aside aria-label="Knowledge explorer" aria-busy={!sidebarReady} className="kh-sidebar-surface flex h-full min-h-0 min-w-0 flex-col gap-1 px-2 pt-1">
+    <aside aria-label="Knowledge explorer" aria-busy={!sidebarReady || shortcutMetadata.loading} className="kh-sidebar-surface flex h-full min-h-0 min-w-0 flex-col gap-1 px-2 pt-1">
       <div className="flex min-w-0 shrink-0 items-center gap-x-1">
         <h2 className="min-w-0 flex-1 px-2 text-caption font-medium text-kh-text-muted">Knowledge</h2>
         {!onRetrySources && <div className="flex shrink-0 items-center gap-0.5">

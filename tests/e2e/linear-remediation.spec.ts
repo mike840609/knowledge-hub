@@ -336,5 +336,27 @@ test('long explorer reveals the selected document after portal layout settles', 
       expect(await scroller.evaluate(el => el.scrollTop)).toBe(0);
     }
   }
+
+  // Refreshing favorite metadata must not reveal the current document again.
+  const explorer = page.getByRole('complementary', { name: 'Knowledge explorer' });
+  await expect(explorer).toHaveAttribute('aria-busy', 'false');
+  const star = explorer.getByRole('button', { name: 'Add to favorites: Long explorer 5', exact: true });
+  await star.scrollIntoViewIfNeeded();
+  await star.hover();
+  await expect(row).not.toBeInViewport();
+  const position = await scroller.evaluate(el => el.scrollTop);
+  let releaseMetadata!: () => void;
+  const metadata = new Promise<void>(resolve => { releaseMetadata = resolve; });
+  await page.route('**/sidebar-shortcuts?*', async route => {
+    await metadata;
+    await route.continue();
+  });
+  try {
+    await star.click();
+    await expect(explorer).toHaveAttribute('aria-busy', 'true');
+    expect(await scroller.evaluate(el => el.scrollTop)).toBe(position);
+  } finally { releaseMetadata(); }
+  await expect(explorer).toHaveAttribute('aria-busy', 'false', wait);
+  expect(await scroller.evaluate(el => el.scrollTop)).toBe(position);
 });
 import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";
