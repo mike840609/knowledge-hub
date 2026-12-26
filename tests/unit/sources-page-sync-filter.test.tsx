@@ -6,17 +6,17 @@ import type { SourceSyncFilterView } from "@/server/source-sync-filter";
  * 2026-12-24-page-merges-design.md §2, §3: Sources reads `?sync=` in My Space only, hands the service's rows to the
  * list, and no longer leads to the Source health overview from its header.
  */
-const state = vi.hoisted(() => ({ type: "PERSONAL" as "PERSONAL" | "TEAM", asked: [] as unknown[][], listProps: null as null | Record<string, unknown> }));
+const state = vi.hoisted(() => ({ type: "PERSONAL" as "PERSONAL" | "TEAM", asked: [] as unknown[][], reminders: null as unknown, listProps: null as null | Record<string, unknown> }));
 const VIEW: SourceSyncFilterView = { filter: "failed", label: "Last sync failed", sourceIds: ["s1"], newFolders: [] };
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("notFound"); } }));
-vi.mock("@/server/source-read", () => ({ getSourceListModel: async () => ({ workspace: { id: "ws", name: "My Space", type: state.type }, items: [{ source: { id: "s1" } }] }) }));
-vi.mock("@/server/source-sync-filter", () => ({ sourceSyncFilter: async (...args: unknown[]) => { state.asked.push(args); return VIEW; } }));
-vi.mock("@/server/composition", () => ({ applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: {} }), personalPreferences: { get: async () => null } }) }));
+vi.mock("@/server/source-read", () => ({ getSourceListModel: async () => ({ workspace: { id: "ws", name: "My Space", type: state.type }, items: [{ source: { id: "s1" }, pendingPreviewId: "blocked" }] }) }));
+vi.mock("@/server/source-sync-filter", () => ({ sourceSyncFilter: async (...args: unknown[]) => { state.asked.push(args); return args[1] === "pending" ? { ...VIEW, filter: "pending", pendingBySource: { s1: "eligible" } } : VIEW; } }));
+vi.mock("@/server/composition", () => ({ applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: {} }), personalPreferences: { get: async () => ({ value: {}, version: 1 }) } }) }));
 vi.mock("@/server/import-config", () => ({ importRuntimeConfig: () => ({ limits: { maxMarkdownFileBytes: 1, maxAssetFileBytes: 1, maxAssetTotalBytes: 1 } }) }));
 vi.mock("@/components/sources/source-list", () => ({ SourceList: (props: Record<string, unknown>) => { state.listProps = props; return null; } }));
 vi.mock("@/components/shell/page-header", () => ({ PageHeader: ({ title, actions }: { title: string; actions?: React.ReactNode }) => <header><h1>{title}</h1>{actions}</header> }));
 vi.mock("@/components/shell/workspace-import-link", () => ({ WorkspaceImportLink: ({ href, children }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
-vi.mock("@/components/knowledge/freshness-reminders", () => ({ FreshnessReminders: () => null }));
+vi.mock("@/components/knowledge/freshness-reminders", () => ({ FreshnessReminders: ({ items }: { items: unknown }) => { state.reminders = items; return null; } }));
 
 import WorkspaceSourcesPage from "@/app/w/[workspaceId]/sources/page";
 
@@ -43,4 +43,10 @@ describe("Sources and the sync filter", () => {
     expect(html).not.toContain("/sources/health");
     expect(html).toContain('href="/w/ws/sources/import"');
   });
+});
+
+it("links to the same eligible preview from the filtered source and the freshness reminder", async () => {
+  await render("pending");
+  expect(state.listProps?.items).toEqual([{ source: { id: "s1" }, pendingPreviewId: "eligible" }]);
+  expect(state.reminders).toBe(state.listProps?.items);
 });

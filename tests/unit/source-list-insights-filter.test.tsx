@@ -110,8 +110,8 @@ describe("a sync filter on Sources", () => {
   });
 });
 
-it("opens the eligible preview from Insights even if a newer blocked one is listed on Sources", async () => {
-  await render([source("two", { pendingPreviewId: "blocked" })],
+it("links to the eligible preview passed by the filtered page", async () => {
+  await render([source("two", { pendingPreviewId: "eligible" })],
     filter({ filter: "pending", pendingBySource: { two: "eligible" } }));
   expect(container.querySelector('a[href="/w/ws/sources/imports/eligible"]')).not.toBeNull();
   expect(container.querySelector('a[href="/w/ws/sources/imports/blocked"]')).toBeNull();

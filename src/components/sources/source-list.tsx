@@ -48,11 +48,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
   const inSyncFilter = syncFilter ? new Set(syncFilter.sourceIds) : null;
   const newFolders = syncFilter?.newFolders ?? [];
   const matching = items
-    .filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE"))
-    .map(item => {
-      const previewId = syncFilter?.pendingBySource?.[item.source.id];
-      return previewId ? { ...item, pendingPreviewId: previewId } : item;
-    });
+    .filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE"));
   const attentionCount = matching.filter(needsAttention).length;
   const visible = (attentionOnly ? matching.filter(needsAttention) : matching).sort((a,b) => {
     if (sort === "attention") return Number(needsAttention(b)) - Number(needsAttention(a)) || a.source.name.localeCompare(b.source.name);
