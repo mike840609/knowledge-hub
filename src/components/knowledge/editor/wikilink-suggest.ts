@@ -6,7 +6,8 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import type { LinkTargetView } from "@/modules/knowledge/application/knowledge-link-service";
 import { createSuggestPopup, type SuggestMessage } from "./link-suggest-popup";
-import { normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
+import { headingText } from "./block-actions";
+import { documentWikiTarget, normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
 import { createOffer, findWikiLinkTrigger, rankSuggestions, type Suggestion } from "./link-suggestions";
 import { keepsAsText } from "./wiki-link";
 
@@ -28,11 +29,18 @@ export type LinkTargetsStore = {
 };
 
 /**
- * Writes `raw` (`[[Title]]`) over `from`–`to` as a `wiki_link` node, the one way any list puts a link into the
+ * Writes a page pick over `from`–`to` as a `wiki_link` node, the one way any list puts a link into the
  * document, so that what is saved is what was typed by hand. The caret ends up after the link; the pick is its own
  * undo step, and so is whatever is typed next.
  */
-export function insertWikiLink(view: EditorView, from: number, to: number, raw: string): void {
+export function insertWikiLink(view: EditorView, from: number, to: number, suggestion: Suggestion, writtenTitle?: string): void {
+  // A paste or quick edit may have changed the H1 before the composer or the open menu has caught up.
+  const first = view.state.doc.firstChild;
+  const heading = first?.type.name === "heading" && first.attrs.level === 1 ? headingText(first, true) : "";
+  const { documentId, title } = suggestion.target;
+  const key = normalizeLinkKey(title);
+  const conflicts = key === normalizeLinkKey(heading) || key === normalizeLinkKey(writtenTitle ?? "");
+  const raw = documentId && conflicts ? `[[${documentWikiTarget(documentId)}|${title.trim()}]]` : suggestion.link;
   const type = view.state.schema.nodes.wiki_link;
   if (!type) return;
   const transaction = view.state.tr.replaceWith(from, to, type.create({ raw }));
@@ -165,7 +173,7 @@ export function wikiLinkSuggest(options: WikiLinkSuggestOptions): { plugins: Mil
   function choose(view: EditorView, suggestion: Suggestion) {
     const state = key.getState(view.state);
     if (!isOpen(state)) return;
-    insertWikiLink(view, state.trigger.from, state.trigger.to, suggestion.link);
+    insertWikiLink(view, state.trigger.from, state.trigger.to, suggestion, options.writtenTitle?.());
   }
 
   /** Titles of pages this editor has made or is making, so the list does not offer a second page while it is catching up. */

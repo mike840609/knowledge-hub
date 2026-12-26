@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { TextSelection } from "@milkdown/kit/prose/state";
 import { editorViewCtx } from "@milkdown/kit/core";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it } from "vitest";
@@ -105,4 +106,15 @@ describe("pasted links to an address the editor will not draw", () => {
     const md = await pasted('<p><a href="javascript:void(0)">bad</a> and <a href="https://example.com">good</a></p>');
     expect(md).toBe("bad and [good](https://example.com)\n");
   });
+});
+
+it("preserves a source-authored link when moving selected text within the editor", async () => {
+  const { editor, view } = await open("hello [some](obsidian://open?vault=notes) end");
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 7, 11)));
+  view.dragging = { slice: view.state.selection.content(), move: true };
+  view.posAtCoords = () => ({ pos: 15, inside: 0 });
+  const drop = new Event("drop", { bubbles: true, cancelable: true });
+  Object.defineProperty(drop, "dataTransfer", { value: { files: [], types: [], getData: () => "" } });
+  view.dom.dispatchEvent(drop);
+  expect(editor.getMarkdown()).toContain("end[some](obsidian://open?vault=notes)");
 });

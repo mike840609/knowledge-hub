@@ -13,12 +13,13 @@ type BrokenLink = { start: number; before: string; suffix: string };
 type Candidate = { documentId: string; title: string };
 
 /** A bare title cannot choose between two documents of the same name. */
-export function uniqueLinkTitles(targets: Candidate[], focusId: string) {
+export function uniqueLinkTitles(targets: Candidate[], focusId: string, sharedTitles: readonly string[] = []) {
+  const ambiguous = new Set(sharedTitles);
   const byName = new Map<string, string | null>();
   for (const target of targets) {
     const title = target.title.trim();
     const key = normalizeLinkKey(title);
-    byName.set(key, target.documentId === focusId || byName.has(key) ? null : title);
+    byName.set(key, target.documentId === focusId || ambiguous.has(key) || byName.has(key) ? null : title);
   }
   return [...byName.values()].filter((title): title is string => !!title && !/[\n\r#|[\]/]/.test(title));
 }
@@ -83,10 +84,10 @@ export function scanLinkEdits(markdown: string, titles: string[], unresolved: Se
     if ("children" in node) node.children.forEach(collectDefinitions);
   }
   collectDefinitions(tree);
-  function walk(node: Nodes) {
+  function walk(node: Nodes, inTable = false) {
     if ((node.data as Record<string, unknown> | undefined)?.[TOGGLE_LIST_SUMMARY]) return;
     if ("children" in node && node.type !== "link" && node.type !== "linkReference") {
-      node.children.forEach(walk);
+      for (const child of node.children) walk(child, inTable || node.type === "tableCell");
       return;
     }
     const start = node.position?.start.offset;
@@ -109,9 +110,12 @@ export function scanLinkEdits(markdown: string, titles: string[], unresolved: Se
       scanText(raw.slice(cursor, match.index), start + cursor);
       const before = match[0];
       cursor = match.index + before.length;
-      if (!before.startsWith("[[") || /[!\\]/.test(raw[match.index - 1] ?? "") || before.includes("\\")) continue;
+      if (!before.startsWith("[[") || /[!\\]/.test(raw[match.index - 1] ?? "")) continue;
+      // A table must escape the alias separator. Keep that escape in the replacement suffix.
+      const parsed = inTable ? before.replace("\\|", "|") : before;
+      if (parsed.includes("\\")) continue;
       const body = before.slice(2, -2);
-      const { target } = parseWikiLinkParts(body);
+      const { target } = parseWikiLinkParts(parsed.slice(2, -2));
       if (target) record(linkLookupKey("WIKI", target), { start: start + match.index, before, suffix: body.slice(body.indexOf(target) + target.length) });
     }
     scanText(raw.slice(cursor), start + cursor);

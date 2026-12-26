@@ -37,6 +37,9 @@ export function dropUnsafeLinks(fragment: Fragment, schema: Schema): Fragment {
 export const pasteLinks = $prose(() => new Plugin({
   props: {
     transformPasted: (slice, view) => {
+      // Internal drags pass the existing slice through this clipboard hook too.
+      // Earlier transforms rebuild the slice. Require identical nodes, marks and attributes.
+      if (view.dragging?.slice.eq(slice)) return slice;
       const content = dropUnsafeLinks(slice.content, view.state.schema);
       return content === slice.content ? slice : new Slice(content, slice.openStart, slice.openEnd);
     },
