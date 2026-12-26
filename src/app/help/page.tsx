@@ -17,6 +17,11 @@ function GuideActionLinks({links,base}:{links:UserGuideAction[];base:string}) {
   return <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-body">{links.map(action=><li key={action.target}><Link className="kh-focus-ring rounded-md text-kh-link underline underline-offset-4" href={destinations[action.target]}>{action.label}</Link></li>)}</ul>;
 }
 
+/** `Page · Knowledge Hub`, as every page in the shell; in the language the guide is read in. */
+export async function generateMetadata({searchParams}:{searchParams:Promise<{lang?:string}>}) {
+  return {title:`${(await searchParams).lang==="en"?"User guide":"使用者操作手冊"} · Knowledge Hub`};
+}
+
 /**
  * The user guide, one address for everyone (`/help`): its words are the same for every reader, so
  * a link to it can be passed on. Only its links into the product lead to the reader's own My Space.
@@ -26,7 +31,7 @@ export default async function UserGuidePage({searchParams}:{searchParams:Promise
   const workspaceId=await helpWorkspaceId(),{lang}=await searchParams;
   const locale=lang==="en"?"en":"zh-TW",zh=locale==="zh-TW",taskSearch=helpTaskSearchEnabled(),content=userGuideContent(locale,{taskSearch}),format=guideContent(locale,importRuntimeConfig().limits),base=`/w/${workspaceId}`;
   const link="kh-focus-ring rounded-md text-kh-link underline-offset-4 hover:underline";
-  return <main className="pb-6" lang={locale}>
+  return <div className="pb-6" lang={locale}>
     <div className="kh-page">
     <PageHeader location="My Space" locationHref={`${base}/home`} title={content.title} actions={<nav aria-label={zh?"手冊語言":"Guide language"} className="flex gap-3">{[{lang:"en",label:"English"},{lang:"zh-TW",label:"繁體中文"}].map(l=><Link key={l.lang} lang={l.lang} className={`${link} ${locale===l.lang ? "font-medium text-kh-text no-underline hover:no-underline" : ""}`} href={`/help?lang=${l.lang}`} aria-current={locale===l.lang?"page":undefined}>{l.label}</Link>)}</nav>} />
     <p className="mt-2 text-body text-kh-text-muted">{content.intro}</p>
@@ -52,5 +57,5 @@ export default async function UserGuidePage({searchParams}:{searchParams:Promise
         </section>)}
       </section></div>
     </div>
-  </main>;
+  </div>;
 }

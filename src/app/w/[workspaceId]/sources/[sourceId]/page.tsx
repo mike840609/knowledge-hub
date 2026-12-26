@@ -1,3 +1,4 @@
+import { TabTitle } from "@/components/shell/tab-title";
 import { importRuntimeConfig } from "@/server/import-config";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { SourceDetail } from "@/components/sources/source-detail";
@@ -16,19 +17,20 @@ export default async function WorkspaceSourceDetailPage({
   const model = await getSourceDetailModel(workspaceId, sourceId);
   if (!model) {
     return (
-      <main className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col justify-center">
+      <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col justify-center">
         <StatusMessage
           title="Not found or no access"
           description="This content does not exist or you do not have access to it."
         />
-      </main>
+      </div>
     );
   }
   const limits = importRuntimeConfig().limits;
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
+      <TabTitle name={model.source.name} />
       <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}`} />
       <SourceDetail limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} model={model} showImportSuccess={importParam === "success"} />
-    </main>
+    </div>
   );
 }

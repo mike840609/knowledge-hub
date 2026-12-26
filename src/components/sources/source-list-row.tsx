@@ -57,7 +57,8 @@ export function SourceListRow({ workspaceId, item, limits, showTypeLabel = true 
             {latestRun ? <Status kind={syncStatusKind(latestRun.status)}>{syncStatusLabel(latestRun.status)}</Status> : null}
             {lastSyncedAt ? (
               <>
-                {latestRun ? <span aria-hidden="true">·</span> : null}
+                {/* At phone width the two wrap onto two lines, and a dot would end the first. */}
+                {latestRun ? <span aria-hidden="true" className="hidden sm:inline">·</span> : null}
                 <span>Last synced <Timestamp value={lastSyncedAt} variant="relative" /></span>
               </>
             ) : (
@@ -66,7 +67,7 @@ export function SourceListRow({ workspaceId, item, limits, showTypeLabel = true 
           </span>
         ) : null}
       </Link>
-      <div className="col-start-3 row-start-1 ml-1 flex min-w-10 justify-center"><SourceShareAction workspaceId={workspaceId} sourceId={source.id} sourceName={source.name} status={source.status} /><SourceLifecycleActions workspaceId={workspaceId} sourceId={source.id} sourceName={source.name} status={source.status} label={`Source actions: ${source.name}`} /></div>
+      <div className="col-start-3 row-start-1 ml-1 flex min-w-10 items-center justify-center"><SourceShareAction workspaceId={workspaceId} sourceId={source.id} sourceName={source.name} status={source.status} /><SourceLifecycleActions workspaceId={workspaceId} sourceId={source.id} sourceName={source.name} status={source.status} label={`Source actions: ${source.name}`} /></div>
       {item.pendingPreviewId ? <Link className="kh-focus-ring col-start-2 w-fit rounded-md pb-2 text-body-sm font-medium text-kh-link hover:underline" href={`/w/${workspaceId}/sources/imports/${item.pendingPreviewId}`}>Awaiting Apply · Review preview</Link> : null}
     </li>
   );

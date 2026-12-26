@@ -10,6 +10,8 @@ const SECTIONS: readonly [string, string][] = [
   ["/audit", "Audit"],
 ];
 
+export const metadata = { title: "Settings" };
+
 export default async function SettingsLayout({
   params,
   children,
@@ -25,7 +27,7 @@ export default async function SettingsLayout({
   }));
 
   return (
-    <main className="pb-6">
+    <div className="pb-6">
       <div className="kh-page">
       <PageHeader location={team.name} locationHref={`/w/${workspaceId}/knowledge`} title="Settings" />
       </div>
@@ -35,6 +37,6 @@ export default async function SettingsLayout({
       </div>
       {children}
       </div>
-    </main>
+    </div>
   );
 }

@@ -13,6 +13,8 @@ import { DomainError } from "@/shared/domain/errors";
 
 type Props = { params: Promise<{ workspaceId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
+export const metadata = { title: "Task results" };
+
 export default async function TaskResultsPage({ params, searchParams }: Props) {
   const { workspaceId } = await params;
   const raw = await searchParams;
@@ -70,7 +72,7 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
   const hasTasks = page?.hasTasksInLifecycle ?? true;
   const showSearchForm = Boolean(validationError) || hasTasks || hasCriteria;
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
       <AgentsHeader
         workspaceId={workspaceId}
         actions={showSetupAction ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/agents`}>Set up export</Link> : undefined}
@@ -89,6 +91,6 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
           <TaskList workspaceId={workspaceId} archived={showArchived} items={page.items} nextCursor={page.nextCursor} />
         ) : null}
       </div>
-    </main>
+    </div>
   );
 }

@@ -8,13 +8,14 @@ import {PageHeader} from "@/components/shell/page-header";
 import {buttonClasses} from "@/components/ui/button";
 const titles:Record<string,string>={all:"Knowledge documents",synced:"Synced documents",notes:"Knowledge notes",agent:"Agent documents","agent-unviewed":"Unopened Agent documents",favorites:"Favorites",unread:"Unread updates",archived:"Archived documents",added:"Recently added",updated:"Recently updated","recent-archived":"Recently archived"};
 export const dynamic="force-dynamic";
+export async function generateMetadata({searchParams}:{searchParams:Promise<{filter?:string}>}){return {title:titles[(await searchParams).filter??"all"]};}
 export default async function ProfileArticlesPage({params,searchParams}:{params:Promise<{workspaceId:string}>;searchParams:Promise<{filter?:string;days?:string;after?:string}>}){
  const {workspaceId}=await params,q=await searchParams,filter=q.filter??"all";
  const result=await personalProfileRequest((s,c)=>s.personalProfile.documents(c,workspaceId,{filter,days:q.days,after:q.after}));
  if(!result)notFound();const days=profilePeriod(q.days),base=`/w/${workspaceId}`;
  const period=["added","updated","recent-archived"].includes(filter);
  const next=new URLSearchParams({filter,days:String(days)});if(result.nextCursor)next.set("after",result.nextCursor);
- return <main className="kh-page pb-6"><PageHeader location="Insights" locationHref={`${base}/profile?days=${days}`} title={titles[filter]} description={`${result.total} ${result.total===1?"document":"documents"}${period?` with a recorded change in the past ${days} days`:""}`}/>
+ return <div className="kh-page pb-6"><PageHeader location="Insights" locationHref={`${base}/profile?days=${days}`} title={titles[filter]} description={`${result.total} ${result.total===1?"document":"documents"}${period?` with a recorded change in the past ${days} days`:""}`}/>
  {period?<p className="mt-4 text-caption text-kh-text-muted">Each document is counted once in this category. Links open its current saved version.</p>:null}
  <ul className="-mx-3 mt-6 space-y-0.5">{result.items.map(d=><li key={d.documentId} className="kh-interactive-row"><Link className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3" href={`${base}/knowledge/${d.sourceId}/${d.documentId}${d.archived?"?includeArchived=true":""}`}>
   <FileText size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted"/>
@@ -23,5 +24,5 @@ export default async function ProfileArticlesPage({params,searchParams}:{params:
  </Link></li>)}</ul>
  {!result.items.length?<p className="mt-6 text-body text-kh-text-muted">No documents match this view.</p>:null}
  {result.nextCursor?<Link className={`${buttonClasses({variant:"secondary"})} mt-6`} href={`?${next}`}>Next page</Link>:null}
- </main>;
+ </div>;
 }

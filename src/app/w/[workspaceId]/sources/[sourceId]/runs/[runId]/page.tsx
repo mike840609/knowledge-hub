@@ -1,3 +1,4 @@
+import { TabTitle } from "@/components/shell/tab-title";
 import { getSyncRunDetail } from "@/server/sync-reading";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { SyncRunDetailView } from "@/components/sources/sync-run-detail";
@@ -19,9 +20,10 @@ export default async function RunPage({
   );
   if (!detail) notFound();
   return (
-    <main className="kh-page pb-6">
+    <div className="kh-page pb-6">
+      <TabTitle name={`Sync: ${detail.source.name}`} />
       <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}/runs/${runId}`} />
       <SyncRunDetailView detail={detail} />
-    </main>
+    </div>
   );
 }
