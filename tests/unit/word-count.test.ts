@@ -39,3 +39,7 @@ it("stays fast on a long line with no closer", () => {
   countWords("[[a ".repeat(10_000));
   expect(performance.now() - started).toBeLessThan(500);
 });
+
+it("counts only the label of a bound link with a table-escaped pipe", () => {
+  expect(countWords("| Page |\n| --- |\n| [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e\\|Runbook]] |")).toBe(2);
+});

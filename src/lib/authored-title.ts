@@ -1,5 +1,5 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { toString } from "mdast-util-to-string";
+import { headingLabel } from "@/shared/markdown/bound-link-labels";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 
 export type AuthoredTitleSource = "METADATA" | "H1" | "TYPED";
@@ -30,7 +30,7 @@ function openingHeadingText(markdown: string): string {
   // potentially large document, keeps this cheap to run on every keystroke.
   const first = fromMarkdown(firstNonBlankLine(markdown)).children[0];
   if (first?.type !== "heading" || first.depth !== 1) return "";
-  return toString(first).trim();
+  return headingLabel(first).trim();
 }
 
 /** Strips a leading BOM and blank lines, the way `markdownOpensWithHeading` does, then takes one line. */

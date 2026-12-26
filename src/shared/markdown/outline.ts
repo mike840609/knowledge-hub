@@ -1,3 +1,4 @@
+import { headingLabel } from "./bound-link-labels";
 import type { Heading, Nodes, Root } from "mdast";
 import { toString } from "mdast-util-to-string";
 import { visit } from "unist-util-visit";
@@ -41,7 +42,8 @@ export function collectHeadings(tree: Root): HeadingRecord[] {
   const headings: HeadingRecord[] = [];
   visit(tree, "heading", (node) => {
     const text = shownText(node).trim();
-    headings.push({ node, slug: slugger.slug(text), text, depth: node.depth });
+    const label = text.includes("[[") ? headingLabel(node, htmlAsText).trim() : text;
+    headings.push({ node, slug: slugger.slug(text), text: label, depth: node.depth });
   });
   return headings;
 }

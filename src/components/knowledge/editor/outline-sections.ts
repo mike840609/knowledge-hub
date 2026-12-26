@@ -10,7 +10,7 @@ export function sections(doc: ProseNode) {
     if (node.type.name !== "heading") return;
     const text = headingText(node);
     const slug = slugger.slug(text);
-    if (parent === doc) result.push({ slug, text, depth: Number(node.attrs.level) });
+    if (parent === doc) result.push({ slug, text: text.includes("[[") ? headingText(node, true) : text, depth: Number(node.attrs.level) });
   });
   return result;
 }

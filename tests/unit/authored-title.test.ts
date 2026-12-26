@@ -74,3 +74,9 @@ describe("carryTitle", () => {
     expect(carryTitle(metadata, metadata, "mine")).toBe("mine");
   });
 });
+
+it("names a heading by the selected page, keeping literal examples intact", () => {
+  const link = "[[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Runbook]]";
+  expect(resolve("# See " + link).title).toBe("See Runbook");
+  expect(resolve("# Example `" + link + "`").title).toBe("Example " + link);
+});
