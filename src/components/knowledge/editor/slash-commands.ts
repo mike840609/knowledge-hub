@@ -143,7 +143,9 @@ function detect(state: EditorState): Trigger | null {
   const { $from, empty } = state.selection;
   const at = empty ? line(state) : null;
   if (!at || $from.parentOffset !== $from.parent.content.size) return null;
-  if ($from.parent.childCount !== 1 || !$from.parent.firstChild?.isText || $from.parent.firstChild.marks.length) return null;
+  // A line whose formatted words were deleted types its "/" in that formatting; only inline code and link text keep a
+  // "/" as text, as mid-line (small-keys spec, decision 4). The chosen block replaces the line, formatting and all.
+  if ($from.parent.childCount !== 1 || !$from.parent.firstChild?.isText || $from.parent.firstChild.marks.some(keepsAsText)) return null;
   const match = /^\/([^/\n]{0,40})$/.exec($from.parent.textContent);
   // A colon query belongs to the emoji list; both menus must not claim the same line.
   return match && !match[1].includes(":") ? { ...at, from: $from.start(), query: match[1].toLowerCase().trim(), inline: false } : null;
@@ -427,7 +429,8 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
       // Text, not a block: today's date goes where the "/query" was (ISO, the way a Markdown note dates a line).
       const date = isoDate();
       const caretAt = view.state.selection.from;
-      if (trigger.inline || trigger.item !== null) dispatchBlockAction(view, view.state.tr.insertText(date, trigger.from, caretAt), trigger.from + date.length);
+      if (trigger.inline) dispatchBlockAction(view, view.state.tr.insertText(date, trigger.from, caretAt), trigger.from + date.length);
+      else if (trigger.item !== null) dispatchBlockAction(view, view.state.tr.replaceWith(trigger.from, caretAt, view.state.schema.text(date)), trigger.from + date.length);
       else dispatchBlockAction(view, view.state.tr.replaceWith(trigger.pos, trigger.pos + current.nodeSize, nodes.paragraph.create(null, view.state.schema.text(date))), trigger.pos + 1 + date.length);
       return;
     }
@@ -468,7 +471,9 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   function chooseInItem(view: EditorView, command: Command, trigger: Trigger, itemPos: number) {
     const caretAt = view.state.selection.from;
     if (command.id === "link") {
-      dispatchBlockAction(view, view.state.tr.insertText("[[", trigger.from, caretAt), trigger.from + 2);
+      const tr = trigger.inline ? view.state.tr.insertText("[[", trigger.from, caretAt)
+        : view.state.tr.replaceWith(trigger.from, caretAt, view.state.schema.text("[["));
+      dispatchBlockAction(view, tr, trigger.from + 2);
       return;
     }
     const tr = view.state.tr.delete(trigger.from, caretAt);
