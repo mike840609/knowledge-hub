@@ -30,8 +30,9 @@ async function closeMenuInto(page: ReactNode) {
     createElement(MenuTrigger, { "aria-label": "Actions" } as never),
     popup ? createElement(MenuContent, null, createElement(MenuItem, null, "New document here")) : null);
   await act(async () => { root.render([menu(true)]); });
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
-  expect(document.querySelector('[role="menu"]')!.contains(document.activeElement)).toBe(true);
+  await act(async () => {
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')?.contains(document.activeElement)).toBe(true));
+  });
   await act(async () => { root.render([menu(false), createElement("div", { key: "page" }, page)]); });
   expect(document.querySelector('[role="menu"]')).toBeNull();
 }
@@ -43,9 +44,13 @@ function Field({ arrive }: { arrive: (place: () => void) => void }) {
 }
 const focused = () => document.activeElement?.getAttribute("aria-label");
 
-it("a menu closing in the same commit takes a plain focus back to its button", async () => {
-  await closeMenuInto(createElement(Field, { arrive: (place) => place() }));
-  expect(focused()).toBe("Actions");
+it("recovers focus when a closing menu returns it to the trigger in a microtask", async () => {
+  const trigger = host.appendChild(document.createElement("button"));
+  const field = host.appendChild(document.createElement("textarea"));
+  queueMicrotask(() => trigger.focus());
+  focusArrival(() => field.focus());
+  await Promise.resolve();
+  expect(document.activeElement).toBe(field);
 });
 
 it("the arriving field keeps the focus", async () => {
