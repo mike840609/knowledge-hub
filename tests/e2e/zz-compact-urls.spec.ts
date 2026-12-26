@@ -67,9 +67,18 @@ test("copying the displayed revision or archived document reopens that view", as
 
 test("the same document grant works in both spellings and revocation disables both", async ({ page, request }) => {
   const doc = await note(request);
-  const response = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "A reader" } });
+  const linksPath = `/api/documents/${doc.documentId}/share-links`;
+  // Full-page navigations can take as long as the server's idle connection timeout.
+  // Close the fixture connection before each one so the next count uses a fresh socket.
+  const headers = { Connection: "close" };
+  const response = await request.post(linksPath, { headers, data: { label: "A reader" } });
   expect(response.ok()).toBe(true);
   const { link } = await response.json();
+  const expectViews = async (totalViews: number) => {
+    const listing = await request.get(linksPath, { headers });
+    expect(listing.ok()).toBe(true);
+    expect((await listing.json()).links).toMatchObject([{ id: link.id, totalViews }]);
+  };
   const path = compactSharePath(link.path);
   await page.goto(doc.path);
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable();
@@ -85,8 +94,7 @@ test("the same document grant works in both spellings and revocation disables bo
     await expect(page.getByRole("article")).toContainText("Home screen instructions");
     await expect(page.getByRole("link", { name: "Open in Knowledge Hub", exact: true })).toHaveAttribute("href", path + "/open");
   }
-  const listed = await (await request.get(`/api/documents/${doc.documentId}/share-links`)).json();
-  expect(listed.links).toMatchObject([{ id: link.id, totalViews: 2 }]);
+  await expectViews(2);
   await page.getByRole("link", { name: "Open in Knowledge Hub", exact: true }).click();
   await expect(page).toHaveURL(doc.path);
   const hubPath = "/shares/" + path.slice(3);
@@ -95,9 +103,8 @@ test("the same document grant works in both spellings and revocation disables bo
   await expect(page).toHaveURL(hubPath);
   expect(reader?.headers()["referrer-policy"]).toBe("no-referrer");
   await expect(page.getByRole("article")).toContainText("Home screen instructions");
-  const afterRedirect = await (await request.get(`/api/documents/${doc.documentId}/share-links`)).json();
-  expect(afterRedirect.links).toMatchObject([{ id: link.id, totalViews: 3 }]);
-  const other = await request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: "Another reader" } });
+  await expectViews(3);
+  const other = await request.post(linksPath, { data: { label: "Another reader" } });
   const otherPath = compactSharePath((await other.json()).link.path);
   expect(otherPath).not.toBe(path);
   expect((await request.get(path + "?d=" + urlCode(doc.documentId))).status()).toBe(404);
