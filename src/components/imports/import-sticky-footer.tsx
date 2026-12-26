@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import {Input} from "@/components/ui/input";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -94,17 +95,17 @@ export function ImportStickyFooter({
   const stale = effectiveState === "STALE" || effectiveState === "APPLIED" || expired;
   const disabled = !riskConfirmed || !allowed || preview.hasBlockers || stale || effectiveState !== "READY";
   const cancelHref = preview.sourceId
-    ? `/w/${workspaceId}/sources/${preview.sourceId}`
-    : `/w/${workspaceId}/sources`;
+    ? workspacePath(workspaceId, `/sources/${preview.sourceId}`)
+    : workspacePath(workspaceId, "/sources");
   const refreshHref = preview.sourceId
-    ? `/w/${workspaceId}/sources/${preview.sourceId}/update`
-    : `/w/${workspaceId}/sources/import`;
+    ? workspacePath(workspaceId, `/sources/${preview.sourceId}/update`)
+    : workspacePath(workspaceId, "/sources/import");
 
   async function openResult({ sourceId, runId }: { sourceId: string; runId?: string | null }): Promise<void> {
     try { await adoptPendingHandle(preview.snapshotId, sourceId); } catch {}
     const href = runId
-      ? `/w/${workspaceId}/sources/${sourceId}/runs/${runId}`
-      : `/w/${workspaceId}/sources/${sourceId}?import=success`;
+      ? workspacePath(workspaceId, `/sources/${sourceId}/runs/${runId}`)
+      : workspacePath(workspaceId, `/sources/${sourceId}?import=success`);
     refreshOnArrival(href);
     router.push(href);
   }

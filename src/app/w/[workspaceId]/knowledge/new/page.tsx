@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { notFound } from "next/navigation";
 import { MarkdownArticle } from "@/components/knowledge/markdown-article";
 import { NewDocumentForm } from "@/components/knowledge/new-document-form";
@@ -37,7 +38,7 @@ export default async function NewNotePage({
     const query = new URLSearchParams({ compose: "" });
     if (folderId) query.set("folder", folderId);
     if (seedTitle !== null) query.set("title", seedTitle);
-    return <NewNoteStarter workspaceId={workspaceId} userId={model.identityId} folderId={folderId} seedTitle={seedTitle} composeHref={`/w/${workspaceId}/knowledge/new?${query.toString()}`} />;
+    return <NewNoteStarter workspaceId={workspaceId} userId={model.identityId} folderId={folderId} seedTitle={seedTitle} composeHref={`${workspacePath(workspaceId, "/knowledge/new")}?${query.toString()}`} />;
   }
   const cancelHref = typeof from === "string" && isUuid(from) ? await findReadableDocumentHref(workspaceId, from) : null;
   return (

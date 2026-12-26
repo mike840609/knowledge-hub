@@ -18,7 +18,7 @@ export const NONCE_HEADER = "x-nonce";
  * `media-src 'none'`: the product plays no audio or video, and while Mermaid lays a diagram out the author's
  * text is being made into DOM here, where an element with a `src` would fetch it (reader-mermaid spec, "What
  * B does not cover"). There is no `default-src`, so a kind of fetch is open until a directive names it.
- * A shared page, which needs no sign-in, may not be framed (share-link spec §6.4).
+ * Shared pages may not be framed (share-link spec §6.4).
  *
  * No `form-action`: whether production sign-in posts a form to the identity provider is not
  * something this repository knows. No `style-src`: the editor and the tables set inline styles.
@@ -28,6 +28,6 @@ export function contentSecurityPolicy({ nonce, pathname, development }: { nonce:
   // React's development build evaluates strings to rebuild stack traces; the production one does not.
   if (development) scripts.push("'unsafe-eval'");
   const policy = [`script-src ${scripts.join(" ")}`, "img-src 'self' blob:", "media-src 'none'", "worker-src 'self'", "object-src 'none'", "base-uri 'self'"];
-  if (pathname.startsWith("/s/")) policy.push("frame-ancestors 'none'");
+  if (pathname.startsWith("/s/") || /^\/(?:w\/[^/]+\/)?shares\/[^/]+\/?$/.test(pathname)) policy.push("frame-ancestors 'none'");
   return policy.join("; ");
 }

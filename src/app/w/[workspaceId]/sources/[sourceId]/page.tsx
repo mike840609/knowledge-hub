@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { importRuntimeConfig } from "@/server/import-config";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { SourceDetail } from "@/components/sources/source-detail";
@@ -27,7 +28,7 @@ export default async function WorkspaceSourceDetailPage({
   const limits = importRuntimeConfig().limits;
   return (
     <main className="kh-page pb-6">
-      <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}`} />
+      <RefreshOnArrival pathname={workspacePath(workspaceId, `/sources/${sourceId}`)} />
       <SourceDetail limits={{ maxMarkdownFileBytes: limits.maxMarkdownFileBytes, maxAssetFileBytes: limits.maxAssetFileBytes, maxAssetTotalBytes: limits.maxAssetTotalBytes }} model={model} showImportSuccess={importParam === "success"} />
     </main>
   );

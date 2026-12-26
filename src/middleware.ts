@@ -36,7 +36,7 @@ async function applyLegacyPolicy(request: NextRequest): Promise<NextResponse> {
   const policy = contentSecurityPolicy({ nonce, pathname, development: process.env.NODE_ENV === "development" });
   const headers = new Headers(request.headers);
   headers.set(NONCE_HEADER, nonce);
-  // Set here, never taken from the client; it decides only where the caller's own share reader is (`foreignHubShareRedirect`).
+  // Pass the actual path to server layouts for legacy bookmarks. Never trust a client-supplied value.
   headers.set(REQUEST_PATH_HEADER, `${pathname}${request.nextUrl.search}`);
   headers.set("Content-Security-Policy", policy);
   const response = NextResponse.next({ request: { headers } });

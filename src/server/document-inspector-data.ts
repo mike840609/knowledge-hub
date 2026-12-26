@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import type { DocumentInspectorData } from "@/components/knowledge/document-inspector";
 import { toGraphViewData } from "@/components/knowledge/graph-model";
 import { createHrefForNode, createLinksFor } from "@/lib/create-from-link";
@@ -16,7 +17,7 @@ export function neighbourhoodContextHref(input: {
   nodes: readonly { id: string; kind: "DOCUMENT" | "UNRESOLVED" }[] | null;
 }): string | null {
   if (!input.eligible || !input.nodes?.some((node) => node.kind === "DOCUMENT" && node.id !== input.documentId)) return null;
-  return `/w/${input.workspaceId}/agent-context?around=${encodeURIComponent(input.documentId)}&depth=${input.depth}`;
+  return workspacePath(input.workspaceId, `/agent-context?around=${encodeURIComponent(input.documentId)}&depth=${input.depth}`);
 }
 
 /** The graph page's entry: the focused node's own neighbourhood (whatever the filters show), only when that node is a document. */
@@ -27,7 +28,7 @@ export function graphFocusContextHref(input: {
   nodes: readonly { id: string; kind: "DOCUMENT" | "UNRESOLVED" }[];
 }): string | null {
   if (!input.eligible || !input.nodes.some((node) => node.id === input.focusId && node.kind === "DOCUMENT")) return null;
-  return `/w/${input.workspaceId}/agent-context?around=${encodeURIComponent(input.focusId!)}&depth=1`;
+  return workspacePath(input.workspaceId, `/agent-context?around=${encodeURIComponent(input.focusId!)}&depth=1`);
 }
 
 /**
@@ -78,7 +79,7 @@ export function documentInspectorData(input: {
             createHref: (node) => createHrefForNode(workspaceId, node, canCreate),
           }),
           depth: input.graphDepth,
-          openHref: `/w/${workspaceId}/graph?focus=${documentId}`,
+          openHref: workspacePath(workspaceId, `/graph?focus=${documentId}`),
           depthHrefs: input.depthHrefs,
           // Not from the composer (no depth links there): the bundle reads the saved revision, and the link would leave the editor.
           agentContextHref: input.depthHrefs

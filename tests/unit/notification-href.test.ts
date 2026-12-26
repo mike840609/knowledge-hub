@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { describe, expect, it } from "vitest";
 import { notificationHref, notificationLine, notificationTitle } from "@/components/knowledge/notification-href";
 import { shareDiscussionHref } from "@/lib/share-paths";
@@ -61,12 +62,12 @@ describe("where a discussion read through a share opens (shareDiscussionHref)", 
   const d = "0192f3a4-0000-7000-8000-000000000002";
   it("a LINK share opens its anonymous page exactly as before", () => {
     expect(shareDiscussionHref({ audience: "LINK", token: "tok" }, "ws", "t")).toBe("/s/tok?thread=t");
-    expect(shareDiscussionHref({ audience: "LINK", token: "tok" }, "ws", "t", d)).toBe(`/s/tok?d=${d}&thread=t`);
+    expect(shareDiscussionHref({ audience: "LINK", token: "tok" }, "ws", "t", d)).toBe(`/s/tok?d=${urlCode(d)}&thread=t`);
     expect(shareDiscussionHref({ audience: "LINK", token: "tok" }, null, "t")).toBe("/s/tok?thread=t");
   });
   it("a NAMED share opens the Hub reader in the reader's own Workspace, at the discussion", () => {
     expect(shareDiscussionHref({ audience: "NAMED", token: "tok" }, "ws", "t")).toBe("/w/ws/shares/tok?thread=t");
-    expect(shareDiscussionHref({ audience: "NAMED", token: "tok" }, "ws", "t", d)).toBe(`/w/ws/shares/tok?d=${d}&thread=t`);
+    expect(shareDiscussionHref({ audience: "NAMED", token: "tok" }, "ws", "t", d)).toBe(`/w/ws/shares/tok?d=${urlCode(d)}&thread=t`);
   });
   it("a NAMED share has nowhere to open for a reader without a personal Workspace", () => {
     expect(shareDiscussionHref({ audience: "NAMED", token: "tok" }, null, "t")).toBeNull();

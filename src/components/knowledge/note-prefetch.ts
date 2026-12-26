@@ -1,3 +1,4 @@
+import { shortDocumentId } from "@/lib/hub-paths";
 import { PrefetchKind } from "next/dist/client/components/router-reducer/router-reducer-types";
 
 type Prefetch = (href: string, options: { kind: PrefetchKind }) => void;
@@ -19,8 +20,8 @@ export function scheduleNotePrefetch(workspaceId: string, href: string, prefetch
   if (!canWarmRoute()) return;
   const url = new URL(href, location.origin);
   const prefix = `/w/${workspaceId}/knowledge/`;
-  if (url.origin !== location.origin || !url.pathname.startsWith(prefix) ||
-      !/^[^/]+\/[^/]+$/.test(url.pathname.slice(prefix.length))) return;
+  const scoped = url.pathname.startsWith(prefix) && /^[^/]+\/[^/]+$/.test(url.pathname.slice(prefix.length));
+  if (url.origin !== location.origin || (!scoped && !shortDocumentId(url.pathname))) return;
 
   const path = url.pathname + url.search;
   const timer = setTimeout(() => {

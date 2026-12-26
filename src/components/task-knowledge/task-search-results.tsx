@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { ListChecks } from "lucide-react";
 import { HighlightedSearchText } from "@/components/search/highlighted-search-text";
@@ -33,7 +34,7 @@ export function TaskSearchResults({
   hasTasksInLifecycle?: boolean;
   error?: string | null;
 }) {
-  const base = `/w/${workspaceId}/tasks`;
+  const base = workspacePath(workspaceId, "/tasks");
   const archived = query.lifecycle === "ARCHIVED";
   return (
     <section className="space-y-2">

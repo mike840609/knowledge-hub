@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Status } from "@/components/ui/status";
@@ -61,7 +62,7 @@ function ReferenceItem({ workspaceId, item }: { workspaceId: string; item: TaskD
   if (reference.type === "WIKI") {
     const locator = "path" in reference ? reference.path : reference.documentId;
     value = document
-      ? <Link className={link} href={`/w/${workspaceId}/knowledge/${document.sourceId}/${document.documentId}`}>{document.title ?? locator}</Link>
+      ? <Link className={link} href={documentPath(workspaceId, document.sourceId, document.documentId)}>{document.title ?? locator}</Link>
       : <><span className="break-all font-mono">{locator}</span> <span className="text-caption text-kh-text-muted">({STATE[item.state ?? "UNAVAILABLE"] ?? "unavailable"})</span></>;
   } else if (reference.type === "PR_URL") {
     const href = safeHttpsUrl(reference.url);
@@ -149,7 +150,7 @@ export function TaskDetail({ workspaceId, detail }: { workspaceId: string; detai
               <li key={revision.revisionNo} className="flex items-center justify-between gap-3">
                 {revision.revisionNo === detail.revisionNo
                   ? <span className="font-medium text-kh-text" aria-current="true">Revision {revision.revisionNo}</span>
-                  : <Link className="kh-focus-ring rounded-sm text-kh-link underline-offset-2 hover:underline" href={`/w/${workspaceId}/tasks/${detail.taskResultId}?revision=${revision.revisionNo}`}>Revision {revision.revisionNo}</Link>}
+                  : <Link className="kh-focus-ring rounded-sm text-kh-link underline-offset-2 hover:underline" href={workspacePath(workspaceId, `/tasks/${detail.taskResultId}?revision=${revision.revisionNo}`)}>Revision {revision.revisionNo}</Link>}
                 <Timestamp value={revision.createdAt} variant="short" label="Created" className="shrink-0 text-caption tabular-nums text-kh-text-muted" />
               </li>
             ))}

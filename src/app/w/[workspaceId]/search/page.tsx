@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { SavedSearches } from "@/components/search/saved-searches";
 import { SearchForm } from "@/components/search/search-form";
 import { SearchResults } from "@/components/search/search-results";
@@ -37,7 +38,7 @@ export default async function WorkspaceSearchPage({
   });
   return (
     <main className="kh-page pb-6">
-      <PageHeader location={model.workspaceName} locationHref={`/w/${workspaceId}/knowledge`} title="Search"
+      <PageHeader location={model.workspaceName} locationHref={workspacePath(workspaceId, "/knowledge")} title="Search"
         actions={model.isPersonal ? <SavedSearches workspaceId={model.workspaceId} /> : null} />
       <div className="mt-6">
         <SearchForm

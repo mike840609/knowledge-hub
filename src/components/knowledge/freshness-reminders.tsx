@@ -1,4 +1,6 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
 import {useState} from "react";
 import Link from "next/link";
 import { SelectMenu } from "@/components/ui/select-menu";
@@ -35,9 +37,9 @@ export function FreshnessReminders({workspaceId,items,preference,now}: {workspac
     {error?<p role="alert" className="text-body-sm text-kh-text">{error}</p>:null}
     {saving?<p role="status" className="text-caption text-kh-text-muted">Saving reminder preference…</p>:null}
     {reminders.length?<ul className="space-y-0.5">{reminders.map(item=><li key={item.sourceId} className="kh-interactive-row flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-3 py-2">
-      <Link className="kh-focus-ring min-w-0 basis-full break-words rounded-md text-body font-medium sm:basis-auto sm:flex-1 text-kh-text" href={`/w/${workspaceId}/sources/${item.sourceId}`}>{item.sourceName}</Link>
+      <Link className="kh-focus-ring min-w-0 basis-full break-words rounded-md text-body font-medium sm:basis-auto sm:flex-1 text-kh-text" href={workspacePath(workspaceId, `/sources/${item.sourceId}`)}>{item.sourceName}</Link>
       <span className="text-caption text-kh-text-muted">{item.status==="pending"?"Awaiting Apply":item.status==="failed"?"Latest sync failed":item.status==="never"?"Never imported":"Check for folder updates"}{item.lastImportedAt?<> · Last imported <Timestamp value={item.lastImportedAt} variant="relative"/></>:null}</span>
-      <Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={item.previewId?`/w/${workspaceId}/sources/imports/${item.previewId}`:`/w/${workspaceId}/sources/${item.sourceId}/update`}>{item.status==="pending"?"Review preview":item.status==="failed"?"Retry import":"Update from folder"}</Link>
+      <Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={item.previewId?workspacePath(workspaceId, `/sources/imports/${item.previewId}`):workspacePath(workspaceId, `/sources/${item.sourceId}/update`)}>{item.status==="pending"?"Review preview":item.status==="failed"?"Retry import":"Update from folder"}</Link>
     </li>)}</ul>:null}
   </section>;
 }

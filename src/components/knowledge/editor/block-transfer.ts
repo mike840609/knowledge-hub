@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import type { EditorState } from "@milkdown/kit/prose/state";
 import type { ToastRequest } from "@/components/ui/toast";
 import { serializerCtx } from "@milkdown/kit/core";
@@ -24,10 +25,7 @@ export type TransferHost = {
 };
 type Append = { before: Page; revisionId: string };
 
-export function blockOrigin(path?: string): Origin | null {
-  const match = path?.match(/^\/w\/([a-z0-9-]+)\/knowledge\/[a-z0-9-]+\/([a-z0-9-]+)\/?$/i);
-  return match ? { workspaceId: match[1], documentId: match[2] } : null;
-}
+export { blockOrigin } from "./editor-location";
 
 // A copy (including a second copy to the same page) must never capture another block's anchor.
 function withoutAnchors(node: PMNode): PMNode {
@@ -108,7 +106,7 @@ export async function transferBlocks(ctx: Ctx, view: EditorView, blocks: EditorB
   const markdown = ctx.get(serializerCtx)(withoutAnchors(doc.copy(content)));
   if (!markdown.trim()) throw new Error("Empty block");
   const { page, append } = await writeDestination(origin, destination, markdown);
-  const href = `/w/${origin.workspaceId}/knowledge/${page.sourceId}/${page.documentId}`;
+  const href = documentPath(origin.workspaceId, page.sourceId, page.documentId);
   const link = { href, label: "Open destination" };
   if (action === "Copy") {
     host?.notify({ message: `Copied to “${page.title}”.`, link });

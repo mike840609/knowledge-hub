@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { randomUUID } from "node:crypto";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import type { Pool } from "mariadb";
@@ -56,8 +57,8 @@ describe("a shared-page reader follows the discussions they write in", () => {
     const [entry] = await f.follows();
     expect(entry).toMatchObject({ id: `follow:${thread.id}`, kind: "FOLLOW", threadId: thread.id, token: f.token, linkAvailable: true, replyCount: 1, authorName: "Owner", excerpt: "Owner answers", documentTitle: "Review", readAt: null });
     // A LINK share's discussion opens on its anonymous page, byte for byte as before named shares.
-    expect(entry.href).toBe(`/s/${f.token}?thread=${thread.id}`);
-    expect((await f.service.listFollowedDiscussions(f.reader)).items).toEqual([expect.objectContaining({ threadId: thread.id, href: `/s/${f.token}?thread=${thread.id}` })]);
+    expect(entry.href).toBe(`/s/${urlCode(f.token)}?thread=${thread.id}`);
+    expect((await f.service.listFollowedDiscussions(f.reader)).items).toEqual([expect.objectContaining({ threadId: thread.id, href: `/s/${urlCode(f.token)}?thread=${thread.id}` })]);
     await f.ownerReply(thread.id, "And more");
     expect(await f.follows()).toEqual([expect.objectContaining({ replyCount: 2, excerpt: "And more" })]);
     await f.service.markSeenForLink(f.reader, { token: f.token, threadId: thread.id });

@@ -76,10 +76,7 @@ async function readRoot(page: Page): Promise<RootState | null> {
 async function findDocumentUrl(browser: Awaited<ReturnType<typeof chromium.launch>>): Promise<string> {
   const context = await browser.newContext({ viewport: { width: 1500, height: 900 } });
   const page = await context.newPage();
-  await page.goto(`${baseUrl}/`);
-  await page.waitForURL(/\/w\/[^/]+\/knowledge/);
-  const workspaceId = new URL(page.url()).pathname.split("/")[2];
-  await page.goto(`${baseUrl}/w/${workspaceId}/graph?view=list`);
+  await page.goto(`${baseUrl}/graph?view=list`);
   await page.getByRole("link", { name: docTitle, exact: true }).first().click();
   await page.locator("article").first().waitFor();
   const url = page.url();

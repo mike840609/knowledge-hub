@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { AgentsHeader } from "@/components/task-knowledge/agents-header";
@@ -61,7 +62,7 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
   // Avoid a bookmark showing the wrong cursor while rendering first-page
   // results. The service already checked ownership before returning reset.
   if (enabled && !validationError && page?.resetCursor) {
-    redirect(taskSearchHref(`/w/${workspaceId}/tasks`, search));
+    redirect(taskSearchHref(workspacePath(workspaceId, "/tasks"), search));
   }
   // The empty state carries the one setup action; repeating it in the header would be two of the same.
   const showSetupAction = showArchived || (page?.items.length ?? 0) > 0;
@@ -73,7 +74,7 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
     <main className="kh-page pb-6">
       <AgentsHeader
         workspaceId={workspaceId}
-        actions={showSetupAction ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/agents`}>Set up export</Link> : undefined}
+        actions={showSetupAction ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(workspaceId, "/agents")}>Set up export</Link> : undefined}
       />
       <div className="mt-6">
         {enabled ? (

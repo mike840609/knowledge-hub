@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import type { WorkspaceActions } from "@/server/workspace-admin";
 
 /**
@@ -287,18 +288,18 @@ export function availableActions(context: ActionContext): readonly Action[] {
   // (2026-12-24-navigation-findability-design.md §1).
   const go = (id: ActionId, label: string, icon: ActionIconName, href: string, keywords: string[]): Action =>
     ({ id, label, group: "navigate", icon, keywords, surfaces: ["palette"], effect: { kind: "navigate", href } });
-  const page = (path: string) => `/w/${workspaceId}/${path}`;
+  const page = (path: string) => workspacePath(workspaceId, `/${path}`);
   // A keyword typed exactly puts its row above the documents and gives it Enter (quick-search's commandRank), so
   // a single word is a keyword only when it can mean nothing but that page. Words a document could be about are
   // phrases: still found as you type them, listed after the documents.
-  if (personal) actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/home` } });
+  if (personal) actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });
   if (personal) actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["notifications", "comments and replies", "mentions and discussions", "unread replies"]));
   if (personal) actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["folder updates", "sync changes", "unread changes", "change feed"]));
 
-  if (personal && can.canSearch) actions.push({ id: "navigate.shares", label: "Manage shares", group: "navigate", icon: "share", keywords: ["sharing", "links", "revoke", "expired"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/shares` } });
+  if (personal && can.canSearch) actions.push({ id: "navigate.shares", label: "Manage shares", group: "navigate", icon: "share", keywords: ["sharing", "links", "revoke", "expired"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/shares") } });
   if (personal && can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "export token", "agent skills", "machine setup", "cli setup"]));
   if (personal && can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "task exports", "agent results"]));
-  if (personal && can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: `/w/${workspaceId}/agent-context` } });
+  if (personal && can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/agent-context") } });
   actions.push({
     id: "navigate.knowledge",
     label: "Go to Knowledge",
@@ -306,7 +307,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     icon: "knowledge",
     keywords: ["documents", "tree", "browse"],
     surfaces: ["palette"],
-    effect: { kind: "navigate", href: `/w/${workspaceId}/knowledge${suffix}` },
+    effect: { kind: "navigate", href: workspacePath(workspaceId, `/knowledge${suffix}`) },
   });
   // Reading Knowledge is what makes a graph of it available; no capability
   // beyond membership, so it is offered wherever Go to Knowledge is (graph spec §11).
@@ -317,7 +318,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     icon: "graph",
     keywords: ["links", "network", "map", "relationships", "backlinks", "connections"],
     surfaces: ["palette"],
-    effect: { kind: "navigate", href: `/w/${workspaceId}/graph` },
+    effect: { kind: "navigate", href: workspacePath(workspaceId, "/graph") },
   });
   if (can.canSearch) {
     actions.push({
@@ -327,7 +328,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       icon: "search",
       keywords: ["find", "query"],
       surfaces: ["palette"],
-      effect: { kind: "navigate", href: `/w/${workspaceId}/search` },
+      effect: { kind: "navigate", href: workspacePath(workspaceId, "/search") },
     });
   }
   if (can.canInspectSources) {
@@ -338,7 +339,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       icon: "sources",
       keywords: ["folders", "sync", "imports"],
       surfaces: ["palette"],
-      effect: { kind: "navigate", href: `/w/${workspaceId}/sources` },
+      effect: { kind: "navigate", href: workspacePath(workspaceId, "/sources") },
     });
   }
   if (can.canOpenSettings) {
@@ -349,7 +350,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       icon: "settings",
       keywords: ["members", "groups", "audit", "rename", "archive"],
       surfaces: ["palette"],
-      effect: { kind: "navigate", href: `/w/${workspaceId}/settings` },
+      effect: { kind: "navigate", href: workspacePath(workspaceId, "/settings") },
     });
   }
   if (personal) actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));
@@ -380,7 +381,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       icon: "create",
       keywords: ["new", "add", "note", "notes", "write"],
       surfaces: ["palette", "empty", "create"],
-      effect: { kind: "navigate", href: `/w/${workspaceId}/knowledge/new` },
+      effect: { kind: "navigate", href: workspacePath(workspaceId, "/knowledge/new") },
       detail: "Write in the Hub. You can edit it any time.",
     });
     // The same gate as a document, for the same reason: it writes to the Notes source, which
@@ -406,15 +407,15 @@ export function availableActions(context: ActionContext): readonly Action[] {
       icon: "import",
       keywords: ["folder", "upload", "sync", "source"],
       surfaces: ["palette", "empty", "create"],
-      effect: { kind: "navigate", href: `/w/${workspaceId}/sources/import` },
+      effect: { kind: "navigate", href: workspacePath(workspaceId, "/sources/import") },
       detail: "Markdown files from your computer. Read-only here; import again to update them.",
     });
   }
 
   if (target) {
-    if (context.workspaceType === "PERSONAL" && can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: `/w/${workspaceId}/agent-context?document=${target.documentId}` } });
+    if (context.workspaceType === "PERSONAL" && can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`) } });
     actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export` } });
-    const documentHref = `/w/${workspaceId}/knowledge/${target.sourceId}/${target.documentId}${suffix}`;
+    const documentHref = `${documentPath(workspaceId, target.sourceId, target.documentId)}${suffix}`;
     // A row's link used to answer right-click with the browser's own menu,
     // which offers these two. Replacing that menu took them away, so the
     // replacement has to give them back — a context menu that is poorer than
@@ -441,7 +442,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     });
     actions.push({
       id: "document.copy-link",
-      label: "Copy link",
+      label: context.workspaceType === "PERSONAL" ? "Copy private link" : "Copy link",
       group: "document",
       icon: "copy-link",
       keywords: ["share", "url", "address"],
@@ -664,7 +665,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
         keywords: ["create", "add", "note", "write", folder.label],
         section: "edit",
         surfaces: ["row"],
-        effect: { kind: "navigate", href: `/w/${workspaceId}/knowledge/new?folder=${folder.nodeId}` },
+        effect: { kind: "navigate", href: `${workspacePath(workspaceId, "/knowledge/new")}?folder=${folder.nodeId}` },
       });
       actions.push({
         id: "folder.new-folder",

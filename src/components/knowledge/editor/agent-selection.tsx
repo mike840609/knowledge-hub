@@ -1,5 +1,6 @@
 "use client";
 
+import { blockOrigin } from "./editor-location";
 import { createRoot } from "react-dom/client";
 import dynamic from "next/dynamic";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -12,8 +13,8 @@ const AgentDialog = dynamic(() => import("./agent-dialog").then(module => module
 
 /** Scope the collected passages to this editor, including teardown on navigation. */
 export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {
-  const path = /^\/w\/([^/]+)\/knowledge\/[^/]+\/[^/]+\/?$/.exec(location.pathname);
-  if (!path || !view.dom.closest(".kh-document-pane")) return;
+  const origin = blockOrigin(location.pathname);
+  if (!origin || !view.dom.closest(".kh-document-pane")) return;
   const session: Session = { excerpts: [] };
   let dispose: (() => void) | undefined;
   const trigger = document.createElement("button");
@@ -39,7 +40,7 @@ export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {
       dispose = undefined;
       queueMicrotask(() => { root.unmount(); if (!view.isDestroyed) view.focus(); });
     };
-    root.render(<AgentDialog {...{ markdown, section: range ? serialize(range) : "", source, workspace: path[1], view, original, session, close: dispose }} />);
+    root.render(<AgentDialog {...{ markdown, section: range ? serialize(range) : "", source, workspace: origin.workspaceId, view, original, session, close: dispose }} />);
   });
   buttons.append(trigger);
   return () => dispose?.();

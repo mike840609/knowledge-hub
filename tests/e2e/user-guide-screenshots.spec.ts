@@ -69,9 +69,9 @@ test("capture user guide screenshots",async({page,request})=>{
     await page.locator("main").getByRole("button",{name:"Share link…"}).click();
     const dialog=page.getByRole("dialog",{name:"Share link"});
     await dialog.getByRole("textbox",{name:/^Label/}).fill("給專案夥伴");
-    await dialog.getByRole("button",{name:"Create link"}).click();
-    await expect(dialog.getByRole("button",{name:"Copy link"})).toBeVisible(ROUND_TRIP);
-    await capture(page,"share",dialog,[dialog.getByRole("button",{name:"Copy link"}),dialog.getByRole("button",{name:"Revoke",exact:true})],{maxHeight:800});
+    await dialog.getByRole("button",{name:"Create share link"}).click();
+    await expect(dialog.getByRole("button",{name:"Copy share link"})).toBeVisible(ROUND_TRIP);
+    await capture(page,"share",dialog,[dialog.getByRole("button",{name:"Copy share link"}),dialog.getByRole("button",{name:"Revoke",exact:true})],{maxHeight:800});
 
     if (only?.length === 1 && wanted("share")) return;
     await page.goto(`/w/${ws}/profile?days=30`);

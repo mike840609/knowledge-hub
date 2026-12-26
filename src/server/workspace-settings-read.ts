@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { notFound, redirect } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { DomainError } from "@/shared/domain/errors";
@@ -8,7 +9,7 @@ export async function getWorkspaceSettings(workspaceId: string) {
   const { caller } = await services.establishTrustedCaller();
   try {
     const state = await services.workspaceAdmin.workspaceState(caller, workspaceId);
-    if (state.workspace.type !== "TEAM" || !state.actions.canOpenSettings) redirect(`/w/${workspaceId}/knowledge`);
+    if (state.workspace.type !== "TEAM" || !state.actions.canOpenSettings) redirect(workspacePath(workspaceId, "/knowledge"));
     const team = await services.workspaceAdmin.teamView(caller, workspaceId);
     return { services, caller, team };
   } catch (error) {

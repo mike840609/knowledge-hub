@@ -32,7 +32,7 @@ it("requires confirmation before revoke and disables copying after success", asy
     expect(host.textContent).toContain("Revoked");
     await click("Share actions for Guide · For team");
     const actions = [...document.querySelectorAll('[role="menuitem"]')].map(node => node.textContent);
-    expect(actions).toContain("Show details"); expect(actions).not.toContain("Copy link"); expect(actions).not.toContain("Revoke");
+    expect(actions).toContain("Show details"); expect(actions).not.toContain("Copy share link"); expect(actions).not.toContain("Revoke");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 it("selects the full share URL when clipboard writing is denied", async () => {
@@ -42,7 +42,7 @@ it("selects the full share URL when clipboard writing is denied", async () => {
   try {
     await act(async () => root.render(<ShareManagementView workspaceId="ws" model={{ items: [item], query: { q: "", status: "active", page: 1 }, hasNext: false }} />));
     await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Share actions for Guide · Untitled link"]')!.click());
-    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(b => b.textContent === "Copy link")!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(b => b.textContent === "Copy share link")!.click());
     const field = host.querySelector<HTMLInputElement>('input[readonly]')!;
     expect(field.value).toBe(`${window.location.origin}/s/token`); expect(document.activeElement).toBe(field);
     expect(field.selectionEnd).toBe(field.value.length); expect(host.querySelector('[role="alert"]')?.textContent).toContain("copy it manually");
@@ -119,8 +119,8 @@ it("names a folder row's controls as the folder's, so a document and a folder of
     await act(async () => root.render(<ShareManagementView workspaceId="ws" model={{ items: [folderItem, documentItem], query: { q: "", status: "all", page: 1 }, hasNext: false }} />));
     expect(labelled("Share actions for folder Handbook · Onboarding")).toBe(1);
     expect(labelled("Share actions for Handbook · Onboarding")).toBe(1);
-    expect(labelled("Copy link for folder Handbook · Onboarding")).toBe(1);
-    expect(labelled("Copy link for Handbook · Onboarding")).toBe(1);
+    expect(labelled("Copy share link for folder Handbook · Onboarding")).toBe(1);
+    expect(labelled("Copy share link for Handbook · Onboarding")).toBe(1);
     expect(labelled("Open 2 unread comments for folder Handbook")).toBe(1);
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Share actions for folder Handbook · Onboarding"]')!.click());
     await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Show details")!.click());
@@ -161,7 +161,7 @@ it("draws a named share with no expiry, its recipient count, and copies the /ope
     expect(row.textContent).toContain("No expiry"); expect(row.textContent).toContain("3 people");
     expect(empty.textContent).toContain("0 people");
     expect(other.textContent).not.toMatch(/\d+ (people|person)/);
-    await act(async () => row.querySelector<HTMLButtonElement>('button[aria-label="Copy link for Plan · Onboarding"]')!.click());
+    await act(async () => row.querySelector<HTMLButtonElement>('button[aria-label="Copy share link for Plan · Onboarding"]')!.click());
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/named-token/open`);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });

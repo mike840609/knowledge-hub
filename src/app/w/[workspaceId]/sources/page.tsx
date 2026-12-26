@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { applicationServices } from "@/server/composition";
 import { FreshnessReminders } from "@/components/knowledge/freshness-reminders";
 import { FRESHNESS_KEY, freshnessThreshold } from "@/modules/personal/application/knowledge-freshness";
@@ -39,13 +40,13 @@ export default async function WorkspaceSourcesPage({
     <main className="kh-page pb-6">
       <PageHeader
         location={model.workspace.name}
-        locationHref={`/w/${workspaceId}/knowledge`}
+        locationHref={workspacePath(workspaceId, "/knowledge")}
         title="Sources"
         // The empty state carries the same action as its primary; two of them on one screen is one too many.
         // Source health is each folder's own page, one click from it (2026-12-24-page-merges-design.md §3).
         actions={model.items.length === 0 ? null : <WorkspaceImportLink
           className={buttonClasses({ variant: "secondary" })}
-          href={`/w/${workspaceId}/sources/import`}
+          href={workspacePath(workspaceId, "/sources/import")}
         >
           Import folder
         </WorkspaceImportLink>}

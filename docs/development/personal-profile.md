@@ -2,7 +2,7 @@
 
 **English** | [繁體中文](personal-profile.zh-TW.md)
 
-`Insights` appears in Personal workspace navigation at `/w/{workspaceId}/profile`.
+`Insights` opens at `/profile` in the default personal setup. With Team workspaces enabled, it opens at `/w/{workspaceId}/profile`.
 Home is the reading and retrieval surface: it lists drafts, recent documents, discussions
 and favorites, with Search and Create document in reach. It does not repeat the statistics.
 Detailed statistics stay on Insights, which opens with a title and period selector

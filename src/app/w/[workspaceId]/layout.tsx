@@ -1,3 +1,4 @@
+import { redirectPersonalBookmark } from "@/server/personal-routes";
 import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -24,6 +25,9 @@ export default async function WorkspaceLayout({
     const own = foreignHubShareRedirect((await headers()).get(REQUEST_PATH_HEADER), personalWorkspace.id);
     if (own && personalWorkspace.id !== workspaceId) redirect(own);
     notFound();
+  }
+  if (model.workspace.type === "PERSONAL") {
+    await redirectPersonalBookmark(workspaceId, (await headers()).get(REQUEST_PATH_HEADER));
   }
   return <AppShell key={workspaceId} model={model} sources={sources}>{children}</AppShell>;
 }

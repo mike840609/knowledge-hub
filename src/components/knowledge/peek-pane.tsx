@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, shortDocumentId } from "@/lib/hub-paths";
 import Link from "next/link";
 import {
   useCallback,
@@ -71,26 +72,27 @@ function safeDecode(value: string): string {
 }
 
 /**
- * A rendered document link (`/w/:workspaceId/knowledge/:sourceId/:documentId`,
+ * A rendered document link (personal or workspace-scoped,
  * optionally with a `#fragment`), or null for anything else — the full-page
  * and edit links, cross-workspace links, and external links navigate normally.
  */
-function parsePaneDocumentHref(href: string): {
+function parsePaneDocumentHref(href: string, workspaceId: string): {
   workspaceId: string;
-  sourceId: string;
   documentId: string;
   fragment: string | null;
 } | null {
   const hashIndex = href.indexOf("#");
   const path = hashIndex < 0 ? href : href.slice(0, hashIndex);
   const rawFragment = hashIndex < 0 ? "" : href.slice(hashIndex + 1);
+  const fragment = rawFragment === "" ? null : safeDecode(rawFragment);
+  const documentId = shortDocumentId(path);
+  if (documentId) return { workspaceId, documentId, fragment };
   const match = /^\/w\/([^/]+)\/knowledge\/([^/]+)\/([^/?#]+)$/.exec(path);
   if (!match) return null;
   return {
     workspaceId: safeDecode(match[1]),
-    sourceId: safeDecode(match[2]),
     documentId: safeDecode(match[3]),
-    fragment: rawFragment === "" ? null : safeDecode(rawFragment),
+    fragment,
   };
 }
 
@@ -200,7 +202,7 @@ export function PeekPane({
   }, [request]);
 
   const canonicalHref = peek
-    ? `/w/${peek.workspaceId}/knowledge/${peek.sourceId}/${peek.documentId}${archivedSuffix}`
+    ? `${documentPath(peek.workspaceId, peek.sourceId, peek.documentId)}${archivedSuffix}`
     : null;
   const loading = peek === null && error === null;
 
@@ -259,9 +261,9 @@ export function PeekPane({
         scrollToSlugInPane(contentRef.current, safeDecode(href.slice(1)));
         return;
       }
-      if (!href.startsWith("/w/")) return;
-      const parsed = parsePaneDocumentHref(href);
-      if (!parsed || !peek || parsed.workspaceId !== peek.workspaceId) return;
+      if (!peek) return;
+      const parsed = parsePaneDocumentHref(href, peek.workspaceId);
+      if (!parsed || parsed.workspaceId !== peek.workspaceId) return;
       event.preventDefault();
       if (parsed.documentId === documentId) {
         if (parsed.fragment) scrollToSlugInPane(contentRef.current, parsed.fragment);

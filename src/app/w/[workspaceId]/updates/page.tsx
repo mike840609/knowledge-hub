@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { Select } from "@/components/ui/select";
 import { FilterToggle } from "@/components/ui/filter-toggle";
 import { Button } from "@/components/ui/button";
@@ -45,12 +46,12 @@ export default async function UpdatesPage({
     <main className="kh-page flex flex-col gap-5 pb-6">
       <PageHeader
         location="My Space"
-        locationHref={`/w/${workspaceId}`}
+        locationHref={workspacePath(workspaceId, "/home")}
         title="Updates"
       />
       {/* Keyed by the query: a client navigation (Show all updates) must reset fields the reader changed,
           or the next live change would send their stale values again. */}
-      <form key={`${q.source ?? ""}|${q.unread ?? ""}`} action={`/w/${workspaceId}/updates`} aria-label="Filter updates" className="flex flex-wrap items-center gap-2 border-b border-kh-border pb-2">
+      <form key={`${q.source ?? ""}|${q.unread ?? ""}`} action={workspacePath(workspaceId, "/updates")} aria-label="Filter updates" className="flex flex-wrap items-center gap-2 border-b border-kh-border pb-2">
         <Select aria-label="Folder" name="source" defaultValue={q.source ?? ""} className="max-w-full sm:max-w-panel">
           <option value="">All folders</option>
           {sources
@@ -71,7 +72,7 @@ export default async function UpdatesPage({
       {page.nextCursor ? (
         <Link
           className="text-kh-link"
-          href={`/w/${workspaceId}/updates?${next}`}
+          href={workspacePath(workspaceId, `/updates?${next}`)}
         >
           Older updates
         </Link>

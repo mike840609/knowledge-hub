@@ -1,4 +1,6 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { loadSourceImportScope } from "@/lib/source-import-scope";
 import { isExcludedImportPath, isIgnoredImportPath, matchesExcludedRule, parseExcludedPaths } from "@/lib/import-exclusions";
@@ -559,7 +561,7 @@ export function FolderImportForm({
   }
 
   function goToPreview(snapshotId: string): void {
-    const href = `/w/${target.workspaceId}/sources/imports/${snapshotId}`;
+    const href = workspacePath(target.workspaceId, `/sources/imports/${snapshotId}`);
     if (replaceOnComplete) router.replace(href);
     else router.push(href);
   }

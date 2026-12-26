@@ -15,7 +15,7 @@ test.describe("with Team workspaces closed", () => {
   test("the switcher is omitted on desktop, the compact rail, and mobile Menu", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await expect(page).toHaveURL(/\/w\/[^/]+\/home$/);
+    await expect(page).toHaveURL("/");
     const switcher = page.getByLabel("Workspace: My Space", { exact: true });
     const sidebar = page.getByRole("complementary", { name: "Workspace navigation" });
     await expect(switcher).toHaveCount(0);

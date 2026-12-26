@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { urlCode } from "../fixtures/url";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -55,7 +56,7 @@ it("keeps a folder page's document in the link", async () => {
   const writeText = clipboard(async () => {});
   await render("/s/tok", DOC);
   await copy();
-  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok?d=${DOC}&thread=${THREAD}`);
+  expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok?d=${urlCode(DOC)}&thread=${THREAD}`);
 });
 
 it("copies a NAMED share's /open form, never the copier's own Workspace path", async () => {
@@ -86,5 +87,5 @@ it("shows the link to copy by hand where the clipboard refuses", async () => {
 
 it("writes the link as the share's own page or its /open form", () => {
   expect(shareDiscussionLink("tok", THREAD)).toBe(`/s/tok?thread=${THREAD}`);
-  expect(shareDiscussionLink("tok", THREAD, { documentId: DOC, named: true })).toBe(`/s/tok/open?d=${DOC}&thread=${THREAD}`);
+  expect(shareDiscussionLink("tok", THREAD, { documentId: DOC, named: true })).toBe(`/s/tok/open?d=${urlCode(DOC)}&thread=${THREAD}`);
 });

@@ -8,8 +8,10 @@ test("root resolves deterministically into My Space", { tag: ["@smoke-team", "@s
   const navigation = await (await page.request.get("/api/workspaces")).json();
   const personal = navigation.items.find((item: { type: string }) => item.type === "PERSONAL");
   const personalOnly = process.env.KM_TEAM_WORKSPACES_ENABLED === "false";
-  await expect(page).toHaveURL(new RegExp(`/w/${personal.id}/${personalOnly ? "home$" : "knowledge(?:/|$)"}`));
-  await expect(page.getByLabel("Workspace: My Space", { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(personalOnly ? "/" : new RegExp(`/w/${personal.id}/knowledge(?:/|$)`));
+  const switcher = page.getByLabel("Workspace: My Space", { exact: true });
+  if (personalOnly) await expect(switcher).toHaveCount(0);
+  else await expect(switcher).toBeVisible();
   // Routing does not depend on whether earlier specs populated this workspace.
   await expect(page.getByRole("navigation", { name: "Document tree", exact: true })).toBeVisible();
 });

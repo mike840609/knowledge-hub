@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 
 type Entry = Pick<ShareCommentNotificationView, "kind" | "linkAvailable" | "replyCount" | "workspaceId" | "sourceId" | "documentId" | "threadId" | "authorName" | "excerpt" | "documentTitle" | "href" | "proposalStatus" | "personName" | "targetKind">;
@@ -29,7 +30,7 @@ export const notificationLabel = (entry: Pick<ShareCommentNotificationView, "kin
  */
 export function notificationHref(entry: Entry): string | null {
   if (isProposalEntry(entry.kind)) return null;
-  if (!isLinkEntry(entry.kind)) return `/w/${entry.workspaceId}/knowledge/${entry.sourceId}/${entry.documentId}?thread=${entry.threadId}`;
+  if (!isLinkEntry(entry.kind)) return `${documentPath(entry.workspaceId, entry.sourceId, entry.documentId)}?thread=${entry.threadId}`;
   return entry.linkAvailable && entry.href ? entry.href : null;
 }
 

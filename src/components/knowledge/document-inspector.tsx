@@ -1,4 +1,6 @@
 "use client";
+
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { FocusNavigation } from "./focus-navigation";
 import { useFocusMode } from "./use-focus-mode";
 import { PageLockChip, type PageLock } from "./page-lock-chip";
@@ -52,7 +54,7 @@ function revisionHref(input: {
   const params = new URLSearchParams();
   if (input.includeArchived) params.set("includeArchived", "true");
   params.set("revision", String(input.revisionNo));
-  return `/w/${input.workspaceId}/knowledge/${input.sourceId}/${input.documentId}?${params.toString()}`;
+  return `${documentPath(input.workspaceId, input.sourceId, input.documentId)}?${params.toString()}`;
 }
 
 export type DocumentInspectorData = {
@@ -185,7 +187,7 @@ function InspectorTabs({
             <dt className="text-caption text-kh-text-muted">Source</dt>
             <dd className="text-kh-text">{data.sourceName}</dd>
             {data.sourcePath?<dd className="mt-2"><CopySourcePath path={data.sourcePath}/></dd>:null}
-            {access.actions.canInspectSources ? <dd className="mt-1"><Link href={`/w/${data.workspaceId}/sources/${data.sourceId}`} className="rounded-md text-kh-link underline underline-offset-4 kh-focus-ring">Manage source</Link></dd> : null}
+            {access.actions.canInspectSources ? <dd className="mt-1"><Link href={workspacePath(data.workspaceId, `/sources/${data.sourceId}`)} className="rounded-md text-kh-link underline underline-offset-4 kh-focus-ring">Manage source</Link></dd> : null}
           </div>
           <div>
             <dt className="text-caption text-kh-text-muted">Status</dt>
@@ -406,7 +408,7 @@ export function DocumentDetailClient({
   /** Headings of the revision on screen, from the same parse that gives them their ids. */
   outline: OutlineEntry[];
 }) {
-  useRefreshOnArrival(`/w/${inspectorData.workspaceId}/knowledge/${inspectorData.sourceId}/${inspectorData.documentId}`);
+  useRefreshOnArrival(documentPath(inspectorData.workspaceId, inspectorData.sourceId, inspectorData.documentId));
   const inspector = useContext(InspectorContext);
   const setDocumentTopbar = useContext(DocumentTopbarContext)?.setDocument;
   const pathname = usePathname();
@@ -495,7 +497,7 @@ export function DocumentDetailClient({
     () => updateShortcuts((previous) => toggleFavoriteDocument(previous, favoriteKey)),
     [updateShortcuts, favoriteKey],
   );
-  const runAction = useActionRunner({ onToggleFavorite: () => toggleFavorite() });
+  const runAction = useActionRunner({ workspaceId: inspectorData.workspaceId, onToggleFavorite: () => toggleFavorite() });
   // Share, Details and the row-only openings already have their own doors in
   // this header; the overflow is for what would otherwise be buried in the tree.
   const headerHidden = useMemo<ReadonlySet<ActionId>>(

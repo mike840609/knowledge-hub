@@ -1,7 +1,8 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isSharedReturn } from "@/lib/auth-paths";
-import { hubSharePath, sharedDocumentParam, sharedSignInTarget } from "@/lib/share-paths";
+import { hubSharePath, sharedDocumentParam, sharedPagePath, sharedSignInTarget, sharedThreadParam, shareTokenParam } from "@/lib/share-paths";
 import { applicationServices } from "@/server/composition";
 import { withoutSitePassword } from "@/server/local-site-password";
 import { sharedOpenTarget } from "@/server/share-read";
@@ -22,17 +23,17 @@ type OpenSharedProps = { params: Promise<{ token: string }>; searchParams?: Prom
  * own reader, never as a Hub document: the recipient has no Workspace access to it.
  */
 export default async function OpenSharedDocument({ params, searchParams }: OpenSharedProps) {
-  const { token } = await params;
+  const token = shareTokenParam((await params).token);
   const query = await searchParams;
   const requested = sharedDocumentParam(query?.d);
   // A discussion to open (a copied "link to discussion"): navigation only, carried to the Hub reader,
   // which shows it only where the reader's own read lists it. A malformed one is dropped, never an error.
-  const thread = sharedDocumentParam(query?.thread) ?? undefined;
+  const thread = sharedThreadParam(query?.thread);
   if (requested === null) notFound();
   // Under the local identity, no password means no caller: the Hub's front door asks for it and comes
   // back here, as a Google sign-in does. The address carries only what the visitor sent, no id of the operator's.
   if (await withoutSitePassword(async () => (await headers()).get("authorization"))) {
-    const here = sharedSignInTarget(`/s/${token}/open`, requested, thread);
+    const here = sharedSignInTarget(`${sharedPagePath(token)}/open`, requested, thread);
     redirect(isSharedReturn(here) ? `/?returnTo=${encodeURIComponent(here)}` : "/");
   }
   const services = applicationServices();
@@ -42,9 +43,9 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
   target ??= await sharedOpenTarget(token, requested, caller.identity.id);
   if (!target) notFound();
   if (target.audience === "NAMED") {
-    const search = new URLSearchParams([...(target.kind !== "DOCUMENT" && target.documentId ? [["d", target.documentId]] : []), ...(thread ? [["thread", thread]] : [])]).toString();
-    redirect(`${hubSharePath(personalWorkspace.id, token)}${search ? `?${search}` : ""}`);
+    const selected = target.kind === "DOCUMENT" ? undefined : target.documentId ?? undefined;
+    redirect(sharedSignInTarget(hubSharePath(personalWorkspace.id, token), selected, thread));
   }
   // An empty folder has nothing to open in the Hub; the reader lands in their own home.
-  redirect(target.documentId ? await sharePlatformDestination(caller, target.documentId, personalWorkspace.id, services.queries) : `/w/${personalWorkspace.id}/home`);
+  redirect(target.documentId ? await sharePlatformDestination(caller, target.documentId, personalWorkspace.id, services.queries) : workspacePath(personalWorkspace.id, "/home"));
 }

@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
+import { shortDocumentId } from "@/lib/hub-paths";
+import { DocumentTopbarContext } from "@/components/shell/document-topbar-context";
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type MouseEventHandler } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -35,8 +37,14 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
   const trees = useSourceTrees(workspaceId, headers);
   const lastSourceId = useRef<string | undefined>(undefined);
 
-  const prefix = `/w/${workspaceId}/knowledge/`;
-  const [sourceId, documentId, action, extra] = pathname.startsWith(prefix) ? pathname.slice(prefix.length).split("/") : [];
+  const active = useContext(DocumentTopbarContext)?.document;
+  const shortId = shortDocumentId(pathname);
+  const prefix = pathname.startsWith("/knowledge/") ? "/knowledge/" : `/w/${workspaceId}/knowledge/`;
+  // The short route deliberately omits the source. Use only the matching,
+  // authorized reader's metadata, never the previous document during a transition.
+  const [sourceId, documentId, action, extra] = shortId && active?.pathname === pathname && active.target.documentId === shortId
+    ? [active.target.sourceId, shortId]
+    : pathname.startsWith(prefix) ? pathname.slice(prefix.length).split("/") : [];
   const source = headers.find((candidate) => candidate.id === sourceId) ?? null;
   const selectedDocumentId = source && (!action || action === "edit") && extra === undefined ? documentId : undefined;
   const routeSourceId = source?.status === "ACTIVE" ? source.id : undefined;
@@ -65,8 +73,8 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
     const intent = (event: Event) => {
       if (cancel || !(event.target instanceof Element)) return;
       const link = event.target.closest<HTMLAnchorElement>("a.kh-tree-document-link");
-      if (!link || !link.pathname.startsWith(prefix)) return;
-      const id = link.pathname.slice(prefix.length).split("/")[0];
+      const id = link?.dataset.sourceId;
+      if (!id) return;
       if (!headers.some(source => source.id === id && source.ownership === "HUB_MANAGED" && source.status === "ACTIVE")) return;
       if (window.requestIdleCallback) {
         const idle = window.requestIdleCallback(warm);
@@ -83,7 +91,7 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
       portal.removeEventListener("focusin", intent);
       cancel?.();
     };
-  }, [portal, confirmed, access.actions.canWrite, headers, prefix]);
+  }, [portal, confirmed, access.actions.canWrite, headers]);
 
   // Changing the container passed to createPortal remounts the explorer.
   // Move one container between slots to keep the scroll element and tree state.

@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { getSyncRunDetail } from "@/server/sync-reading";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { SyncRunDetailView } from "@/components/sources/sync-run-detail";
@@ -20,7 +21,7 @@ export default async function RunPage({
   if (!detail) notFound();
   return (
     <main className="kh-page pb-6">
-      <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}/runs/${runId}`} />
+      <RefreshOnArrival pathname={workspacePath(workspaceId, `/sources/${sourceId}/runs/${runId}`)} />
       <SyncRunDetailView detail={detail} />
     </main>
   );

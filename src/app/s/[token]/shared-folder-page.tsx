@@ -21,7 +21,7 @@ import { buttonClasses } from "@/components/ui/button";
  * Save keeps the folder link, as one entry. Open takes the document being read into the Hub, where
  * ordinary access decides what opens.
  *
- * The Hub's own share reader (`/w/<ws>/shares/<token>`, a named share) draws the same page inside the
+ * The Hub's own share reader (`/shares/<code>` for a personal deployment) draws the same page inside the
  * app shell: `platformEntry` is null there, so it has no brand, Save, Open or footer, and `pagePath`
  * points the tree and the in-folder links at that reader instead of `/s/<token>`.
  */

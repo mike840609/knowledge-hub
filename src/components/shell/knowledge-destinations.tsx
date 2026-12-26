@@ -1,5 +1,6 @@
 "use client";
 
+import { workspaceBase } from "@/lib/hub-paths";
 import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
@@ -15,7 +16,7 @@ export type Destination = {
 };
 
 export function knowledgeDestinations(workspaceId: string, access: WorkspaceAccessView): readonly Destination[] {
-  const prefix = `/w/${workspaceId}`;
+  const prefix = workspaceBase(workspaceId);
   return [
     // Orbit, not Network: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
     { name: "Graph", href: `${prefix}/graph`, Icon: Orbit },

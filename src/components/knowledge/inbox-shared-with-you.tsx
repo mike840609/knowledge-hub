@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -45,7 +46,7 @@ export function InboxSharedWithYou({
       })}
     </ul>
     <div className="flex justify-end">
-      <Link className={buttonClasses({ variant: "link", size: "sm" })} href={`/w/${workspaceId}/shares?tab=saved`}>See all in Shares</Link>
+      <Link className={buttonClasses({ variant: "link", size: "sm" })} href={workspacePath(workspaceId, "/shares?tab=saved")}>See all in Shares</Link>
     </div>
   </section>;
 }

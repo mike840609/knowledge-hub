@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -68,9 +69,9 @@ describe("share routes under the local identity with a site password", () => {
   const D = "0199f500-0000-4000-8000-0000000005b1", THREAD = "0199f500-0000-4000-8000-0000000005b2";
   it.each([
     ["the link", {}, "/s/tok/open"],
-    ["a folder's document", { d: D }, `/s/tok/open?d=${D}`],
+    ["a folder's document", { d: D }, `/s/tok/open?d=${urlCode(D)}`],
     ["a discussion", { thread: THREAD }, `/s/tok/open?thread=${THREAD}`],
-    ["a discussion in a folder's document", { d: D, thread: THREAD }, `/s/tok/open?d=${D}&thread=${THREAD}`],
+    ["a discussion in a folder's document", { d: D, thread: THREAD }, `/s/tok/open?d=${urlCode(D)}&thread=${THREAD}`],
     ["the link when the discussion is malformed", { thread: "//evil" }, "/s/tok/open"],
   ])("without the password, opens the front door and comes back for %s, naming no id of the operator's", async (_label, query, back) => {
     localWithPassword();

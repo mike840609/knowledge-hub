@@ -1,3 +1,4 @@
+import { workspaceBase, workspacePath } from "@/lib/hub-paths";
 import { buttonClasses } from "@/components/ui/button";
 import Link from "next/link";
 import type { SyncRunDetail } from "@/modules/sources/application/get-sync-run-detail";
@@ -8,7 +9,7 @@ import { syncStatusKind, syncStatusLabel } from "@/components/sources/source-lis
 import { changeLabelText } from "@/lib/sync-wording";
 export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
   const { source, run, changes } = detail,
-    base = `/w/${source.workspaceId}`;
+    base = workspaceBase(source.workspaceId);
   const docs=run.summary.documents;
   const documentSummary=docs&&typeof docs==="object" ? docs as Record<string,unknown> : null;
   const count=(key:string)=>typeof documentSummary?.[key]==="number"?documentSummary[key]:"Not recorded";
@@ -38,7 +39,7 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
           Browse this folder
         </Link>
         <Link
-          href={detail.workspaceType === "PERSONAL" ? base : `${base}/sources`}
+          href={detail.workspaceType === "PERSONAL" ? workspacePath(source.workspaceId, "/home") : `${base}/sources`}
         >
           {detail.workspaceType === "PERSONAL"
             ? "Back to My Space"

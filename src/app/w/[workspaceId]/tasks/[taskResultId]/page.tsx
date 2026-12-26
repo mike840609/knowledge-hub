@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
 import { TaskDetail } from "@/components/task-knowledge/task-detail";
@@ -26,7 +27,7 @@ export default async function TaskResultPage({ params, searchParams }: Props) {
     <main className="kh-page pb-6">
       <PageHeader
         location="Task results"
-        locationHref={`/w/${workspaceId}/tasks`}
+        locationHref={workspacePath(workspaceId, "/tasks")}
         title={detail.content.title}
         actions={<TaskLifecycleAction workspaceId={workspaceId} taskResultId={taskResultId} lifecycle={detail.lifecycle} />}
       />

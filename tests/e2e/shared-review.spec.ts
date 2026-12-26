@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3NoSessionOrigin, phase3UnconfiguredOrigin, phase3UserId } from "./fixtures/phase3-identities";
@@ -81,7 +82,7 @@ test("anonymous readers find the discussions open beside the document and are of
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("[data-review-thread]")).toContainText("Open without a click");
   const signIn = page.getByRole("link", { name: "Sign in to comment" });
-  await expect(signIn).toHaveAttribute("href", new RegExp(`/\\?returnTo=${encodeURIComponent(`/s/${token}`)}$`));
+  await expect(signIn).toHaveAttribute("href", new RegExp(`/\\?returnTo=${encodeURIComponent(`/s/${urlCode(token!)}`)}$`));
   // Choosing a passage offers sign-in where a signed-in reader is offered Comment.
   await selectPassage(page, "first");
   await expect(page.locator(".kh-selection-bubble").getByRole("link", { name: "Sign in to comment" })).toBeVisible();

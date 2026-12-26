@@ -1,4 +1,7 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
+import { shareAddress } from "@/lib/share-paths";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -23,7 +26,7 @@ export function SavedSharesView({ workspaceId,model,filterError,discussionsUnrea
   useEffect(()=>setRemoved(new Set()),[model.items]);
   const items=model.items.filter(item=>!removed.has(item.id));
   const filtered=!!model.query.q||model.query.status!=="all"||model.query.page>1;
-  const base=`/w/${workspaceId}/shares`,clear=`${base}?tab=saved`;
+  const base=workspacePath(workspaceId, "/shares"),clear=`${base}?tab=saved`;
   const href=(page:number)=>`${base}?${new URLSearchParams({tab:"saved",q:model.query.q,status:model.query.status,page:String(page)})}`;
   async function remove(id:string){
     if(pending.current)return;
@@ -55,7 +58,7 @@ export function SavedSharesView({ workspaceId,model,filterError,discussionsUnrea
     {items.length>0&&<div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] gap-3 border-b border-kh-border px-3 py-2 text-caption text-kh-text-muted md:grid"><span>Title / shared by</span><span>Saved</span><span>Expires</span><span/></div>}
     <ul aria-label="Saved shares" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:mt-0 md:space-y-0">{items.map(item=><li key={item.id} className="group rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-2">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 md:grid-cols-[minmax(0,1fr)_7rem_7rem_5rem]">
-        <div className="min-w-0">{(()=>{const name=<>{item.kind==="SOURCE"&&<><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted"/><span className="sr-only">Source </span></>}{item.kind==="FOLDER"&&<><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted"/><span className="sr-only">Folder </span></>}<span className="min-w-0 truncate">{item.title}</span></>;return item.path?<Link prefetch={false} data-list-row className="kh-focus-ring flex min-w-0 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.path}>{name}</Link>:<span className="flex min-w-0 items-center gap-1.5 text-body font-medium text-kh-text">{name}</span>;})()}
+        <div className="min-w-0">{(()=>{const name=<>{item.kind==="SOURCE"&&<><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted"/><span className="sr-only">Source </span></>}{item.kind==="FOLDER"&&<><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted"/><span className="sr-only">Folder </span></>}<span className="min-w-0 truncate">{item.title}</span></>;return item.path?<Link prefetch={false} data-list-row className="kh-focus-ring flex min-w-0 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={shareAddress(item.path)}>{name}</Link>:<span className="flex min-w-0 items-center gap-1.5 text-body font-medium text-kh-text">{name}</span>;})()}
           <p className="truncate text-caption text-kh-text-muted">Shared by {item.sharedByName}</p>
           <p className="text-caption text-kh-text-muted">{item.status==="available"?<>Available{item.updatedAt&&<> · Updated <Timestamp value={item.updatedAt}/></>}</>:item.status==="expired"?"Expired":"Link unavailable"}</p>
         </div>

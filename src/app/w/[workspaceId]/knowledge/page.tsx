@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { KnowledgeEmptyState } from "@/components/knowledge/knowledge-empty-state";
 import { KnowledgeLayout } from "@/components/knowledge/knowledge-layout";
 import { redirect, notFound } from "next/navigation";
@@ -17,7 +18,7 @@ export default async function WorkspaceKnowledgePage({
   const sources = await services.queries.listSources(caller, workspaceId);
   if (sources.length === 0) return <KnowledgeLayout><KnowledgeEmptyState /></KnowledgeLayout>;
   const target = await getDefaultKnowledgeTarget(workspaceId);
-  if (target) redirect(`/w/${workspaceId}/knowledge/${target.sourceId}/${target.documentId}`);
+  if (target) redirect(documentPath(workspaceId, target.sourceId, target.documentId));
   const firstByName = [...sources].sort((left, right) =>
     left.name !== right.name
       ? left.name < right.name
@@ -31,7 +32,7 @@ export default async function WorkspaceKnowledgePage({
   )[0];
   if (firstByName) {
     const model = await getKnowledgeExplorerModel(workspaceId, firstByName.id);
-    if (model) redirect(`/w/${workspaceId}/knowledge/${firstByName.id}`);
+    if (model) redirect(workspacePath(workspaceId, `/knowledge/${firstByName.id}`));
   }
   return <KnowledgeEmptyState />;
 }

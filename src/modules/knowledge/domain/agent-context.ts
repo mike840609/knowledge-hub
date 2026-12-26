@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import { formatAgentDiscussion, jsonRecord, type AgentContextDiscussion } from "./agent-context-discussion";
 import { ValidationError } from "./errors";
 import { linkLookupKey, type GraphNode, type LinkGraph, type ResolvedEdge } from "./link-graph";
@@ -87,7 +88,7 @@ export class AgentContextFormatter {
   }
 
   addDocument(doc: AgentContextDocument) {
-    const href = `${this.origin}/w/${this.workspaceId}/knowledge/${doc.sourceId}/${doc.documentId}?revision=${doc.revisionNo}`;
+    const href = `${this.origin}${documentPath(this.workspaceId, doc.sourceId, doc.documentId)}?revision=${doc.revisionNo}`;
     this.append(`\n---\n\n## Document\n\nProvenance: ${jsonRecord({ title: doc.title, source: doc.sourceName, path: doc.sourcePath, documentId: doc.documentId, revisionId: doc.revisionId, revision: doc.revisionNo, updatedAt: doc.updatedAt.toISOString() })}\n\nOriginal: ${href}\n\n${doc.markdown}\n`);
     this.documentCount++;
     this.documentHasDiscussions = false;

@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
@@ -51,14 +52,14 @@ test("a reader mentions someone new on the shared page; the mention and the next
   await page.setViewportSize({ width: 1512, height: 900 });
   await page.goto(`${mentioned}/w/${workspaceId}/inbox`);
   await expect(page.getByRole("link", { name: "Inbox, 1 unread", exact: true })).toBeVisible();
-  const entry = page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${token}?thread=${threadId}"]`);
+  const entry = page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${urlCode(token)}?thread=${threadId}"]`);
   await expect(entry).toContainText("Mentioned you");
   await expect(entry).toContainText(`Phase3 viewer: ${body}`);
   await entry.click();
   const selected = page.getByRole("region", { name: "Selected discussion" });
   await expect(selected.getByText(body, { exact: true })).toBeVisible();
   await selected.getByRole("link", { name: "Open document" }).click();
-  await expect(page).toHaveURL(new RegExp(`/s/${token}\\?thread=${threadId}`));
+  await expect(page).toHaveURL(new RegExp(`/s/${urlCode(token)}\\?thread=${threadId}`));
   const card = page.locator(`[data-review-thread="${threadId}"]`);
   await expect(card).toHaveAttribute("data-active", "");
   await expect(card.getByText(body, { exact: true })).toBeVisible();
@@ -76,11 +77,11 @@ test("a reader mentions someone new on the shared page; the mention and the next
   await expect.poll(unread).toEqual([expect.objectContaining({ kind: "FOLLOW", excerpt: "Owner answer", authorName: "Phase3 reviewOwner", linkAvailable: true })]);
   await page.goto(`${mentioned}/w/${workspaceId}/inbox`);
   await expect(page.getByRole("link", { name: "Inbox, 1 unread", exact: true })).toBeVisible();
-  const followed = page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${token}?thread=${threadId}"]`).filter({ hasText: "Owner answer" });
+  const followed = page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${urlCode(token)}?thread=${threadId}"]`).filter({ hasText: "Owner answer" });
   // A mention that is also followed keeps the stronger relationship on its one row, and the thread is under `Following`.
   await expect(followed).toContainText("Mentioned you");
   await page.getByRole("group", { name: "Inbox relationships" }).getByRole("button", { name: "Following", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${token}?thread=${threadId}"]`)).toContainText("Owner answer");
+  await expect(page.getByRole("list", { name: "Inbox discussions" }).locator(`a[href="/s/${urlCode(token)}?thread=${threadId}"]`)).toContainText("Owner answer");
   // Leave this person's Inbox as it was found for a repeated run.
   expect((await request.post(`${mentioned}/api/review-notifications/inbox`, { headers: { Origin: mentioned }, data: { action: "mark-all-read" } })).ok()).toBe(true);
 });

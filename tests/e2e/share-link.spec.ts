@@ -48,13 +48,13 @@ test.describe("document share link", () => {
     const dialog = page.getByRole("dialog", { name: "Share link" });
     await expect(dialog.getByText("without signing in")).toBeVisible();
     await dialog.getByLabel(/^Label/).fill("for the reader");
-    await dialog.getByRole("button", { name: "Create link" }).click();
+    await dialog.getByRole("button", { name: "Create share link" }).click();
     const item = dialog.locator("[data-share-link]").first();
     await expect(item).toContainText("for the reader", ROUND_TRIP);
     await expect(dialog.getByRole("button", { name: "Revoke", exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Revoke all public links" })).toHaveCount(0);
     const path = await item.getAttribute("data-share-link");
-    expect(path).toMatch(/^\/s\/[0-9a-f-]{36}$/);
+    expect(path).toMatch(/^\/s\/[A-Za-z0-9_-]{21}[AQgw]$/);
 
     const originalDocumentUrl = page.url();
     await page.goto(path!);
