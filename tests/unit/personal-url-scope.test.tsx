@@ -1,4 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { renderToReadableStream } from "react-dom/server";
+import PersonalDocumentLayout from "@/app/(personal)/d/layout";
+import PersonalDocumentPage from "@/app/(personal)/d/[code]/page";
 import { DomainError } from "@/shared/domain/errors";
 import WorkspaceLayout from "@/app/w/[workspaceId]/layout";
 
@@ -9,8 +12,10 @@ const state = vi.hoisted(() => ({ path: "", getDocument: vi.fn(), workspace: vi.
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-hub-path": state.path }) }));
 vi.mock("next/navigation", () => ({
   redirect: (href: string) => { throw new Error("redirect:" + href); },
+  usePathname: () => "/d/AZLzpFtsfY6fASNFZ4mrzQ",
   notFound: () => { throw new Error("notFound"); },
 }));
+vi.mock("@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/page", () => ({ default: () => null }));
 vi.mock("@/components/shell/app-shell", () => ({ AppShell: () => null }));
 vi.mock("@/server/composition", () => ({
   applicationServices: () => ({
@@ -110,4 +115,18 @@ it("marks a personal alias current when a workspace or rollback deployment emits
   expect(currentness("/tasks", { href: `/w/${w}/agents`, within: [`/w/${w}/tasks`] })).toBe("location");
   expect(currentness(`/w/${s}/graph`, { href: `/w/${w}/graph` })).toBeUndefined();
   expect(currentness("/tasks-extra", { href: `/w/${w}/tasks` })).toBeUndefined();
+});
+
+it("waits for a slow denial before the personal document layout can flush a successful shell", async () => {
+  state.getDocument.mockImplementation(async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    throw new DomainError("WORKSPACE_ACCESS_DENIED", "denied");
+  });
+  const stream = renderToReadableStream(
+    <PersonalDocumentLayout>
+      <PersonalDocumentPage params={Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" })} searchParams={Promise.resolve({})} />
+    </PersonalDocumentLayout>,
+    { onError: () => undefined },
+  );
+  await expect(stream).rejects.toThrow("notFound");
 });

@@ -2,6 +2,7 @@ import { CircleAlert, Compass } from "lucide-react";
 import { redirect } from "next/navigation";
 import { auth, signIn } from "@/auth";
 import { isSharedReturn, safeReturnTo } from "@/lib/auth-paths";
+import { documentAnchor, isPrivateDocumentPath } from "@/lib/private-return";
 import { identityProviderKind } from "@/server/config";
 import { buttonClasses } from "@/components/ui/button";
 import { GoogleSignInButton } from "./google-sign-in-button";
@@ -26,10 +27,12 @@ export default async function LoginPage({
   if (await auth()) redirect(target);
 
   const failure = typeof error === "string" && error.length > 0;
+  const returnToDocument = isPrivateDocumentPath(target.split("?", 1)[0]);
 
-  async function continueWithGoogle() {
+  async function continueWithGoogle(form: FormData) {
     "use server";
-    await signIn("google", { redirectTo: target });
+    const anchor = returnToDocument ? documentAnchor(form.get("anchor")) : "";
+    await signIn("google", { redirectTo: target + anchor });
   }
 
   return (
@@ -57,7 +60,7 @@ export default async function LoginPage({
             </p>
           ) : null}
           <form action={continueWithGoogle}>
-            <GoogleSignInButton />
+            <GoogleSignInButton returnToDocument={returnToDocument} />
           </form>
           <div className="my-3 flex items-center [@media(max-height:399px)]:my-1 gap-3 text-body-sm text-kh-text-muted">
             <span className="h-px flex-1 bg-kh-border" />or<span className="h-px flex-1 bg-kh-border" />

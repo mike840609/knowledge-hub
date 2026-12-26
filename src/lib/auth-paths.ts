@@ -1,4 +1,4 @@
-import { isPrivateReturn } from "./private-return";
+import { isPrivateDocumentPath, isPrivateReturn, readingQuery } from "./private-return";
 import { decodeUrlId } from "@/shared/ids/url-id";
 import { isShareReaderPath, readerReturnTarget, SHARED_DOCUMENT_ID, sharedDocumentParam } from "./share-paths";
 
@@ -78,9 +78,10 @@ export function googleGate(input: {
     requested = new URLSearchParams(input.search).get("returnTo") ?? withQuery;
   } else if (safeReturnTo(withQuery) !== withQuery) {
     // A malformed or repeated selector must never become a request for the landing note.
-    requested = isShareReaderPath(input.pathname)
-      ? readerReturnTarget(input.pathname, new URLSearchParams(input.search))
-      : input.pathname;
+    const query = new URLSearchParams(input.search);
+    if (isShareReaderPath(input.pathname)) requested = readerReturnTarget(input.pathname, query);
+    else if (isPrivateDocumentPath(input.pathname)) requested = input.pathname + readingQuery(query);
+    else requested = input.pathname;
   }
   const target = safeReturnTo(requested);
   return { kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}` };

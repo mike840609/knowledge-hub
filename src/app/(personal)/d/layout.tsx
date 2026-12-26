@@ -1,3 +1,1 @@
-import { KnowledgeLayout } from "@/components/knowledge/knowledge-layout";
-
-export default KnowledgeLayout;
+export { KnowledgePane as default } from "@/components/knowledge/knowledge-layout";

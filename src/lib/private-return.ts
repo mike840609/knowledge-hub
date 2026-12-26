@@ -1,10 +1,29 @@
+import { headingSlug } from "@/shared/markdown/heading-slug";
 import { MAX_TITLE_LENGTH } from "./markdown-limits";
 import { isUuid } from "@/shared/ids/uuid";
 import { isNewNotePath, isPersonalPage, shortDocumentId } from "./hub-paths";
 
+const MAX_ENCODED_ANCHOR = 1536;
 const LEGACY_DOCUMENT = /^\/w\/[a-z0-9-]+\/knowledge\/[a-z0-9-]+\/[a-z0-9-]+(?:\/edit)?$/i;
 const POSITIVE = /^[1-9]\d*$/;
 const SYNC_FILTER = /^(?:folders|successful|failed|pending)$/;
+
+export function isPrivateDocumentPath(path: string): boolean {
+  return LEGACY_DOCUMENT.test(path) || !!shortDocumentId(path);
+}
+
+/** Keep only generated heading and kh-block IDs. Bound their encoded size for the Auth.js callback cookie. */
+export function documentAnchor(hash: unknown): string {
+  if (typeof hash !== "string" || !hash.startsWith("#") || hash.length > MAX_ENCODED_ANCHOR + 1) return "";
+  try {
+    const id = decodeURIComponent(hash.slice(1));
+    if (headingSlug(id) !== id) return "";
+    const encoded = encodeURIComponent(id);
+    return encoded.length <= MAX_ENCODED_ANCHOR ? "#" + encoded : "";
+  } catch {
+    return "";
+  }
+}
 
 /** Only parameters consumed by the requested page can survive an authentication round trip. */
 function accepts(page: string, key: string, value: string): boolean {
@@ -55,11 +74,12 @@ function accepts(page: string, key: string, value: string): boolean {
   }
 }
 
-/** The old edit page now opens the reader. Keep only valid reading controls. */
-export function readingQuery(query: Record<string, string | string[] | undefined>): string {
+/** Rebuild a reader query for old edit bookmarks and filtered sign-in destinations. */
+export function readingQuery(query: Record<string, string | string[] | undefined> | URLSearchParams): string {
   const search = new URLSearchParams();
   for (const key of ["includeArchived", "revision", "graph", "thread"]) {
-    const value = query[key];
+    const values = query instanceof URLSearchParams ? query.getAll(key) : query[key];
+    const value = Array.isArray(values) && values.length === 1 ? values[0] : values;
     if (typeof value === "string" && accepts("/d", key, value)) search.set(key, value);
   }
   return search.size ? "?" + search.toString() : "";
@@ -69,7 +89,7 @@ export function isPrivateReturn(destination: string): boolean {
   const [path, query, extra] = destination.split("?");
   if (extra !== undefined) return false;
   // Classify the original destination without rewriting it or removing its authorization scope.
-  const document = LEGACY_DOCUMENT.test(path) || !!shortDocumentId(path);
+  const document = isPrivateDocumentPath(path);
   const page = document ? "/d"
     : isNewNotePath(path) ? "/new"
     : /^\/w\/[a-z0-9-]+\/home$/i.test(path) ? "/"

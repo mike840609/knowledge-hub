@@ -149,3 +149,13 @@ describe("signed-out navigation to a filtered destination", () => {
     expect(safeReturnTo(`/w/${workspace}${page}`)).toBe("/");
   });
 });
+
+it.each([`/d/${code}`, `/w/${workspace}/knowledge/${source}/${documentId}/edit`])(
+  "retains unambiguous reading controls when an extra parameter accompanies %s through Google sign-in", pathname => {
+    const search = `?revision=2&includeArchived=true&graph=1&graph=2&thread=${source}&utm_source=mail`;
+    expect(safeReturnTo(pathname + search)).toBe("/");
+    const target = pathname + `?includeArchived=true&revision=2&thread=${source}`;
+    expect(googleGate({ pathname, search, hasSession: false }))
+      .toEqual({ kind: "redirect", location: `/login?returnTo=${encodeURIComponent(target)}` });
+  },
+);
