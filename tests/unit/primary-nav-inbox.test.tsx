@@ -19,7 +19,7 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
   useWorkspaceAuthorization: () => ({
     access: {
       workspace: { type: "PERSONAL" },
-      actions: { canInspectSources: true, canSearch: true, canOpenSettings: true },
+      actions: { canInspectSources: true, canSearch: true },
     },
   }),
 }));

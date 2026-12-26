@@ -1,3 +1,4 @@
+import { urlId } from "@/shared/ids/url-id";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -100,7 +101,7 @@ describe("the owner discussion summary", () => {
   it.each(["note", "source"])("keeps discussion links readable after archiving the owner's %s", async scope => {
     const f = await fixture();
     const inbox = () => f.service.listInbox(f.owner, { kind: "owner", status: "all", unread: false });
-    const note = `/w/${f.workspace.id}/knowledge/${f.sourceId}/${f.documentId}`;
+    const note = `/d/${urlId(f.documentId)}`;
     const active = await inbox();
     expect(active.discussions[0].href).toBe(note + "?thread=" + f.thread.id);
     if (scope === "source") await new SourceApplicationService(f.uow).archiveSource(f.owner, f.sourceId);

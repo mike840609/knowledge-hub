@@ -61,7 +61,10 @@ export class DocumentReviewService {
   }
   /** The `AGENT_DOCUMENTS` document the credential's owner may read: the Source role, pinned My Space and ACTIVE checks (spec §4.3, §4.4). */
   private async agentDocumentScope(r:KnowledgeRepositories,caller:CallerContext,documentId:string) {
-    const s=await this.ownerScope(r,caller,documentId,false);
+    const s=await this.ownerScope(r,caller,documentId,false).catch(error => {
+      if (error instanceof ShareLinkNotFoundError) throw new DocumentNotFoundError();
+      throw error;
+    });
     if(s.source.sourceRole!=="AGENT_DOCUMENTS" || !caller.personalWorkspaceOnly || s.source.workspaceId!==caller.personalWorkspaceOnly
       || s.source.status!=="ACTIVE" || s.document.status!=="ACTIVE") throw new DocumentNotFoundError();
     const revision=await r.revisions.findCurrent(documentId);

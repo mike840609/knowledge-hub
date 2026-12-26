@@ -258,7 +258,7 @@ describe("Phase 3 canonical import/content lock hierarchy (Task 10)", () => {
     const second = markdownEntry("m1", "docs/b.md", "# B\n\nbody\n");
     const [left, right] = await Promise.all([
       importServices(pool).create.createInitial(caller, { workspaceId, sourceName: "Wiki A", rootName: "a", manifest: [first.manifest] }),
-      importServices(poolB).create.createInitial({ ...caller, identity: { ...editor } }, { workspaceId, sourceName: "Wiki B", rootName: "b", manifest: [second.manifest] }),
+      importServices(poolB).create.createInitial(caller, { workspaceId, sourceName: "Wiki B", rootName: "b", manifest: [second.manifest] }),
     ]);
     expect(left.state).toBe("BUILDING");
     expect(right.state).toBe("BUILDING");

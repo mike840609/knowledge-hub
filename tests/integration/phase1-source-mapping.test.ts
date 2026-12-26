@@ -66,9 +66,9 @@ type MappingScope = {
   hubFolderId: string;
 };
 
-async function setupMappingScope(): Promise<MappingScope> {
-  owner.id = uuidv7();
-  owner.emp_id = owner.id;
+async function setupMappingScope(ownerIdentity = owner): Promise<MappingScope> {
+  ownerIdentity.id = uuidv7();
+  ownerIdentity.emp_id = ownerIdentity.id;
   const workspaceId = uuidv7();
   const managedSourceId = uuidv7();
   const managedFolderId = uuidv7();
@@ -76,24 +76,24 @@ async function setupMappingScope(): Promise<MappingScope> {
   const hubFolderId = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-    await repositories.users.upsertIdentity(owner);
+    await repositories.users.upsertIdentity(ownerIdentity);
     await repositories.users.upsertIdentity(outsider);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: ownerIdentity.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: ownerIdentity.id, now }));
     await repositories.sources.insert({
       id: managedSourceId, name: "Managed Source", workspaceId, sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED",
-      status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
+      status: "ACTIVE", syncVersion: 0, createdBy: ownerIdentity.id, updatedBy: ownerIdentity.id,
       archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
     await repositories.sources.insert({
       id: hubSourceId, name: "Hub Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
-      status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
+      status: "ACTIVE", syncVersion: 0, createdBy: ownerIdentity.id, updatedBy: ownerIdentity.id,
       archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
     for (const [folderId, sourceId] of [[managedFolderId, managedSourceId], [hubFolderId, hubSourceId]] as const) {
       await repositories.tree.insert({
         id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Root",
-        documentId: null, position: 0, status: "ACTIVE", updatedBy: owner.id, archivedBy: null, archivedAt: null,
+        documentId: null, position: 0, status: "ACTIVE", updatedBy: ownerIdentity.id, archivedBy: null, archivedAt: null,
       });
     }
   });
@@ -137,7 +137,8 @@ describe("source entry mapping primitives", () => {
 
   it("rejects duplicate external IDs in one source but allows them across sources", async () => {
     const scope = await setupMappingScope();
-    const first = await setupMappingScope();
+    const firstOwner = { ...owner };
+    const first = await setupMappingScope(firstOwner);
     const caller = callerFromIdentity(owner);
     const externalId = `dupe-${uuidv7()}`;
     await new MariaDbUnitOfWork(pool).run(async (repositories) => {
@@ -153,7 +154,7 @@ describe("source entry mapping primitives", () => {
         mapping: { sourceEntryId: uuidv7(), externalId, sourcePath: "docs/second.md" },
       })).rejects.toBeInstanceOf(SourceEntryConflictError);
       const other = bindSourceProjection(repositories, { id: first.managedSourceId, workspaceId: first.workspaceId });
-      await other.projectDocument(callerFromIdentity(owner), {
+      await other.projectDocument(callerFromIdentity(firstOwner), {
         sourceId: first.managedSourceId, parentId: first.managedFolderId,
         title: "Other", markdown: "c", metadata: {},
         mapping: { sourceEntryId: uuidv7(), externalId, sourcePath: "docs/other.md" },
@@ -276,7 +277,7 @@ describe("source projection authority", () => {
 
   it("never lets input data override the bound source or the explicit caller", async () => {
     const scope = await setupMappingScope();
-    const other = await setupMappingScope();
+    const other = await setupMappingScope({ ...owner });
     const caller = callerFromIdentity(owner);
     const { treeNodeId } = await new MariaDbUnitOfWork(pool).run(async (repositories) => {
       const projection = bindSourceProjection(repositories, { id: scope.managedSourceId, workspaceId: scope.workspaceId });
@@ -363,7 +364,7 @@ describe("source projection authority", () => {
 
   it("moves projected nodes with hierarchy-only changes and rejects unauthorized or cross-source moves", async () => {
     const scope = await setupMappingScope();
-    const other = await setupMappingScope();
+    const other = await setupMappingScope({ ...owner });
     const caller = callerFromIdentity(owner);
     const created = await new MariaDbUnitOfWork(pool).run(async (repositories) => {
       const projection = bindSourceProjection(repositories, { id: scope.managedSourceId, workspaceId: scope.workspaceId });

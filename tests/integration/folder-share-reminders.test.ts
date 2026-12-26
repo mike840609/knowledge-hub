@@ -106,7 +106,7 @@ describe("listOpenFolderLinks", () => {
     await expect(f.shares.listOpenFolderLinks(f.stranger.caller, f.owner.workspaceId)).rejects.toMatchObject(refused);
     await expect(f.shares.listOpenFolderLinks(f.owner.caller, f.stranger.workspaceId)).rejects.toMatchObject(refused);
     const member = await memberOf(f.owner.workspaceId, f.uow);
-    await expect(f.shares.listOpenFolderLinks(member, f.owner.workspaceId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await expect(f.shares.listOpenFolderLinks(member, f.owner.workspaceId)).rejects.toMatchObject(refused);
   });
 });
 
@@ -149,7 +149,7 @@ describe("foldersSharingDocument", () => {
     await f.shares.createForFolder(f.owner.caller, { folderNodeId: f.handbook });
     await expect(f.shares.foldersSharingDocument(f.stranger.caller, f.welcome.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     const member = await memberOf(f.owner.workspaceId, f.uow);
-    await expect(f.shares.foldersSharingDocument(member, f.welcome.documentId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await expect(f.shares.foldersSharingDocument(member, f.welcome.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     await expect(f.shares.foldersSharingDocument(f.owner.caller, uuidv7())).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 });

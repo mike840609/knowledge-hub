@@ -440,7 +440,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       label: "Copy private link",
       group: "document",
       icon: "copy-link",
-      keywords: ["share", "url", "address"],
+      keywords: ["copy link", "share", "url", "address"],
       section: "keep",
       // The palette's target is the document being read, so this is also
       // "copy a link to this page" — which has no other home.

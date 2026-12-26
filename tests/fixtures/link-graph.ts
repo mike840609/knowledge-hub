@@ -1,4 +1,3 @@
-import { beforeEach } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -22,10 +21,10 @@ export let linkOwner = freshOwner();
 export let linkCaller = callerFromIdentity(linkOwner);
 
 // These suites keep the same database across cases. Give each case an isolated catalog.
-beforeEach(() => {
+export function resetLinkOwner() {
   linkOwner = freshOwner();
   linkCaller = callerFromIdentity(linkOwner);
-});
+}
 
 export const linkOutsider: UserIdentity = { id: "0199f500-0000-7000-8000-000000000002", emp_id: "LINK-OUT", name: "Link Outsider", org_code: "HRSD" };
 

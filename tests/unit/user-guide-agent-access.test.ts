@@ -7,7 +7,8 @@ describe("user guide: agent read access", () => {
       const tasks = userGuideContent(locale).sections.find(section => section.id === "tasks");
       const text = JSON.stringify(tasks?.details);
       for (const command of ["/hub-search", "/hub-read"]) expect(text).toContain(command);
-      expect(text).toContain("Team");
+      expect(text).toContain("My Space");
+      expect(text).not.toContain("Team");
       expect(text).toContain("Revoke");
       for (const command of ["/hub-push", "/hub-feedback", "/hub-revise"]) expect(text).toContain(command);
       expect(text).toContain(locale === "en" ? "create and update documents in Agent Documents (/hub-push) and changes no other document" : "只能在 My Space 的 Agent Documents 中建立與更新文件");

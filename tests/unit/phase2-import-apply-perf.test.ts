@@ -98,9 +98,6 @@ function stubRepositories(source: KnowledgeSource) {
     workspaceMemberships: {
       find: async () => ({ workspaceId: source.workspaceId, userId: "user-1", membershipSource: "SYSTEM_PERSONAL", role: "OWNER" as const }),
     },
-    groupMappings: {
-      listByWorkspace: async () => [],
-    },
     tree: {
       insert: async (node: KnowledgeTreeNode) => {
         nodes.set(node.id, { ...node, title: null, documentStatus: "ACTIVE", currentRevisionId: null });

@@ -301,8 +301,7 @@ export function DocumentComposer({
     return () => { live = false; restoreTried.current = false; remote?.dispose(); };
   }, [hydrated, currentRevisionId, access.workspace.id, access.workspace.type]);
 
-  // Warn while text has not reached durable account storage. Legacy Team drafts
-  // remain tab-scoped and therefore still warn before leaving.
+  // Warn until the draft reaches durable account storage.
   useEffect(() => {
     if (!dirty || (persistent.current && draftStatus === "saved")) return;
     const warn = (event: BeforeUnloadEvent) => {

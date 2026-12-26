@@ -130,7 +130,7 @@ describe("knowledge query workspace access", () => {
     const member = callerFromIdentity(rdMember);
     const listed = await workspaces.listWorkspaces(member);
     expect(listed.map((workspace) => workspace.id)).toEqual([scope.workspaceY]);
-    await expect(queries.listSources(member, scope.workspaceX)).resolves.toHaveLength(1);
+    await expect(queries.listSources(member, scope.workspaceX)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
     await expect(queries.listSources(member, scope.workspaceY)).resolves.toEqual([]);
   });
 
@@ -357,7 +357,7 @@ describe("Home metadata summaries", () => {
     expect(summaries[0]).toMatchObject({ documentId: scope.documentId, sourceId: scope.sourceX, title: "Secret Title", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE" });
     expect(summaries[0].updatedAt).toBeInstanceOf(Date);
     expect(summaries[0]).not.toHaveProperty("markdown");
-    await expect(queries.listDocumentSummaries(member, scope.workspaceY)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+    await expect(queries.listDocumentSummaries(member, scope.workspaceY)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await expect(queries.listDocumentSummaries(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await hub.archiveDocument(member, scope.documentId);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);

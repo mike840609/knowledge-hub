@@ -10,7 +10,7 @@ import { FinalizeFolderImportService } from "@/modules/sources/application/final
 import { ApplyFolderImportService } from "@/modules/sources/application/apply-folder-import";
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import type { ImportApplyFailurePoint } from "@/modules/sources/application/source-import-plan-executor";
-import { createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
+import { resetFixtureOwner, createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 
 let pool: Pool;
 const now = new Date("2026-09-12T13:30:00.000Z");
@@ -19,6 +19,7 @@ const clock = () => new Date(now);
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { await pool.end(); });
 beforeEach(async () => {
+  resetFixtureOwner();
   await pool.query("DELETE FROM source_import_snapshot_entries");
   await pool.query("DELETE FROM source_import_snapshots");
 });

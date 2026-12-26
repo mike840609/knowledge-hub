@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { LINK_EXTRACTOR_VERSION, extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import {
-  hubDocument,
+  resetLinkOwner, hubDocument,
   linkOwner,
   managedDocument,
   provisionLinkDatabase,
@@ -14,6 +14,7 @@ import {
 
 let pool: Pool;
 let dispose: () => Promise<void>;
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
 });

@@ -1,6 +1,6 @@
 import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -16,17 +16,18 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { restoreRevision } from "@/modules/knowledge/application/restore-revision";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { hubDocument, linkOutsider, linkOwner, managedDocument, setupLinkScope, type LinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, linkCaller as owner, hubDocument, linkOutsider, linkOwner, managedDocument, setupLinkScope, type LinkScope } from "../fixtures/link-graph";
 import { seedMySpace } from "./task-knowledge-fixtures";
 
 let pool: Pool;
+beforeEach(resetLinkOwner);
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { await pool.end(); });
 
 const uow = () => new MariaDbUnitOfWork(pool);
 const hub = () => new HubKnowledgeCommandServiceImpl(uow());
 const queries = () => new KnowledgeQueryServiceImpl(uow());
-import { linkCaller as owner } from "../fixtures/link-graph";
+
 const outsider = callerFromIdentity(linkOutsider);
 const LOCKED = { code: "DOCUMENT_LOCKED" };
 

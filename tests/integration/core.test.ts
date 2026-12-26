@@ -11,7 +11,7 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { DocumentNotFoundError, IdentityError, CrossSourceMoveError, RevisionConflictError, SourceReadOnlyError } from "@/modules/knowledge/domain/errors";
 import type { SourcePolicy } from "@/modules/knowledge/domain/source-policy";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
-import { createDocumentFixture, createDocumentForAnySource, createEntryFixture, createSourceFixture, ensureUser, fixtureCaller, fixtureIdentity, secondFixtureIdentity } from "../fixtures/knowledge";
+import { createDocumentFixture, createDocumentForAnySource, createEntryFixture, createSourceFixture, ensureUser, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 import { DEV_FIXTURE_IDS, seedDevelopmentDatabase } from "../../scripts/db/seed";
 
 let pool: Pool;
@@ -257,7 +257,6 @@ describe("Knowledge application transactions", () => {
     const fixture = await createSourceFixture(pool);
     const folderB = "0199f000-0000-7000-8000-000000000991";
     await new MariaDbUnitOfWork(pool).run(async ({ tree }) => tree.insert({ id: folderB, sourceId: fixture.source.id, parentId: null, nodeType: "FOLDER", name: "Folder B", documentId: null, position: 1, status: "ACTIVE", updatedBy: fixtureIdentity.id, archivedBy: null, archivedAt: null }));
-    await ensureUser(pool, secondFixtureIdentity);
     let firstLocked!: () => void;
     let secondReached!: () => void;
     const firstLock = new Promise<void>((resolve) => { firstLocked = resolve; });
@@ -274,7 +273,7 @@ describe("Knowledge application transactions", () => {
     }));
     const moveA = serviceA.moveTreeNode(fixtureCaller(), { nodeId: fixture.folderId, newParentId: folderB, newPosition: 0 });
     await firstLock;
-    const moveB = serviceB.moveTreeNode(fixtureCaller(secondFixtureIdentity), { nodeId: folderB, newParentId: fixture.folderId, newPosition: 0 });
+    const moveB = serviceB.moveTreeNode(fixtureCaller(), { nodeId: folderB, newParentId: fixture.folderId, newPosition: 0 });
     const moves = await Promise.allSettled([moveA, moveB]);
     expect(moves.filter((result) => result.status === "fulfilled")).toHaveLength(1);
     const nodes = await new MariaDbUnitOfWork(pool).run(async ({ tree }) => tree.listBySource(fixture.source.id));
@@ -286,7 +285,7 @@ describe("Knowledge application transactions", () => {
     const revisionServiceB = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
     const revisions = await Promise.allSettled([
       revisionServiceA.createRevision(fixtureCaller(), { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "A", markdown: "A", metadata: {} }),
-      revisionServiceB.createRevision(fixtureCaller(secondFixtureIdentity), { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "B", markdown: "B", metadata: {} }),
+      revisionServiceB.createRevision(fixtureCaller(), { documentId: doc.documentId, expectedCurrentRevisionId: doc.revisionId, title: "B", markdown: "B", metadata: {} }),
     ]);
     const fulfilled = revisions.filter((result): result is PromiseFulfilledResult<{ revisionId: string; revisionNo: number; changed: boolean }> => result.status === "fulfilled");
     const rejected = revisions.filter((result): result is PromiseRejectedResult => result.status === "rejected");

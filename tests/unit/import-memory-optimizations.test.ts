@@ -297,7 +297,6 @@ describe("FinalizeFolderImportService staged rawMarkdown release", () => {
       },
       workspaceAccess: { requireMembership: async () => undefined },
       workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
-      groupMappings: { listByWorkspace: async () => [] },
     } as unknown as SourceRepositories;
     const uow: SourceUnitOfWork = {
       async run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
@@ -362,7 +361,6 @@ function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], list
     sources: { lockById: async () => null, findById: async () => null },
     workspaceAccess: { requireMembership: async () => undefined },
     workspaceMemberships: { find: async () => null },
-    groupMappings: { listByWorkspace: async () => [] },
     workspaces: { lockSharedById: async () => null, findById: async () => null },
   } as unknown as SourceRepositories;
   return {

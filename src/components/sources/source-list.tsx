@@ -43,7 +43,7 @@ const NOTHING_MATCHES: Record<SourceSyncFilterView["filter"], string> = {
 
 /**
  * Why each Source needs attention. My Space asks the rule Home counts with, so the number there and the rows here
- * agree (2026-12-26-one-attention-rule-design.md); a team has no freshness preference, so only a run can ask for it.
+ * agree (2026-12-26-one-attention-rule-design.md). Without a freshness preference, only a run can ask for it.
  */
 function attentionOf(items: SourceListItemModel[], freshness: { preference: FreshnessPreference; now: string } | null): Map<string, AttentionStatus> {
   if (freshness) return new Map(knowledgeFreshness(items, freshness.preference.thresholdDays, new Date(freshness.now)).map(reminder => [reminder.sourceId, reminder.status]));

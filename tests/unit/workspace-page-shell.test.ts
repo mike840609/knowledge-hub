@@ -15,15 +15,12 @@ describe("pages inside the shell", () => {
   });
 
   it("name the tab, unless they only redirect", () => {
-    const settings = join(WORKSPACE, "settings");
-    const unnamed = files(WORKSPACE).filter((file) => file.endsWith("page.tsx") && !file.includes("@modal") && !file.startsWith(settings)).filter((file) =>
+    const unnamed = files(WORKSPACE).filter((file) => file.endsWith("page.tsx") && !file.includes("@modal")).filter((file) =>
       !/export const metadata|export async function generateMetadata|<TabTitle /.test(readFileSync(file, "utf8")));
     // Listed, not guessed from the source: a page may redirect on one branch and draw on another.
     expect(unnamed.map((file) => file.slice(WORKSPACE.length + 1, -"/page.tsx".length)).sort()).toEqual([
       "help", "knowledge/[sourceId]/[documentId]/edit", "link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup",
     ]);
-    // Settings' tabs are one page to the reader: their layout names them all.
-    expect(readFileSync(join(settings, "layout.tsx"), "utf8")).toContain("export const metadata");
     expect(readFileSync("src/app/help/page.tsx", "utf8")).toContain("export async function generateMetadata");
   });
 

@@ -101,11 +101,7 @@ export type ShareLinkValidityInput = {
   workspaceLifecycle: LifecycleStatus | null | undefined;
   /** The owning workspace's `personal_owner_user_id`: a link stands only while its creator owns that My Space. */
   workspaceOwnerUserId: string | null | undefined;
-  /**
-   * The creator's DIRECT role on the owning workspace: `undefined` means no
-   * row. Group grants cannot be evaluated here — they live in the creator's
-   * session, which a viewer does not have (spec §5.2).
-   */
+  /** Only the system-provisioned personal membership counts toward share validity. */
   creatorDirectRole: WorkspaceRole | null | undefined;
   now: Date;
 };

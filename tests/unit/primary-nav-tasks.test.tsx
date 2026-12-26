@@ -18,7 +18,7 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
   useWorkspaceAuthorization: () => ({
     access: {
       workspace: { type: state.type },
-      actions: { canInspectSources: state.canInspectSources, canSearch: true, canOpenSettings: true },
+      actions: { canInspectSources: state.canInspectSources, canSearch: true },
     },
   }),
 }));

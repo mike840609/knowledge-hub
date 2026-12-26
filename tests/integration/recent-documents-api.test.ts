@@ -135,7 +135,7 @@ describe("GET /api/workspaces/:id/recent-documents", () => {
     expect(body.hits.map((hit: { documentId: string }) => hit.documentId)).toEqual([keep.documentId]);
   });
 
-  it("does not list a document of another workspace, even one the caller can read there", async () => {
+  it("does not list a document of another workspace, even with a stale grant", async () => {
     const mine = await world();
     const theirs = await world();
     const mineDocument = await makeDocument(mine, "Mine");
@@ -144,7 +144,10 @@ describe("GET /api/workspaces/:id/recent-documents", () => {
     const inMine = await recentOf(mine.owner, mine.workspaceId, [theirDocument.documentId, mineDocument.documentId]);
     expect(inMine.body.hits.map((hit: { title: string }) => hit.title)).toEqual(["Mine"]);
     const inTheirs = await recentOf(mine.owner, theirs.workspaceId, [theirDocument.documentId, mineDocument.documentId]);
-    expect(inTheirs.body.hits.map((hit: { title: string }) => hit.title)).toEqual(["Theirs"]);
+    expect(inTheirs.response.status).toBe(404);
+    expect(inTheirs.text).not.toContain(theirDocument.documentId);
+    const asOwner = await recentOf(theirs.owner, theirs.workspaceId, [theirDocument.documentId, mineDocument.documentId]);
+    expect(asOwner.body.hits.map((hit: { title: string }) => hit.title)).toEqual(["Theirs"]);
   });
 
   it("hides documents from legacy viewers", async () => {

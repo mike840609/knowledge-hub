@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
@@ -6,7 +6,7 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { DocumentNotFoundError, RevisionNotFoundError } from "@/modules/knowledge/domain/errors";
 import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
 import {
-  hubDocument,
+  resetLinkOwner, linkCaller as owner, hubDocument,
   linkOutsider,
   linkOwner,
   managedDocument,
@@ -18,9 +18,10 @@ import {
 let pool: Pool;
 let dispose: () => Promise<void>;
 let service: KnowledgeLinkServiceImpl;
-import { linkCaller as owner } from "../fixtures/link-graph";
+
 const outsider = callerFromIdentity(linkOutsider);
 
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
   service = new KnowledgeLinkServiceImpl(new MariaDbUnitOfWork(pool));

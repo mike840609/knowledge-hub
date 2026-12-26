@@ -9,7 +9,15 @@ import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/works
 import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
-export const fixtureIdentity: UserIdentity = { id: "0199f000-0000-7000-8000-000000000011", emp_id: "FIXTURE-0011", name: "Fixture User", org_code: "FIXTURE" };
+// A personal account owns exactly one workspace. Isolate suites sharing the same database.
+function freshOwner(): UserIdentity {
+  const id = uuidv7();
+  return { id, emp_id: id, name: "Fixture User", org_code: "FIXTURE" };
+}
+export let fixtureIdentity = freshOwner();
+export function resetFixtureOwner() {
+  fixtureIdentity = freshOwner();
+}
 export const secondFixtureIdentity: UserIdentity = { id: "0199f000-0000-7000-8000-000000000012", emp_id: "FIXTURE-0012", name: "Fixture User Two", org_code: "FIXTURE" };
 
 export function fixtureCaller(identity = fixtureIdentity) {
@@ -21,29 +29,30 @@ export async function ensureUser(pool: Pool, identity: UserIdentity): Promise<vo
   await uow.run(async ({ users }) => users.upsertIdentity(identity));
 }
 
-export async function createSourceFixture(pool: Pool, options: { managed?: boolean; orgCode?: string; workspaceId?: string } = {}): Promise<{ source: KnowledgeSource; folderId: string; workspaceId: string }> {
+export async function createSourceFixture(pool: Pool, options: { owner?: UserIdentity; managed?: boolean; orgCode?: string; workspaceId?: string } = {}): Promise<{ source: KnowledgeSource; folderId: string; workspaceId: string }> {
+  const owner = options.owner ?? fixtureIdentity;
   const uow = new MariaDbUnitOfWork(pool);
   const sourceId = uuidv7();
   const folderId = uuidv7();
-  const existing = await new MariaDbUnitOfWork(pool).read(r => r.workspaces.findPersonalByOwnerUserId(fixtureIdentity.id));
+  const existing = await new MariaDbUnitOfWork(pool).read(r => r.workspaces.findPersonalByOwnerUserId(owner.id));
   const workspaceId = existing?.id ?? options.workspaceId ?? uuidv7();
   const now = new Date();
   const source: KnowledgeSource = {
     id: sourceId, name: options.managed ? "Managed Fixture Source" : "Hub Fixture Source", workspaceId,
     sourceType: options.managed ? "FOLDER_SYNC" : "HUB", ownership: options.managed ? "SOURCE_MANAGED" : "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
-    createdBy: fixtureIdentity.id, updatedBy: fixtureIdentity.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
+    createdBy: owner.id, updatedBy: owner.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
   };
   await uow.run(async (repositories) => {
-    await repositories.users.upsertIdentity(fixtureIdentity);
-    await repositories.users.upsertIdentity(secondFixtureIdentity);
+    await repositories.users.upsertIdentity(owner);
+    if (owner.id !== secondFixtureIdentity.id) await repositories.users.upsertIdentity(secondFixtureIdentity);
     if (!existing) {
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: fixtureIdentity.id, now }));
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     }
-    if (!(await repositories.workspaceMemberships.find(workspaceId, fixtureIdentity.id))) {
-      await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: fixtureIdentity.id, now }));
+    if (!(await repositories.workspaceMemberships.find(workspaceId, owner.id))) {
+      await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     }
     await repositories.sources.insert(source);
-    await repositories.tree.insert({ id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Fixture Folder", documentId: null, position: 0, status: "ACTIVE", updatedBy: fixtureIdentity.id, archivedBy: null, archivedAt: null });
+    await repositories.tree.insert({ id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Fixture Folder", documentId: null, position: 0, status: "ACTIVE", updatedBy: owner.id, archivedBy: null, archivedAt: null });
   });
   return { source, folderId, workspaceId };
 }

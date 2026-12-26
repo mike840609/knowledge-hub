@@ -6,7 +6,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { ensureDefaultHubSource, DEFAULT_HUB_SOURCE_NAME } from "@/modules/sources/application/ensure-default-hub-source";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
-import { createSourceFixture, fixtureCaller, fixtureIdentity, secondFixtureIdentity } from "../fixtures/knowledge";
+import { createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
 /**
@@ -244,10 +244,10 @@ describe("what a writer reads after waiting", () => {
       // Order: the writer reads membership (still a member), then governance holds the row
       // and deletes the membership, then the writer asks for the lock and waits behind it.
       const write = new MariaDbUnitOfWork(pool).run(async (repositories) => {
-        expect(await repositories.workspaceMemberships.find(fixture.workspaceId, secondFixtureIdentity.id)).not.toBeNull();
+        expect(await repositories.workspaceMemberships.find(fixture.workspaceId, fixtureIdentity.id)).not.toBeNull();
         readBeforeLock();
         await mayLock;
-        await lockWorkspaceForMutation(repositories, fixtureCaller(secondFixtureIdentity), fixture.workspaceId, "content-write");
+        await lockWorkspaceForMutation(repositories, fixtureCaller(), fixture.workspaceId, "content-write");
       });
       // Attach the rejection handler before releasing either barrier: CI may finish
       // the writer before the test resumes after governance commits.
@@ -255,7 +255,7 @@ describe("what a writer reads after waiting", () => {
       await hasRead;
       await governance.beginTransaction();
       await governance.query("SELECT id FROM workspaces WHERE id = ? FOR UPDATE", [fixture.workspaceId]);
-      await governance.query("DELETE FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [fixture.workspaceId, secondFixtureIdentity.id]);
+      await governance.query("DELETE FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [fixture.workspaceId, fixtureIdentity.id]);
       goLock();
       await new Promise((resolve) => setTimeout(resolve, 300));
       await governance.commit();

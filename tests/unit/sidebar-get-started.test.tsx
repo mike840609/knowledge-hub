@@ -5,7 +5,7 @@ import type { ActionContext } from "@/components/actions/action-registry";
 import { SidebarGetStarted, hasNoDocuments, startActions } from "@/components/knowledge/sidebar-get-started";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 
-const can = { canWrite: true, canImport: true, canSearch: true, canInspectSources: true, canOpenSettings: true };
+const can = { canWrite: true, canImport: true, canSearch: true, canInspectSources: true };
 const context = (overrides: Partial<Omit<ActionContext, "onboarding">> = {}) => ({ workspaceId: "w1", workspaceType: "TEAM" as const, isPersonalOwner: false, can, confirmed: true, ...overrides });
 const render = (overrides: Partial<Omit<ActionContext, "onboarding">> = {}) => renderToStaticMarkup(createElement(SidebarGetStarted, { actions: startActions(context(overrides)) }));
 const item = (type: "document" | "folder", status: "ACTIVE" | "ARCHIVED" = "ACTIVE") => ({ id: `${type}-1`, type, status, label: type, documentId: type === "document" ? "d1" : undefined }) as unknown as KnowledgeTreeItem;

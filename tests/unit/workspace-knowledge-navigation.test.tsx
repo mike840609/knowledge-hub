@@ -78,6 +78,7 @@ function mockTrees(resolveTree: (url: string) => Response | Promise<Response>) {
   const requests: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith("/shared-folders")) return Response.json({ folders: [], sources: [] });
     if (url.includes("/personal?view=favorites")) return Response.json([]);
     if (url.includes("/sidebar-shortcuts?")) return Response.json({ documents: [] });
     requests.push(url);
@@ -160,6 +161,7 @@ it("drops an archived favorite from a collapsed source without reloading that tr
   const requests: string[] = [];
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.endsWith("/shared-folders")) return Response.json({ folders: [], sources: [] });
     if (url.includes("/personal?view=favorites")) return Response.json([{ key: "favorite:doc", sourceId: "beta" }]);
     if (url.includes("/sidebar-shortcuts?")) return Response.json({ documents: availableFavorites });
     requests.push(url);
