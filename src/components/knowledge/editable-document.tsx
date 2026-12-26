@@ -23,6 +23,7 @@ import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
 import dynamic from "next/dynamic";
 import { NoteTemplates } from "./note-templates";
+import { focusArrival } from "./arrival-focus";
 import { ImportMarkdown, canImportInto, type MarkdownFile } from "./import-markdown";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { DocumentSkeleton } from "./knowledge-skeletons";
@@ -704,11 +705,12 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The browser tab names the page as it is being written, as Notion's does; the app's name when it goes.
   useTabTitle(displayTitle);
   // After the commit that makes the editor writable again: a read-only one takes no focus.
+  // A fast import can commit the new content without ever rendering importing=true.
   useEffect(() => {
     if (importing || !focusImported.current) return;
     focusImported.current = false;
     editor.current?.focusStart();
-  }, [importing]);
+  }, [importing, content]);
   /** Enter, or ArrowDown on the last line, in the title: on to the start of the content (never a line break in the title). */
   function leaveTitle() {
     if (source || failed) {
@@ -734,24 +736,28 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     }
     if (arrived.entered) {
       if (source || failed) focusDraftMarkdown.current = true;
-      else if (!focusDraftMarkdown.current) editor.current?.focusEnd(false);
+      else if (!focusDraftMarkdown.current) focusArrival(() => editor.current?.focusEnd(false));
       return;
     }
     const input = titleInput.current;
     if (!input) return;
     // Update before focusing, so the selection is in the handed-over value in this frame.
     if (arrived.text) input.value = arrived.text;
-    input.focus();
-    if (arrived.text) input.setSelectionRange(arrived.text.length, arrived.text.length);
-    else if (input.value === "Untitled") input.select();
+    focusArrival(() => {
+      input.focus();
+      if (arrived.text) input.setSelectionRange(arrived.text.length, arrived.text.length);
+      else if (input.value === "Untitled") input.select();
+    });
   }, [editable, ready, source, failed]);
   useLayoutEffect(() => {
     const input = sourceTextarea.current;
     if (!input || !focusDraftMarkdown.current) return;
     focusDraftMarkdown.current = false;
     input.value = queue.current!.current.markdown;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
+    focusArrival(() => {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
   }, [ready, source, failed, content.markdown]);
   // ArrowUp on the content's first line, or Backspace in its empty first paragraph, leads to the title,
   // at its end (keys spec, decision 3). The editor fires `kh:editor-exit-top` (notion-keys' EXIT_TOP; the

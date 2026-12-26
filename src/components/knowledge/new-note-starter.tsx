@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { browserDraftStorage, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
+import { focusArrival } from "./arrival-focus";
 import { bufferTyping, finishTyping, takeTyped, type NewNoteDraft } from "./typing-ahead";
 
 type Created = { documentId: string; sourceId: string };
@@ -76,7 +77,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
       setBody(early.body);
       const field = early.entered ? bodyField.current : titleField.current;
       if (field) field.value = early.entered ? early.body : early.text;
-      focusAtEnd(field);
+      focusArrival(() => focusAtEnd(field));
     }
     return () => {
       active.current = false;
