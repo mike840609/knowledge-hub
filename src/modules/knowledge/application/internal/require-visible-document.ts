@@ -24,11 +24,13 @@ export async function requireVisibleDocument(
   caller: CallerContext,
   documentId: string,
   includeArchived: boolean,
+  expectedWorkspaceId?: string,
 ): Promise<{ document: KnowledgeDocument; policy: SourcePolicy }> {
   await syncCallerIdentity(repositories.users, caller);
   const document = await repositories.documents.findById(documentId);
   if (!document) throw new DocumentNotFoundError();
   const policy = await requireSourcePolicy(repositories, document.sourceId);
+  if (expectedWorkspaceId !== undefined && policy.workspaceId !== expectedWorkspaceId) throw new DocumentNotFoundError();
   await repositories.workspaceAccess.requireMembership(caller, policy.workspaceId);
   if (!includeArchived && (document.status !== "ACTIVE" || policy.status !== "ACTIVE")) throw new DocumentNotFoundError();
   return { document, policy };

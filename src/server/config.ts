@@ -12,19 +12,6 @@ export function localIdentityEnabled(): boolean {
   return process.env.KM_LOCAL_IDENTITY_ENABLED === "true";
 }
 
-/**
- * Whether Team workspaces are open to the people who use the product.
- * The workspace switcher is hidden in personal-only mode.
- * `KM_TEAM_WORKSPACES_ENABLED=true` opens them; anything else, unset included, keeps them closed. It is
- * read on every request, so opening them later is a configuration change and a restart, not a build.
- *
- * The switcher reads this flag. Trusted callers also receive a personal-only authorization scope while
- * it is closed; the Team's stored membership and lifecycle stay intact for later reopening.
- */
-export function teamWorkspacesEnabled(): boolean {
-  return process.env.KM_TEAM_WORKSPACES_ENABLED === "true";
-}
-
 export function localIdentityConfig(): UserIdentity {
   if (!localIdentityEnabled()) throw new IdentityError("Local identity is disabled; configure a trusted identity provider.");
   return validateUserIdentity({
@@ -47,14 +34,6 @@ export function identityProviderKind(): IdentityProviderKind {
 
 export function companySsoProviderName(): string {
   return process.env.KM_COMPANY_SSO_PROVIDER ?? "company-sso";
-}
-
-export function companySsoTeamCreateGroups(): readonly string[] {
-  const raw = process.env.KM_COMPANY_SSO_TEAM_CREATE_GROUPS ?? "";
-  return raw
-    .split(",")
-    .map((group) => group.trim())
-    .filter((group) => group.length > 0);
 }
 
 /**

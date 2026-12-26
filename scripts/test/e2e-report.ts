@@ -5,7 +5,7 @@ import path from "node:path";
 export type E2eStage = { name: string; durationMs: number; status: "passed" | "failed" };
 export type E2eCounts = { passed: number; failed: number; flaky: number; skipped: number };
 export type E2eRunReport = {
-  version: 1; runId: string; suite: string; mode: "Team-enabled" | "personal-only";
+  version: 1; runId: string; suite: string; mode: "scoped" | "compact";
   startedAt: string; durationMs: number; status: "passed" | "failed" | "cancelled";
   stages: E2eStage[]; counts: E2eCounts | null; error: string | null;
 };

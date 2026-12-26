@@ -1,5 +1,4 @@
 import type { UserIdentity } from "./user-identity";
-import type { PlatformCapability } from "./trusted-identity-claims";
 
 /**
  * Resolved caller: the Hub-owned `UserIdentity` (durable account truth is
@@ -8,7 +7,5 @@ import type { PlatformCapability } from "./trusted-identity-claims";
  */
 export type AuthenticatedPrincipal = {
   identity: UserIdentity;
-  validatedExternalGroupIds: readonly string[];
-  platformCapabilities: readonly PlatformCapability[];
   refreshedAt: Date;
 };

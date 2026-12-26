@@ -19,14 +19,14 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
   useWorkspaceAuthorization: () => ({
     access: {
       workspace: { type: "PERSONAL" },
-      actions: { canInspectSources: true, canSearch: true, canOpenSettings: true },
+      actions: { canInspectSources: true, canSearch: true },
     },
   }),
 }));
 vi.mock("@/components/knowledge/review-thread-list", () => ({ reviewRequest }));
 
 function LiveInboxHeaderLink() {
-  return <InboxHeaderLink workspaceId="w1" unread={useInboxUnread(true)} />;
+  return <InboxHeaderLink workspaceId="w1" unread={useInboxUnread()} />;
 }
 
 let root: Root;

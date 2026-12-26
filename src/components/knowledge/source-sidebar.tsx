@@ -95,7 +95,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const { shortcuts, update: updateShortcuts, ready: shortcutsReady } = useDocumentShortcuts(workspaceId);
   const [recentMenuOpen, setRecentMenuOpen] = useState(false);
   const [recentMenuKeys, setRecentMenuKeys] = useState<string[] | null>(null);
-  const sidebarReady = queryReady && filterReady && expandedReady && shortcutsReady;
   const recentMenuPopulated = useRef(false);
   const showArchived = searchParams.get("includeArchived") === "true";
   const initiallyOpen = source && (showArchived || source.status === "ACTIVE") ? source.id : defaultSourceId;
@@ -145,6 +144,8 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }, [visibleCollections, shortcutMetadata.documents, recentMetadata.documents, collections, treeStates]);
   const favoriteKeys = shortcuts.favorites.filter((key) => documents.has(key));
   const favoritesLoading = !shortcutsReady || shortcutMetadata.loading;
+  // Only the initial sync may reposition the tree. Later star changes refresh menu labels.
+  const sidebarReady = queryReady && filterReady && expandedReady && shortcutsReady;
   const recentCandidates = (recentMenuKeys ?? shortcuts.recent).filter((key) => documents.has(key) && !shortcuts.favorites.includes(key) && key !== currentDocumentKey);
   // Freeze only after a usable link has appeared. Raw history can contain
   // exclusively current, favorite, or inaccessible documents and still be empty.
@@ -201,7 +202,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   const addNote = <Tooltip label="Create document"><Link href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
   // What can be made here, from the registry like everything else: the button exists when the action does.
-  const actionContext = { workspaceId, workspaceType: access.workspace.type, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
+  const actionContext = { workspaceId, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
   const createActions = actionsFor("create", actionContext);
   const createFolder = createActions.find((action) => action.id === "create.folder");
   const importAction = createActions.find((action) => action.id === "create.import");
@@ -232,7 +233,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   }
 
   return (
-    <aside aria-label="Knowledge explorer" aria-busy={!sidebarReady} className="kh-sidebar-surface flex h-full min-h-0 min-w-0 flex-col gap-1 px-2 pt-1">
+    <aside aria-label="Knowledge explorer" aria-busy={!sidebarReady || shortcutMetadata.loading} className="kh-sidebar-surface flex h-full min-h-0 min-w-0 flex-col gap-1 px-2 pt-1">
       <div className="flex min-w-0 shrink-0 items-center gap-x-1">
         <h2 className="min-w-0 flex-1 px-2 text-caption font-medium text-kh-text-muted">Knowledge</h2>
         {!onRetrySources && <div className="flex shrink-0 items-center gap-0.5">
@@ -327,7 +328,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
           const kind = sourceGroupKind(candidate);
           const sourceActions = actionsFor("row", {
             workspaceId,
-            workspaceType: access.workspace.type,
             isPersonalOwner: access.isPersonalOwner,
             can: access.actions,
             confirmed,
@@ -374,7 +374,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
                   onToggleFavorite={(documentId) => toggleFavorite(candidate.id, documentId)}
                   documentActions={(item) => actionsFor("row", {
                     workspaceId,
-                    workspaceType: access.workspace.type,
                     isPersonalOwner: access.isPersonalOwner,
                     can: access.actions,
                     confirmed,
@@ -396,7 +395,6 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
                   })}
                   folderActions={(item) => actionsFor("row", {
                     workspaceId,
-                    workspaceType: access.workspace.type,
                     isPersonalOwner: access.isPersonalOwner,
                     can: access.actions,
                     confirmed,

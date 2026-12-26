@@ -1,5 +1,4 @@
 import { isUuid } from "@/shared/ids/uuidv7";
-import { ROLE_WORKSPACE_CAPABILITIES } from "@/modules/workspaces/domain/workspace-capability";
 import { WorkspaceArchivedError } from "@/modules/workspaces/domain/errors";
 import type { WorkspaceRole } from "@/modules/workspaces/domain/workspace-membership";
 import {
@@ -102,11 +101,7 @@ export type ShareLinkValidityInput = {
   workspaceLifecycle: LifecycleStatus | null | undefined;
   /** The owning workspace's `personal_owner_user_id`: a link stands only while its creator owns that My Space. */
   workspaceOwnerUserId: string | null | undefined;
-  /**
-   * The creator's DIRECT role on the owning workspace: `undefined` means no
-   * row. Group grants cannot be evaluated here — they live in the creator's
-   * session, which a viewer does not have (spec §5.2).
-   */
+  /** Only the system-provisioned personal membership counts toward share validity. */
   creatorDirectRole: WorkspaceRole | null | undefined;
   now: Date;
 };
@@ -120,18 +115,6 @@ export type ShareLinkInvalidReason =
   | "CREATOR_NOT_OWNER"
   | "CREATOR_LOST_ACCESS";
 
-/** The direct roles whose bundle includes `document.read`, for checks written in SQL. */
-export const SHARE_CREATOR_READ_ROLES = (Object.keys(ROLE_WORKSPACE_CAPABILITIES) as WorkspaceRole[])
-  .filter((role) => ROLE_WORKSPACE_CAPABILITIES[role].includes("document.read"));
-
-function directRoleCanRead(role: WorkspaceRole | null | undefined): boolean {
-  if (role === undefined) return false;
-  // A NULL role is a pre-bootstrap row that still proves membership; the
-  // workspace authorization grants it the baseline VIEWER bundle.
-  if (role === null) return true;
-  return ROLE_WORKSPACE_CAPABILITIES[role].includes("document.read");
-}
-
 /** Reasons are for tests and logs only; callers must never surface them (spec §6.3). */
 export function evaluateShareLinkValidity(
   input: ShareLinkValidityInput,
@@ -142,7 +125,7 @@ export function evaluateShareLinkValidity(
   if (input.sourceStatus !== "ACTIVE") return { valid: false, reason: "SOURCE_ARCHIVED" };
   if (input.workspaceLifecycle !== "ACTIVE") return { valid: false, reason: "WORKSPACE_ARCHIVED" };
   if (input.workspaceOwnerUserId !== input.link.createdBy) return { valid: false, reason: "CREATOR_NOT_OWNER" };
-  if (!directRoleCanRead(input.creatorDirectRole)) return { valid: false, reason: "CREATOR_LOST_ACCESS" };
+  if (input.creatorDirectRole !== "OWNER") return { valid: false, reason: "CREATOR_LOST_ACCESS" };
   return { valid: true };
 }
 

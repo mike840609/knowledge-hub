@@ -88,7 +88,7 @@ function stubRepositories(source: KnowledgeSource) {
       lockSharedById: async (id: string) => {
         counts.workspaceLockById += 1;
         if (id !== source.workspaceId) return null;
-        return { id, name: "ws", workspaceType: "TEAM", lifecycleState: "ACTIVE" };
+        return { id, name: "ws", workspaceType: "PERSONAL", personalOwnerUserId: "user-1", lifecycleState: "ACTIVE" };
       },
       lockById: async () => { throw new Error("Apply must not lock the Workspace row exclusively"); },
     },
@@ -96,10 +96,7 @@ function stubRepositories(source: KnowledgeSource) {
       requireMembership: async () => undefined,
     },
     workspaceMemberships: {
-      find: async () => ({ workspaceId: source.workspaceId, userId: "user-1", role: "OWNER" as const }),
-    },
-    groupMappings: {
-      listByWorkspace: async () => [],
+      find: async () => ({ workspaceId: source.workspaceId, userId: "user-1", membershipSource: "SYSTEM_PERSONAL", role: "OWNER" as const }),
     },
     tree: {
       insert: async (node: KnowledgeTreeNode) => {

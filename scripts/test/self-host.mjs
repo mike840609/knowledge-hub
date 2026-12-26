@@ -31,7 +31,7 @@ if (!bookmark) {
 
 const documentId = bookmark.split("/").at(-1);
 const compact = "/d/" + Buffer.from(documentId.replaceAll("-", ""), "hex").toString("base64url");
-const legacy = (process.env.KH_COMPACT_URLS_ENABLED ?? KH_COMPACT_URLS_ENABLED) === "false";
+const legacy = ["false", "shares"].includes(process.env.KH_COMPACT_URLS_ENABLED ?? KH_COMPACT_URLS_ENABLED);
 for (const path of [bookmark, compact]) {
   assert.equal((await fetch(origin + path, { redirect: "manual" })).status, 401);
   const note = await get(path);

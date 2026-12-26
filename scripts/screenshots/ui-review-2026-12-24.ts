@@ -264,7 +264,7 @@ function serve(label: string, root: string, port: number, db: ReturnType<typeof 
       // request at its gate. Neither is the isolated database these shots must come from.
       KM_DB_URL: "", KM_SITE_PASSWORD: "", TASK_SEARCH_READ_ENABLED: "false",
       KM_DB_HOST: db.host, KM_DB_PORT: String(db.port), KM_DB_USER: db.user, KM_DB_PASSWORD: db.password, KM_DB_NAME: db.database,
-      KM_IDENTITY_PROVIDER: "local", KM_LOCAL_IDENTITY_ENABLED: "true", KM_TEAM_WORKSPACES_ENABLED: "false",
+      KM_IDENTITY_PROVIDER: "local", KM_LOCAL_IDENTITY_ENABLED: "true",
       KM_LOCAL_ID: "0199f000-0000-7000-8000-000000000909", KM_LOCAL_EMP_ID: "E2E-0909", KM_LOCAL_NAME: "Knowledge User", KM_LOCAL_ORG_CODE: "E2E",
     },
   });

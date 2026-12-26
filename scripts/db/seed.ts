@@ -7,39 +7,37 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import type { SourceRepositories } from "@/modules/sources/ports/unit-of-work";
 import { localIdentityConfig } from "@/server/config";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
 import { reindexDocumentLinks } from "./reindex-document-links";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 
+// A separate ID range keeps upgrades from colliding with legacy workspace fixtures.
 export const DEV_FIXTURE_IDS = {
-  workspace: "0199f000-0000-7000-8000-000000000001",
-  source: "0199f000-0000-7000-8000-000000000101",
-  folder: "0199f000-0000-7000-8000-000000000201",
+  source: "0199f010-0000-7000-8000-000000000101",
+  folder: "0199f010-0000-7000-8000-000000000201",
 };
 
-/** Task 9 read-only browser fixtures: Query Master + SWFP plus a no-membership workspace for direct-URL denial checks, and an empty (member, no sources) workspace for authoring E2E. */
+/** A seeded personal library and a separate account for direct-URL denial checks. */
 export const BROWSER_FIXTURE_IDS = {
-  queryMasterWorkspace: "0199f100-0000-7000-8000-000000000001",
-  swfpWorkspace: "0199f100-0000-7000-8000-000000000002",
-  restrictedWorkspace: "0199f100-0000-7000-8000-000000000003",
-  emptyWorkspace: "0199f100-0000-7000-8000-000000000004",
-  obsidianWikiSource: "0199f100-0000-7000-8000-000000000101",
-  swfpSource: "0199f100-0000-7000-8000-000000000102",
-  restrictedSource: "0199f100-0000-7000-8000-000000000103",
-  archivedWikiSource: "0199f100-0000-7000-8000-000000000104",
-  sourceManagedSource: "0199f100-0000-7000-8000-000000000105",
-  secretDocument: "0199f100-0000-7000-8000-000000000201",
-  secretRevision: "0199f100-0000-7000-8000-000000000202",
-  secretNode: "0199f100-0000-7000-8000-000000000203",
-  archivedActiveDocument: "0199f100-0000-7000-8000-000000000204",
-  archivedActiveRevision: "0199f100-0000-7000-8000-000000000205",
-  archivedActiveNode: "0199f100-0000-7000-8000-000000000206",
-  searchDocument: "0199f100-0000-7000-8000-000000000207",
-  searchRevision: "0199f100-0000-7000-8000-000000000208",
-  searchNode: "0199f100-0000-7000-8000-000000000209",
-  sourceManagedDocument: "0199f100-0000-7000-8000-000000000210",
-  sourceManagedRevision: "0199f100-0000-7000-8000-000000000211",
-  sourceManagedNode: "0199f100-0000-7000-8000-000000000212",
+  queryMasterWorkspace: "0199f110-0000-7000-8000-000000000001",
+  restrictedWorkspace: "0199f110-0000-7000-8000-000000000003",
+  obsidianWikiSource: "0199f110-0000-7000-8000-000000000101",
+  swfpSource: "0199f110-0000-7000-8000-000000000102",
+  restrictedSource: "0199f110-0000-7000-8000-000000000103",
+  archivedWikiSource: "0199f110-0000-7000-8000-000000000104",
+  sourceManagedSource: "0199f110-0000-7000-8000-000000000105",
+  secretDocument: "0199f110-0000-7000-8000-000000000201",
+  secretRevision: "0199f110-0000-7000-8000-000000000202",
+  secretNode: "0199f110-0000-7000-8000-000000000203",
+  archivedActiveDocument: "0199f110-0000-7000-8000-000000000204",
+  archivedActiveRevision: "0199f110-0000-7000-8000-000000000205",
+  archivedActiveNode: "0199f110-0000-7000-8000-000000000206",
+  searchDocument: "0199f110-0000-7000-8000-000000000207",
+  searchRevision: "0199f110-0000-7000-8000-000000000208",
+  searchNode: "0199f110-0000-7000-8000-000000000209",
+  sourceManagedDocument: "0199f110-0000-7000-8000-000000000210",
+  sourceManagedRevision: "0199f110-0000-7000-8000-000000000211",
+  sourceManagedNode: "0199f110-0000-7000-8000-000000000212",
 };
 
 /** Mirrored literally in tests/e2e/knowledge-browser.spec.ts (Playwright cannot resolve `@/` aliases). */
@@ -65,10 +63,16 @@ export const BROWSER_FIXTURES = {
   sourceManagedBody: "Source-managed content synced from an external folder; the hub cannot edit it.",
 };
 
-async function ensureWorkspace(repositories: SourceRepositories, id: string, name: string, createdBy: string, now: Date): Promise<void> {
-  if (!(await repositories.workspaces.findById(id))) {
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id, name, createdBy, now }));
+async function ensureWorkspace(repositories: SourceRepositories, id: string, ownerUserId: string, now: Date): Promise<string> {
+  const existing = await repositories.workspaces.findPersonalByOwnerUserId(ownerUserId);
+  const workspaceId = existing?.id ?? id;
+  if (!existing) {
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id, name: "My Space", ownerUserId, now }));
   }
+  if (!(await repositories.workspaceMemberships.find(workspaceId, ownerUserId))) {
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: ownerUserId, now }));
+  }
+  return workspaceId;
 }
 
 async function ensureSource(repositories: SourceRepositories, options: { id: string; name: string; workspaceId: string; createdBy: string; now: Date }): Promise<void> {
@@ -80,23 +84,17 @@ async function ensureSource(repositories: SourceRepositories, options: { id: str
   }
 }
 
-async function seedBrowserFixtures(pool: ReturnType<typeof createDatabasePool>, identity: UserIdentity): Promise<void> {
+async function seedBrowserFixtures(pool: ReturnType<typeof createDatabasePool>, identity: UserIdentity, workspaceId: string): Promise<void> {
   const unitOfWork = new MariaDbUnitOfWork(pool);
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     await repositories.users.upsertIdentity(identity);
-    await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.queryMasterWorkspace, "Query Master", identity.id, now);
-    await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.swfpWorkspace, "SWFP", identity.id, now);
-    await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.restrictedWorkspace, "Restricted Vault", identity.id, now);
-    await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.emptyWorkspace, "Empty Workspace", identity.id, now);
-    for (const workspaceId of [BROWSER_FIXTURE_IDS.queryMasterWorkspace, BROWSER_FIXTURE_IDS.swfpWorkspace, BROWSER_FIXTURE_IDS.emptyWorkspace]) {
-      if (!(await repositories.workspaceMemberships.find(workspaceId, identity.id))) {
-        await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: identity.id, role: "OWNER", createdBy: identity.id, now }));
-      }
-    }
-    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.obsidianWikiSource, name: "Obsidian Wiki", workspaceId: BROWSER_FIXTURE_IDS.queryMasterWorkspace, createdBy: identity.id, now });
-    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.swfpSource, name: "SWFP Handbook", workspaceId: BROWSER_FIXTURE_IDS.swfpWorkspace, createdBy: identity.id, now });
-    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.restrictedSource, name: "Restricted Vault", workspaceId: BROWSER_FIXTURE_IDS.restrictedWorkspace, createdBy: identity.id, now });
+    const other = { id: "0199f110-0000-7000-8000-000000000099", emp_id: "FIXTURE-RESTRICTED", name: "Other owner", org_code: "FIXTURE" };
+    await repositories.users.upsertIdentity(other);
+    const restricted = await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.restrictedWorkspace, other.id, now);
+    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.obsidianWikiSource, name: "Obsidian Wiki", workspaceId, createdBy: identity.id, now });
+    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.swfpSource, name: "SWFP Handbook", workspaceId, createdBy: identity.id, now });
+    await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.restrictedSource, name: "Restricted Vault", workspaceId: restricted, createdBy: other.id, now });
     if (!(await repositories.documents.findById(BROWSER_FIXTURE_IDS.secretDocument))) {
       const content = { title: BROWSER_FIXTURES.secretTitle, markdown: BROWSER_FIXTURES.secretBody, metadata: {} };
       await repositories.documents.insertDraft({
@@ -173,7 +171,7 @@ async function seedBrowserFixtures(pool: ReturnType<typeof createDatabasePool>, 
     if (!existing) {
       await repositories.sources.insert({
         id: BROWSER_FIXTURE_IDS.archivedWikiSource, name: BROWSER_FIXTURES.archivedSourceName,
-        workspaceId: BROWSER_FIXTURE_IDS.queryMasterWorkspace, sourceType: "HUB", ownership: "HUB_MANAGED",
+        workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
         status: "ARCHIVED", syncVersion: 0, createdBy: identity.id, updatedBy: identity.id,
         archivedBy: identity.id, archivedAt: now, createdAt: now, updatedAt: now,
       });
@@ -208,7 +206,7 @@ async function seedBrowserFixtures(pool: ReturnType<typeof createDatabasePool>, 
     if (!(await repositories.sources.findById(BROWSER_FIXTURE_IDS.sourceManagedSource))) {
       await repositories.sources.insert({
         id: BROWSER_FIXTURE_IDS.sourceManagedSource, name: BROWSER_FIXTURES.sourceManagedSourceName,
-        workspaceId: BROWSER_FIXTURE_IDS.queryMasterWorkspace, sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED",
+        workspaceId, sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED",
         status: "ACTIVE", syncVersion: 0, createdBy: identity.id, updatedBy: identity.id,
         archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
       });
@@ -239,23 +237,22 @@ export async function seedDevelopmentDatabase(): Promise<void> {
   try {
     const unitOfWork = new MariaDbUnitOfWork(pool);
     const identity = localIdentityConfig();
-    await unitOfWork.run(async (repositories) => {
+    const id = await unitOfWork.run(async (repositories) => {
       await repositories.users.upsertIdentity(identity);
       const now = new Date();
-      const workspace = await repositories.workspaces.findById(DEV_FIXTURE_IDS.workspace);
-      if (!workspace) await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: DEV_FIXTURE_IDS.workspace, name: "Local Knowledge", createdBy: identity.id, now }));
-      if (!(await repositories.workspaceMemberships.find(DEV_FIXTURE_IDS.workspace, identity.id))) await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: DEV_FIXTURE_IDS.workspace, userId: identity.id, role: "OWNER", createdBy: identity.id, now }));
+      const workspaceId = await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.queryMasterWorkspace, identity.id, now);
       const existing = await repositories.sources.findById(DEV_FIXTURE_IDS.source);
       if (!existing) {
         await repositories.sources.insert({
-          id: DEV_FIXTURE_IDS.source, name: "Local Hub", workspaceId: DEV_FIXTURE_IDS.workspace, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
+          id: DEV_FIXTURE_IDS.source, name: "Local Hub", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
           createdBy: identity.id, updatedBy: identity.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
         });
       }
       const folder = await repositories.tree.findById(DEV_FIXTURE_IDS.folder);
       if (!folder) await repositories.tree.insert({ id: DEV_FIXTURE_IDS.folder, sourceId: DEV_FIXTURE_IDS.source, parentId: null, nodeType: "FOLDER", name: "Getting Started", documentId: null, position: 0, status: "ACTIVE", updatedBy: identity.id, archivedBy: null, archivedAt: null });
+      return workspaceId;
     });
-    await seedBrowserFixtures(pool, identity);
+    await seedBrowserFixtures(pool, identity, id);
     // Some fixtures are inserted directly rather than through the command
     // service, so they carry no link index row; this brings every one up to date.
     const links = await reindexDocumentLinks(pool);

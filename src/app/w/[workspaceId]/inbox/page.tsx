@@ -10,7 +10,7 @@ export default async function InboxPage({ params }: { params: Promise<{ workspac
   const { workspaceId } = await params;
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
-  const state = await services.workspaceAdmin.workspaceState(caller, workspaceId);
+  const state = await services.workspaceAccess.workspaceState(caller, workspaceId);
   if (state.workspace.type !== "PERSONAL") notFound();
   return <InboxActivityView workspaceId={workspaceId} />;
 }

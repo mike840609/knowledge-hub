@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
-const WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SOURCE = "0199f100-0000-7000-8000-000000000101";
+const WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 async function openDocumentFilter(page: import("@playwright/test").Page) {
   await page.getByRole("button", { name: "Filter documents and sources" }).click();
@@ -81,7 +81,7 @@ test("reading navigation separates collections from authoring and source managem
   await obsidian.click();
   await explorer.getByRole("button", { name: "Vendor Compliance Vault", exact: true }).click();
   await explorer.getByRole("link", { name: "Compliance Policy", exact: true }).click();
-  await expect(page).toHaveURL(/\/knowledge\/0199f100-0000-7000-8000-000000000105\//);
+  await expect(page).toHaveURL(/\/knowledge\/0199f110-0000-7000-8000-000000000105\//);
   await expect(page.getByRole("heading", { name: "Compliance Policy", exact: true })).toBeVisible();
   await expect(tree.getByRole("treeitem", { name: "Architecture", exact: true })).toBeVisible();
   await expect(tree.getByRole("treeitem", { name: "Compliance Policy", exact: true })).toHaveAttribute("aria-current", "page");
@@ -159,7 +159,11 @@ test("a favorite from a synced source carries the read-only cue; one from a Hub 
     await page.keyboard.press("Escape");
     for (const title of ["Compliance Policy", "Runbooks"]) {
       const remove = explorer.getByRole("button", { name: `Remove from favorites: ${title}`, exact: true }).first();
-      if (await remove.count()) await remove.click();
+      const removed = page.waitForResponse(response =>
+        response.url().endsWith("/personal") && response.request().method() === "PUT" &&
+        response.request().postDataJSON().value === null);
+      await remove.click();
+      expect((await removed).ok()).toBe(true);
     }
   }
 });

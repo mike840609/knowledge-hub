@@ -1,11 +1,10 @@
 import { expect, test, type Page } from "./fixtures/test";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const EMPTY_WORKSPACE = "0199f100-0000-7000-8000-000000000004";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
-const SOURCE_MANAGED_SOURCE = "0199f100-0000-7000-8000-000000000105";
-const SOURCE_MANAGED_DOCUMENT = "0199f100-0000-7000-8000-000000000210";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
+const SOURCE_MANAGED_SOURCE = "0199f110-0000-7000-8000-000000000105";
+const SOURCE_MANAGED_DOCUMENT = "0199f110-0000-7000-8000-000000000210";
 const ROUND_TRIP = { timeout: 15_000 };
 
 /**
@@ -79,7 +78,7 @@ test("E does nothing on source-managed content", async ({ page }) => {
 
 /** A note of our own, so saving it cannot disturb another test's fixture. */
 async function editOwnNote(page: Page, title: string) {
-  await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
+  await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/knowledge/new?compose`);
   const field = page.locator("main").getByLabel("Title", { exact: true });
   await expect(field).toBeEditable(ROUND_TRIP);
   await field.fill(title);

@@ -20,9 +20,9 @@ function opens(overrides: {
   now?: Date;
   viewer?: string | null;
 } = {}) {
-  const role = "role" in overrides ? overrides.role : "VIEWER";
+  const role = "role" in overrides ? overrides.role : "OWNER";
   const r = {
-    workspaceMemberships: { find: async () => (role === undefined ? null : { role }) },
+    workspaceMemberships: { find: async () => (role === undefined ? null : { role, membershipSource: "SYSTEM_PERSONAL" }) },
     shareLinks: { isRecipient: async (_link: string, user: string) => user === RECIPIENT },
   } as unknown as KnowledgeRepositories;
   return linkOpensFor(
@@ -68,7 +68,7 @@ describe("openShareLinkTarget", () => {
       shareLinks: { isRecipient },
       sourcePolicy: { findById: async () => ({ ...SOURCE, workspaceId: "ws" }) },
       workspaces: { findById: async () => WORKSPACE },
-      workspaceMemberships: { find: async () => ({ role: "VIEWER" }) },
+      workspaceMemberships: { find: async () => ({ role: "OWNER", membershipSource: "SYSTEM_PERSONAL" }) },
     } as unknown as KnowledgeRepositories;
     const named = { ...LINK, audience: "NAMED" } as DocumentShareLink;
     const target = { sourceId: "src", status: "ACTIVE" as const };

@@ -1,7 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
-import { ROUND_TRIP, unique, composer, createNote, leaveEditor, openEditor, surfaceOf } from "./fixtures/document-composer";
+import { ROUND_TRIP, unique, composer, createNote, saveOtherRevision, leaveEditor, openEditor, surfaceOf } from "./fixtures/document-composer";
 
 /**
  * Review fixes to the document-page polish (editor page polish spec, "Review fixes"): the meta line is drawn once,
@@ -35,11 +35,7 @@ test("recovered changes show one meta line", async ({ page }) => {
   await openEditor(page, url);
   await (await showMarkdown(composer(page))).fill("# Mine\n\ndraft text\n");
   await leaveEditor(page, url);
-  const other = await page.context().newPage();
-  await openEditor(other, url);
-  await (await showMarkdown(composer(other))).fill("# Theirs\n\nbody\n");
-  await expect(other.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
-  await other.close();
+  await saveOtherRevision(page, url, "# Theirs\n\nbody\n");
   await page.unroute(SAVES, failPatch);
   await page.goto(url);
   await expect(composer(page).getByRole("status").filter({ hasText: "changed while you were away" })).toBeVisible(ROUND_TRIP);

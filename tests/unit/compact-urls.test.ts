@@ -22,8 +22,7 @@ describe("private document navigation", () => {
     expect(ownerDiscussionUrl(other, documentId)).toBe(`https://hub.example/w/w1/knowledge/s1/d1?thread=${documentId}`);
   });
 
-  it("can roll back every emitted address without enabling Team or disabling new links", () => {
-    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
+  it("can roll back every emitted address while still opening new links", () => {
     vi.stubEnv("KM_COMPACT_URLS_ENABLED", "false");
     expect(workspacePath(workspace, "/home")).toBe(`/w/${workspace}/home`);
     expect(documentPath(workspace, source, documentId)).toBe(`/w/${workspace}/knowledge/${source}/${documentId}`);
@@ -37,13 +36,12 @@ describe("private document navigation", () => {
   });
 
   it("makes one 25-character address independent of source and workspace", () => {
-    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
     expect(documentPath(workspace, source, documentId)).toBe(`/d/${code}`);
     expect(documentIdInPath(`/d/${code}`)).toBe(documentId);
   });
 
-  it("keeps scoped addresses in Team deployments", () => {
-    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "true");
+  it("keeps scoped addresses during a share-only rollout", () => {
+    vi.stubEnv("KM_COMPACT_URLS_ENABLED", "shares");
     expect(documentPath(workspace, source, documentId)).toBe(`/w/${workspace}/knowledge/${source}/${documentId}`);
   });
 
@@ -65,7 +63,6 @@ describe("public and named share navigation", () => {
   });
 
   it("carries the selected article and thread to the authenticated reader without exposing it anonymously", () => {
-    vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "false");
     const reader = hubSharePath(workspace, token);
     expect(reader).toBe(`/shares/${grant}`);
     expect(isGooglePublicPath(reader)).toBe(false);

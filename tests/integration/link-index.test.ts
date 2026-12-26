@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { LINK_EXTRACTOR_VERSION, extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import {
-  hubDocument,
+  resetLinkOwner, hubDocument,
   linkOwner,
   managedDocument,
   provisionLinkDatabase,
@@ -14,6 +14,7 @@ import {
 
 let pool: Pool;
 let dispose: () => Promise<void>;
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
 });
@@ -170,7 +171,8 @@ describe("DocumentLinkRepository", () => {
 
   it("loads the catalog: ACTIVE documents of ACTIVE sources in that Workspace only, with path for folder-sync ones", async () => {
     const scope = await setupLinkScope(pool);
-    const other = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    expect(scope.workspaceId).not.toBe(other.workspaceId);
     const hub = await hubDocument(pool, scope, "Hub One", "x");
     const managed = await managedDocument(pool, scope, "notes/deep/m.md", "Managed One", "y");
     const archived = await hubDocument(pool, scope, "Archived One", "z");
@@ -200,7 +202,8 @@ describe("DocumentLinkRepository", () => {
 
   it("loads only valid edges of ACTIVE documents in the Workspace", async () => {
     const scope = await setupLinkScope(pool);
-    const other = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    expect(scope.workspaceId).not.toBe(other.workspaceId);
     const live = await hubDocument(pool, scope, "Live", "[[A]]");
     const gone = await hubDocument(pool, scope, "Gone", "[[B]]");
     await hubDocument(pool, other, "Foreign", "[[C]]");
@@ -213,7 +216,8 @@ describe("DocumentLinkRepository", () => {
 
   it("loads current Markdown only for documents of the given Workspace", async () => {
     const scope = await setupLinkScope(pool);
-    const other = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    expect(scope.workspaceId).not.toBe(other.workspaceId);
     const mine = await hubDocument(pool, scope, "Mine", "my body");
     const theirs = await hubDocument(pool, other, "Theirs", "their body");
     const loaded = await uow().run((repositories) => repositories.links.loadCurrentMarkdown(scope.workspaceId, [mine.documentId, theirs.documentId]));

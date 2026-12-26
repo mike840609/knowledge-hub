@@ -12,7 +12,7 @@ import { DocumentReviewService } from "@/modules/knowledge/application/document-
 import { randomUUID } from "node:crypto";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
 import { parseSearchFilters } from "@/modules/knowledge/domain/search-filters";
-import { createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
+import { createDocumentFixture, createSourceFixture, secondFixtureIdentity, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -56,7 +56,7 @@ it("filters literal path boundaries and inclusive date ranges using content revi
   expect(await uow.run(r => r.search.search({ ...criteria, workspaceIds: [] }))).toHaveLength(0);
 });
 it("builds a personal context with saved paths and rejects mixed-workspace and archived selections", async () => {
-  const fixture = await createSourceFixture(pool);
+  await createSourceFixture(pool);
   const uow = new MariaDbUnitOfWork(pool);
   const { workspace } = await new PersonalWorkspaceService(uow).ensurePersonalWorkspace(fixtureIdentity.id);
   const first = await stage(workspace.id, ["docs/agent.md", "docs/ref.md"], []);
@@ -74,9 +74,9 @@ it("builds a personal context with saved paths and rejects mixed-workspace and a
   expect(bundle.markdown).toContain("Review before using");
   expect(bundle.markdown).toContain("Decision retained");
   expect(bundle.markdown).toContain('"status":"RESOLVED"');
-  const other = await stage(fixture.workspaceId, ["foreign.md"], []); const foreign = await new ApplyFolderImportService(uow).apply(caller, other.session.snapshotId); if (foreign.kind !== "APPLIED") throw new Error("Expected Apply");
-  const foreignDocs = await pool.query<{ id: string }[]>("SELECT id FROM knowledge_documents WHERE source_id=?", [foreign.sourceId]);
-  await expect(service.build(caller, workspace.id, [docs[0].id, foreignDocs[0].id])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+  const other = await createSourceFixture(pool, { owner: secondFixtureIdentity });
+  const foreign = await createDocumentFixture(pool, other.source.id, other.folderId, secondFixtureIdentity);
+  await expect(service.build(caller, workspace.id, [docs[0].id, foreign.documentId])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   await pool.query("UPDATE knowledge_tree_nodes SET status='ARCHIVED',archived_by=?,archived_at=NOW() WHERE document_id=?", [fixtureIdentity.id, docs[0].id]);
   await expect(service.build(caller, workspace.id, [docs[0].id])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
 });

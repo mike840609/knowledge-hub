@@ -54,8 +54,6 @@ export async function establishTrustedCaller(dependencies: TrustedCallerDependen
   const { workspace: personalWorkspace } = await dependencies.personalWorkspaces.ensurePersonalWorkspace(identity.id);
   const principal: AuthenticatedPrincipal = {
     identity,
-    validatedExternalGroupIds: [...claims.validatedExternalGroupIds],
-    platformCapabilities: [...claims.platformCapabilities],
     refreshedAt: claims.refreshedAt,
   };
   // The upsert above has committed, and users are never deleted: services asked by this caller skip theirs.

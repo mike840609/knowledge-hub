@@ -65,7 +65,6 @@ const personalWriterShell = (overrides: Record<string, unknown> = {}) => ({
       canSearch: true,
       canImport: false,
       canInspectSources: false,
-      canOpenSettings: false,
     },
     ...(typeof overrides.access === "object" && overrides.access !== null ? (overrides.access as Record<string, unknown>) : {}),
   },

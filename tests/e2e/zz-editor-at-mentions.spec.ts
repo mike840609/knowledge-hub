@@ -21,7 +21,7 @@ const optionsOf = (page: Page) => listboxOf(page).getByRole("option");
 
 async function mySpace(page: Page): Promise<string> {
   await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+  await page.waitForURL(/\/w\/[^/]+\/home/);
   return new URL(page.url()).pathname.split("/")[2];
 }
 

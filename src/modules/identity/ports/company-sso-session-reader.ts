@@ -10,7 +10,7 @@ export type CompanySsoSession = {
   name_en: string | null;
   name: string;
   org_code: string;
-  externalGroupIds: readonly string[];
+  externalGroupIds?: readonly string[];
 };
 
 export interface CompanySsoSessionReader {

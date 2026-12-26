@@ -23,8 +23,8 @@ export default async function WorkspaceSourcesPage({
   const { workspaceId } = await params;
   const model = await getSourceListModel(workspaceId);
   if (!model) notFound();
-  // Insights' folder lists live here as a filter (2026-12-24-page-merges-design.md §2). My Space only: a team has no Insights.
-  const sync = model.workspace.type === "PERSONAL" ? await sourceSyncFilter(workspaceId, (await searchParams)?.sync) : null;
+  // Insights' folder lists live here as a filter (2026-12-24-page-merges-design.md §2).
+  const sync = await sourceSyncFilter(workspaceId, (await searchParams)?.sync);
   // A newer blocked preview can be the latest one in Sources. Both links
   // should lead to a preview that qualified for the Insights filter.
   const pending = sync?.pendingBySource;
@@ -32,11 +32,9 @@ export default async function WorkspaceSourcesPage({
     const previewId = pending[item.source.id];
     return previewId ? { ...item, pendingPreviewId: previewId } : item;
   }) : model.items;
-  const preference = model.workspace.type === "PERSONAL" ? await (async () => {
-    const services = applicationServices();
-    const { caller } = await services.establishTrustedCaller();
-    return services.personalPreferences.get(caller, workspaceId, FRESHNESS_KEY);
-  })() : null;
+  const services = applicationServices();
+  const { caller } = await services.establishTrustedCaller();
+  const preference = await services.personalPreferences.get(caller, workspaceId, FRESHNESS_KEY);
   const limits = importRuntimeConfig().limits;
   return (
     <div className="kh-page pb-6">

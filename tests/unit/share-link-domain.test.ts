@@ -4,7 +4,6 @@ import {
   evaluateShareLinkValidity,
   isShareToken,
   shareLinkExpiry,
-  SHARE_CREATOR_READ_ROLES,
   type ShareLinkCreationInput,
   type ShareLinkValidityInput,
 } from "@/modules/knowledge/domain/document-share-link";
@@ -43,12 +42,8 @@ describe("evaluateShareLinkValidity (share-link spec §5.2)", () => {
     expect(evaluateShareLinkValidity(validity(overrides as Partial<ShareLinkValidityInput>))).toEqual({ valid: false, reason });
   });
 
-  it("names exactly the roles that may read, for the SQL copy of this rule", () => {
-    expect([...SHARE_CREATOR_READ_ROLES].sort()).toEqual(["ADMIN", "EDITOR", "OWNER", "VIEWER"]);
-  });
-
-  it("treats a legacy membership row with no role as still able to read", () => {
-    expect(evaluateShareLinkValidity(validity({ creatorDirectRole: null }))).toEqual({ valid: true });
+  it.each([null, "ADMIN", "EDITOR", "VIEWER"] as const)("rejects legacy creator role %s", (creatorDirectRole) => {
+    expect(evaluateShareLinkValidity(validity({ creatorDirectRole }))).toEqual({ valid: false, reason: "CREATOR_LOST_ACCESS" });
   });
 });
 

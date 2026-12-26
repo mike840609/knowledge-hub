@@ -3,43 +3,17 @@ import { uuidv7 } from "@/shared/ids/uuidv7";
 import type { Workspace } from "../domain/workspace";
 import { createPersonalWorkspaceInsert } from "../domain/workspace";
 import { createSystemPersonalMembership } from "../domain/workspace-membership";
-import { PersonalProvisioningUnavailableError, PersonalWorkspaceFrozenError } from "../domain/errors";
+import { PersonalProvisioningUnavailableError } from "../domain/errors";
 import type { WorkspaceUnitOfWork } from "../ports/unit-of-work";
 
 export const PERSONAL_WORKSPACE_NAME = "My Space";
 
 export const PERSONAL_WORKSPACE_PROVISIONED_EVENT = "PERSONAL_WORKSPACE_PROVISIONED";
 
-export type PersonalMutationOperation =
-  | "rename"
-  | "add-member"
-  | "change-member"
-  | "remove-member"
-  | "add-group-mapping"
-  | "change-group-mapping"
-  | "remove-group-mapping"
-  | "transfer-ownership"
-  | "archive"
-  | "restore"
-  | "content-write"
-  | "source-import"
-  | "delete";
-
 export type EnsurePersonalWorkspaceResult = {
   workspace: Workspace;
   created: boolean;
 };
-
-export function assertPersonalMutationAllowed(workspace: Workspace, operation: PersonalMutationOperation): void {
-  // Spec §5 Personal Sources: My Space is frozen for governance/lifecycle
-  // operations only. Content and import writers pass through to normal
-  // Workspace authorization (the mutation guard revalidates lifecycle and
-  // the caller's direct role on the locked row).
-  if (operation === "content-write" || operation === "source-import") return;
-  if (workspace.workspaceType === "PERSONAL" || workspace.personalOwnerUserId != null) {
-    throw new PersonalWorkspaceFrozenError(operation);
-  }
-}
 
 export class PersonalWorkspaceService {
   constructor(private readonly unitOfWork: WorkspaceUnitOfWork) {}

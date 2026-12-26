@@ -24,7 +24,6 @@
 | **分享** | My Space 匿名唯讀文件連結，可設期限與撤銷；只限指定已登入人員開啟的永久連結；收件者可將分享存到 Shares；擁有者可管理與隱藏留言 |
 | **匯出** | 單篇 Markdown 下載、My Space ZIP 匯出，保留目錄與穩定 ID/path manifest |
 | **Agent context** | Copy for Agent 與 Workspace 範圍的讀取／context API，沿用應用存取規則並包含討論 |
-| **Team workspace** *（需開啟）* | Workspace 管理、membership、角色與能力、外部群組映射及 audit |
 
 ### 私人網址與分享網址
 
@@ -38,7 +37,7 @@
 讀者仍能瀏覽整個分享範圍。若只想分享一篇，請在該篇文章建立連結。
 
 舊書籤和含 UUID 的舊分享網址仍可用。撤銷分享時，同一筆分享的新舊網址會一起失效，
-其他獨立連結不受影響。啟用 Team 的站台會保留私人網址中的工作區 ID。
+其他獨立連結不受影響。私人網址會依登入者的 My Space 解析。
 
 ### 頁面連結
 
@@ -60,7 +59,7 @@ Preview 是固定的 staged snapshot。阻擋性診斷必須先處理；若來�
 - ZIP 匯出包含封存文件的最新已存版本，不包含草稿、版本歷史或附件 bytes；上限 64 MiB／9,999 份文件。
 - 文件以封存／還原管理生命週期，沒有一般使用者的永久刪除流程。
 - 搜尋目前以關鍵字為主。MCP server、semantic／hybrid retrieval 與進階 Agent memory 是未來方向，並非現有功能。
-- 預設直接進入 My Space。設定 `KM_TEAM_WORKSPACES_ENABLED=true` 後才會顯示 Team 工作空間及工作空間切換器；正式部署仍須另行設定身分驗證。
+- 每個帳號只有一個 My Space。分享連結只開放分享範圍內的內容。
 - 討論寫入由 `KM_REVIEW_WRITES_ENABLED` 另外控制；關閉時仍可讀取既有討論及由擁有者管理留言。
 - 隱藏討論不等同實際刪除已儲存的資料。
 

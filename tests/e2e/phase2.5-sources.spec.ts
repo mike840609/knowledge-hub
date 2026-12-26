@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 test("sources list renders compact rows", async ({ page }) => {
   await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/sources`);

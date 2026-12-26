@@ -8,7 +8,6 @@ import { IdentityError } from "@/modules/knowledge/domain/errors";
 import {
   allowLocalIdentityInProduction,
   companySsoProviderName,
-  companySsoTeamCreateGroups,
   identityProviderKind,
   isProductionEnvironment,
 } from "./config";
@@ -33,7 +32,6 @@ export function createIdentityProvider(deps: IdentityProviderFactoryDeps = {}): 
     }
     return new CompanySsoIdentityProvider(deps.companySessionReader, {
       provider: companySsoProviderName(),
-      teamCreateGroupIds: companySsoTeamCreateGroups(),
     });
   }
   if (kind === "google") {

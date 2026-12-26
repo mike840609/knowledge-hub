@@ -10,7 +10,7 @@ import { FinalizeFolderImportService } from "@/modules/sources/application/final
 import { ApplyFolderImportService } from "@/modules/sources/application/apply-folder-import";
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import type { ImportApplyFailurePoint } from "@/modules/sources/application/source-import-plan-executor";
-import { createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
+import { resetFixtureOwner, createSourceFixture, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 
 let pool: Pool;
 const now = new Date("2026-09-12T13:30:00.000Z");
@@ -19,6 +19,7 @@ const clock = () => new Date(now);
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { await pool.end(); });
 beforeEach(async () => {
+  resetFixtureOwner();
   await pool.query("DELETE FROM source_import_snapshot_entries");
   await pool.query("DELETE FROM source_import_snapshots");
 });
@@ -298,8 +299,8 @@ describe("Phase 2 Apply concurrency and rollback", () => {
     const imported = await pool.query("SELECT id FROM knowledge_sources WHERE workspace_id=? AND source_type='FOLDER_SYNC'", [fixture.workspaceId]);
     expect(imported).toHaveLength(0);
 
-    // Restore the exact fixture grant (009 forbids governance-less rows).
-    await pool.query("INSERT INTO workspace_memberships (workspace_id,user_id,role,membership_source) VALUES (?,?,?,?)", [fixture.workspaceId, fixtureIdentity.id, "OWNER", "DIRECT"]);
+    // Restore the system-provisioned owner membership.
+    await pool.query("INSERT INTO workspace_memberships (workspace_id,user_id,role,membership_source) VALUES (?,?,?,?)", [fixture.workspaceId, fixtureIdentity.id, "OWNER", "SYSTEM_PERSONAL"]);
     const goodId = await readyInitial(fixture.workspaceId, "second.md", "# Second\n");
     const good = await stack().apply.apply(fixtureCaller(), goodId);
     if (good.kind !== "APPLIED") throw new Error("expected APPLIED");

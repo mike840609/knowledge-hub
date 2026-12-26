@@ -1,9 +1,10 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { urlId } from "@/shared/ids/url-id";
+import { beforeEach, afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
-import { hubDocument, linkOutsider, linkOwner, provisionLinkDatabase, setupLinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, linkCaller as owner, hubDocument, linkOutsider, linkOwner, provisionLinkDatabase, setupLinkScope } from "../fixtures/link-graph";
 
 const injected = vi.hoisted(() => ({ caller: null as unknown, services: null as unknown }));
 vi.mock("@/server/composition", () => ({
@@ -21,9 +22,10 @@ import { findReadableDocumentHref } from "@/server/knowledge-read";
 
 let pool: Pool;
 let dispose: () => Promise<void>;
-const owner = callerFromIdentity(linkOwner);
+
 const outsider = callerFromIdentity(linkOutsider);
 
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
   injected.services = { queries: new KnowledgeQueryServiceImpl(new MariaDbUnitOfWork(pool)) };
@@ -37,16 +39,17 @@ describe("findReadableDocumentHref", () => {
     const scope = await setupLinkScope(pool);
     const document = await hubDocument(pool, scope, "Origin", "x");
     injected.caller = owner;
-    expect(await findReadableDocumentHref(scope.workspaceId, document.documentId)).toBe(`/w/${scope.workspaceId}/knowledge/${scope.hubSourceId}/${document.documentId}`);
+    expect(await findReadableDocumentHref(scope.workspaceId, document.documentId)).toBe(`/d/${urlId(document.documentId)}`);
   });
 
-  it("is nothing for a document of another workspace, even one the caller can read there", async () => {
+  it("is nothing for a document of another workspace, even if the caller knows its ID", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     const elsewhere = await hubDocument(pool, theirs, "Elsewhere", "x");
-    injected.caller = owner;
-    // Readable — the owner made both scopes — but not in `mine`, which is the workspace the page is for.
+    injected.caller = callerFromIdentity(theirs.owner);
     expect(await findReadableDocumentHref(theirs.workspaceId, elsewhere.documentId)).not.toBeNull();
+    injected.caller = owner;
+    expect(await findReadableDocumentHref(theirs.workspaceId, elsewhere.documentId)).toBeNull();
     expect(await findReadableDocumentHref(mine.workspaceId, elsewhere.documentId)).toBeNull();
   });
 

@@ -63,7 +63,7 @@ describe("a document shared with a named recipient", () => {
     const token = view.path.slice(3);
     expect(await shared(f)).toEqual([expect.objectContaining({
       id: `shared:${view.id}`, kind: "SHARED_WITH_YOU", documentTitle: "Quarterly plan", authorName: "Inbox Owner",
-      linkAvailable: true, readAt: null, href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(token)}`,
+      linkAvailable: true, readAt: null, href: `/shares/${urlCode(token)}`,
     })]);
     expect(await badge(f)).toBe(1);
     expect(await shared(f, "bobCaller")).toEqual([]);
@@ -134,7 +134,7 @@ describe("a folder shared with a named recipient", () => {
     const f = await setup();
     const view = await f.shares.createForFolder(f.caller, { folderNodeId: f.folderNodeId, recipients: [f.alice.id] });
     expect(await shared(f)).toEqual([expect.objectContaining({
-      documentTitle: "Reading list", authorName: "Inbox Owner", linkAvailable: true, href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(view.path.slice(3))}`,
+      documentTitle: "Reading list", authorName: "Inbox Owner", linkAvailable: true, href: `/shares/${urlCode(view.path.slice(3))}`,
     })]);
     expect(await badge(f)).toBe(1);
     await f.shares.revoke(f.caller, view.id);
@@ -172,7 +172,7 @@ describe("a Source shared with a named recipient", () => {
     const f = await setup();
     const source = await unitOfWork().run(r => r.sourcePolicy.findById(f.sourceId));
     const link = await f.shares.createForSource(f.caller, { sourceId: f.sourceId, recipients: [f.alice.id] });
-    expect(await shared(f)).toEqual([expect.objectContaining({ documentTitle: source!.name, href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(link.path.slice(3))}` })]);
+    expect(await shared(f)).toEqual([expect.objectContaining({ documentTitle: source!.name, href: `/shares/${urlCode(link.path.slice(3))}` })]);
     await f.shares.revoke(f.caller, link.id);
     expect(await shared(f)).toEqual([]);
     expect((await f.review.listActivityForOwner(f.aliceCaller)).notifications.filter(n => n.kind === "SHARED_WITH_YOU")).toEqual([

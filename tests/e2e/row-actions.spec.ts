@@ -3,8 +3,8 @@ import { toast } from "./fixtures/organize";
 import { openPalette } from "./fixtures/palette";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 const KNOWLEDGE = `/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}`;
 
 /**
@@ -127,13 +127,13 @@ test("the palette offers actions as well as documents, and keeps the keyboard ov
   await page.keyboard.press("ArrowDown");
   await expect(list.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
 
-  await field.fill("settings");
-  await expect(list.getByRole("option", { name: "Go to Settings" })).toBeVisible();
+  await field.fill("sources");
+  await expect(list.getByRole("option", { name: "Go to Sources" })).toBeVisible();
   // While the search is in flight the row is on screen but not the active target; wait for the answer to
   // settle, or Enter runs the full search instead of the command the reader can see.
-  await expect(list.getByRole("option", { name: "Go to Settings" })).toHaveAttribute("aria-selected", "true");
+  await expect(list.getByRole("option", { name: "Go to Sources" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/settings`));
+  await expect(page).toHaveURL(new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/sources`));
 });
 
 test("favouriting from the row menu reaches the sidebar without a reload", async ({ page }) => {
@@ -148,7 +148,14 @@ test("favouriting from the row menu reaches the sidebar without a reload", async
 
   // And the registry now offers the inverse, because the target's state changed.
   await row.click({ button: "right" });
-  await expect(page.getByRole("menuitem", { name: "Remove from favorites" })).toBeVisible();
+  const remove = page.getByRole("menuitem", { name: "Remove from favorites" });
+  await expect(remove).toBeVisible();
+  // The next browser context shares the account, including saved favorites.
+  const removed = page.waitForResponse(response =>
+    response.url().endsWith("/personal") && response.request().method() === "PUT" &&
+    response.request().postDataJSON().value === null);
+  await remove.click();
+  expect((await removed).ok()).toBe(true);
 });
 
 /**
@@ -179,7 +186,7 @@ test("Copy link puts the document's full URL on the clipboard and says so", asyn
   const href = await row.getByRole("link").getAttribute("href");
 
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await page.getByRole("menuitem", { name: "Copy private link" }).click();
 
   // Not a bare `getByRole("status")`: the document skeleton is a status too, and is still on screen when the page is slow.
   await expect(toast(page, "Link copied.")).toBeVisible();

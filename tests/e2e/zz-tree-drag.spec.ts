@@ -70,7 +70,7 @@ test.describe("dragging rows @tree-drag", () => {
     await expect.poll(() => childrenOf(row(page, g)), ROUND_TRIP).toEqual([a]);
   });
   test("does not offer drag in a synced source", async ({ page }) => {
-    await page.goto("/w/0199f100-0000-7000-8000-000000000001/knowledge/0199f100-0000-7000-8000-000000000101");
+    await page.goto("/w/0199f110-0000-7000-8000-000000000001/knowledge/0199f110-0000-7000-8000-000000000101");
     const vault = page.getByRole("button", { name: "Vendor Compliance Vault", exact: true });
     await expect(vault).toBeVisible(ROUND_TRIP); if (await vault.getAttribute("aria-expanded") !== "true") await vault.click();
     await expect(row(page, "Compliance Policy")).toHaveAttribute("draggable", "false", ROUND_TRIP);

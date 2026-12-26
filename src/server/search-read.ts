@@ -40,11 +40,11 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   const { caller } = await services.establishTrustedCaller();
   let workspace: { name: string; type?: string };
   try {
-    const navigation = await services.workspaceAdmin.navigation(caller);
+    const navigation = await services.workspaceAccess.navigation(caller);
     const found = navigation.items.find((item) => item.id === workspaceId);
     if (!found) notFound();
     workspace = found;
-    const { actions } = await services.workspaceAdmin.workspaceState(caller, workspaceId);
+    const { actions } = await services.workspaceAccess.workspaceState(caller, workspaceId);
     if (!actions.canSearch) notFound();
   } catch (error) {
     if (error instanceof DomainError && AUTHORIZATION_NOT_FOUND_CODES.includes(error.code)) notFound();

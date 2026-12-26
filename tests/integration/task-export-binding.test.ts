@@ -3,11 +3,9 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbTaskKnowledgeUnitOfWork } from "@/infrastructure/database/mariadb/task-knowledge-transaction";
-import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { ManageExportBindingService } from "@/modules/task-knowledge/application/manage-export-binding";
 import { hashExportToken } from "@/modules/task-knowledge/domain/export-credential";
-import { TeamWorkspaceService } from "@/modules/workspaces/application/team-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { newIdentity, seedMySpace, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";
 
@@ -56,12 +54,6 @@ describe("creating a binding", () => {
     expect(Buffer.from(rows[0].token_hash).equals(Buffer.from(hashExportToken(token)))).toBe(true);
   });
 
-  it("refuses a Team Workspace", async () => {
-    const { caller } = await owned();
-    const creator = { ...caller, platformCapabilities: ["workspace.create_team" as const] };
-    const team = await new TeamWorkspaceService(new MariaDbUnitOfWork(pool)).createTeamWorkspace(creator, { name: `Team ${uuidv7().slice(-6)}` });
-    expect(await errorCode(service().create(caller, { workspaceId: team.id, label: "x" }))).toBe("WORKSPACE_NOT_FOUND");
-  });
 
   it("refuses another user's My Space and a forged caller", async () => {
     const { workspaceId } = await owned();

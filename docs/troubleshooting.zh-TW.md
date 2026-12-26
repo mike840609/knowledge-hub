@@ -5,7 +5,6 @@
 | 狀況 | 處理方式 |
 | --- | --- |
 | 資料庫連線失敗 | 確認 Docker 運行、`make db-logs` 與 `.env` 憑證。本機 DB 使用 3307，開發 Web 使用 3000，E2E 預設使用 3101。 |
-| 找不到 Team 入口 | 個人模式預設隱藏工作空間切換器。設定 `KM_TEAM_WORKSPACES_ENABLED=true` 並重啟，即可啟用 Team 導覽。 |
 | production 身分錯誤 | Local identity 不提供正式部署登入；需接入 SSO session reader，或使用文件中的 Google demo provider。 |
 | 匯入無法 Apply | 先處理 Preview 的 blockers；409 版本衝突需重建 Preview，沒有 Force Apply。 |
 | 連結或圖譜缺少資料 | 確認 migrations 已完成，再執行 `make db-reindex-links`；同步文件的 wikilink 問題請回來源修改。 |

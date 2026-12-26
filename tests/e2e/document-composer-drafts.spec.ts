@@ -1,7 +1,7 @@
 import type { Page, Route } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
-import { ROUND_TRIP, HELD, unique, composer, createNote, leaveEditor, openEditor, holdEditorCode, surfaceOf } from "./fixtures/document-composer";
+import { ROUND_TRIP, HELD, unique, composer, createNote, saveOtherRevision, leaveEditor, openEditor, holdEditorCode, surfaceOf } from "./fixtures/document-composer";
 import { createHash } from "node:crypto";
 import { parseGenericMarkdownText } from "../../src/modules/sources/adapters/generic-markdown-folder-adapter";
 
@@ -28,13 +28,8 @@ const SAVES = "**/api/documents/*";
 const failPatch = (route: Route) => route.request().method() === "PATCH" ? route.abort() : route.continue();
 /** Saves from this tab fail, so what it types and leaves stays an unsent draft. */
 const failSaves = (page: Page) => page.route(SAVES, failPatch);
-/** Another tab, with its own sessionStorage, saves "theirs" over that draft; then this tab's saves work again. */
 async function saveElsewhere(page: Page, url: string) {
-  const other = await page.context().newPage();
-  await openEditor(other, url);
-  await (await showMarkdown(composer(other))).fill("theirs");
-  await expect(other.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
-  await other.close();
+  await saveOtherRevision(page, url, "theirs");
   await page.unroute(SAVES, failPatch);
 }
 

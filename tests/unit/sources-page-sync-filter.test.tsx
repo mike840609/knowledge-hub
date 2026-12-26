@@ -6,7 +6,7 @@ import type { SourceSyncFilterView } from "@/server/source-sync-filter";
  * 2026-12-24-page-merges-design.md §2, §3: Sources reads `?sync=` in My Space only, hands the service's rows to the
  * list, and no longer leads to the Source health overview from its header.
  */
-const state = vi.hoisted(() => ({ type: "PERSONAL" as "PERSONAL" | "TEAM", asked: [] as unknown[][], listProps: null as null | Record<string, unknown> }));
+const state = vi.hoisted(() => ({ type: "PERSONAL", asked: [] as unknown[][], listProps: null as null | Record<string, unknown> }));
 const VIEW: SourceSyncFilterView = { filter: "failed", label: "Last sync failed", sourceIds: ["s1"], newFolders: [] };
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("notFound"); } }));
 vi.mock("@/server/source-read", () => ({ getSourceListModel: async () => ({ workspace: { id: "ws", name: "My Space", type: state.type }, items: [{ source: { id: "s1" }, pendingPreviewId: "blocked" }] }) }));
@@ -29,11 +29,6 @@ describe("Sources and the freshness preference", () => {
     expect(state.listProps?.freshness).toMatchObject({ preference: { thresholdDays: 30, version: 0 }, now: expect.any(String) });
   });
 
-  it("in a team workspace, hands it none", async () => {
-    state.type = "TEAM";
-    await render();
-    expect(state.listProps?.freshness).toBeNull();
-  });
 });
 
 describe("Sources and the sync filter", () => {
@@ -43,12 +38,6 @@ describe("Sources and the sync filter", () => {
     expect(state.listProps?.syncFilter).toEqual(VIEW);
   });
 
-  it("in a team workspace, ignores the parameter: no service call and no filter", async () => {
-    state.type = "TEAM";
-    await render("failed");
-    expect(state.asked).toEqual([]);
-    expect(state.listProps?.syncFilter).toBeNull();
-  });
 
   it("no longer offers the Source health overview from its header, and keeps Import folder", async () => {
     const html = await render();

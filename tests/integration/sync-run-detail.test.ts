@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import {
@@ -424,7 +425,7 @@ it("keeps run-detail hrefs, diffs, and unavailability across before/after combin
   expect(detail.hasRecordedChanges).toBe(true);
   const changes = new Map(detail.changes.map((change) => [change.ordinal, change]));
   const href = (revisionNo: number) =>
-    `/w/${fixture.workspaceId}/knowledge/${fixture.sourceId}/${fixture.documentId}?revision=${revisionNo}&includeArchived=true`;
+    `/d/${urlCode(fixture.documentId)}?revision=${revisionNo}&includeArchived=true`;
 
   const beforeOnly = changes.get(1)!;
   expect(beforeOnly.revisionUnavailable).toBe(false);

@@ -15,7 +15,7 @@ import { expect, test, type APIRequestContext } from "./fixtures/test";
 // `docs/new-guide.md` appears (ADDED), and the asset bytes change (UPDATED).
 // A moved file with changed body would fingerprint differently and must
 // surface as ADDED + ARCHIVED instead of a guessed MOVED.
-const QUERY_MASTER_WORKSPACE_ID = "0199f100-0000-7000-8000-000000000001";
+const QUERY_MASTER_WORKSPACE_ID = "0199f110-0000-7000-8000-000000000001";
 const FIXTURE_ROOT = path.join(__dirname, "..", "fixtures", "import");
 const MARKDOWN_EXTENSION = /\.(?:md|markdown)$/iu;
 

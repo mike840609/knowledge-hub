@@ -17,7 +17,7 @@ function validity(overrides: Partial<ShareLinkValidityInput["link"]> = {}): Shar
     sourceStatus: "ACTIVE",
     workspaceLifecycle: "ACTIVE",
     workspaceOwnerUserId: OWNER,
-    creatorDirectRole: null,
+    creatorDirectRole: "OWNER",
     now: NOW,
   };
 }

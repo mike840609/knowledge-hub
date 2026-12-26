@@ -3,6 +3,11 @@ import { mkdir } from "node:fs/promises";
 import { stageReadingFolder } from "./fixtures/folder-reading";
 import { comparisonDir } from "./fixtures/ui-comparisons";
 
+import { phase3Origin } from "./fixtures/phase3-identities";
+
+// First-use assertions require a personal library independent of the seeded account.
+test.use({ baseURL: phase3Origin("onboarding") });
+
 test("onboarding follows real actions and persists progress across browser sessions", async ({ page, request, browser }) => {
   const nav = await (await request.get("/api/workspaces")).json();
   const ws = nav.items.find((item: { type: string }) => item.type === "PERSONAL").id;

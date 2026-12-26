@@ -12,7 +12,6 @@ import { DomainError } from "@/shared/domain/errors";
 export type SyncRunDetail = {
   run: SyncRun;
   source: KnowledgeSource;
-  workspaceType: "PERSONAL" | "TEAM";
   hasRecordedChanges: boolean;
   changes: (SyncRunChange & {
     href: string | null;
@@ -94,7 +93,6 @@ export class GetSyncRunDetailService {
       return {
         run,
         source,
-        workspaceType: workspace.workspaceType ?? "TEAM",
         hasRecordedChanges,
         changes,
         nextOrdinal:

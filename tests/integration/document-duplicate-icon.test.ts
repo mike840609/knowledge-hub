@@ -1,13 +1,14 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
-import { hubDocument, linkOutsider, linkOwner, managedDocument, provisionLinkDatabase, setupLinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, linkCaller as owner, hubDocument, linkOutsider, managedDocument, provisionLinkDatabase, setupLinkScope } from "../fixtures/link-graph";
 
 let pool: Pool;
 let dispose: () => Promise<void>;
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
 });
@@ -15,7 +16,7 @@ afterAll(async () => {
   await dispose();
 });
 
-const owner = callerFromIdentity(linkOwner);
+
 const outsider = callerFromIdentity(linkOutsider);
 const hub = () => new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
 const queries = () => new KnowledgeQueryServiceImpl(new MariaDbUnitOfWork(pool));

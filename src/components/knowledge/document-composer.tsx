@@ -202,7 +202,7 @@ export function DocumentComposer({
   const persistent = useRef<PersistentDraft | null>(null);
   // Broken-link seeds and recovered creates keep their own tab drafts. The account has one draft:new per workspace.
   const separateDraft = draftKey.kind === "new" && (draftKey.title !== undefined || draftKey.recoveryId !== undefined);
-  const durableDraft = access.workspace.type === "PERSONAL" && !separateDraft;
+  const durableDraft = !separateDraft;
   // Everything waits for hydration; see `use-hydrated` for what a native submit costs.
   const hydrated = useHydrated();
   const [title, setTitle] = useState(initialTitle);
@@ -299,10 +299,9 @@ export function DocumentComposer({
     };
     void restore();
     return () => { live = false; restoreTried.current = false; remote?.dispose(); };
-  }, [hydrated, currentRevisionId, access.workspace.id, access.workspace.type]);
+  }, [hydrated, currentRevisionId, access.workspace.id]);
 
-  // Warn while text has not reached durable account storage. Legacy Team drafts
-  // remain tab-scoped and therefore still warn before leaving.
+  // Warn until the draft reaches durable account storage.
   useEffect(() => {
     if (!dirty || (persistent.current && draftStatus === "saved")) return;
     const warn = (event: BeforeUnloadEvent) => {

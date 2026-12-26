@@ -11,7 +11,7 @@ export function urlMode(): "personal" | "scoped" | "legacy" {
     return mode === "personal" || mode === "legacy" ? mode : "scoped";
   }
   if (process.env.KM_COMPACT_URLS_ENABLED === "false") return "legacy";
-  return process.env.KM_TEAM_WORKSPACES_ENABLED === "true" ? "scoped" : "personal";
+  return process.env.KM_COMPACT_URLS_ENABLED === "shares" ? "scoped" : "personal";
 }
 
 export function personalUrls(): boolean {
@@ -88,7 +88,7 @@ const PERSONAL_PAGES = new Set([
   "/", "/knowledge", "/new", "/inbox", "/search", "/graph", "/updates", "/link-check",
   "/agent-context", "/agents", "/tasks", "/tasks/setup", "/profile", "/profile/articles",
   "/profile/sync", "/sources", "/sources/health", "/sources/import", "/sources/import/guide",
-  "/shares", "/settings",
+  "/shares",
 ]);
 
 /** Navigation destinations accepted by both old bookmarks and sign-in callbacks. */

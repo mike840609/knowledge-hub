@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
  * JavaScript it searches as the reader types (`LiveSearchSubmit`).
  */
 export function SearchForm({
-  workspaceId, q, scope, sourceId, includeArchived, sources, teamsEnabled = true, filters = {},
+  workspaceId, q, scope, sourceId, includeArchived, sources, filters = {},
 }: {
   filters?: SearchFilterInput;
   workspaceId: string;
@@ -25,7 +25,6 @@ export function SearchForm({
   sourceId: string | null;
   includeArchived: boolean;
   sources: SourceView[];
-  teamsEnabled?: boolean;
 }) {
   const sortLabel = filters.sort === "newest" ? "Newest first" : filters.sort === "oldest" ? "Oldest first" : null;
   // Each condition in force, by the URL parameter that carries it, so a chip can drop exactly that one.
@@ -45,11 +44,9 @@ export function SearchForm({
   // The search as it is, less one parameter; the page goes too, so a wider search starts at its first page.
   const without = (param: string) =>
     workspacePath(workspaceId, `/search?${new URLSearchParams(fields.filter(([name, value]) => name !== param && value) as [string, string][])}`);
-  // Nothing to choose while team workspaces are off, unless the URL already asks for all of them.
-  const scoped = teamsEnabled || scope === "all";
   // By field: a field that is not shown is not here either, or an answer would never match what was sent.
   const applied = {
-    q, ...(scoped ? { scope } : {}), source: sourceId ?? "", archived: includeArchived ? "1" : "",
+    q, source: sourceId ?? "", archived: includeArchived ? "1" : "",
     path: filters.path ?? "", from: filters.from ?? "", to: filters.to ?? "", sort: filters.sort || "relevance",
   };
   return (
@@ -67,14 +64,8 @@ export function SearchForm({
       </div>
       {/* Positioned, so on a phone a panel opens under the whole row. */}
       <div className="relative flex flex-wrap items-center gap-2">
-        {scoped || scope === "workspace" ? (
+        {scope === "workspace" ? (
           <div className="flex w-full min-w-0 gap-2 sm:w-auto">
-            {scoped ? (
-              <Select name="scope" aria-label="Scope" defaultValue={scope} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
-                <option value="workspace">This workspace</option>
-                <option value="all" disabled={!teamsEnabled}>All my workspaces</option>
-              </Select>
-            ) : null}
             {scope === "workspace" ? (
               <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
                 <option value="">All sources</option>

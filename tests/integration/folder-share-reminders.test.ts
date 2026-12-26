@@ -1,3 +1,4 @@
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -6,7 +7,6 @@ import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-token-issuer";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
@@ -34,8 +34,8 @@ async function memberOf(workspaceId: string, uow: MariaDbUnitOfWork) {
   const identity = { id: uuidv7(), emp_id: randomUUID(), name: "Reminder Member", org_code: "FOLDER-REMIND" };
   await uow.run(async r => {
     await r.users.upsertIdentity(identity);
-    await r.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: identity.id, role: "VIEWER", now: new Date() }));
   });
+  await insertLegacyGrant(pool, workspaceId, identity.id, "VIEWER");
   return callerFromIdentity(identity);
 }
 
@@ -106,7 +106,7 @@ describe("listOpenFolderLinks", () => {
     await expect(f.shares.listOpenFolderLinks(f.stranger.caller, f.owner.workspaceId)).rejects.toMatchObject(refused);
     await expect(f.shares.listOpenFolderLinks(f.owner.caller, f.stranger.workspaceId)).rejects.toMatchObject(refused);
     const member = await memberOf(f.owner.workspaceId, f.uow);
-    await expect(f.shares.listOpenFolderLinks(member, f.owner.workspaceId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await expect(f.shares.listOpenFolderLinks(member, f.owner.workspaceId)).rejects.toMatchObject(refused);
   });
 });
 
@@ -149,7 +149,7 @@ describe("foldersSharingDocument", () => {
     await f.shares.createForFolder(f.owner.caller, { folderNodeId: f.handbook });
     await expect(f.shares.foldersSharingDocument(f.stranger.caller, f.welcome.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     const member = await memberOf(f.owner.workspaceId, f.uow);
-    await expect(f.shares.foldersSharingDocument(member, f.welcome.documentId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await expect(f.shares.foldersSharingDocument(member, f.welcome.documentId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     await expect(f.shares.foldersSharingDocument(f.owner.caller, uuidv7())).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 });

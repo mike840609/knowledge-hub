@@ -35,7 +35,7 @@ async function visibleDocument(documentId: string, includeArchived: boolean) {
   }
 }
 
-/** An authorized lookup supplies the missing source. A Team membership cannot make this a personal note. */
+/** An authorized lookup supplies the missing source. */
 export async function personalDocumentParams(code: string, includeArchived: boolean) {
   const documentId = decodeUrlId(code);
   if (!documentId) notFound();

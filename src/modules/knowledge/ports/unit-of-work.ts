@@ -6,7 +6,6 @@ import type { ReviewMentionRepository } from "./review-mention-repository";
 import type { DocumentReviewThreadRepository } from "./document-review-thread-repository";
 import type { DocumentReviewCommentRepository } from "./document-review-comment-repository";
 import type { DocumentReviewWriteLedger } from "./document-review-write-ledger";
-import type { WorkspaceGroupMappingRepository } from "@/modules/workspaces/ports/workspace-group-mapping-repository";
 import type { UserRepository } from "@/modules/identity/ports/user-repository";
 import type { DocumentRepository } from "./document-repository";
 import type { DocumentLinkRepository } from "./document-link-repository";
@@ -46,7 +45,6 @@ export type KnowledgeRepositories = {
   workspaceAccess: WorkspaceAccessPolicy;
   /** Current direct and group grants are re-read under the Workspace lock. */
   workspaceMemberships: WorkspaceMembershipRepository;
-  groupMappings: WorkspaceGroupMappingRepository;
   shareLinks: DocumentShareLinkRepository;
   savedShares: SavedShareRepository;
   shareProposals: ShareProposalRepository;

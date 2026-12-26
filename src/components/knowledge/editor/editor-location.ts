@@ -5,7 +5,7 @@ export function editorWorkspaceId() {
   return typeof document === "undefined" ? undefined : document.getElementById("kh-workspace-main")?.dataset.workspaceId;
 }
 
-/** Personal aliases never identify a Team note, even for a member of that Team. */
+/** Resolve aliases only inside a confirmed personal workspace. */
 export function inPersonalEditor(): boolean {
   return typeof document !== "undefined" && document.getElementById("kh-workspace-main")?.dataset.workspaceType === "PERSONAL";
 }

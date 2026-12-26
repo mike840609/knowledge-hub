@@ -44,7 +44,6 @@ async function main() {
         KM_IDENTITY_PROVIDER: "local",
         KM_LOCAL_IDENTITY_ENABLED: "true",
         KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION: "true",
-        KM_TEAM_WORKSPACES_ENABLED: "true",
         KM_LOCAL_ID: "0199f000-0000-7000-8000-000000000909",
         KM_LOCAL_EMP_ID: "E2E-0909",
         KM_LOCAL_NAME: "Knowledge User",

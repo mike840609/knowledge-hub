@@ -1,8 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
-/** Paths for the harness's default server, which can run in personal or Team mode. */
+/** Paths for the harness's default server, which can run with compact or scoped paths. */
 export function mySpacePaths(workspaceId: string) {
-  const base = process.env.KM_TEAM_WORKSPACES_ENABLED === "false" ? "" : `/w/${workspaceId}`;
+  const base = process.env.KM_COMPACT_URLS_ENABLED === "true" ? "" : `/w/${workspaceId}`;
   return { base, home: base ? `${base}/home` : "/" };
 }
 

@@ -8,7 +8,7 @@ function fixture(overrides: Record<string, unknown> = {}, membership: string | n
   const store = { get: vi.fn().mockResolvedValue(null), list: vi.fn(), listFavorites: vi.fn(), put: vi.fn().mockResolvedValue(true) };
   const repositories = {
     workspaces: { findById: vi.fn().mockResolvedValue({ workspaceType: "PERSONAL", lifecycleState: "ACTIVE", personalOwnerUserId: "owner", ...overrides }) },
-    workspaceMemberships: { find: vi.fn().mockResolvedValue(membership ? { role: membership } : null) },
+    workspaceMemberships: { find: vi.fn().mockResolvedValue(membership ? { role: membership, membershipSource: "SYSTEM_PERSONAL" } : null) },
   } as unknown as WorkspaceRepositories;
   const uow: WorkspaceUnitOfWork = { run: async (work) => work(repositories), read: async (work) => work(repositories) };
   return { store, service: new PersonalPreferencesService(store as PersonalStore, uow) };

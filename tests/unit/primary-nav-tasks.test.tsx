@@ -6,7 +6,7 @@ import { PrimaryNav } from "@/components/shell/primary-nav";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const state = vi.hoisted(() => ({ type: "PERSONAL", pathname: "/w/w1/home", canInspectSources: true }));
+const state = vi.hoisted(() => ({ canSearch: true, pathname: "/w/w1/home", canInspectSources: true }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }));
 vi.mock("next/link", async () => {
   const { createElement: h } = await import("react");
@@ -17,15 +17,15 @@ vi.mock("next/link", async () => {
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
   useWorkspaceAuthorization: () => ({
     access: {
-      workspace: { type: state.type },
-      actions: { canInspectSources: state.canInspectSources, canSearch: true, canOpenSettings: true },
+      workspace: { type: "PERSONAL" },
+      actions: { canInspectSources: state.canInspectSources, canSearch: state.canSearch },
     },
   }),
 }));
 let root: Root;
 let container: HTMLElement;
 beforeEach(() => {
-  state.type = "PERSONAL";
+  state.canSearch = true;
   state.pathname = "/w/w1/home";
   state.canInspectSources = true;
   container = document.createElement("div");
@@ -70,8 +70,8 @@ describe("secondary destinations in the primary rail", () => {
     expect(agentsLink()!.hasAttribute("aria-current")).toBe(false);
   });
 
-  it("is not in a Team Workspace", () => {
-    state.type = "TEAM";
+  it("hides Agents without search access", () => {
+    state.canSearch = false;
     act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1", compact: true })));
     expect(agentsLink()).toBeNull();
   });
@@ -84,11 +84,11 @@ describe("secondary destinations in the primary rail", () => {
     expect(container.querySelector('a[href="/w/w1/home"]')?.hasAttribute("aria-current")).toBe(false);
   });
 
-  it("gives a team the page switch without Home or Shares", () => {
-    state.type = "TEAM";
+  it("keeps Home in the page switch when search access is unavailable", () => {
+    state.canSearch = false;
     act(() => root.render(createElement(PrimaryNav, { workspaceId: "w1" })));
     const hrefs = [...container.querySelectorAll('nav[aria-label="Primary"] a')].map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/w/w1/graph", "/w/w1/sources"]);
+    expect(hrefs).toEqual(["/w/w1/home", "/w/w1/graph", "/w/w1/sources"]);
   });
 });
 

@@ -22,7 +22,6 @@ import { MariaDbAssetRepository } from "./assets";
 import { MariaDbSyncRunRepository } from "./sync-runs";
 import { MariaDbWorkspaceRepository } from "./workspaces";
 import { MariaDbWorkspaceMembershipRepository } from "./workspace-memberships";
-import { MariaDbWorkspaceGroupMappingRepository } from "./workspace-group-mappings";
 import { MariaDbWorkspaceAuditEventRepository } from "./workspace-audit-events";
 import { MariaDbDocumentLinkRepository } from "./document-links";
 import { MariaDbDocumentShareLinkRepository } from "./document-share-links";
@@ -42,8 +41,7 @@ export function createRepositories(connection: DatabaseConnection): SourceReposi
   const tree = new MariaDbTreeRepository(connection);
   const workspaces = new MariaDbWorkspaceRepository(connection);
   const workspaceMemberships = new MariaDbWorkspaceMembershipRepository(connection);
-  const groupMappings = new MariaDbWorkspaceGroupMappingRepository(connection);
-  const workspaceAccess = new WorkspaceMembershipPolicy(workspaceMemberships, groupMappings);
+  const workspaceAccess = new WorkspaceMembershipPolicy(workspaceMemberships, workspaces);
   return {
     reviewThreads: new MariaDbDocumentReviewThreadsRepository(connection),
     reviewComments: new MariaDbDocumentReviewCommentsRepository(connection),
@@ -71,7 +69,6 @@ export function createRepositories(connection: DatabaseConnection): SourceReposi
     workspaces,
     workspaceMemberships,
     workspaceAccess,
-    groupMappings,
     auditEvents: new MariaDbWorkspaceAuditEventRepository(connection),
     shareLinks: new MariaDbDocumentShareLinkRepository(connection),
     savedShares: new MariaDbSavedShareRepository(connection),

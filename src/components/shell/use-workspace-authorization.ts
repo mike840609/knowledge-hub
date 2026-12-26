@@ -3,7 +3,7 @@
 import { workspacePath } from "@/lib/hub-paths";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, startTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { WorkspaceAccessView, WorkspaceNavigationModel } from "@/server/workspace-admin";
+import type { WorkspaceAccessView, WorkspaceNavigationModel } from "@/server/workspace-access";
 import { writeStored } from "@/components/shell/use-persisted-state";
 
 export type WorkspaceAuthorization = {
@@ -111,9 +111,7 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
       // `setConfirmed(true)` below already bails out when nothing changed.
       if (changed) startTransition(() => setAccess(fresh));
       setConfirmed(true);
-      if (pathname.includes(workspacePath(workspaceId, "/settings")) && !fresh.actions.canOpenSettings) {
-        router.replace(workspacePath(workspaceId, "/knowledge"));
-      } else if (changed) {
+      if (changed) {
         router.refresh();
       }
     } catch {

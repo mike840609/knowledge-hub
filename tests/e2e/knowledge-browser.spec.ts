@@ -5,22 +5,18 @@ import { expect, test } from "./fixtures/test";
 // /w/:workspaceId/knowledge/:sourceId/:documentId with a persistent shell and
 // a persistent Source Tree. Mirrors scripts/db/seed.ts BROWSER_FIXTURES
 // (Playwright cannot resolve `@/` aliases).
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SWFP_WORKSPACE = "0199f100-0000-7000-8000-000000000002";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
-const SWFP_SOURCE = "0199f100-0000-7000-8000-000000000102";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 const ARCHITECTURE_TITLE = "Architecture";
 const ARCHITECTURE_BODY_V1 = "The Query Master architecture notes, first revision.";
 const ARCHITECTURE_BODY_V2 = "The Query Master architecture notes, second revision.";
 const RUNBOOKS_TITLE = "Runbooks";
 const RUNBOOKS_BODY = "Team runbooks for Query Master operations.";
 const RETIRED_TITLE = "Retired Notes";
-const SWFP_TITLE = "SWFP Onboarding";
-const SWFP_BODY = "Onboarding notes for the SWFP workspace.";
-const SECRET_DOCUMENT_ID = "0199f100-0000-7000-8000-000000000201";
+const SECRET_DOCUMENT_ID = "0199f110-0000-7000-8000-000000000201";
 const SECRET_TITLE = "Restricted Secret Plan";
 const SECRET_BODY = "restricted-secret-body-9f31";
-const MISSING_DOCUMENT_ID = "0199f100-0000-7000-8000-000000009999";
+const MISSING_DOCUMENT_ID = "0199f110-0000-7000-8000-000000009999";
 
 const CANONICAL_DOC_URL = new RegExp(
   `/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}/[0-9a-f-]+`,
@@ -32,7 +28,7 @@ test("browses the persistent explorer with a stable canonical document URL", asy
 
   // Persistent shell: brand, Workspace selector, and primary nav.
   await expect(page.getByText("Knowledge Hub", { exact: true }).filter({ visible: true })).toBeVisible();
-  await expect(page.getByLabel("Workspace: Query Master", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Workspace: My Space", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Document tree", exact: true })).toBeVisible();
   await expect((await openKnowledgeDestinations(page)).getByRole("link", { name: "Sources", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -68,21 +64,6 @@ test("browses the persistent explorer with a stable canonical document URL", asy
   await expect(page).toHaveURL(stableUrl);
   await expect(tree).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
-});
-
-test("switches workspace through the shell selector", async ({ page }) => {
-  await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}`);
-  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible();
-
-  await page.getByLabel("Workspace: Query Master", { exact: true }).click();
-  await page.getByRole("menuitem", { name: "SWFP", exact: true }).click();
-  await expect(page).toHaveURL(
-    new RegExp(`/w/${SWFP_WORKSPACE}/knowledge/${SWFP_SOURCE}/[0-9a-f-]+`),
-  );
-  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(SWFP_TITLE);
-  await expect(page.locator("article").first().getByText(SWFP_BODY, { exact: true })).toBeVisible();
-  await expect(page.getByRole("tree", { name: "Knowledge tree" })).toBeVisible();
-  await expect(page.getByText(ARCHITECTURE_TITLE, { exact: true })).toHaveCount(0);
 });
 
 test("reveals archived documents only with the archived toggle", async ({ page }) => {

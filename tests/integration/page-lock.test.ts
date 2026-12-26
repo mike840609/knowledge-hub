@@ -1,5 +1,6 @@
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -14,19 +15,19 @@ import { DocumentShareService } from "@/modules/knowledge/application/document-s
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { restoreRevision } from "@/modules/knowledge/application/restore-revision";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { hubDocument, linkOutsider, linkOwner, managedDocument, setupLinkScope, type LinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, linkCaller as owner, hubDocument, linkOutsider, linkOwner, managedDocument, setupLinkScope, type LinkScope } from "../fixtures/link-graph";
 import { seedMySpace } from "./task-knowledge-fixtures";
 
 let pool: Pool;
+beforeEach(resetLinkOwner);
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { await pool.end(); });
 
 const uow = () => new MariaDbUnitOfWork(pool);
 const hub = () => new HubKnowledgeCommandServiceImpl(uow());
 const queries = () => new KnowledgeQueryServiceImpl(uow());
-const owner = callerFromIdentity(linkOwner);
+
 const outsider = callerFromIdentity(linkOutsider);
 const LOCKED = { code: "DOCUMENT_LOCKED" };
 
@@ -41,8 +42,8 @@ async function member(scope: LinkScope, role: "VIEWER" | "EDITOR"): Promise<Retu
   const identity: UserIdentity = { id: uuidv7(), emp_id: `LOCK-${randomUUID().slice(0, 8)}`, name: `Lock ${role}`, org_code: "HRSD" };
   await uow().run(async (r) => {
     await r.users.upsertIdentity(identity);
-    await r.workspaceMemberships.insert(createDirectMembership({ workspaceId: scope.workspaceId, userId: identity.id, role, now: new Date() }));
   });
+  await insertLegacyGrant(pool, scope.workspaceId, identity.id, role);
   return callerFromIdentity(identity);
 }
 
@@ -101,7 +102,7 @@ describe("locking and unlocking", () => {
     expect(await auditTypes(documentId)).toEqual(["DOCUMENT_LOCKED", "DOCUMENT_UNLOCKED"]);
   });
 
-  it("is for editors only: a viewer and an outsider are refused either way, an editor may unlock the owner's lock", async () => {
+  it("refuses former editors and viewers even with a direct grant", async () => {
     const scope = await setupLinkScope(pool);
     const { documentId } = await hubDocument(pool, scope, "Guarded", "Body.");
     const viewer = await member(scope, "VIEWER");
@@ -112,8 +113,9 @@ describe("locking and unlocking", () => {
     await expect(hub().setDocumentLock(viewer, documentId, false)).rejects.toThrow();
     await expect(hub().setDocumentLock(outsider, documentId, false)).rejects.toThrow();
     // Reading is not touched by a lock.
-    expect((await queries().getCurrentRevision(viewer, documentId)).markdown).toBe("Body.");
-    await expect(hub().setDocumentLock(editor, documentId, false)).resolves.toMatchObject({ locked: false });
+    await expect(queries().getCurrentRevision(viewer, documentId)).rejects.toThrow();
+    await expect(hub().setDocumentLock(editor, documentId, false)).rejects.toThrow();
+    await expect(hub().setDocumentLock(owner, documentId, false)).resolves.toMatchObject({ locked: false });
   });
 
   it("is refused on source-managed content and on an archived page", async () => {

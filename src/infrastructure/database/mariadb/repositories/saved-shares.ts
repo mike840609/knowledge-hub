@@ -1,18 +1,13 @@
 import type { SavedShareRepository } from "@/modules/knowledge/ports/saved-share-repository";
 import type { SavedShareQuery, SavedShareRecord, SavedShareView, SavedShareSnapshot } from "@/modules/knowledge/domain/saved-share";
 import { toLikePattern } from "@/modules/knowledge/domain/search-query";
-import { SHARE_CREATOR_READ_ROLES, shareLinkPath } from "@/modules/knowledge/domain/document-share-link";
+import { shareLinkPath } from "@/modules/knowledge/domain/document-share-link";
 import type { DbRow, QueryConnection } from "./shared";
 import { asDate, asNullableDate } from "./shared";
 function record(row: DbRow): SavedShareRecord {
   return { id: String(row.id), userId: String(row.user_id), shareLinkId: String(row.share_link_id), savedTitle: String(row.saved_title), savedSharedByName: String(row.saved_shared_by_name), savedExpiresAt: asDate(row.saved_expires_at), savedAt: asDate(row.saved_at), updatedAt: asDate(row.updated_at), removedAt: asNullableDate(row.removed_at) };
 }
-// evaluateShareLinkValidity, restated in SQL for the list; its role set comes from the same constant.
-const READ_ROLES = SHARE_CREATOR_READ_ROLES.map((role) => {
-  // Interpolated into SQL: a role is a fixed enum word, and anything else must fail loudly here.
-  if (!/^[A-Z_]+$/.test(role)) throw new Error(`Unexpected workspace role: ${role}`);
-  return `'${role}'`;
-}).join(",");
+
 export class MariaDbSavedShareRepository implements SavedShareRepository {
   constructor(private readonly connection: QueryConnection) {}
   async findSnapshotByToken(token: string): Promise<SavedShareSnapshot | null> {
@@ -24,8 +19,8 @@ export class MariaDbSavedShareRepository implements SavedShareRepository {
       CASE WHEN l.source_id IS NOT NULL THEN s.name WHEN l.folder_node_id IS NOT NULL THEN f.name ELSE r.title END AS title,u.name AS creator_name
       FROM document_share_links l LEFT JOIN knowledge_documents d ON d.id=l.document_id
       LEFT JOIN knowledge_tree_nodes f ON f.id=l.folder_node_id AND f.node_type='FOLDER'
-      JOIN knowledge_sources s ON s.id=COALESCE(d.source_id,f.source_id,l.source_id) JOIN workspaces w ON w.id=s.workspace_id
-      LEFT JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=l.created_by
+      JOIN knowledge_sources s ON s.id=COALESCE(d.source_id,f.source_id,l.source_id) JOIN workspaces w ON w.id=s.workspace_id AND w.workspace_type='PERSONAL'
+      LEFT JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=l.created_by AND m.membership_source = 'SYSTEM_PERSONAL' AND m.role = 'OWNER'
       LEFT JOIN knowledge_revisions r ON r.id=d.current_revision_id AND r.document_id=d.id
       LEFT JOIN users u ON u.id=l.created_by WHERE l.token=?`,[token]);
     const row=rows[0];if(!row)return null;
@@ -73,12 +68,12 @@ export class MariaDbSavedShareRepository implements SavedShareRepository {
           SELECT l.*,COALESCE(r.title,f.name,s.name) AS title,r.created_at AS revision_at,u.name AS creator_name,
             (l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at>?) AND COALESCE(d.status,f.status,s.status)='ACTIVE' AND s.status='ACTIVE'
              AND w.lifecycle_state='ACTIVE' AND w.personal_owner_user_id=l.created_by AND m.user_id IS NOT NULL
-             AND (m.role IS NULL OR m.role IN (${READ_ROLES})) AND (r.id IS NOT NULL OR f.id IS NOT NULL OR l.source_id IS NOT NULL) AND u.id IS NOT NULL) AS available
+             AND (r.id IS NOT NULL OR f.id IS NOT NULL OR l.source_id IS NOT NULL) AND u.id IS NOT NULL) AS available
           FROM document_share_links l LEFT JOIN knowledge_documents d ON d.id=l.document_id
           LEFT JOIN knowledge_tree_nodes f ON f.id=l.folder_node_id AND f.node_type='FOLDER'
           LEFT JOIN knowledge_revisions r ON r.id=d.current_revision_id
-          LEFT JOIN knowledge_sources s ON s.id=COALESCE(d.source_id,f.source_id,l.source_id) LEFT JOIN workspaces w ON w.id=s.workspace_id
-          LEFT JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=l.created_by
+          LEFT JOIN knowledge_sources s ON s.id=COALESCE(d.source_id,f.source_id,l.source_id) LEFT JOIN workspaces w ON w.id=s.workspace_id AND w.workspace_type='PERSONAL'
+          LEFT JOIN workspace_memberships m ON m.workspace_id=w.id AND m.user_id=l.created_by AND m.membership_source = 'SYSTEM_PERSONAL' AND m.role = 'OWNER'
           LEFT JOIN users u ON u.id=l.created_by
         ) live ON live.id=b.share_link_id WHERE b.user_id=? AND b.removed_at IS NULL
       ) safe WHERE (?='' OR safe.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR safe.creator_name COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR safe.saved_search_title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR safe.saved_search_creator_name COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!')

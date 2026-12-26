@@ -1,3 +1,4 @@
+import { insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -13,7 +14,7 @@ import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
 import { DocumentReviewService } from "@/modules/knowledge/application/document-review-service";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
-import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
+import { createDocumentForAnySource } from "../fixtures/knowledge";
 import { KnowledgeSearchService } from "@/modules/knowledge/application/knowledge-search-service";
 import { SavedShareService } from "@/modules/knowledge/application/saved-share-service";
 import { revisionContentHash } from "@/modules/knowledge/domain/content";
@@ -23,8 +24,6 @@ import { ManageExportBindingService } from "@/modules/task-knowledge/application
 import { TaskLifecycleService } from "@/modules/task-knowledge/application/manage-task-lifecycle";
 import { TaskResultReadService } from "@/modules/task-knowledge/application/read-task-results";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { withSourcePaths } from "@/server/agent-search";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { insertSyncedDocument, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";
@@ -91,22 +90,18 @@ async function syncedDocument(seed: { owner: { id: string }; sourceId: string },
 
 /** A document in a Team Workspace the owner belongs to; the credential's My Space scope must not reach it. */
 async function teamDocument(owner: UserIdentity): Promise<string> {
-  const workspaceId = uuidv7();
+  const workspaceId = await insertLegacySpace(pool, owner.id);
   const sourceId = uuidv7();
   const now = new Date();
   const unitOfWork = new MariaDbUnitOfWork(pool);
   await unitOfWork.run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: `Team ${workspaceId}`, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", createdBy: owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Team Notes", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
       createdBy: owner.id, updatedBy: owner.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
   });
-  const created = await new HubKnowledgeCommandServiceImpl(unitOfWork).createDocument(callerFromIdentity(owner), {
-    sourceId, parentId: null, title: "Team secret", markdown: "TEAMWORD lives here.", metadata: {},
-  });
+  const created = await createDocumentForAnySource(pool, sourceId, null, owner, "TEAMWORD lives here.");
   return created.documentId;
 }
 

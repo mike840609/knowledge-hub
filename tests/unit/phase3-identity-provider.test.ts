@@ -15,7 +15,6 @@ const ENV_NAMES = [
   "KM_LOCAL_ORG_CODE",
   "KM_IDENTITY_PROVIDER",
   "KM_COMPANY_SSO_PROVIDER",
-  "KM_COMPANY_SSO_TEAM_CREATE_GROUPS",
   "KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION",
   "AUTH_SECRET",
   "AUTH_GOOGLE_ID",
@@ -59,14 +58,14 @@ function trackingReader(session: {
     calls: 0,
     async readSession() {
       reader.calls += 1;
-      return { ...session, name_en: session.name_en ?? null, externalGroupIds: [...session.externalGroupIds] };
+      return { ...session, name_en: session.name_en ?? null };
     },
   };
   return reader;
 }
 
 describe("Local identity provider claims", () => {
-  it("mirrors the server-configured profile with provider 'local' and no groups or platform capabilities", async () => {
+  it("mirrors the server-configured profile with provider 'local'", async () => {
     enableLocal();
     const claims = await new LocalIdentityProvider().getCurrentClaims();
     expect(claims.externalIdentity).toEqual({
@@ -78,8 +77,6 @@ describe("Local identity provider claims", () => {
       name: "Local User",
       org_code: "LOCAL",
     });
-    expect(claims.validatedExternalGroupIds).toEqual([]);
-    expect(claims.platformCapabilities).toEqual([]);
     expect(claims.refreshedAt).toBeInstanceOf(Date);
   });
 
@@ -99,7 +96,7 @@ describe("Local identity provider claims", () => {
 });
 
 describe("Company SSO identity provider claims", () => {
-  it("passes the trusted subject through with exact bytes and maps profile plus validated groups", async () => {
+  it("passes the trusted subject through with exact bytes and maps profile", async () => {
     const reader = trackingReader({
       subject: "  Sub-Ject_01  ",
       emp_id: "E1001",
@@ -110,7 +107,6 @@ describe("Company SSO identity provider claims", () => {
     });
     const claims = await new CompanySsoIdentityProvider(reader, {
       provider: "company-sso",
-      teamCreateGroupIds: [],
     }).getCurrentClaims();
     expect(claims.externalIdentity).toEqual({
       provider: "company-sso",
@@ -121,39 +117,7 @@ describe("Company SSO identity provider claims", () => {
       name: "SSO User",
       org_code: "RD",
     });
-    expect(claims.validatedExternalGroupIds).toEqual(["sso-eng", "sso-platform"]);
-    expect(claims.platformCapabilities).toEqual([]);
     expect(claims.refreshedAt).toBeInstanceOf(Date);
-  });
-
-  it("maps platform capabilities server-side from trusted group membership", async () => {
-    const member = trackingReader({
-      subject: "sub-admin",
-      emp_id: "E1002",
-      account: "acct-1002",
-      name: "SSO Admin",
-      org_code: "IT",
-      externalGroupIds: ["sso-platform-admins", "sso-eng"],
-    });
-    const memberClaims = await new CompanySsoIdentityProvider(member, {
-      provider: "company-sso",
-      teamCreateGroupIds: ["sso-platform-admins"],
-    }).getCurrentClaims();
-    expect(memberClaims.platformCapabilities).toEqual(["workspace.create_team"]);
-
-    const outsider = trackingReader({
-      subject: "sub-viewer",
-      emp_id: "E1003",
-      account: "acct-1003",
-      name: "SSO Viewer",
-      org_code: "HR",
-      externalGroupIds: ["sso-eng"],
-    });
-    const outsiderClaims = await new CompanySsoIdentityProvider(outsider, {
-      provider: "company-sso",
-      teamCreateGroupIds: ["sso-platform-admins"],
-    }).getCurrentClaims();
-    expect(outsiderClaims.platformCapabilities).toEqual([]);
   });
 
   it("re-reads the server-side session on every call with a fresh refreshedAt", async () => {
@@ -165,7 +129,7 @@ describe("Company SSO identity provider claims", () => {
       org_code: "RD",
       externalGroupIds: [],
     });
-    const provider = new CompanySsoIdentityProvider(reader, { provider: "company-sso", teamCreateGroupIds: [] });
+    const provider = new CompanySsoIdentityProvider(reader, { provider: "company-sso" });
     const first = await provider.getCurrentClaims();
     const second = await provider.getCurrentClaims();
     expect(reader.calls).toBe(2);
@@ -175,7 +139,7 @@ describe("Company SSO identity provider claims", () => {
   it("fails closed when the trusted session is missing required identity fields", async () => {
     const reader = trackingReader({ subject: "", emp_id: "E1005", account: "acct-1005", name: "No Subject", org_code: "RD", externalGroupIds: [] });
     await expect(
-      new CompanySsoIdentityProvider(reader, { provider: "company-sso", teamCreateGroupIds: [] }).getCurrentClaims(),
+      new CompanySsoIdentityProvider(reader, { provider: "company-sso" }).getCurrentClaims(),
     ).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
@@ -190,7 +154,7 @@ describe("Company SSO identity provider claims", () => {
       }),
     };
     await expect(
-      new CompanySsoIdentityProvider(reader as never, { provider: "company-sso", teamCreateGroupIds: [] }).getCurrentClaims(),
+      new CompanySsoIdentityProvider(reader as never, { provider: "company-sso" }).getCurrentClaims(),
     ).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
@@ -204,7 +168,7 @@ describe("Company SSO identity provider claims", () => {
       externalGroupIds: [],
     });
     await expect(
-      new CompanySsoIdentityProvider(reader, { provider: "company-sso", teamCreateGroupIds: [] }).getCurrentClaims(),
+      new CompanySsoIdentityProvider(reader, { provider: "company-sso" }).getCurrentClaims(),
     ).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
@@ -220,7 +184,6 @@ describe("Company SSO identity provider claims", () => {
     });
     const claims = await new CompanySsoIdentityProvider(reader, {
       provider: "company-sso",
-      teamCreateGroupIds: [],
     }).getCurrentClaims();
     expect(claims.externalIdentity.name_en).toBe("John Smith");
   });
@@ -237,7 +200,6 @@ describe("Company SSO identity provider claims", () => {
     });
     const claims = await new CompanySsoIdentityProvider(reader, {
       provider: "company-sso",
-      teamCreateGroupIds: [],
     }).getCurrentClaims();
     expect(claims.externalIdentity.name_en).toBeNull();
   });
@@ -253,18 +215,18 @@ describe("Company SSO identity provider claims", () => {
       externalGroupIds: [],
     });
     await expect(
-      new CompanySsoIdentityProvider(reader, { provider: "company-sso", teamCreateGroupIds: [] }).getCurrentClaims(),
+      new CompanySsoIdentityProvider(reader, { provider: "company-sso" }).getCurrentClaims(),
     ).rejects.toBeInstanceOf(AuthUnavailableError);
   });
 
   it("rejects an unconfigured provider name instead of issuing claims", async () => {
     const reader = trackingReader({ subject: "sub-x", emp_id: "E1006", account: "acct-1006", name: "X", org_code: "RD", externalGroupIds: [] });
-    expect(() => new CompanySsoIdentityProvider(reader, { provider: "", teamCreateGroupIds: [] })).toThrow(IdentityError);
+    expect(() => new CompanySsoIdentityProvider(reader, { provider: "" })).toThrow(IdentityError);
   });
 
   it("never fabricates a Hub identity directly; resolution must go through HubIdentityResolver", async () => {
     const reader = trackingReader({ subject: "sub-x", emp_id: "E1007", account: "acct-1007", name: "X", org_code: "RD", externalGroupIds: [] });
-    const provider = new CompanySsoIdentityProvider(reader, { provider: "company-sso", teamCreateGroupIds: [] });
+    const provider = new CompanySsoIdentityProvider(reader, { provider: "company-sso" });
     await expect(provider.getCurrentIdentity()).rejects.toBeInstanceOf(IdentityError);
   });
 });
@@ -302,7 +264,6 @@ describe("identity provider factory", () => {
   it("wires the Company provider from server-side configuration when a reader is present", () => {
     process.env.KM_IDENTITY_PROVIDER = "company-sso";
     process.env.KM_COMPANY_SSO_PROVIDER = "company-sso";
-    process.env.KM_COMPANY_SSO_TEAM_CREATE_GROUPS = "sso-platform-admins";
     setNodeEnv("production");
     const reader = trackingReader({ subject: "sub-1", emp_id: "E1", account: "acct-1", name: "N", org_code: "O", externalGroupIds: [] });
     expect(createIdentityProvider({ companySessionReader: reader })).toBeInstanceOf(CompanySsoIdentityProvider);
@@ -315,14 +276,14 @@ describe("identity provider factory", () => {
   });
 });
 
+const options = { provider: "company-sso" };
+
 it("distinguishes absent session from broken session integration",async()=>{
- const options={provider:"company-sso",teamCreateGroupIds:[]};
  await expect(new CompanySsoIdentityProvider({readSession:async()=>null},options).getCurrentClaims()).rejects.toBeInstanceOf(AuthRequiredError);
  await expect(new CompanySsoIdentityProvider({readSession:async()=>{throw new Error("secret");}},options).getCurrentClaims()).rejects.toBeInstanceOf(AuthUnavailableError);
 });
 
 describe("an unavailable identity provider keeps why, and tells the client nothing about it",()=>{
- const options={provider:"company-sso",teamCreateGroupIds:[]};
  const failure=async(reader:{readSession:()=>Promise<unknown>})=>new CompanySsoIdentityProvider(reader as never,options).getCurrentClaims().then(()=>{throw new Error("expected a rejection");},(error:unknown)=>error as AuthUnavailableError);
  it("carries the session reader's own error as the cause",async()=>{
   const cause=new Error("gateway socket closed");

@@ -1,11 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { LINK_EXTRACTOR_VERSION } from "@/modules/knowledge/domain/document-links";
 import { reindexDocumentLinks } from "../../scripts/db/reindex-document-links";
-import { hubDocument, linkOwner, managedDocument, provisionLinkDatabase, reviseHubDocument, setupLinkScope } from "../fixtures/link-graph";
+import { resetLinkOwner, hubDocument, linkOwner, managedDocument, provisionLinkDatabase, reviseHubDocument, setupLinkScope } from "../fixtures/link-graph";
 
 let pool: Pool;
 let dispose: () => Promise<void>;
+beforeEach(resetLinkOwner);
 beforeAll(async () => {
   ({ pool, dispose } = await provisionLinkDatabase());
 });

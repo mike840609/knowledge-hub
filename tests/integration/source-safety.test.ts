@@ -113,7 +113,7 @@ describe("SourceEntry and source version safety", () => {
       const document = await createDocumentForAnySource(pool, fixture.source.id, fixture.folderId, fixtureIdentity);
       const originalContent = { title: "Fixture Document", markdown: "fixture body", metadata: { fixture: true } };
       const entry = await createEntryFixture(pool, fixture.source.id, document.documentId, `failure-${failurePoint}`, contentFingerprint(originalContent));
-      const service = sourceService(secondFixtureIdentity);
+      const service = sourceService(fixtureIdentity);
       await service.archiveKnownEntry({ sourceId: fixture.source.id, basedOnVersion: 0, entryId: entry.entryId, documentId: document.documentId, externalId: entry.externalId, sourcePath: "docs/fixture.md" });
       const beforeDocument = await pool.query("SELECT status, current_revision_id FROM knowledge_documents WHERE id = ?", [document.documentId]);
       const beforeRevisions = await pool.query("SELECT revision_no, title, markdown, metadata, content_hash, created_by FROM knowledge_revisions WHERE document_id = ? ORDER BY revision_no", [document.documentId]);

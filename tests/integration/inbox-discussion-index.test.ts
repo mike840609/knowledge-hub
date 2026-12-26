@@ -106,7 +106,7 @@ describe("the Inbox discussion index", () => {
       threadId: thread.id, kind: "OWNER", documentId: f.documentId, sourceId: f.sourceId,
       documentTitle: "Review", quote: "secret passage", commentCount: 2, unreadCount: 2,
       status: "OPEN", following: false, mentioned: false,
-      href: `/w/${f.workspace.id}/knowledge/${f.sourceId}/${f.documentId}?thread=${thread.id}`,
+      href: `/d/${urlCode(f.documentId)}?thread=${thread.id}`,
     })]);
     expect(page.discussions[0].latest).toMatchObject({ authorName: "Reader", excerpt: "Reader again" });
   });

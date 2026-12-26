@@ -50,7 +50,7 @@ describe("search form fields", () => {
     expect(form.method).toBe("get");
     expect(Object.fromEntries(new FormData(form))).toEqual({
       q: "needle", path: "docs/runbooks", from: "2026-01-01", to: "2026-02-01",
-      sort: "newest", offset: "480", scope: "workspace", source: "src-1", archived: "1",
+      sort: "newest", offset: "480", source: "src-1", archived: "1",
     });
     host.replaceChildren();
   });
@@ -80,9 +80,8 @@ describe("search form fields", () => {
       host.replaceChildren();
       return found;
     };
-    expect(scope({})).toBe(true);
-    expect(scope({ teamsEnabled: false })).toBe(false);
-    expect(scope({ teamsEnabled: false, scope: "all" })).toBe(true);
+    expect(scope({})).toBe(false);
+    expect(scope({ scope: "all" })).toBe(false);
   });
 
   it("keeps a panel open while its filter applies", async () => {
@@ -108,9 +107,8 @@ describe("search form fields", () => {
   });
 
   // Catches the opposite: an answer to an earlier keystroke overwriting what the reader has typed since.
-  // Without team workspaces the form has no scope field, which the page still answers with.
-  it.each([true, false])("never overwrites newer typing with a late answer to the reader's own search (teams: %s)", async (teamsEnabled) => {
-    const props = { ...base, teamsEnabled };
+  it("never overwrites newer typing with a late answer to the reader's own search", async () => {
+    const props = base;
     await act(async () => root.render(<SearchForm {...props} />));
     const form = host.querySelector("form")!;
     await type("q", "a");

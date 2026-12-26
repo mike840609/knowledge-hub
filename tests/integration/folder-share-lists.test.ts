@@ -173,7 +173,7 @@ describe("My shares lists folder links", () => {
     // A personal space is frozen against archival, so this is the defect branch the query still guards.
     const f = await fixture();
     const now = new Date();
-    await f.uow.run(r => r.workspaces.setWorkspaceLifecycle(f.owner.workspaceId, "ARCHIVED", f.owner.caller.identity.id, now, now));
+    await pool.query("UPDATE workspaces SET lifecycle_state='ARCHIVED', archived_by=?, archived_at=? WHERE id=?", [f.owner.caller.identity.id, now, f.owner.workspaceId]);
     const rows = await f.uow.run(r => r.shareLinks.listForWorkspace(f.owner.workspaceId, f.owner.caller.identity.id, { q: "", status: "all", page: 1 }, now, 51, 0));
     expect(rows).toEqual([expect.objectContaining({ id: f.link.id, status: "unavailable" })]);
   });

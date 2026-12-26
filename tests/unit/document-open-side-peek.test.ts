@@ -12,13 +12,11 @@ const allCapabilities = {
   canImport: true,
   canSearch: true,
   canInspectSources: true,
-  canOpenSettings: true,
 };
 
 function context(overrides: Partial<ActionContext> = {}): ActionContext {
   return {
     workspaceId: "w1",
-    workspaceType: "TEAM",
     isPersonalOwner: true,
     can: { ...allCapabilities },
     confirmed: true,
@@ -58,7 +56,7 @@ describe("action registry — document.open-side-peek", () => {
 
   it("opens the menu with Open in new tab, in a section of their own", () => {
     const sections = rowMenuSections(
-      actionsFor("row", context({ workspaceType: "PERSONAL", target: target() })),
+      actionsFor("row", context({ target: target() })),
     ).map(ids);
     expect(sections).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],

@@ -1,3 +1,4 @@
+import { insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import {
@@ -119,7 +120,9 @@ it("rejects foreign revisions, workspace mismatch, and another personal owner", 
   ).rejects.toMatchObject({ code: "REVISION_NOT_FOUND" });
 });
 it("rejects Team reads and archived personal workspaces without leaking markers", async () => {
+  const legacyId = await insertLegacySpace(pool, fixtureIdentity.id);
   const team = await createSourceFixture(pool);
+  await pool.query("UPDATE knowledge_sources SET workspace_id=? WHERE id=?", [legacyId, team.source.id]);
   const doc = await createDocumentForAnySource(
     pool,
     team.source.id,
@@ -127,7 +130,7 @@ it("rejects Team reads and archived personal workspaces without leaking markers"
   );
   await expect(
     s.documentReadProgress.markRead(fixtureCaller(), {
-      workspaceId: team.workspaceId,
+      workspaceId: legacyId,
       ...doc,
     }),
   ).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });

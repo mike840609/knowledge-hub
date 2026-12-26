@@ -19,7 +19,6 @@ function bootstrap(upsertIdentity: () => Promise<void>): { dependencies: Trusted
       getCurrentClaims: async () => ({
         externalIdentity: { provider: LOCAL_IDENTITY_PROVIDER_NAME, subject: "local", account: null, name_en: null },
         validatedExternalGroupIds: ["group-a"],
-        platformCapabilities: [],
         refreshedAt: new Date(0),
       }),
       getCurrentIdentity: async () => identity,
@@ -72,7 +71,7 @@ describe("syncing the caller's identity", () => {
 describe("who may mark a caller as synced", () => {
   it("is not the caller constructors: built from an identity or a principal, a caller is unsynced", () => {
     expect(callerFromIdentity(identity).identitySynced).toBeUndefined();
-    const principal = { identity, validatedExternalGroupIds: [], platformCapabilities: [], refreshedAt: new Date(0), identitySynced: true };
+    const principal = { identity, refreshedAt: new Date(0), identitySynced: true };
     expect((callerFromPrincipal(principal) as CallerContext).identitySynced).toBeUndefined();
   });
 
@@ -85,7 +84,6 @@ describe("who may mark a caller as synced", () => {
     expect(order).toEqual(["committed", "my-space"]);
     expect(caller.identitySynced).toBe(true);
     expect(caller.identity).toEqual(identity);
-    expect(caller.validatedExternalGroupIds).toEqual(["group-a"]);
   });
 
   it("yields no caller at all when the bootstrap's upsert fails", async () => {

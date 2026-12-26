@@ -41,8 +41,6 @@ const scope = {
     identity: { id: "0192f3a4-5b6c-7d8e-9f01-23456789abd1", emp_id: "E1", name: "Owner", org_code: "ORG" },
     identitySynced: true,
     personalWorkspaceOnly: WORKSPACE,
-    validatedExternalGroupIds: [],
-    platformCapabilities: [],
   },
   workspaceId: WORKSPACE,
   bindingId: "b1",
