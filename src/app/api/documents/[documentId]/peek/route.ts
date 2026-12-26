@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
 import { isWritableAsWikiLink } from "@/modules/knowledge/domain/wiki-link-title";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
@@ -78,10 +79,10 @@ export async function GET(request: Request, context: { params: Promise<{ documen
       readOnly: sourceManaged,
       // One editing surface: the document page is the editor for a writer (Notion has one page,
       // not a reading page and a separate form). `/edit` redirects here.
-      editHref: canEdit ? `/w/${view.workspaceId}/knowledge/${view.sourceId}/${view.documentId}` : null,
+      editHref: canEdit ? documentPath(view.workspaceId, view.sourceId, view.documentId) : null,
       syncHref:
         explorer?.source.sourceType === "FOLDER_SYNC" && explorer.source.status === "ACTIVE"
-          ? `/w/${view.workspaceId}/sources/${view.sourceId}/update`
+          ? workspacePath(view.workspaceId, `/sources/${view.sourceId}/update`)
           : null,
       canShare:
         shell?.workspace.type === "PERSONAL" && view.status === "ACTIVE" && explorer?.source.status === "ACTIVE",

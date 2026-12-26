@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/shell/page-header";
@@ -28,7 +29,7 @@ export default async function TaskResultPage({ params, searchParams }: Props) {
       <TabTitle name={detail.content.title} />
       <PageHeader
         location="Task results"
-        locationHref={`/w/${workspaceId}/tasks`}
+        locationHref={workspacePath(workspaceId, "/tasks")}
         title={detail.content.title}
         actions={<TaskLifecycleAction workspaceId={workspaceId} taskResultId={taskResultId} lifecycle={detail.lifecycle} />}
       />

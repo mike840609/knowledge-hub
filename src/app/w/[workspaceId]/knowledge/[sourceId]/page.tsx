@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { FileText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
@@ -33,10 +34,10 @@ export default async function SourceKnowledgePage({
     );
   }
   const first = findFirstReadableDocument(model.tree);
-  if (first) redirect(`/w/${workspaceId}/knowledge/${sourceId}/${first.documentId}${archivedSuffix}`);
+  if (first) redirect(`${documentPath(workspaceId, sourceId, first.documentId)}${archivedSuffix}`);
   return (
     <div className="flex min-h-full flex-col justify-center">
-      <RefreshOnArrival pathname={`/w/${workspaceId}/knowledge/${sourceId}`} />
+      <RefreshOnArrival pathname={workspacePath(workspaceId, `/knowledge/${sourceId}`)} />
       <EmptyState
         icon={FileText}
         title="No readable documents in this source"
@@ -44,7 +45,7 @@ export default async function SourceKnowledgePage({
         action={
           <Link
             className={buttonClasses({ variant: "secondary", size: "lg" })}
-            href={`/w/${workspaceId}/sources`}
+            href={workspacePath(workspaceId, "/sources")}
           >
             Go to Sources
           </Link>

@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 // Request-bound private routes must bypass Next auto-mode Request proxies.
 export const dynamic = "force-dynamic";
 import { NextResponse } from "next/server";
@@ -78,7 +79,7 @@ export async function POST(request: Request): Promise<Response> {
     if (!token) throw new CredentialInvalidError();
     const result = await taskIngestService().ingest(token, await readLimited(request));
     return NextResponse.json(
-      { taskResultId: result.taskResultId, revisionNo: result.revisionNo, bindingId: result.bindingId, url: `/w/${result.workspaceId}/tasks/${result.taskResultId}` },
+      { taskResultId: result.taskResultId, revisionNo: result.revisionNo, bindingId: result.bindingId, url: workspacePath(result.workspaceId, `/tasks/${result.taskResultId}`) },
       { status: result.state === "CREATED" ? 201 : 200, headers: HEADERS },
     );
   } catch (error) {

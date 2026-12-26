@@ -1,4 +1,8 @@
 "use client";
+
+import type { ShareDocumentUnreadCount as UnreadShareCount } from "@/modules/knowledge/ports/share-comment-event-repository";
+import { documentPath, ownerDiscussionPath, workspacePath } from "@/lib/hub-paths";
+import { shareAddress } from "@/lib/share-paths";
 import { SharesHeader } from "./shares-navigation";
 import { Illustration } from "@/components/knowledge/illustration";
 
@@ -28,9 +32,8 @@ import { announceShareLinksChanged } from "./shared-folders";
 import { peopleCount } from "./people-count";
 import type { ManagedShareLink, ShareManagementQuery, ShareManagementStatus } from "@/modules/knowledge/domain/share-management";
 const labels: Record<ShareManagementStatus, string> = { active: "Active", expired: "Expired", revoked: "Revoked", unavailable: "Unavailable" };
-type UnreadShareCount = { documentId: string; shareLinkId: string | null; unreadCount: number; latestThreadId: string };
 /** What a holder is given: a named share opens through the sign-in-aware route. */
-const sharePath = (item: ManagedShareLink) => (item.audience === "NAMED" ? `${item.path}/open` : item.path);
+const sharePath = (item: ManagedShareLink) => shareAddress(item.path, item.audience);
 export type ShareManagementModel = { query: ShareManagementQuery; items: ManagedShareLink[]; hasNext: boolean };
 export function ShareManagementView({ workspaceId, model, filterError, hasDocuments = true, discussionsUnread = 0 }: { workspaceId: string; model: ShareManagementModel; filterError?: string; hasDocuments?: boolean; discussionsUnread?: number }) {
   const router = useRouter(), toast = useToast();
@@ -86,7 +89,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
   const unreadByLink = new Map(unreadCounts.flatMap(count => count.shareLinkId === null ? [] : [[count.shareLinkId, count] as const]));
   const confirmedItem = model.items.find(item => item.id === confirming);
   const filtered = !!model.query.q || model.query.status !== "all" || model.query.page > 1;
-  const href = (page: number) => `/w/${workspaceId}/shares?${new URLSearchParams({ q: model.query.q, status: model.query.status, page: String(page) })}`;
+  const href = (page: number) => workspacePath(workspaceId, `/shares?${new URLSearchParams({ q: model.query.q, status: model.query.status, page: String(page) })}`);
   async function revoke(id: string) {
     if (pending.current) return;
     const revokedKind = model.items.find(item => item.id === id)?.kind.toLowerCase() ?? "document";
@@ -106,7 +109,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
   }
   return <div className="kh-page pb-6">
     <SharesHeader workspaceId={workspaceId} active="mine" discussionsUnread={discussionsUnread} description="Manage links to your documents and folders. Anyone with an active link sees the latest saved version, unless it names specific people." />
-    <form ref={filterForm} action={`/w/${workspaceId}/shares`} method="get" className="mt-4 flex flex-wrap items-center gap-2" aria-label="Filter shares">
+    <form ref={filterForm} action={workspacePath(workspaceId, "/shares")} method="get" className="mt-4 flex flex-wrap items-center gap-2" aria-label="Filter shares">
       <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto">
         <label htmlFor="shares-query" className="sr-only">Find shares</label>
         <Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kh-text-muted" />
@@ -115,11 +118,11 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
       <label htmlFor="shares-status" className="sr-only">Status</label>
       <SelectMenu id="shares-status" name="status" value={status} onValueChange={(value) => applyAndSearch(filterForm.current, () => setStatus(value))} options={[{ value: "all", label: "All statuses" }, ...Object.entries(labels).map(([value, label]) => ({ value, label }))]} />
       <LiveSearch />
-      {model.query.q || model.query.status !== "active" || model.query.page > 1 ? <Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={`/w/${workspaceId}/shares`}>Clear filters</Link> : null}
+      {model.query.q || model.query.status !== "active" || model.query.page > 1 ? <Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={workspacePath(workspaceId, "/shares")}>Clear filters</Link> : null}
     </form>
     {filterError ? <p role="alert" className="mt-3 text-body text-kh-danger">{filterError}</p> : null}
     <GovernanceError error={error} />
-    {!filterError && model.items.length === 0 ? <EmptyState icon={Share2} illustration={!model.query.q && model.query.page === 1 && (model.query.status === "all" || (model.query.status === "active" && !hasDocuments)) ? <Illustration kind="shares" /> : undefined} title={!model.query.q && model.query.page === 1 && model.query.status === "active" ? "No active share links." : filtered ? "No shares match these filters." : "No share links yet."} description={filtered && (model.query.q || model.query.page > 1 || model.query.status !== "active") ? "Clear the filters to see links with other titles or statuses." : hasDocuments ? "Open a document or folder and choose Share to create a link." : "Links you share to your documents and folders appear here."} action={filtered && (model.query.q || model.query.page > 1 || model.query.status !== "active") ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/shares?status=all`}>Show all shares</Link> : hasDocuments ? <Link className={buttonClasses({ variant: "secondary" })} href={`/w/${workspaceId}/knowledge`}>Browse documents</Link> : <WorkspaceContentActions workspaceId={workspaceId} />} /> : null}
+    {!filterError && model.items.length === 0 ? <EmptyState icon={Share2} illustration={!model.query.q && model.query.page === 1 && (model.query.status === "all" || (model.query.status === "active" && !hasDocuments)) ? <Illustration kind="shares" /> : undefined} title={!model.query.q && model.query.page === 1 && model.query.status === "active" ? "No active share links." : filtered ? "No shares match these filters." : "No share links yet."} description={filtered && (model.query.q || model.query.page > 1 || model.query.status !== "active") ? "Clear the filters to see links with other titles or statuses." : hasDocuments ? "Open a document or folder and choose Share to create a link." : "Links you share to your documents and folders appear here."} action={filtered && (model.query.q || model.query.page > 1 || model.query.status !== "active") ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(workspaceId, "/shares?status=all")}>Show all shares</Link> : hasDocuments ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(workspaceId, "/knowledge")}>Browse documents</Link> : <WorkspaceContentActions workspaceId={workspaceId} />} /> : null}
     {model.items.length > 0 ? <p role="status" className="mt-3 text-caption text-kh-text-muted">{model.items.length} {model.items.length === 1 ? "share" : "shares"}{model.query.page > 1 || model.hasNext ? " on this page" : ""}</p> : null}
     {model.items.length > 0 ? <div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] items-center gap-3 border-b border-kh-border px-3 py-2 text-caption text-kh-text-muted md:grid"><span>Shared item / link</span><span>Status</span><span>Expires</span><span className="text-right">Views</span><span /></div> : null}
     <ul aria-label="Share links" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:mt-0 md:space-y-0">
@@ -138,12 +141,12 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] md:gap-y-0">
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <Link data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? `/w/${workspaceId}/knowledge/${item.sourceId}` : `/w/${workspaceId}/knowledge/${item.sourceId}/${item.documentId}?includeArchived=true`}>
+                <Link data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? workspacePath(workspaceId, `/knowledge/${item.sourceId}`) : `${documentPath(workspaceId, item.sourceId, item.documentId)}?includeArchived=true`}>
                   {source ? <><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Source </span></> : folder ? <><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Folder </span></> : null}
                   <span className="min-w-0 truncate">{item.title}</span>
                 </Link>
                 {notice ? <Link
-                  href={`/w/${workspaceId}/knowledge/${item.sourceId}/${notice.documentId}?thread=${notice.latestThreadId}`}
+                  href={ownerDiscussionPath(workspaceId, item.sourceId, notice.documentId, notice.latestThreadId, notice.includeArchived)}
                   aria-label={`Open ${notice.unreadCount} unread comments for ${named}`}
                   className="kh-focus-ring shrink-0 rounded-full bg-kh-bg-selected px-2 py-0.5 text-caption font-semibold text-kh-selected-text hover:bg-kh-highlight"
                 >{notice.unreadCount} new</Link> : null}
@@ -154,11 +157,11 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
             <span className="col-span-2 text-caption text-kh-text-muted md:col-span-1"><span className="md:sr-only">Expires </span>{item.expiresAt ? <Timestamp value={item.expiresAt} variant="date" /> : "No expiry"}</span>
             <span title={item.kind !== "DOCUMENT" ? "Documents opened through this link" : undefined} className="col-start-2 row-start-2 whitespace-nowrap text-right text-caption tabular-nums text-kh-text-muted md:col-auto md:row-auto">{item.totalViews.toLocaleString()}<span className="md:sr-only"> {item.totalViews === 1 ? "view" : "views"}</span></span>
             <div className="col-start-2 row-start-1 flex items-center gap-1 justify-self-end md:col-auto md:row-auto">
-              {status === "active" ? <Button variant="ghost" size="sm" icon aria-label={`Copy link for ${linkName}`} disabled={busy !== null} onClick={() => void copy(item)}><Copy size={15} aria-hidden="true" /></Button> : null}
+              {status === "active" ? <Button variant="ghost" size="sm" icon aria-label={`Copy share link for ${linkName}`} disabled={busy !== null} onClick={() => void copy(item)}><Copy size={15} aria-hidden="true" /></Button> : null}
               <MenuRoot>
                 <MenuTrigger aria-label={actionLabel} disabled={busy !== null} className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "kh-row-action" })}><MoreHorizontal size={15} aria-hidden="true" /></MenuTrigger>
                 <MenuContent align="end" className="min-w-40">
-                  {status === "active" ? <MenuItem onClick={() => void copy(item)}>Copy link</MenuItem> : null}
+                  {status === "active" ? <MenuItem onClick={() => void copy(item)}>Copy share link</MenuItem> : null}
                   <MenuItem onClick={() => { setManualCopy(null); setDetails(current => current === item.id ? null : item.id); }}>{details === item.id ? "Hide details" : "Show details"}</MenuItem>
                   {status !== "revoked" ? <MenuItem onClick={() => setConfirming(item.id)}>Revoke</MenuItem> : null}
                 </MenuContent>

@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { useEffect, useState } from "react";
 import { FolderUp } from "lucide-react";
 import { WorkspaceImportLink } from "@/components/shell/workspace-import-link";
@@ -48,7 +49,7 @@ export function SourceSyncActions({
     }
   }, [sourceId]);
   const hasMemory = pickerSupported && meta !== null;
-  const updateHref = `/w/${workspaceId}/sources/${sourceId}/update`;
+  const updateHref = workspacePath(workspaceId, `/sources/${sourceId}/update`);
   return (
     <>
       <SyncNowButton workspaceId={workspaceId} sourceId={sourceId} sourceName={sourceName} limits={limits} compact={compact} />

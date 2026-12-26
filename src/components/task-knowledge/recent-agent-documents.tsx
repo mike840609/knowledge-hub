@@ -1,3 +1,4 @@
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { ArrowRight, FileText } from "lucide-react";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -11,7 +12,7 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 className="text-title font-medium text-kh-text">Agent documents</h2>
         {view ? (
-          <Link href={`/w/${workspaceId}/sources/${view.sourceId}`} aria-label="View all agent documents" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
+          <Link href={workspacePath(workspaceId, `/sources/${view.sourceId}`)} aria-label="View all agent documents" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
             View all <ArrowRight size={12} aria-hidden="true" />
           </Link>
         ) : null}
@@ -25,7 +26,7 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
         <ul aria-label="Agent documents" className="-mx-3 space-y-0.5">
           {view.documents.map((document) => (
             <li key={document.documentId} className="kh-interactive-row">
-              <Link href={`/w/${workspaceId}/knowledge/${view.sourceId}/${document.documentId}`} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
+              <Link href={documentPath(workspaceId, view.sourceId, document.documentId)} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
                 <FileText size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted" />
                 <span className="min-w-0 flex-1 truncate py-1 text-body text-kh-text">{document.title}</span>
                 <span className="shrink-0 text-caption tabular-nums text-kh-text-muted">

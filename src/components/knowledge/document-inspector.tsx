@@ -1,4 +1,6 @@
 "use client";
+
+import { documentPath, documentViewPath, workspacePath } from "@/lib/hub-paths";
 import { FocusNavigation } from "./focus-navigation";
 import { useFocusMode } from "./use-focus-mode";
 import { PageLockChip, type PageLock } from "./page-lock-chip";
@@ -41,19 +43,6 @@ import type { DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { buttonClasses } from "@/components/ui/button";
 import { Status } from "@/components/ui/status";
 import { Timestamp } from "@/components/ui/timestamp";
-
-function revisionHref(input: {
-  workspaceId: string;
-  sourceId: string;
-  documentId: string;
-  revisionNo: number;
-  includeArchived: boolean;
-}): string {
-  const params = new URLSearchParams();
-  if (input.includeArchived) params.set("includeArchived", "true");
-  params.set("revision", String(input.revisionNo));
-  return `/w/${input.workspaceId}/knowledge/${input.sourceId}/${input.documentId}?${params.toString()}`;
-}
 
 export type DocumentInspectorData = {
   headingAliases?: HeadingAlias[];
@@ -185,7 +174,7 @@ function InspectorTabs({
             <dt className="text-caption text-kh-text-muted">Source</dt>
             <dd className="text-kh-text">{data.sourceName}</dd>
             {data.sourcePath?<dd className="mt-2"><CopySourcePath path={data.sourcePath}/></dd>:null}
-            {access.actions.canInspectSources ? <dd className="mt-1"><Link href={`/w/${data.workspaceId}/sources/${data.sourceId}`} className="rounded-md text-kh-link underline underline-offset-4 kh-focus-ring">Manage source</Link></dd> : null}
+            {access.actions.canInspectSources ? <dd className="mt-1"><Link href={workspacePath(data.workspaceId, `/sources/${data.sourceId}`)} className="rounded-md text-kh-link underline underline-offset-4 kh-focus-ring">Manage source</Link></dd> : null}
           </div>
           <div>
             <dt className="text-caption text-kh-text-muted">Status</dt>
@@ -239,7 +228,7 @@ function InspectorTabs({
               <li key={revision.id}>
                 {revision.history?.activityId && revision.history.activityId !== visible[index - 1]?.history?.activityId ? <p className="px-2.5 pb-1 pt-3 text-caption text-kh-text-muted">Editing activity{revision.history.windowStartedAt ? <> · <Timestamp value={revision.history.windowStartedAt} /></> : null}</p> : null}
                 {revision.history?.state === "WORKING" ? <div className="flex items-center justify-between gap-2 rounded-md px-2.5 py-2 text-body-sm"><span>Latest saved content</span><Timestamp value={revision.createdAt} /></div> : <Link
-                  href={revisionHref({
+                  href={documentViewPath({
                     workspaceId: data.workspaceId,
                     sourceId: data.sourceId,
                     documentId: data.documentId,
@@ -406,7 +395,7 @@ export function DocumentDetailClient({
   /** Headings of the revision on screen, from the same parse that gives them their ids. */
   outline: OutlineEntry[];
 }) {
-  useRefreshOnArrival(`/w/${inspectorData.workspaceId}/knowledge/${inspectorData.sourceId}/${inspectorData.documentId}`);
+  useRefreshOnArrival(documentPath(inspectorData.workspaceId, inspectorData.sourceId, inspectorData.documentId));
   const inspector = useContext(InspectorContext);
   const setDocumentTopbar = useContext(DocumentTopbarContext)?.setDocument;
   const pathname = usePathname();
@@ -479,6 +468,7 @@ export function DocumentDetailClient({
       ownership,
       status: status === "ACTIVE" && sourceStatus === "ACTIVE" ? ("ACTIVE" as const) : ("ARCHIVED" as const),
       sourceStatus,
+      revisionNo: revisionBanner?.viewingNo,
       revision: revisionBanner ? ("HISTORICAL" as const) : ("CURRENT" as const),
       // Only a Hub page can be locked; elsewhere nothing is said, and Lock is not offered.
       ...(ownership === "HUB_MANAGED" ? { locked: !!lock } : {}),
@@ -495,7 +485,7 @@ export function DocumentDetailClient({
     () => updateShortcuts((previous) => toggleFavoriteDocument(previous, favoriteKey)),
     [updateShortcuts, favoriteKey],
   );
-  const runAction = useActionRunner({ onToggleFavorite: () => toggleFavorite() });
+  const runAction = useActionRunner({ workspaceId: inspectorData.workspaceId, onToggleFavorite: () => toggleFavorite() });
   // Share, Details and the row-only openings already have their own doors in
   // this header; the overflow is for what would otherwise be buried in the tree.
   const headerHidden = useMemo<ReadonlySet<ActionId>>(
@@ -551,6 +541,13 @@ export function DocumentDetailClient({
   return (
     <ReviewEntryProvider>
       <DocumentPane
+        documentHref={documentViewPath({
+          workspaceId: inspectorData.workspaceId,
+          sourceId: inspectorData.sourceId,
+          documentId: inspectorData.documentId,
+          includeArchived: inspectorData.includeArchived || target.status === "ARCHIVED",
+          revisionNo: revisionBanner?.viewingNo,
+        })}
         contentRef={contentRef}
         focusMode={focus.active}
         preferences={focus.active ? focus : undefined}

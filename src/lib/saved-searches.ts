@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { parseSearchFilters } from "@/modules/knowledge/domain/search-filters";
 import { DomainError } from "@/shared/domain/errors";
 export const SAVED_SEARCHES_KEY = "prefs:saved-searches";
@@ -28,5 +29,5 @@ export function savedSearchHref(workspaceId: string, filters: SavedSearchFilters
   const validated = validateSavedSearches({ searches: [{ id: "navigation", name: "Navigation", filters }] }).searches[0].filters;
   const params = new URLSearchParams();
   for (const key of fields) { const value = validated[key as keyof SavedSearchFilters]; if (key === "archived") { if(value) params.set(key, "1"); } else if(value) params.set(key, String(value)); }
-  return `/w/${encodeURIComponent(workspaceId)}/search?${params}`;
+  return workspacePath(encodeURIComponent(workspaceId), `/search?${params}`);
 }

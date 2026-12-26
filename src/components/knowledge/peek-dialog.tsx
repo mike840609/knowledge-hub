@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/drawer";
@@ -71,7 +72,7 @@ export function PeekDialog({
   }, [request]);
 
   const canonicalHref = peek
-    ? `/w/${peek.workspaceId}/knowledge/${peek.sourceId}/${peek.documentId}${archivedSuffix}`
+    ? `${documentPath(peek.workspaceId, peek.sourceId, peek.documentId)}${archivedSuffix}`
     : null;
   const loading = request !== null && peek === null && error === null;
 

@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ContextTooLargeError } from "@/modules/knowledge/domain/agent-context";
 import { DuplicateDocumentTitleError } from "@/modules/knowledge/application/agent-document-service";
@@ -79,7 +80,7 @@ describe("POST /api/agent/agent-documents", () => {
     const response = await post({ filename: "login.md", title: "Login", markdown: "Body" });
     expect(response.status).toBe(201);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ documentId: DOC, sourceId: SOURCE, revisionId: REV, revisionNo: 1, url: `/w/${WORKSPACE}/knowledge/${SOURCE}/${DOC}` });
+    expect(await response.json()).toEqual({ documentId: DOC, sourceId: SOURCE, revisionId: REV, revisionNo: 1, url: `/d/${urlCode(DOC)}` });
     expect(ensure.ensureAgentDocumentsSource).toHaveBeenCalledWith(injected.sources, caller, WORKSPACE);
     expect(created()).toEqual([caller, SOURCE, { title: "Login", markdown: "Body", metadata: {}, newDocument: false }, { bindingId: "b1" }]);
   });
@@ -234,7 +235,7 @@ describe("PATCH /api/agent/agent-documents", () => {
   it("updates and answers 200 with changed and a url from the result's source", async () => {
     const response = await patch({ ...body, agent: "codex" });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ documentId: DOC, sourceId: SOURCE, revisionId: REV, revisionNo: 2, changed: true, url: `/w/${WORKSPACE}/knowledge/${SOURCE}/${DOC}` });
+    expect(await response.json()).toEqual({ documentId: DOC, sourceId: SOURCE, revisionId: REV, revisionNo: 2, changed: true, url: `/d/${urlCode(DOC)}` });
     expect(injected.agentDocuments.update).toHaveBeenCalledWith(
       caller,
       { documentId: DOC, expectedCurrentRevisionId: REV, markdown: "# New\nx", metadata: {} },

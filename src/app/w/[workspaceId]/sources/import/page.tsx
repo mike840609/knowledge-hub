@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { PageHeader } from "@/components/shell/page-header";
 import Link from "next/link";
 import { ImportFlowGuide } from "@/components/imports/import-flow-guide";
@@ -28,7 +29,7 @@ export default async function WorkspaceSourceImportPage({
   }
   return (
     <div className="kh-page pb-6">
-      <PageHeader location="Sources" locationHref={`/w/${workspaceId}/sources`} title="Import folder" />
+      <PageHeader location="Sources" locationHref={workspacePath(workspaceId, "/sources")} title="Import folder" />
       <p className="mt-1 text-body text-kh-text-muted">
         Your local files stay unchanged.{" "}
         <Link className="rounded-md text-kh-link underline-offset-4 hover:underline kh-focus-ring" href="/help#format-reference">Folder format guide</Link>

@@ -43,15 +43,15 @@ describe("the Content-Security-Policy", () => {
     const shared = directives(contentSecurityPolicy({ nonce: "n", pathname: "/s/0b1c2d3e-0000-4000-8000-000000000000", development: false }));
     expect(shared["img-src"]).toEqual(["'self'", "blob:"]);
     expect(shared["media-src"]).toEqual(["'none'"]);
-    // next.config.ts writes the directive twice more; a change in one place only is lost on some responses.
+    // The global policy and all three reader rules must include the image directives.
     const { default: config } = await import("../../next.config");
     const values = (await config.headers!()).flatMap((rule) => rule.headers).filter((header) => header.key === "Content-Security-Policy").map((header) => header.value);
-    expect(values).toHaveLength(2);
+    expect(values).toHaveLength(4);
     for (const value of values) expect(directives(value)["img-src"]).toEqual(["'self'", "blob:"]);
     for (const value of values) expect(directives(value)["media-src"]).toEqual(["'none'"]);
   });
 
-  it.each([["/s/0b1c2d3e-0000-4000-8000-000000000000"], ["/s/x/y"]])("lets no site frame a shared page: %s", (pathname) => {
+  it.each([["/s/0b1c2d3e-0000-4000-8000-000000000000"], ["/s/x/y"], ["/shares/bxwsnkxeS4qdLjobLD1OXw"], ["/w/ws/shares/tok"]])("lets no site frame a shared page: %s", (pathname) => {
     expect(directives(contentSecurityPolicy({ nonce: "n", pathname, development: false }))["frame-ancestors"]).toEqual(["'none'"]);
   });
 
@@ -63,4 +63,12 @@ describe("the Content-Security-Policy", () => {
     // `global-error` is a client component and cannot be given the nonce; its copy of the script runs by this.
     expect(THEME_PRE_PAINT_SCRIPT_HASH).toBe(`sha256-${createHash("sha256").update(THEME_PRE_PAINT_SCRIPT).digest("base64")}`);
   });
+});
+
+it("prevents the authenticated reader from leaking a share URL through Referer", async () => {
+  const { default: config } = await import("../../next.config");
+  for (const source of ["/shares/:token", "/w/:workspaceId/shares/:token"]) {
+    const rule = (await config.headers!()).find(rule => rule.source === source);
+    expect(rule?.headers).toContainEqual({ key: "Referrer-Policy", value: "no-referrer" });
+  }
 });

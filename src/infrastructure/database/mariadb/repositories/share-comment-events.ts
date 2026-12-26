@@ -1,8 +1,15 @@
 import { asDate, asNullableDate, asNumber, type DbRow, type QueryConnection } from "./shared";
 import type { ShareCommentEvent } from "@/modules/knowledge/domain/share-comment-event";
-import type { InboxOwnerQuery, InboxOwnerSummary, ShareCommentEventRepository, ShareDocumentUnreadCount } from "@/modules/knowledge/ports/share-comment-event-repository";
-function map(row: DbRow): ShareCommentEvent {
+import type { InboxOwnerQuery, InboxOwnerSummary, OwnerCommentEvent, ShareCommentEventRepository, ShareDocumentUnreadCount } from "@/modules/knowledge/ports/share-comment-event-repository";
+const archiveState = (row: DbRow) => Number(row.include_archived) === 1 ? { includeArchived: true } : {};
+const ownerEvents = `SELECT e.*, (d.status='ARCHIVED' OR s.status='ARCHIVED') AS include_archived
+  FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+  JOIN knowledge_documents d ON d.id=e.document_id
+  JOIN knowledge_sources s ON s.id=d.source_id AND s.workspace_id=w.id`;
+
+function map(row: DbRow): OwnerCommentEvent {
   return {
+    ...archiveState(row),
     id: String(row.id), workspaceId: String(row.workspace_id), documentId: String(row.document_id),
     threadId: String(row.thread_id), commentId: String(row.comment_id),
     originShareLinkId: String(row.origin_share_link_id), createdByUserId: String(row.created_by_user_id),
@@ -18,9 +25,9 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
       [event.id, event.workspaceId, event.documentId, event.threadId, event.commentId, event.originShareLinkId, event.createdByUserId, event.mentionedUserId, event.createdAt, event.readAt],
     );
   }
-  async listUnreadByRecipient(recipientUserId: string): Promise<ShareCommentEvent[]> {
+  async listUnreadByRecipient(recipientUserId: string): Promise<OwnerCommentEvent[]> {
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT e.* FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `${ownerEvents}
        WHERE w.personal_owner_user_id=? AND e.read_at IS NULL ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
       [recipientUserId],
     );
@@ -36,7 +43,8 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
    */
   async listUnreadCountsByRecipient(recipientUserId: string): Promise<ShareDocumentUnreadCount[]> {
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT unread.document_id, unread.folder_link_id, unread.thread_id, unread.unread_count
+      `SELECT unread.document_id, unread.folder_link_id, unread.thread_id, unread.unread_count,
+              (d.status='ARCHIVED' OR s.status='ARCHIVED') AS include_archived
        FROM (
          SELECT e.document_id, e.thread_id, l.id AS folder_link_id,
                 COUNT(*) OVER (PARTITION BY COALESCE(l.id, e.document_id)) AS unread_count,
@@ -52,6 +60,8 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
            AND t.visibility = 'VISIBLE'
            AND c.deleted_at IS NULL AND c.visibility = 'VISIBLE'
        ) unread
+       JOIN knowledge_documents d ON d.id=unread.document_id
+       JOIN knowledge_sources s ON s.id=d.source_id
        WHERE unread.row_num = 1`,
       [recipientUserId],
     );
@@ -60,15 +70,16 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
       shareLinkId: row.folder_link_id === null ? null : String(row.folder_link_id),
       unreadCount: Number(row.unread_count),
       latestThreadId: String(row.thread_id),
+      ...archiveState(row),
     }));
   }
-  async listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<ShareCommentEvent[]> {
+  async listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<OwnerCommentEvent[]> {
     const cursor = before ? "AND (e.created_at < ? OR (e.created_at = ? AND e.id < ?))" : "";
     const args: (string | Date | number)[] = [recipientUserId];
     if (before) args.push(before.createdAt, before.createdAt, before.id);
     args.push(limit);
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT e.* FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id
+      `${ownerEvents}
        WHERE w.personal_owner_user_id=? ${cursor}
        ORDER BY e.created_at DESC, e.id DESC LIMIT ?`,
       args,
@@ -132,6 +143,7 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
     args.push(query.limit);
     const rows = await this.connection.query<DbRow[]>(
       `SELECT t.id AS thread_id, t.document_id, d.source_id, rv.title AS document_title,
+              (d.status='ARCHIVED' OR s.status='ARCHIVED') AS include_archived,
               COALESCE(JSON_UNQUOTE(JSON_EXTRACT(t.anchor_json,'$.exact')),'') AS quote,
               MAX(c.created_at) AS latest_at, COUNT(c.id) AS comment_count,
               (SELECT COUNT(*) FROM share_comment_events e
@@ -151,12 +163,13 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
        JOIN document_review_comments c ON c.thread_id=t.id AND c.deleted_at IS NULL AND c.visibility='VISIBLE'
        WHERE ${where}
          AND EXISTS (SELECT 1 FROM share_comment_events e0 WHERE e0.thread_id=t.id AND e0.workspace_id=w.id)
-       GROUP BY t.id,t.document_id,d.source_id,rv.title,t.anchor_json,t.status,w.id
+       GROUP BY t.id,t.document_id,d.source_id,d.status,s.status,rv.title,t.anchor_json,t.status,w.id
        ${having.length ? `HAVING ${having.join(" AND ")}` : ""}
        ORDER BY latest_at DESC, thread_id DESC LIMIT ?`,
       args,
     );
     return rows.map(row => ({
+      ...archiveState(row),
       threadId: String(row.thread_id), documentId: String(row.document_id), sourceId: String(row.source_id),
       documentTitle: String(row.document_title), quote: String(row.quote),
       latestAt: asDate(row.latest_at),

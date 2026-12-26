@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -108,7 +109,7 @@ describe("discussions through a Source link", () => {
     const thread = await f.start();
     await f.ownerReply(thread.id);
     const inbox = async () => (await f.service.listInbox(f.reader, { kind: "follow", status: "all", unread: false })).discussions;
-    const liveRow = expect.objectContaining({ threadId: thread.id, kind: "FOLLOW", documentId: f.devSetup.documentId, sourceId: f.sourceId, documentTitle: "Dev setup", token: f.token, href: `/s/${f.token}?d=${f.devSetup.documentId}&thread=${thread.id}` });
+    const liveRow = expect.objectContaining({ threadId: thread.id, kind: "FOLLOW", documentId: f.devSetup.documentId, sourceId: f.sourceId, documentTitle: "Dev setup", token: f.token, href: `/s/${urlCode(f.token)}?d=${urlCode(f.devSetup.documentId)}&thread=${thread.id}` });
     expect(await inbox()).toEqual([liveRow]);
     expect(await f.discussions()).toEqual([expect.objectContaining({ threadId: thread.id, linkAvailable: true, documentId: f.devSetup.documentId })]);
     await f.hub.archiveDocument(f.owner, f.devSetup.documentId);

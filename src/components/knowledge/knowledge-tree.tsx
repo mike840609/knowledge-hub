@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -30,7 +31,7 @@ export type KnowledgeTreeProps = {
   items: KnowledgeTreeItem[];
   includeArchived?: boolean;
   viewportPrefetch?: boolean;
-  /** Workspace/Source scope for canonical `/w/:workspaceId/knowledge/:sourceId/:documentId` hrefs. */
+  /** Workspace/Source scope for document links and actions. */
   workspaceId: string;
   sourceId: string;
   selectedDocumentId?: string;
@@ -69,7 +70,7 @@ function documentHref(
   includeArchived: boolean,
 ): string {
   const suffix = includeArchived ? "?includeArchived=true" : "";
-  return `/w/${scope.workspaceId}/knowledge/${scope.sourceId}/${item.documentId}${suffix}`;
+  return `${documentPath(scope.workspaceId, scope.sourceId, item.documentId)}${suffix}`;
 }
 
 function TreeNodeRow({
@@ -140,6 +141,7 @@ function TreeNodeRow({
       >
         <Link
           draggable={false}
+          data-source-id={scope.sourceId}
           href={documentHref(item, scope, includeArchived)}
           prefetch={selected || !scope.viewportPrefetch ? false : undefined}
           data-note-prefetch={selected || archived ? undefined : ""}

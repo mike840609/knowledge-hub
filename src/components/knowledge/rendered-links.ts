@@ -1,3 +1,4 @@
+import { documentPath } from "@/lib/hub-paths";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
 
 /**
@@ -22,9 +23,7 @@ export type RenderedLinkTarget =
 
 export type RenderedLinks = Record<string, RenderedLinkTarget>;
 
-export function documentPath(workspaceId: string, sourceId: string, documentId: string): string {
-  return `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
-}
+export { documentPath };
 
 export function renderedLinksFrom(view: DocumentLinkView, createLinks: Readonly<Record<string, string>> = {}): RenderedLinks {
   const links: RenderedLinks = {};

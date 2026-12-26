@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, draftPath, workspacePath } from "@/lib/hub-paths";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
@@ -134,7 +135,7 @@ export function isNewNoteKey(event: KeyEventLike & { defaultPrevented: boolean }
 export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; notices?: HomeNotice[] }) {
   const [dismissed, setDismissed] = useState(guidanceDismissed);
   const router = useRouter();
-  const newNoteHref = `/w/${workspaceId}/knowledge/new`;
+  const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isNewNoteKey(event)) return;
@@ -148,7 +149,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const { shortcuts, update } = useDocumentShortcuts(workspaceId);
   const hydrated = useHydrated();
   const { access, confirmed } = useWorkspaceAuthorization();
-  const runAction = useActionRunner({ onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
+  const runAction = useActionRunner({ workspaceId, onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
   const keyOf = (doc: Doc) => documentShortcutKey(doc.sourceId, doc.documentId);
   const lists = homeLists({ documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt });
   const draftIds = new Set(drafts.map(draft => draft.key));
@@ -178,7 +179,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
     return (
       <Row
         key={key}
-        href={`/w/${workspaceId}/knowledge/${doc.sourceId}/${doc.documentId}`}
+        href={documentPath(workspaceId, doc.sourceId, doc.documentId)}
         icon={doc.pageIcon ? <span className="text-body leading-none" aria-hidden="true">{doc.pageIcon}</span> : <FileText size={14} aria-hidden="true" />}
         title={doc.title}
         timestamp={timestamp} eventLabel={eventLabel}
@@ -206,11 +207,11 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   }
 
   function draftHref(item: DraftItem): string {
-    if (!item.doc) return `/w/${workspaceId}/knowledge/new?compose`;
+    if (!item.doc) return `${workspacePath(workspaceId, "/knowledge/new")}?compose`;
     if (item.doc.status === "ACTIVE" && item.doc.sourceStatus === "ACTIVE" && item.doc.ownership === "HUB_MANAGED" && confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED") {
-      return `/w/${workspaceId}/knowledge/${item.doc.sourceId}/${item.doc.documentId}`;
+      return documentPath(workspaceId, item.doc.sourceId, item.doc.documentId);
     }
-    return `/w/${workspaceId}/knowledge/drafts/${item.doc.sourceId}/${item.doc.documentId}`;
+    return draftPath(workspaceId, item.doc.sourceId, item.doc.documentId);
   }
 
   function draftProvenance(item: DraftItem): string | undefined {
@@ -235,14 +236,14 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
     <div className="kh-page space-y-6 pb-6">
       <PageHeader
         location="My Space"
-        locationHref={`/w/${workspaceId}/home`}
+        locationHref={workspacePath(workspaceId, "/home")}
         title="Home"
         actions={<>
           <MenuRoot>
             <MenuTrigger aria-label="Home actions" className={buttonClasses({ variant: "ghost", icon: true })}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
             <MenuContent align="end" className="w-72">
               {/* Only what the primary nav does not already offer: Sources, Tasks, Insights and Knowledge live there. */}
-              <MenuItem render={<Link href={`/w/${workspaceId}/agent-context`} />}>Copy for Agent</MenuItem>
+              <MenuItem render={<Link href={workspacePath(workspaceId, "/agent-context")} />}>Copy for Agent</MenuItem>
               <ReopenGuidanceMenuItem workspaceId={workspaceId} />
               <MenuItem render={<a href={`/api/workspaces/${workspaceId}/export`} />}>Export Markdown ZIP</MenuItem>
               <p className="px-3 py-2 text-caption text-kh-text-muted">Export includes saved and archived notes. Drafts, history and attachments are excluded.</p>
@@ -279,7 +280,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               <p className="py-2 text-caption text-kh-text-muted">Untitled notes with no edits. Open one to check it, or archive it here.</p>
               <ul className="max-h-64 overflow-y-auto">
                 {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
-                  <Link className="kh-focus-ring truncate py-2" href={"/w/" + workspaceId + "/knowledge/" + doc.sourceId + "/" + doc.documentId}>
+                  <Link className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
                     {doc.sourceName} · {doc.title} · <Timestamp value={doc.updatedAt} />
                   </Link>
                   <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} />
@@ -296,14 +297,14 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           </Section>
         </div>
         <div className="min-w-0 space-y-6">
-          <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/inbox`}>Open Inbox</Link>}>
+          <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/inbox")}>Open Inbox</Link>}>
             {notices.length ? <UnreadDiscussions notices={notices} /> : <EmptyLine>No new comments or replies.</EmptyLine>}
           </Section>
           <Section title="Favorites">
             {favorites.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{favorites.map((doc, i) => documentRow(doc, { showSource: sourceChanges(favorites, i), stackProvenance: true }))}</ul>
               : <EmptyLine>Star a document to keep it here.</EmptyLine>}
           </Section>
-          <Section title="Tasks" action={<Link className={SECTION_LINK} href={`/w/${workspaceId}/tasks`}>Open Tasks</Link>}>
+          <Section title="Tasks" action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/tasks")}>Open Tasks</Link>}>
             <p className="px-3 text-caption text-kh-text-muted">Browse results from coding agents.</p>
           </Section>
         </div>

@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3UserId } from "./fixtures/phase3-identities";
 import { openReviewDiscussions, selectPassage } from "./fixtures/document-review";
@@ -62,7 +63,7 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   const link = (await share.json()).link as { path: string; audience: string };
   expect(link.audience).toBe("NAMED");
   const shareToken = link.path.slice("/s/".length);
-  const hubShare = `${reviewer}/w/${reviewerWorkspace}/shares/${shareToken}`;
+  const hubShare = `${reviewer}/w/${reviewerWorkspace}/shares/${urlCode(shareToken)}`;
 
   // 4. The reviewer selects a passage and comments; the owner's Inbox shows it.
   await page.goto(`${reviewer}/s/${shareToken}/open`);

@@ -1,5 +1,6 @@
 "use client";
 
+import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -43,12 +44,12 @@ export function NewDocumentForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!access.actions.canWrite) return null;
-  const listHref = `/w/${workspaceId}/knowledge`;
+  const listHref = workspacePath(workspaceId, "/knowledge");
   const draftKey: DraftKey = { kind: "new", userId, workspaceId, title: seedTitle ?? undefined, recoveryId };
 
   async function create(body: unknown): Promise<string> {
     const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", { ...(body as object), ...(folder ? { parentId: folder.id } : {}) });
-    return `/w/${workspaceId}/knowledge/${created.sourceId}/${created.documentId}`;
+    return documentPath(workspaceId, created.sourceId, created.documentId);
   }
 
   // Upload bypasses the composer: the file is the document, and the server

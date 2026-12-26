@@ -162,3 +162,19 @@ it("does not claim an identical concurrent append as our move", async () => {
   await expect(transferBlocks(ctx, view, blocks, origin, "Move", destination)).rejects.toThrow();
   expect(view.state.doc.textContent).toBe("FirstSecondThird");
 });
+
+it("uses the active shell when the editor's short URL has no workspace segment", async () => {
+  const { blockOrigin } = await import("@/components/knowledge/editor/block-transfer");
+  const shell = document.createElement("main");
+  shell.id = "kh-workspace-main";
+  shell.dataset.workspaceId = "0199f100-0000-7000-8000-000000000001";
+  document.body.append(shell);
+  try {
+    expect(blockOrigin("/d/AZLzpFtsfY6fASNFZ4mrzQ")).toEqual({
+      workspaceId: shell.dataset.workspaceId, documentId: "0192f3a4-5b6c-7d8e-9f01-23456789abcd",
+    });
+    expect(blockOrigin("/s/bxwsnkxeS4qdLjobLD1OXw")).toBeNull();
+  } finally {
+    shell.remove();
+  }
+});

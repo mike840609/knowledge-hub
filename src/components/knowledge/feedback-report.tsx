@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { SelectMenu } from "@/components/ui/select-menu";
 import {
+  feedbackPagePath,
   FEEDBACK_CATEGORIES,
   FEEDBACK_STATUSES,
   type FeedbackCategory,
@@ -86,7 +87,7 @@ export function FeedbackReport({ empId, open, onOpenChange, returnFocus }: { emp
     setSending(true);setError("");
     try {
       // Who is reporting is decided on the server from the signed-in caller; the browser sends only what was typed and where.
-      const response=await fetch("/api/feedback-reports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({category,description,pagePath:window.location.pathname})});
+      const response=await fetch("/api/feedback-reports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({category,description,pagePath:feedbackPagePath(window.location.pathname)})});
       if (!response.ok) { const body=await response.json().catch(()=>null); throw new Error(body?.error?.message??"Could not send the report. Try again."); }
       setSaved(true);setDescription("");
     } catch (failure) {setError(failure instanceof Error?failure.message:"Could not send the report. Try again.");}

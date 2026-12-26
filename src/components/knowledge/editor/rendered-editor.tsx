@@ -8,6 +8,7 @@ import { readReviewRange, reviewBlockAnchor, selectionAnchorInBlock } from "../r
 import { isAllowedMarkdownImageSrc } from "@/components/knowledge/markdown-image-policy";
 import { MARKDOWN_PROSE } from "@/components/knowledge/markdown-prose";
 import { governanceRequest } from "@/components/workspaces/governance-error";
+import { readerDocumentPath } from "./editor-location";
 import { documentIdInPath } from "@/lib/document-shortcuts";
 import type { TransferHost } from "./block-transfer";
 import { blockGutter } from "./block-gutter";
@@ -174,7 +175,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     }, () => {
       const { pathname } = window.location;
       const documentId = latest.current.documentId;
-      return documentId && documentIdInPath(pathname) === documentId ? pathname : undefined;
+      return documentId && documentIdInPath(pathname) === documentId ? readerDocumentPath(container) : undefined;
     }, () => latest.current.transfer);
     const find = findReplace();
     // Keep Mod-F available immediately, but mount the form only on first use.

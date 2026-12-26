@@ -1,11 +1,13 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
 import { Bookmark, BookmarkCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SavedShareState } from "@/modules/knowledge/domain/saved-share";
 type LoadState = "loading" | "ready" | "signed-out" | "auth-unavailable" | "error";
-export function SaveShareButton({ token }: { token: string }) {
+export function SaveShareButton({ token, signInHref }: { token: string; signInHref: string }) {
   const [result,setResult]=useState<SavedShareState>();
   const [loadState,setLoadState]=useState<LoadState>("loading");
   const [notice,setNotice]=useState("");
@@ -38,7 +40,7 @@ export function SaveShareButton({ token }: { token: string }) {
     try{
       const response=await fetch(removing?`/api/saved-shares/${previous!.id}`:"/api/saved-shares",{method:removing?"DELETE":"POST",headers:{"Content-Type":"application/json"},...(removing?{}:{body:JSON.stringify({token})})});
       if(version!==generation.current)return;
-      if(response.status===401){setLoadState("signed-out");setNotice("Sign in to save this share, then return here to save it.");return;}
+      if(response.status===401){setLoadState("signed-out");setNotice("Saving requires a Hub account.");return;}
       if(!response.ok){const body=await response.json().catch(()=>null);if(version!==generation.current)return;if(body?.error?.code==="AUTH_UNAVAILABLE"){setLoadState("auth-unavailable");setNotice("Sign-in is unavailable right now.");return;}throw new Error();}
       if(removing){setResult({...previous!,saved:false,id:null});setLoadState("ready");setNotice("Removed from saved shares.");}
       else {const saved=await response.json() as SavedShareState;if(version===generation.current){setResult(saved);setLoadState("ready");setNotice("Saved to Shares.");}}
@@ -52,6 +54,6 @@ export function SaveShareButton({ token }: { token: string }) {
       <Button variant="ghost" disabled={pending||loadState==="loading"||loadState==="error"} className={loadState==="loading"?"disabled:!opacity-100":undefined} aria-pressed={saved} aria-busy={pending||loadState==="loading"} onClick={()=>void toggle()}>{saved?<BookmarkCheck size={15} aria-hidden="true"/>:<Bookmark size={15} aria-hidden="true"/>}<span className="max-sm:sr-only">{saved?"Saved":<>Save<span className="sr-only"> share</span></>}</span></Button>
       {(loadState==="error"||loadState==="auth-unavailable")&&<Button variant="ghost" size="sm" disabled={pending} onClick={()=>setRetry(n=>n+1)}>Retry</Button>}
     </div>
-    {notice&&<div role="status" className="kh-pop-in absolute right-6 top-full z-30 mt-1 flex w-max max-w-[min(theme(maxWidth.panel),calc(100vw-3rem))] items-start gap-2 rounded-md border border-kh-border bg-kh-bg-raised p-3 text-caption text-kh-text-muted shadow-popover"><p>{notice} {loadState==="signed-out"||loadState==="auth-unavailable"?<Link prefetch={false} className="kh-focus-ring rounded-md text-kh-link" href={`/s/${token}/open`}>Open in Knowledge Hub</Link>:saved&&notice==="Saved to Shares."?<Link prefetch={false} className="kh-focus-ring rounded-md text-kh-link" href={`/w/${result!.workspaceId}/shares?tab=saved`}>View saved shares</Link>:null}</p><Button variant="ghost" size="sm" icon aria-label="Dismiss" onClick={()=>setNotice("")}><X className="size-4" aria-hidden="true"/></Button></div>}
+    {notice&&<div role="status" className="kh-pop-in absolute right-6 top-full z-30 mt-1 flex w-max max-w-[min(theme(maxWidth.panel),calc(100vw-3rem))] items-start gap-2 rounded-md border border-kh-border bg-kh-bg-raised p-3 text-caption text-kh-text-muted shadow-popover"><p>{notice} {loadState==="signed-out"?<a className="kh-focus-ring rounded-md text-kh-link" href={signInHref}>Sign in to save</a>:saved&&notice==="Saved to Shares."?<Link prefetch={false} className="kh-focus-ring rounded-md text-kh-link" href={workspacePath(result!.workspaceId, "/shares?tab=saved")}>View saved shares</Link>:null}</p><Button variant="ghost" size="sm" icon aria-label="Dismiss" onClick={()=>setNotice("")}><X className="size-4" aria-hidden="true"/></Button></div>}
   </div>;
 }

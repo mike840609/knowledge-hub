@@ -1,5 +1,6 @@
 "use client";
 
+import { workspacePath } from "@/lib/hub-paths";
 import { createContext, useContext, useEffect, useRef, useState, useCallback, startTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { WorkspaceAccessView, WorkspaceNavigationModel } from "@/server/workspace-admin";
@@ -99,7 +100,7 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
         setRevoked(true);
         // A document navigation drops the App Router cache and all mounted scope state.
         writeStored("session", "kh:workspace-access-notice", "1");
-        window.location.replace(`/w/${mySpace.id}/knowledge?notice=access-changed`);
+        window.location.replace(workspacePath(mySpace.id, "/knowledge?notice=access-changed"));
         return;
       }
       if (!reuse) navigationExpiry.current = { workspaceId, until: Date.now() + 10_000 };
@@ -110,8 +111,8 @@ export function useWorkspaceAuthorizationRefresh(initialAccess: WorkspaceAccessV
       // `setConfirmed(true)` below already bails out when nothing changed.
       if (changed) startTransition(() => setAccess(fresh));
       setConfirmed(true);
-      if (pathname.includes(`/w/${workspaceId}/settings`) && !fresh.actions.canOpenSettings) {
-        router.replace(`/w/${workspaceId}/knowledge`);
+      if (pathname.includes(workspacePath(workspaceId, "/settings")) && !fresh.actions.canOpenSettings) {
+        router.replace(workspacePath(workspaceId, "/knowledge"));
       } else if (changed) {
         router.refresh();
       }

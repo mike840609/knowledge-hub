@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import type { SearchFilterInput } from "@/modules/knowledge/domain/search-filters";
 import { SearchDateZone } from "./search-date-zone";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -43,7 +44,7 @@ export function SearchForm({
   ];
   // The search as it is, less one parameter; the page goes too, so a wider search starts at its first page.
   const without = (param: string) =>
-    `/w/${workspaceId}/search?${new URLSearchParams(fields.filter(([name, value]) => name !== param && value) as [string, string][])}`;
+    workspacePath(workspaceId, `/search?${new URLSearchParams(fields.filter(([name, value]) => name !== param && value) as [string, string][])}`);
   // Nothing to choose while team workspaces are off, unless the URL already asks for all of them.
   const scoped = teamsEnabled || scope === "all";
   // By field: a field that is not shown is not here either, or an answer would never match what was sent.
@@ -52,7 +53,7 @@ export function SearchForm({
     path: filters.path ?? "", from: filters.from ?? "", to: filters.to ?? "", sort: filters.sort || "relevance",
   };
   return (
-    <form action={`/w/${workspaceId}/search`} method="get" role="search" className="space-y-3">
+    <form action={workspacePath(workspaceId, "/search")} method="get" role="search" className="space-y-3">
       <div className="flex items-center gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-kh-text-muted" aria-hidden="true" />
@@ -123,7 +124,7 @@ export function SearchForm({
               <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </Link>
           ))}
-          <Link className="kh-focus-ring rounded-md text-caption text-kh-link" href={`/w/${workspaceId}/search?${new URLSearchParams({q, scope})}`}>Clear filters</Link>
+          <Link className="kh-focus-ring rounded-md text-caption text-kh-link" href={workspacePath(workspaceId, `/search?${new URLSearchParams({q, scope})}`)}>Clear filters</Link>
         </div>
       ) : null}
     </form>

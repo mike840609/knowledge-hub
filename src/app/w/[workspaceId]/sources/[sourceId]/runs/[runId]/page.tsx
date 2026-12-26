@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { getSyncRunDetail } from "@/server/sync-reading";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
@@ -22,7 +23,7 @@ export default async function RunPage({
   return (
     <div className="kh-page pb-6">
       <TabTitle name={`Sync: ${detail.source.name}`} />
-      <RefreshOnArrival pathname={`/w/${workspaceId}/sources/${sourceId}/runs/${runId}`} />
+      <RefreshOnArrival pathname={workspacePath(workspaceId, `/sources/${sourceId}/runs/${runId}`)} />
       <SyncRunDetailView detail={detail} />
     </div>
   );

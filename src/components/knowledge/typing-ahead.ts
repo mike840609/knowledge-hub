@@ -1,3 +1,5 @@
+import { isNewNotePath } from "@/lib/hub-paths";
+
 /**
  * Keep writing through route transitions, when neither the starter's fields nor the editor has
  * focus. The starter's native fields take over while the create request is pending, including IME.
@@ -19,7 +21,8 @@ export function plainClick(event: { button: number; metaKey: boolean; ctrlKey: b
 }
 
 export function isNewNoteHref(href: string): boolean {
-  return /\/knowledge\/new(?:$|\?(?!.*\bcompose\b))/.test(href);
+  const [path, query] = href.split("#", 1)[0].split("?", 2);
+  return isNewNotePath(path) && !new URLSearchParams(query).has("compose");
 }
 
 /** The returned draft survives the listener's expiry when it is already on its way to an editor. */

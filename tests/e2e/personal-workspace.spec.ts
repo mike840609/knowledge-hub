@@ -1,10 +1,11 @@
+import { urlCode } from "../fixtures/url";
 import { test, expect } from "./fixtures/test";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 test.skip(process.env.KM_TEAM_WORKSPACES_ENABLED !== "false", "Runs with the personal-only rollout.");
 const wait = { timeout: 15000 };
 test("personal rollout: disabled teams, drafts across browsers, organize, export, restore and favorites", { tag: "@smoke-personal" }, async ({ page, browser }, testInfo) => {
-  await page.goto("/"); await expect(page).toHaveURL(/\/home$/, wait);
+  await page.goto("/"); await expect(page).toHaveURL("/", wait);
   const navigation = await (await page.request.get("/api/workspaces")).json();
   expect(navigation.teamsOpen).toBe(false); expect(navigation.items).toHaveLength(1);
   const workspaceId = navigation.items[0].id;
@@ -12,7 +13,7 @@ test("personal rollout: disabled teams, drafts across browsers, organize, export
   const blocked = await page.request.post("/api/workspaces", { data: { name: "Not available" } }); expect(blocked.status()).toBe(403);
   const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: "Personal lifecycle", markdown: "Original body" } });
   expect(response.ok()).toBe(true); const doc = await response.json();
-  const href = `/w/${workspaceId}/knowledge/${doc.sourceId}/${doc.documentId}`;
+  const href = `/d/${urlCode(doc.documentId)}`;
   const draft = await page.request.put(`/api/workspaces/${workspaceId}/personal`, {
     data: {
       key: `draft:${doc.documentId}`,
@@ -42,7 +43,7 @@ test("personal rollout: disabled teams, drafts across browsers, organize, export
   const content = page.getByRole("region", { name: "Document content", exact: true });
   await content.getByText("Compare revision 1 with current revision 3", { exact: true }).click();
   await expect(content.getByRole("table", { name: "Changed lines from revision 1 to 3" })).toBeVisible();
-  await content.getByRole("button", { name: "Restore revision 1", exact: true }).click(); await expect(page).toHaveURL(new RegExp(`${doc.documentId}$`), wait);
+  await content.getByRole("button", { name: "Restore revision 1", exact: true }).click(); await expect(page).toHaveURL(href, wait);
   await expect(content.getByRole("article").getByText("Original body", { exact: true })).toBeVisible(wait);
   await page.goto(`/w/${workspaceId}/home`);
   await page.screenshot({ path: testInfo.outputPath("personal-home.png"), fullPage: true });
@@ -72,13 +73,13 @@ test("a new-note draft survives closing its tab and can be resumed from Home", {
   const next = await context.newPage(); await next.goto("/");
   const draft = next.getByRole("region", { name: "Drafts", exact: true })
     .getByRole("link").filter({ has: next.getByText("New persistent note", { exact: true }) });
-  await expect(draft).toHaveAttribute("href", `/w/${workspaceId}/knowledge/new?compose`);
+  await expect(draft).toHaveAttribute("href", "/new?compose");
   await draft.click();
   await expect(next.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(wait);
   await next.getByRole("button", { name: /^Markdown( source)?$/ }).click();
   await expect(next.getByRole("textbox", { name: "Markdown", exact: true })).toHaveValue("# New persistent note\n\nClose and resume");
   await next.getByRole("button", { name: "Create document", exact: true }).click();
-  await expect(next).toHaveURL(/\/knowledge\/[^/]+\/[^/]+$/, wait);
+  await expect(next).toHaveURL(/\/d\/[A-Za-z0-9_-]{22}$/, wait);
   const items = await (await next.request.get(`/api/workspaces/${workspaceId}/personal`)).json();
   expect(items.some((i: { key: string }) => i.key === "draft:new")).toBe(false);
 });

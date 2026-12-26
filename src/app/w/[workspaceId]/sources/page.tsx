@@ -1,3 +1,4 @@
+import { workspacePath } from "@/lib/hub-paths";
 import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { applicationServices } from "@/server/composition";
 import { FRESHNESS_KEY, freshnessThreshold } from "@/modules/personal/application/knowledge-freshness";
@@ -47,7 +48,7 @@ export default async function WorkspaceSourcesPage({
         // Source health is each folder's own page, one click from it (2026-12-24-page-merges-design.md §3).
         actions={model.items.length === 0 ? null : <WorkspaceImportLink
           className={buttonClasses({ variant: "secondary" })}
-          href={`/w/${workspaceId}/sources/import`}
+          href={workspacePath(workspaceId, "/sources/import")}
         >
           Import folder
         </WorkspaceImportLink>}

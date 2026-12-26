@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
 import { createReviewDocument } from "./fixtures/document-review";
@@ -15,7 +16,7 @@ test("a reader finds their discussion in Shares → Discussions, sees the reply,
   await page.goto(`${viewer}/`);
   await expect(page).toHaveURL(/\/w\/[^/]+\//);
   const workspaceId = new URL(page.url()).pathname.split("/")[2];
-  const row = () => page.getByRole("list", { name: "Followed discussions" }).locator("li").filter({ has: page.locator(`a[href="/s/${token}?thread=${thread.id}"]`) });
+  const row = () => page.getByRole("list", { name: "Followed discussions" }).locator("li").filter({ has: page.locator(`a[href="/s/${urlCode(token)}?thread=${thread.id}"]`) });
   await page.goto(`${viewer}/w/${workspaceId}/shares?tab=discussions`);
   await expect(row()).toContainText("Reader question");
   await expect(row()).not.toContainText("new repl");

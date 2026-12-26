@@ -1,4 +1,6 @@
 "use client";
+
+import { workspacePath } from "@/lib/hub-paths";
 import { Illustration } from "@/components/knowledge/illustration";
 
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
@@ -103,7 +105,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
         action={canImport ? (
           <WorkspaceImportLink
             className={buttonClasses({ variant: "primary" })}
-            href={`/w/${workspaceId}/sources/import`}
+            href={workspacePath(workspaceId, "/sources/import")}
           >
             Import folder
           </WorkspaceImportLink>
@@ -137,7 +139,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
       <div className="flex flex-wrap items-center gap-2">
         <FilterToggle checked={attentionOnly} onChange={e => changeAttention(e.target.checked)} count={attentionCount}>Needs attention</FilterToggle>
         {syncFilter ? (
-          <Link href={`/w/${workspaceId}/sources${attentionOnly ? "?attention=1" : ""}`} aria-label={`Remove filter: ${syncFilter.label} (${syncFilter.sourceIds.length + syncFilter.newFolders.length})`} className={filterChipClasses}>
+          <Link href={workspacePath(workspaceId, attentionOnly ? "/sources?attention=1" : "/sources")} aria-label={`Remove filter: ${syncFilter.label} (${syncFilter.sourceIds.length + syncFilter.newFolders.length})`} className={filterChipClasses}>
             <span className="min-w-0 truncate">{syncFilter.label} · {syncFilter.sourceIds.length + newFolders.length}</span>
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           </Link>
@@ -163,7 +165,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
         {newFolders.map(preview => (
           <li key={preview.previewId} className="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-x-2 px-1">
             <span className="flex h-8 w-8 items-center justify-center"><FolderPlus size={16} aria-hidden="true" className="text-kh-text-muted" /></span>
-            <Link data-list-row href={`/w/${workspaceId}/sources/imports/${preview.previewId}`} className="group kh-focus-ring flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover">
+            <Link data-list-row href={workspacePath(workspaceId, `/sources/imports/${preview.previewId}`)} className="group kh-focus-ring flex min-h-10 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-2 py-2 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover">
               <span className="min-w-0 flex-1 truncate text-body font-medium text-kh-text group-hover:text-kh-link group-hover:underline group-focus-visible:text-kh-link group-focus-visible:underline">{preview.name}</span>
               <span className="order-last inline-flex w-full flex-wrap items-center gap-1 text-caption text-kh-text-muted sm:order-none sm:w-auto sm:shrink-0">
                 <Status kind="pending">New folder</Status><span aria-hidden="true">·</span><span className="font-medium text-kh-link">Review preview</span>

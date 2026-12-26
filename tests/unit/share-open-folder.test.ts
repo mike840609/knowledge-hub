@@ -1,3 +1,4 @@
+import { urlCode } from "../fixtures/url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -39,13 +40,13 @@ describe("/s/:token/open for a folder link", () => {
     fixture.target.mockResolvedValue({ kind: "FOLDER", documentId: inFolder });
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${inFolder}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {});
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, undefined);
   });
 
   it("opens the landing document the one read chose when the requested one is no longer reachable", async () => {
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${landing}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, "personal", {});
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, "personal", {}, undefined);
   });
 
   it("opens the landing document without `?d=`", async () => {
@@ -101,14 +102,14 @@ describe("/s/:token/open for a NAMED link", () => {
 
   it("carries a folder's document as `?d=`", async () => {
     fixture.target.mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: "FOLDER", documentId: inFolder, audience: "NAMED" });
-    await expect(open(inFolder)).rejects.toThrow(`redirect:/w/personal/shares/tok?d=${inFolder}`);
+    await expect(open(inFolder)).rejects.toThrow(`redirect:/w/personal/shares/tok?d=${urlCode(inFolder)}`);
     expect(fixture.target).toHaveBeenLastCalledWith("tok", inFolder, "reader");
   });
 
   it("carries a discussion to open as `?thread=`, after a folder's `?d=`", async () => {
     const thread = "0192f3a4-5b6c-7d8e-9f01-0000000000aa";
     fixture.target.mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: "FOLDER", documentId: inFolder, audience: "NAMED" });
-    await expect(OpenSharedDocument({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: inFolder, thread }) })).rejects.toThrow(`redirect:/w/personal/shares/tok?d=${inFolder}&thread=${thread}`);
+    await expect(OpenSharedDocument({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: inFolder, thread }) })).rejects.toThrow(`redirect:/w/personal/shares/tok?d=${urlCode(inFolder)}&thread=${thread}`);
     fixture.target.mockResolvedValueOnce(null).mockResolvedValueOnce({ kind: "DOCUMENT", documentId: "named-doc", audience: "NAMED" });
     await expect(OpenSharedDocument({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ thread }) })).rejects.toThrow(`redirect:/w/personal/shares/tok?thread=${thread}`);
     // A malformed one is dropped, not an error.
@@ -127,4 +128,21 @@ describe("/s/:token/open for a NAMED link", () => {
     expect(fixture.target.mock.calls).toEqual([["tok", undefined], ["tok", undefined, "reader"]]);
     expect(fixture.destination).not.toHaveBeenCalled();
   });
+});
+
+it("resolves the compact grant before judging an authenticated open", async () => {
+  await expect(OpenSharedDocument({
+    params: Promise.resolve({ token: "bxwsnkxeS4qdLjobLD1OXw" }),
+    searchParams: Promise.resolve({ d: "AZLzpFtsfY6fASNFZ4mrzQ" }),
+  })).rejects.toThrow(`redirect:/w/ws/knowledge/src/${landing}`);
+  expect(fixture.target).toHaveBeenCalledWith("6f1c2c9e-4c5e-4b8a-9d2e-3a1b2c3d4e5f", inFolder);
+});
+
+it("takes a public folder discussion to the ordinary document access check", async () => {
+  const thread = "0192f3a4-5b6c-7d8e-9f01-0000000000aa";
+  fixture.target.mockResolvedValue({ kind: "FOLDER", audience: "LINK", documentId: inFolder });
+  await expect(OpenSharedDocument({
+    params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: urlCode(inFolder), thread }),
+  })).rejects.toThrow("redirect:");
+  expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, thread);
 });
