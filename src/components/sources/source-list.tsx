@@ -4,7 +4,7 @@ import { Illustration } from "@/components/knowledge/illustration";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { DisplayMenu } from "@/components/ui/display-menu";
 import { FilterToggle } from "@/components/ui/filter-toggle";
 import { MenuCheckboxItem, MenuGroup, MenuGroupLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
@@ -75,8 +75,10 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
   const [saved, setSaved] = useState<FreshnessPreference | null>(null);
   // What was saved here holds until the server's own answer is as new.
   const preference = freshness && saved && saved.version > freshness.preference.version ? saved : freshness?.preference;
-  // The refresh drops the pages kept for Back, Home among them: each still counts with the old threshold.
-  const changePreference = (next: FreshnessPreference) => { setSaved(next); router.refresh(); };
+  // The refresh drops the pages kept for Back, Home among them: each still counts with the old threshold. Leaving
+  // before it lands cancels it, so the setting says it is saving until then.
+  const [refreshing, startRefresh] = useTransition();
+  const changePreference = (next: FreshnessPreference) => { setSaved(next); startRefresh(() => router.refresh()); };
   const [sort, setSort] = useState(DEFAULT_SORT);
   const attention = attentionOf(items, freshness && preference ? { preference, now: freshness.now } : null);
   const needsAttention = (item: SourceListItemModel) => attention.has(item.source.id);
@@ -151,7 +153,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null, fres
       </DisplayMenu>
     </div>
     {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
-    {attentionOnly && preference ? <FreshnessSettings workspaceId={workspaceId} items={items} preference={preference} onChange={changePreference} /> : null}
+    {attentionOnly && preference ? <FreshnessSettings workspaceId={workspaceId} items={items} preference={preference} onChange={changePreference} settling={refreshing} /> : null}
     {newFolders.length ? (
       <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">
         {/* Laid out as a Source row is, so the status drops under the name at phone width instead of truncating it. */}

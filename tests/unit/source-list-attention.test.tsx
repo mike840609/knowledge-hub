@@ -20,8 +20,8 @@ vi.mock("@/components/imports/folder-handle-store", () => ({
 }));
 
 // The setting's own list opens on pointer events jsdom does not have; a native one asks for the same change.
-vi.mock("@/components/ui/select-menu", () => ({ SelectMenu: ({ value, onValueChange, options, "aria-label": label }: { value: number; onValueChange: (value: number) => void; options: { value: number; label: string }[]; "aria-label": string }) => (
-  <select aria-label={label} value={value} onChange={(event) => onValueChange(Number(event.target.value))}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+vi.mock("@/components/ui/select-menu", () => ({ SelectMenu: ({ value, disabled, onValueChange, options, "aria-label": label }: { disabled?: boolean; value: number; onValueChange: (value: number) => void; options: { value: number; label: string }[]; "aria-label": string }) => (
+  <select aria-label={label} value={value} disabled={disabled} onChange={(event) => onValueChange(Number(event.target.value))}>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
 ) }));
 
 const NOW = "2026-12-26T00:00:00Z";
@@ -160,6 +160,21 @@ describe("the threshold setting", () => {
     // A newer answer from the server (another tab's change) wins over what was saved here.
     await act(async () => root.render(<SourceList workspaceId="ws" items={ITEMS} freshness={{ preference: { thresholdDays: 7, version: 5 }, now: NOW }} />));
     expect(rows()).toContain("a-old");
+  });
+
+  it("says it is saving, and takes no other choice, until the refresh has landed", async () => {
+    window.history.replaceState(null, "", "/w/ws/sources?attention=1");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ version: 4 }))));
+    let land = () => {};
+    refresh.mockImplementationOnce(() => new Promise<void>((resolve) => { land = resolve; }));
+    await render();
+    await chooseMonth();
+    const select = () => container.querySelector<HTMLSelectElement>('[aria-label="Freshness threshold"]')!;
+    expect(container.textContent).toContain("Saving reminder preference…");
+    expect(select().disabled).toBe(true);
+    await act(async () => land());
+    expect(container.textContent).not.toContain("Saving reminder preference…");
+    expect(select().disabled).toBe(false);
   });
 
   it("keeps the list and says so when saving fails", async () => {

@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 export type FreshnessPreference = {thresholdDays:FreshnessThreshold;version:number};
 
 /** When a folder counts as due for an update. Beside the list it decides (2026-12-26-one-attention-rule-design.md §5). */
-export function FreshnessSettings({workspaceId,items,preference,onChange}: {workspaceId:string;items:SourceListItemModel[];preference:FreshnessPreference;onChange:(preference:FreshnessPreference)=>void}) {
+export function FreshnessSettings({workspaceId,items,preference,onChange,settling=false}: {workspaceId:string;items:SourceListItemModel[];preference:FreshnessPreference;onChange:(preference:FreshnessPreference)=>void;/** Saved, and the pages that count with it are still being fetched. */settling?:boolean}) {
   const [saving,setSaving]=useState(false);
   const [error,setError]=useState("");
   async function save(thresholdDays:FreshnessThreshold) {
@@ -26,11 +26,11 @@ export function FreshnessSettings({workspaceId,items,preference,onChange}: {work
     <details>
       <summary className="kh-focus-ring w-fit cursor-pointer rounded-md text-caption text-kh-text-muted">Freshness reminder settings</summary>
       <div className="mt-2 space-y-2">
-        <Label inline className="flex-wrap">Review folders after<SelectMenu aria-label="Freshness threshold" value={preference.thresholdDays} disabled={saving} onValueChange={days=>void save(days)} options={FRESHNESS_THRESHOLDS.map(days=>({value:days,label:days === 7 ? "1 week" : days === 14 ? "2 weeks" : "1 month"}))} /></Label>
+        <Label inline className="flex-wrap">Review folders after<SelectMenu aria-label="Freshness threshold" value={preference.thresholdDays} disabled={saving||settling} onValueChange={days=>void save(days)} options={FRESHNESS_THRESHOLDS.map(days=>({value:days,label:days === 7 ? "1 week" : days === 14 ? "2 weeks" : "1 month"}))} /></Label>
         <p className="text-caption text-kh-text-muted">Age reflects the last applied import. External folders are not checked automatically.</p>
       </div>
     </details>
     {error?<p role="alert" className="text-body-sm text-kh-text">{error}</p>:null}
-    {saving?<p role="status" className="text-caption text-kh-text-muted">Saving reminder preference…</p>:null}
+    {saving||settling?<p role="status" className="text-caption text-kh-text-muted">Saving reminder preference…</p>:null}
   </section>;
 }
