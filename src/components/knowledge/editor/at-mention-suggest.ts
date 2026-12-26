@@ -99,7 +99,7 @@ export function atMentionSuggest(options: AtMentionOptions): { plugins: Milkdown
     const state = key.getState(view.state);
     if (!state?.trigger || !view.editable) return;
     const { from, to } = state.trigger;
-    if (row.kind === "page") insertWikiLink(view, from, to, row.suggestion.link);
+    if (row.kind === "page") insertWikiLink(view, from, to, row.suggestion, options.writtenTitle?.());
     else {
       // The caret sat at `to`; replacing the trigger leaves it after the date. Plain text, its own undo step.
       view.dispatch(closeHistory(view.state.tr.insertText(row.text, from, to)).scrollIntoView());

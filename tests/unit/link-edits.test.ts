@@ -31,3 +31,16 @@ describe("link suggestions in the active note", () => {
     expect(applyLinkEdits(markdown, preview)).toBe("[[Atlas]] plus [[Keep]] and [[Atlas#Details|Read]] and [[New#part|Label]]. ![[Old]] `[[Old]]`");
   });
 });
+
+it("does not repair a link with a title duplicated outside the loaded page", () => {
+  expect(uniqueLinkTitles([{ documentId: "other", title: "Runbook" }], "current", ["runbook"])).toEqual([]);
+});
+
+it("repairs a bound page in a table and keeps its escaped separator", () => {
+  const target = "kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e";
+  const markdown = `| Page |\n| --- |\n| [[${target}\\|Runbook]] |`;
+  const key = "WIKI:" + target;
+  const { broken } = scanLinkEdits(markdown, [], new Set([key]));
+  const edits = repairPreview(broken, new Map([[key, "Guide"]]));
+  expect(applyLinkEdits(markdown, edits)).toBe(markdown.replace(target, "Guide"));
+});

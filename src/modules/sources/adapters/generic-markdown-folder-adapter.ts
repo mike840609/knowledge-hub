@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { fromMarkdown } from "mdast-util-from-markdown";
-import { toString } from "mdast-util-to-string";
+import { headingLabel } from "@/shared/markdown/bound-link-labels";
 import { parseDocument } from "yaml";
 import {
   canonicalizeJsonObject,
@@ -116,7 +116,7 @@ function unreadableFrontmatter(code: "INVALID_FRONTMATTER" | "FRONTMATTER_NOT_OB
 function h1In(markdown: string): string | null {
   for (const node of fromMarkdown(markdown).children) {
     if (node.type !== "heading" || node.depth !== 1) continue;
-    const text = toString(node).trim();
+    const text = headingLabel(node).trim();
     if (text) return text;
   }
   return null;

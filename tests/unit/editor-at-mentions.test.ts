@@ -268,6 +268,15 @@ describe("pages", () => {
     const NEWER = "22222222-2222-4222-8222-222222222222";
     const twins = [target("Runbook", "2026-09-01T00:00:00.000Z", "Team", OLDER), target("Runbook", "2026-09-02T00:00:00.000Z", "Personal", NEWER)];
 
+    it("checks the H1 when the written title still trails the editor", async () => {
+      const { editor, view } = await open({ markdown: "# Runbook\n\nSee", targets: [twins[0]], writtenTitle: "Old" });
+      view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+      type(view, " @run");
+      await flush();
+      key(view, "Enter");
+      expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${OLDER}`, "Runbook"]]);
+    });
+
     it("a title two pages share", async () => {
       const { editor, view } = await open({ targets: twins });
       type(view, "@runbook");

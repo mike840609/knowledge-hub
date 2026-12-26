@@ -457,6 +457,15 @@ describe("a pick the title alone cannot name", () => {
   const NEWER = "22222222-2222-4222-8222-222222222222";
   const twins = [target("Runbook", "2026-09-01T00:00:00.000Z", "Team", OLDER), target("Runbook", "2026-09-02T00:00:00.000Z", "Personal", NEWER)];
 
+  it("checks the live H1 even before the composer has saved its new title", async () => {
+    const { editor } = await open({ markdown: "# Runbook\n\nSee", targets: [twins[0]], writtenTitle: "Old" });
+    focusAtEnd(editor);
+    typeText(editor, " [[run");
+    await flush();
+    press(editor, "Enter");
+    expect(savedLinks(editor)).toEqual([["WIKI", `kh:doc:${OLDER}`, "Runbook"]]);
+  });
+
   it("binds each of two same-title picks to the row that was chosen, and shows the title", async () => {
     const { editor } = await open({ targets: twins });
     focusAtEnd(editor);

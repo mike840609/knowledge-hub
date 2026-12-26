@@ -71,3 +71,9 @@ describe("extractOutline", () => {
     expect(outline.map((entry) => entry.slug)).toEqual(["請假流程", "加班申請"]);
   });
 });
+
+it("shows the bound page label without changing the heading's existing anchor", () => {
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const [heading] = extractOutline(doc(`# See [[kh:doc:${id}|Runbook]]`, "", "## Steps"));
+  expect(heading).toMatchObject({ text: "See Runbook", slug: `see-khdoc${id}runbook` });
+});

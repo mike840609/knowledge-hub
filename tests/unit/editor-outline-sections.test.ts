@@ -53,3 +53,9 @@ it("keeps the outline key across prose changes and invalidates nested, reordered
     expect(editor.headingKey()).not.toBe(initial);
   }
 });
+
+it("shows a bound page label in /toc and retains the matching anchor", async () => {
+  const id = "0f8fad5b-d9cb-469f-a165-70867728950e";
+  const view = await setup(`# See [[kh:doc:${id}|Runbook]]`);
+  expect(sections(view.state.doc)[0]).toMatchObject({ text: "See Runbook", slug: `see-khdoc${id}runbook` });
+});

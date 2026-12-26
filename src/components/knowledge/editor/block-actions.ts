@@ -1,3 +1,4 @@
+import { boundLinkLabels } from "@/shared/markdown/bound-link-labels";
 import type { Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
 import { Fragment } from "@milkdown/kit/prose/model";
 import { closeHistory } from "@milkdown/kit/prose/history";
@@ -12,8 +13,14 @@ import { summaryFromInline } from "./summary-content";
  * A heading's words as the reader counts them for its anchor: a wikilink in its written form (`[[Page]]`), an image as its
  * alt text, an inline `<br>` as a space (`htmlAsText`, as the reader reads it). `textContent` drops both, so a heading holding one would be given another id here than the reader gives it.
  */
-export function headingText(node: ProseNode): string {
-  return node.textBetween(0, node.content.size, "", (leaf) => leaf.type.name === "wiki_link" ? String(leaf.attrs.raw ?? "") : leaf.type.name === "html" ? htmlAsText(String(leaf.attrs.value ?? "")) : String(leaf.attrs.alt ?? "")).trim();
+export function headingText(node: ProseNode, labels = false): string {
+  return node.textBetween(0, node.content.size, "", (leaf) => {
+    if (leaf.type.name === "wiki_link") {
+      const raw = String(leaf.attrs.raw ?? "");
+      return labels ? boundLinkLabels(raw) : raw;
+    }
+    return leaf.type.name === "html" ? htmlAsText(String(leaf.attrs.value ?? "")) : String(leaf.attrs.alt ?? "");
+  }).trim();
 }
 
 export type EditorBlock = { pos: number; node: ProseNode };

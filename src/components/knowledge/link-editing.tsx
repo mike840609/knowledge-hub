@@ -26,7 +26,7 @@ function WorkspaceTitles({ editing, view }: { editing: Editing; view: DocumentLi
       .catch(() => { if (live) setData(null); });
     return () => { live = false; };
   }, [view.workspaceId, attempt]);
-  const titles = useMemo(() => data ? uniqueLinkTitles(data.targets, view.documentId) : [], [data, view.documentId]);
+  const titles = useMemo(() => data ? uniqueLinkTitles(data.targets, view.documentId, data.sharedTitles) : [], [data, view.documentId]);
   if (!data) return <p className="text-caption text-kh-text-muted">{data === null
     ? <>Couldn’t check mentions. <Button variant="link" onClick={() => retry(n => n + 1)}>Retry</Button></>
     : "Checking for unlinked mentions…"}</p>;
