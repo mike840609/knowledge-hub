@@ -33,6 +33,9 @@ describe("document review security, idempotency and moderation",()=>{
   const thread = await f.service.createForLink(f.viewer, f.input);
   await pool.query("UPDATE workspace_memberships SET membership_source='DIRECT' WHERE workspace_id=? AND user_id=?", [f.workspace.id, f.caller.identity.id]);
   const hidden = { code: "SHARE_LINK_NOT_FOUND" };
+  expect((await f.service.listUnreadForOwner(f.caller)).notifications).toEqual([]);
+  const inbox = await f.service.listInbox(f.caller, { kind: "owner", status: "all", unread: false });
+  expect(inbox.discussions).toEqual([]);
   await expect(f.service.queryForOwner(f.caller, f.documentId)).rejects.toMatchObject(hidden);
   await expect(f.service.replyForOwner(f.caller, {
     documentId: f.documentId, threadId: thread.id, body: "denied", idempotencyKey: randomUUID(),

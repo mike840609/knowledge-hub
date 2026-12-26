@@ -40,12 +40,12 @@ async function exporter() {
 
 describe("task ingest over HTTP", () => {
   it("creates, replays, and continues a task with a real credential", async () => {
-    const { token, bindingId, workspaceId } = await exporter();
+    const { token, bindingId } = await exporter();
     const taskId = crypto.randomUUID();
     const first = await send(token, { ...base, taskId, artifactRevision: 1 });
     expect(first.status).toBe(201);
     const body = await first.json();
-    expect(body).toEqual({ taskResultId: expect.any(String), revisionNo: 1, bindingId, url: `/w/${workspaceId}/tasks/${body.taskResultId}` });
+    expect(body).toEqual({ taskResultId: expect.any(String), revisionNo: 1, bindingId, url: `/tasks/${body.taskResultId}` });
     expect((await send(token, { ...base, taskId, artifactRevision: 1 })).status).toBe(200);
     const skipped = await send(token, { ...base, taskId, artifactRevision: 3 });
     expect(skipped.status).toBe(409);

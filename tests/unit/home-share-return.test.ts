@@ -36,7 +36,11 @@ it.each(["/s/share-token?d=x", `/s/share-token?d=${documentId}&e=1`, `/s/share-t
   await expect(HomePage({ searchParams: Promise.resolve({ returnTo }) })).resolves.toMatchObject({ type: PersonalHomePage });
 });
 
-it("keeps the workspace landing page in a Team deployment", async () => {
-  fixture.authenticate.mockResolvedValue({ caller: {}, personalWorkspace: { id: "personal" } });
-  await expect(HomePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/w/personal/knowledge");
+it("keeps the signed-in owner on Home when using scoped addresses", async () => {
+  vi.stubEnv("KM_COMPACT_URLS_ENABLED", "shares");
+  try {
+    await expect(HomePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/w/personal/home");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

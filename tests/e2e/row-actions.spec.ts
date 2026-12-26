@@ -179,7 +179,7 @@ test("Copy link puts the document's full URL on the clipboard and says so", asyn
   const href = await row.getByRole("link").getAttribute("href");
 
   await row.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Copy link" }).click();
+  await page.getByRole("menuitem", { name: "Copy private link" }).click();
 
   // Not a bare `getByRole("status")`: the document skeleton is a status too, and is still on screen when the page is slow.
   await expect(toast(page, "Link copied.")).toBeVisible();

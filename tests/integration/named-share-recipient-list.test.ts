@@ -76,7 +76,7 @@ describe("SavedShareService.listNamedForRecipient", () => {
     const source = await unitOfWork().run(r => r.sourcePolicy.findById(f.sourceId));
     const link = await f.shares.createForSource(f.caller, { sourceId: f.sourceId, recipients: [f.alice.id] });
     expect(await f.saved.listNamedForRecipient(f.aliceCaller, f.aliceWorkspaceId)).toEqual([
-      expect.objectContaining({ linkId: link.id, title: source!.name, href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(link.path.slice(3))}` }),
+      expect.objectContaining({ linkId: link.id, title: source!.name, href: `/shares/${urlCode(link.path.slice(3))}` }),
     ]);
     await f.shares.revoke(f.caller, link.id);
     expect(await f.saved.listNamedForRecipient(f.aliceCaller, f.aliceWorkspaceId)).toEqual([]);
@@ -89,7 +89,7 @@ describe("SavedShareService.listNamedForRecipient", () => {
     await f.shares.revoke(f.caller, revoked.id);
     const items = await f.saved.listNamedForRecipient(f.aliceCaller, f.aliceWorkspaceId);
     expect(items.map((i) => i.linkId).sort()).toEqual([one.id, two.id].sort());
-    expect(items).toContainEqual({ linkId: one.id, title: "Quarterly plan", sharedByName: "List Owner", addedAt: expect.any(Date), href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(one.path.slice(3))}` });
+    expect(items).toContainEqual({ linkId: one.id, title: "Quarterly plan", sharedByName: "List Owner", addedAt: expect.any(Date), href: `/shares/${urlCode(one.path.slice(3))}` });
     expect(items[0].addedAt.getTime()).toBeGreaterThanOrEqual(items[1].addedAt.getTime());
   });
 
@@ -107,7 +107,7 @@ describe("SavedShareService.listNamedForRecipient", () => {
     await f.shares.create(f.caller, { documentId: f.secondId, recipients: [f.alice.id] });
     await f.hub.archiveDocument(f.caller, f.secondId);
     expect(await f.saved.listNamedForRecipient(f.aliceCaller, f.aliceWorkspaceId))
-      .toEqual([expect.objectContaining({ linkId: folder.id, title: "Reading list", href: `/w/${f.aliceWorkspaceId}/shares/${urlCode(folder.path.slice(3))}` })]);
+      .toEqual([expect.objectContaining({ linkId: folder.id, title: "Reading list", href: `/shares/${urlCode(folder.path.slice(3))}` })]);
   });
 
   it("refuses a workspace that is not the caller's own personal workspace", async () => {

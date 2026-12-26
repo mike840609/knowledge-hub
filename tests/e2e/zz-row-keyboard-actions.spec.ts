@@ -211,7 +211,7 @@ test("the row menu offers actions without single-letter key hints", async ({ pag
   await expect(menu.getByRole("menuitem", { name: /Move document/ }).locator("kbd")).toHaveCount(0);
   // Grouped by what the reader is doing (open in, keep, export, change, remove), one rule between each pair of sections.
   const shape = await menuShape(menu);
-  expect(shape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy link", "Add to favorites", RULE, "Download Markdown", RULE, "Duplicate document", "Move document…", RULE, "Archive document"]);
+  expect(shape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy private link", "Share link…", "Add to favorites", RULE, "Copy for Agent", "Download Markdown", RULE, "Duplicate document", "Move document…", RULE, "Archive document"]);
   expectRulesOnlyBetweenItems(shape);
   expect(await menu.getByRole("separator").count()).toBe(4);
   const labels = menu.getByRole("menuitem").locator("span.truncate");
@@ -231,7 +231,7 @@ test("the row menu offers actions without single-letter key hints", async ({ pag
   for (const gone of ["Move document…", "Archive document"]) await expect(page.getByRole("menuitem", { name: gone })).toHaveCount(0);
   // Only what is offered is drawn, and a rule only between two sections that both have something in them.
   const readOnlyShape = await menuShape(page.getByRole("menu"));
-  expect(readOnlyShape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy link", "Add to favorites", RULE, "Download Markdown"]);
+  expect(readOnlyShape).toEqual(["Open in side peek", "Open in new tab", RULE, "Copy private link", "Share link…", "Add to favorites", RULE, "Copy for Agent", "Download Markdown"]);
   expectRulesOnlyBetweenItems(readOnlyShape);
 });
 
