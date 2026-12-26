@@ -12,8 +12,6 @@ const SOURCE_B = "0199f400-0000-7000-8000-0000000007a4";
 
 const caller: CallerContext = {
   identity: { id: CALLER_ID, emp_id: "e", name: "Caller", org_code: "TEST" },
-  validatedExternalGroupIds: [],
-  platformCapabilities: [],
 };
 
 function run(id: string, sourceId: string, completedAt: Date): SyncRun {

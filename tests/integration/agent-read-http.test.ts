@@ -1,3 +1,5 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { createTeamWorkspaceInsert } from "../fixtures/legacy-workspaces";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
@@ -23,8 +25,6 @@ import { ManageExportBindingService } from "@/modules/task-knowledge/application
 import { TaskLifecycleService } from "@/modules/task-knowledge/application/manage-task-lifecycle";
 import { TaskResultReadService } from "@/modules/task-knowledge/application/read-task-results";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { withSourcePaths } from "@/server/agent-search";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { insertSyncedDocument, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";

@@ -16,7 +16,7 @@ export const metadata = { title: "Home" };
 export default async function PersonalHomePage({ params }: { params: Promise<{ workspaceId: string }> }) {
   const { workspaceId } = await params; const s = applicationServices(); const { caller } = await s.establishTrustedCaller();
   const slots: { guidance?: ReactNode } = {};
-  const state = await s.workspaceAdmin.workspaceState(caller, workspaceId);
+  const state = await s.workspaceAccess.workspaceState(caller, workspaceId);
   if (state.workspace.type !== "PERSONAL") notFound();
   const freshness = await s.personalPreferences.get(caller, workspaceId, FRESHNESS_KEY);
   const items = await s.personal.list(caller, workspaceId);

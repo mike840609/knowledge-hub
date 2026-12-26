@@ -262,8 +262,6 @@ function companySsoClaims(partial: { subject: string; empId: string; name?: stri
       name: partial.name ?? `SSO User ${partial.subject.slice(0, 8)}`,
       org_code: "RD",
     },
-    validatedExternalGroupIds: ["sso-group-eng"],
-    platformCapabilities: [],
     refreshedAt: new Date(),
   };
 }
@@ -311,9 +309,7 @@ describe("Phase 3 trusted caller bootstrap (Task 7)", () => {
     expect(established.identity.id).not.toBe(subject);
     expect(established.identity.emp_id).toBe(empId);
     expect(established.principal.identity).toMatchObject({ id: established.identity.id, emp_id: empId });
-    expect([...established.principal.validatedExternalGroupIds]).toEqual(["sso-group-eng"]);
     expect(established.caller.identity).toMatchObject({ id: established.identity.id });
-    expect([...established.caller.validatedExternalGroupIds]).toEqual(["sso-group-eng"]);
     expect(established.personalWorkspace.name).toBe("My Space");
     expect(established.personalWorkspace.workspaceType).toBe("PERSONAL");
     expect(established.personalWorkspace.personalOwnerUserId).toBe(established.identity.id);

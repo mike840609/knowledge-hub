@@ -3,7 +3,7 @@ import { preparePhase3Application, seedPhase3Identities } from "../../tests/e2e/
 import { PHASE3_PROVIDER, phase3PersonaNames, phase3UserId } from "../../tests/e2e/fixtures/phase3-identities";
 import path from "node:path";
 import { assertE2eCounts, createE2eRunDirectory, e2eHtmlReportDirectory, e2eReporterArguments, recordE2eRun, type E2eCounts, type E2eRunReport } from "./e2e-report";
-import { e2eSpecSource, e2eTeamWorkspacesEnabled, requiredE2eServices } from "./e2e-services";
+import { e2eSpecSource, e2eUrlMode, requiredE2eServices } from "./e2e-services";
 import { spawn, type ChildProcess } from "node:child_process";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -16,7 +16,7 @@ const environmentNames = [
   "NEXT_TELEMETRY_DISABLED", "KM_IDENTITY_PROVIDER", "NODE_ENV", "PORT", "KM_E2E_PORT", "KM_DB_HOST", "KM_DB_PORT", "KM_DB_USER", "KM_DB_PASSWORD", "KM_DB_NAME",
   "KM_E2E_DB_HOST", "KM_E2E_DB_PORT", "KM_E2E_DB_USER", "KM_E2E_DB_PASSWORD", "KM_E2E_DB_NAME",
   "KM_LOCAL_IDENTITY_ENABLED", "KM_LOCAL_ID", "KM_LOCAL_EMP_ID", "KM_LOCAL_NAME", "KM_LOCAL_ORG_CODE",
-  "KM_REVIEW_WRITES_ENABLED", "KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION", "KM_TEAM_WORKSPACES_ENABLED",
+  "KM_REVIEW_WRITES_ENABLED", "KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION",
   "TASK_SEARCH_READ_ENABLED", "KM_COMPACT_URLS_ENABLED",
 ];
 
@@ -61,8 +61,8 @@ function createCancellation() {
 
 async function main(): Promise<void> {
   const previous = new Map(environmentNames.map((name) => [name, process.env[name]]));
-  const teamMode = e2eTeamWorkspacesEnabled(process.env);
-  const suite = process.env.KM_E2E_SUITE ?? (teamMode === "true" ? "full" : "personal");
+  const urlMode = e2eUrlMode(process.env);
+  const suite = process.env.KM_E2E_SUITE ?? (urlMode === "shares" ? "full" : "personal");
   const reportDirectory = await createE2eRunDirectory(path.join(projectRoot, "playwright-report/e2e-runs"), suite);
   console.log(`[e2e] artifacts: ${path.relative(projectRoot, reportDirectory)}`);
   const cancellation = createCancellation();
@@ -80,13 +80,13 @@ async function main(): Promise<void> {
     }
   }
   try {
-    await recordE2eRun(reportDirectory, suite, teamMode === "true" ? "Team-enabled" : "personal-only", async (report) => {
+    await recordE2eRun(reportDirectory, suite, urlMode === "shares" ? "scoped" : "compact", async (report) => {
       runReport = report;
       if (process.env.KM_E2E_GROUP && process.argv.slice(2).some((argument) => argument.startsWith("--shard"))) {
         throw new Error("Use KM_E2E_GROUP or Playwright --shard, not both.");
       }
       // Let Playwright resolve file filters/grep/projects, avoiding a second selector implementation.
-      const listingEnvironment = { ...process.env, KM_TEAM_WORKSPACES_ENABLED: teamMode, KM_PHASE3_APP_ROOT: undefined, KM_E2E_UNCONFIGURED_SERVER: "false", KM_E2E_TEAMS_CLOSED_SERVER: "false", PLAYWRIGHT_JSON_OUTPUT_FILE: undefined, PLAYWRIGHT_JSON_OUTPUT_DIR: undefined, PLAYWRIGHT_JSON_OUTPUT_NAME: undefined };
+      const listingEnvironment = { ...process.env, KM_COMPACT_URLS_ENABLED: urlMode, KM_PHASE3_APP_ROOT: undefined, KM_E2E_UNCONFIGURED_SERVER: "false", KM_E2E_COMPACT_SERVER: "false", PLAYWRIGHT_JSON_OUTPUT_FILE: undefined, PLAYWRIGHT_JSON_OUTPUT_DIR: undefined, PLAYWRIGHT_JSON_OUTPUT_NAME: undefined };
       if (process.env.KM_E2E_GROUP) {
         type DiscoverySuite = { specs?: { id: string }[]; suites?: DiscoverySuite[] };
         const complete = JSON.parse(await timed("complete test discovery", () => cancellation.run("node_modules/@playwright/test/cli.js", ["test", "--list", "--reporter=json"], { ...listingEnvironment, KM_E2E_GROUP: undefined }, projectRoot, true))) as { suites: DiscoverySuite[]; errors?: unknown[] };
@@ -112,11 +112,8 @@ async function main(): Promise<void> {
       collect(listing.suites);
       if (!files.size) throw new Error("No E2E tests selected.");
       const services = requiredE2eServices([...files].map((file) => e2eSpecSource(file)));
-      if (process.env.KM_E2E_PERSONAL_ONLY === "true" && services.personas) {
-        throw new Error("Selected tests require SSO personas; remove KM_E2E_PERSONAL_ONLY=true.");
-      }
-      console.log(`[e2e] mode: ${teamMode === "true" ? "Team-enabled" : "personal-only"}`);
-      console.log(`[e2e] services: local${services.teamsClosed ? ", teams-closed" : ""}${services.personas ? ", SSO personas" : ""}${services.unconfigured ? ", unconfigured" : ""}${services.noSession ? ", no-session" : ""}`);
+      console.log(`[e2e] mode: ${urlMode === "shares" ? "scoped" : "compact"}`);
+      console.log(`[e2e] services: local${services.compact ? ", compact-urls" : ""}${services.personas ? ", SSO personas" : ""}${services.unconfigured ? ", unconfigured" : ""}${services.noSession ? ", no-session" : ""}`);
       handle = await timed("database provisioning", () => provisionIsolatedDatabase("e2e"));
       cancellation.check();
       const e2ePort = process.env.KM_E2E_PORT ?? "3101";
@@ -141,9 +138,7 @@ async function main(): Promise<void> {
         // local .env enables search; the search spec starts its own flag-on server.
         TASK_SEARCH_READ_ENABLED: "false",
         ...identity,
-        KM_TEAM_WORKSPACES_ENABLED: teamMode,
-        // A developer may be staging the rollout. Only the rollback spec disables short output.
-        KM_COMPACT_URLS_ENABLED: "true",
+        KM_COMPACT_URLS_ENABLED: urlMode,
         KM_E2E_PORT: e2ePort,
         KM_E2E_DB_HOST: dbHost,
         KM_E2E_DB_PORT: dbPort,
@@ -182,7 +177,6 @@ async function main(): Promise<void> {
       cancellation.check();
       const phase3Environment = {
         ...commonEnvironment, KM_IDENTITY_PROVIDER: "company-sso", KM_COMPANY_SSO_PROVIDER: PHASE3_PROVIDER,
-        KM_COMPANY_SSO_TEAM_CREATE_GROUPS: "phase3-creators",
         KM_COMPANY_SSO_ROLLOUT_USER_IDS: phase3PersonaNames.map(phase3UserId).join(","),
         KM_PHASE3_SERVER_PERSONA: "owner",
       };
@@ -198,7 +192,7 @@ async function main(): Promise<void> {
         KM_E2E_RUN_REPORT_DIR: reportDirectory,
         PLAYWRIGHT_HTML_OUTPUT_DIR: e2eHtmlReportDirectory(projectRoot),
         KM_PHASE3_APP_ROOT: phase3Root,
-        KM_E2E_TEAMS_CLOSED_SERVER: String(services.teamsClosed),
+        KM_E2E_COMPACT_SERVER: String(services.compact),
         KM_E2E_UNCONFIGURED_SERVER: String(services.unconfigured),
         KM_E2E_NO_SESSION_SERVER: String(services.noSession),
         KM_COMPANY_SSO_ROLLOUT_USER_IDS: phase3Environment.KM_COMPANY_SSO_ROLLOUT_USER_IDS,

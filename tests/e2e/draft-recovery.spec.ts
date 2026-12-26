@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { parseGenericMarkdownText } from "../../src/modules/sources/adapters/generic-markdown-folder-adapter";
 
-test.skip(process.env.KM_TEAM_WORKSPACES_ENABLED !== "false", "Runs with the personal-only rollout.");
+test.skip(process.env.KM_COMPACT_URLS_ENABLED !== "false", "Runs with the compact rollout.");
 
 test("an archived draft downloads its original metadata and exact independent title", async ({ page }) => {
   const navigation = await (await page.request.get("/api/workspaces")).json();

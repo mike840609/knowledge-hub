@@ -7,7 +7,7 @@ import { WorkspaceAuthorizationContext } from "@/components/shell/use-workspace-
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
-import type { WorkspaceAccessView } from "@/server/workspace-admin";
+import type { WorkspaceAccessView } from "@/server/workspace-access";
 
 const navigation = vi.hoisted(() => ({ pathname: "/w/w/home", refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({
@@ -29,9 +29,8 @@ function documentItem(documentId: string, label: string): KnowledgeTreeItem {
 }
 
 const actions: WorkspaceAccessView["actions"] = {
-  canImport: false, canInspectSources: false, canOpenSettings: false, canRename: false,
-  canArchive: false, canRestore: false, canManageBasicMembers: false, canManageAdminMembers: false,
-  canManageOwners: false, canManageBasicGroups: false, canManageAdminGroups: false, canReadAudit: false,
+  canImport: false, canInspectSources: false,
+
   canSearch: true, canWrite: false,
 };
 let root: Root, host: HTMLElement, desktop: HTMLDivElement, drawer: HTMLDivElement;
@@ -58,11 +57,11 @@ afterEach(async () => {
 });
 
 async function render(headers: SourceView[] | null = sources, target: HTMLElement = desktop, workspaceId = "w", overrides: Partial<WorkspaceAccessView["actions"]> = {}) {
-  const workspace = { id: workspaceId, name: "Workspace", type: "TEAM" as const, lifecycleState: "ACTIVE" as const };
+  const workspace = { id: workspaceId, name: "Workspace", type: "PERSONAL" as const, lifecycleState: "ACTIVE" as const };
   await act(async () => root.render(
     <WorkspaceAuthorizationContext.Provider value={{
-      access: { workspace, isPersonalOwner: false, actions: { ...actions, ...overrides }, effectiveCapabilities: ["document.read"] },
-      navigation: { canCreateTeam: false, teamsOpen: true, items: [workspace] },
+      access: { workspace, isPersonalOwner: true, actions: { ...actions, ...overrides }, effectiveCapabilities: ["document.read"] },
+      navigation: { items: [workspace] },
       confirmed: true,
       refresh: async () => {},
     }}>

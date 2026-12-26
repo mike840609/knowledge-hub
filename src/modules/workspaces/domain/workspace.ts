@@ -40,22 +40,6 @@ export type WorkspaceInsert = {
   updatedAt: Date;
 };
 
-/** TEAM workspaces are never personally owned and start ACTIVE. */
-export function createTeamWorkspaceInsert(options: { id: string; name: string; createdBy: string | null; now: Date }): WorkspaceInsert {
-  return {
-    id: options.id,
-    name: options.name,
-    workspaceType: "TEAM",
-    personalOwnerUserId: null,
-    lifecycleState: "ACTIVE",
-    createdBy: options.createdBy,
-    archivedBy: null,
-    archivedAt: null,
-    createdAt: options.now,
-    updatedAt: options.now,
-  };
-}
-
 /** PERSONAL workspaces are pinned to exactly one owner user and start ACTIVE. */
 export function createPersonalWorkspaceInsert(options: { id: string; name: string; ownerUserId: string; now: Date }): WorkspaceInsert {
   return {

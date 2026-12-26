@@ -1,5 +1,5 @@
 import { documentViewPath, workspacePath } from "@/lib/hub-paths";
-import type { WorkspaceActions } from "@/server/workspace-admin";
+import type { WorkspaceActions } from "@/server/workspace-access";
 
 /**
  * The one list of what a reader can do, and where each of those things is
@@ -32,7 +32,6 @@ export type ActionId =
   | "navigate.search"
   | "navigate.graph"
   | "navigate.sources"
-  | "navigate.settings"
   | "navigate.insights"
   | "navigate.help"
   | "create.document"
@@ -98,7 +97,6 @@ export type ActionIconName =
   | "search"
   | "graph"
   | "sources"
-  | "settings"
   | "create"
   | "import"
   | "open"
@@ -247,7 +245,7 @@ export type ActionContext = {
   /** Capabilities as the server derived them — never a claim read off the URL. */
   can: Pick<
     WorkspaceActions,
-    "canWrite" | "canImport" | "canSearch" | "canInspectSources" | "canOpenSettings"
+    "canWrite" | "canImport" | "canSearch" | "canInspectSources"
   >;
   /** False while an access re-check is in flight; nothing that mutates is offered then. */
   confirmed: boolean;
@@ -270,7 +268,7 @@ export type ActionContext = {
  * Availability has three axes, and conflating them is the mistake this
  * codebase is most exposed to:
  *
- *   1. workspace capability — `canWrite`, `canImport`, `canOpenSettings`, …
+ *   1. workspace capability — `canWrite`, `canImport`, …
  *   2. source ownership — `SOURCE_MANAGED` content is read-only in the Hub
  *      however capable the caller is
  *   3. target state — an archived document offers reading, not editing
@@ -341,17 +339,6 @@ export function availableActions(context: ActionContext): readonly Action[] {
       keywords: ["folders", "sync", "imports"],
       surfaces: ["palette"],
       effect: { kind: "navigate", href: workspacePath(workspaceId, "/sources") },
-    });
-  }
-  if (can.canOpenSettings) {
-    actions.push({
-      id: "navigate.settings",
-      label: "Go to Settings",
-      group: "navigate",
-      icon: "settings",
-      keywords: ["members", "groups", "audit", "rename", "archive"],
-      surfaces: ["palette"],
-      effect: { kind: "navigate", href: workspacePath(workspaceId, "/settings") },
     });
   }
   if (personal) actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));

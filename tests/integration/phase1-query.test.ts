@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -11,8 +12,8 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -52,18 +53,22 @@ type QueryScope = {
 };
 
 async function setupQueryScope(): Promise<QueryScope> {
+  hrMember.id = uuidv7();
+  hrMember.emp_id = hrMember.id;
   const workspaceX = uuidv7();
+  rdMember.id = uuidv7();
+  rdMember.emp_id = rdMember.id;
   const workspaceY = uuidv7();
   const sourceX = uuidv7();
   const folderX = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     for (const user of [hrMember, rdMember, hrOutsider]) await repositories.users.upsertIdentity(user);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceX, name: "Shared X", createdBy: hrMember.id, now }));
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceY, name: "RD Only Y", createdBy: rdMember.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: hrMember.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "Shared X", ownerUserId: hrMember.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "RD Only Y", ownerUserId: rdMember.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceX, userId: hrMember.id, now }));
     await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: rdMember.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceY, userId: rdMember.id, role: "OWNER", now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceY, userId: rdMember.id, now }));
     await repositories.sources.insert({
       id: sourceX, name: "Shared Hub", workspaceId: workspaceX, sourceType: "HUB", ownership: "HUB_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: hrMember.id, updatedBy: hrMember.id,

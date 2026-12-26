@@ -20,7 +20,7 @@ const ROUND_TRIP = { timeout: 15_000 };
 
 async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {
   await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+  await page.waitForURL(/\/w\/[^/]+\/home/);
   const workspaceId = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
   // The composer opens in rendered editing; exact Markdown is typed in its source view (composer-helpers).
@@ -200,7 +200,7 @@ test.describe("the workspace graph", () => {
 
   test("is the command palette's Open graph", async ({ page }) => {
     await page.goto("/");
-    await page.waitForURL(/\/w\/[^/]+\/knowledge/);
+    await page.waitForURL(/\/w\/[^/]+\/home/);
     const workspaceId = new URL(page.url()).pathname.split("/")[2];
     await (await openPalette(page)).fill("graph");
     await page.getByRole("option", { name: /Open graph/ }).click();

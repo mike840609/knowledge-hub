@@ -50,7 +50,7 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
          LEFT JOIN knowledge_revisions r ON r.id = d.current_revision_id
          JOIN knowledge_sources s ON s.id = COALESCE(d.source_id, f.source_id, l.source_id)
          JOIN workspaces w ON w.id = s.workspace_id
-         LEFT JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by
+         LEFT JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by AND m.membership_source = 'SYSTEM_PERSONAL' AND m.role = 'OWNER'
          WHERE s.workspace_id = ? AND l.created_by = ? AND w.workspace_type = 'PERSONAL' AND w.personal_owner_user_id = ?
            AND (r.id IS NOT NULL OR f.id IS NOT NULL OR l.source_id IS NOT NULL)
            AND (? = '' OR COALESCE(r.title, f.name, s.name) COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR l.label COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!')
@@ -82,7 +82,7 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
        JOIN knowledge_tree_nodes f ON f.id = l.folder_node_id AND f.node_type = 'FOLDER' AND f.status = 'ACTIVE'
        JOIN knowledge_sources s ON s.id = f.source_id AND s.status = 'ACTIVE'
        JOIN workspaces w ON w.id = s.workspace_id AND w.workspace_type = 'PERSONAL' AND w.lifecycle_state = 'ACTIVE'
-       JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by
+       JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by AND m.membership_source = 'SYSTEM_PERSONAL' AND m.role = 'OWNER'
        WHERE w.id = ? AND w.personal_owner_user_id = ? AND l.created_by = ?
          AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
        ORDER BY f.name, f.id`,
@@ -98,7 +98,7 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
        FROM document_share_links l
        JOIN knowledge_sources s ON s.id = l.source_id AND s.status = 'ACTIVE'
        JOIN workspaces w ON w.id = s.workspace_id AND w.workspace_type = 'PERSONAL' AND w.lifecycle_state = 'ACTIVE'
-       JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by
+       JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = l.created_by AND m.membership_source = 'SYSTEM_PERSONAL' AND m.role = 'OWNER'
        WHERE w.id = ? AND w.personal_owner_user_id = ? AND l.created_by = ?
          AND l.revoked_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > ?)
        ORDER BY s.name, s.id`,

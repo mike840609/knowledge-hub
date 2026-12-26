@@ -41,19 +41,6 @@ export type WorkspaceMembershipInsert = {
   updatedAt: Date;
 };
 
-/** Ordinary governance grant onto a workspace (human or group-provisioned). */
-export function createDirectMembership(options: { workspaceId: string; userId: string; role: WorkspaceRole; createdBy?: string | null; now: Date }): WorkspaceMembershipInsert {
-  return {
-    workspaceId: options.workspaceId,
-    userId: options.userId,
-    role: options.role,
-    membershipSource: "DIRECT",
-    createdAt: options.now,
-    createdBy: options.createdBy ?? null,
-    updatedAt: options.now,
-  };
-}
-
 /**
  * System-provisioned PERSONAL workspace ownership. Only the provisioning
  * path writes OWNER + SYSTEM_PERSONAL; group mappings can never grant OWNER.

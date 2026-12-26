@@ -6,7 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { BarChart3, Inbox, Settings, Home, type LucideIcon } from "lucide-react";
+import { BarChart3, Inbox, Home, type LucideIcon } from "lucide-react";
 import { currentness, knowledgeDestinations, PageSwitch } from "./knowledge-destinations";
 
 type NavItem = { name: string; href: string; Icon: LucideIcon; badge?: number; label?: string; compactOnly?: boolean; within?: readonly string[] };
@@ -81,7 +81,6 @@ export function PrimaryNav({
     ...(personal ? [
       { name: "Insights", href: workspacePath(workspaceId, "/profile"), Icon: BarChart3, compactOnly: true },
     ] : []),
-    ...(access.actions.canOpenSettings ? [{ name: "Settings", href: workspacePath(workspaceId, "/settings"), Icon: Settings, compactOnly: true }] : []),
   ];
   // The current place is a neutral step above hover, not the accent: the accent marks what is selected in the
   // content (the explorer's document, a menu's row), and two accent blocks side by side competed for the eye.

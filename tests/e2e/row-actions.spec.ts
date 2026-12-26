@@ -127,13 +127,13 @@ test("the palette offers actions as well as documents, and keeps the keyboard ov
   await page.keyboard.press("ArrowDown");
   await expect(list.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
 
-  await field.fill("settings");
-  await expect(list.getByRole("option", { name: "Go to Settings" })).toBeVisible();
+  await field.fill("sources");
+  await expect(list.getByRole("option", { name: "Go to Sources" })).toBeVisible();
   // While the search is in flight the row is on screen but not the active target; wait for the answer to
   // settle, or Enter runs the full search instead of the command the reader can see.
-  await expect(list.getByRole("option", { name: "Go to Settings" })).toHaveAttribute("aria-selected", "true");
+  await expect(list.getByRole("option", { name: "Go to Sources" })).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/settings`));
+  await expect(page).toHaveURL(new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/sources`));
 });
 
 test("favouriting from the row menu reaches the sidebar without a reload", async ({ page }) => {

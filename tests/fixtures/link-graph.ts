@@ -6,8 +6,8 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { bindSourceProjection } from "@/modules/sources/application/source-knowledge-projection-service";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
@@ -47,7 +47,8 @@ export type LinkScope = {
 
 /** One Workspace the owner belongs to, with a Hub source and a folder-sync source, each with a root folder. */
 export async function setupLinkScope(pool: Pool, options: { name?: string } = {}): Promise<LinkScope> {
-  const workspaceId = uuidv7();
+  const existing = await new MariaDbUnitOfWork(pool).read(r => r.workspaces.findPersonalByOwnerUserId(linkOwner.id));
+  const workspaceId = existing?.id ?? uuidv7();
   const hubSourceId = uuidv7();
   const hubFolderId = uuidv7();
   const managedSourceId = uuidv7();
@@ -56,8 +57,10 @@ export async function setupLinkScope(pool: Pool, options: { name?: string } = {}
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(linkOwner);
     await repositories.users.upsertIdentity(linkOutsider);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: options.name ?? `Link Workspace ${workspaceId.slice(-6)}`, createdBy: linkOwner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: linkOwner.id, role: "OWNER", now }));
+    if (!existing) {
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: options.name ?? `Link Workspace ${workspaceId.slice(-6)}`, ownerUserId: linkOwner.id, now }));
+      await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: linkOwner.id, now }));
+    }
     const sources = [
       { id: hubSourceId, name: "Hub Notes", sourceType: "HUB" as const, ownership: "HUB_MANAGED" as const, folderId: hubFolderId },
       { id: managedSourceId, name: "Vault", sourceType: "FOLDER_SYNC" as const, ownership: "SOURCE_MANAGED" as const, folderId: managedFolderId },

@@ -13,7 +13,7 @@ beforeEach(() => {
   const workspace = { id: "ws", name: "My Space", type: "PERSONAL" };
   vi.mocked(applicationServices).mockReturnValue({
     establishTrustedCaller: async () => ({ caller: { identity: { id: "owner" } } }),
-    workspaceAdmin: { navigation: async () => ({ items: [workspace] }), workspaceState: async () => ({ actions: { canSearch: true } }) },
+    workspaceAccess: { navigation: async () => ({ items: [workspace] }), workspaceState: async () => ({ actions: { canSearch: true } }) },
     queries: { listSources: async () => [], listDocumentSummaries: listDocuments },
     search: { search }, personalPreferences: { get: async () => ({ value: { completed: true } }) },
     unitOfWork: {

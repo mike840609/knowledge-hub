@@ -4,10 +4,8 @@ import path from "node:path";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "../../../src/infrastructure/database/mariadb/transaction";
 import { PersonalWorkspaceService } from "../../../src/modules/workspaces/application/personal-workspace-service";
-import { createTeamWorkspaceInsert } from "../../../src/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "../../../src/modules/workspaces/domain/workspace-membership";
 import { randomUUID } from "node:crypto";
-import { PHASE3_TEAM_ID, PHASE3_PROVIDER, phase3PersonaNames, phase3Session, phase3UserId } from "./phase3-identities";
+import { PHASE3_PROVIDER, phase3PersonaNames, phase3Session, phase3UserId } from "./phase3-identities";
 
 /** Generate a separate test application; the normal Next entry never imports fixture code. */
 export async function preparePhase3Application(projectRoot: string): Promise<string> {
@@ -53,14 +51,4 @@ export async function seedPhase3Identities(pool: Pool): Promise<void> {
     });
     await new PersonalWorkspaceService(unitOfWork).ensurePersonalWorkspace(id);
   }
-  await unitOfWork.run(async (repositories) => {
-    const ownerId = phase3UserId("owner");
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: PHASE3_TEAM_ID, name: "Phase3 shared Team", createdBy: ownerId, now }));
-    for (const [persona, role] of [["owner", "OWNER"], ["admin", "ADMIN"], ["editor", "EDITOR"], ["viewer", "VIEWER"], ["mixedEditor", "EDITOR"]] as const) {
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: PHASE3_TEAM_ID, userId: phase3UserId(persona), role, createdBy: ownerId, now }));
-    }
-    for (const [externalGroupId, role] of [["phase3-admins", "ADMIN"], ["phase3-editors", "EDITOR"], ["phase3-viewers", "VIEWER"]] as const) {
-      await repositories.groupMappings.insert({ id: randomUUID(), workspaceId: PHASE3_TEAM_ID, externalGroupId, role, createdBy: ownerId, createdAt: now, updatedAt: now });
-    }
-  });
 }

@@ -1,6 +1,6 @@
 # E2E CI sharding
 
-CI runs the full Team-enabled suite in four independent jobs. Each shard owns its MariaDB service, isolated database, application builds, and server processes. Group 1 owns every file requiring SSO personas; groups 2–4 build only the local application. Playwright retains `workers: 1` and `fullyParallel: false` because tests share workspace state inside each job.
+CI runs the full scoped URL suite in four independent jobs. Each shard owns its MariaDB service, isolated database, application builds, and server processes. Group 1 owns every file requiring SSO personas; groups 2–4 build only the local application. Playwright retains `workers: 1` and `fullyParallel: false` because tests share workspace state inside each job.
 
 Run a shard locally with the normal database prerequisites:
 

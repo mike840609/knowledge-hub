@@ -6,8 +6,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { migrations } from "@/infrastructure/database/mariadb/migrations";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
-import { PersonalWorkspaceService, assertPersonalMutationAllowed } from "@/modules/workspaces/application/personal-workspace-service";
-import { PersonalWorkspaceFrozenError } from "@/modules/workspaces/domain/errors";
+import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import type { Workspace } from "@/modules/workspaces/domain/workspace";
 import { backfillPersonalWorkspaces } from "../../scripts/db/backfill-personal-workspaces";
 import { uuidv7 } from "@/shared/ids/uuidv7";
@@ -148,29 +147,6 @@ describe("Phase 3 Personal workspace provisioning (Task 7)", () => {
       expect(await provisionedAuditCount(left.workspace.id)).toBe(1);
     } finally {
       await poolB.end();
-    }
-  });
-
-  it("4. system freeze rejects every Personal mutation kind but passes Team workspaces through", async () => {
-    const user = await seedUser("Frozen Owner", "FROZEN");
-    const service = serviceOn(db());
-    const { workspace } = await service.ensurePersonalWorkspace(user.id);
-
-    const operations = ["rename", "add-member", "add-group-mapping", "transfer-ownership", "archive", "delete"] as const;
-    for (const operation of operations) {
-      expect(() => assertPersonalMutationAllowed(workspace, operation)).toThrow(PersonalWorkspaceFrozenError);
-      expect(() => assertPersonalMutationAllowed(workspace, operation)).toThrow(/frozen/i);
-    }
-
-    const team: Workspace = {
-      ...workspace,
-      id: uuidv7(),
-      name: "Team Space",
-      workspaceType: "TEAM",
-      personalOwnerUserId: null,
-    };
-    for (const operation of operations) {
-      expect(() => assertPersonalMutationAllowed(team, operation)).not.toThrow();
     }
   });
 

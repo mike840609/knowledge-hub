@@ -92,13 +92,12 @@ export function toWorkspaceErrorResponse(error: unknown): { status: number; body
     if (error.code === "WORKSPACE_BUSY" || error.code === "DATABASE_BUSY") return { status: 503, body: { error: { code: error.code, message: error.message } } };
     // Not a 5xx: the same write would fail again, so the editor and drafts must not retry it.
     if (error.code === "CONTENT_TOO_LARGE") return { status: 413, body: { error: { code: error.code, message: error.message } } };
-    const status = ["INSUFFICIENT_WORKSPACE_CAPABILITY", "TEAM_CREATION_DENIED", "PERSONAL_WORKSPACE_FROZEN"].includes(error.code) ? 403
-      : ["WORKSPACE_ARCHIVED", "LAST_DIRECT_OWNER", "MEMBER_ALREADY_EXISTS", "GROUP_MAPPING_ALREADY_EXISTS", "WORKSPACE_LIFECYCLE_VIOLATION",
+    const status = ["WORKSPACE_ARCHIVED", "WORKSPACE_LIFECYCLE_VIOLATION",
          "PERSONAL_ITEM_CONFLICT", "REVISION_CONFLICT", "SOURCE_MANAGED_READ_ONLY", "SOURCE_ARCHIVED", "DOCUMENT_ARCHIVED", "DOCUMENT_LOCKED",
          "SHARE_LINK_NOT_PERSONAL", "SHARE_LINK_LIMIT_REACHED", "SHARE_ACCESS_CHANGED",
          // The tree and folder commands: each is a state the reader can act on, so none is a 500.
          "FOLDER_NOT_EMPTY", "TREE_CYCLE", "INVALID_PARENT", "CROSS_SOURCE_MOVE", "HUB_MANAGED_OPERATION_REQUIRED"].includes(error.code) ? 409
-      : ["MEMBER_NOT_FOUND", "INVALID_ROLE_ASSIGNMENT", "INVALID_WORKSPACE_NAME", "INVALID_REQUEST", "DRAFT_TOO_LARGE",
+      : ["INVALID_REQUEST", "DRAFT_TOO_LARGE",
          "INVALID_TITLE", "INVALID_METADATA", "VALIDATION_ERROR", "INVALID_PARENT", "CROSS_SOURCE_MOVE", "TREE_CYCLE", "FOLDER_NOT_EMPTY", "HUB_MANAGED_OPERATION_REQUIRED",
          "INVALID_SHARE_LINK_EXPIRY", "INVALID_SHARE_LINK_LABEL"].includes(error.code) ? 400 : 500;
     if (status !== 500) return { status, body: { error: { code: error.code, message: error.message, ...(error.code === "INVALID_WORKSPACE_NAME" ? { field: "name" } : {}) } } };

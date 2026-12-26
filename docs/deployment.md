@@ -62,14 +62,16 @@ When `KM_PUBLIC_ORIGIN` is configured, the shared reader sends **Open in Knowled
 
 The default personal deployment uses `/d/<code>` for private notes and `/s/<code>` for shared content. Codes are case-sensitive. Configure the proxy to pass the existing UUID form and the new 22-character Base64url form unchanged, including `-` and `_`. Keep `/d/*`, `/shares/*` and `/s/<code>/open` behind sign-in. Treat the full sharing address as a credential in access logs, analytics and support reports.
 
-For a rolling update, first set `KM_COMPACT_URLS_ENABLED=false` on every instance. Once every instance can read both forms, remove the override and restart. To switch output back, set it to `false` again and restart while retaining both readers. Team access and the database schema stay unchanged. See the [URL design](superpowers/specs/2026-12-26-compact-urls-design.md).
+This release supports personal spaces only. Legacy team, membership and group records remain in the database and are inaccessible from the application. Confirm that those spaces are no longer needed before upgrading. Existing personal shares retain their link and recipient checks.
+
+For a rolling update, first set `KM_COMPACT_URLS_ENABLED=false` on every instance. Once every instance can read both forms, remove the override and restart. To switch output back, set it to `false` again and restart while retaining both readers. The database schema stays unchanged. See the [URL design](superpowers/specs/2026-12-26-compact-urls-design.md).
 
 **Production checklist**
 
 - Separate database credentials, backups, HTTPS, and a trusted session integration. Never expose example development credentials or test settings.
 - The `start` script binds to `127.0.0.1`, suitable for a reverse proxy on the same host. Container deployments need an appropriate bind address in their startup command.
 - **Try with a sample wiki** fetches static files from `/sample-wiki/*` (`manifest.json` and the Markdown files), so a reverse proxy or SSO allow-list must serve that path to signed-in users. The URLs are absolute, so a Next.js `basePath` is not supported.
-- Before upgrading an existing database, read the [workspace governance cutover guide](operations/phase3-workspace-governance-cutover.md); some migrations enforce data readiness gates. Use the [document link index rollout guide](operations/document-link-index-rollout.md) to backfill or repair links with `npm run db:reindex-document-links`, and [Team workspace availability](operations/team-workspaces-availability.md) for feature flag operations.
+- Before upgrading an existing database, read the [workspace governance cutover guide](operations/phase3-workspace-governance-cutover.md); some migrations enforce data readiness gates. Use the [document link index rollout guide](operations/document-link-index-rollout.md) to backfill or repair links with `npm run db:reindex-document-links`.
 
 ### Document review deployment
 

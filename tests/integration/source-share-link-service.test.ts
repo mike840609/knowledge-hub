@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -14,7 +15,6 @@ import { FinalizeFolderImportService } from "@/modules/sources/application/final
 import { UploadFolderImportEntriesService } from "@/modules/sources/application/upload-folder-import-entries";
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
 

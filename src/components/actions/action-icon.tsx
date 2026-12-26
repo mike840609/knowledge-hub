@@ -59,7 +59,6 @@ const icons: Record<ActionIconName, LucideIcon> = {
   // Not `Network`: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
   graph: Orbit,
   sources: Database,
-  settings: Settings,
   create: Plus,
   import: Upload,
   open: FileText,

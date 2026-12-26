@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -9,8 +10,8 @@ import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/
 import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
 const injected = vi.hoisted(() => ({ caller: null as unknown, services: null as unknown }));
@@ -67,8 +68,8 @@ async function world(): Promise<World> {
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const person of [owner, viewer, outsider]) await repositories.users.upsertIdentity(person);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: `Targets ${workspaceId}`, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", createdBy: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `Targets ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
     await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
   });
   const ownerCaller = callerFromIdentity(owner);

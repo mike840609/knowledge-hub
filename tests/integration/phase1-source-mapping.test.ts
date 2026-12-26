@@ -29,8 +29,8 @@ import {
 import { SourceApplicationService } from "@/modules/sources/application/source-version-guard";
 import { contentFingerprint, fingerprintRevisionContent } from "@/modules/knowledge/domain/content";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -67,6 +67,8 @@ type MappingScope = {
 };
 
 async function setupMappingScope(): Promise<MappingScope> {
+  owner.id = uuidv7();
+  owner.emp_id = owner.id;
   const workspaceId = uuidv7();
   const managedSourceId = uuidv7();
   const managedFolderId = uuidv7();
@@ -76,8 +78,8 @@ async function setupMappingScope(): Promise<MappingScope> {
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(outsider);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Mapping Workspace", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Mapping Workspace", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     await repositories.sources.insert({
       id: managedSourceId, name: "Managed Source", workspaceId, sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,

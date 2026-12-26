@@ -22,7 +22,7 @@ function fakeServices(overrides: {
 }): Services {
   return {
     establishTrustedCaller: vi.fn(async () => ({ caller })),
-    workspaceAdmin: {
+    workspaceAccess: {
       navigation: vi.fn(async () => ({ canCreateTeam: false, teamsOpen: true, items: [navigationItem] })),
       workspaceState: overrides.workspaceState ?? vi.fn(async () => ({ workspace: navigationItem, effectiveCapabilities: [], actions: { canSearch: true } })),
     },

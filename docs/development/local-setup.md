@@ -77,7 +77,7 @@ npm run test:e2e:smoke:personal
 
 `make verify` runs unit tests, TypeScript, lint, and a production build. `make test-integration` provisions a database named `hcm_km_test_*`, runs migrations, runs the real MariaDB integration suites, and drops only the database it created. `make test-e2e` does the same with `hcm_km_e2e_*`, builds a production server, starts it on the isolated local port, runs Chromium, and removes its database. Neither command reuses the development database.
 
-The full E2E suite enables Team mode by default. Run the personal rollout separately:
+The full E2E suite covers scoped URLs. Also run the compact URL smoke suite.
 
 ```sh
 npm run test:e2e
@@ -95,7 +95,7 @@ make test-mermaid-assumptions
 
 The migration runner is forward-only. A failed or unknown ledger row is a hard error; rebuild the disposable database or repair the migration explicitly after investigating the recorded diagnostic.
 
-The test runner manages its own mode and required servers rather than inheriting the Team default from `.env`. Reports are written to `playwright-report/e2e-runs/<suite>/<UUID>/` and `test-results/`, and are excluded from Git. Specs that take comparison screenshots also write them to `test-results/ui-comparisons/`; the tracked before/after evidence under `docs/ui-comparisons/` is rewritten only with `KM_UPDATE_UI_COMPARISONS=1`. See the [E2E coverage matrix](../../docs/superpowers/verification/2026-10-02-e2e-coverage-matrix.md).
+The test runner manages its own mode and required servers. Reports are written to `playwright-report/e2e-runs/<suite>/<UUID>/` and `test-results/`, and are excluded from Git. Specs that take comparison screenshots also write them to `test-results/ui-comparisons/`; the tracked before/after evidence under `docs/ui-comparisons/` is rewritten only with `KM_UPDATE_UI_COMPARISONS=1`. See the [E2E coverage matrix](../../docs/superpowers/verification/2026-10-02-e2e-coverage-matrix.md).
 
 ## Make commands
 
@@ -120,6 +120,6 @@ The test runner manages its own mode and required servers rather than inheriting
 
 ## Current scope
 
-The application currently provides the personal workspace (Home, Inbox with the selected discussion beside the list at wide widths, drafts, favorites, recent documents), folder import and sync, search and the command palette, wikilinks and backlinks, the knowledge graph, rendered and Markdown-source editing, revision history, sharing and discussions, saved shares, export, Copy for Agent, and the opt-in Team workspace surface.
+The application currently provides the personal workspace (Home, Inbox with the selected discussion beside the list at wide widths, drafts, favorites, recent documents), folder import and sync, search and the command palette, wikilinks and backlinks, the knowledge graph, rendered and Markdown-source editing, revision history, sharing and discussions, saved shares, export, Copy for Agent.
 
-Known limits are listed in the [Features](../features.md#current-limitations-and-future-direction). In particular, attachments are metadata-only, search is keyword-based, Team workspaces remain opt-in, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.
+Known limits are listed in the [Features](../features.md#current-limitations-and-future-direction). In particular, attachments are metadata-only, search is keyword-based, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.

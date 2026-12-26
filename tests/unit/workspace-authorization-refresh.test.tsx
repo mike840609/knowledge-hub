@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useWorkspaceAuthorizationRefresh } from "@/components/shell/use-workspace-authorization";
-import type { WorkspaceAccessView, WorkspaceNavigationModel } from "@/server/workspace-admin";
+import type { WorkspaceAccessView, WorkspaceNavigationModel } from "@/server/workspace-access";
 
 const navigationMock = vi.hoisted(() => ({
   pathname: "/w/workspace/knowledge",
@@ -22,38 +22,29 @@ const initialAccess = {
   actions: {
     canImport: true,
     canInspectSources: true,
-    canOpenSettings: false,
-    canRename: false,
-    canArchive: false,
-    canRestore: false,
-    canManageBasicMembers: false,
-    canManageAdminMembers: false,
-    canManageOwners: false,
-    canManageBasicGroups: false,
-    canManageAdminGroups: false,
-    canReadAudit: false,
+
     canSearch: true,
     canWrite: true,
   },
 } satisfies WorkspaceAccessView;
 
 const initialNavigation = {
-  canCreateTeam: false,
-  teamsOpen: false,
+
+
   items: [initialAccess.workspace],
 } satisfies WorkspaceNavigationModel;
 
 const personal = { id: "personal", name: "My Space", type: "PERSONAL", lifecycleState: "ACTIVE" } as const;
 const navigationWithPersonal = {
-  canCreateTeam: false,
-  teamsOpen: true,
+
+
   items: [personal],
 } satisfies WorkspaceNavigationModel;
 
 function Probe() {
-  const { access, confirmed, navigation, revoked } = useWorkspaceAuthorizationRefresh(initialAccess, initialNavigation);
+  const { access, confirmed, revoked } = useWorkspaceAuthorizationRefresh(initialAccess, initialNavigation);
   return (
-    <span>{`${confirmed ? "confirmed" : "paused"} ${revoked ? "revoked" : "active"} ${access.workspace.name} ${navigation.teamsOpen ? "teams-open" : "teams-closed"}`}</span>
+    <span>{`${confirmed ? "confirmed" : "paused"} ${revoked ? "revoked" : "active"} ${access.workspace.name}`}</span>
   );
 }
 
@@ -113,7 +104,7 @@ async function renderWithFailedRefresh() {
 describe("workspace authorization refresh failures", () => {
   it("keeps the last confirmed access when an advisory refresh fails", async () => {
     await renderWithFailedRefresh();
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
   });
 
   it("stays paused when an access-denial signal cannot be verified", async () => {
@@ -122,11 +113,11 @@ describe("workspace authorization refresh failures", () => {
       window.dispatchEvent(new Event("kh:workspace-access-check"));
       await Promise.resolve();
     });
-    expect(container.textContent).toBe("paused active Workspace teams-closed");
+    expect(container.textContent).toBe("paused active Workspace");
   });
 
   it("verifies the current Workspace directly before treating a navigation omission as revocation", async () => {
-    const navWithoutCurrent: WorkspaceNavigationModel = { canCreateTeam: false, teamsOpen: true, items: [personal] };
+    const navWithoutCurrent: WorkspaceNavigationModel = { items: [personal] };
     const fetchMock = stubFetch({
       "/api/workspaces": () => Response.json(navWithoutCurrent),
       "/api/workspaces/workspace": () => Response.json(initialAccess),
@@ -138,7 +129,7 @@ describe("workspace authorization refresh failures", () => {
       "/api/workspaces",
       "/api/workspaces/workspace",
     ]);
-    expect(container.textContent).toBe("confirmed active Workspace teams-open");
+    expect(container.textContent).toBe("confirmed active Workspace");
   });
 
   it("applies the navigation and access views when both reads succeed", async () => {
@@ -153,7 +144,7 @@ describe("workspace authorization refresh failures", () => {
 
     await render();
 
-    expect(container.textContent).toBe("confirmed active Renamed teams-open");
+    expect(container.textContent).toBe("confirmed active Renamed");
   });
 
   it("revokes and stores the notice when the access read is 404", async () => {
@@ -164,7 +155,7 @@ describe("workspace authorization refresh failures", () => {
 
     await render();
 
-    expect(container.textContent).toBe("paused revoked Workspace teams-open");
+    expect(container.textContent).toBe("paused revoked Workspace");
     expect(window.sessionStorage.getItem("kh:workspace-access-notice")).toBe("1");
   });
 
@@ -176,7 +167,7 @@ describe("workspace authorization refresh failures", () => {
 
     await render();
 
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
     expect(window.sessionStorage.getItem("kh:workspace-access-notice")).toBeNull();
     expect(navigationMock.router.replace).not.toHaveBeenCalled();
   });
@@ -189,7 +180,7 @@ describe("workspace authorization refresh failures", () => {
 
     await render();
 
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
     expect(window.sessionStorage.getItem("kh:workspace-access-notice")).toBeNull();
     expect(navigationMock.router.replace).not.toHaveBeenCalled();
   });
@@ -202,7 +193,7 @@ describe("workspace authorization refresh failures", () => {
 
     await render();
 
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
   });
 
   it("keeps access without an unhandled rejection when the access request rejects and navigation succeeds", async () => {
@@ -220,7 +211,7 @@ describe("workspace authorization refresh failures", () => {
       process.off("unhandledRejection", onUnhandled);
     }
 
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
     expect(unhandled).toEqual([]);
   });
 
@@ -251,7 +242,7 @@ describe("workspace authorization refresh failures", () => {
       accessDeferreds[1].resolve(Response.json(renamed));
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(container.textContent).toBe("confirmed active Renamed teams-closed");
+    expect(container.textContent).toBe("confirmed active Renamed");
 
     await act(async () => {
       navDeferreds[0].resolve(Response.json(navigationWithPersonal));
@@ -259,7 +250,7 @@ describe("workspace authorization refresh failures", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(container.textContent).toBe("confirmed active Renamed teams-closed");
+    expect(container.textContent).toBe("confirmed active Renamed");
     expect(window.sessionStorage.getItem("kh:workspace-access-notice")).toBeNull();
   });
 
@@ -286,7 +277,7 @@ describe("workspace authorization refresh failures", () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
 
-    expect(container.textContent).toBe("confirmed active Workspace teams-closed");
+    expect(container.textContent).toBe("confirmed active Workspace");
   });
 });
 

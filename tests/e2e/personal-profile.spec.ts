@@ -89,8 +89,3 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  await page.screenshot({path:path.join(output,"mobile-top.png"),animations:"disabled"});await page.getByRole("heading",{name:"Sync overview",exact:true}).scrollIntoViewIfNeeded();await page.screenshot({path:path.join(output,"mobile-bottom.png"),animations:"disabled"});
  expect(errors).toEqual([]);
 });
-
-test("Team workspace has no personal profile route or navigation entry",async({page,request})=>{
- const nav=await (await request.get("/api/workspaces")).json();const team=nav.items.find((w:{type:string})=>w.type==="TEAM");test.skip(!team,"Personal-only rollout has no Team workspace.");
- await page.goto(`/w/${team.id}/profile`);await expect(page.getByRole("heading",{name:"Not found or no access"})).toBeVisible();await expect(page.getByRole("link",{name:"Insights",exact:true})).toHaveCount(0);await expect(page.getByRole("heading",{name:"Knowledge sources",exact:true})).toHaveCount(0);
-});

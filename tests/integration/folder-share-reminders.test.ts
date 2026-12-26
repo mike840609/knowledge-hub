@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -6,7 +7,6 @@ import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-token-issuer";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";

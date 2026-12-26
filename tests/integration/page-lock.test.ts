@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -14,7 +15,6 @@ import { DocumentShareService } from "@/modules/knowledge/application/document-s
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { restoreRevision } from "@/modules/knowledge/application/restore-revision";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { hubDocument, linkOutsider, linkOwner, managedDocument, setupLinkScope, type LinkScope } from "../fixtures/link-graph";
 import { seedMySpace } from "./task-knowledge-fixtures";

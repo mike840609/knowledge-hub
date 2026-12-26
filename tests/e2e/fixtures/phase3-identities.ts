@@ -1,18 +1,18 @@
 /** Fixed trusted server personas. Browser inputs never select or modify these claims. */
 export const PHASE3_PERSONAS = {
-  owner: { suffix: "101", groups: ["phase3-creators"] },
+  owner: { suffix: "101", groups: [] },
+  empty: { suffix: "110", groups: [] },
   nonCreator: { suffix: "102", groups: [] },
   admin: { suffix: "103", groups: [] },
   editor: { suffix: "104", groups: [] },
   viewer: { suffix: "105", groups: [] },
-  groupAdmin: { suffix: "106", groups: ["phase3-admins"] },
-  groupEditor: { suffix: "107", groups: ["phase3-editors"] },
-  mixedEditor: { suffix: "108", groups: ["phase3-viewers"] },
+  groupAdmin: { suffix: "106", groups: [] },
+  groupEditor: { suffix: "107", groups: [] },
+  mixedEditor: { suffix: "108", groups: [] },
   reviewOwner: { suffix: "109", groups: [] },
 } as const;
 export type Phase3Persona = keyof typeof PHASE3_PERSONAS;
 export const phase3PersonaNames = Object.keys(PHASE3_PERSONAS) as Phase3Persona[];
-export const PHASE3_TEAM_ID = "0199f300-0000-7000-8000-000000000001";
 export const PHASE3_PROVIDER = "phase3-fixture";
 export function phase3UserId(persona: Phase3Persona): string {
   return `0199f300-0000-7000-8000-000000000${PHASE3_PERSONAS[persona].suffix}`;
@@ -33,7 +33,7 @@ export function phase3UnconfiguredOrigin(): string {
   return `http://127.0.0.1:${Number(process.env.KM_E2E_PORT ?? "3101") + 1 + phase3PersonaNames.length}`;
 }
 
-/** Configured reader without a session; reserve the preceding port for teamsClosedOrigin. */
+/** Configured reader without a session; reserve the preceding port for compactOrigin. */
 export function phase3NoSessionOrigin(): string {
   return `http://127.0.0.1:${Number(process.env.KM_E2E_PORT ?? "3101") + 3 + phase3PersonaNames.length}`;
 }

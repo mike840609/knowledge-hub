@@ -6,7 +6,6 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { ensureDefaultHubSource, DEFAULT_HUB_SOURCE_NAME } from "@/modules/sources/application/ensure-default-hub-source";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
-import { TeamWorkspaceService } from "@/modules/workspaces/application/team-workspace-service";
 import { createSourceFixture, fixtureCaller, fixtureIdentity, secondFixtureIdentity } from "../fixtures/knowledge";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
@@ -113,7 +112,7 @@ describe("writers share the workspace lock", () => {
 describe("governance still waits for writers", () => {
   it("cannot archive while a write is in flight, and refuses writes once archived", async () => {
     const fixture = await createSourceFixture(pool);
-    const archive = () => new TeamWorkspaceService(new MariaDbUnitOfWork(waiterPool)).archiveTeamWorkspace(fixtureCaller(), fixture.workspaceId);
+    const archive = () => archiveFixture(waiterPool, fixture.workspaceId);
     const lifecycle = async () => (await pool.query<{ s: string }[]>("SELECT lifecycle_state AS s FROM workspaces WHERE id = ?", [fixture.workspaceId]))[0].s;
 
     const writing = holdOpen(async (repositories) => {
@@ -132,6 +131,7 @@ describe("governance still waits for writers", () => {
     expect(await lifecycle()).toBe("ARCHIVED");
     await expect(saveNote(fixture.source.id, "After archive")).rejects.toMatchObject({ code: "WORKSPACE_ARCHIVED" });
     expect(await countTitled(fixture.source.id, "After archive")).toBe(0);
+    await pool.query("UPDATE workspaces SET lifecycle_state='ACTIVE', archived_by=NULL, archived_at=NULL WHERE id=?", [fixture.workspaceId]);
   });
 });
 
@@ -147,7 +147,7 @@ describe("governance behind a long import", () => {
     try {
       // Both use the default 50 s session lock wait: only the statement's own WAIT bounds them.
       const started = performance.now();
-      const archive = new TeamWorkspaceService(new MariaDbUnitOfWork(pool)).archiveTeamWorkspace(fixtureCaller(), hub.workspaceId)
+      const archive = archiveFixture(pool, hub.workspaceId)
         .then(() => "archived", (error: { code?: string }) => ({ code: error.code, seconds: (performance.now() - started) / 1000 }));
       await new Promise((resolve) => setTimeout(resolve, 500));
       // Queued behind the pending FOR UPDATE, not behind the import.
@@ -265,3 +265,10 @@ describe("what a writer reads after waiting", () => {
     }
   });
 });
+
+async function archiveFixture(target: Pool, workspaceId: string) {
+  await new MariaDbUnitOfWork(target).run(async repositories => {
+    await repositories.workspaces.lockById(workspaceId);
+  });
+  await target.query("UPDATE workspaces SET lifecycle_state='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE id=?", [fixtureIdentity.id, workspaceId]);
+}

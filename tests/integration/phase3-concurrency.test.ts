@@ -3,8 +3,8 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { WorkspaceLifecycleError } from "@/modules/workspaces/domain/errors";
 import { callerFromIdentity, type CallerContext } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
@@ -17,8 +17,6 @@ import { SourceApplicationService } from "@/modules/sources/application/source-v
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
-import { TeamGovernanceService } from "@/modules/workspaces/application/team-governance-service";
-import { TeamWorkspaceService } from "@/modules/workspaces/application/team-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
@@ -55,14 +53,15 @@ afterAll(async () => {
 });
 
 async function setupGovernanceScope(): Promise<{ workspaceId: string }> {
+  owner.id = uuidv7();
+  owner.emp_id = owner.id;
   const workspaceId = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(editor);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Lock Scope", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: editor.id, role: "EDITOR", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Lock Scope", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
   });
   return { workspaceId };
 }
@@ -72,7 +71,7 @@ describe("Phase 3 workspace governance locking and primitives (Task 5)", () => {
     const { workspaceId } = await setupGovernanceScope();
     const locked = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.workspaces.lockById(workspaceId));
     expect(locked?.id).toBe(workspaceId);
-    expect(locked?.workspaceType).toBe("TEAM");
+    expect(locked?.workspaceType).toBe("PERSONAL");
     expect(locked?.lifecycleState).toBe("ACTIVE");
   });
 
@@ -104,29 +103,6 @@ describe("Phase 3 workspace governance locking and primitives (Task 5)", () => {
     await Promise.all([first, second]);
     const events = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.auditEvents.listByWorkspace(workspaceId));
     expect(events.map((event) => event.eventType).sort()).toEqual(["GOVERNANCE_LOCK_CHECK_A", "GOVERNANCE_LOCK_CHECK_B"]);
-  });
-
-  it("directOwnerCount counts only DIRECT OWNER memberships", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const count = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.workspaceMemberships.countDirectOwners(workspaceId));
-    expect(count).toBe(1);
-  });
-
-  it("group mapping exact lookup matches exact bytes only", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const now = new Date();
-    const groupId = `sso-group-exact-${uuidv7()}`;
-    await new MariaDbUnitOfWork(pool).run((repositories) =>
-      repositories.groupMappings.insert({
-        id: uuidv7(), workspaceId, externalGroupId: groupId, role: "VIEWER", createdBy: owner.id, createdAt: now, updatedAt: now,
-      }),
-    );
-    const exact = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.groupMappings.findExact(workspaceId, groupId));
-    expect(exact?.role).toBe("VIEWER");
-    const nearMiss = await new MariaDbUnitOfWork(pool).run((repositories) =>
-      repositories.groupMappings.findExact(workspaceId, ` ${groupId} `),
-    );
-    expect(nearMiss).toBeNull();
   });
 
   it("audit events are append-only and listable per workspace", async () => {
@@ -199,7 +175,7 @@ async function appliedInitialSource(target: Pool, workspaceId: string): Promise<
 }
 
 async function archiveWorkspace(target: Pool, workspaceId: string): Promise<void> {
-  await new TeamWorkspaceService(new MariaDbUnitOfWork(target)).archiveTeamWorkspace(ownerCaller(), workspaceId);
+  await target.query("UPDATE workspaces SET lifecycle_state='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE id=?", [owner.id, workspaceId]);
 }
 
 async function countSnapshots(workspaceId: string): Promise<number> {
@@ -373,104 +349,13 @@ describe("Phase 3 canonical import/content lock hierarchy (Task 10)", () => {
     expect(await pool.query("SELECT id FROM knowledge_documents WHERE source_id = ?", [sourceId])).toHaveLength(0);
   });
 
-  it("membership mutation vs archive: addDirectMember is blocked", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const newcomer: UserIdentity = { id: uuidv7(), emp_id: "P3-LOCK-NEW", name: "Lock Newcomer", org_code: "P3" };
-    await new MariaDbUnitOfWork(pool).run((repositories) => repositories.users.upsertIdentity(newcomer));
-    await archiveWorkspace(pool, workspaceId);
-    await expect(new TeamGovernanceService(new MariaDbUnitOfWork(pool)).addDirectMember(ownerCaller(), workspaceId, {
-      userId: newcomer.id, role: "VIEWER",
-    })).rejects.toThrow(WorkspaceLifecycleError);
-    const rows = await pool.query("SELECT user_id FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [workspaceId, newcomer.id]);
-    expect(rows).toHaveLength(0);
-  });
-
-  it("membership mutation vs archive: change/removeDirectMember are blocked", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const governance = new TeamGovernanceService(new MariaDbUnitOfWork(pool));
-    await archiveWorkspace(pool, workspaceId);
-    await expect(governance.changeDirectMemberRole(ownerCaller(), workspaceId, {
-      userId: editor.id, role: "VIEWER",
-    })).rejects.toThrow(WorkspaceLifecycleError);
-    await expect(governance.removeDirectMember(ownerCaller(), workspaceId, editor.id)).rejects.toThrow(
-      WorkspaceLifecycleError,
-    );
-    const rows = await pool.query<{ role: string }[]>(
-      "SELECT role FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?",
-      [workspaceId, editor.id],
-    );
-    expect(rows.map((row) => row.role)).toEqual(["EDITOR"]);
-  });
-
-  it("group mapping mutation vs archive: add/change/remove are blocked", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const governance = new TeamGovernanceService(new MariaDbUnitOfWork(pool));
-    const groupId = `sso-group-race-${uuidv7()}`;
-    const now = new Date();
-    await new MariaDbUnitOfWork(pool).run((repositories) =>
-      repositories.groupMappings.insert({
-        id: uuidv7(), workspaceId, externalGroupId: groupId, role: "VIEWER",
-        createdBy: owner.id, createdAt: now, updatedAt: now,
-      }),
-    );
-    await archiveWorkspace(pool, workspaceId);
-    await expect(
-      governance.addGroupMapping(ownerCaller(), workspaceId, { externalGroupId: `sso-group-late-${uuidv7()}`, role: "VIEWER" }),
-    ).rejects.toThrow(WorkspaceLifecycleError);
-    await expect(
-      governance.changeGroupMappingRole(ownerCaller(), workspaceId, { externalGroupId: groupId, role: "EDITOR" }),
-    ).rejects.toThrow(WorkspaceLifecycleError);
-    await expect(governance.removeGroupMapping(ownerCaller(), workspaceId, groupId)).rejects.toThrow(
-      WorkspaceLifecycleError,
-    );
-    const rows = await pool.query<{ role: string }[]>(
-      "SELECT role FROM workspace_group_mappings WHERE workspace_id = ?",
-      [workspaceId],
-    );
-    expect(rows.map((row) => row.role)).toEqual(["VIEWER"]);
-  });
-
-  it("concurrent member add and archive settle without deadlock (governance vs archive race)", async () => {
-    const { workspaceId } = await setupGovernanceScope();
-    const newcomer: UserIdentity = { id: uuidv7(), emp_id: "P3-LOCK-RACE", name: "Lock Racer", org_code: "P3" };
-    await new MariaDbUnitOfWork(pool).run((repositories) => repositories.users.upsertIdentity(newcomer));
-    const settled = await Promise.allSettled([
-      new TeamGovernanceService(new MariaDbUnitOfWork(pool)).addDirectMember(ownerCaller(), workspaceId, {
-        userId: newcomer.id, role: "VIEWER",
-      }),
-      new TeamWorkspaceService(new MariaDbUnitOfWork(poolB)).archiveTeamWorkspace(ownerCaller(), workspaceId),
-    ]);
-    for (const outcome of settled) {
-      if (outcome.status === "rejected") {
-        const code = (outcome.reason as { code?: unknown })?.code;
-        expect(code).not.toBe("ER_LOCK_DEADLOCK");
-        expect(code).not.toBe("ER_LOCK_WAIT_TIMEOUT");
-      }
-    }
-    const workspace = await pool.query<{ lifecycle_state: string }[]>("SELECT lifecycle_state FROM workspaces WHERE id = ?", [workspaceId]);
-    expect(workspace[0]?.lifecycle_state).toBe("ARCHIVED");
-    const members = await pool.query<{ user_id: string }[]>(
-      "SELECT user_id FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?",
-      [workspaceId, newcomer.id],
-    );
-    if (members.length === 0) {
-      const addOutcome = settled[0];
-      expect(addOutcome.status).toBe("rejected");
-      if (addOutcome.status === "rejected") {
-        expect(addOutcome.reason).toBeInstanceOf(WorkspaceLifecycleError);
-      }
-    } else {
-      expect(settled[1].status).toBe("fulfilled");
-    }
-  });
-
   it("lock-inversion regression: concurrent resync apply and archive settle without deadlock", async () => {
     const { workspaceId } = await setupGovernanceScope();
     const sourceId = await appliedInitialSource(pool, workspaceId);
     const snapshotId = await readyResyncSnapshot(pool, sourceId);
     const settled = await Promise.allSettled([
       importServices(pool).apply.apply(ownerCaller(), snapshotId),
-      new TeamWorkspaceService(new MariaDbUnitOfWork(poolB)).archiveTeamWorkspace(ownerCaller(), workspaceId),
+      archiveWorkspace(poolB, workspaceId),
     ]);
     for (const outcome of settled) {
       if (outcome.status === "rejected") {

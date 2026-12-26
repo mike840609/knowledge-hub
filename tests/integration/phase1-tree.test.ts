@@ -17,8 +17,8 @@ import {
 } from "@/modules/knowledge/domain/errors";
 import { WorkspaceAccessDeniedError } from "@/modules/workspaces/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -59,6 +59,8 @@ type TreeFixture = {
 };
 
 async function setupTreeFixture(): Promise<TreeFixture> {
+  owner.id = uuidv7();
+  owner.emp_id = owner.id;
   const workspaceId = uuidv7();
   const sourceId = uuidv7();
   const rootFolderId = uuidv7();
@@ -72,8 +74,8 @@ async function setupTreeFixture(): Promise<TreeFixture> {
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(outsider);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Tree Workspace", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Tree Workspace", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Tree Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,

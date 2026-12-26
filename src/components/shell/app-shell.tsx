@@ -18,7 +18,6 @@ import { buttonClasses } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { ToastProvider } from "@/components/ui/toast";
 import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
-import { ArchivedWorkspaceBanner } from "@/components/workspaces/archived-workspace-banner";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { DocumentTopbarContext, type DocumentTopbarState } from "./document-topbar-context";
 import { TOGGLE_NAV_EVENT } from "./nav-toggle";
@@ -29,7 +28,6 @@ import { useInboxUnread } from "./use-inbox-unread";
 import { UserMenu } from "./user-menu";
 import { isBoolean, readStored, removeStored, usePersistedJson } from "./use-persisted-state";
 import { WorkspaceAuthorizationContext, useWorkspaceAuthorizationRefresh } from "./use-workspace-authorization";
-import { WorkspaceSelector } from "./workspace-selector";
 
 function WorkspaceSidebarContent({
   model,
@@ -51,7 +49,6 @@ function WorkspaceSidebarContent({
         {/* Keep room for the tree's own scroll pane even on short displays. */}
         <div className={`kh-scroll-hover min-h-0 overflow-y-auto overscroll-contain ${compact ? "flex-1" : "max-h-[60%] shrink-0"}`}>
           <div className="flex flex-col gap-0.5 px-2">
-            <WorkspaceSelector workspaceId={workspaceId} compact={compact} />
             <SearchNavItem compact={compact} />
           </div>
           <PrimaryNav workspaceId={workspaceId} compact={compact} inboxUnread={inboxUnread} />
@@ -254,7 +251,6 @@ function ShellContent({ model, sources, children }: ShellProps) {
               />
               {accessNotice && <p role="status" className="border-b border-kh-border bg-kh-bg p-3 text-body">You no longer have access to this workspace.<button aria-label="Dismiss access notice" className="ml-3 underline" onClick={() => setAccessNotice(false)}>Dismiss</button></p>}
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
-              {authorization.access.workspace.lifecycleState === "ARCHIVED" && <ArchivedWorkspaceBanner workspaceId={workspaceId} canRestore={authorization.confirmed && authorization.access.actions.canRestore} />}
               <div className="flex min-h-0 flex-1">
                 <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>

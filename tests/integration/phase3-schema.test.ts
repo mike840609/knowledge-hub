@@ -1,12 +1,14 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { createTeamWorkspaceInsert } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { migrations } from "@/infrastructure/database/mariadb/migrations";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
-import { createPersonalWorkspaceInsert, createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
 import type { WorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership, createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import type { WorkspaceMembershipInsert } from "@/modules/workspaces/domain/workspace-membership";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";

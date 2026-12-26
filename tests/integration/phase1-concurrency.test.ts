@@ -1,3 +1,4 @@
+import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -8,8 +9,8 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { InvalidParentError, TreeCycleError } from "@/modules/knowledge/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
@@ -41,6 +42,8 @@ afterAll(async () => {
 });
 
 async function setupConcurrencyFixture(pool: Pool): Promise<{ sourceId: string; folderA: string; folderB: string }> {
+  first.id = uuidv7();
+  first.emp_id = first.id;
   const workspaceId = uuidv7();
   const sourceId = uuidv7();
   const folderA = uuidv7();
@@ -49,8 +52,8 @@ async function setupConcurrencyFixture(pool: Pool): Promise<{ sourceId: string; 
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(first);
     await repositories.users.upsertIdentity(second);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Concurrency Workspace", createdBy: first.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: first.id, role: "OWNER", now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Concurrency Workspace", ownerUserId: first.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: first.id, now }));
     await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: second.id, role: "OWNER", now }));
     await repositories.sources.insert({
       id: sourceId, name: "Concurrency Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",

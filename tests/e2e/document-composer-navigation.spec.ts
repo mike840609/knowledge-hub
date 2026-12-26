@@ -61,7 +61,7 @@ test("an untouched rendered editor is not a modification: Esc leaves it", async 
   await expect(page).not.toHaveURL(/\/edit$/, ROUND_TRIP);
 });
 
-test("typing Markdown syntax writes a heading and a list, and Create saves it", { tag: "@smoke-team" }, async ({ page }) => {
+test("typing Markdown syntax writes a heading and a list, and Create saves it", { tag: "@smoke-legacy" }, async ({ page }) => {
   const title = unique("Typed Heading");
   await page.goto(`/w/${EMPTY_WORKSPACE}/knowledge/new?compose`);
   const surface = surfaceOf(page);
@@ -88,7 +88,7 @@ test("typing Markdown syntax writes a heading and a list, and Create saves it", 
   await expect(page.getByRole("treeitem", { name: title, exact: true })).toBeVisible(ROUND_TRIP);
 });
 
-test("⌘Enter saves from inside the rendered editor", { tag: "@smoke-team" }, async ({ page }) => {
+test("⌘Enter saves from inside the rendered editor", { tag: "@smoke-legacy" }, async ({ page }) => {
   const title = unique("Save Shortcut");
   const url = await createNote(page, title, `# ${title}\n\nbody\n`);
   const surface = await openEditor(page, url);

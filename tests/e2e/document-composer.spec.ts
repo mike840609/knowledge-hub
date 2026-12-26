@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
 import { EMPTY_WORKSPACE, ROUND_TRIP, unique, composer, createNote, EDITOR_CODE, HELD, holdEditorCode, openEditor } from "./fixtures/document-composer";
 
-test("the rendered editor mounts without hydration or page errors", { tag: "@smoke-team" }, async ({ page }) => {
+test("the rendered editor mounts without hydration or page errors", { tag: "@smoke-legacy" }, async ({ page }) => {
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   page.on("console", (message) => {

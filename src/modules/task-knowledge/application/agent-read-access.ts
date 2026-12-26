@@ -31,7 +31,7 @@ export class AgentReadAccessService {
       const identity = await r.users.getIdentity(binding.ownerUserId);
       if (!identity) throw new CredentialInvalidError();
       const caller: CallerContext = {
-        identity, identitySynced: true, personalWorkspaceOnly: workspace.workspaceId, validatedExternalGroupIds: [], platformCapabilities: [],
+        identity, identitySynced: true, personalWorkspaceOnly: workspace.workspaceId,
       };
       let documentId: string | null = null;
       if (documentRef !== undefined) {

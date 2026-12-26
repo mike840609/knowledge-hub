@@ -18,7 +18,7 @@ const allCapabilities = {
   canImport: true,
   canSearch: true,
   canInspectSources: true,
-  canOpenSettings: true,
+
 };
 
 function context(overrides: Partial<ActionContext> = {}): ActionContext {
@@ -68,7 +68,7 @@ describe("action registry — the workspace capability axis", () => {
         canImport: false,
         canSearch: false,
         canInspectSources: false,
-        canOpenSettings: false,
+
       },
     });
     // Reading is what makes the graph available: membership, nothing more. Collapsing the navigation is not
@@ -85,7 +85,7 @@ describe("action registry — the workspace capability axis", () => {
 
   it("offers Toggle navigation to everyone, even while access is unconfirmed, in the palette only", () => {
     for (const confirmed of [true, false]) {
-      const toggle = availableActions(context({ confirmed, can: { canWrite: false, canImport: false, canSearch: false, canInspectSources: false, canOpenSettings: false } }))
+      const toggle = availableActions(context({ confirmed, can: { canWrite: false, canImport: false, canSearch: false, canInspectSources: false } }))
         .find((action) => action.id === "navigate.toggle-nav");
       expect(toggle).toMatchObject({ label: "Toggle navigation", group: "navigate", shortcut: NAV_TOGGLE_SHORTCUT, surfaces: ["palette"], effect: { kind: "toggle-nav" } });
     }
@@ -168,7 +168,7 @@ describe("action registry — what the browser's own menu used to offer", () => 
 
   it("offers them on content the reader can only read, because both are reading", () => {
     const readOnly = target({ ownership: "SOURCE_MANAGED", status: "ARCHIVED", revision: "HISTORICAL" });
-    const none = { canWrite: false, canImport: false, canSearch: true, canInspectSources: false, canOpenSettings: false };
+    const none = { canWrite: false, canImport: false, canSearch: true, canInspectSources: false };
     const rows = ids(actionsFor("row", context({ can: none, confirmed: false, target: readOnly })));
     expect(rows).toEqual(expect.arrayContaining(["document.open-new-tab", "document.copy-link"]));
   });
@@ -225,7 +225,7 @@ describe("action registry — palette matching", () => {
   const actions = actionsFor("palette", context({ target: target() }));
 
   it("matches a label", () => {
-    expect(ids(matchActions(actions, "settings"))).toEqual(["navigate.settings"]);
+    expect(ids(matchActions(actions, "settings"))).toEqual([]);
   });
 
   it("matches a keyword the label never says", () => {
@@ -345,7 +345,7 @@ describe("action registry — document.backlinks (graph spec §11)", () => {
 
   it("is reading, so it depends on neither capability nor ownership nor lifecycle", () => {
     const readOnly = context({
-      can: { canWrite: false, canImport: false, canSearch: false, canInspectSources: false, canOpenSettings: false },
+      can: { canWrite: false, canImport: false, canSearch: false, canInspectSources: false },
       confirmed: false,
       target: target({ ownership: "SOURCE_MANAGED", status: "ARCHIVED", revision: "HISTORICAL" }),
     });
@@ -785,7 +785,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
   });
 
   it("drops every section a caller who cannot write may not use, down to the one that is left", () => {
-    const none = { canWrite: false, canImport: false, canSearch: false, canInspectSources: false, canOpenSettings: false };
+    const none = { canWrite: false, canImport: false, canSearch: false, canInspectSources: false };
     expect(sectionsOf(context({ can: none, confirmed: false, target: target({ status: "ARCHIVED", revision: "HISTORICAL" }) }))).toEqual([
       ["document.open-side-peek", "document.open-new-tab"],
       ["document.copy-link", "document.favorite"],
@@ -870,7 +870,7 @@ describe("action registry — the row menu's sections (frontend-design-language 
       "navigate.graph",
       "navigate.search",
       "navigate.sources",
-      "navigate.settings",
+
       "navigate.insights",
       "navigate.help",
       "navigate.toggle-nav",
@@ -953,7 +953,7 @@ describe("action registry — palette destinations", () => {
     expect(ids(navigation({ workspaceType: "PERSONAL" }))).toEqual([
       "navigate.home", "navigate.inbox", "navigate.updates", "navigate.shares", "navigate.agents", "navigate.tasks",
       "navigate.agent-context", "navigate.knowledge", "navigate.graph", "navigate.search", "navigate.sources",
-      "navigate.settings", "navigate.insights", "navigate.help", "navigate.toggle-nav",
+      "navigate.insights", "navigate.help", "navigate.toggle-nav",
     ]);
   });
 

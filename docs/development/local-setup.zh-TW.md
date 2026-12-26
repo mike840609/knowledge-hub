@@ -77,7 +77,7 @@ npm run test:e2e:smoke:personal
 
 `make verify` 執行 unit tests、TypeScript、lint 與 production build。`make test-integration` 建立名為 `hcm_km_test_*` 的資料庫、執行 migration 與實際 MariaDB 整合測試，最後只刪除自己建立的資料庫。`make test-e2e` 使用 `hcm_km_e2e_*` 執行相同隔離流程，建置 production server、在隔離的本機 port 啟動、執行 Chromium，然後移除測試資料庫。兩者皆不沿用開發資料庫。
 
-完整 E2E 預設開啟 Team；另以個人模式檢查預設 rollout：
+完整 E2E 會涵蓋含工作區 ID 的網址。另以 smoke test 驗證短網址。
 
 ```sh
 npm run test:e2e
@@ -95,7 +95,7 @@ make test-mermaid-assumptions
 
 Migration runner 只向前執行。失敗或未知的 ledger row 是硬性錯誤；調查已記錄的診斷後，重建可拋棄資料庫或明確修復該 migration。
 
-測試 runner 自行管理測試模式與所需伺服器，不沿用 `.env` 的 Team 預設值。報告輸出至 `playwright-report/e2e-runs/<suite>/<UUID>/` 與 `test-results/`，不提交至 Git。會產生比較截圖的 spec 也會寫到 `test-results/ui-comparisons/`；`docs/ui-comparisons/` 下已追蹤的 before／after 證據只在 `KM_UPDATE_UI_COMPARISONS=1` 時重寫。覆蓋範圍見 [E2E coverage matrix](../../docs/superpowers/verification/2026-10-02-e2e-coverage-matrix.md)。
+測試 runner 自行管理測試模式與所需伺服器。報告輸出至 `playwright-report/e2e-runs/<suite>/<UUID>/` 與 `test-results/`，不提交至 Git。會產生比較截圖的 spec 也會寫到 `test-results/ui-comparisons/`；`docs/ui-comparisons/` 下已追蹤的 before／after 證據只在 `KM_UPDATE_UI_COMPARISONS=1` 時重寫。覆蓋範圍見 [E2E coverage matrix](../../docs/superpowers/verification/2026-10-02-e2e-coverage-matrix.md)。
 
 ## Make 指令
 
@@ -120,6 +120,6 @@ Migration runner 只向前執行。失敗或未知的 ledger row 是硬性錯誤
 
 ## 目前範圍
 
-應用目前提供個人工作空間（Home、Inbox（視窗夠寬時選取討論在列表旁）、草稿、收藏、最近文件）、folder 匯入與同步、搜尋與 command palette、wikilinks 與反向連結、知識圖譜、渲染編輯與 Markdown 原始碼編輯、版本歷史、分享與討論、已儲存的分享、匯出、Copy for Agent，以及需開啟的 Team workspace 介面。
+應用目前提供個人工作空間（Home、Inbox（視窗夠寬時選取討論在列表旁）、草稿、收藏、最近文件）、folder 匯入與同步、搜尋與 command palette、wikilinks 與反向連結、知識圖譜、渲染編輯與 Markdown 原始碼編輯、版本歷史、分享與討論、已儲存的分享、匯出、Copy for Agent。
 
-已知限制列於 [功能](../features.zh-TW.md#目前限制與未來方向)。特別是附件只存 metadata、搜尋以關鍵字為主、Team workspace 仍需開啟，且討論寫入由 `KM_REVIEW_WRITES_ENABLED` 另外控制。
+已知限制列於 [功能](../features.zh-TW.md#目前限制與未來方向)。特別是附件只存 metadata、搜尋以關鍵字為主，且討論寫入由 `KM_REVIEW_WRITES_ENABLED` 另外控制。

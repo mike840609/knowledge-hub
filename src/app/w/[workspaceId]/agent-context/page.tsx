@@ -11,7 +11,7 @@ export const metadata = { title: "Copy for Agent" };
 export default async function AgentContextPage({ params, searchParams }: { params: Promise<{ workspaceId: string }>; searchParams?: Promise<{ document?: SearchParamValue; around?: SearchParamValue; depth?: SearchParamValue }> }) {
   const { workspaceId } = await params;
   const s = applicationServices(); const { caller } = await s.establishTrustedCaller();
-  const state = await s.workspaceAdmin.workspaceState(caller, workspaceId);
+  const state = await s.workspaceAccess.workspaceState(caller, workspaceId);
   if (state.workspace.type !== "PERSONAL" || !state.actions.canSearch) notFound();
   const summaries = await s.queries.listDocumentSummaries(caller, workspaceId);
   const sources = await s.queries.listSources(caller, workspaceId);

@@ -9,33 +9,6 @@ const KNOWLEDGE = `/w/${QUERY_MASTER_WORKSPACE}/knowledge`;
  * every list of rows. The hand-rolled `<details>` menus these replaced could
  * not offer it, so these cases guard the reason the primitive exists.
  */
-test("the workspace menu opens, moves by arrow key, and returns focus on Escape", async ({ page }) => {
-  await page.goto(KNOWLEDGE);
-  const trigger = page.getByLabel("Workspace: Query Master", { exact: true });
-  await trigger.click();
-
-  const menu = page.getByRole("menu");
-  await expect(menu).toBeVisible();
-
-  await page.keyboard.press("ArrowDown");
-  const first = menu.getByRole("menuitem").first();
-  await expect(first).toBeFocused();
-
-  await page.keyboard.press("ArrowDown");
-  await expect(first).not.toBeFocused();
-
-  await page.keyboard.press("Escape");
-  await expect(menu).toHaveCount(0);
-  await expect(trigger).toBeFocused();
-});
-
-test("the archived teams submenu is reachable and reports when it is empty", async ({ page }) => {
-  await page.goto(KNOWLEDGE);
-  await page.getByLabel("Workspace: Query Master", { exact: true }).click();
-  await page.getByRole("menuitem", { name: "Archived", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "No archived teams" })).toBeVisible();
-});
-
 test("the theme is chosen from the user menu and persists", async ({ page }) => {
   await page.goto(KNOWLEDGE);
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme ?? "(none)");

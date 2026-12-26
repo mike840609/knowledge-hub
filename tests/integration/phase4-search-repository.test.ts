@@ -8,8 +8,8 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import type { KnowledgeSearchCriteria } from "@/modules/knowledge/ports/knowledge-search-repository";
 import { SourceApplicationService } from "@/modules/sources/application/source-version-guard";
-import { createTeamWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import { createDirectMembership } from "@/modules/workspaces/domain/workspace-membership";
+import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/workspace";
+import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 
 let pool: Pool;
@@ -21,13 +21,15 @@ const owner: UserIdentity = { id: "00000000-0000-0000-0000-000000000401", emp_id
 /** One workspace + one HUB source the owner can write to. */
 async function createScope(): Promise<{ workspaceId: string; sourceId: string }> {
   const unitOfWork = new MariaDbUnitOfWork(pool);
+  owner.id = uuidv7();
+  owner.emp_id = owner.id;
   const workspaceId = uuidv7();
   const sourceId = uuidv7();
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: `Search ${workspaceId}`, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", createdBy: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `Search ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Search Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
       createdBy: owner.id, updatedBy: owner.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,

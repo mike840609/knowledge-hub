@@ -33,11 +33,6 @@ function mapMembership(row: DbRow): WorkspaceMembership {
 export class MariaDbWorkspaceMembershipRepository implements WorkspaceMembershipRepository {
   constructor(private readonly connection: QueryConnection) {}
 
-  async listByWorkspace(workspaceId: string): Promise<WorkspaceMembership[]> {
-    const rows = await this.connection.query<DbRow[]>("SELECT * FROM workspace_memberships WHERE workspace_id = ? ORDER BY user_id", [workspaceId]);
-    return rows.map(mapMembership);
-  }
-
   async find(workspaceId: string, userId: string): Promise<WorkspaceMembership | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [workspaceId, userId]);
     return rows[0] ? mapMembership(rows[0]) : null;
@@ -56,30 +51,4 @@ export class MariaDbWorkspaceMembershipRepository implements WorkspaceMembership
     );
   }
 
-  async countDirectOwners(workspaceId: string): Promise<number> {
-    const rows = await this.connection.query<{ count: number | bigint }[]>(
-      "SELECT COUNT(*) AS count FROM workspace_memberships WHERE workspace_id = ? AND role = 'OWNER' AND membership_source = 'DIRECT'",
-      [workspaceId],
-    );
-    return Number(rows[0]?.count ?? 0);
-  }
-
-  async updateRole(workspaceId: string, userId: string, role: WorkspaceRole, updatedAt: Date): Promise<void> {
-    if (role !== "OWNER" && role !== "ADMIN" && role !== "EDITOR" && role !== "VIEWER") {
-      throw new IntegrityViolationError("Membership role update requires an explicit role.");
-    }
-    await this.connection.query("UPDATE workspace_memberships SET role = ?, updated_at = ? WHERE workspace_id = ? AND user_id = ?", [
-      role,
-      updatedAt,
-      workspaceId,
-      userId,
-    ]);
-  }
-
-  async remove(workspaceId: string, userId: string): Promise<void> {
-    await this.connection.query("DELETE FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [
-      workspaceId,
-      userId,
-    ]);
-  }
 }

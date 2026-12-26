@@ -53,14 +53,6 @@ export class MariaDbWorkspaceRepository implements WorkspaceRepository {
     return rows[0] ? mapWorkspace(rows[0]) : null;
   }
 
-  async listForUser(userId: string): Promise<Workspace[]> {
-    const rows = await this.connection.query<DbRow[]>(
-      "SELECT w.* FROM workspaces w INNER JOIN workspace_memberships m ON m.workspace_id = w.id WHERE m.user_id = ? ORDER BY w.name, w.id",
-      [userId],
-    );
-    return rows.map(mapWorkspace);
-  }
-
   async lockById(workspaceId: string): Promise<Workspace | null> {
     // A pending FOR UPDATE queues every later shared request behind it, so behind a long
     // Apply it would stall all writers for the full 50 s lock wait. Give up after 5 s as
@@ -94,7 +86,8 @@ export class MariaDbWorkspaceRepository implements WorkspaceRepository {
     return workspace;
   }
 
-  async insert(workspace: WorkspaceInsert): Promise<void> {    if (workspace.workspaceType !== "PERSONAL" && workspace.workspaceType !== "TEAM") {
+  async insert(workspace: WorkspaceInsert): Promise<void> {
+    if (workspace.workspaceType !== "PERSONAL" && workspace.workspaceType !== "TEAM") {
       throw new IntegrityViolationError("Workspace insert requires an explicit workspaceType.");
     }
     if (workspace.lifecycleState !== "ACTIVE" && workspace.lifecycleState !== "ARCHIVED") {
@@ -108,27 +101,6 @@ export class MariaDbWorkspaceRepository implements WorkspaceRepository {
         workspace.lifecycleState, workspace.createdBy, workspace.archivedBy, workspace.archivedAt,
         workspace.createdAt, workspace.updatedAt,
       ],
-    );
-  }
-
-  async renameWorkspace(workspaceId: string, name: string, updatedAt: Date): Promise<void> {
-    await this.connection.query("UPDATE workspaces SET name = ?, updated_at = ? WHERE id = ?", [
-      name,
-      updatedAt,
-      workspaceId,
-    ]);
-  }
-
-  async setWorkspaceLifecycle(
-    workspaceId: string,
-    state: "ACTIVE" | "ARCHIVED",
-    archivedBy: string | null,
-    archivedAt: Date | null,
-    updatedAt: Date,
-  ): Promise<void> {
-    await this.connection.query(
-      "UPDATE workspaces SET lifecycle_state = ?, archived_by = ?, archived_at = ?, updated_at = ? WHERE id = ?",
-      [state, archivedBy, archivedAt, updatedAt, workspaceId],
     );
   }
 }

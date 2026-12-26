@@ -87,8 +87,9 @@ test("searches as the reader types, and a filter change searches too", async ({ 
   await expect(page.locator("a[data-search-result]").first()).toBeVisible();
   await expect(page.locator("#search-q")).toBeFocused();
 
-  await page.getByRole("combobox", { name: "Scope" }).selectOption("all");
-  await expect(page).toHaveURL(/[?&]scope=all(&|$)/);
+  await expect(page.getByRole("combobox", { name: "Scope" })).toHaveCount(0);
+  await page.getByRole("combobox", { name: "Source" }).selectOption({ label: "Obsidian Wiki" });
+  await expect(page).toHaveURL(/[?&]source=0199f100-0000-7000-8000-000000000101/);
   await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
 });
 

@@ -5,7 +5,7 @@ import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
 import { Tooltip } from "@/components/ui/tooltip";
-import type { WorkspaceAccessView } from "@/server/workspace-admin";
+import type { WorkspaceAccessView } from "@/server/workspace-access";
 
 export type Destination = {
   name: string;

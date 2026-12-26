@@ -2,12 +2,10 @@ import { expect, test } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
 
 test("an empty workspace offers its first import regardless of other test data", async ({ browser }) => {
-  test.skip(!process.env.KM_PHASE3_APP_ROOT, "Requires the isolated Company SSO server to create a fresh Team.");
-  const context = await browser.newContext({ baseURL: phase3Origin("owner") });
+  test.skip(!process.env.KM_PHASE3_APP_ROOT, "Requires the isolated Company SSO server with an empty personal library.");
+  const context = await browser.newContext({ baseURL: phase3Origin("empty") });
   try {
-    const created = await context.request.post("/api/workspaces", { data: { name: `Empty routing fixture ${Date.now()}` } });
-    expect(created.status()).toBe(201);
-    const workspace = await created.json();
+    const workspace = (await (await context.request.get("/api/workspaces")).json()).items[0];
     const page = await context.newPage();
     await page.goto(`/w/${workspace.id}/knowledge`);
     await expect(page.getByRole("heading", { name: "No documents yet", exact: true })).toBeVisible();
