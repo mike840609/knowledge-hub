@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -51,10 +51,9 @@ async function setupWorkspaceScope(): Promise<{ workspaceX: string; workspaceY: 
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     for (const user of [hrMember, rdMember, hrOutsider]) await repositories.users.upsertIdentity(user);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "Shared X", ownerUserId: hrMember.id, now }));
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "RD Only Y", ownerUserId: rdMember.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "My Space", ownerUserId: hrMember.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "My Space", ownerUserId: rdMember.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceX, userId: hrMember.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: rdMember.id, role: "OWNER", now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceY, userId: rdMember.id, now }));
     await repositories.sources.insert({
       id: sourceX, name: "Shared Hub", workspaceId: workspaceX, sourceType: "HUB", ownership: "HUB_MANAGED",
@@ -66,18 +65,19 @@ async function setupWorkspaceScope(): Promise<{ workspaceX: string; workspaceY: 
       documentId: null, position: 0, status: "ACTIVE", updatedBy: hrMember.id, archivedBy: null, archivedAt: null,
     });
   });
+  await insertLegacyGrant(pool, workspaceX, rdMember.id, "OWNER");
   return { workspaceX, workspaceY, sourceX, folderX };
 }
 
 describe("hub command workspace access", () => {
-  it("allows a cross-org member to create documents and revisions", async () => {
+  it("allows an owner to create documents and revisions", async () => {
     const scope = await setupWorkspaceScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
-    const created = await hub.createDocument(callerFromIdentity(rdMember), {
+    const created = await hub.createDocument(callerFromIdentity(hrMember), {
       sourceId: scope.sourceX, parentId: scope.folderX,
       title: "Cross Org", markdown: "body", metadata: {},
     });
-    const revised = await hub.createRevision(callerFromIdentity(rdMember), {
+    const revised = await hub.createRevision(callerFromIdentity(hrMember), {
       documentId: created.documentId, expectedCurrentRevisionId: created.revisionId,
       title: "Cross Org", markdown: "v2", metadata: {},
     });
@@ -121,7 +121,7 @@ describe("hub command workspace access", () => {
     expect(String((failure as Error).message)).not.toContain("secret body");
   });
 
-  it("serves a caller who belongs to two workspaces in each scope", async () => {
+  it("keeps writes within each owner’s scope", async () => {
     const scope = await setupWorkspaceScope();
     const secondSource = uuidv7();
     const secondFolder = uuidv7();
@@ -138,7 +138,7 @@ describe("hub command workspace access", () => {
       });
     });
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
-    const first = await hub.createDocument(callerFromIdentity(rdMember), {
+    const first = await hub.createDocument(callerFromIdentity(hrMember), {
       sourceId: scope.sourceX, parentId: scope.folderX, title: "In X", markdown: "x", metadata: {},
     });
     const second = await hub.createDocument(callerFromIdentity(rdMember), {

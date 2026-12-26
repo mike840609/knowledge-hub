@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -66,10 +66,10 @@ async function world(): Promise<World> {
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const person of [owner, viewer, outsider]) await repositories.users.upsertIdentity(person);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `Targets ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
   });
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
   const ownerCaller = callerFromIdentity(owner);
   const notes = await ensureDefaultHubSource(unitOfWork, ownerCaller, workspaceId);
   return { workspaceId, owner: ownerCaller, viewer: callerFromIdentity(viewer), outsider: callerFromIdentity(outsider), notes };
@@ -140,24 +140,19 @@ describe("GET /api/workspaces/:id/recent-documents", () => {
     const theirs = await world();
     const mineDocument = await makeDocument(mine, "Mine");
     const theirDocument = await makeDocument(theirs, "Theirs");
-    // The owner of `mine` is a member of `theirs` too: it is readable, but not in the workspace asked about.
-    await unitOfWork.run(async (repositories) => {
-      await repositories.workspaceMemberships.insert(
-        createDirectMembership({ workspaceId: theirs.workspaceId, userId: mine.owner.identity.id, role: "VIEWER", createdBy: theirs.owner.identity.id, now: new Date() }),
-      );
-    });
+    await insertLegacyGrant(pool, theirs.workspaceId, mine.owner.identity.id, "VIEWER");
     const inMine = await recentOf(mine.owner, mine.workspaceId, [theirDocument.documentId, mineDocument.documentId]);
     expect(inMine.body.hits.map((hit: { title: string }) => hit.title)).toEqual(["Mine"]);
     const inTheirs = await recentOf(mine.owner, theirs.workspaceId, [theirDocument.documentId, mineDocument.documentId]);
     expect(inTheirs.body.hits.map((hit: { title: string }) => hit.title)).toEqual(["Theirs"]);
   });
 
-  it("gives a member who can only read the list too, since they can read those documents", async () => {
+  it("hides documents from legacy viewers", async () => {
     const w = await world();
     const readable = await makeDocument(w, "Readable");
     const { response, body } = await recentOf(w.viewer, w.workspaceId, [readable.documentId]);
-    expect(response.status).toBe(200);
-    expect(body.hits).toHaveLength(1);
+    expect(response.status).toBe(404);
+    expect(JSON.stringify(body)).not.toContain(readable.documentId);
   });
 
   it("tells someone outside the workspace nothing: the same 404 as for a workspace that does not exist", async () => {

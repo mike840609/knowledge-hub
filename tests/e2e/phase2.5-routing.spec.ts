@@ -2,8 +2,8 @@ import { urlCode } from "../fixtures/url";
 import { openKnowledgeDestinations } from "./fixtures/knowledge-destinations";
 import { expect, test } from "./fixtures/test";
 
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 test("root resolves deterministically into My Space", { tag: ["@smoke-legacy", "@smoke-personal"] }, async ({ page }) => {
   await page.goto("/");
@@ -24,7 +24,7 @@ test.describe("Scoped fixture routes", () => {
     );
     const scoped = new URL(page.url()).pathname;
     // The compact address must not resolve a different owner's document.
-    const id = "0199f100-0000-7000-8000-000000000201";
+    const id = "0199f110-0000-7000-8000-000000000201";
     const blocked = await page.request.get("/d/" + urlCode(id), { maxRedirects: 0 });
     expect(blocked.status()).toBe(404);
     expect(await blocked.text()).not.toMatch(/Restricted Vault/i);

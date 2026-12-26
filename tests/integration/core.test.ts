@@ -327,8 +327,11 @@ describe("Knowledge application transactions", () => {
       process.env.KM_LOCAL_EMP_ID = "SEED-LOCAL";
       process.env.KM_LOCAL_NAME = "Seed User";
       process.env.KM_LOCAL_ORG_CODE = "SEED";
+      const oldId = "0199f100-0000-7000-8000-000000000001";
+      await pool.query("INSERT INTO workspaces (id, name, workspace_type, lifecycle_state) VALUES (?, 'Legacy seed', 'TEAM', 'ACTIVE')", [oldId]);
       await seedDevelopmentDatabase();
       await seedDevelopmentDatabase();
+      expect(await pool.query("SELECT workspace_type FROM workspaces WHERE id = ?", [oldId])).toEqual([{ workspace_type: "TEAM" }]);
       expect(await pool.query("SELECT id FROM users WHERE id = ?", [configuredIdentityId])).toHaveLength(1);
       expect(await pool.query("SELECT id FROM knowledge_sources WHERE id = ?", [DEV_FIXTURE_IDS.source])).toHaveLength(1);
       expect(await pool.query("SELECT id FROM knowledge_tree_nodes WHERE id = ?", [DEV_FIXTURE_IDS.folder])).toHaveLength(1);

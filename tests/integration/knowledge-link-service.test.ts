@@ -18,7 +18,7 @@ import {
 let pool: Pool;
 let dispose: () => Promise<void>;
 let service: KnowledgeLinkServiceImpl;
-const owner = callerFromIdentity(linkOwner);
+import { linkCaller as owner } from "../fixtures/link-graph";
 const outsider = callerFromIdentity(linkOutsider);
 
 beforeAll(async () => {
@@ -118,7 +118,7 @@ describe("getDocumentLinks", () => {
 
   it("does not resolve a link across Workspaces, and the answer is the same as for a title that exists nowhere", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     await hubDocument(pool, theirs, "Confidential Plan", "secret");
     const linker = await hubDocument(pool, mine, "Linker", "[[Confidential Plan]] and [[Invented Title]]");
 
@@ -133,7 +133,7 @@ describe("getDocumentLinks", () => {
 
   it("does not list backlinks from documents in another Workspace", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     const target = await hubDocument(pool, mine, "Shared Name", "x");
     await hubDocument(pool, theirs, "Foreign linker", "[[Shared Name]]");
     expect((await service.getDocumentLinks(owner, target.documentId)).backlinks).toEqual([]);
@@ -242,7 +242,7 @@ describe("listLinkTargets", () => {
 
   it("never lists another Workspace's documents, or shows this one's to someone who is not in it", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     await hubDocument(pool, mine, "Mine", "x");
     await hubDocument(pool, theirs, "Theirs", "x");
     expect((await service.listLinkTargets(owner, mine.workspaceId)).targets.map((target) => target.title)).toEqual(["Mine"]);
@@ -325,7 +325,7 @@ describe("getWorkspaceGraph", () => {
 
   it("never includes another Workspace's documents or links", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     await hubDocument(pool, mine, "Mine", "[[Theirs]]");
     await hubDocument(pool, theirs, "Theirs", "[[Mine]]");
     const graph = await service.getWorkspaceGraph(owner, mine.workspaceId, { includeUnresolved: true });

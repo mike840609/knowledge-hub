@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -16,7 +16,7 @@ import { UploadFolderImportEntriesService } from "@/modules/sources/application/
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
+import { fixtureCaller } from "../fixtures/knowledge";
 
 const injected = vi.hoisted(() => ({ caller: null as unknown, shares: null as unknown }));
 vi.mock("@/server/composition", () => ({
@@ -109,12 +109,6 @@ describe("DocumentShareService.createForSource (source share links §8)", () => 
     expect(await linkRows(sourceId)).toBe(1);
   });
 
-  it("refuses a Source in a Team workspace", async () => {
-    const { source } = await createSourceFixture(pool);
-    await expect(service().createForSource(fixtureCaller(), { sourceId: source.id })).rejects.toMatchObject({ code: "SHARE_LINK_NOT_PERSONAL" });
-    expect(await linkRows(source.id)).toBe(0);
-  });
-
   it("refuses someone else's My Space Source: a non-member is denied, a member of that workspace finds nothing", async () => {
     const { sourceId, workspaceId } = await mySpaceSource();
     const stranger = newIdentity("Stranger");
@@ -123,9 +117,9 @@ describe("DocumentShareService.createForSource (source share links §8)", () => 
     const member = newIdentity("Member");
     await new MariaDbUnitOfWork(pool).run(async (repositories) => {
       await repositories.users.upsertIdentity(member);
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: member.id, role: "VIEWER", now: new Date() }));
     });
-    await expect(service().createForSource(callerFromIdentity(member), { sourceId })).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await insertLegacyGrant(pool, workspaceId, member.id, "VIEWER");
+    await expect(service().createForSource(callerFromIdentity(member), { sourceId })).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     expect(await linkRows(sourceId)).toBe(0);
   });
 

@@ -202,8 +202,8 @@ test.describe("the palette, before anything is typed", () => {
 });
 
 // Mirrors scripts/db/seed.ts.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 const favoritesButton = (page: Page) => page.getByRole("button", { name: "Favorite documents", exact: true });
 
@@ -245,7 +245,7 @@ test.describe("the sidebar's Favorites", () => {
   });
 
   test("keeps the toolbar star available when there are no favorites", async ({ page }) => {
-    await page.route("**/personal/favorites**", route => route.fulfill({ json: { items: [] } }));
+    await page.route("**/personal?view=favorites", route => route.fulfill({ json: [] }));
     await page.goto(`/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}`);
     await favoritesButton(page).click();
     await expect(page.getByRole("menu").getByText("No favorite documents")).toBeVisible(ROUND_TRIP);

@@ -1,5 +1,3 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
-import { createTeamWorkspaceInsert } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -231,40 +229,10 @@ describe("Phase 3 additive governance schema (migration 008)", () => {
 });
 
 describe("Phase 3 canonical writer contracts (Task 5)", () => {
-  it("TEAM Workspace insert writes workspace_type=TEAM and lifecycle_state=ACTIVE", async () => {
-    const workspaceId = uuidv7();
-    const now = new Date();
-    await new MariaDbUnitOfWork(pool).run((repositories) =>
-      repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Writer Contract Team", createdBy: null, now })),
-    );
-    const rows = await pool.query<{ workspace_type: string | null; lifecycle_state: string | null; personal_owner_user_id: string | null }[]>(
-      "SELECT workspace_type, lifecycle_state, personal_owner_user_id FROM workspaces WHERE id = ?",
-      [workspaceId],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0].workspace_type).toBe("TEAM");
-    expect(rows[0].lifecycle_state).toBe("ACTIVE");
-    expect(rows[0].personal_owner_user_id).toBeNull();
-  });
-
-  it("direct membership insert always writes role + membership_source=DIRECT", async () => {
-    const userId = uuidv7();
-    const workspaceId = uuidv7();
-    const now = new Date();
-    await pool.query("INSERT INTO users (id, emp_id, name, org_code) VALUES (?, ?, 'Direct Member', 'P3')", [userId, `p3-${userId}`]);
-    await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-      await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Direct Membership Workspace", createdBy: userId, now }));
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId, role: "EDITOR", createdBy: userId, now }));
-    });
-    const rows = await pool.query<{ role: string | null; membership_source: string | null; created_by: string | null; updated_at: unknown }[]>(
-      "SELECT role, membership_source, created_by, updated_at FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?",
-      [workspaceId, userId],
-    );
-    expect(rows).toHaveLength(1);
-    expect(rows[0].role).toBe("EDITOR");
-    expect(rows[0].membership_source).toBe("DIRECT");
-    expect(String(rows[0].created_by)).toBe(userId);
-    expect(rows[0].updated_at).not.toBeNull();
+  it("prevents application writers from inserting retired workspace and membership types", async () => {
+    const db = new MariaDbUnitOfWork(pool);
+    await expect(db.run(r => r.workspaces.insert({ workspaceType: "TEAM" } as never))).rejects.toThrow(/personal/i);
+    await expect(db.run(r => r.workspaceMemberships.insert({ membershipSource: "DIRECT", role: "OWNER" } as never))).rejects.toThrow(/personal/i);
   });
 
   it("personal/system insert API can write role=OWNER + membership_source=SYSTEM_PERSONAL", async () => {

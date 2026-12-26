@@ -1,32 +1,15 @@
-import type { WorkspaceInsert } from "@/modules/workspaces/domain/workspace";
-import type { WorkspaceMembershipInsert, WorkspaceRole } from "@/modules/workspaces/domain/workspace-membership";
+import type { Pool } from "mariadb";
+import type { WorkspaceRole } from "@/modules/workspaces/domain/workspace-membership";
+import { uuidv7 } from "@/shared/ids/uuidv7";
 
-// Legacy database records for migration and denial tests only.
-/** TEAM workspaces are never personally owned and start ACTIVE. */
-export function createTeamWorkspaceInsert(options: { id: string; name: string; createdBy: string | null; now: Date }): WorkspaceInsert {
-  return {
-    id: options.id,
-    name: options.name,
-    workspaceType: "TEAM",
-    personalOwnerUserId: null,
-    lifecycleState: "ACTIVE",
-    createdBy: options.createdBy,
-    archivedBy: null,
-    archivedAt: null,
-    createdAt: options.now,
-    updatedAt: options.now,
-  };
+// Simulate records from older installations without exposing these writes to the application.
+export async function insertLegacyGrant(pool: Pool, workspaceId: string, userId: string, role: WorkspaceRole) {
+  await pool.query("INSERT INTO workspace_memberships (workspace_id, user_id, role, membership_source) VALUES (?, ?, ?, 'DIRECT')", [workspaceId, userId, role]);
 }
 
-/** Ordinary governance grant onto a workspace (human or group-provisioned). */
-export function createDirectMembership(options: { workspaceId: string; userId: string; role: WorkspaceRole; createdBy?: string | null; now: Date }): WorkspaceMembershipInsert {
-  return {
-    workspaceId: options.workspaceId,
-    userId: options.userId,
-    role: options.role,
-    membershipSource: "DIRECT",
-    createdAt: options.now,
-    createdBy: options.createdBy ?? null,
-    updatedAt: options.now,
-  };
+export async function insertLegacySpace(pool: Pool, ownerId: string) {
+  const id = uuidv7();
+  await pool.query("INSERT INTO workspaces (id, name, workspace_type, lifecycle_state) VALUES (?, 'Legacy', 'TEAM', 'ACTIVE')", [id]);
+  await insertLegacyGrant(pool, id, ownerId, "OWNER");
+  return id;
 }

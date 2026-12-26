@@ -1,5 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
-import { createTeamWorkspaceInsert } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant, insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -39,17 +38,14 @@ beforeAll(async () => {
     else process.env.KM_TEST_DB_NAME = previous;
   }
   await runMigrations(pool);
-  workspaceId = uuidv7();
-  const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(editor);
     await repositories.users.upsertIdentity(viewer);
-    await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: workspaceId, name: "Guard Team", createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: owner.id, role: "OWNER", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: editor.id, role: "EDITOR", now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", now }));
   });
+  workspaceId = await insertLegacySpace(pool, owner.id);
+  await insertLegacyGrant(pool, workspaceId, editor.id, "EDITOR");
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
 });
 
 afterAll(async () => {

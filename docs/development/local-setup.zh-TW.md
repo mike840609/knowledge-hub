@@ -81,7 +81,7 @@ npm run test:e2e:smoke:personal
 
 ```sh
 npm run test:e2e
-KM_E2E_PERSONAL_ONLY=true npm run test:e2e -- personal-workspace.spec.ts
+npm run test:e2e:smoke:personal
 ```
 
 其他維護檢查：

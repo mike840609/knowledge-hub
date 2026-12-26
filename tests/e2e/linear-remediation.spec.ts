@@ -171,7 +171,7 @@ test('history presents changed lines before optional full Markdown', async ({ pa
 });
 
 test('Sources support row keys and importing uses the shared field and folder trigger', async ({ page }) => {
-  const workspace = '0199f100-0000-7000-8000-000000000001';
+  const workspace = '0199f110-0000-7000-8000-000000000001';
   await page.goto(`/w/${workspace}/sources`);
   // A page that opens with PageHeader puts its location › title on the rail's top line, as a document does.
   const heading = page.getByRole('heading', { level: 1, name: 'Sources', exact: true });

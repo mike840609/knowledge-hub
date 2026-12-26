@@ -71,7 +71,7 @@ function repositories(nodes: readonly TreeViewNode[], markdown: string) {
     },
     sourcePolicy: { findById: vi.fn(async () => ({ id: sourceId, workspaceId, status: "ACTIVE" })) },
     workspaces: { findById: vi.fn(async () => ({ id: workspaceId, lifecycleState: "ACTIVE", personalOwnerUserId: fixtureIdentity.id })) },
-    workspaceMemberships: { find: vi.fn(async () => ({ role: "OWNER" })) },
+    workspaceMemberships: { find: vi.fn(async () => ({ membershipSource: "SYSTEM_PERSONAL", role: "OWNER" })) },
     users: { findById: vi.fn(async () => ({ id: fixtureIdentity.id, name: "Owner" })) },
     documents: { findById: vi.fn(async () => ({ id: documentId, sourceId, status: "ACTIVE", pageIcon: null })) },
     revisions: { findCurrent: vi.fn(async () => ({ id: revisionId, title: "Note", markdown, createdAt: now })) },

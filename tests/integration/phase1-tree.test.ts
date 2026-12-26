@@ -74,7 +74,7 @@ async function setupTreeFixture(): Promise<TreeFixture> {
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(outsider);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Tree Workspace", ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Tree Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",

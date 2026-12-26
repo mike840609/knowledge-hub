@@ -5,13 +5,10 @@ import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import * as composition from "@/server/composition";
 import type { CompanySsoSession } from "@/modules/identity/ports/company-sso-session-reader";
-import type { WorkspaceUnitOfWork } from "@/modules/workspaces/ports/unit-of-work";
-import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { getWorkspaceShellModel, getKnowledgeDocumentModel, getKnowledgeExplorerModel } from "@/server/knowledge-read";
 import { getSourceListModel, getSourceDetailModel } from "@/server/source-read";
 import { createSourceResync, uploadSourceImportEntries, finalizeSourceImport, getSourceImportPreview, applySourceImport } from "@/server/source-imports";
 import { POST as createImportRoute } from "@/app/api/workspaces/[workspaceId]/source-imports/route";
-import { GET as previewImportRoute } from "@/app/api/source-imports/[snapshotId]/route";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
@@ -24,12 +21,6 @@ const reader = { readSession: vi.fn(async () => session) };
 const text = "# Group document\n\nTrusted group import.\n";
 const bytes = new TextEncoder().encode(text);
 const manifest = [{ uploadKey: "m1", relativePath: "readme.md", kind: "MARKDOWN" as const, size: bytes.byteLength }];
-
-function barrier() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
-}
 
 beforeEach(async () => {
   handle = await provisionIsolatedDatabase("test");

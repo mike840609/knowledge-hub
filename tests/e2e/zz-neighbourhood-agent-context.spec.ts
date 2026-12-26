@@ -3,7 +3,7 @@ import { openPalette } from "./fixtures/palette";
 import { showMarkdown } from "./composer-helpers";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const FOREIGN_DOCUMENT = "0199f100-0000-7000-8000-000000000201";
+const FOREIGN_DOCUMENT = "0199f110-0000-7000-8000-000000000201";
 const ROUND_TRIP = { timeout: 15_000 };
 
 async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {

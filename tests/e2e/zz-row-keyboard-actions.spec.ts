@@ -3,8 +3,8 @@ import { ROUND_TRIP, header, mySpace, openKnowledge, row, unique } from "./fixtu
 import { openPalette } from "./fixtures/palette";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS: a workspace with a SOURCE_MANAGED source in it, read here and never changed.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 /**
  * Row keys (row-keyboard-actions spec): the key goes to the row in focus, not the document being read.

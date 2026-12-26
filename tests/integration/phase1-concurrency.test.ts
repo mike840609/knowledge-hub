@@ -1,4 +1,3 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -15,7 +14,6 @@ import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../script
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
 const first: UserIdentity = { id: "0199f300-0000-7000-8000-000000000001", emp_id: "CONC-ONE", name: "Conc One", org_code: "HRSD" };
-const second: UserIdentity = { id: "0199f300-0000-7000-8000-000000000002", emp_id: "CONC-TWO", name: "Conc Two", org_code: "HRSD" };
 
 let handle: IsolatedDatabaseHandle;
 let poolA: Pool;
@@ -51,10 +49,8 @@ async function setupConcurrencyFixture(pool: Pool): Promise<{ sourceId: string; 
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(first);
-    await repositories.users.upsertIdentity(second);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Concurrency Workspace", ownerUserId: first.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: first.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: first.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: second.id, role: "OWNER", now }));
     await repositories.sources.insert({
       id: sourceId, name: "Concurrency Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
       status: "ACTIVE", syncVersion: 0, createdBy: first.id, updatedBy: first.id,
@@ -79,7 +75,7 @@ describe("tree concurrency on two real connections", () => {
     const hubB = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(poolB));
     const outcomes = await Promise.allSettled([
       hubA.moveTreeNode(callerFromIdentity(first), { nodeId: fixture.folderA, newParentId: fixture.folderB, newPosition: 0 }),
-      hubB.moveTreeNode(callerFromIdentity(second), { nodeId: fixture.folderB, newParentId: fixture.folderA, newPosition: 0 }),
+      hubB.moveTreeNode(callerFromIdentity(first), { nodeId: fixture.folderB, newParentId: fixture.folderA, newPosition: 0 }),
     ]);
     const fulfilled = outcomes.filter((outcome) => outcome.status === "fulfilled");
     const rejected = outcomes.filter((outcome) => outcome.status === "rejected");

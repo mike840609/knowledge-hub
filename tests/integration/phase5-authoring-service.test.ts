@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -31,10 +31,10 @@ async function createWorkspace(): Promise<string> {
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const identity of [owner, viewer]) await repositories.users.upsertIdentity(identity);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `WS ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
   });
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
   return workspaceId;
 }
 

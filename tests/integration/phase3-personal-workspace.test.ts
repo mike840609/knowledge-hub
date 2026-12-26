@@ -7,7 +7,6 @@ import { migrations } from "@/infrastructure/database/mariadb/migrations";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
-import type { Workspace } from "@/modules/workspaces/domain/workspace";
 import { backfillPersonalWorkspaces } from "../../scripts/db/backfill-personal-workspaces";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 

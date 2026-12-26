@@ -37,7 +37,7 @@ export async function createSourceFixture(pool: Pool, options: { managed?: boole
     await repositories.users.upsertIdentity(fixtureIdentity);
     await repositories.users.upsertIdentity(secondFixtureIdentity);
     if (!existing) {
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: options.orgCode ? `Fixture ${options.orgCode}` : "Fixture Workspace", ownerUserId: fixtureIdentity.id, now }));
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: fixtureIdentity.id, now }));
     }
     if (!(await repositories.workspaceMemberships.find(workspaceId, fixtureIdentity.id))) {
       await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: fixtureIdentity.id, now }));
@@ -54,12 +54,12 @@ export async function createDocumentFixture(pool: Pool, sourceId: string, folder
   return hub.createDocument(callerFromIdentity(identity), { sourceId, parentId: folderId, title: "Fixture Document", markdown: "fixture body", metadata: { fixture: true } });
 }
 
-export async function createDocumentForAnySource(pool: Pool, sourceId: string, folderId: string, identity = fixtureIdentity) {
+export async function createDocumentForAnySource(pool: Pool, sourceId: string, folderId: string | null, identity = fixtureIdentity, markdown = "fixture body") {
   await ensureUser(pool, identity);
   const documentId = uuidv7();
   const revisionId = uuidv7();
   const now = new Date();
-  const content = { title: "Fixture Document", markdown: "fixture body", metadata: { fixture: true } };
+  const content = { title: "Fixture Document", markdown, metadata: { fixture: true } };
   const uow = new MariaDbUnitOfWork(pool);
   await uow.run(async (repositories) => {
     await repositories.documents.insertDraft({ id: documentId, sourceId, currentRevisionId: null, status: "ACTIVE", createdBy: identity.id, updatedBy: identity.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now });

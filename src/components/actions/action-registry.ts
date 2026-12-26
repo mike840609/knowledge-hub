@@ -1,3 +1,4 @@
+import type { WorkspaceType } from "@/modules/workspaces/domain/workspace";
 import { documentViewPath, workspacePath } from "@/lib/hub-paths";
 import type { WorkspaceActions } from "@/server/workspace-access";
 
@@ -239,7 +240,7 @@ export type SourceTarget = { sourceId: string; label: string; status: "ACTIVE" |
 
 export type ActionContext = {
   workspaceId: string;
-  workspaceType: "PERSONAL" | "TEAM";
+  workspaceType: WorkspaceType;
   /** The server says the caller owns this My Space. Sharing is an owner's act, not a member's. */
   isPersonalOwner: boolean;
   /** Capabilities as the server derived them — never a claim read off the URL. */
@@ -436,7 +437,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     });
     actions.push({
       id: "document.copy-link",
-      label: context.workspaceType === "PERSONAL" ? "Copy private link" : "Copy link",
+      label: "Copy private link",
       group: "document",
       icon: "copy-link",
       keywords: ["share", "url", "address"],

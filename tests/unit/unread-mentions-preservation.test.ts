@@ -73,7 +73,7 @@ function world() {
     documents: { findById: vi.fn(async (id: string) => documents.get(id) ?? null) },
     sourcePolicy: { findById: vi.fn(async (id: string) => id === source.id ? source : null) },
     workspaces: { findById: vi.fn(async (id: string) => id === workspace.id ? workspace : null) },
-    workspaceMemberships: { find: vi.fn(async () => ({ role: "OWNER" })) },
+    workspaceMemberships: { find: vi.fn(async () => ({ membershipSource: "SYSTEM_PERSONAL", role: "OWNER" })) },
     tree: {
       findById: vi.fn(async (id: string) => id === folder.id ? folder : null),
       findByDocumentId: vi.fn(async (documentId: string) => chains.get(documentId)?.[0] ?? null),

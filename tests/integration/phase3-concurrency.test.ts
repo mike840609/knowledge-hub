@@ -60,7 +60,7 @@ async function setupGovernanceScope(): Promise<{ workspaceId: string }> {
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(editor);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Lock Scope", ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
   });
   return { workspaceId };

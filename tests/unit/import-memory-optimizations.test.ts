@@ -292,11 +292,11 @@ describe("FinalizeFolderImportService staged rawMarkdown release", () => {
       },
       sources: { lockById: async () => null, findById: async () => null },
       workspaces: {
-        lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "TEAM", lifecycleState: "ACTIVE" }),
+        lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "PERSONAL", personalOwnerUserId: fixtureIdentity.id, lifecycleState: "ACTIVE" }),
         findById: async () => ({ name: "Fixture Workspace" }),
       },
       workspaceAccess: { requireMembership: async () => undefined },
-      workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, role: "OWNER" }) },
+      workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
       groupMappings: { listByWorkspace: async () => [] },
     } as unknown as SourceRepositories;
     const uow: SourceUnitOfWork = {

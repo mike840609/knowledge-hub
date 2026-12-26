@@ -6,7 +6,7 @@ import type { WorkspaceMembershipRepository } from "../ports/workspace-membershi
 import type { WorkspaceUnitOfWork } from "../ports/unit-of-work";
 import type { WorkspaceCapability } from "../domain/workspace-capability";
 import { WorkspaceAccessDeniedError, WorkspaceNotFoundError } from "../domain/errors";
-import { evaluateWorkspaceCapabilities, requireWorkspaceRead } from "./workspace-authorization";
+import { evaluatePersonalCapabilities, evaluateWorkspaceCapabilities, requireWorkspaceRead } from "./workspace-authorization";
 
 export type WorkspaceView = {
   id: string;
@@ -23,7 +23,7 @@ export class WorkspaceQueryService {
       await syncCallerIdentity(repositories.users, caller);
       const workspace = await repositories.workspaces.findPersonalByOwnerUserId(caller.identity.id);
       if (!workspace) return [];
-      const capabilities = await evaluateWorkspaceCapabilities(repositories, caller, workspace.id);
+      const capabilities = await evaluatePersonalCapabilities(repositories.workspaceMemberships, caller, workspace);
       if (!capabilities.has("workspace.discover")) return [];
       return [{ id: workspace.id, name: workspace.name, type: "PERSONAL" as const, lifecycleState: workspace.lifecycleState ?? "ACTIVE" }];
     });

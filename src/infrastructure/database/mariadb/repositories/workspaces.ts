@@ -87,8 +87,8 @@ export class MariaDbWorkspaceRepository implements WorkspaceRepository {
   }
 
   async insert(workspace: WorkspaceInsert): Promise<void> {
-    if (workspace.workspaceType !== "PERSONAL" && workspace.workspaceType !== "TEAM") {
-      throw new IntegrityViolationError("Workspace insert requires an explicit workspaceType.");
+    if (workspace.workspaceType !== "PERSONAL" || !workspace.personalOwnerUserId) {
+      throw new IntegrityViolationError("Workspace insert requires a personal owner.");
     }
     if (workspace.lifecycleState !== "ACTIVE" && workspace.lifecycleState !== "ARCHIVED") {
       throw new IntegrityViolationError("Workspace insert requires an explicit lifecycleState.");

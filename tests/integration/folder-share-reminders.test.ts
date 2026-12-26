@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
@@ -34,8 +34,8 @@ async function memberOf(workspaceId: string, uow: MariaDbUnitOfWork) {
   const identity = { id: uuidv7(), emp_id: randomUUID(), name: "Reminder Member", org_code: "FOLDER-REMIND" };
   await uow.run(async r => {
     await r.users.upsertIdentity(identity);
-    await r.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: identity.id, role: "VIEWER", now: new Date() }));
   });
+  await insertLegacyGrant(pool, workspaceId, identity.id, "VIEWER");
   return callerFromIdentity(identity);
 }
 

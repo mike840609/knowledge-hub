@@ -33,8 +33,8 @@ export type WorkspaceMembership = {
 export type WorkspaceMembershipInsert = {
   workspaceId: string;
   userId: string;
-  role: WorkspaceRole;
-  membershipSource: WorkspaceMembershipSource;
+  role: "OWNER";
+  membershipSource: "SYSTEM_PERSONAL";
   createdAt: Date;
   /** Actor recording the grant; NULL for legacy rows (spec §8.2). */
   createdBy: string | null;

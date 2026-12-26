@@ -39,11 +39,8 @@ export class MariaDbWorkspaceMembershipRepository implements WorkspaceMembership
   }
 
   async insert(membership: WorkspaceMembershipInsert): Promise<void> {
-    if (membership.role !== "OWNER" && membership.role !== "ADMIN" && membership.role !== "EDITOR" && membership.role !== "VIEWER") {
-      throw new IntegrityViolationError("Membership insert requires an explicit role.");
-    }
-    if (membership.membershipSource !== "DIRECT" && membership.membershipSource !== "SYSTEM_PERSONAL") {
-      throw new IntegrityViolationError("Membership insert requires an explicit membershipSource.");
+    if (membership.role !== "OWNER" || membership.membershipSource !== "SYSTEM_PERSONAL") {
+      throw new IntegrityViolationError("Membership insert requires system-provisioned personal ownership.");
     }
     await this.connection.query(
       "INSERT INTO workspace_memberships (workspace_id, user_id, role, membership_source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",

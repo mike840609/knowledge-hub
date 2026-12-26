@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -93,10 +93,10 @@ async function world(): Promise<World> {
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const person of [owner, viewer, outsider]) await repositories.users.upsertIdentity(person);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `Organize ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
-    await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: viewer.id, role: "VIEWER", createdBy: owner.id, now }));
   });
+  await insertLegacyGrant(pool, workspaceId, viewer.id, "VIEWER");
   const ownerCaller = callerFromIdentity(owner);
   const notes = await ensureDefaultHubSource(unitOfWork, ownerCaller, workspaceId);
   return { workspaceId, owner: ownerCaller, viewer: callerFromIdentity(viewer), outsider: callerFromIdentity(outsider), notes };
@@ -175,14 +175,12 @@ describe("creating a folder", () => {
   it("does not take a source that is in another workspace the caller also belongs to: the path names the workspace", async () => {
     const mine = await world();
     const theirs = await world();
-    await unitOfWork.run((repositories) =>
-      repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: theirs.workspaceId, userId: mine.owner.identity.id, role: "OWNER", createdBy: mine.owner.identity.id, now: new Date() })),
-    );
-    // The caller may write in both. The service would allow it; the route must not, because this URL is `mine`.
+    await insertLegacyGrant(pool, theirs.workspaceId, mine.owner.identity.id, "OWNER");
     as(mine.owner);
     await expectError(await createFolder(request({ name: "Misfiled", sourceId: theirs.notes }), inWorkspace(mine.workspaceId)), 404, "NOT_FOUND");
     expect(await tree(theirs, theirs.notes)).toEqual([]);
-    // And the same request against the right workspace is fine.
+    // Only its real owner may create the folder there.
+    as(theirs.owner);
     expect((await createFolder(request({ name: "Filed", sourceId: theirs.notes }), inWorkspace(theirs.workspaceId))).status).toBe(201);
   });
 

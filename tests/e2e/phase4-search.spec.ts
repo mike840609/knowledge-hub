@@ -2,8 +2,8 @@ import { expect, test } from "./fixtures/test";
 import { personalWorkspaceId } from "./fixtures/my-space";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURES / BROWSER_FIXTURE_IDS.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const RESTRICTED_WORKSPACE = "0199f100-0000-7000-8000-000000000003";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const RESTRICTED_WORKSPACE = "0199f110-0000-7000-8000-000000000003";
 const SEARCH_TITLE = "請假流程 SWFP Leave Policy";
 const RESTRICTED_BODY_NEEDLE = "restricted-secret-body-9f31";
 
@@ -89,7 +89,7 @@ test("searches as the reader types, and a filter change searches too", async ({ 
 
   await expect(page.getByRole("combobox", { name: "Scope" })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Source" }).selectOption({ label: "Obsidian Wiki" });
-  await expect(page).toHaveURL(/[?&]source=0199f100-0000-7000-8000-000000000101/);
+  await expect(page).toHaveURL(/[?&]source=0199f110-0000-7000-8000-000000000101/);
   await expect(page).toHaveURL(/[?&]q=Query\+Master(&|$)/);
 });
 

@@ -27,7 +27,6 @@ import {
   Plus,
   CopyPlus,
   Search,
-  Settings,
   Share2,
   Star,
   Upload,

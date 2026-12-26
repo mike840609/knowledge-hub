@@ -15,7 +15,7 @@ afterAll(async () => {
   await dispose();
 });
 
-const owner = callerFromIdentity(linkOwner);
+import { linkCaller as owner } from "../fixtures/link-graph";
 const outsider = callerFromIdentity(linkOutsider);
 const hub = () => new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
 const queries = () => new KnowledgeQueryServiceImpl(new MariaDbUnitOfWork(pool));

@@ -6,7 +6,6 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { KnowledgeSearchService } from "@/modules/knowledge/application/knowledge-search-service";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
-import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { WorkspaceNotFoundError } from "@/modules/workspaces/domain/errors";
@@ -38,7 +37,7 @@ async function createWorkspaceWithDocument(options: { owner: UserIdentity; needl
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     for (const identity of [member, outsider, grouped]) await repositories.users.upsertIdentity(identity);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `WS ${workspaceId}`, ownerUserId: options.owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: options.owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: options.owner.id, createdBy: options.owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,

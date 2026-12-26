@@ -13,7 +13,7 @@ import { showMarkdown } from "./composer-helpers";
  */
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const RESTRICTED_WORKSPACE = "0199f100-0000-7000-8000-000000000003";
+const RESTRICTED_WORKSPACE = "0199f110-0000-7000-8000-000000000003";
 
 // Same budget and reasoning as phase5-authoring.spec.ts.
 const ROUND_TRIP = { timeout: 15_000 };
@@ -218,7 +218,7 @@ test.describe("the workspace graph", () => {
 test("the source filter stays inside its slot and clear of the Display menu beside it", async ({ page }) => {
   // Query Master has two sources, so the filter is offered. A native select sizes itself to its longest
   // option; drawn wider than its 176px slot, it lay over the control after it.
-  await page.goto("/w/0199f100-0000-7000-8000-000000000001/graph");
+  await page.goto("/w/0199f110-0000-7000-8000-000000000001/graph");
   const select = page.locator("#graph-source");
   await expect(select).toBeVisible(ROUND_TRIP);
   const box = (await select.boundingBox())!;

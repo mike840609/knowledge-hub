@@ -30,8 +30,8 @@ export type Workspace = {
 export type WorkspaceInsert = {
   id: string;
   name: string;
-  workspaceType: WorkspaceType;
-  personalOwnerUserId: string | null;
+  workspaceType: "PERSONAL";
+  personalOwnerUserId: string;
   lifecycleState: WorkspaceLifecycleState;
   createdBy: string | null;
   archivedBy: string | null;

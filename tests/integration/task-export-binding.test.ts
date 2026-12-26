@@ -3,7 +3,6 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbTaskKnowledgeUnitOfWork } from "@/infrastructure/database/mariadb/task-knowledge-transaction";
-import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { ManageExportBindingService } from "@/modules/task-knowledge/application/manage-export-binding";
 import { hashExportToken } from "@/modules/task-knowledge/domain/export-credential";

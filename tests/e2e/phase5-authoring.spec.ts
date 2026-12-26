@@ -2,10 +2,10 @@ import { expect, test, type Page } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-const EMPTY_WORKSPACE = "0199f100-0000-7000-8000-000000000004";
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SOURCE_MANAGED_SOURCE = "0199f100-0000-7000-8000-000000000105";
-const SOURCE_MANAGED_DOCUMENT = "0199f100-0000-7000-8000-000000000210";
+const EMPTY_WORKSPACE = "0199f110-0000-7000-8000-000000000004";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const SOURCE_MANAGED_SOURCE = "0199f110-0000-7000-8000-000000000105";
+const SOURCE_MANAGED_DOCUMENT = "0199f110-0000-7000-8000-000000000210";
 
 // Creating, saving or uploading is a POST, a client navigation and a fresh
 // server render before anything appears on screen. Playwright's 5s default is

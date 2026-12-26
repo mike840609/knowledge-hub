@@ -1,3 +1,4 @@
+import { evaluatePersonalCapabilities } from "@/modules/workspaces/application/workspace-authorization";
 import { ownerDiscussionPath } from "@/lib/hub-paths";
 import { createHash } from "node:crypto";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
@@ -928,7 +929,8 @@ export class DocumentReviewService {
   }
   private async ownerScope(r:KnowledgeRepositories,caller:CallerContext,documentId:string,lock=true) {
     const s=await this.scope(r,documentId,lock);
-    if(s.workspace.personalOwnerUserId!==caller.identity.id) throw new ShareLinkNotFoundError();
+    const capabilities = await evaluatePersonalCapabilities(r.workspaceMemberships, caller, s.workspace);
+    if (!capabilities.has("document.read")) throw new ShareLinkNotFoundError();
     return s;
   }
   private active(s:Awaited<ReturnType<DocumentReviewService["scope"]>>) {

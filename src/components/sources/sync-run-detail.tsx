@@ -38,13 +38,7 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
         <Link href={`${base}/knowledge/${source.id}?includeArchived=true`}>
           Browse this folder
         </Link>
-        <Link
-          href={detail.workspaceType === "PERSONAL" ? workspacePath(source.workspaceId, "/home") : `${base}/sources`}
-        >
-          {detail.workspaceType === "PERSONAL"
-            ? "Back to My Space"
-            : "Back to sources"}
-        </Link>
+        <Link href={workspacePath(source.workspaceId, "/home")}>Back to My Space</Link>
       </div>
       {!detail.hasRecordedChanges ? (
         <p className="text-body text-kh-text-muted">

@@ -21,7 +21,7 @@ import { findReadableDocumentHref } from "@/server/knowledge-read";
 
 let pool: Pool;
 let dispose: () => Promise<void>;
-const owner = callerFromIdentity(linkOwner);
+import { linkCaller as owner } from "../fixtures/link-graph";
 const outsider = callerFromIdentity(linkOutsider);
 
 beforeAll(async () => {
@@ -42,7 +42,7 @@ describe("findReadableDocumentHref", () => {
 
   it("is nothing for a document of another workspace, even one the caller can read there", async () => {
     const mine = await setupLinkScope(pool);
-    const theirs = await setupLinkScope(pool);
+    const theirs = await setupLinkScope(pool, { foreign: true });
     const elsewhere = await hubDocument(pool, theirs, "Elsewhere", "x");
     injected.caller = owner;
     // Readable — the owner made both scopes — but not in `mine`, which is the workspace the page is for.

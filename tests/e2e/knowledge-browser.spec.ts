@@ -5,18 +5,18 @@ import { expect, test } from "./fixtures/test";
 // /w/:workspaceId/knowledge/:sourceId/:documentId with a persistent shell and
 // a persistent Source Tree. Mirrors scripts/db/seed.ts BROWSER_FIXTURES
 // (Playwright cannot resolve `@/` aliases).
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 const ARCHITECTURE_TITLE = "Architecture";
 const ARCHITECTURE_BODY_V1 = "The Query Master architecture notes, first revision.";
 const ARCHITECTURE_BODY_V2 = "The Query Master architecture notes, second revision.";
 const RUNBOOKS_TITLE = "Runbooks";
 const RUNBOOKS_BODY = "Team runbooks for Query Master operations.";
 const RETIRED_TITLE = "Retired Notes";
-const SECRET_DOCUMENT_ID = "0199f100-0000-7000-8000-000000000201";
+const SECRET_DOCUMENT_ID = "0199f110-0000-7000-8000-000000000201";
 const SECRET_TITLE = "Restricted Secret Plan";
 const SECRET_BODY = "restricted-secret-body-9f31";
-const MISSING_DOCUMENT_ID = "0199f100-0000-7000-8000-000000009999";
+const MISSING_DOCUMENT_ID = "0199f110-0000-7000-8000-000000009999";
 
 const CANONICAL_DOC_URL = new RegExp(
   `/w/${QUERY_MASTER_WORKSPACE}/knowledge/${OBSIDIAN_SOURCE}/[0-9a-f-]+`,

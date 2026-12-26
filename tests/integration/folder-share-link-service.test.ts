@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -18,7 +18,7 @@ import { UploadFolderImportEntriesService } from "@/modules/sources/application/
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { createDocumentFixture, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
+import { fixtureCaller } from "../fixtures/knowledge";
 
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -91,12 +91,6 @@ describe("DocumentShareService.createForFolder (folder share links §8)", () => 
     await expect(service().createForFolder(caller, { folderNodeId: uuidv7() })).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 
-  it("refuses a folder in a Team workspace", async () => {
-    const { folderId } = await createSourceFixture(pool);
-    await expect(service().createForFolder(fixtureCaller(), { folderNodeId: folderId })).rejects.toMatchObject({ code: "SHARE_LINK_NOT_PERSONAL" });
-    expect(await linkRows(folderId)).toBe(0);
-  });
-
   it("refuses someone else's My Space folder: a non-member is denied, a member of that workspace finds nothing", async () => {
     const { folderNodeId, workspaceId } = await mySpaceFolder();
     const stranger = newIdentity("Stranger");
@@ -105,9 +99,9 @@ describe("DocumentShareService.createForFolder (folder share links §8)", () => 
     const member = newIdentity("Member");
     await new MariaDbUnitOfWork(pool).run(async (repositories) => {
       await repositories.users.upsertIdentity(member);
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId, userId: member.id, role: "VIEWER", now: new Date() }));
     });
-    await expect(service().createForFolder(callerFromIdentity(member), { folderNodeId })).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    await insertLegacyGrant(pool, workspaceId, member.id, "VIEWER");
+    await expect(service().createForFolder(callerFromIdentity(member), { folderNodeId })).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
     expect(await linkRows(folderNodeId)).toBe(0);
   });
 
@@ -217,13 +211,10 @@ describe("DocumentShareService.listForFolder", () => {
     await expect(service().listForFolder(fixtureCaller(), uuidv7())).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 
-  it("refuses a document node and a Team folder", async () => {
+  it("refuses a document node", async () => {
     const { caller, sourceId, documentId } = await mySpaceFolder();
     const rows = await pool.query<{ id: unknown }[]>("SELECT id FROM knowledge_tree_nodes WHERE source_id = ? AND document_id = ?", [sourceId, documentId]);
     await expect(service().listForFolder(caller, String(rows[0].id))).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
-    const team = await createSourceFixture(pool);
-    await createDocumentFixture(pool, team.source.id, team.folderId);
-    await expect(service().listForFolder(fixtureCaller(), team.folderId)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 });
 

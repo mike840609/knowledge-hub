@@ -4,8 +4,8 @@ import { expect, test } from "./fixtures/test";
 // Document route. The Inspector is closed by default; the Details action
 // opens Details + History tabs, and historical revision selection stays
 // URL-driven through ?revision=N.
-const WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const SOURCE = "0199f100-0000-7000-8000-000000000101";
+const WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 const ARCHITECTURE_BODY_V1 = "The Query Master architecture notes, first revision.";
 const ARCHITECTURE_BODY_V2 = "The Query Master architecture notes, second revision.";

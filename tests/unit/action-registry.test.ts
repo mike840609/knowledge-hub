@@ -18,7 +18,6 @@ const allCapabilities = {
   canImport: true,
   canSearch: true,
   canInspectSources: true,
-
 };
 
 function context(overrides: Partial<ActionContext> = {}): ActionContext {

@@ -3,8 +3,8 @@ import { showMarkdown } from "./composer-helpers";
 import { ROUND_TRIP, childrenOf, createFolder, header, mySpace, openKnowledge, row, toast, unique } from "./fixtures/organize";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS: a workspace with a SOURCE_MANAGED source in it, read here and never changed.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
 
 /**
  * Arranging what is written, from the tree (daily-driver spec §7): folders, rename, archive and

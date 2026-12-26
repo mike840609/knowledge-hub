@@ -1,3 +1,4 @@
+import { beforeEach } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -12,7 +13,20 @@ import { uuidv7 } from "@/shared/ids/uuidv7";
 import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { runMigrations, type IsolatedDatabaseHandle } from "../../scripts/db/migrate";
 
-export const linkOwner: UserIdentity = { id: "0199f500-0000-7000-8000-000000000001", emp_id: "LINK-OWNER", name: "Link Owner", org_code: "HRSD" };
+function freshOwner(): UserIdentity {
+  const id = uuidv7();
+  return { id, emp_id: id, name: "Link Owner", org_code: "HRSD" };
+}
+
+export let linkOwner = freshOwner();
+export let linkCaller = callerFromIdentity(linkOwner);
+
+// These suites keep the same database across cases. Give each case an isolated catalog.
+beforeEach(() => {
+  linkOwner = freshOwner();
+  linkCaller = callerFromIdentity(linkOwner);
+});
+
 export const linkOutsider: UserIdentity = { id: "0199f500-0000-7000-8000-000000000002", emp_id: "LINK-OUT", name: "Link Outsider", org_code: "HRSD" };
 
 /** An isolated, migrated database for one test file, and the pool onto it. */
@@ -38,6 +52,7 @@ export async function provisionLinkDatabase(): Promise<{ pool: Pool; dispose: ()
 }
 
 export type LinkScope = {
+  owner: UserIdentity;
   workspaceId: string;
   hubSourceId: string;
   hubFolderId: string;
@@ -46,21 +61,19 @@ export type LinkScope = {
 };
 
 /** One Workspace the owner belongs to, with a Hub source and a folder-sync source, each with a root folder. */
-export async function setupLinkScope(pool: Pool, options: { name?: string } = {}): Promise<LinkScope> {
-  const existing = await new MariaDbUnitOfWork(pool).read(r => r.workspaces.findPersonalByOwnerUserId(linkOwner.id));
-  const workspaceId = existing?.id ?? uuidv7();
+export async function setupLinkScope(pool: Pool, { foreign = false } = {}): Promise<LinkScope> {
+  const owner = foreign ? freshOwner() : linkOwner;
+  const workspaceId = uuidv7();
   const hubSourceId = uuidv7();
   const hubFolderId = uuidv7();
   const managedSourceId = uuidv7();
   const managedFolderId = uuidv7();
   const now = new Date();
   await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-    await repositories.users.upsertIdentity(linkOwner);
+    await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(linkOutsider);
-    if (!existing) {
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: options.name ?? `Link Workspace ${workspaceId.slice(-6)}`, ownerUserId: linkOwner.id, now }));
-      await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: linkOwner.id, now }));
-    }
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
+    await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     const sources = [
       { id: hubSourceId, name: "Hub Notes", sourceType: "HUB" as const, ownership: "HUB_MANAGED" as const, folderId: hubFolderId },
       { id: managedSourceId, name: "Vault", sourceType: "FOLDER_SYNC" as const, ownership: "SOURCE_MANAGED" as const, folderId: managedFolderId },
@@ -68,22 +81,22 @@ export async function setupLinkScope(pool: Pool, options: { name?: string } = {}
     for (const source of sources) {
       await repositories.sources.insert({
         id: source.id, name: source.name, workspaceId, sourceType: source.sourceType, ownership: source.ownership,
-        status: "ACTIVE", syncVersion: 0, createdBy: linkOwner.id, updatedBy: linkOwner.id,
+        status: "ACTIVE", syncVersion: 0, createdBy: owner.id, updatedBy: owner.id,
         archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
       });
       await repositories.tree.insert({
         id: source.folderId, sourceId: source.id, parentId: null, nodeType: "FOLDER", name: "Root",
-        documentId: null, position: 0, status: "ACTIVE", updatedBy: linkOwner.id, archivedBy: null, archivedAt: null,
+        documentId: null, position: 0, status: "ACTIVE", updatedBy: owner.id, archivedBy: null, archivedAt: null,
       });
     }
   });
-  return { workspaceId, hubSourceId, hubFolderId, managedSourceId, managedFolderId };
+  return { owner, workspaceId, hubSourceId, hubFolderId, managedSourceId, managedFolderId };
 }
 
 /** A Hub document, written the way a user writes one — through the command service, so the index hook runs. */
 export async function hubDocument(pool: Pool, scope: LinkScope, title: string, markdown: string): Promise<{ documentId: string; revisionId: string }> {
   const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
-  const created = await hub.createDocument(callerFromIdentity(linkOwner), { sourceId: scope.hubSourceId, parentId: scope.hubFolderId, title, markdown, metadata: {} });
+  const created = await hub.createDocument(callerFromIdentity(scope.owner), { sourceId: scope.hubSourceId, parentId: scope.hubFolderId, title, markdown, metadata: {} });
   return { documentId: created.documentId, revisionId: created.revisionId };
 }
 
@@ -91,7 +104,7 @@ export async function hubDocument(pool: Pool, scope: LinkScope, title: string, m
 export async function managedDocument(pool: Pool, scope: LinkScope, sourcePath: string, title: string, markdown: string): Promise<{ documentId: string; revisionId: string }> {
   return new MariaDbUnitOfWork(pool).run(async (repositories) => {
     const projection = bindSourceProjection(repositories, { id: scope.managedSourceId, workspaceId: scope.workspaceId });
-    const created = await projection.projectDocument(callerFromIdentity(linkOwner), {
+    const created = await projection.projectDocument(callerFromIdentity(scope.owner), {
       sourceId: scope.managedSourceId, parentId: scope.managedFolderId, title, markdown, metadata: {},
       mapping: { sourceEntryId: uuidv7(), externalId: null, sourcePath },
     });

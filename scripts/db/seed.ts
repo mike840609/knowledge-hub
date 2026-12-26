@@ -11,32 +11,33 @@ import { createPersonalWorkspaceInsert } from "@/modules/workspaces/domain/works
 import { reindexDocumentLinks } from "./reindex-document-links";
 import { createSystemPersonalMembership } from "@/modules/workspaces/domain/workspace-membership";
 
+// A separate ID range keeps upgrades from colliding with legacy workspace fixtures.
 export const DEV_FIXTURE_IDS = {
-  source: "0199f000-0000-7000-8000-000000000101",
-  folder: "0199f000-0000-7000-8000-000000000201",
+  source: "0199f010-0000-7000-8000-000000000101",
+  folder: "0199f010-0000-7000-8000-000000000201",
 };
 
 /** A seeded personal library and a separate account for direct-URL denial checks. */
 export const BROWSER_FIXTURE_IDS = {
-  queryMasterWorkspace: "0199f100-0000-7000-8000-000000000001",
-  restrictedWorkspace: "0199f100-0000-7000-8000-000000000003",
-  obsidianWikiSource: "0199f100-0000-7000-8000-000000000101",
-  swfpSource: "0199f100-0000-7000-8000-000000000102",
-  restrictedSource: "0199f100-0000-7000-8000-000000000103",
-  archivedWikiSource: "0199f100-0000-7000-8000-000000000104",
-  sourceManagedSource: "0199f100-0000-7000-8000-000000000105",
-  secretDocument: "0199f100-0000-7000-8000-000000000201",
-  secretRevision: "0199f100-0000-7000-8000-000000000202",
-  secretNode: "0199f100-0000-7000-8000-000000000203",
-  archivedActiveDocument: "0199f100-0000-7000-8000-000000000204",
-  archivedActiveRevision: "0199f100-0000-7000-8000-000000000205",
-  archivedActiveNode: "0199f100-0000-7000-8000-000000000206",
-  searchDocument: "0199f100-0000-7000-8000-000000000207",
-  searchRevision: "0199f100-0000-7000-8000-000000000208",
-  searchNode: "0199f100-0000-7000-8000-000000000209",
-  sourceManagedDocument: "0199f100-0000-7000-8000-000000000210",
-  sourceManagedRevision: "0199f100-0000-7000-8000-000000000211",
-  sourceManagedNode: "0199f100-0000-7000-8000-000000000212",
+  queryMasterWorkspace: "0199f110-0000-7000-8000-000000000001",
+  restrictedWorkspace: "0199f110-0000-7000-8000-000000000003",
+  obsidianWikiSource: "0199f110-0000-7000-8000-000000000101",
+  swfpSource: "0199f110-0000-7000-8000-000000000102",
+  restrictedSource: "0199f110-0000-7000-8000-000000000103",
+  archivedWikiSource: "0199f110-0000-7000-8000-000000000104",
+  sourceManagedSource: "0199f110-0000-7000-8000-000000000105",
+  secretDocument: "0199f110-0000-7000-8000-000000000201",
+  secretRevision: "0199f110-0000-7000-8000-000000000202",
+  secretNode: "0199f110-0000-7000-8000-000000000203",
+  archivedActiveDocument: "0199f110-0000-7000-8000-000000000204",
+  archivedActiveRevision: "0199f110-0000-7000-8000-000000000205",
+  archivedActiveNode: "0199f110-0000-7000-8000-000000000206",
+  searchDocument: "0199f110-0000-7000-8000-000000000207",
+  searchRevision: "0199f110-0000-7000-8000-000000000208",
+  searchNode: "0199f110-0000-7000-8000-000000000209",
+  sourceManagedDocument: "0199f110-0000-7000-8000-000000000210",
+  sourceManagedRevision: "0199f110-0000-7000-8000-000000000211",
+  sourceManagedNode: "0199f110-0000-7000-8000-000000000212",
 };
 
 /** Mirrored literally in tests/e2e/knowledge-browser.spec.ts (Playwright cannot resolve `@/` aliases). */
@@ -88,7 +89,7 @@ async function seedBrowserFixtures(pool: ReturnType<typeof createDatabasePool>, 
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     await repositories.users.upsertIdentity(identity);
-    const other = { id: "0199f100-0000-7000-8000-000000000099", emp_id: "FIXTURE-RESTRICTED", name: "Other owner", org_code: "FIXTURE" };
+    const other = { id: "0199f110-0000-7000-8000-000000000099", emp_id: "FIXTURE-RESTRICTED", name: "Other owner", org_code: "FIXTURE" };
     await repositories.users.upsertIdentity(other);
     const restricted = await ensureWorkspace(repositories, BROWSER_FIXTURE_IDS.restrictedWorkspace, other.id, now);
     await ensureSource(repositories, { id: BROWSER_FIXTURE_IDS.obsidianWikiSource, name: "Obsidian Wiki", workspaceId, createdBy: identity.id, now });

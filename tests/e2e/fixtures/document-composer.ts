@@ -1,7 +1,7 @@
 import { expect, type Dialog, type Locator, type Page } from "@playwright/test";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
-export const EMPTY_WORKSPACE = "0199f100-0000-7000-8000-000000000004";
+export const EMPTY_WORKSPACE = "0199f110-0000-7000-8000-000000000004";
 // Server-bound assertions only; see the note in phase5-authoring.spec.ts.
 export const ROUND_TRIP = { timeout: 15_000 };
 

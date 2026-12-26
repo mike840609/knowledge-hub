@@ -1,4 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
+import { insertLegacyGrant } from "../fixtures/legacy-workspaces";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
@@ -32,14 +32,14 @@ describe("Workspace access boundary", () => {
     const now = new Date();
     await uow.run(async (repositories) => {
       for (const user of [alice, bob, carol]) await repositories.users.upsertIdentity(user);
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "Cross Org X", ownerUserId: alice.id, now }));
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "Bob Only Y", ownerUserId: bob.id, now }));
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceX, name: "My Space", ownerUserId: alice.id, now }));
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceY, name: "My Space", ownerUserId: bob.id, now }));
       await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceX, userId: alice.id, now }));
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: workspaceX, userId: bob.id, role: "OWNER", now }));
       await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId: workspaceY, userId: bob.id, now }));
       await repositories.sources.insert({ id: sourceId, name: "Shared Hub", workspaceId: workspaceX, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0, createdBy: alice.id, updatedBy: alice.id, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now });
       await repositories.tree.insert({ id: folderId, sourceId, parentId: null, nodeType: "FOLDER", name: "Shared Folder", documentId: null, position: 0, status: "ACTIVE", updatedBy: alice.id, archivedBy: null, archivedAt: null });
     });
+    await insertLegacyGrant(pool, workspaceX, bob.id, "OWNER");
     await expect(pool.query("INSERT INTO workspace_memberships (workspace_id, user_id, role, membership_source) VALUES (?, ?, 'OWNER', 'DIRECT')", [workspaceX, alice.id])).rejects.toBeTruthy();
     await expect(pool.query("INSERT INTO knowledge_sources (id, name, workspace_id, source_type, ownership, status, sync_version, created_by, updated_by) VALUES (?, 'Invalid', ?, 'HUB', 'HUB_MANAGED', 'ACTIVE', 0, ?, ?)", [uuidv7(), uuidv7(), alice.id, alice.id])).rejects.toBeTruthy();
 
@@ -71,7 +71,7 @@ describe("Workspace access boundary", () => {
     const uow = new MariaDbUnitOfWork(pool);
     await uow.run(async (repositories) => {
       await repositories.users.upsertIdentity({ ...alice, org_code: "NEW-ORG" });
-      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Identity Change", ownerUserId: alice.id, now }));
+      await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: alice.id, now }));
       await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: alice.id, now }));
       expect(await repositories.workspaceMemberships.find(workspaceId, alice.id)).not.toBeNull();
     });

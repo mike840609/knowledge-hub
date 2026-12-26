@@ -72,7 +72,7 @@ async function setupLifecycleScope(): Promise<LifecycleScope> {
     await repositories.users.upsertIdentity(owner);
     await repositories.users.upsertIdentity(fixtureIdentity);
     await repositories.users.upsertIdentity(secondFixtureIdentity);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "Lifecycle Workspace", ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, now }));
     await repositories.sources.insert({
       id: hubSourceId, name: "Hub Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",

@@ -50,7 +50,7 @@ describe("search form fields", () => {
     expect(form.method).toBe("get");
     expect(Object.fromEntries(new FormData(form))).toEqual({
       q: "needle", path: "docs/runbooks", from: "2026-01-01", to: "2026-02-01",
-      sort: "newest", offset: "480", scope: "workspace", source: "src-1", archived: "1",
+      sort: "newest", offset: "480", source: "src-1", archived: "1",
     });
     host.replaceChildren();
   });

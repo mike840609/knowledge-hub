@@ -7,10 +7,10 @@ import { expect, test } from "./fixtures/test";
 // rewrite (Task 11): canonical /w/:workspaceId/knowledge/:sourceId/:documentId
 // routes with the persistent shell and persistent Source Tree.
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURES (Playwright cannot resolve `@/` aliases).
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
-const OBSIDIAN_SOURCE = "0199f100-0000-7000-8000-000000000101";
-const ARCHIVED_SOURCE = "0199f100-0000-7000-8000-000000000104";
-const ARCHIVED_ACTIVE_DOCUMENT = "0199f100-0000-7000-8000-000000000204";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
+const OBSIDIAN_SOURCE = "0199f110-0000-7000-8000-000000000101";
+const ARCHIVED_SOURCE = "0199f110-0000-7000-8000-000000000104";
+const ARCHIVED_ACTIVE_DOCUMENT = "0199f110-0000-7000-8000-000000000204";
 const ARCHIVED_ACTIVE_TITLE = "Still Readable";
 const ARCHIVED_ACTIVE_BODY = "Active notes inside an archived source stay readable with the archived flag.";
 

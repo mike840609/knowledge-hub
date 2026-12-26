@@ -1,5 +1,4 @@
-import { createDirectMembership } from "../fixtures/legacy-workspaces";
-import { createTeamWorkspaceInsert } from "../fixtures/legacy-workspaces";
+import { insertLegacySpace } from "../fixtures/legacy-workspaces";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -63,12 +62,7 @@ describe("personal workspace flows", () => {
   it("keeps legacy grants inaccessible even with the retired flag set", async () => {
     vi.stubEnv("KM_TEAM_WORKSPACES_ENABLED", "true");
     const { caller, workspaceId } = await setup();
-    const legacy = uuidv7();
-    const now = new Date();
-    await services.unitOfWork.run(async repositories => {
-      await repositories.workspaces.insert(createTeamWorkspaceInsert({ id: legacy, name: "Existing team", createdBy: caller.identity.id, now }));
-      await repositories.workspaceMemberships.insert(createDirectMembership({ workspaceId: legacy, userId: caller.identity.id, role: "OWNER", now }));
-    });
+    const legacy = await insertLegacySpace(pool, caller.identity.id);
     expect(caller.personalWorkspaceOnly).toBe(workspaceId);
     for (const request of [caller, { identity: caller.identity }]) {
       expect((await services.workspaceAccess.navigation(request)).items.map(item => item.id)).toEqual([workspaceId]);

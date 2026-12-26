@@ -28,7 +28,7 @@ async function createScope(): Promise<{ workspaceId: string; sourceId: string }>
   const now = new Date();
   await unitOfWork.run(async (repositories) => {
     await repositories.users.upsertIdentity(owner);
-    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: `Search ${workspaceId}`, ownerUserId: owner.id, now }));
+    await repositories.workspaces.insert(createPersonalWorkspaceInsert({ id: workspaceId, name: "My Space", ownerUserId: owner.id, now }));
     await repositories.workspaceMemberships.insert(createSystemPersonalMembership({ workspaceId, userId: owner.id, createdBy: owner.id, now }));
     await repositories.sources.insert({
       id: sourceId, name: "Search Source", workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", status: "ACTIVE", syncVersion: 0,
@@ -153,7 +153,7 @@ describe("Phase 4 search repository", () => {
     expect(bodyHit.snippet).toContain("rankneedle");
     expect(bodyHit.snippet.length).toBeLessThanOrEqual(160);
     expect(titleHit.sourceName).toBe("Search Source");
-    expect(titleHit.workspaceName).toBe(`Search ${workspaceId}`);
+    expect(titleHit.workspaceName).toBe("My Space");
     // The window starts at the body's start but stops before its end; a short body fits whole.
     expect(titleHit.snippetClipped).toEqual({ start: false, end: true });
     expect(bodyHit.snippetClipped).toEqual({ start: false, end: false });

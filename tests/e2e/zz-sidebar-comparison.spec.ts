@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 
 test("knowledge navigation stays distinct from document content in both themes", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/w/0199f100-0000-7000-8000-000000000001/search?q=SWFP");
+  await page.goto("/w/0199f110-0000-7000-8000-000000000001/search?q=SWFP");
   await page.locator("a[data-search-result]").first().click();
   const sidebar = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
   const search = sidebar.getByRole("button", { name: "Search ⌘K", exact: true });
@@ -50,7 +50,7 @@ test("knowledge navigation stays distinct from document content in both themes",
 
 test("a note keeps its reading position across hydration in both sidebar modes", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/w/0199f100-0000-7000-8000-000000000001/knowledge/0199f100-0000-7000-8000-000000000101");
+  await page.goto("/w/0199f110-0000-7000-8000-000000000001/knowledge/0199f110-0000-7000-8000-000000000101");
   const sidebar = page.getByRole("complementary", { name: "Workspace navigation", exact: true });
   const title = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(title).toBeVisible();

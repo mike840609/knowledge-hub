@@ -1,7 +1,7 @@
 import { expect, test } from "./fixtures/test";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS.
-const QUERY_MASTER_WORKSPACE = "0199f100-0000-7000-8000-000000000001";
+const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
 const KNOWLEDGE = `/w/${QUERY_MASTER_WORKSPACE}/knowledge`;
 
 /**
