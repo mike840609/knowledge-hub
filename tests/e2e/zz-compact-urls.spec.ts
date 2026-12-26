@@ -21,6 +21,7 @@ test("private links stay short on reload, preserve old bookmarks and keep the ac
   const doc = await note(request);
   await page.goto("/");
   await expect(page).toHaveURL("/");
+  await expect(page).toHaveTitle("Home · Knowledge Hub");
   const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
   const link = await revealAppendedNote(explorer, doc.title);
   await expect(link).toHaveAttribute("href", doc.path);

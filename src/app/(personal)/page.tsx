@@ -4,7 +4,8 @@ import { applicationServices } from "@/server/composition";
 import { urlMode } from "@/lib/hub-paths";
 import { isSharedReturn } from "@/lib/auth-paths";
 
-export { metadata } from "@/app/w/[workspaceId]/home/page";
+// Home shares a route segment with the layout, so Next skips its title template here.
+export const metadata = { title: { absolute: "Home · Knowledge Hub" } };
 export const dynamic = "force-dynamic";
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[]; includeArchived?: string | string[] }> }) {
   const services = applicationServices();
