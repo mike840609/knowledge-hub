@@ -44,11 +44,13 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
   const [attentionOnly, setAttentionOnly] = useState(false);
   const [sort, setSort] = useState(DEFAULT_SORT);
   const needsAttention = (item: SourceListItemModel) => !!item.pendingPreviewId || item.latestRun?.status === "FAILED";
-  const attentionCount = items.filter(needsAttention).length;
   // A sync filter (from Insights) keeps the rows its service named; the toggle and Display apply on top of it.
   const inSyncFilter = syncFilter ? new Set(syncFilter.sourceIds) : null;
   const newFolders = syncFilter?.newFolders ?? [];
-  const visible = items.filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE") && (!attentionOnly || needsAttention(item))).sort((a,b) => {
+  const matching = items
+    .filter(item => (!inSyncFilter || inSyncFilter.has(item.source.id)) && (showArchived || item.source.status === "ACTIVE"));
+  const attentionCount = matching.filter(needsAttention).length;
+  const visible = (attentionOnly ? matching.filter(needsAttention) : matching).sort((a,b) => {
     if (sort === "attention") return Number(needsAttention(b)) - Number(needsAttention(a)) || a.source.name.localeCompare(b.source.name);
     if (sort === "recent") return (b.latestSuccessfulRun?.completedAt?.getTime() ?? 0) - (a.latestSuccessfulRun?.completedAt?.getTime() ?? 0) || a.source.name.localeCompare(b.source.name);
     return a.source.name.localeCompare(b.source.name);
@@ -113,6 +115,7 @@ export function SourceList({ workspaceId, items, limits, syncFilter = null }: { 
         <MenuCheckboxItem checked={showArchived} onCheckedChange={setShowArchived}>Show archived</MenuCheckboxItem>
       </DisplayMenu>
     </div>
+    {syncFilter?.truncated && <p role="status" className="text-caption text-kh-text-muted">Only the first 10,000 matching records are included.</p>}
     {showCount && countParts.length ? <p role="status" className="text-caption text-kh-text-muted">{countParts.join(" · ")}</p> : null}
     {newFolders.length ? (
       <ul aria-label="New folders awaiting Apply" className="-mx-3 flex flex-col gap-1">

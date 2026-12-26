@@ -109,3 +109,15 @@ describe("a sync filter on Sources", () => {
     expect(chip()).toBeNull();
   });
 });
+
+it("links to the eligible preview passed by the filtered page", async () => {
+  await render([source("two", { pendingPreviewId: "eligible" })],
+    filter({ filter: "pending", pendingBySource: { two: "eligible" } }));
+  expect(container.querySelector('a[href="/w/ws/sources/imports/eligible"]')).not.toBeNull();
+  expect(container.querySelector('a[href="/w/ws/sources/imports/blocked"]')).toBeNull();
+});
+
+it("counts only visible sources that Needs attention would keep", async () => {
+  await render([source("one", { pendingPreviewId: "pending" }), source("two")], filter());
+  expect(container.querySelector("label")?.textContent?.trim()).toBe("Needs attention");
+});
