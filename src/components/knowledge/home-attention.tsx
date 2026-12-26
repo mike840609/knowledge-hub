@@ -3,19 +3,19 @@ import { ReaderLink } from "./reader-link";
 import Link from "next/link";
 import { isLinkEntry, notificationHref, notificationLine } from "./notification-href";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
-import type { FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
+import { ATTENTION_ORDER, type FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
 import { Timestamp } from "@/components/ui/timestamp";
 import { navigateListRows } from "@/lib/list-row-navigation";
 
 /** An unread-comment notice as it crosses to the client: dates are ISO strings. */
 export type HomeNotice = Omit<ShareCommentNotificationView, "createdAt" | "readAt"> & { createdAt: string; readAt: string | null };
 
-const ORDER = ["failed", "pending", "never", "old"];
-
 function SourceReminder({ workspaceId, reminders }: { workspaceId: string; reminders: readonly FreshnessReminder[] }) {
-  const first = [...reminders].sort((a, b) => ORDER.indexOf(a.status) - ORDER.indexOf(b.status))[0];
+  const first = [...reminders].sort((a, b) => ATTENTION_ORDER.indexOf(a.status) - ATTENTION_ORDER.indexOf(b.status))[0];
   const failed = reminders.some(item => item.status === "failed");
-  const href = reminders.length > 1 ? workspacePath(workspaceId, "/sources") : first.previewId ? workspacePath(workspaceId, `/sources/imports/${first.previewId}`) : workspacePath(workspaceId, `/sources/${first.sourceId}/update`);
+  const href = workspacePath(workspaceId, reminders.length > 1
+    ? "/sources?attention=1"
+    : first.previewId ? `/sources/imports/${first.previewId}` : `/sources/${first.sourceId}/update`);
   const message = reminders.length > 1 ? `${reminders.length} sources need attention${failed ? " · Import failed" : ""} · Review sources` : first.status === "failed" ? "Import failed · Retry import" : first.status === "pending" ? "Awaiting Apply · Review preview" : "Check for folder updates";
   return <Link className={`kh-interactive-row kh-focus-ring block rounded-md px-3 py-2 text-body-sm ${failed ? "text-kh-warning" : "text-kh-text"}`} href={href}>
     <span className="block font-medium">{message}</span>

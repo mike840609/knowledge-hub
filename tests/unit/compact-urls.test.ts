@@ -133,6 +133,7 @@ describe("signed-out navigation to a filtered destination", () => {
     `/tasks/${documentId}?revision=3`, "/shares?tab=saved", "/shares?tab=discussions",
     "/shares?tab=discussions&status=unread",
     `/inbox?kind=mention&status=open&unread=1&item=${documentId}`, "/sources?sync=folders",
+    "/sources?attention=1", "/sources?sync=failed&attention=1",
     "/tasks?q=review&archived=1", "/profile?days=30", "/sources/import/guide?lang=zh-TW",
   ])("restores the exact personal and scoped destination %s", page => {
     for (const address of [page, `/w/${workspace}${page}`]) {
@@ -141,6 +142,7 @@ describe("signed-out navigation to a filtered destination", () => {
   });
 
   it.each([
+    "/sources?attention=0", "/sources?attention=1&attention=1",
     "/graph?focus=oops", `/graph?focus=${source}&focus=${documentId}`,
     `/agent-context?around=${source}&depth=3`, "/inbox?item=invalid", "/shares?tab=private",
     `/tasks/${documentId}?revision=-1`, "/shares?tab=saved&returnTo=https://other.example",

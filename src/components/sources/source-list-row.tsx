@@ -8,6 +8,7 @@ import Link from "next/link";
 import { Database } from "lucide-react";
 import type { SourceListItemModel } from "@/server/source-read";
 import { Status, type StatusKind } from "@/components/ui/status";
+import type { AttentionStatus } from "@/modules/personal/application/knowledge-freshness";
 import { Timestamp } from "@/components/ui/timestamp";
 
 export function sourceTypeLabel(sourceType: string): string {
@@ -28,7 +29,7 @@ export function syncStatusKind(status: string): StatusKind {
   return "pending";
 }
 
-export function SourceListRow({ workspaceId, item, limits, showTypeLabel = true }: { workspaceId: string; item: SourceListItemModel; limits?: FolderImportClientLimits; showTypeLabel?: boolean }) {
+export function SourceListRow({ workspaceId, item, limits, attention, showTypeLabel = true }: { workspaceId: string; item: SourceListItemModel; limits?: FolderImportClientLimits; attention?: AttentionStatus; showTypeLabel?: boolean }) {
   const { source, latestRun, latestSuccessfulRun } = item;
   const lastSyncedAt = latestSuccessfulRun?.completedAt ?? (latestRun?.status === "APPLIED" ? latestRun.completedAt : null);
   return (
@@ -55,7 +56,7 @@ export function SourceListRow({ workspaceId, item, limits, showTypeLabel = true 
         {source.status === "ARCHIVED" ? <Status kind="archived">Archived</Status> : null}
         {source.sourceType !== "HUB" ? (
           <span className="order-last inline-flex w-full flex-wrap items-center gap-1 text-caption text-kh-text-muted sm:order-none sm:w-auto sm:shrink-0">
-            {latestRun ? <Status kind={syncStatusKind(latestRun.status)}>{syncStatusLabel(latestRun.status)}</Status> : null}
+            {attention === "old" ? <Status kind="pending">Check for folder updates</Status> : latestRun ? <Status kind={syncStatusKind(latestRun.status)}>{syncStatusLabel(latestRun.status)}</Status> : null}
             {lastSyncedAt ? (
               <>
                 {latestRun ? <span aria-hidden="true">·</span> : null}

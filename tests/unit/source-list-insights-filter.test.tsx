@@ -10,7 +10,7 @@ import type { SourceSyncFilterView } from "@/server/source-sync-filter";
  * 2026-12-24-page-merges-design.md §2: a sync filter from Insights limits Sources to the rows its service named, says
  * so in a removable button, lists new-folder previews first, and leaves the toggle and Display working on top.
  */
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: () => {} }) }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: true, access: { workspace: { id: "ws", lifecycleState: "ACTIVE" }, actions: { canImport: true } } }) }));
 vi.mock("@/components/imports/folder-handle-store", () => ({
   isDirectoryPickerSupported: () => false, getRememberedFolderMeta: () => null, loadRememberedHandle: async () => null,
@@ -27,6 +27,7 @@ const rows = () => [...container.querySelectorAll<HTMLAnchorElement>("a[data-lis
 const chip = () => container.querySelector<HTMLAnchorElement>('a[aria-label^="Remove filter"]');
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/w/ws/sources");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   container = document.createElement("div"); document.body.appendChild(container); root = createRoot(container);
 });

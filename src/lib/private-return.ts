@@ -56,7 +56,7 @@ function accepts(page: string, key: string, value: string): boolean {
     case "/tasks":
       return ["q", "agent", "verification", "from", "to", "offset", "archived", "cursor"].includes(key);
     case "/sources":
-      return key === "sync" && SYNC_FILTER.test(value);
+      return (key === "sync" && SYNC_FILTER.test(value)) || (key === "attention" && value === "1");
     case "/sources/import/guide":
       return key === "lang" && (value === "en" || value === "zh-TW");
     case "/profile/sync":
