@@ -113,6 +113,14 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const [linkedTitle, setLinkedTitle] = useState(detail.title);
   const linkedTitleRef = useRef(linkedTitle);
   linkedTitleRef.current = linkedTitle;
+  /** What the server calls this page, as far as is known here. */
+  const knownTitle = useRef(detail.title);
+  /** Links are asked about where the page was renamed. A rename made here and not answered for is still open. */
+  function renamedElsewhere(title: string) {
+    if (linkedTitleRef.current === knownTitle.current) setLinkedTitle(title);
+    knownTitle.current = title;
+    setSavedTitle(title);
+  }
   const [savedAt, setSavedAt] = useState(detail.updatedAt);
   const [localRevisions, setLocalRevisions] = useState<DetailProps["inspectorData"]["revisions"]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -237,6 +245,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     // A new title is named in the tree at once, not on the next 30-second refresh, and without a refetch.
     if (title !== lastSavedTitle.current) window.dispatchEvent(new CustomEvent<DocumentRenamed>(DOCUMENT_RENAMED, { detail: { documentId: detail.inspectorData.documentId, title } }));
     lastSavedTitle.current = title;
+    knownTitle.current = title;
     setSavedTitle(title);
     const createdAt = new Date();
     setSavedAt(createdAt);
@@ -416,6 +425,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       const title = mine.title === base.title ? theirsTitle : theirsTitle === base.title || theirsTitle === mine.title ? mine.title : null;
       if (markdown === null || title === null) return;
       if (!writer.rebase({ title: theirsTitle, markdown: theirs.markdown }, theirs.revisionId, { title, markdown })) return;
+      renamedElsewhere(theirs.title);
       applyExternalText(markdown);
       setContent(writer.current);
       keepRecovery();
@@ -559,7 +569,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       writer.leave();
       // A rename nobody answered for: once its last save is in, the next page asks (rename updates links design, part 1).
       const linked = linkedTitleRef.current;
-      if (!discardingRef.current && storedTitle(writer.current) !== linked) {
+      if (!discardingRef.current && (writer.dirty ? storedTitle(writer.current) : knownTitle.current) !== linked) {
         void writer.saveCurrent({ afterLeaving: true }).then(() => offerTitleLinks(showToast, detail.inspectorData.documentId, linked), () => {});
       }
       remote?.dispose();
@@ -632,10 +642,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     carriedTitle.current = null;
     applyExternalText(markdown);
     setContent(next);
-    // Renamed somewhere else, which is where its links are asked about; a rename made here is still open.
-    if (linkedTitleRef.current === lastSavedTitle.current) setLinkedTitle(detail.title);
-    lastSavedTitle.current = detail.title;
-    setSavedTitle(detail.title);
+    renamedElsewhere(detail.title);
     setHeadingAliases(detail.inspectorData.headingAliases);
     setSavedAt(detail.updatedAt);
     acknowledgedRevisionNo.current = detail.inspectorData.selectedRevisionNo;

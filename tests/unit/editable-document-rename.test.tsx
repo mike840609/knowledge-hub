@@ -9,6 +9,7 @@ import type { MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: () => {}, push: () => {} }));
 const toast = vi.hoisted(() => vi.fn());
+const typed = vi.hoisted(() => ({ markdown: "Body", edited: () => {} }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => toast }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
@@ -23,8 +24,9 @@ vi.mock("@/components/knowledge/archive-empty-note", () => ({ ArchiveEmptyNote: 
 vi.mock("@/components/knowledge/document-position", () => ({ DocumentPosition: () => null, readPosition: () => 0 }));
 vi.mock("@/components/knowledge/new-note-starter", () => ({ hasNewNoteDraft: () => false, takeNewNote: () => null }));
 vi.mock("@/components/knowledge/editor/rendered-editor", () => ({
-  RenderedEditor: ({ onReady }: { onReady: (editor: MarkdownEditor, openedWith: string) => void }) => {
-    useEffect(() => { onReady({ focusEnd: () => {}, focusStart: () => {}, replaceMarkdown: () => {}, getMarkdown: () => "Body", headingKey: () => "", snapshot: () => null } as unknown as MarkdownEditor, "Body"); }, []);
+  RenderedEditor: ({ onReady, onUserEdit }: { onReady: (editor: MarkdownEditor, openedWith: string) => void; onUserEdit: () => void }) => {
+    typed.edited = onUserEdit;
+    useEffect(() => { onReady({ focusEnd: () => {}, focusStart: () => {}, replaceMarkdown: (markdown: string) => { typed.markdown = markdown; }, getMarkdown: () => typed.markdown, headingKey: () => "", snapshot: () => null } as unknown as MarkdownEditor, "Body"); }, []);
     return createElement("div", { tabIndex: 0, "aria-label": "Content" });
   },
 }));
@@ -37,10 +39,14 @@ let visit = 0;
 let asked: string[];
 /** The title the server has for the page. */
 let stored: string;
+/** Another tab saved this first: the next save here is refused, and merged with it. */
+let theirs: { title: string; markdown: string } | null;
 beforeEach(() => {
   visit += 1;
   asked = [];
   stored = "Plan";
+  theirs = null;
+  typed.markdown = "Body";
   toast.mockReset();
   router.refresh.mockReset();
   localStorage.clear();
@@ -54,6 +60,8 @@ beforeEach(() => {
       const pages = at.searchParams.get("from") === stored ? [] : [{ documentId: "other", sourceId: "s", sourceName: "Notes", title: "Other", count: 1, blocked: null }];
       return Response.json({ workspaceId: "ws-1", documentId: `doc-${visit}`, title: stored, total: pages.length, updatable: pages.length, pages, index: { documents: 2, stale: 0 } });
     }
+    if (at.pathname.endsWith("/peek")) return Response.json({ ...theirs, revisionId: "r-theirs" });
+    if (init?.method === "PATCH" && theirs && body.expectedCurrentRevisionId !== "r-theirs") return Response.json({ error: { code: "REVISION_CONFLICT", message: "Changed." } }, { status: 409 });
     if (init?.method === "PATCH") {
       stored = body.title;
       asked.push(`PATCH ${body.title}`);
@@ -71,15 +79,15 @@ afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(
 const field = () => host.querySelector<HTMLTextAreaElement>('textarea[name="title"]')!;
 const button = (name: RegExp) => [...host.querySelectorAll("button")].find((item) => name.test(item.textContent ?? ""));
 const pause = (ms = 20) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
-const page = (title = "Plan", revisionId = `r-${visit}`, revisionNo = 1) => act(async () => root.render(createElement(EditableDocument, {
+const page = (title = "Plan", revisionId = `r-${visit}`, revisionNo = 1, metadata = {}) => act(async () => root.render(createElement(EditableDocument, {
   detail: {
     title, updatedAt: "2026-12-27T00:00:00.000Z", outline: [], breadcrumb: [{ label: "Plan" }],
     inspectorData: { workspaceId: "ws-1", documentId: `doc-${visit}`, sourceId: "src-1", revisions: [], selectedRevisionNo: revisionNo, headingAliases: [] },
   },
-  markdown: "Body", metadata: {}, revisionId, userId: "user-1", personal: false, standIn: null, backlinks: null,
+  markdown: "Body", metadata, revisionId, userId: "user-1", personal: false, standIn: null, backlinks: null,
 } as never)));
-async function open() {
-  await page();
+async function open(metadata = {}) {
+  await page("Plan", `r-${visit}`, 1, metadata);
   await vi.waitFor(async () => { await pause(); expect(field().disabled).toBe(false); expect(host.querySelector('[aria-label="Content"]')).not.toBeNull(); });
 }
 async function rename(title: string, save = true) {
@@ -149,4 +157,24 @@ it("leaves a rename made somewhere else to whoever made it", async () => {
   await pause();
   expect(asked).toEqual([]);
   expect(toast).not.toHaveBeenCalled();
+});
+
+it("leaves it to them too when their rename is merged with text written here", async () => {
+  await open();
+  theirs = { title: "Renamed elsewhere", markdown: "Body" };
+  await act(async () => { typed.markdown = "Body\n\nMore."; typed.edited(); });
+  await act(async () => { host.querySelector('[aria-label="Content"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true })); });
+  await vi.waitFor(async () => { await pause(); expect(asked).not.toEqual([]); }, 3_000);
+  expect(asked).toEqual(["PATCH Renamed elsewhere"]);
+  await pause(1_050);
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked).toEqual(["PATCH Renamed elsewhere"]);
+});
+
+it("asks nothing on leaving a page nobody changed, whatever its properties call it", async () => {
+  await open({ title: "Another name" });
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked).toEqual([]);
 });
