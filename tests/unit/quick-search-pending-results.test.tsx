@@ -272,3 +272,13 @@ it("restores one query, selected document and scroll offset only after a fresh a
   expect(document.getElementById("quick-search-results")!.parentElement!.scrollTop).toBe(90);
   expect(options()[2]).toContain("Renamed B");
 });
+
+it("says a sign-in has expired, with the way back in, rather than that search is broken", async () => {
+  vi.mocked(fetch).mockResolvedValue(Response.json({ error: { code: "AUTH_REQUIRED", message: "Sign in required." } }, { status: 401 }));
+  const input = await openPalette();
+  await type(input, "pro");
+  const message = [...document.querySelectorAll('[role="status"]')].find((item) => item.textContent?.includes("sign-in"));
+  expect(message?.textContent).toBe("Your sign-in has expired. Sign in again in a new tab, then come back here and try again.");
+  expect(message?.querySelector("a")?.getAttribute("href")).toBe("/login");
+  expect(document.body.textContent).not.toContain("Search is unavailable");
+});

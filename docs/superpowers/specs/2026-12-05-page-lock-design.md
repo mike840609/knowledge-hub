@@ -150,8 +150,9 @@ An editor opened before someone else locked the page keeps autosaving until its 
   a revision conflict.
 - The editor turns read-only at once (no more typing into text that cannot be saved) and says, where the save
   error is shown: "This page was locked while you were editing. Your text is still here and has not been saved.
-  Download your changes, or ask someone to unlock the page and retry." **Retry save** and **Download my changes**
-  stay; **Load latest version** discards, behind the existing confirmation.
+  Unlock the page to save it, or download your changes." **Unlock and save** does both in one press
+  (`2026-12-27-operation-gaps-design.md`, part 2). **Retry save** and **Download my changes** stay; **Load latest
+  version** discards, behind the existing confirmation.
 - If the page is reloaded while locked, it opens read-only and the draft waits in storage. When the page is
   unlocked, the editor opens with the draft over the same base revision and resumes saving it (the existing
   draft-recovery path); over a newer base it is offered as recovered text, as today.

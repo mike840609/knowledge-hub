@@ -4,12 +4,13 @@ import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { DocumentTopbarContext } from "@/components/shell/document-topbar-context";
 import { ResultListSkeleton } from "@/components/knowledge/knowledge-skeletons";
 import { documentShortcutKey, useDocumentShortcuts } from "@/components/knowledge/use-document-shortcuts";
 import { useActionRunner } from "@/components/actions/action-menu";
+import { isSignInExpired, SignInAgain } from "@/components/workspaces/governance-error";
 import { ActionIcon } from "@/components/actions/action-icon";
 import {
   actionGroupLabels,
@@ -105,7 +106,7 @@ export function QuickSearch({
   const [recentsSettledFor, setRecentsSettledFor] = useState<string | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState<ReactNode>("");
   const opener = useRef<HTMLElement | null>(null);
   const keyboardScroll = useRef(false);
   const resultPane = useRef<HTMLDivElement>(null);
@@ -335,7 +336,14 @@ export function QuickSearch({
           signal: controller.signal,
           cache: "no-store",
         });
-        if (!response.ok) throw new Error("Search unavailable");
+        if (!response.ok) {
+          const failure = await response.json().catch(() => null) as { error?: { code: string } } | null;
+          if (controller.signal.aborted) return;
+          if (!isSignInExpired(failure?.error ?? null)) throw new Error("Search unavailable");
+          setHits([]);
+          setMessage(<SignInAgain />);
+          return;
+        }
         const result = await response.json() as QuickResponse;
         if (controller.signal.aborted) return;
         setAnsweredQuery(trimmed);
