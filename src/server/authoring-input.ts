@@ -61,6 +61,23 @@ export function readId(record: Record<string, unknown>, field: string): string {
   return value;
 }
 
+/** A title a page has or had, taken as it is: it is compared with a stored one, never stored. */
+export function readStoredTitle(record: Record<string, unknown>, field: string): string {
+  const value = readString(record, field);
+  if (!value.trim() || value.length > MAX_TITLE_LENGTH) invalid(`Provide ${field} as a document title.`);
+  return value;
+}
+
+/** The body that updates the links to a renamed page: its old title, its title now, and the page the last answer ended with. */
+export function parseTitleLinksInput(body: unknown): { from: string; to: string; after?: string } {
+  const record = readObject(body);
+  return {
+    from: readStoredTitle(record, "from"),
+    to: readStoredTitle(record, "to"),
+    ...(record.after === undefined ? {} : { after: readId(record, "after") }),
+  };
+}
+
 /** `null` and an omitted field both mean the top level; anything else must be an ID. */
 function readOptionalParentId(record: Record<string, unknown>): string | null {
   const value = record.parentId;

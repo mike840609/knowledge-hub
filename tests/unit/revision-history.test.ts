@@ -49,4 +49,10 @@ describe("autosave revision history policy", () => {
     }
     expect(planRevisionHistory(working(), "author", start, "next", "RESTORE").history.activityId).toBe("next");
   });
+
+  it("makes an update of a page's links a named version, and keeps the working one before it", () => {
+    const result = planRevisionHistory(working(), "author", new Date(+start + 0.5 * minute), "next", "LINKS");
+    expect(result).toMatchObject({ preserve: true, history: { state: "CHECKPOINT", reason: "LINKS", name: "Links updated" } });
+    expect(planRevisionHistory(working(), "author", new Date(+start + 0.5 * minute), "next", "RESTORE").history.name).toBeNull();
+  });
 });

@@ -25,6 +25,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { KnowledgeSearchService } from "@/modules/knowledge/application/knowledge-search-service";
 import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
+import { TitleLinkService } from "@/modules/knowledge/application/title-link-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-token-issuer";
@@ -87,6 +88,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
   const hub = new HubKnowledgeCommandServiceImpl(unitOfWork);
   const queries = new KnowledgeQueryServiceImpl(unitOfWork);
   const links = new KnowledgeLinkServiceImpl(unitOfWork);
+  const titleLinks = new TitleLinkService(unitOfWork, hub);
   const documentReadProgress = new DocumentReadProgressService(unitOfWork, queries);
   const personalPreferences = new PersonalPreferencesService(new MariaDbPersonalStore(databasePool), unitOfWork);
   const personal = new PersonalService(new MariaDbPersonalStore(databasePool), queries, unitOfWork);
@@ -157,7 +159,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     personalProfile: new PersonalProfileService(unitOfWork),
     agentContext: new AgentContextService(unitOfWork),
     agentDocuments: new AgentDocumentService(unitOfWork),
-    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, shares, savedShares, reviews, sources, workspaces, search, imports };
+    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, titleLinks, shares, savedShares, reviews, sources, workspaces, search, imports };
 }
 
 export function applicationServices() {

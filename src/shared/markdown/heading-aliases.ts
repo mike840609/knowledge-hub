@@ -12,6 +12,26 @@ export function readHeadingAliases(value: unknown): HeadingAlias[] | undefined {
   if (value.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(isSlug))) return value;
 }
 
+/**
+ * A page's metadata with the aliases of its headings carried from `before` to `after`, for every writer that changes the
+ * text of a stored page. `aliases` is what a page on screen takes over, or `undefined` when nothing is to be said.
+ */
+export function carryHeadingAliases(
+  metadata: Readonly<Record<string, unknown>>,
+  before: string,
+  after: string,
+  update: (before: string, after: string, aliases: HeadingAlias[]) => HeadingAlias[] = updateHeadingAliases,
+): { metadata: Record<string, unknown>; aliases: HeadingAlias[] | undefined; changed: boolean } {
+  const next = { ...metadata };
+  const prior = readHeadingAliases(next.khHeadingAliasesV1);
+  // Something else is stored under the name: it is left alone.
+  if (!prior && next.khHeadingAliasesV1 !== undefined) return { metadata: next, aliases: undefined, changed: false };
+  const aliases = update(before, after, prior ?? []);
+  if (aliases.length) next.khHeadingAliasesV1 = aliases;
+  else if (prior?.length) delete next.khHeadingAliasesV1;
+  return { metadata: next, aliases, changed: aliases.length > 0 || !!prior?.length };
+}
+
 export type AliasHeading = Pick<HeadingRecord, "slug" | "text" | "depth">;
 
 export function parseAliasHeadings(markdown: string): AliasHeading[] {

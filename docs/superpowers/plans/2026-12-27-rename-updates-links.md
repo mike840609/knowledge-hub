@@ -113,7 +113,7 @@ export class TitleLinkService {
 - Test: `tests/unit/title-links-route.test.ts`
 
 **Interfaces:**
-- `parseTitleLinksInput(body: unknown): { from: string; to: string; after?: string }`; titles through `checkedTitle`, `after` through `readId`.
+- `parseTitleLinksInput(body: unknown): { from: string; to: string; after?: string }`; titles through `readStoredTitle` (compared with stored ones, so taken as they are), `after` through `readId`.
 - `GET …/title-links?from=<title>` → `TitleLinksView`; `POST` → `TitleLinksUpdate`.
 
 - [ ] **Step 1: Failing tests**: a missing or over-long `from` is 400; an `after` or route id that is no UUID is 400; the trusted caller is passed on; a `RevisionConflictError` is 409 `REVISION_CONFLICT`.

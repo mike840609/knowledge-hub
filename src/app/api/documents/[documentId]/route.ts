@@ -1,5 +1,5 @@
 import { updateDocumentHeadingAliases } from "@/server/document-heading-aliases";
-import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
+import { carryHeadingAliases } from "@/shared/markdown/heading-aliases";
 import { isImportDocumentBody, parseImportDocumentInput, parseUpdateDocumentInput } from "@/server/authoring-input";
 import { DomainError } from "@/shared/domain/errors";
 import { canonicalizeJsonObject } from "@/modules/knowledge/domain/content";
@@ -46,14 +46,9 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
     // DOCUMENT_ARCHIVED (409). Without it an archived source/document would
     // short-circuit here to a 404, contradicting spec §7.2 (archived write → 409).
     const current = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
-    const metadata = { ...current.metadata };
+    const { metadata, aliases, changed: aliasesChanged } = carryHeadingAliases(current.metadata, current.markdown, input.markdown,
+      (before, after, prior) => updateDocumentHeadingAliases(documentId, before, after, prior));
     if (input.updateMetadataTitle && typeof metadata.title === "string" && metadata.title.trim()) metadata.title = input.title;
-    const prior = readHeadingAliases(metadata.khHeadingAliasesV1);
-    const aliases = prior || metadata.khHeadingAliasesV1 === undefined
-      ? updateDocumentHeadingAliases(documentId, current.markdown, input.markdown, prior ?? [])
-      : undefined;
-    if (aliases?.length) metadata.khHeadingAliasesV1 = aliases;
-    else if (prior?.length) delete metadata.khHeadingAliasesV1;
     const saved = await services.hub.createRevision(caller, {
       documentId,
       ...(input.autosave ? { saveMode: "AUTOSAVE" as const } : {}),
@@ -62,6 +57,6 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
       markdown: input.markdown,
       metadata: canonicalizeJsonObject(metadata),
     });
-    return aliases?.length || prior?.length ? { ...saved, headingAliases: aliases } : saved;
+    return aliasesChanged ? { ...saved, headingAliases: aliases } : saved;
   });
 }
