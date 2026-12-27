@@ -224,7 +224,7 @@ This is an additive provider for the public demo. `local` and `company-sso` are 
 4. The first sign-in creates a Hub user with `emp_id = DEMO-…`, `org_code = DEMO`, and a personal
    workspace. The bottom-left shows the Google profile name (email local-part if Google returns no
    name). `emp_id` is not displayed there.
-5. Sign out from My Space → Insights; the sign-out form is at the bottom of that profile page.
+5. Sign out from the account menu at the bottom left.
 6. Smoke test: `/` → `/login`; Continue with Google → My Space; a share link in a private window;
    a signed-in reply on the share page; `/api/health` stays public; `/s/<token>/open` asks to sign
    in and then opens.

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { auth } from "@/auth";
+import { auth, signOut } from "@/auth";
 import { redirect } from "next/navigation";
 
 vi.mock("@/auth", () => ({
@@ -14,7 +14,7 @@ vi.mock("@/app/demo/demo-workspace", () => ({ DemoWorkspace: () => <div>Demo wor
 
 import DemoPage from "@/app/demo/page";
 import LoginPage from "@/app/login/page";
-import { SignOutForm } from "@/components/auth/sign-out-form";
+import { POST as signOutRoute } from "@/app/api/sign-out/route";
 
 const signedIn = {
   user: { hubUserId: "u1", empId: "DEMO-ABC1234567", orgCode: "DEMO", displayName: "Wang" },
@@ -94,7 +94,15 @@ describe("Google demo auth UI", () => {
     expect(authMock).not.toHaveBeenCalled();
   });
 
-  it("renders the sign-out form", () => {
-    expect(renderToStaticMarkup(<SignOutForm />)).toContain("Sign out");
+  it("ends the session on Google deployments only", async () => {
+    const signOutMock = signOut as unknown as ReturnType<typeof vi.fn>;
+    signOutMock.mockClear();
+    vi.stubEnv("KM_IDENTITY_PROVIDER", "company-sso");
+    expect((await signOutRoute()).status).toBe(404);
+    expect(signOutMock).not.toHaveBeenCalled();
+    vi.stubEnv("KM_IDENTITY_PROVIDER", "google");
+    const ended = await signOutRoute();
+    expect(signOutMock).toHaveBeenCalledExactlyOnceWith({ redirect: false });
+    expect(ended.status).toBe(204);
   });
 });

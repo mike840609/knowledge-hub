@@ -4,16 +4,16 @@ import { SAVING_FIRST, notSavedFirst } from "./organize-messages";
 /**
  * Asked of the open editor before an action works on the saved document: send what is unsaved now, and hand
  * back that save so the action can wait for it. Lock page asked first (page lock design); Duplicate, Download
- * Markdown, Archive and Copy for Agent ask too (operation gaps design, part 1).
+ * Markdown, Archive and Copy for Agent ask too (operation gaps design, part 1), and Sign out, of any open page.
  */
 export const DOCUMENT_FLUSH_EVENT = "kh:document-flush";
-/** `once`: one save is enough, whatever is typed during it. */
-export type DocumentFlushRequest = { documentId: string; once?: boolean; wait: (pending: Promise<unknown>) => void };
+/** `once`: one save is enough, whatever is typed during it. Without `documentId`, whichever document is open. */
+export type DocumentFlushRequest = { documentId?: string; once?: boolean; wait: (pending: Promise<unknown>) => void };
 
 /** The page's last words are not saved, so an action on the saved document would work without them. */
 export class UnsavedDocumentError extends Error {}
 
-async function askOpenEditor(documentId: string, once?: boolean): Promise<PromiseSettledResult<unknown>[]> {
+async function askOpenEditor(documentId: string | undefined, once?: boolean): Promise<PromiseSettledResult<unknown>[]> {
   const pending: Promise<unknown>[] = [];
   window.dispatchEvent(new CustomEvent<DocumentFlushRequest>(DOCUMENT_FLUSH_EVENT, { detail: { documentId, once, wait: (save) => pending.push(save) } }));
   return Promise.allSettled(pending);
@@ -25,12 +25,12 @@ export async function flushOpenEditor(documentId: string): Promise<void> {
 }
 
 /** For what reads or closes the saved document. Throws `UnsavedDocumentError` when the open editor could not save. */
-export async function saveOpenEditor(documentId: string): Promise<void> {
+export async function saveOpenEditor(documentId?: string): Promise<void> {
   if ((await askOpenEditor(documentId)).some((save) => save.status === "rejected")) throw new UnsavedDocumentError("The open document could not be saved.");
 }
 
 /** After this long the reader is told what an action waits for. */
-const SLOW_MS = 800;
+export const SLOW_MS = 800;
 const underWay = new Set<string>();
 
 /**

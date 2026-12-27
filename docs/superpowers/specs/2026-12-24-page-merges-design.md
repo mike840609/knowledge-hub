@@ -76,7 +76,8 @@ parameter is ignored there.
 `/sources/health` redirects to `/sources?sync=folders`: the same folders, now with their status
 and actions. Each folder's health page (`/sources/<id>/health`) is unchanged and stays one click
 from the folder's page ("Check source health"); Sources' header button of that name, which led to
-the overview, goes. `/link-check` redirects straight to `/sources?sync=folders`.
+the overview, goes. *Amended 2026-12-27:* an archived folder's page does not offer it: health is checked for an active
+Source only, and the link answered not found. `/link-check` redirects straight to `/sources?sync=folders`.
 
 ## Not changed
 

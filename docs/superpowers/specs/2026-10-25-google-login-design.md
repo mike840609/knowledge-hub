@@ -187,7 +187,18 @@ is additive and only runs when `KM_IDENTITY_PROVIDER === "google"`:
   need `accounts.google.com`.
 - `src/components/auth/sign-out-button.tsx`: a small form with a server action calling
   `signOut({ redirectTo: "/login" })`; placed in the profile page (or the account area of the app
-  shell). No client-side auth JavaScript is required.
+  shell). No client-side auth JavaScript is required. *Amended 2026-12-27:* Sign out is the last row of the
+  account menu, not the foot of Insights, where nobody looks for it. The menu needs JavaScript, as the rest of it does.
+  A document or a new document's draft may be open there, so the page takes no more input and what is unsaved is saved
+  first ([operation gaps](2026-12-27-operation-gaps-design.md), part 1); if that fails, or takes more than 15 seconds,
+  the reader stays signed in and is told. The menu then posts to `/api/sign-out`, which clears the session cookie, and
+  loads `/login`. The route skips the gate: an expired session is what it asks for. What leaving a page already ends
+  without asking (an import under way, a comment being edited) signing out ends too, as following any link does.
+- *Amended 2026-12-27:* **only a page load renews the session.** Auth.js renews the cookie on every signed-in answer its
+  middleware gives, and a signed token cannot be revoked, so the answer to a request still under way at sign-out (the
+  sidebar reading itself again, an import being abandoned, another tab) signed the reader back in behind the sign-in
+  page. The middleware now drops the renewed cookie from every answer but a document's. A session therefore ends seven
+  days after the last page load, not after the last request.
 - The login page is the only new public page; there is no registration form.
 - The bottom-left account menu shows `users.name` (Google profile name, then email local-part, then
   `Demo user`). `emp_id` is not shown in the shell; it is passed only to the feedback report. The

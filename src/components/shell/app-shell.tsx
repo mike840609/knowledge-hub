@@ -59,6 +59,7 @@ function WorkspaceSidebarContent({
         <UserMenu
           identityName={model.identityName}
           identityEmpId={model.identityEmpId}
+          canSignOut={model.canSignOut}
           workspaceId={workspaceId}
           compact={compact}
           insightsHref={!compact ? workspacePath(workspaceId, "/profile") : undefined}

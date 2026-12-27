@@ -27,6 +27,10 @@ Move the document tree higher in the expanded workspace sidebar without shrinkin
 
 Personal desktop has Search and Home above Knowledge, not counting the existing workspace switcher when teams are enabled. The personal drawer also keeps its Inbox row. On teams, keep the workspace switcher and Search, with no empty Primary landmark when there are no primary links. Do not add a second rail, a tab strip, or a footer row.
 
+*Amended 2026-12-27:* Home's Tasks section, which held one fixed sentence under that link, lists the three most
+recently completed task results (title, agent, time), or says that saved tasks appear there. A failed read says so and
+never blocks Home.
+
 ## States and interaction
 
 - Title reads `Knowledge` normally; while visiting one of the destinations it reads `Knowledge / Graph`, `Knowledge / Sources`, or `Knowledge / Shares`. Visible text communicates location when closed. Match exact paths and slash-delimited descendants within the current workspace. Only exact links have `aria-current="page"`; a parent destination on a child URL uses `aria-current="location"`. Query strings do not change the route family. Home is not current on Tasks.
