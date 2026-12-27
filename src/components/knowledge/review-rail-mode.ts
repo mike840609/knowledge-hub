@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { REVIEW_ITEM_PARAGRAPH, REVIEW_PATH } from "@/shared/markdown/remark-review-paths";
 
 const DOCUMENT = ".kh-review-document";
@@ -30,16 +30,6 @@ export function watchReviewRail(onChange: () => void): () => void {
   };
 }
 
-export function useReviewRailInline(): boolean {
-  const [inline, setInline] = useState(false);
-  useEffect(() => {
-    const update = () => setInline(reviewRailInline());
-    update();
-    return watchReviewRail(update);
-  }, []);
-  return inline;
-}
-
 /** As long as `.kh-reading-column`'s margin takes to slide (120ms in globals.css), and a frame over. */
 const SETTLE_MS = 200;
 const BLOCK = `[${REVIEW_PATH}],li[${REVIEW_ITEM_PARAGRAPH}]`;
@@ -56,7 +46,7 @@ const BLOCK = `[${REVIEW_PATH}],li[${REVIEW_ITEM_PARAGRAPH}]`;
  */
 export function holdReadingPlace(reading: HTMLElement | null, place?: Element | null): void {
   const article = reading?.querySelector<HTMLElement>("[data-review-document]");
-  const scroller = article?.closest<HTMLElement>(".kh-document-pane") ?? document.scrollingElement;
+  const scroller = article?.closest<HTMLElement>(".kh-document-pane, #kh-workspace-main") ?? document.scrollingElement;
   if (!article || !scroller || !reviewRailInline()) return;
   const selection = window.getSelection();
   const range = selection?.rangeCount && !selection.isCollapsed && article.contains(selection.getRangeAt(0).commonAncestorContainer) ? selection.getRangeAt(0).cloneRange() : null;
@@ -75,12 +65,34 @@ export function holdReadingPlace(reading: HTMLElement | null, place?: Element | 
 }
 
 /**
- * The rail's open state, set only through what holds the reader's place (`holdReadingPlace`).
+ * Whether the discussions are shown, and as what: a rail beside the article, or a drawer over it. `change` sets it
+ * through what holds the reader's place (`holdReadingPlace`); `opens` says, once, whether they open with the document.
+ *
+ * The two are kept apart, because a rail never turns into a drawer by itself: where its room goes (a side peek, Details,
+ * a narrower window) it steps aside, and it is back with the room. A drawer is only ever asked for; one that gets the
+ * room is a rail from then on (2026-12-27-ui-review-fixes-design.md §8).
+ *
  * `holdAt` names the paragraph to hold should the rail open in this frame: a paragraph's button
  * opens it through paths (`changeOpen`, the Drawer's `onOpenChange`) that take no argument for it.
  */
-export function useReviewRailOpen(readingRef: RefObject<HTMLElement | null>) {
-  const [open, setOpen] = useState(false);
+export function useReviewRailOpen(readingRef: RefObject<HTMLElement | null>, opens?: () => boolean) {
+  const [state, setState] = useState({ inline: false, rail: false, drawer: false });
+  const arrival = useRef(opens);
+  // Before the first paint, on a page just hydrated as on one just navigated to: what opens with the document moves nothing.
+  useLayoutEffect(() => {
+    const inline = reviewRailInline();
+    // The root layout's pre-paint script may have made the rail's room already. From here the attributes are React's,
+    // which rendered neither and would leave them standing.
+    const reviewed = readingRef.current?.closest(DOCUMENT);
+    reviewed?.removeAttribute("data-review-open");
+    reviewed?.removeAttribute("data-review-inline");
+    setState({ inline, rail: arrival.current?.() ?? false, drawer: false });
+    return watchReviewRail(() => {
+      const now = reviewRailInline();
+      setState((last) => now === last.inline ? last : { inline: now, rail: last.rail || last.drawer, drawer: false });
+    });
+  }, [readingRef]);
+  const open = state.inline ? state.rail : state.drawer;
   const current = useRef(open);
   current.current = open;
   const place = useRef<Element | null>(null);
@@ -88,13 +100,13 @@ export function useReviewRailOpen(readingRef: RefObject<HTMLElement | null>) {
     if (next !== current.current) holdReadingPlace(readingRef.current, place.current);
     place.current = null;
     current.current = next;
-    setOpen(next);
+    setState((last) => last.inline ? { ...last, rail: next } : { ...last, drawer: next });
   }, [readingRef]);
   const holdAt = useCallback((element: Element) => {
     place.current = element;
     requestAnimationFrame(() => { place.current = null; });
   }, []);
-  return [open, change, holdAt] as const;
+  return { open, inline: state.inline, change, holdAt };
 }
 
 /**

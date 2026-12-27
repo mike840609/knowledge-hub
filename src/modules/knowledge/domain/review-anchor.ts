@@ -1,4 +1,4 @@
-import type { Nodes } from "mdast";
+import type { Blockquote, Nodes, Paragraph } from "mdast";
 import { parseMarkdown } from "@/shared/markdown/parse";
 import { applyBlockLinks } from "@/shared/markdown/remark-block-links";
 import { replaceWikiLinks, shownText } from "./replace-wiki-links";
@@ -38,6 +38,14 @@ function safeInline(node:Nodes):boolean {
   if(node.type==="html" && !isLineBreakHtml(node.value) && !isCommentHtml(node.value)) return false;
   return !("children" in node) || node.children.every(n=>safeInline(n as Nodes));
 }
+/** A callout's marker is in its opening paragraph's text and not on the page. So is the line break that ends its
+ * line, soft in its own text or hard as a node beside it: like any other, one space of that text. */
+function markerLength(quote:Blockquote):number {
+ const marker=calloutMarker(quote);
+ if(!marker) return 0;
+ const broken=(quote.children[0] as Paragraph).children[1]?.type==="break";
+ return (marker.text+(broken?"\n":"")).replace(/[\t\n\r ]+/g," ").length;
+}
 export function projectReviewBlocks(markdown:string):CanonicalReviewBlock[] {
  const result:CanonicalReviewBlock[]=[];
  function walk(node:Nodes,path:number[],hidden=0) {
@@ -53,9 +61,7 @@ export function projectReviewBlocks(markdown:string):CanonicalReviewBlock[] {
      const selectable=code || (leaves.has(node.type) && text!=="" && "children" in node && node.children.every(n=>safeInline(n as Nodes)));
      result.push({path,kind:node.type as ReviewAnchor["blockKind"],text,selectable,hidden});
    }
-   // A callout's marker is in its opening paragraph's text and not on the page; the marker's line
-   // break is, like any other, one space of that text.
-   const marker=node.type==="blockquote"?calloutMarker(node)?.text.replace(/[\t\n\r ]+/g," ").length??0:0;
+   const marker=node.type==="blockquote"?markerLength(node):0;
    if("children" in node) node.children.forEach((n,i)=>walk(n as Nodes,[...path,i],i===0?marker:0));
  }
  const tree=parseMarkdown(markdown);

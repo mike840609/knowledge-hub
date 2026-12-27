@@ -44,13 +44,14 @@ test("keeps an active doc under an archived source readable in archived mode", a
     new RegExp(`/w/${QUERY_MASTER_WORKSPACE}/knowledge/${ARCHIVED_SOURCE}/${ARCHIVED_ACTIVE_DOCUMENT}\\?includeArchived=true`),
   );
 
+  // The address without the flag leads to the same page, which says that the source is what was archived.
   const plainUrl = page.url().replace("?includeArchived=true", "");
   await page.goto(plainUrl);
-  await expect(page.getByRole("heading", { name: "Not found or no access" })).toBeVisible();
-  // The persistent sidebar Tree may still list the node, so scope absence to
-  // the Document region: no heading and no article body for the gated doc.
-  await expect(page.getByRole("heading", { name: ARCHIVED_ACTIVE_TITLE })).toHaveCount(0);
-  await expect(page.locator("article").getByText(ARCHIVED_ACTIVE_BODY, { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(`${plainUrl}?includeArchived=true`);
+  await expect(page.getByRole("heading", { name: ARCHIVED_ACTIVE_TITLE })).toBeVisible();
+  const line = page.locator("main [data-archived-line]");
+  await expect(line).toContainText("This document’s source is archived.");
+  await expect(line.getByRole("button", { name: "Restore" })).toHaveCount(0);
 });
 
 test("switching to an archived Source preserves archived mode", async ({ page }) => {

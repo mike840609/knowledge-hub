@@ -22,6 +22,7 @@ import { LinkedImageScope, MarkdownImage } from "./markdown-image";
 import { MARKDOWN_PROSE } from "./markdown-prose";
 import type { RenderedLinks } from "./rendered-links";
 import { remarkKnowledgeLinks, WIKILINK_ANCHOR, WIKILINK_FRAGMENT, WIKILINK_TARGET } from "./remark-knowledge-links";
+import { isWrittenAddress, WRITTEN_ADDRESS_CLASS } from "./written-address";
 
 /** At module scope, so a client re-render keeps each table (its sideways scroll, its focus); and without react-markdown's
  * `node`, so the hast subtree is not serialised into the RSC payload. */
@@ -188,7 +189,7 @@ function MarkdownLink(props: DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorEl
         href={href}
         target="_blank"
         rel="noreferrer noopener"
-        className={PROSE_LINK_CLASS}
+        className={isWrittenAddress(children) ? `${PROSE_LINK_CLASS} ${WRITTEN_ADDRESS_CLASS}` : PROSE_LINK_CLASS}
       >
         {children}
         <ExternalLink className="ml-0.5 inline h-3 w-3 shrink-0" aria-hidden="true" />

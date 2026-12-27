@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * "Open in Knowledge Hub" from a shared page (folder share spec §4): the page asks the one read
  * projection where to go. A folder page passes the document being read as `?d=`; the service opens
  * it when it is still reachable, else the landing document, and hands that id to
- * `sharePlatformDestination`, which grants nothing.
+ * `sharePlatformDestination`, which grants nothing, with where a reader without access to it goes
+ * instead: the Hub's own reader of the link, on the same document (2026-12-27 UI review fixes §5).
  */
 const fixture = vi.hoisted(() => ({
   target: vi.fn(),
@@ -40,13 +41,13 @@ describe("/s/:token/open for a folder link", () => {
     fixture.target.mockResolvedValue({ kind: "FOLDER", documentId: inFolder });
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${inFolder}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, undefined);
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, `/w/personal/shares/tok?d=${urlCode(inFolder)}`, {}, undefined);
   });
 
   it("opens the landing document the one read chose when the requested one is no longer reachable", async () => {
     await expect(open(inFolder)).rejects.toThrow(`redirect:/w/ws/knowledge/src/${landing}`);
     expect(fixture.target).toHaveBeenCalledWith("tok", inFolder);
-    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, "personal", {}, undefined);
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, landing, `/w/personal/shares/tok?d=${urlCode(landing)}`, {}, undefined);
   });
 
   it("opens the landing document without `?d=`", async () => {
@@ -54,9 +55,9 @@ describe("/s/:token/open for a folder link", () => {
     expect(fixture.target).toHaveBeenCalledWith("tok", undefined);
   });
 
-  it("lands in the reader's own home when the folder holds no document", async () => {
+  it("opens a folder that holds no document in the Hub's share reader, which says so", async () => {
     fixture.target.mockResolvedValue({ kind: "FOLDER", documentId: null });
-    await expect(open()).rejects.toThrow("redirect:/w/personal/home");
+    await expect(open()).rejects.toThrow(/redirect:\/w\/personal\/shares\/tok$/);
     expect(fixture.destination).not.toHaveBeenCalled();
   });
 
@@ -77,6 +78,8 @@ describe("/s/:token/open for a document link", () => {
     fixture.target.mockResolvedValue({ kind: "DOCUMENT", documentId: "linked-doc" });
     await expect(open()).rejects.toThrow("redirect:/w/ws/knowledge/src/linked-doc");
     expect(fixture.target.mock.calls).toEqual([["tok", undefined]]);
+    // A document link's reader takes no `?d=`: it would be refused there.
+    expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, "linked-doc", "/w/personal/shares/tok", {}, undefined);
   });
 
   it("refuses any `?d=`, even a well-formed one", async () => {
@@ -144,5 +147,15 @@ it("takes a public folder discussion to the ordinary document access check", asy
   await expect(OpenSharedDocument({
     params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: urlCode(inFolder), thread }),
   })).rejects.toThrow("redirect:");
-  expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, "personal", {}, thread);
+  expect(fixture.destination).toHaveBeenCalledWith({ identity: { id: "reader" } }, inFolder, `/w/personal/shares/tok?d=${urlCode(inFolder)}&thread=${thread}`, {}, thread);
+});
+
+it.each(["LINK", "NAMED"])("leaves a discussion behind with the %s folder document it was on, when that one is not reachable any more", async (audience) => {
+  const thread = "0192f3a4-5b6c-7d8e-9f01-0000000000aa";
+  const reader = `/w/personal/shares/tok?d=${urlCode(landing)}`;
+  fixture.target.mockResolvedValue({ kind: "FOLDER", audience, documentId: landing });
+  fixture.destination.mockImplementation(async (_caller: unknown, _documentId: string, fallback: string) => fallback);
+  await expect(OpenSharedDocument({
+    params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ d: urlCode(inFolder), thread }),
+  })).rejects.toThrow(new Error(`redirect:${reader}`));
 });

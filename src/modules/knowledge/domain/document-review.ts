@@ -42,6 +42,17 @@ export function projectReviewComment(comment:ReviewComment,callerUserId?:string|
 }
 /** Every comment in it was deleted by its author: there is nothing left to discuss, and it is listed for no one. */
 export function isRetractedThread(comments:ReviewComment[]):boolean { return comments.length>0 && comments.every(comment=>!!comment.deletedAt); }
+type WaitingThread = { id:string; status:ReviewStatus; visibility:ReviewVisibility; comments:readonly { authorUserId:string; visibility:ReviewVisibility; deleted?:boolean }[] };
+/**
+ * The discussions that want the owner: open, not ones the owner has hidden, and where the last
+ * word that stands is someone else's. One the owner started, or answered, waits for a reader.
+ */
+export function awaitingOwner(threads:readonly WaitingThread[],ownerId:string|null):string[] {
+  const last=(thread:WaitingThread)=>thread.comments.filter(comment=>comment.visibility==="VISIBLE"&&!comment.deleted).at(-1);
+  return threads.filter(thread=>thread.status==="OPEN"&&thread.visibility==="VISIBLE"&&last(thread)?.authorUserId!==ownerId).map(thread=>thread.id);
+}
+/** What an owner's page knows of its discussions before they load: which await them, whether `?thread=` names one of the document's, and whether passages will be marked in the text. */
+export type ReviewArrival = { awaiting:string[]; asked:boolean; marked:boolean };
 function baseThread(thread:ReviewThread, currentAnchor:CurrentAnchorProjection):Omit<ReviewThreadView,"comments"> {
   return {id:thread.id, status:thread.status, createdAt:thread.createdAt, updatedAt:thread.updatedAt, currentAnchor:currentAnchor.match==="OUTDATED"?{match:"OUTDATED"}:{match:currentAnchor.match,...(currentAnchor.anchor?{anchor:copyReviewAnchor(currentAnchor.anchor)}:{})}};
 }

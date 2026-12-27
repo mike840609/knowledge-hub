@@ -212,7 +212,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     flex: none;
     margin: auto;
   }
-  figure[data-mermaid][data-diagram-window="drawn"] > details {
+  /* Wider than the column and no heavier than others: shown in its whole height, over the same row. */
+  figure[data-mermaid][data-diagram-wide] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(2rem, auto);
+  }
+  figure[data-mermaid]:is([data-diagram-window="drawn"], [data-diagram-wide]) > details {
     grid-area: 2 / 1;
     min-width: 0;
   }
@@ -220,7 +226,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   [data-inline-code-preview] .kh-diagram-expand {
     margin-right: 6rem;
   }
-  figure[data-mermaid][data-diagram-window] > details > summary {
+  figure[data-mermaid]:is([data-diagram-window], [data-diagram-wide]) > details > summary {
     width: fit-content;
   }
 }
@@ -781,6 +787,31 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   animation: kh-peek-expand theme("transitionDuration.160") theme("transitionTimingFunction.out");
 }
 
+/* A navigation that is taking long (`navigation-progress.tsx`): a line along the window's top, over everything,
+   that a segment runs through. Standing still, under reduced motion, it is the whole line. */
+.kh-navigation-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 110;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.kh-navigation-progress[data-navigation-late]::before {
+  content: "";
+  display: block;
+  height: 100%;
+  background: var(--kh-primary);
+  animation: kh-navigation-line 1.2s ease-in-out infinite;
+}
+@keyframes kh-navigation-line {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@media (forced-colors: active) {
+  .kh-navigation-progress[data-navigation-late]::before { background: Highlight; }
+}
+
 /* A toast is an overlay too (§9): it rises into the corner rather than appearing there, and leaves
    faster than it arrives. Unmounting waits for the exit animation (`toast.tsx`), so the reduced-motion
    rule below shortens the wait along with the motion. */
@@ -961,8 +992,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   :root { --kh-copy-clearance: 40px; }
   .kh-control { min-height: 40px; }
   .kh-icon-control { min-width: 40px; }
+  /* Under 16px, Safari on an iPhone zooms the page when the field is focused, and leaves it so. */
+  .kh-field { font-size: 16px; }
+  .kh-field:not(textarea) { min-height: 40px; }
   .kh-row-action { opacity: 1; }
-  .kh-tree-row-actions { right: 44px; }
+  /* Nothing hovers, so these stand over the name for good: the menu alone, which holds the other two. */
+  .kh-tree-row-actions .kh-row-shortcut { display: none; }
   .kh-tree-document-link, .kh-tree-folder-button { padding-inline-end: 48px; }
 }
 /* The fixed gutter covered the first characters of every line on a phone; the format bar's
@@ -1030,9 +1065,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    widened. On touch the marker's hit area grows to 40px around the same pill, which needs 8px more
    of margin; the left stays the reading column's. */
 .kh-share-page .kh-review-reading article[data-review-document] { padding-inline-end: 40px; }
-/* In the workspace the margin is made only for an article that has a marker to put in it. The
-   article sits inside the editor's press area, so it is a descendant, not a direct child. */
-.kh-document-pane .kh-review-reading:has([data-review-marker]) article[data-review-document] { padding-inline-end: 40px; }
+/* In the workspace the margin is made only for an article that has a marker to put in it, and from the
+   page's first frame where the server says there will be one (`data-review-marked`): made as the
+   discussions load, it wraps the text again under the reader. The article sits inside the editor's press
+   area, so it is a descendant, not a direct child. */
+.kh-document-pane :is(.kh-review-document[data-review-marked] .kh-review-reading, .kh-review-reading:has([data-review-marker])) article[data-review-document] { padding-inline-end: 40px; }
 @media (pointer: coarse) {
   [data-review-marker]::before { content: ""; position: absolute; inset: -8px; border-radius: 999px; }
 }
@@ -1159,7 +1196,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
      the bar of a folder with no document does, its tree button and brand over the tree's column. */
   .kh-share-folder-bar { margin-inline-start: calc(-1 * var(--kh-tree-rail)); }
   /* Two classes: the plain `.kh-share-page` room below is declared later and would otherwise win. */
-  .kh-share-page.kh-share-folder { --kh-outline-room: calc((100vw - var(--kh-tree-rail) - theme("maxWidth.reading")) / 2); }
+  .kh-share-page.kh-share-folder { --kh-outline-room: calc((var(--kh-share-width) - var(--kh-tree-rail) - theme("maxWidth.reading")) / 2); }
 }
 @media (min-width: 82rem) and (max-width: 97.99rem) {
   .kh-share-folder .kh-share-outline-rail { display: none; }
@@ -1176,6 +1213,30 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-share-folder:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline-rail { display: none; }
   .kh-share-folder:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline > .kh-outline-inline { display: block; }
 }
+/* In the Hub (`/shares/<token>`) the page is a pane beside the sidebar, whose width is the reader's to set. There the pane's
+   own width says whether the outline fits, by the same four measures. */
+#kh-workspace-main .kh-share-page { container: kh-share / inline-size; --kh-share-width: 100cqi; }
+@container kh-share (max-width: 81.99rem) {
+  .kh-share-page .kh-share-outline-rail { display: none; }
+  .kh-share-page .kh-share-outline > .kh-outline-inline { display: block; }
+}
+@container kh-share (max-width: 87.99rem) {
+  .kh-share-page:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline-rail { display: none; }
+  .kh-share-page:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline > .kh-outline-inline { display: block; }
+}
+@container kh-share (max-width: 97.99rem) {
+  .kh-share-folder .kh-share-outline-rail { display: none; }
+  .kh-share-folder .kh-share-outline > .kh-outline-inline { display: block; }
+}
+@container kh-share (max-width: 103.74rem) {
+  .kh-share-folder:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline-rail { display: none; }
+  .kh-share-folder:has(.kh-review-document[data-review-inline][data-review-open]) .kh-share-outline > .kh-outline-inline { display: block; }
+}
+/* There the text scrolls in the pane, and what is `fixed` in it goes along. A shared folder's tree is held at the pane's top
+   by a box of no height around it, and is as high as the pane, which is a container so that its height can be asked for. */
+@media screen { #kh-workspace-main:has(.kh-shared-folder-pin) { container-type: size; } }
+.kh-shared-folder-pin { position: sticky; top: 0; z-index: 30; height: 0; contain: layout; }
+@media (min-width: 640px) { .kh-shared-folder-pin > .kh-shared-folder-tree { height: calc(100cqb - 3.5rem); } }
 /* A heading jumped to lands below the pinned bar (57px), with 15px above it, not under the bar.
    72px is also inside the outline's 96px reading line, so the entry clicked is the one highlighted (spec §3). */
 .kh-share-page article[data-review-document] :is(h1, h2, h3, h4, h5, h6) { scroll-margin-top: 4.5rem; }
@@ -1193,9 +1254,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    needs. The outline moves above the article while the rail is open. Content following the article
    stays at the article's width. */
 .kh-document-pane .kh-reading-column {
-  margin-inline: max(0px, calc((100% - theme("maxWidth.reading")) / 2)) auto;
+  /* The column's left edge, and what the outline at its right takes of the pane (nothing here). */
+  --kh-outline-side: 0px;
+  --kh-column-start: calc((100% - theme("maxWidth.reading")) / 2);
+  margin-inline: max(0px, var(--kh-column-start)) auto;
   transition: margin-inline-start 120ms ease-out;
 }
+/* Until the discussions are known nothing slides: a rail that opens with the document is there in its first frame. */
+.kh-document-pane:has(.kh-review-document:not([data-review-ready])) :is(.kh-reading-column, .kh-outline-hang) { transition: none; }
 /* The path starts with the reading column. Extend its end across any right-hand outline
    slot to the edge of the scrollable pane, which is measured independently of Details. */
 .kh-document-pane .kh-document-toolbar {
@@ -1221,14 +1287,20 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-crumb-last { display: none; }
   .kh-crumb-first { flex: 0 1 auto; min-width: 0; }
 }
+/* The outline's slot stays where it is while the rail is open, unseen, and the rail is drawn over it: the edge above is a
+   share (`%`) of the room beside that slot. Taken away, it gave the column a wider room to be centred in, and the slide
+   to the same place set off from 112px beside it (2026-12-27-ui-review-fixes-design.md §2). */
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column {
-  margin-inline-start: max(0px, min(calc((100% - theme("spacing.56") - theme("maxWidth.reading")) / 2), calc(100% - theme("maxWidth.reading") - 320px)));
+  --kh-column-start: min(calc((100% - theme("maxWidth.reading")) / 2), calc(100% + var(--kh-outline-side) - theme("maxWidth.reading") - 320px));
 }
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column:where(:not(.kh-document-toolbar)) {
-  max-width: min(theme("maxWidth.reading"), calc(100% - theme("spacing.56")));
+  max-width: min(theme("maxWidth.reading"), calc(100% + var(--kh-outline-side) - theme("spacing.56")));
 }
-.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column:has(> .kh-review-document) { max-width: calc(theme("maxWidth.reading") + 320px); }
-.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-rail { display: none; }
+.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column:has(> .kh-review-document) {
+  width: calc(100% + var(--kh-outline-side));
+  max-width: calc(theme("maxWidth.reading") + 320px);
+}
+.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-rail { visibility: hidden; }
 /* Full width (page-chrome spec, 2026-11-20): the reader's own choice, set on the pane by the document page. The
    column fills the pane, its left padding keeps the editor's 56px block gutter inside it, and the outline moves
    to the right rail at every width (a column that fills the pane has no left margin to hang it from). While the
@@ -1259,10 +1331,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
     max-width: none;
   }
-  /* A page with a passage marker pads the article's end by 40px for it (`.kh-review-reading:has([data-review-marker])`
+  /* A page with a passage marker pads the article's end by 40px for it (`data-review-marked` and `[data-review-marker]`
      above); the disclosure above the article, a column of its own, keeps that margin so its box still ends where the
      text does. The bare disclosure is inside the article and has the padding already. */
-  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])):has(.kh-review-reading [data-review-marker]) .kh-outline-inline.kh-reading-column > details {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])):has(.kh-review-document[data-review-marked], .kh-review-reading [data-review-marker]) .kh-outline-inline.kh-reading-column > details {
     margin-inline-end: 40px;
   }
 }
@@ -1276,16 +1348,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    is 0 — a 976px pane leaves a 752px column and 24px for the gutter. There the
    column's own left padding makes up what its margin lacks, up to 56px: `3.5rem - margin`, never below the 24px
    it has. It is the column, not the editor, so reading and editing keep one left edge; the text's right edge
-   does not move. Each margin is the one the rules above give, in the same `100%` (padding resolves against the
-   same containing block as margin), so opening the comments rail keeps the text where it was. */
+   does not move. The margin is the one the rules above give, so opening the comments rail keeps the text where it was. */
 @container kh-document (min-width: 60rem) {
   .kh-document-pane .kh-reading-column {
-    padding-inline-start: clamp(theme("spacing.6"), calc(theme("spacing.14") - (100% - theme("maxWidth.reading")) / 2), theme("spacing.14"));
+    --kh-outline-side: theme("spacing.56");
+    padding-inline-start: clamp(theme("spacing.6"), calc(theme("spacing.14") - var(--kh-column-start)), theme("spacing.14"));
     /* With the margin, so where the two add up to 56px the text holds still while the rail slides in. */
     transition: margin-inline-start 120ms ease-out, padding-inline-start 120ms ease-out;
-  }
-  .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column {
-    padding-inline-start: clamp(theme("spacing.6"), calc(theme("spacing.14") - min(calc((100% - theme("spacing.56") - theme("maxWidth.reading")) / 2), calc(100% - theme("maxWidth.reading") - 320px))), theme("spacing.14"));
   }
 }
 /* A pane that holds outline, article and rail (224 + 860 + 320 = 1404px, 88rem) shows the outline on the
@@ -1297,7 +1366,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 /* The left-hung outline steps off the article into the room the centred column leaves: up to 56px more
    (96px from the text), only as far as leaves 16px to the pane's or window's edge, so it does not crowd the
    article while the far side stands empty. The room is the column's left margin, said in the units each
-   page has: the pane is a container, the shared page is the window. The variables stay unregistered so
+   page has: the pane is a container, as a shared page is in the Hub, and elsewhere that page is the window. The variables stay unregistered so
    `cqi` resolves where they are used, against the pane; an `@property` would resolve it on the pane itself. */
 .kh-outline-hang {
   margin-right: clamp(0px, var(--kh-outline-room) - var(--kh-outline-slot) - theme("spacing.4"), theme("spacing.14"));
@@ -1307,15 +1376,15 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) {
   --kh-outline-room: min(calc((100cqi - theme("maxWidth.reading")) / 2), calc(100cqi - theme("maxWidth.reading") - 320px));
 }
-.kh-share-page { --kh-outline-room: calc((100vw - theme("maxWidth.reading")) / 2); --kh-outline-slot: theme("spacing.52"); }
+.kh-share-page { --kh-share-width: 100vw; --kh-outline-room: calc((var(--kh-share-width) - theme("maxWidth.reading")) / 2); --kh-outline-slot: theme("spacing.52"); }
 .kh-share-page:has(.kh-review-document[data-review-inline][data-review-open]) {
-  --kh-outline-room: min(calc((100vw - theme("maxWidth.reading")) / 2), calc(100vw - theme("maxWidth.reading") - 320px));
+  --kh-outline-room: min(calc((var(--kh-share-width) - theme("maxWidth.reading")) / 2), calc(var(--kh-share-width) - theme("maxWidth.reading") - 320px));
 }
 /* A folder page's room is beside the tree, with the comments rail open as without it. One class more
    than the rule above, which would otherwise win and measure the room from the window's edge. */
 @media (min-width: 640px) {
   .kh-share-page.kh-share-folder:has(.kh-review-document[data-review-inline][data-review-open]) {
-    --kh-outline-room: min(calc((100vw - var(--kh-tree-rail) - theme("maxWidth.reading")) / 2), calc(100vw - var(--kh-tree-rail) - theme("maxWidth.reading") - 320px));
+    --kh-outline-room: min(calc((var(--kh-share-width) - var(--kh-tree-rail) - theme("maxWidth.reading")) / 2), calc(var(--kh-share-width) - var(--kh-tree-rail) - theme("maxWidth.reading") - 320px));
   }
 }
 @container kh-document (min-width: 88rem) {
@@ -1325,9 +1394,8 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-document-pane .kh-outline-rail,
   .kh-document-pane .kh-outline-inline,
   .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-outline-inline { display: none; }
-  .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column {
-    margin-inline-start: max(0px, min(calc((100% - theme("maxWidth.reading")) / 2), calc(100% - theme("maxWidth.reading") - 320px)));
-  }
+  /* The outline hangs in the column's own margin here and takes no room beside it. */
+  .kh-document-pane .kh-reading-column { --kh-outline-side: 0px; }
   .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column:where(:not(.kh-document-toolbar)) {
     max-width: theme("maxWidth.reading");
   }
@@ -1368,15 +1436,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 .kh-review-document[data-review-inline] .kh-review-thread-list[data-positioned] > [data-review-draft] { z-index: 1; }
 
 /* A table is shown whole, in the reader and the editor alike, and never scrolls up and down in a box of its own.
-   It is the container its cells ask about. Where the column is wide (40rem and over) a long word wraps
-   anywhere, so nothing spills sideways. Where it is narrow a word is kept whole (`break-word` does not shrink
-   a column below its longest word), and a table that still does not fit scrolls sideways, and only sideways.
-   Wide, the table never overflows, so the same rule means no scrollbar. The region's `overflow-x` also rounds
-   the corners. */
+   A word is kept whole at every width: `break-word` does not shrink a column below its longest word, so a table whose
+   words do not fit scrolls sideways, and only sideways. (`anywhere` cut "Refresh" in two beside a column with room to
+   spare.) The region's `overflow-x` also rounds the corners. */
 .kh-markdown-table {
   @apply my-4 w-full rounded-md;
   border: 1px solid var(--kh-table-border);
-  container: kh-table / inline-size;
   overflow-x: auto;
   overflow-y: hidden;
 }
@@ -1390,7 +1455,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   vertical-align: top;
   overflow-wrap: break-word;
 }
-@container kh-table (min-width: 40rem) {
+/* A web address written out is no word (`written-address.ts`). */
+.kh-markdown-table .kh-written-address { overflow-wrap: anywhere; }
+/* Paper does not scroll: there a word is cut rather than its end lost. */
+@media print {
   .kh-markdown-table table :is(th, td) { overflow-wrap: anywhere; }
 }
 .kh-markdown-table table tr > :last-child { border-right: 0; }
@@ -1535,6 +1603,35 @@ body:has(.kh-selection-toolbar [role="menu"]:not([hidden])) :is(.kh-block-gutter
 
 .kh-tree-drag-source, .kh-tree-drop-into { background-color: var(--kh-bg-selected); }
 
+/* The expanded sidebar is as wide as its reader made it: the root layout's script sets the stored width before the first
+   paint, `nav-width-handle.tsx` after that. The handle stands on the sidebar's edge and mostly over the page's own
+   margin beside it, so it covers neither the tree's scrollbar nor a row's menu. */
+:root { --kh-nav-width: 272px; }
+.kh-nav-width { width: var(--kh-nav-width); }
+.kh-nav-width-handle {
+  position: absolute;
+  z-index: 20;
+  inset-block: 0;
+  right: -7px;
+  width: 9px;
+  cursor: col-resize;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.kh-nav-width-handle::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: 1px;
+  width: 2px;
+  transition: background-color 120ms ease-out;
+}
+.kh-nav-width-handle:hover::after { background-color: var(--kh-border-strong); }
+.kh-nav-width-handle:is([data-dragging], :focus-visible)::after { background-color: var(--kh-primary); }
+@media (pointer: coarse) { .kh-nav-width-handle { right: -22px; width: 24px; } }
+@media (forced-colors: active) { .kh-nav-width-handle:is(:hover, [data-dragging], :focus-visible)::after { background-color: Highlight; } }
+
 /* Reserve the stored desktop rail width while React restores the navigation controls. */
 :root[data-nav-collapsed="true"] [data-nav-restoring] {
   width: theme("spacing.12");
@@ -1562,6 +1659,7 @@ html[data-initial-focus] .kh-document-pane .kh-reading-column :is(p, ul, ol, dl,
 .kh-document-pane[data-focused-reading] .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6) {
   max-width: none;
 }
+.kh-document-pane[data-focused-reading] .kh-reading-column { --kh-outline-side: 0px; }
 .kh-document-pane[data-focus-switch] .kh-reading-column {
   transition: none !important;
 }

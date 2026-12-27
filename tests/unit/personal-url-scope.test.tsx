@@ -157,6 +157,52 @@ it("waits for a slow denial before the loading skeleton can flush a successful s
   await expect(openNote("AZLzpFtsfY6fASNFZ4mrzQ")).rejects.toThrow("notFound");
 });
 
+// Archived since its address was written down: only a lookup that shows archived documents finds it.
+const archivedNote = (scope = { workspaceId: w, sourceId: s }) => state.getDocument.mockImplementation(async (_caller, _id, input: { includeArchived?: boolean }) => {
+  if (!input.includeArchived) throw new DomainError("DOCUMENT_NOT_FOUND", "archived");
+  return { ...scope, documentId: d };
+});
+
+it.each([
+  ["", "?includeArchived=true"],
+  ["?revision=2&graph=2&_rsc=1a2b", "?revision=2&graph=2&includeArchived=true"],
+  ["?includeArchived=false&thread=" + d, "?includeArchived=true&thread=" + d],
+  ["?includeArchived=true&includeArchived=true", "?includeArchived=true"],
+])("opens an archived note's own address %j among archived ones, before the skeleton can flush", async (search, shown) => {
+  archivedNote();
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ" + search;
+  await expect(openNote("AZLzpFtsfY6fASNFZ4mrzQ")).rejects.toThrow(new RegExp("^redirect:/d/AZLzpFtsfY6fASNFZ4mrzQ" + shown.replace("?", "\\?") + "$"));
+});
+
+it("does so from the page too, when only the query changed and the layout is not rendered anew", async () => {
+  archivedNote();
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ?_rsc=1a2b";
+  await expect(PersonalDocumentPage({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), searchParams: Promise.resolve({}) }))
+    .rejects.toThrow(/^redirect:\/d\/AZLzpFtsfY6fASNFZ4mrzQ\?includeArchived=true$/);
+});
+
+it("says nothing about an archived note of another workspace", async () => {
+  archivedNote({ workspaceId: s, sourceId: s });
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ";
+  await expect(openNote("AZLzpFtsfY6fASNFZ4mrzQ")).rejects.toThrow("notFound");
+});
+
+it("keeps a broken archived lookup distinct from denial", async () => {
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ";
+  state.getDocument.mockImplementation(async (_caller, _id, input: { includeArchived?: boolean }) => {
+    throw input.includeArchived ? new Error("connection error") : new DomainError("DOCUMENT_NOT_FOUND", "archived");
+  });
+  await expect(openNote("AZLzpFtsfY6fASNFZ4mrzQ")).rejects.toThrow("connection error");
+});
+
+it("sends an archived note's old bookmark on among archived ones, its scope still checked", async () => {
+  archivedNote();
+  state.path = `/w/${w}/knowledge/${s}/${d}?revision=2`;
+  await expect(open()).rejects.toThrow(`redirect:/w/${w}/knowledge/${s}/${d}?revision=2&includeArchived=true`);
+  archivedNote({ workspaceId: w, sourceId: w });
+  await expect(open()).rejects.toThrow("notFound");
+});
+
 it.each([
   ["", false],
   ["?includeArchived=true", true],

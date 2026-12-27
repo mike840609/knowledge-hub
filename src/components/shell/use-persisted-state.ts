@@ -96,6 +96,8 @@ export function usePersistedJson<T>(
 
   const update = useCallback(
     (next: T | ((previous: T) => T)) => {
+      // What is set is stored at once, not when it is next drawn: the page may be left in between.
+      if (typeof next !== "function" && readKey.current === key) writeStored(area, key, JSON.stringify(next));
       setValue((previous) => {
         const resolved = typeof next === "function" ? (next as (p: T) => T)(previous) : next;
         if (readKey.current === key) writeStored(area, key, JSON.stringify(resolved));

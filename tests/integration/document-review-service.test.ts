@@ -41,6 +41,31 @@ describe("document review security, idempotency and moderation",()=>{
     documentId: f.documentId, threadId: thread.id, body: "denied", idempotencyKey: randomUUID(),
   })).rejects.toMatchObject(hidden);
  });
+ it("says before the discussions load which await the owner, and whether the address asks for one of them",async()=>{
+  const f=await fixture();const arrival=(thread?:string,caller=f.caller)=>f.service.arrivalForOwner(caller,f.documentId,thread);
+  expect(await arrival()).toEqual({awaiting:[],asked:false,marked:false});
+  const waiting=await f.service.createForLink(f.viewer,f.input);
+  const second=await f.service.createForLink(f.viewer,{...f.input,body:"Second",idempotencyKey:randomUUID()});
+  expect((await arrival()).awaiting.sort()).toEqual([waiting.id,second.id].sort());
+  expect((await arrival()).marked).toBe(true);
+  // Answered, or settled: nothing waits for the owner. The address may still ask for it.
+  await f.service.replyForOwner(f.caller,{documentId:f.documentId,threadId:waiting.id,body:"Thanks",idempotencyKey:randomUUID()});
+  await f.service.setResolution(f.caller,{documentId:f.documentId,threadId:second.id,status:"RESOLVED"});
+  // The answered one is still open, so its passage is still marked in the text.
+  expect(await arrival()).toEqual({awaiting:[],asked:false,marked:true});
+  await f.service.setResolution(f.caller,{documentId:f.documentId,threadId:waiting.id,status:"RESOLVED"});
+  expect(await arrival()).toEqual({awaiting:[],asked:false,marked:false});
+  expect(await arrival(second.id)).toEqual({awaiting:[],asked:true,marked:true});
+  // One of another document, one that never was and one that is no id open nothing here.
+  const other=await fixture();const elsewhere=await other.service.createForLink(other.viewer,other.input);
+  for(const id of [elsewhere.id,randomUUID(),"nonsense"]) expect(await arrival(id)).toEqual({awaiting:[],asked:false,marked:false});
+  // A discussion its author took back whole is listed for no one.
+  const gone=await f.service.createForLink(f.viewer,{...f.input,body:"Never mind",idempotencyKey:randomUUID()});
+  const [comment]=(await f.service.queryForOwner(f.caller,f.documentId)).threads.find(thread=>thread.id===gone.id)!.comments;
+  await f.service.deleteForLink(f.viewer,{token:f.token,threadId:gone.id,commentId:comment.id});
+  expect(await arrival(gone.id)).toEqual({awaiting:[],asked:false,marked:false});
+  await expect(arrival(undefined,f.viewer)).rejects.toMatchObject({code:"SHARE_LINK_NOT_FOUND"});
+ });
  it("anonymous link reads share visible history, redact hidden content and stop at expiry or revocation",async()=>{
   const f=await fixture();const t=await f.service.createForLink(f.viewer,f.input);
   const query=await f.service.queryForLink(null,f.token);

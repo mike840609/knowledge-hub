@@ -178,6 +178,42 @@ test.describe("mermaid in the reader", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   });
 
+  test("a few boxes wider than the column can be enlarged and scrolled from the keyboard; a diagram that fits is a picture alone", async ({ page }) => {
+    const steps = "flowchart LR\n  " + ["Badge reader feed", "Hourly attendance rollup", "Daily headcount table", "Recruiting dashboard", "Monthly review pack"].map((name, index) => `S${index}[${name}]`).join(" --> ");
+    const note = await createNote(page, unique("Pipeline"), `${fence(steps)}\n\nBetween the two.\n\n${fence(FLOW)}`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(note.url);
+    await settled(page);
+    const [wide, small] = [figures(page).nth(0), figures(page).nth(1)];
+    await expect(image(wide)).toBeVisible(DRAWN);
+    await expect(image(small)).toBeVisible(DRAWN);
+    // Whole in its height: only what a diagram costs to lay out gives it a window.
+    await expect(wide).not.toHaveAttribute("data-diagram-window");
+    const frame = wide.getByRole("region", { name: "Diagram", exact: true });
+    expect(await frame.evaluate((element) => element.scrollWidth > element.clientWidth && element.scrollHeight <= element.clientHeight + 1)).toBe(true);
+    await expect(frame).toHaveAttribute("tabindex", "0");
+    await frame.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => frame.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+    // Source and Expand are one row under the picture, at its two ends.
+    const expand = wide.getByRole("button", { name: "Expand diagram" });
+    const [picture, source, button] = [(await frame.boundingBox())!, (await wide.locator("summary").boundingBox())!, (await expand.boundingBox())!];
+    expect(source.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+    expect(button.y).toBeGreaterThanOrEqual(picture.y + picture.height);
+    expect(Math.abs(button.y - source.y)).toBeLessThan(8);
+    expect(button.x).toBeGreaterThan(source.x + source.width);
+    await expand.click();
+    const dialog = page.getByRole("dialog", { name: "Diagram preview" });
+    await expect(dialog.locator("img")).toHaveAttribute("src", (await image(wide).getAttribute("src"))!);
+    // Seen whole there, which is what it is for.
+    expect(await dialog.locator("img").evaluate((element) => element.getBoundingClientRect().width <= window.innerWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(expand).toBeFocused();
+
+    await expect(small.getByRole("button", { name: "Expand diagram" })).toHaveCount(0);
+    await expect(small.getByRole("region", { name: "Diagram", exact: true })).toHaveCount(0);
+  });
+
   test("when the server sends the open page its source again, a diagram is drawn again only if the source is other than it was", async ({ page }) => {
     const note = await createNote(page, unique("Diagram refreshed"), fence(FLOW));
     await page.goto(note.url);

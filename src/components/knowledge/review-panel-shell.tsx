@@ -1,7 +1,13 @@
 "use client";
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Drawer } from "@/components/ui/drawer";
 import { revealReviewCard } from "./review-rail-mode";
+
+/**
+ * The edits under way in a panel, by comment. Its rail and its drawer each draw the discussions anew, so what is being
+ * written is the panel's; it lasts no longer than the page does (inline review spec, 2026-10-21 amendment).
+ */
+export const ReviewEdits = createContext<Map<string, string> | null>(null);
 
 /** `inline`: the discussions are a rail beside the article (`review-rail-mode.ts`); otherwise they open as a drawer. */
 export function ReviewPanelShell({ children, open, inline: wide, onOpenChange, returnFocus }: { children: ReactNode; open: boolean; inline: boolean; onOpenChange: (open: boolean) => void; returnFocus: () => void }) {
@@ -55,8 +61,14 @@ export function ReviewPanelShell({ children, open, inline: wide, onOpenChange, r
       returnFocus();
     }
   }
-  return <>
-    <div className={wide ? "h-full [&>div]:h-full" : "hidden"}>{children}</div>
-    <Drawer open={open && !wide} onOpenChange={onOpenChange} onOpenChangeComplete={afterTransition} finalFocus={false} title="Comments" label="Close comments">{children}</Drawer>
-  </>;
+  // The rail's own copy waits, unseen, while the drawer is open. It starts afresh after that, from the
+  // unsent words the drawer kept, and not with what it held before.
+  const drawer = open && !wide;
+  const [visit, setVisit] = useState(0);
+  useLayoutEffect(() => drawer ? () => setVisit(count => count + 1) : undefined, [drawer]);
+  const [edits] = useState(() => new Map<string, string>());
+  return <ReviewEdits.Provider value={edits}>
+    <div key={visit} className={wide ? "h-full [&>div]:h-full" : "hidden"}>{children}</div>
+    <Drawer open={drawer} onOpenChange={onOpenChange} onOpenChangeComplete={afterTransition} finalFocus={false} title="Comments" label="Close comments">{children}</Drawer>
+  </ReviewEdits.Provider>;
 }

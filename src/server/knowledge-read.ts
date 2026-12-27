@@ -37,6 +37,16 @@ export const getRouteDocument = cache(async (documentId: string, includeArchived
   return services.queries.getDocument(caller, documentId, { includeArchived });
 });
 
+/** The same read for an address to be settled by: null for a document that is not there, or that this reader may not see. */
+export async function findRouteDocument(documentId: string, includeArchived: boolean) {
+  try {
+    return await getRouteDocument(documentId, includeArchived);
+  } catch (error) {
+    if (isHiddenReadFailure(error)) return null;
+    throw error;
+  }
+}
+
 /**
  * Task 5 read model: Workspace/Source-scoped Document load. Trusted caller
  * identity comes from the provider and the query service re-enforces

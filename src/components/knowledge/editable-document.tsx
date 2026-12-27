@@ -14,12 +14,11 @@ import { useTabTitle } from "./use-tab-title";
 import { LinkEditingContext } from "./link-editing";
 import { DocumentDetailClient } from "./document-inspector";
 import { OwnerReviewPanel } from "./owner-review-panel";
+import type { ReviewArrival } from "@/modules/knowledge/domain/document-review";
 import { AutosaveIndicator } from "./autosave-indicator";
 import { EditingNotice } from "./editing-notice";
 import { ReadRevisionMarker } from "./read-revision-marker";
 import { Button } from "@/components/ui/button";
-import { FileCode2 } from "lucide-react";
-import { Tooltip } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
@@ -73,6 +72,7 @@ type EditableDocumentProps = {
   partialStandIn?: boolean;
   backlinks: ReactNode;
   links?: RenderedLinks;
+  reviewArrival?: ReviewArrival;
 };
 
 export function EditableDocument(props: EditableDocumentProps) {
@@ -88,7 +88,7 @@ export function EditableDocument(props: EditableDocumentProps) {
 }
 
 /** The reader's frame stays mounted while its article edits and saves in place. */
-function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: EditableDocumentProps) {
+function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links, reviewArrival }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
   useRefusedFiles((message) => showToast({ message, tone: "danger" }));
@@ -869,20 +869,19 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The page's own actions live in the pinned line rather than on a row above the title.
   // The title is edited where it is read, so there is no Rename control: a button for it
   // only repeats what the title (or the opening H1) already does.
-  const markdownToggle = <Tooltip label={source || failed ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
-    <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={source || failed} data-pressed={source || failed} disabled={!loaded || failed || importing}
-      title={!loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined}
-      className="data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text" onClick={() => toggleSource.current()}>
-      <FileCode2 className="h-4 w-4" aria-hidden="true" />
-    </Button>
-  </Tooltip>;
+  const markdownSource = {
+    shown: source || failed,
+    disabled: !loaded || failed || importing,
+    reason: !loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined,
+    toggle: () => toggleSource.current(),
+  };
   function loadSavedVersion() {
     if (!alive.current) return;
     discardingRef.current = true;
     queue.current?.dispose();
     clearDraft(browserDraftStorage(), keyRef.current);
     const { workspaceId, sourceId, documentId } = detail.inspectorData;
-    // An archived page answers only where archived pages are shown; its own address is a 404 by now.
+    // An archived page is read where archived pages are shown; its own address would only lead there.
     const load = () => {
       if (archivedOut) window.location.assign(documentViewPath({ workspaceId, sourceId, documentId, includeArchived: true }));
       else window.location.reload();
@@ -1085,7 +1084,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
-    editorActions={<><AutosaveIndicator state={status} attention={attention} />{markdownToggle}</>}
+    editorActions={<AutosaveIndicator state={status} attention={attention} />}
+    markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
       onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
       onChange={event => { carriedTitle.current = null; change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) }); }}
@@ -1102,7 +1102,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
       {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} opened={openedToRead} />}
-      {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
+      {personal ? <OwnerReviewPanel arrival={reviewArrival} documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>
     {comparison && <RecoveryComparison documentId={detail.inspectorData.documentId} workspaceId={detail.inspectorData.workspaceId}

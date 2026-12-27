@@ -12,7 +12,7 @@ import { ReviewPanelShell } from "./review-panel-shell";
 import { ReviewBlockComment } from "./review-block-comment";
 import { COMMENT_HINT, createReviewRangeResolver, focusReviewAnchor, selectionAnchorInBlock } from "./review-selection";
 import { ReviewPassageMarkers } from "./review-passage-markers";
-import { reviewRailInline, useReviewRailInline, useReviewRailOpen } from "./review-rail-mode";
+import { reviewRailInline, useReviewRailOpen } from "./review-rail-mode";
 import { awaitingReader, newComments, parseDismissed, sharedDismissedKey } from "./review-auto-open";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
 import { COMMENT_SHORTCUT, useCommentShortcut } from "./review-shortcut";
@@ -38,8 +38,7 @@ export function SharedReviewPanel({ token, documentId, revisionId, markdown, sig
   // The drawer's CTA closes the drawer to free the text; focus follows it back to the article, not the entry button.
   const focusArticleAfterClose = useRef(false);
   // Every way the rail opens and closes holds the reader's place.
-  const [open, setOpen, holdAt] = useReviewRailOpen(readingRef);
-  const inline = useReviewRailInline();
+  const { open, inline, change: setOpen, holdAt } = useReviewRailOpen(readingRef);
   // Open first, as the owner's list and Google Docs start: settled discussions are under Resolved (2026-11-26 amendment).
   const [filter, setFilter] = useState<ReviewFilter>("OPEN");
   // Whose discussions: Mine and Mentions me are offered to a signed-in reader only (2026-11-26).

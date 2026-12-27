@@ -102,6 +102,20 @@ it("uses the shared reviewed article for window scrolling and stops at a missing
   expect(active).toBe("c");
 });
 
+it("follows the Hub's pane on a shared page read there, where the window does not scroll", async () => {
+  pane.innerHTML = '<main id="kh-workspace-main"><div class="kh-share-page"><article data-review-document><h2 id="a"></h2><h2 id="b"></h2></article></div></main>';
+  const scroller = pane.querySelector("main")!;
+  // Under the phone's bar: distances are from the pane's own top.
+  vi.spyOn(scroller, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 48));
+  const second = vi.spyOn(pane.querySelector("#b")!, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 600));
+  mount(["a", "b"], "window");
+  expect(active).toBe("a");
+  second.mockReturnValue(new DOMRect(0, 140));
+  scroller.dispatchEvent(new Event("scroll"));
+  await flushFrame();
+  expect(active).toBe("b");
+});
+
 it("does not remeasure the outline for syntax colour spans", async () => {
   pane.innerHTML = '<article><h2 id="a">A</h2><pre><code>const</code></pre></article>';
   mount(["a"]);

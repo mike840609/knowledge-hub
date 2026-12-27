@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { SaveShareButton } from "@/components/knowledge/save-share-button";
 import { SharedDownloadButton } from "@/components/knowledge/shared-download-button";
 import { SharedReviewPanel } from "@/components/knowledge/shared-review-panel";
 import { SharedReading, SharedSkipLink, SHARED_CONTENT_ID } from "@/components/knowledge/shared-reading";
@@ -56,8 +57,10 @@ function sharedTitle(shared: SharedView): string {
 /**
  * The Hub's reader of a share (named-recipient share spec, "Where a NAMED share is read"). The company
  * Gateway sends no identity to `/s/<token>`, so a named share is read here, inside the caller's own
- * personal Workspace shell, by its recipients and its owner. It draws what `/s/<token>` draws, less
- * what a signed-in reader has no use for: no Save, no Open in the Hub, no sign-in prompt. The path's
+ * personal Workspace shell, by its recipients and its owner. A link anyone may open is read here by a
+ * signed-in reader who opened it in the Hub without access to the document itself, and may be saved
+ * here as there. It draws what `/s/<token>` draws, less what such a reader has no use for: no Open in the
+ * Hub, no sign-in prompt, and no Save on a named share, which is already among theirs. The path's
  * Workspace is only whose shell to draw; it grants nothing, and the read is judged as `/s/<token>`'s is.
  */
 export default async function HubSharePage(props: HubSharePageProps) {
@@ -73,7 +76,7 @@ export default async function HubSharePage(props: HubSharePageProps) {
   return (
     <div className="kh-share-page min-h-full bg-kh-bg">
       <SharedSkipLink />
-      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signInHref} named={shared.audience === "NAMED"} actions={<SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} />}>
+      <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signInHref} named={shared.audience === "NAMED"} actions={<><SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} />{shared.audience === "NAMED" ? null : <SaveShareButton token={token} signInHref={signInHref} />}</>}>
         <SharedReading document={shared} contentId={SHARED_CONTENT_ID} />
       </SharedReviewPanel>
     </div>

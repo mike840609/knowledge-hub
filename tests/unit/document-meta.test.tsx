@@ -54,7 +54,7 @@ it("the slot draws the page's meta line and nothing without a page around it", a
   const empty = await mount(<DocumentMetaSlot />);
   expect(empty.host.innerHTML).toBe("");
   await act(async () => empty.root.unmount());
-  const context = { meta: { status: "ACTIVE" as const, updatedAt: new Date("2026-10-01T00:00:00.000Z"), readOnly: true, syncHref: null, linkSummary: "3 backlinks", onLinksClick: vi.fn() }, outline: { entries: [], activeSlug: null } };
+  const context = { meta: { updatedAt: new Date("2026-10-01T00:00:00.000Z"), readOnly: true, syncHref: null, linkSummary: "3 backlinks", onLinksClick: vi.fn() }, outline: { entries: [], activeSlug: null } };
   const { host, root } = await mount(<DocumentMetaContext.Provider value={context}><DocumentMetaSlot /></DocumentMetaContext.Provider>);
   expect(host.textContent).toContain("Read only");
   expect(host.textContent).toContain("Updated");

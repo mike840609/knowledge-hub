@@ -3,9 +3,9 @@ import { decodeUrlId } from "@/shared/ids/url-id";
 import { isUuid } from "@/shared/ids/uuid";
 import { documentPath, draftPath, isPersonalPage, personalUrls, workspacePath } from "@/lib/hub-paths";
 import { hubSharePath } from "@/lib/share-paths";
+import { redirectToArchived, type DocumentScope } from "./archived-address";
 import { applicationServices } from "./composition";
-import { getRouteDocument } from "./knowledge-read";
-import { isHiddenReadFailure } from "./read-errors";
+import { findRouteDocument } from "./knowledge-read";
 
 type Scope = { workspaceId: string };
 type Query = Record<string, string | string[] | undefined>;
@@ -26,22 +26,20 @@ export function personalPage<P extends Scope, Q extends Query, R>(
   };
 }
 
-async function visibleDocument(documentId: string, includeArchived: boolean) {
-  try {
-    return await getRouteDocument(documentId, includeArchived);
-  } catch (error) {
-    if (isHiddenReadFailure(error)) notFound();
-    throw error;
-  }
+/** What the address found has to be in the scope the address names. A document archived since is opened among archived ones. */
+async function settleDocument(documentId: string, found: DocumentScope | null, includeArchived: boolean, inScope: (view: DocumentScope) => boolean) {
+  if (found && inScope(found)) return found;
+  if (!found && !includeArchived) await redirectToArchived(documentId, inScope);
+  notFound();
 }
 
 /** An authorized lookup supplies the missing source. */
 export async function personalDocumentParams(code: string, includeArchived: boolean) {
   const documentId = decodeUrlId(code);
   if (!documentId) notFound();
-  const [workspaceId, view] = await Promise.all([personalWorkspaceId(), visibleDocument(documentId, includeArchived)]);
-  if (view.workspaceId !== workspaceId) notFound();
-  return { workspaceId, sourceId: view.sourceId, documentId };
+  const [workspaceId, found] = await Promise.all([personalWorkspaceId(), findRouteDocument(documentId, includeArchived)]);
+  const { sourceId } = await settleDocument(documentId, found, includeArchived, (view) => view.workspaceId === workspaceId);
+  return { workspaceId, sourceId, documentId };
 }
 
 const NOTE = /^\/knowledge\/(drafts\/)?([^/]+)\/([^/]+)(?:\/edit)?$/;
@@ -63,8 +61,8 @@ export async function redirectPersonalBookmark(workspaceId: string, requestPath:
     const [, draft, sourceId, documentId] = note;
     if (!isUuid(sourceId) || !isUuid(documentId)) notFound();
     const includeArchived = !!draft || new URLSearchParams(query).get("includeArchived") === "true";
-    const view = await visibleDocument(documentId, includeArchived);
-    if (view.workspaceId !== workspaceId || view.sourceId !== sourceId.toLowerCase()) notFound();
+    await settleDocument(documentId, await findRouteDocument(documentId, includeArchived), includeArchived,
+      (view) => view.workspaceId === workspaceId && view.sourceId === sourceId.toLowerCase());
     destination = (draft ? draftPath : documentPath)(workspaceId, sourceId, documentId);
   } else if (share) {
     destination = hubSharePath(workspaceId, share[1]);

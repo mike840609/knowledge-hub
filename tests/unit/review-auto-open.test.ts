@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { awaitingOwner, awaitingReader, newComments, opensOnArrival, parseDismissed } from "@/components/knowledge/review-auto-open";
+import { awaitingReader, newComments, opensOnArrival, parseDismissed } from "@/components/knowledge/review-auto-open";
+import { awaitingOwner } from "@/modules/knowledge/domain/document-review";
 
 const says = (authorUserId: string, visibility: "VISIBLE" | "HIDDEN" = "VISIBLE") => ({ authorUserId, visibility });
 const thread = (id: string, status: "OPEN" | "RESOLVED" = "OPEN", visibility: "VISIBLE" | "HIDDEN" = "VISIBLE", comments = [says("reader")]) => ({ id, status, visibility, comments });
 const OWNER = "owner";
+const opens = (threads: ReturnType<typeof thread>[], dismissed: string[]) => opensOnArrival({ awaiting: awaitingOwner(threads, OWNER), asked: false }, dismissed);
 
 /**
  * When the owner's discussions open by themselves
@@ -21,8 +23,8 @@ describe("the owner's discussions on arrival", () => {
     // A reply the owner hid has been dealt with: the last word that stands is the owner's.
     const hidden = thread("hidden", "OPEN", "VISIBLE", [says(OWNER), says("reader", "HIDDEN")]);
     expect(awaitingOwner([own, answered, replied, hidden], OWNER)).toEqual(["replied"]);
-    expect(opensOnArrival([own, answered, hidden], [], OWNER)).toBe(false);
-    expect(opensOnArrival([own, replied], [], OWNER)).toBe(true);
+    expect(opens([own, answered, hidden], [])).toBe(false);
+    expect(opens([own, replied], [])).toBe(true);
   });
 
   it.each([
@@ -35,8 +37,13 @@ describe("the owner's discussions on arrival", () => {
     ["the owner closed the rail and one of those has since been resolved", [thread("a", "RESOLVED"), thread("b")], ["a", "b"], false],
     ["a discussion has arrived since the owner closed the rail", [thread("a"), thread("b")], ["a"], true],
     ["one the owner closed the rail on was resolved and is open again", [thread("a")], ["a"], false],
-  ])("open by themselves when %s: %s", (_name, threads, dismissed, opens) => {
-    expect(opensOnArrival(threads, dismissed, OWNER)).toBe(opens);
+  ])("open by themselves when %s: %s", (_name, threads, dismissed, expected) => {
+    expect(opens(threads, dismissed)).toBe(expected);
+  });
+
+  it("open on the one the address asks for, whatever was closed before", () => {
+    expect(opensOnArrival({ awaiting: [], asked: true }, [])).toBe(true);
+    expect(opensOnArrival({ awaiting: ["a"], asked: true }, ["a"])).toBe(true);
   });
 
   it.each([

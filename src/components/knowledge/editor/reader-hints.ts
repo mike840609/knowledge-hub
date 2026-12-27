@@ -10,6 +10,7 @@ import { dispatchBlockAction } from "./block-actions";
 import { $prose } from "@milkdown/kit/utils";
 import { CALLOUT_ATTRIBUTE, CALLOUT_KINDS, calloutKind } from "@/shared/markdown/remark-callouts";
 import { INLINE_HTML_TAG } from "@/shared/markdown/remark-known-html";
+import { isWrittenAddress, WRITTEN_ADDRESS_CLASS } from "../written-address";
 
 /** A quote the reader will draw as a callout: its first line is the marker and nothing else. */
 function calloutOf(quote: ProseNode): string | null {
@@ -145,6 +146,13 @@ function hints(doc: ProseNode): DecorationSet {
       }
     }
     if (node.isTextblock) inlinePairs(node, pos + 1, found);
+    if (node.type.name === "table") {
+      node.descendants((child, offset) => {
+        if (child.isText && isWrittenAddress(child.text) && child.marks.some(mark => mark.type.name === "link")) {
+          found.push(Decoration.inline(pos + 1 + offset, pos + 1 + offset + child.nodeSize, { class: WRITTEN_ADDRESS_CLASS }));
+        }
+      });
+    }
   });
   return DecorationSet.create(doc, found);
 }

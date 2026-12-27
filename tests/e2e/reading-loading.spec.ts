@@ -71,7 +71,7 @@ for (const scenario of [
 
     const mobile = scenario.width < 1024;
     if (mobile) {
-      await page.getByRole("button", { name: "Open menu", exact: true }).click();
+      await page.getByRole("button", { name: /^Open menu/ }).click();
     }
     // The tree reveals the current document as it hydrates. Let that settle
     // before bringing the destination link into view so Next can prefetch it.

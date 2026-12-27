@@ -178,12 +178,76 @@ describe("j and k", () => {
   });
 });
 
+/** `2026-12-27-ui-review-fixes-design.md` §4: Tab enters the tree at one row, and goes on from that row out of the tree. */
+describe("the tree's Tab stop", () => {
+  const inFolder = (label: string, position: number): KnowledgeTreeItem => ({ ...doc(label, position), parentId: folder.id });
+  const rowActions = () => [favoriteAction, {
+    id: "document.open-side-peek" as const, label: "Open in side peek", group: "document" as const, icon: "side-peek" as const, keywords: [], surfaces: ["row" as const],
+    effect: { kind: "side-peek" as const, documentId: "d:A", sourceId: "s1" },
+  }];
+  /** The rows Tab reaches anything in, in order. */
+  const stops = () => {
+    const reached = [...container.querySelectorAll<HTMLElement>('a[href], button, [tabindex]')].filter((element) => element.tabIndex >= 0);
+    return [...new Set(reached.map((element) => element.closest<HTMLElement>('[role="treeitem"]')!.getAttribute("aria-label")))];
+  };
+
+  it("is the first row's until a row has been in focus, and its link and buttons with it", () => {
+    render({ documentActions: rowActions });
+    expect(stops()).toEqual(["A"]);
+    const names = [...rowFor("A").querySelectorAll<HTMLElement>("a, button")].map((element) => [element.getAttribute("aria-label") ?? element.textContent, element.tabIndex]);
+    expect(names).toEqual([["A", 0], ["Open in side peek: A", 0], ["Actions for A", 0], ["Add to favorites: A", 0]]);
+    act(() => rowFor("A").focus());
+    press(rowFor("A"), "ArrowDown");
+    expect(stops()).toEqual(["B"]);
+    press(rowFor("B"), "ArrowDown");
+    expect(stops()).toEqual(["F"]);
+  });
+
+  it("is the open document's row, wherever that stands", () => {
+    render({ items: [...items, inFolder("G", 0)], selectedDocumentId: "d:G" });
+    expect(stops()).toEqual(["G"]);
+  });
+
+  it("goes to the open document's row when the row that had it is not shown any more, else to the first", () => {
+    const nested = [...items, inFolder("G", 0), inFolder("H", 1)];
+    render({ items: nested, selectedDocumentId: "d:B" });
+    act(() => rowFor("G").focus());
+    expect(stops()).toEqual(["G"]);
+    act(() => rowFor("F").querySelector<HTMLButtonElement>("button")!.click());
+    expect(rowFor("G")).toBeNull();
+    // Closing a folder is acting on it: it has the stop.
+    expect(stops()).toEqual(["F"]);
+    render({ items: nested.filter((item) => item.label !== "F" && item.parentId === null), selectedDocumentId: "d:B" });
+    expect(stops()).toEqual(["B"]);
+    act(() => rowFor("A").focus());
+    render({ items: nested, selectedDocumentId: "d:B", query: "H" });
+    expect(stops()).toEqual(["F"]);
+  });
+
+  it("follows the pointer to a folder's own button, but not from a row inside it", () => {
+    render({ items: [...items, inFolder("G", 0)] });
+    act(() => rowFor("F").querySelector<HTMLButtonElement>('button[aria-label="Actions for F"]')!.focus());
+    expect(stops()).toEqual(["F"]);
+    act(() => rowFor("G").querySelector<HTMLButtonElement>('button[aria-label="Actions for G"]')!.focus());
+    expect(stops()).toEqual(["G"]);
+  });
+
+  it("is mounted, with the rows the arrows go to, where only a window of the tree is", () => {
+    const children = Array.from({ length: 180 }, (_, i) => inFolder("Note " + i, i));
+    render({ items: [folder, ...children], selectedDocumentId: "d:Note 160", documentActions: () => [] });
+    expect(stops()).toEqual(["Note 160"]);
+    expect(rowFor("Note 159")).not.toBeNull();
+    expect(rowFor("Note 161")).not.toBeNull();
+  });
+});
+
 // Home path and tree star spec (2026-12-10) §2: a favourite's star is a row action, shown on hover and focus, muted.
 describe("the favourite star", () => {
   it("is a muted row action for a favourite too, and stays filled", () => {
     render({ favoriteDocumentIds: new Set(["d:A"]) });
     const star = rowFor("A").querySelector<HTMLButtonElement>('button[aria-label="Remove from favorites: A"]')!;
-    expect(star.className).toContain("kh-row-action");
+    // One of the row's floated actions, so it takes no width from the name (2026-12-27 §3).
+    expect(star.closest(".kh-row-action")!.className).toContain("absolute");
     expect(star.className).toContain("text-kh-text-muted");
     expect(star.className).not.toContain("text-kh-selected-text");
     expect(star.querySelector("svg")!.getAttribute("fill")).toBe("currentColor");

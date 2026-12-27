@@ -116,6 +116,12 @@ the table's and its cells' rectangles, so the region's containment does not
 reach them; a column scrolled out of the region's view hides its grip by the
 rule that already hides a grip the pane clips.
 
+## Amendment (2026-12-27)
+
+Whether a table scrolls is no longer a matter of 40rem: at every width it does
+where its words do not fit (`2026-12-27-ui-review-fixes-design.md` §9). The
+controls are unchanged.
+
 ## Verification
 
 - `tests/unit/editor-table-actions.test.ts`, through the rendered editor:

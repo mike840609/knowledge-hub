@@ -5,7 +5,6 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Popover } from "@base-ui-components/react/popover";
 import { LockKeyhole } from "lucide-react";
 import { ActionIcon } from "@/components/actions/action-icon";
-import { Badge } from "@/components/ui/badge";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useDisplayTimeZone } from "@/components/ui/timestamp";
 import { formatDateTime, formatRelativeTime } from "@/lib/format-date";
@@ -13,7 +12,6 @@ import { OutlineDisclosure } from "./document-outline";
 import type { OutlineEntry } from "@/shared/markdown/outline";
 
 export type DocumentMetaProps = {
-  status: "ACTIVE" | "ARCHIVED";
   updatedAt: Date;
   initialNow?: number;
   readOnly: boolean;
@@ -57,7 +55,7 @@ export function ReadOnlyBadge({ syncHref }: { syncHref: string | null }) {
 }
 
 /** The line under a page's title: read only, when it was updated, how many words, what links to it. */
-export function DocumentMeta({ status, updatedAt, initialNow, readOnly, syncHref, readOnlyReason, wordCount, editHint, linkSummary, onLinksClick }: DocumentMetaProps) {
+export function DocumentMeta({ updatedAt, initialNow, readOnly, syncHref, readOnlyReason, wordCount, editHint, linkSummary, onLinksClick }: DocumentMetaProps) {
   // Start with the same relative label on the server and client. An absolute date can wrap on phones.
   const [now, setNow] = useState<number | null>(initialNow ?? null);
   const zone = useDisplayTimeZone();
@@ -72,7 +70,6 @@ export function DocumentMeta({ status, updatedAt, initialNow, readOnly, syncHref
     <div data-document-meta className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-kh-text-muted">
       {readOnlyReason}
       {readOnly ? <ReadOnlyBadge syncHref={syncHref} /> : null}
-      {status === "ARCHIVED" ? <Badge variant="warning">Archived</Badge> : null}
       <time dateTime={new Date(updatedAt).toISOString()} title={formatDateTime(updatedAt, zone)}>Updated {relative}</time>
       {wordCount ? <>
         <span aria-hidden="true" className="text-kh-text-faint">·</span>

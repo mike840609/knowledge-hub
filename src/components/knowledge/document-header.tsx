@@ -4,23 +4,31 @@ import { FocusSettings } from "./focus-settings";
 import type { useFocusMode } from "./use-focus-mode";
 import Link from "next/link";
 import { type Ref, type ReactNode } from "react";
-import { Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
+import { FileCode2, Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
 import { toggleFullWidth, useFullWidth } from "./use-full-width";
+import { useIsWide } from "./use-is-wide";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { ActionMenuItems } from "@/components/actions/action-menu";
 import { FOCUS_MODE_SHORTCUT, type Action } from "@/components/actions/action-registry";
 import { Badge } from "@/components/ui/badge";
-import { buttonClasses } from "@/components/ui/button";
-import { MenuCheckboxItem, MenuContent, MenuRoot, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { MenuCheckboxItem, MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
+import { ArchivedLine } from "./archived-line";
 import { DocumentMeta } from "./document-meta";
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { useReviewEntry } from "./review-entry";
+
+/** The editor's two views, and which is on show. */
+export type MarkdownSource = { shown: boolean; disabled: boolean; reason?: string; toggle: () => void };
 
 export function DocumentHeader({
   breadcrumb,
   title,
   status,
+  sourceStatus = "ACTIVE",
+  sourceHref,
+  onRestore,
   updatedAt,
   initialNow,
   revisionBanner,
@@ -35,6 +43,7 @@ export function DocumentHeader({
   pinned = false,
   titleControl,
   editorActions,
+  markdownSource,
   focusMode,
   writingTools = false,
   editHint,
@@ -51,8 +60,9 @@ export function DocumentHeader({
   metaAfterTitle?: boolean;
   /** Above the title: the page's icon, when there is one to show. */
   beforeTitle?: ReactNode;
-  /** The editor's own: its save status and the Markdown toggle, before Share. */
+  /** The editor's own: its save status, before the page's actions. */
   editorActions?: ReactNode;
+  markdownSource?: MarkdownSource;
   writingTools?: boolean;
   focusMode?: ReturnType<typeof useFocusMode>;
   /** A first-visit cue that the text itself is the editor; kept in the metadata row, not the article. */
@@ -68,6 +78,11 @@ export function DocumentHeader({
   breadcrumb: DocumentBreadcrumbSegment[];
   title: string;
   status: "ACTIVE" | "ARCHIVED";
+  /** The state of the source the document is in, and where that source is; for `ArchivedLine`. */
+  sourceStatus?: "ACTIVE" | "ARCHIVED";
+  sourceHref?: string;
+  /** Puts an archived document back; absent where that is not offered. */
+  onRestore?: () => Promise<void>;
   updatedAt: Date;
   initialNow?: number;
   revisionBanner: { viewingNo: number; backHref: string } | null;
@@ -91,6 +106,11 @@ export function DocumentHeader({
   const fullWidth = useFullWidth() ?? false;
   const review = useReviewEntry();
   const hasActions = !!actions?.length && !!onRunAction;
+  // Below `sm` the document's name needs the room, so Markdown source and Details are rows of the menu there; in focus
+  // mode, which has no menu, they stay. The rows are left out of a wide menu rather than hidden in it: the arrow keys
+  // stop at a hidden row.
+  const wide = useIsWide(640);
+  const roomy = focusMode?.active ? "" : "max-sm:hidden";
   return (
     <>
       {/* The location › title line and its actions stay pinned to the top of the pane on a wide screen while
@@ -112,6 +132,15 @@ export function DocumentHeader({
           : <DocumentBreadcrumb segments={breadcrumb} />}
         <div className="flex shrink-0 items-center gap-1">
           {editorActions}
+          {markdownSource ? (
+            <Tooltip label={markdownSource.shown ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
+              <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={markdownSource.shown} data-pressed={markdownSource.shown}
+                disabled={markdownSource.disabled} title={markdownSource.reason}
+                className={`data-[pressed=true]:bg-kh-bg-hover data-[pressed=true]:text-kh-text ${roomy}`} onClick={() => markdownSource.toggle()}>
+                <FileCode2 className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          ) : null}
           {focusMode?.active && <FocusSettings focus={focusMode} writingTools={writingTools} />}
           {!focusMode?.active && <>
           {onShareClick ? (
@@ -158,7 +187,7 @@ export function DocumentHeader({
               onClick={onDetailsClick}
               aria-label="Details"
               aria-keyshortcuts="Meta+I Control+I"
-              className={buttonClasses({ variant: "ghost", icon: true })}
+              className={buttonClasses({ variant: "ghost", icon: true, className: roomy })}
             >
               <PanelRight className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -175,6 +204,13 @@ export function DocumentHeader({
                     hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
                 {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
                 {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
+                {!wide && markdownSource ? <MenuCheckboxItem aria-keyshortcuts="Meta+/ Control+/" checked={markdownSource.shown} disabled={markdownSource.disabled} onCheckedChange={() => markdownSource.toggle()} icon={<FileCode2 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Markdown source</MenuCheckboxItem> : null}
+                {!wide && onDetailsClick ? (
+                  <MenuItem aria-keyshortcuts="Meta+I Control+I" onClick={onDetailsClick}>
+                    <PanelRight className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">Details</span>
+                  </MenuItem>
+                ) : null}
                 {hasActions && (focusMode || showFullWidth) ? <MenuSeparator className={focusMode ? undefined : "hidden sm:block"} /> : null}
                 {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
               </MenuContent>
@@ -186,6 +222,7 @@ export function DocumentHeader({
       </div>
       <header ref={headerRef} className="group/header">
         <div className="kh-reading-column pb-3">
+          {status === "ARCHIVED" || sourceStatus === "ARCHIVED" ? <ArchivedLine sourceArchived={sourceStatus === "ARCHIVED"} sourceHref={sourceHref} onRestore={onRestore} /> : null}
           {beforeTitle}
           {titleControl ? (
             <>
@@ -201,7 +238,7 @@ export function DocumentHeader({
           )}
           {/* Under the title. A page whose own text opens with `# Title` has its title in the article, so the line goes
               right under that (DocumentMetaSlot) instead of above it. */}
-          {metaAfterTitle ? null : <div className="mt-1.5"><DocumentMeta status={status} initialNow={initialNow} updatedAt={updatedAt} readOnly={readOnly} syncHref={syncHref} readOnlyReason={readOnlyReason} wordCount={wordCount} editHint={editHint} linkSummary={linkSummary} onLinksClick={onLinksClick} /></div>}
+          {metaAfterTitle ? null : <div className="mt-1.5"><DocumentMeta initialNow={initialNow} updatedAt={updatedAt} readOnly={readOnly} syncHref={syncHref} readOnlyReason={readOnlyReason} wordCount={wordCount} editHint={editHint} linkSummary={linkSummary} onLinksClick={onLinksClick} /></div>}
           {revisionBanner ? (
             <p className="mt-2 rounded-md border border-kh-border bg-kh-bg-subtle px-3 py-2 text-body-sm text-kh-text">
               Viewing revision {revisionBanner.viewingNo} —{" "}

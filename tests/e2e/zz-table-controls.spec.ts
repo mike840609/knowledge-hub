@@ -118,16 +118,24 @@ test.describe("table edge controls", () => {
     expect(box.y + box.height).toBeLessThanOrEqual(visible.bottom);
   });
 
-  test("a wide table is shown whole, not scrolled, and every column keeps its grip", async ({ page }) => {
+  test("a table whose words do not fit scrolls sideways only, and its last column has its grip", async ({ page }) => {
     const cell = (prefix: string) => Array.from({ length: 12 }, (_, i) => `${prefix}${i} ${"w".repeat(40)}`);
     const markdown = `| ${cell("H").join(" | ")} |\n| ${cell("-").map(() => "---").join(" | ")} |\n| ${cell("C").join(" | ")} |\n`;
     const { surface } = await openNote(page, markdown);
     const region = surface.locator(".kh-markdown-table");
     const fits = await region.evaluate(node => ({ wide: node.scrollWidth <= node.clientWidth + 1, tall: node.scrollHeight <= node.clientHeight + 1 }));
-    expect(fits).toEqual({ wide: true, tall: true });
-    // The header's last cell: the grip sits on the table's top border, which stays in view.
-    await surface.locator("tr").first().locator(":scope > *").last().click();
-    await expect(page.getByRole("button", { name: "Column 12 actions" })).toBeVisible();
+    expect(fits).toEqual({ wide: false, tall: true });
+    // The header's last cell, scrolled to: the grip sits over it, on the table's top border.
+    const last = surface.locator("tr").first().locator(":scope > *").last();
+    await last.click();
+    const grip = page.getByRole("button", { name: "Column 12 actions" });
+    await expect(grip).toBeVisible();
+    const [on, cellBox] = [(await grip.boundingBox())!, (await last.boundingBox())!];
+    expect(on.x).toBeGreaterThanOrEqual(cellBox.x);
+    expect(on.x + on.width).toBeLessThanOrEqual(cellBox.x + cellBox.width);
+    // Scrolled out of the table's view, the column takes its grip along.
+    await region.evaluate(node => { node.scrollLeft = 0; });
+    await expect(grip).toBeHidden();
   });
 
   test("the bars and grips stay out of the text around the table", async ({ page }) => {

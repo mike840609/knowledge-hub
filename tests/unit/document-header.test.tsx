@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentHeader } from "@/components/knowledge/document-header";
 
 vi.mock("next/link", () => ({
@@ -196,4 +196,112 @@ it("lists how the page is shown first, apart from the document's own actions", a
   } finally {
     await act(async () => root.unmount());
   }
+});
+
+describe("an archived page", () => {
+  const line = (host: HTMLElement) => host.querySelector("[data-archived-line]");
+
+  it("says so on a line of its own above the title, with Restore beside it", async () => {
+    let finish = () => {};
+    const onRestore = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const { host, root } = await renderHeader({ status: "ARCHIVED", onRestore, beforeTitle: <span data-page-icon="" /> });
+    try {
+      expect(line(host)?.textContent).toContain("This document is archived.");
+      expect(line(host)!.compareDocumentPosition(host.querySelector("[data-page-icon]")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(line(host)!.compareDocumentPosition(host.querySelector("h1")!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      // Once, not again in the line under the title.
+      expect(host.querySelector("[data-document-meta]")?.textContent).not.toContain("rchived");
+      const restore = line(host)!.querySelector("button")!;
+      expect(restore.textContent).toBe("Restore");
+      await act(async () => restore.click());
+      await act(async () => restore.click());
+      expect(onRestore).toHaveBeenCalledTimes(1);
+      expect(restore.textContent).toBe("Restoring…");
+      await act(async () => finish());
+      expect(restore.textContent).toBe("Restore");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("says it above a title the article holds, too", async () => {
+    const { host, root } = await renderHeader({ status: "ARCHIVED", contentOwnsTitle: true, metaAfterTitle: true });
+    try {
+      expect(line(host)?.textContent).toBe("This document is archived.");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("names the source when that is what was archived, and leads to it instead", async () => {
+    const { host, root } = await renderHeader({ status: "ARCHIVED", sourceStatus: "ARCHIVED", sourceHref: "/sources/s1", onRestore: vi.fn() });
+    try {
+      expect(line(host)?.textContent).toContain("This document’s source is archived.");
+      expect(line(host)!.querySelector("button")).toBeNull();
+      expect(line(host)!.querySelector("a")?.getAttribute("href")).toBe("/sources/s1");
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("offers nothing to a reader who may not put it back, and says nothing of an active page", async () => {
+    const archived = await renderHeader({ status: "ARCHIVED" });
+    try {
+      expect(line(archived.host)?.querySelector("button, a")).toBeNull();
+    } finally {
+      await act(async () => archived.root.unmount());
+    }
+    const active = await renderHeader({ onRestore: vi.fn() });
+    try {
+      expect(line(active.host)).toBeNull();
+    } finally {
+      await act(async () => active.root.unmount());
+    }
+  });
+});
+
+// Fixes from the interface review, §11 (2026-12-27): on a phone the header keeps Share, Comments and the menu.
+describe("the header's narrow form", () => {
+  const actions = [{ id: "document.copy-link", label: "Copy link", group: "document", icon: "copy-link", section: "keep", surfaces: ["row"], effect: { kind: "copy-link", href: "/d/1" } }] as unknown as NonNullable<HeaderProps["actions"]>;
+  const focusMode = { active: false, toggle: vi.fn() } as unknown as HeaderProps["focusMode"];
+
+  it("has Markdown source and Details in the menu as well, where they do what their buttons do", async () => {
+    const [toggle, details] = [vi.fn(), vi.fn()];
+    const { host, root } = await renderHeader({ actions, onRunAction: vi.fn(), focusMode, onDetailsClick: details, markdownSource: { shown: true, disabled: false, toggle } });
+    try {
+      const button = host.querySelector<HTMLButtonElement>('button[aria-label="Markdown source"]')!;
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      await act(async () => button.click());
+      expect(toggle).toHaveBeenCalledTimes(1);
+      const open = () => act(async () => (host.querySelector('[aria-label="Document actions"]') as HTMLElement).click());
+      const row = (name: string) => [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((item) => item.textContent?.trim() === name)!;
+      await open();
+      expect([...document.querySelectorAll('[role^="menuitem"]')].map((item) => item.textContent?.trim())).toEqual(["Focus mode", "Full width", "Markdown source", "Details", "Copy link"]);
+      expect(row("Markdown source").getAttribute("aria-checked")).toBe("true");
+      await act(async () => row("Markdown source").click());
+      expect(toggle).toHaveBeenCalledTimes(2);
+      await open();
+      await act(async () => row("Details").click());
+      expect(details).toHaveBeenCalledTimes(1);
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
+
+  it("says why the Markdown cannot be shown, and does not show it from the menu either", async () => {
+    const toggle = vi.fn();
+    const { host, root } = await renderHeader({ actions, onRunAction: vi.fn(), focusMode, markdownSource: { shown: false, disabled: true, reason: "Markdown source is available once the editor loads", toggle } });
+    try {
+      const button = host.querySelector<HTMLButtonElement>('button[aria-label="Markdown source"]')!;
+      expect(button.title).toBe("Markdown source is available once the editor loads");
+      expect(button.disabled || button.getAttribute("aria-disabled") === "true").toBe(true);
+      await act(async () => (host.querySelector('[aria-label="Document actions"]') as HTMLElement).click());
+      const row = [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find((item) => item.textContent?.trim() === "Markdown source")!;
+      expect(row.getAttribute("aria-disabled")).toBe("true");
+      await act(async () => row.click());
+      expect(toggle).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+    }
+  });
 });

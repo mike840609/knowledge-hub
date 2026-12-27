@@ -43,12 +43,14 @@ function provePaths(root: HTMLElement, markdown: string, stamp: (element: HTMLEl
   const kind = (element: HTMLElement) => /^H[1-6]$/.test(element.tagName) ? "heading" : element.tagName === "P" ? "paragraph" : element.tagName === "PRE" ? "code" : "tableCell";
   const text = (element: HTMLElement, code: boolean) => {
     const normalize = (value: string) => code ? value.replace(/\n$/, "") : value.replace(/[\t\n\r ]+/g, " ").replace(/^ /, "");
+    // A callout's marker stays in its paragraph, hidden: the whole of one, or the opening of one (`reader-hints.ts`).
+    if (element.matches(".kh-callout-marker")) return "";
     if (!element.childElementCount) return normalize(element.textContent ?? "");
     const markup = element.innerHTML;
     const cached = richText.get(element);
     if (cached?.markup === markup) return cached.value;
     const copy = element.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('.sr-only,[aria-hidden="true"],.ProseMirror-trailingBreak,.ProseMirror-separator').forEach(extra => extra.remove());
+    copy.querySelectorAll('.sr-only,[aria-hidden="true"],.ProseMirror-trailingBreak,.ProseMirror-separator,.kh-callout-marker').forEach(extra => extra.remove());
     // A hard break reads as the one space the page draws only when something follows it in the
     // block. One that ends the block, or a run of them, is no space: the Markdown parser makes no
     // break there, and the serialiser drops a single one (spec §3c). Without this the fast path

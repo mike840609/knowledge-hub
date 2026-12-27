@@ -24,7 +24,7 @@ import type { MoveNodeInput } from "./use-tree-mutations";
 import { matchesCommittedTreeView } from "./source-tree-cache";
 import { Status } from "@/components/ui/status";
 import { Tooltip } from "@/components/ui/tooltip";
-import { renderTreeRows, useTreeWindow, type TreeWindow } from "./tree-window";
+import { renderTreeRows, tabStop, treeLayout, useTreeWindow, type TreeWindow } from "./tree-window";
 import { TreeSkeleton } from "./knowledge-skeletons";
 import { RowPreviewButton } from "./row-preview-button";
 
@@ -103,7 +103,7 @@ function TreeNodeRow({
   includeArchived: boolean;
   selectedDocumentId: string | undefined;
   collapsedIds: ReadonlySet<string>;
-  activeId: string | null;
+  activeId: string | undefined;
   onToggle: (id: string) => void;
   onFocusNode: (id: string) => void;
   favoriteDocumentIds: ReadonlySet<string>;
@@ -115,8 +115,8 @@ function TreeNodeRow({
 }) {
   const { item } = node;
   const archived = item.status === "ARCHIVED";
-  const isActive = activeId === null ? false : activeId === item.id;
-  const tabIndex = activeId === null ? undefined : isActive ? 0 : -1;
+  // The row's own link and buttons go with it: out of the Tab order until the row has the tree's one stop.
+  const tabIndex = activeId === item.id ? 0 : -1;
 
   if (item.type === "document") {
     const selected = selectedDocumentId !== undefined && item.documentId === selectedDocumentId;
@@ -141,6 +141,7 @@ function TreeNodeRow({
         className={`kh-interactive-row group relative flex kh-rail-row items-center ${selected ? "bg-kh-bg-selected" : ""} ${drag.draggingId === item.id ? "kh-tree-drag-source" : ""}`}
       >
         <Link
+          tabIndex={tabIndex}
           draggable={false}
           data-source-id={scope.sourceId}
           href={documentHref(item, scope, includeArchived)}
@@ -155,14 +156,13 @@ function TreeNodeRow({
           <span className="truncate">{item.label}<UntitledHint title={item.label} untitled={item.untitled} /></span>
           {archived ? <Status kind="archived" className="ml-auto shrink-0 text-caption font-normal text-kh-text-muted">Archived</Status> : null}
         </Link>
-        <Tooltip label={isFavorite ? "Remove from favorites" : "Add to favorites"}><button type="button" onClick={() => onToggleFavorite(item.documentId)} aria-label={`${isFavorite ? "Remove from" : "Add to"} favorites: ${item.label}`} className="kh-row-action mr-1 inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring">
-          <Star size={14} fill={isFavorite ? "currentColor" : "none"} aria-hidden="true" />
-        </button></Tooltip>
-        {/* Float the actions in front of the label to keep its full width at rest.
-            `right-8` leaves the favorite toggle and its margin clear. */}
-        <div className="kh-tree-row-actions kh-row-action absolute right-8 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-inherit">
-          <RowPreviewButton actions={actions} label={item.label} className="hidden xl:flex" />
-          <RowActionsTrigger actions={actions} onRun={onRunAction} label={item.label} />
+        {/* Float the actions in front of the label to keep its full width at rest. */}
+        <div className="kh-tree-row-actions kh-row-action absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-inherit">
+          <RowPreviewButton actions={actions} label={item.label} tabIndex={tabIndex} className="kh-row-shortcut hidden xl:flex" />
+          <RowActionsTrigger actions={actions} onRun={onRunAction} label={item.label} tabIndex={tabIndex} />
+          <Tooltip label={isFavorite ? "Remove from favorites" : "Add to favorites"}><button type="button" tabIndex={tabIndex} onClick={() => onToggleFavorite(item.documentId)} aria-label={`${isFavorite ? "Remove from" : "Add to"} favorites: ${item.label}`} className="kh-row-shortcut inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring">
+            <Star size={14} fill={isFavorite ? "currentColor" : "none"} aria-hidden="true" />
+          </button></Tooltip>
         </div>
       </RowContextMenu>
     );
@@ -182,7 +182,8 @@ function TreeNodeRow({
       data-node-id={item.id}
       data-status={item.status}
       tabIndex={tabIndex}
-      onFocus={event => { if (event.target === event.currentTarget) onFocusNode(item.id); }}
+      // Its header's buttons are its own; what is focused in a row inside it is that row's.
+      onFocus={event => { if (event.target.closest('[role="treeitem"]') === event.currentTarget) onFocusNode(item.id); }}
       className="rounded-md kh-focus-ring"
     >
       <RowContextMenu
@@ -214,7 +215,7 @@ function TreeNodeRow({
         {/* Floated over the header's own background, as a document row's is: a
             second control slot would have re-truncated every folder name. */}
         <div className="kh-row-action absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-inherit">
-          <RowActionsTrigger actions={actions} onRun={onRunAction} label={item.label} />
+          <RowActionsTrigger actions={actions} onRun={onRunAction} label={item.label} tabIndex={tabIndex} />
           {/* A document is made in a folder from its row, as a Notion page is from its `+`. */}
           {newHere ? <Tooltip label="Create document here"><button type="button" tabIndex={-1} aria-label={`Create document in ${item.label}`} onClick={() => onRunAction(newHere)} className="inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring"><Plus size={14} aria-hidden="true" /></button></Tooltip> : null}
         </div>
@@ -527,8 +528,9 @@ function TreeRows({
     }
   }
 
-  const windowed = useTreeWindow(treeRef, roots, effectiveCollapsed, items.length >= WINDOW_THRESHOLD,
-    selectedDocumentId, activeId, drag.draggingId);
+  const layout = useMemo(() => treeLayout(roots, effectiveCollapsed, selectedDocumentId), [roots, effectiveCollapsed, selectedDocumentId]);
+  const stop = tabStop(layout, activeId);
+  const windowed = useTreeWindow(treeRef, items.length >= WINDOW_THRESHOLD ? layout : undefined, stop, drag.draggingId);
   const toggle = (id: string) => {
     setCollapsedList((previous) =>
       previous.includes(id) ? previous.filter((entry) => entry !== id) : [...previous, id],
@@ -626,7 +628,6 @@ function TreeRows({
     );
   }
 
-  const firstId = roots[0]?.item.id;
   return (
     <>
     {/* Where a row went after Alt+↑/↓, said aloud. Remounted per message so the same words twice are heard twice.
@@ -656,7 +657,7 @@ function TreeRows({
           includeArchived={includeArchived}
           selectedDocumentId={selectedDocumentId}
           collapsedIds={effectiveCollapsed}
-          activeId={activeId ?? firstId ?? null}
+          activeId={stop}
           onToggle={toggle}
           onFocusNode={setActiveId}
           favoriteDocumentIds={favoriteDocumentIds}

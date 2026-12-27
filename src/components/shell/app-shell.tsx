@@ -21,6 +21,7 @@ import { Tooltip, TooltipProvider } from "@/components/ui/tooltip";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { DocumentTopbarContext, type DocumentTopbarState } from "./document-topbar-context";
 import { TOGGLE_NAV_EVENT } from "./nav-toggle";
+import { NavWidthHandle } from "./nav-width-handle";
 import { InboxHeaderLink, PrimaryNav } from "./primary-nav";
 import { Topbar } from "./topbar";
 import { NotificationReadsProvider } from "./notification-reads";
@@ -105,7 +106,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
   const desktop = useIsWide();
   const inboxHref = workspacePath(workspaceId, "/inbox");
   const compact = navCollapsed;
-  const sidebarWidth = navCollapsed ? "w-12" : "w-[17rem]";
+  const sidebarWidth = navCollapsed ? "w-12" : "kh-nav-width";
   // Keep the first-paint width current for a later shell remount in this tab.
   useEffect(() => {
     if (navReady) document.documentElement.dataset.navCollapsed = String(navCollapsed);
@@ -237,21 +238,25 @@ function ShellContent({ model, sources, children }: ShellProps) {
                   <button
                     ref={mobileTrigger}
                     type="button"
-                    aria-label="Open menu"
+                    aria-label={inboxUnread > 0 ? `Open menu, ${inboxUnread} unread in Inbox` : "Open menu"}
                     aria-haspopup="dialog"
                     aria-expanded={drawerOpen}
                     aria-controls={drawerOpen ? drawerId : undefined}
                     onClick={(event) => openNav(event.currentTarget)}
                     className={buttonClasses({ variant: "ghost", icon: true })}
                   >
-                    <Menu className="h-4 w-4" aria-hidden="true" />
+                    <span aria-hidden="true" className="relative">
+                      <Menu className="h-4 w-4" />
+                      {/* The Inbox is behind this button; the count is in there, on its row. */}
+                      {inboxUnread > 0 ? <span data-unread-dot className="absolute -right-1 -top-1 size-2 rounded-full bg-kh-primary ring-2 ring-kh-bg-raised" /> : null}
+                    </span>
                   </button>
                 )}
               />
               {accessNotice && <p role="status" className="border-b border-kh-border bg-kh-bg p-3 text-body">You no longer have access to this workspace.<button aria-label="Dismiss access notice" className="ml-3 underline" onClick={() => setAccessNotice(false)}>Dismiss</button></p>}
               {!authorization.confirmed && !authorization.revoked && <p role="alert" className="bg-kh-bg p-3 text-body text-kh-danger">Unable to confirm workspace access. Changes are paused. <button className="underline" onClick={() => void authorization.refresh()}>Retry</button></p>}
               <div className="flex min-h-0 flex-1">
-                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
+                <aside aria-label="Workspace navigation" data-nav-restoring={navReady ? undefined : ""} className={`relative hidden shrink-0 border-r border-kh-border bg-kh-bg-sunken lg:flex lg:flex-col ${sidebarWidth}`}>
                   <div className={`flex h-12 shrink-0 items-center gap-1 px-2 ${compact ? "justify-center" : ""}`}>
                     {!compact && (
                       <>
@@ -276,6 +281,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
                     </Tooltip>
                   </div>
                   <WorkspaceSidebarContent model={model} knowledgeSlot={setDesktopKnowledgeSlot} compact={compact} inboxUnread={compact ? inboxUnread : undefined} id={desktopNavId} />
+                  {compact ? null : <NavWidthHandle navId={desktopNavId} />}
                 </aside>
                 {authorization.revoked ? content : <PeekHost>{content}</PeekHost>}
               </div>

@@ -135,6 +135,10 @@ describe("the opening of a callout",()=>{
     expect(()=>validateReviewAnchor(markdown,anchor(0,7,"[!NOTE]",""," Heads up there"))).toThrow();
     expect(()=>validateReviewAnchor(markdown,anchor(7,13," Heads","[!NOTE]"," up there"))).toThrow();
   });
+  it.each([["a line break","> [!NOTE]\n> Heads"],["a hard one","> [!NOTE]\\\n> Heads"],["spaces","> [!NOTE]  \n> Heads"],["the end of its paragraph","> [!NOTE]\n>\n> Heads"]])("hides the marker and what ends its line: %s",(_name,written)=>{
+    const opening=projectReviewBlocks(written).find(block=>block.kind==="paragraph")!;
+    expect(opening.text.slice(opening.hidden)).toBe(written.includes("\n>\n")?"":"Heads");
+  });
   it("a quotation that only looks like one keeps all its text",()=>{
     const plain="> [!NOTE] same line";
     const chosen={...anchor(0,7,"[!NOTE]",""," same line")};

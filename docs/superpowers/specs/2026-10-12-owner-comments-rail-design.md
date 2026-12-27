@@ -33,7 +33,15 @@ outline its place every time. So:
   the owner**: one that is open (not resolved) and that the owner has not
   hidden.
 - **Only as a rail.** Where the discussions would be a drawer, they wait to be
-  asked for: a drawer would cover the article.
+  asked for: a drawer would cover the article. *Amended 2026-12-27
+  (`2026-12-27-ui-review-fixes-design.md` §8): the same goes for a rail that is open when its
+  room goes (a side peek, Details, a narrower window). It used to turn into a drawer
+  over both documents; it steps aside, keeps what is being written, and is back when
+  there is room. Comments opens the drawer meanwhile.*
+- **From the first frame** *(added 2026-12-27, §2 of the same spec).* The page's own
+  read says which discussions await the owner, and the root layout's pre-paint script
+  knows what this browser has closed, so the rail's place is there before its cards
+  are and the text does not move when they arrive.
 - **Closing it is remembered**, per document, as the discussions it was closed
   on (`localStorage`, `kh:review-dismissed:<document>`). It stays closed on
   those, and opens again when a discussion arrives that was not among them.

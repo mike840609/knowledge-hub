@@ -15,8 +15,8 @@ it("the folder page's outline room, which leaves the rail out, wins over the pla
     return { selector: match![1].trim(), at: match!.index };
   };
   const classes = (selector: string) => (selector.match(/\.[\w-]+/g) ?? []).length;
-  const folder = rule(/([^{}\n]+)\{\s*--kh-outline-room:\s*calc\(\(100vw - var\(--kh-tree-rail\)/);
-  const plain = rule(/(\.kh-share-page)\s*\{\s*--kh-outline-room:/);
+  const folder = rule(/([^{}\n]+)\{\s*--kh-outline-room:\s*calc\(\(var\(--kh-share-width\) - var\(--kh-tree-rail\)/);
+  const plain = rule(/(\.kh-share-page)\s*\{\s*--kh-share-width: 100vw;\s*--kh-outline-room:/);
   expect(folder.selector).toContain(".kh-share-folder");
   const wins = classes(folder.selector) > classes(plain.selector) || (classes(folder.selector) === classes(plain.selector) && folder.at > plain.at);
   expect(wins).toBe(true);
@@ -38,8 +38,8 @@ it("with the comments rail open, the folder page's outline room still leaves the
   const folder = rules.find((rule) => rule.selector.includes(".kh-share-folder") && rule.selector.includes(open));
   expect(plain).toBeDefined();
   expect(folder).toBeDefined();
-  // Both bounds the plain rule takes from the window, with the tree's column taken out of each.
-  expect(folder!.value.match(/100vw - var\(--kh-tree-rail\) - theme\("maxWidth\.reading"\)/g)).toHaveLength(2);
+  // Both bounds the plain rule takes from the page's width, with the tree's column taken out of each.
+  expect(folder!.value.match(/var\(--kh-share-width\) - var\(--kh-tree-rail\) - theme\("maxWidth\.reading"\)/g)).toHaveLength(2);
   expect(folder!.value).toContain("- 320px");
   const wins = weight(folder!.selector) > weight(plain!.selector) || (weight(folder!.selector) === weight(plain!.selector) && folder!.at > plain!.at);
   expect(wins).toBe(true);

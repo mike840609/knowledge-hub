@@ -104,6 +104,7 @@ Result: `C` on a document row still creates a document; `C` on a folder row crea
 
 - **Palette**: rows that have a `shortcut` already show a Kbd, so `F` and `M` appear automatically.
 - **Right-click / `⋯` menu**: shows the Kbd of each action. Keyboard-shortcuts specification §4.4 and contract §10 originally showed none, for the reason "Edit on a row says `E`, but `E` edits another document, so every row is lying". Once the target is decided by focus, the key really does that thing when that row has the focus, and the reason is gone. The menu is used only by the tree, so it does not show hints for keys that do not exist on a surface that does not bind them. A right-click first gives that row the focus (it is a `tabindex="-1"` element and takes focus on mouse down), so the hint and the behaviour agree; verify this in the e2e test during implementation.
+- **Tab** (added 2026-12-27, `2026-12-27-ui-review-fixes-design.md` §4): the link, star, preview and menu of a row are Tab stops only while that row is the active one, so Tab enters the tree at one row and leaves it after that row's own controls.
 - **Focus ring**: tree rows already have `kh-focus-ring`, so the focused row is already visible and no new style is added. "Current page" stays `aria-current="page"` plus a neutral selection background (contract §8), a separate signal from the focus ring.
 
 ## 6. Tests

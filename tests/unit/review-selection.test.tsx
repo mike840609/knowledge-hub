@@ -76,6 +76,8 @@ describe("a passage that can take a comment", () => {
     ["the opening of a callout", "> [!NOTE]\n> Heads up there", "[data-callout] p", "Heads up", "paragraph"],
     ["the opening of a callout, from its first letter", "> [!WARNING] \n> Heads up there", "[data-callout] p", "Heads", "paragraph"],
     ["the opening of a callout written back by the editor", "> \\[!NOTE]\n> Heads **up** there", "[data-callout] p", "up there", "paragraph"],
+    ["the opening of a callout after a hard line break", "> [!NOTE]\\\n> Heads up there", "[data-callout] p", "Heads up", "paragraph"],
+    ["the opening of a callout after a line break by spaces", "> [!NOTE]  \n> Heads up there", "[data-callout] p", "Heads up", "paragraph"],
     ["a task", "- [ ] todo item\n- [x] done", "li", "todo item", "paragraph"],
     ["a ticked task", "- [ ] todo\n- [x] done item", "li + li", "item", "paragraph"],
     ["a task of a loose list", "- [ ] todo item\n\n- [x] done", "li p", "todo", "paragraph"],

@@ -52,7 +52,7 @@ export function CodeLanguageField({ language, onChange }: { language: string; on
         size={Math.max(4, Math.min(shown.length, 16)) + 1}
         spellCheck={false}
         autoComplete="off"
-        className="kh-focus-ring h-6 rounded-md border border-transparent bg-transparent px-1.5 text-right font-mono text-caption text-kh-text-muted hover:border-kh-border-strong focus:border-kh-focus focus:bg-kh-bg focus:text-left focus:text-kh-text"
+        className="kh-field kh-focus-ring h-6 rounded-md border border-transparent bg-transparent px-1.5 text-right font-mono text-caption text-kh-text-muted hover:border-kh-border-strong focus:border-kh-focus focus:bg-kh-bg focus:text-left focus:text-kh-text"
         onFocus={event => { settled.current = false; event.currentTarget.select(); }}
         onChange={event => {
           const value = event.target.value;

@@ -10,4 +10,4 @@
  * `hidden` attribute, and a `block` class would override it.
  */
 export const MARKDOWN_SOURCE_FIELD =
-  "min-h-[12rem] w-full resize-none overflow-hidden rounded-md border border-kh-border-strong bg-kh-bg-subtle px-4 py-3 font-mono text-body-sm leading-6 text-kh-text outline-none placeholder:text-kh-text-muted";
+  "kh-field min-h-[12rem] w-full resize-none overflow-hidden rounded-md border border-kh-border-strong bg-kh-bg-subtle px-4 py-3 font-mono text-body-sm leading-6 text-kh-text outline-none placeholder:text-kh-text-muted";

@@ -42,6 +42,23 @@ const code = (text: string): ReactNode => (
   </div>
 );
 
+// jsdom lays nothing out. The frame around the picture is as wide as `column` and what it holds as wide as the picture.
+const layout = { column: 700, resized: new Set<() => void>() };
+const picturesFrame = (element: Element) => element.firstElementChild?.matches("img[data-diagram]") ? element.firstElementChild : null;
+vi.stubGlobal("ResizeObserver", class {
+  constructor(private readonly callback: () => void) {}
+  observe() { layout.resized.add(this.callback); }
+  disconnect() { layout.resized.delete(this.callback); }
+});
+const real = { scrollWidth: Object.getOwnPropertyDescriptor(Element.prototype, "scrollWidth")!, clientWidth: Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth")! };
+beforeEach(() => {
+  layout.column = 700;
+  layout.resized.clear();
+  Object.defineProperty(Element.prototype, "clientWidth", { configurable: true, get(this: Element) { return picturesFrame(this) ? layout.column : 0; } });
+  Object.defineProperty(Element.prototype, "scrollWidth", { configurable: true, get(this: Element) { return Math.max(this.clientWidth, Number(picturesFrame(this)?.getAttribute("width") ?? 0)); } });
+});
+afterEach(() => { Object.defineProperties(Element.prototype, real); });
+
 let root: Root;
 let container: HTMLDivElement;
 beforeEach(() => {
@@ -133,6 +150,54 @@ describe("a mermaid block, once its drawing arrives", () => {
     expect(container.querySelector("pre")).toBe(pre);
     expect(container.querySelector("code")!.firstChild).toBe(text);
     expect(pre!.closest("details")).toBe(disclosure());
+  });
+});
+
+// Fixes from the interface review, §10 (2026-12-27): five boxes in a row were cut at the column's edge without a sign,
+// because Expand was offered by how long a diagram takes to lay out.
+describe("a diagram and the width it is given", () => {
+  const sized = (width: number): DiagramOutcome => ({ drawn: { url: "blob:sized", type: "flowchart-v2", width, height: 60 } });
+  const frame = () => picture()!.parentElement!;
+  const expand = () => container.querySelector('[aria-label="Expand diagram"]');
+  const widen = async (column: number) => { layout.column = column; await act(async () => { layout.resized.forEach((callback) => callback()); }); };
+
+  it("can be enlarged where it is wider than the column, and scrolled from the keyboard", async () => {
+    await show(code(FLOW));
+    await answer(stub.calls[0], sized(900));
+    expect(expand()).not.toBeNull();
+    expect(frame().getAttribute("role")).toBe("region");
+    expect(frame().getAttribute("aria-label")).toBe("Diagram");
+    expect(frame().getAttribute("tabindex")).toBe("0");
+  });
+
+  it("is a picture and nothing more where it fits", async () => {
+    await show(code(FLOW));
+    await answer(stub.calls[0], sized(600));
+    expect(expand()).toBeNull();
+    expect(frame().hasAttribute("role")).toBe(false);
+    expect(frame().hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("is measured again when the column changes, and does not take Expand away once it is there", async () => {
+    await show(code(FLOW));
+    await answer(stub.calls[0], sized(600));
+    await widen(390);
+    expect(expand()).not.toBeNull();
+    expect(frame().getAttribute("tabindex")).toBe("0");
+    // Its dialog may be open while the window is widened, and a button under the hand must not go.
+    const button = expand();
+    await widen(1200);
+    expect(expand()).toBe(button);
+    expect(frame().hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("is scrolled from the keyboard in the large window too", async () => {
+    await act(async () => { root.render(<MermaidBlock large>{code(FLOW)}</MermaidBlock>); });
+    await answer(stub.calls[0], sized(900));
+    expect(frame().getAttribute("tabindex")).toBe("0");
+    await widen(1200);
+    expect(frame().hasAttribute("tabindex")).toBe(false);
+    expect(expand()).not.toBeNull();
   });
 });
 

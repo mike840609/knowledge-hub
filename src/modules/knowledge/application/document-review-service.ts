@@ -9,7 +9,7 @@ import { DocumentNotFoundError } from "../domain/errors";
 import { CONTEXT_MAX_BYTES, ContextTooLargeError } from "../domain/agent-context";
 import { documentMarkdownFile } from "@/lib/markdown-export";
 import type { KnowledgeRevision } from "../domain/revision";
-import { REVIEW_LIMITS, isRetractedThread, projectAgentFeedbackThreads, projectOwnerThread, projectReviewerThread, projectReviewComment, validateReviewBody, validateReviewIdempotencyKey, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
+import { REVIEW_LIMITS, awaitingOwner, isRetractedThread, projectAgentFeedbackThreads, projectOwnerThread, projectReviewerThread, projectReviewComment, validateReviewBody, validateReviewIdempotencyKey, type ReviewArrival, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
 import { MENTION_LIMIT, MENTION_PREFIX, normalizeMentions, splitMentions, type MentionedPerson, type ReviewMention } from "../domain/review-mention";
 import { followForMention } from "./follow-for-mention";
 import { addNamedRecipients } from "./named-recipients";
@@ -96,6 +96,18 @@ export class DocumentReviewService {
   }
   async queryForOwner(caller:CallerContext,documentId:string) {
     return this.uow.run(async r => { const s=await this.ownerScope(r,caller,documentId,false); return {threads:await this.views(r,documentId,true,caller.identity.id),revisionId:s.document.currentRevisionId,writesEnabled:this.writesEnabled(),callerUserId:caller.identity.id}; });
+  }
+  /** Read with the owner's page, so the page can make room for its discussions before they load: no anchor is located and no name looked up. */
+  async arrivalForOwner(caller:CallerContext,documentId:string,threadId?:string):Promise<ReviewArrival> {
+    return this.uow.run(async r=>{
+      await this.ownerScope(r,caller,documentId,false);
+      const threads=await r.reviewThreads.listByDocument(documentId);
+      const said=await r.reviewComments.listByThreads(threads.map(thread=>thread.id));
+      const listed=threads.map(thread=>({...thread,comments:said.filter(comment=>comment.threadId===thread.id).map(comment=>({...comment,deleted:!!comment.deletedAt}))}))
+        .filter(thread=>!isRetractedThread(thread.comments));
+      const asked=!!threadId&&listed.some(thread=>thread.id===threadId);
+      return {awaiting:awaitingOwner(listed,caller.identity.id),asked,marked:asked||listed.some(thread=>thread.status==="OPEN")};
+    });
   }
   /** Only events owned by the caller are selected at the repository boundary. */
   private async notificationViews(r: KnowledgeRepositories, events: Awaited<ReturnType<KnowledgeRepositories["shareCommentEvents"]["listUnreadByRecipient"]>>) {

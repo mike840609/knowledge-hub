@@ -2,13 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CheckCheck, MessageSquarePlus, RefreshCw, X } from "lucide-react";
-import type { OwnerReviewThreadView } from "@/modules/knowledge/domain/document-review";
+import { awaitingOwner, type OwnerReviewThreadView, type ReviewArrival } from "@/modules/knowledge/domain/document-review";
 import { readerDocumentPath } from "./editor/editor-location";
 import { ownerDiscussionUrl } from "@/lib/hub-paths";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
-import { awaitingOwner, dismissedKey, opensOnArrival, parseDismissed } from "./review-auto-open";
+import { asKnownNow, dismissedKey, learnAwaiting, opensOnArrival, parseDismissed } from "./review-auto-open";
 import { useShareCommentUnread } from "./share-comment-notifications";
 import { reviewEntryOffered, useReviewEntry } from "./review-entry";
 import { drawnReviewThreads, useReviewDraftHighlight, useReviewHighlights } from "./review-highlights";
@@ -17,10 +17,10 @@ import { COMMENT_SHORTCUT, useCommentShortcut } from "./review-shortcut";
 import { ReviewPanelShell } from "./review-panel-shell";
 import { ReviewBlockComment } from "./review-block-comment";
 import { ReviewPassageMarkers } from "./review-passage-markers";
-import { reviewRailInline, useReviewRailInline, useReviewRailOpen } from "./review-rail-mode";
+import { reviewRailInline, useReviewRailOpen } from "./review-rail-mode";
 import { InlineReviewContext, type CaptureReviewAnchor, type PreparedReviewComment } from "./inline-review-context";
 import { COMMENT_HINT, createReviewRangeResolver, focusReviewAnchor, revealReviewAnchor, selectionAnchorInBlock } from "./review-selection";
-import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewRequest, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
+import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewRequest, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
 
 /** The owner is never mentioned on their own document (`normalizeMentions`), so Mentions me is not offered. */
 const OWNER_SHOWS: readonly ReviewShow[] = ["ANYONE", "MINE"];
@@ -34,7 +34,7 @@ const OWNER_SHOWS: readonly ReviewShow[] = ["ANYONE", "MINE"];
  * The owner replies, resolves and hides, and starts a discussion as a reader of a link does: by
  * selecting a passage (docs/superpowers/specs/2026-10-13-review-anchors-and-owner-threads-design.md).
  */
-export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = false, contentPending = false, sourceView = false, prepareComment, commentAvailable = false, thread, onChanged, documentPath, children }: { /** The document's own page, where it is not this page (the Inbox): what a copied link to a discussion opens. */ documentPath?: string; /** A discussion to open on arrival in place of `?thread=`, with its passage scrolled into view. The Inbox passes it, and marks the entry read itself. */ thread?: string; /** Called after a successful write and this panel's own reload with the discussion that changed, so a host list can settle that row. */ onChanged?: (threadId: string) => void; prepareComment?: (capture: CaptureReviewAnchor) => PreparedReviewComment; commentAvailable?: boolean; /** The Markdown source view has no rendered passages to anchor a discussion to. */ sourceView?: boolean; documentId: string; revisionId: string; markdown: string; readOnly?: boolean; contentPending?: boolean; children: ReactNode }) {
+export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = false, contentPending = false, sourceView = false, prepareComment, commentAvailable = false, thread, onChanged, documentPath, arrival, children }: { /** What the page read of the discussions before they load, so their rail is there from its first frame; absent, it opens once they have loaded. */ arrival?: ReviewArrival; /** The document's own page, where it is not this page (the Inbox): what a copied link to a discussion opens. */ documentPath?: string; /** A discussion to open on arrival in place of `?thread=`, with its passage scrolled into view. The Inbox passes it, and marks the entry read itself. */ thread?: string; /** Called after a successful write and this panel's own reload with the discussion that changed, so a host list can settle that row. */ onChanged?: (threadId: string) => void; prepareComment?: (capture: CaptureReviewAnchor) => PreparedReviewComment; commentAvailable?: boolean; /** The Markdown source view has no rendered passages to anchor a discussion to. */ sourceView?: boolean; documentId: string; revisionId: string; markdown: string; readOnly?: boolean; contentPending?: boolean; children: ReactNode }) {
   const [result, setResult] = useState<{ threads: OwnerReviewThreadView[]; writesEnabled: boolean; revisionId: string; callerUserId: string }>();
   const [error, setError] = useState<string>();
   const [activeThreadId, setActiveThreadId] = useState<string>();
@@ -49,8 +49,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const entryRef = shared?.buttonRef;
   const readingRef = useRef<HTMLDivElement>(null);
   // Every way the rail opens and closes holds the reader's place.
-  const [open, setOpen, holdAt] = useReviewRailOpen(readingRef);
-  const inline = useReviewRailInline();
+  const { open, inline, change: setOpen, holdAt } = useReviewRailOpen(readingRef, () => !!arrival && opensOnArrival(asKnownNow(arrival), parseDismissed(readStored("local", dismissedKey(documentId)))));
   const revisionChanged = !!result && result.revisionId !== revisionId;
   const located = revisionChanged || contentPending ? undefined : result?.threads;
   // A resolved passage is not marked under Open, unless it is the one being looked at (2026-11-26).
@@ -97,13 +96,12 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   // Open on arrival, once, where a discussion awaits the owner that they have not closed the rail
   // on (`review-auto-open.ts`) — and only as a rail: a drawer would cover what they came to read.
   // It sets the state and nothing else, so it takes neither the focus nor the scroll position.
-  const threads = useRef<OwnerReviewThreadView[]>([]);
+  // The page's own read decides it before the first paint (`arrival`); where there is none, the loaded discussions do.
+  const waiting = useRef(arrival ? asKnownNow(arrival).awaiting : []);
   const arrived = useRef(false);
-  const owner = useRef<string | null>(null);
   useEffect(() => {
     if (!result) return;
-    threads.current = result.threads;
-    owner.current = result.callerUserId;
+    waiting.current = awaitingOwner(result.threads, result.callerUserId);
     if (arrived.current) return;
     arrived.current = true;
     // A `?thread=` deep link (e.g. from the home discussions list) selects its
@@ -113,8 +111,9 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
     // A deep link to a settled discussion must not land on a list that hides it.
     if (found?.status === "RESOLVED") setFilter("ALL");
     if (found) setShow(current => reviewShows(found, current) ? current : "ANYONE");
+    const asRail = reviewRailInline();
     // From the Inbox only as a rail: a drawer would cover the list the reader is working through.
-    if (found) { setActiveThreadId(found.id); if (!thread || reviewRailInline()) setOpen(true); }
+    if (found) { setActiveThreadId(found.id); if (asRail ? !arrival?.asked : !thread) setOpen(true); }
     const anchor = thread && result.revisionId === revisionId && found?.currentAnchor.match !== "OUTDATED" ? found?.currentAnchor.anchor : undefined;
     // After the rail has opened and the column has narrowed to make room for it; without focus, which
     // stays in the Inbox's list.
@@ -122,19 +121,26 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
       const root = readingRef.current?.querySelector<HTMLElement>("[data-review-document]");
       if (root) revealReviewAnchor(root, markdown, anchor, "auto");
     }));
-    if (reviewRailInline() && opensOnArrival(result.threads, parseDismissed(readStored("local", dismissedKey(documentId))), result.callerUserId)) setOpen(true);
-  }, [result, documentId, thread, markdown, revisionId]);
+    if (!arrival && asRail && opensOnArrival({ awaiting: waiting.current, asked: false }, parseDismissed(readStored("local", dismissedKey(documentId))))) setOpen(true);
+  }, [result, arrival, documentId, thread, markdown, revisionId]);
+  // Back and Forward bring the page's answer again, so what the discussions said since is remembered with it. As they load, and
+  // not as the page answers anew: that answer is the newer of the two.
+  useEffect(() => { if (arrival && result) learnAwaiting(arrival, awaitingOwner(result.threads, result.callerUserId)); }, [result]);
   useEffect(() => {
     const activate = (event: Event) => setActiveThreadId((event as CustomEvent<string>).detail);
     document.addEventListener("review-focus-thread", activate);
     return () => document.removeEventListener("review-focus-thread", activate);
   }, []);
+  // A comment being started moves between the rail and the drawer with its panel. Its words go with the passage they
+  // are about: posted or given up, they are not there for the next one, nor on the next visit.
+  const draftKey = reviewDraftKey("new", documentId);
+  useEffect(() => { if (!selection.chosen) removeStored("session", draftKey); }, [selection.chosen, draftKey]);
   // The owner's own opening and closing. Closing is remembered as the discussions it was closed on,
   // so the rail stays shut on those and opens again for one that arrives later.
   const changeOpen = useCallback((next: boolean) => {
     setOpen(next);
     if (next) removeStored("local", dismissedKey(documentId));
-    else writeStored("local", dismissedKey(documentId), JSON.stringify(awaitingOwner(threads.current, owner.current)));
+    else writeStored("local", dismissedKey(documentId), JSON.stringify(waiting.current));
     if (!next) {
       requestVersion.current++;
       selection.clear(); setPrepared(undefined); setCommentRevision(undefined); setSaveError(undefined); setSavingDocument(false);
@@ -195,7 +201,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   }, [documentPath]);
   // The owner mentions through one of the document's live links, which the `@` list loads when it first opens.
   const mentionScope = readOnly ? undefined : { documentId };
-  const composer = selection.chosen && <ReviewComposer anchor={selection.chosen} onCancel={cancelComment} cancelOnEscape={!!prepared} mentionScope={mentionScope}
+  const composer = selection.chosen && <ReviewComposer anchor={selection.chosen} draftKey={draftKey} onCancel={cancelComment} cancelOnEscape={!!prepared} mentionScope={mentionScope}
     pending={savingDocument} saveError={saveError}
     onRetrySave={prepared ? () => { void savePrepared(prepared, ++requestVersion.current); } : undefined}
     onSubmit={async (body, idempotencyKey, mentions, mentionLinkId) => {
@@ -213,7 +219,8 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const shownOpen = !sourceView && open;
   return <InlineReviewContext.Provider value={reviewContext}>
     {!shownOpen && error && <p role="alert" className="pb-3 text-body-sm">{error}</p>}
-    <div className="kh-review-document" data-review-ready={result || error ? "" : undefined} data-review-open={shownOpen ? "" : undefined} data-review-inline={inline ? "" : undefined}>
+    {/* `data-review-awaiting` is for the root layout's pre-paint script, which opens the rail before React is here; "asked" is no id, so none was closed. */}
+    <div className="kh-review-document" suppressHydrationWarning data-review-awaiting={arrival ? arrival.asked ? "asked" : arrival.awaiting.join(" ") : undefined} data-review-marked={arrival?.marked ? "" : undefined} data-review-ready={result || error ? "" : undefined} data-review-open={shownOpen ? "" : undefined} data-review-inline={inline ? "" : undefined}>
       <div ref={readingRef} className="kh-review-reading">
         {children}
         {/* The editor owns the selection toolbar, including its optional Comment action. */}

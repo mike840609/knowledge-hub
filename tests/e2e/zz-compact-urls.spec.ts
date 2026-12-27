@@ -216,7 +216,7 @@ for (const width of [1440, 390]) {
     await page.goto(start.path);
     const title = page.getByRole("textbox", { name: "Title", exact: true });
     await expect(title).toHaveValue(start.title);
-    if (width < 1024) await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    if (width < 1024) await page.getByRole("button", { name: /^Open menu/ }).click();
     const explorer = width < 1024 ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Knowledge explorer" });
     const link = await revealAppendedNote(explorer, destination.title);
     if (width < 1024) await link.scrollIntoViewIfNeeded();
@@ -234,13 +234,15 @@ for (const width of [1440, 390]) {
 test("a note that cannot be opened answers 404 although its page has a loading skeleton", async ({ page, request }) => {
   const doc = await note(request);
   expect((await request.get(doc.path)).status()).toBe(200);
-  expect((await request.get(`/d/${urlCode(crypto.randomUUID())}`)).status()).toBe(404);
-  expect((await request.post(`/api/documents/${doc.documentId}/archive`)).ok()).toBe(true);
-  const archived = await page.goto(doc.path);
-  expect(archived?.status()).toBe(404);
+  const nowhere = `/d/${urlCode(crypto.randomUUID())}`;
+  expect((await request.get(nowhere)).status()).toBe(404);
+  const refused = await page.goto(nowhere);
+  expect(refused?.status()).toBe(404);
   await expect(page.getByText("Not found or no access", { exact: true })).toBeVisible();
   // The refusal keeps the workspace around it.
   await expect(page.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible();
+  // One its reader archived is not refused: it is opened among archived ones (`zz-archived-address.spec.ts`).
+  expect((await request.post(`/api/documents/${doc.documentId}/archive`)).ok()).toBe(true);
   expect((await request.get(doc.path + "?includeArchived=true")).status()).toBe(200);
 });
 

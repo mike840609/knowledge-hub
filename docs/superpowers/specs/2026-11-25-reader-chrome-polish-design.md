@@ -15,6 +15,9 @@ Nothing stored changes, no token is added, and no route or service is touched.
      word is kept whole, and the table scrolls sideways when the words do not fit.
    - The breakpoint is a container query on the table's own width, not the viewport's: a wide window with the
      explorer and Details open can leave the column narrow, and a phone-width peek is narrow in a wide window.
+   - *Amended 2026-12-27 (`2026-12-27-ui-review-fixes-design.md` §9): the narrow rule is the rule at every width, and the
+     container query is gone. In a wide column a cell still cut "Refresh" in two beside a column with room to
+     spare. Only a web address written out, and a table on paper, break anywhere.*
    - The reader's region is a tab stop (`tabindex=0`, still named "Table") only while it scrolls, found with a
      `ResizeObserver` (`markdown-table.tsx`). The editor's table node is ProseMirror's DOM and adds no tab stop; the
      editor's own focus is the caret.
