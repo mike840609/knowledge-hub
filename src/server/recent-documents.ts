@@ -1,7 +1,8 @@
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { applicationServices } from "./composition";
 
-export type RecentDocumentHit = { documentId: string; sourceId: string; title: string; sourceName: string; pageIcon: string | null };
+export type RecentDocumentHit = { documentId: string; sourceId: string; title: string; sourceName: string; pageIcon: string | null; untitled?: UntitledDocument };
 
 /**
  * The documents a reader says they opened lately, as the palette lists them when nothing is typed: what
@@ -29,7 +30,7 @@ export async function recentDocumentHits(
   for (const documentId of documentIds) {
     const summary = readable.get(documentId);
     if (!summary) continue;
-    hits.push({ documentId: summary.documentId, sourceId: summary.sourceId, title: summary.title, sourceName: sourceNames.get(summary.sourceId) ?? "", pageIcon: summary.pageIcon ?? null });
+    hits.push({ documentId: summary.documentId, sourceId: summary.sourceId, title: summary.title, sourceName: sourceNames.get(summary.sourceId) ?? "", pageIcon: summary.pageIcon ?? null, ...(summary.untitled ? { untitled: summary.untitled } : {}) });
   }
   return hits;
 }

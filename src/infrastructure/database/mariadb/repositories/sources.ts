@@ -61,6 +61,14 @@ export class MariaDbSourceRepository implements SourceRepository {
     if (affectedRows(result) !== 1) throw new IntegrityViolationError("Source lifecycle could not be updated.");
   }
 
+  async updateRole(sourceId: string, role: SourceRole | null, actorId: string): Promise<void> {
+    const result = await this.connection.query(
+      "UPDATE knowledge_sources SET source_role = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
+      [role, actorId, sourceId],
+    );
+    if (affectedRows(result) !== 1) throw new IntegrityViolationError("Source role could not be updated.");
+  }
+
   async updateName(sourceId: string, name: string, actorId: string): Promise<void> {
     const result = await this.connection.query(
       "UPDATE knowledge_sources SET name = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",

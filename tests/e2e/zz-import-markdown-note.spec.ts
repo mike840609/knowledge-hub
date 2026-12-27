@@ -62,11 +62,10 @@ test("a file that opens with a heading is named by it", async ({ page }) => {
   expect((await stored(page, id)).title).toBe(name);
 });
 
-test("the offer goes when the writer starts writing", async ({ page }) => {
+test("the offer goes with the first words of the text, not with a title", async ({ page }) => {
   await newNote(page);
   await title(page).fill("Mine");
-  await expect(offer(page)).toHaveCount(0);
-  await title(page).fill("");
+  await saved(page);
   await expect(offer(page)).toBeVisible();
   await editor(page).click();
   await page.keyboard.type("Words");
@@ -81,7 +80,7 @@ test("a note written in elsewhere refuses the file and shows the other text", as
   await choose(page, "mine.md", "Imported text\n");
   await expect(editor(page)).toContainText("Other text", { timeout: 15000 });
   await expect(page.getByText("Imported text")).toHaveCount(0);
-  await expect(page.getByText("This note was changed somewhere else, so the file was not imported.")).toBeVisible();
+  await expect(page.getByText("This document was changed somewhere else, so the file was not imported.")).toBeVisible();
   expect((await stored(page, id)).markdown).toBe("Other text");
 });
 

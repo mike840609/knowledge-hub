@@ -5,9 +5,11 @@ import { addRecoveredTitle } from "./recovered-title";
 export async function buildRecoveryMarkdown(input: { title: string; markdown: string; metadata: Record<string, unknown> }): Promise<{ title: string; markdown: string; recovery: boolean }> {
   const metadata = { ...input.metadata };
   const hasMetadataTitle = typeof metadata.title === "string" && !!metadata.title.trim();
-  const title = hasMetadataTitle ? input.title.trim() : resolveAuthoredTitle({ metadataTitle: metadata.title, markdown: input.markdown, typedTitle: input.title }).title;
+  const authored = resolveAuthoredTitle({ metadataTitle: metadata.title, markdown: input.markdown, typedTitle: input.title });
+  const title = hasMetadataTitle ? input.title.trim() : authored.title;
   if (hasMetadataTitle) metadata.title = title;
-  let markdown = title ? addRecoveredTitle(input.markdown, title) : input.markdown;
+  // A title that is the opening H1 is in the text already. Marked, it would win over that H1 once somebody edits the file.
+  let markdown = title && authored.source !== "H1" ? addRecoveredTitle(input.markdown, title) : input.markdown;
   if (Object.keys(metadata).length) {
     const { stringify } = await import("yaml");
     markdown = `---\n${stringify(metadata)}---\n${markdown}`;

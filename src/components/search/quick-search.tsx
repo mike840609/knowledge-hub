@@ -1,5 +1,8 @@
 "use client";
 
+import type { UntitledDocument } from "@/lib/untitled-hint";
+import { UntitledHint } from "@/components/knowledge/untitled-hint";
+import { NEW_DOCUMENT_ID, newDocumentAction } from "@/components/actions/new-document-action";
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { FileText, Search, X } from "lucide-react";
@@ -50,6 +53,7 @@ type QuickHit = {
   snippet: string;
   snippetClipped?: { start: boolean; end: boolean };
   pageIcon?: string | null;
+  untitled?: UntitledDocument;
 };
 
 type QuickResponse = { hits: QuickHit[]; tooLong: boolean; timedOut: boolean };
@@ -199,13 +203,14 @@ export function QuickSearch({
   }, [queryNeedle]);
   const commandFirst = !trimmed || matched.some(action => commandRank(action) < 2);
   const rows = useMemo<PaletteRow[]>(() => {
-    const actions = commandFirst && trimmed ? [...matched].sort((a, b) => commandRank(a) - commandRank(b)) : matched;
+    const ordered = commandFirst && trimmed ? [...matched].sort((a, b) => commandRank(a) - commandRank(b)) : matched;
     const results = trimmed && !loading ? hits.map(hit => ({ kind: "hit" as const, hit })) : [];
-    const commands = actions.map(action => ({ kind: "action" as const, action }));
-    return [...recentRows, ...(commandFirst ? [...commands, ...results] : [...results, ...commands])];
-  }, [recentRows, matched, hits, loading, commandFirst, commandRank, trimmed]);
+    const commands = ordered.map(action => ({ kind: "action" as const, action }));
+    const create = !commandFirst && !loading && !message && hits.length === 0 ? newDocumentAction(actions, trimmed) : null;
+    return [...recentRows, ...(commandFirst ? [...commands, ...results] : [...results, ...commands]), ...(create ? [{ kind: "action" as const, action: create }] : [])];
+  }, [recentRows, matched, hits, loading, message, commandFirst, commandRank, trimmed, actions]);
   // Start on the first row until a saved result is confirmed in the fresh response.
-  useEffect(() => setActiveIndex(0), [trimmed, open]);
+  useEffect(() => { setActiveIndex(0); setReached(false); }, [trimmed, open]);
   // The recent documents arrive above the rows that were already there. Someone who has not moved keeps the
   // first row; someone who has keeps the row they are on, which is now further down.
   const shownRecents = useRef(0);
@@ -230,7 +235,10 @@ export function QuickSearch({
     }
   }, [loading, rows, trimmed, open]);
 
-  const activeRow = loading && !commandFirst ? undefined : rows[activeIndex];
+  // Alone in the list, the offer to create a document waits to be moved to: Enter after a typo opens the search page.
+  const [reached, setReached] = useState(false);
+  const unasked = !reached && rows[0]?.kind === "action" && rows[0].action.id === NEW_DOCUMENT_ID;
+  const activeRow = unasked || (loading && !commandFirst) ? undefined : rows[activeIndex];
 
   // Wide windows split the palette: results on the left, the active document previewed on the right. Narrow
   // ones keep the single list, and never fetch a preview nobody can see. Always split while wide, whether or
@@ -411,6 +419,7 @@ export function QuickSearch({
     // Scrolling can send mouseenter under a stationary pointer. Let the
     // keyboard keep its selection until the pointer actually moves.
     keyboardScroll.current = true;
+    setReached(true);
     setActiveIndex(index);
     resultPane.current?.querySelector(`#quick-row-${index}`)?.scrollIntoView?.({ block: "nearest" });
   }
@@ -435,7 +444,7 @@ export function QuickSearch({
       <span className="flex min-w-0 items-center gap-2">
         {hit.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
         <span className="min-w-0 flex-1">
-          <span className={`block truncate text-body font-medium ${index === activeIndex ? "text-kh-selected-text" : "text-kh-text"}`}><HighlightedSearchText text={hit.title} terms={terms} /></span>
+          <span className={`block truncate text-body font-medium ${index === activeIndex ? "text-kh-selected-text" : "text-kh-text"}`}><HighlightedSearchText text={hit.title} terms={terms} /><UntitledHint title={hit.title} untitled={hit.untitled} /></span>
           {/* Split, the matched passage has lines of its own; in the narrow list it stays one line, beside the source. */}
           {split ? (
             <>
@@ -498,7 +507,10 @@ export function QuickSearch({
                 onCompositionEnd={() => setComposing(false)}
                 onKeyDown={(event) => {
                   if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
-                  if (event.key === "ArrowDown" && activeRow) {
+                  if (event.key === "ArrowDown" && unasked) {
+                    event.preventDefault();
+                    moveTo(0);
+                  } else if (event.key === "ArrowDown" && activeRow) {
                     event.preventDefault();
                     moveTo(Math.min(activeIndex + 1, rows.length - 1));
                   } else if (event.key === "ArrowUp" && activeRow) {
@@ -584,7 +596,7 @@ export function QuickSearch({
                         <button
                           type="button"
                           onClick={() => choose(row)}
-                          {...hoverHandlers(() => { if (!loading || commandFirst) setActiveIndex(index); })}
+                          {...hoverHandlers(() => { if (!loading || commandFirst) { setReached(true); setActiveIndex(index); } })}
                           className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left kh-focus-ring ${selected ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}
                         >
                           <ActionIcon name={action.icon} />
@@ -623,7 +635,7 @@ export function QuickSearch({
               {!loading && !message && trimmed && rows.length === 0 ? <p role="status" className="px-3 py-3 text-body text-kh-text-muted">Nothing matches that.</p> : null}
               {/* Said even when actions matched: otherwise a query that hits an
                   action but no document looks like a search that never ran. */}
-              {!loading && !message && trimmed && hits.length === 0 && matched.length > 0 ? <p role="status" className="px-3 py-2 text-body-sm text-kh-text-muted">No matching documents.</p> : null}
+              {!loading && !message && trimmed && hits.length === 0 && rows.length > 0 ? <p role="status" className="px-3 py-2 text-body-sm text-kh-text-muted">No matching documents.</p> : null}
             </div>
             {split ? (
               <div ref={previewPane} className="min-w-0 flex-1" onKeyDown={event => {

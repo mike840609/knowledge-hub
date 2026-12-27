@@ -12,9 +12,10 @@ import { MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRoot, MenuSeparat
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
+import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import type { MarkdownEditor } from "./editor/editor-core";
 
-type Template = { name: string; markdown: string };
+type Template = { name: string; markdown: string; title?: string };
 type Builtin = Template & { icon: LucideIcon };
 
 function builtins(): Builtin[] {
@@ -23,7 +24,7 @@ function builtins(): Builtin[] {
   return [
     { name: "Meeting notes", icon: Users, markdown: "## Agenda\n\n- \n\n## Decisions\n\n- \n\n## Action items\n\n- [ ] Follow up" },
     { name: "Technical design", icon: DraftingCompass, markdown: "## Context\n\n## Goals\n\n## Proposed changes\n\n## Alternatives\n\n## Verification" },
-    { name: "Daily note", icon: CalendarDays, markdown: "## " + date + "\n\n### Priorities\n\n- [ ] First task\n\n### Notes\n\n### Tomorrow" },
+    { name: "Daily note", title: `Daily note ${date}`, icon: CalendarDays, markdown: "## " + date + "\n\n### Priorities\n\n- [ ] First task\n\n### Notes\n\n### Tomorrow" },
   ];
 }
 
@@ -35,8 +36,10 @@ function readTemplates(key: string): Template[] {
 }
 
 /** A menu, so choosing a template moves nothing on the page; making one is a dialog of its own. */
-export function NoteTemplates({ workspaceId, userId, getEditor }: {
+export function NoteTemplates({ workspaceId, userId, getEditor, onApplied }: {
   workspaceId: string; userId: string; getEditor: () => MarkdownEditor | null;
+  /** The name an inserted template gives a page without one; not called when its text opens with an H1. */
+  onApplied: (title: string) => void;
 }) {
   const key = "kh:templates:" + userId + ":" + workspaceId;
   const toast = useToast();
@@ -63,16 +66,17 @@ export function NoteTemplates({ workspaceId, userId, getEditor }: {
       if (!now.some(item => item.name === template.name) && !store([...now, template])) throw new Error("Not stored.");
     } } });
   }
-  async function apply(markdown: string) {
+  async function apply({ name, markdown, title = name }: Template) {
     setError("");
     try {
       const { insertTemplate } = await import("./editor/insert-template");
       const editor = getEditor();
-      if (!editor || !insertTemplate(editor, markdown)) setError("Templates can only be inserted into a blank note.");
+      if (!editor || !insertTemplate(editor, markdown)) setError("Templates can only be inserted into an empty document.");
+      else if (!markdownOpensWithHeading(markdown)) onApplied(title);
     } catch { setError("Could not insert this template. Check its Markdown and try again."); }
   }
   const row = (template: Template, Icon: LucideIcon) => (
-    <MenuItem key={template.name} onClick={() => void apply(template.markdown)}>
+    <MenuItem key={template.name} onClick={() => void apply(template)}>
       <Icon className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
       <span className="min-w-0 truncate">{template.name}</span>
     </MenuItem>

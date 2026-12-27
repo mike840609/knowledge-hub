@@ -1387,13 +1387,18 @@ image policy doing its job, not something to loosen for a glyph.
 
 The Notes source heading's `+` (Create document) is always drawn. The folder
 button beside it shows on hover, as `.kh-row-action`. A Hub folder row adds a
-hover `+`, the 24px icon control its menu button uses. It runs New document
-here. While a new note is being made, the starter page draws a title field in
-the page-title style. That field and the editor's own title field are the
+hover `+`, the 24px icon control its menu button uses. It runs Create document
+here. While a new document is being made, the starter page draws a title field in
+the page-title style, in the document page's own frame, so nothing moves when the
+editor takes over. "Untitled" is a placeholder in a title field, never its text.
+A list row of an untitled document adds its first words, or when it was edited,
+in `text-caption text-kh-text-muted` after the title (`UntitledHint`). That field and the editor's own title field are the
 `design/contract` field exceptions for new notes. An empty document's hint is
 "Write, or press / for commands". Home's button reads Create document, the
 label the sidebar, the palette and `C` share
-(`2026-11-19-creation-flow-design.md`).
+(`2026-11-19-creation-flow-design.md`,
+`2026-12-27-new-document-titles-and-places-design.md`). The verb is "Create" and
+the noun "document" wherever one is made.
 
 ### A source heading's slot
 

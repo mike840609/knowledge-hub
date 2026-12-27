@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewNoteStarter, hasNewNoteDraft, takeNewNote } from "@/components/knowledge/new-note-starter";
-import { takeTyped } from "@/components/knowledge/typing-ahead";
+import { bufferTyping, takeTyped } from "@/components/knowledge/typing-ahead";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -30,10 +30,10 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function start() {
+async function start(seedTitle: string | null = null) {
   act(() => {
     root = createRoot(host);
-    root.render(createElement(NewNoteStarter, { workspaceId: "ws-1", userId: "user-1", folderId: null, seedTitle: null, composeHref: "/w/ws-1/knowledge/new?compose=" }));
+    root.render(createElement(NewNoteStarter, { workspaceId: "ws-1", userId: "user-1", folderId: null, seedTitle, composeHref: "/w/ws-1/knowledge/new?compose=" }));
   });
   for (let attempt = 0; attempt < 20 && navigation.replace.mock.calls.length === 0; attempt++) {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 10)); });
@@ -56,6 +56,19 @@ it("hands the starter's fields to the editor once, then forgets them", async () 
   expect(hasNewNoteDraft("doc-1")).toBe(true);
   expect(takeNewNote("doc-1")).toMatchObject({ text: "Typed while creating", entered: false });
   expect(takeNewNote("doc-1")).toBeNull();
+});
+
+it("starts a note that a broken link named in its content, with the title as text", async () => {
+  await start("Leave policy");
+  expect(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]')!.value).toBe("Leave policy");
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Content");
+  expect(takeNewNote("doc-1")).toMatchObject({ text: "Leave policy", body: "", entered: true });
+});
+
+it("puts what was typed before a named note opened in its content", async () => {
+  bufferTyping({ text: "Annual leave" });
+  await start("Leave policy");
+  expect(takeNewNote("doc-1")).toMatchObject({ text: "Leave policy", body: "Annual leave", entered: true });
 });
 
 it("does not replay an arrival the editor never reached after ten seconds", async () => {
@@ -106,5 +119,40 @@ describe("Create, Back before the note is made, then Create again", () => {
     back(); answers[1](new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "No" } }), { status: 500 })); await settle();
     visit("folder-1");
     expect(fetch).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("a folder that is gone", () => {
+  const refused = (code = "INVALID_PARENT") => new Response(JSON.stringify({ error: { code, message: "gone" } }), { status: 409, headers: { "content-type": "application/json" } });
+  const visit = async () => {
+    act(() => {
+      root = createRoot(host);
+      root.render(createElement(NewNoteStarter, { workspaceId: "ws-gone", userId: "user-1", folderId: "folder-1", seedTitle: null, composeHref: "/w/ws-gone/knowledge/new?compose=&folder=folder-1" }));
+    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  };
+
+  it("offers to create the document without the folder, there and in the form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(refused()).mockResolvedValueOnce(new Response(JSON.stringify({ documentId: "doc-1", sourceId: "src-1" }), { status: 200, headers: { "content-type": "application/json" } })));
+    await visit();
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map(button => button.textContent)).toEqual(["Create without a folder"]);
+    expect(host.querySelector("a")!.getAttribute("href")).not.toContain("folder=");
+    await act(async () => { buttons[0].click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[1][1]!.body as string)).not.toHaveProperty("parentId");
+    expect(navigation.replace).toHaveBeenCalledWith("/w/ws-gone/knowledge/src-1/doc-1");
+  });
+
+  it.each(["SOURCE_ARCHIVED", "SOURCE_MANAGED_READ_ONLY", "TREE_NODE_NOT_FOUND"])("does the same for %s, which is the folder's too", async (code) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(refused(code)));
+    await visit();
+    expect([...host.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Create without a folder"]);
+  });
+
+  it("goes on retrying in the folder when it was something else that failed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    await visit();
+    expect([...host.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Retry creation"]);
+    expect(host.querySelector("a")!.getAttribute("href")).toContain("folder=folder-1");
   });
 });

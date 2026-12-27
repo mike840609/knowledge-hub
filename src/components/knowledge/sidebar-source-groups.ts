@@ -10,9 +10,9 @@ export function sourceGroupKind(source: Classified): SourceGroupKind {
   return source.ownership === "SOURCE_MANAGED" ? "synced" : "notes";
 }
 
-/** The Hub's own default `Notes` Source: by name, and never the agent one (a renamed Agent Documents is not Notes). */
-export function isNotesSource(source: Pick<SourceView, "sourceType" | "name" | "status" | "sourceRole">): boolean {
-  return source.sourceType === "HUB" && source.name === "Notes" && source.status === "ACTIVE" && source.sourceRole !== "AGENT_DOCUMENTS";
+/** The Hub's own default Source, "Notes" until somebody renames it: by its role, as the server finds it. */
+export function isNotesSource(source: Pick<SourceView, "status" | "sourceRole">): boolean {
+  return source.sourceRole === "NOTES" && source.status === "ACTIVE";
 }
 
 export const SOURCE_GROUP_HEADINGS: Record<SourceGroupKind, string | null> = {

@@ -35,6 +35,7 @@ export type ActionId =
   | "navigate.insights"
   | "navigate.help"
   | "create.document"
+  | "create.named-document"
   | "create.folder"
   | "create.import"
   | "document.export"
@@ -213,6 +214,8 @@ export type ActionTarget = {
   /** A historical revision is a reading view: it is not the document's current state. */
   revision: "CURRENT" | "HISTORICAL";
   revisionNo?: number;
+  /** The Hub folder the document is in, or none at the top level: where "Create document" puts the next one. */
+  folder?: { id: string; label: string } | null;
   favorite: boolean;
   /**
    * Whether the page is locked (page lock design), where the surface knows it: the document header and the palette
@@ -359,17 +362,19 @@ export function availableActions(context: ActionContext): readonly Action[] {
   });
 
   if (can.canWrite && confirmed) {
+    // Reading a Hub document in a folder, the next one goes beside it; the label says so.
+    const beside = target?.ownership === "HUB_MANAGED" && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" ? target.folder : null;
     actions.push({
       id: "create.document",
       // "Create", because the key is C. The noun is the one the rest of the
       // product uses (Move document, Archive document); where it goes, Notes,
       // is a keyword rather than the label.
-      label: "Create document",
+      label: beside ? `Create document in “${beside.label}”` : "Create document",
       group: "create",
       icon: "create",
-      keywords: ["new", "add", "note", "notes", "write"],
+      keywords: ["create document", "new", "add", "note", "notes", "write"],
       surfaces: ["palette", "empty", "create"],
-      effect: { kind: "navigate", href: workspacePath(workspaceId, "/knowledge/new") },
+      effect: { kind: "navigate", href: `${workspacePath(workspaceId, "/knowledge/new")}${beside ? `?folder=${beside.id}` : ""}` },
       detail: "Write in the Hub. You can edit it any time.",
     });
     // The same gate as a document, for the same reason: it writes to the Notes source, which
@@ -652,7 +657,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     if (folder.status === "ACTIVE") {
       actions.push({
         id: "folder.new-document",
-        label: "New document here",
+        label: "Create document here",
         group: "folder",
         icon: "new-document",
         keywords: ["create", "add", "note", "write", folder.label],
@@ -662,7 +667,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       });
       actions.push({
         id: "folder.new-folder",
-        label: "New folder here",
+        label: "Create folder here",
         group: "folder",
         icon: "new-folder",
         keywords: ["create", "add", "subfolder", "nest", folder.label],

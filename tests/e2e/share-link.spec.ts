@@ -26,8 +26,8 @@ test.describe("document share link", () => {
     await form.getByLabel("Title", { exact: true }).fill(title);
     const source = await showMarkdown(form);
     await source.fill(body);
-    await expect(page.getByRole("button", { name: "Create document" })).toBeEnabled(ROUND_TRIP);
-    await page.getByRole("button", { name: "Create document" }).click();
+    await expect(page.getByRole("button", { name: "Create document", exact: true })).toBeEnabled(ROUND_TRIP);
+    await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
     await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(title, ROUND_TRIP);
     return { workspaceId };

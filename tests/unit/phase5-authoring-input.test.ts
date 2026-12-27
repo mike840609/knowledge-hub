@@ -309,8 +309,14 @@ describe("parseImportDocumentInput (import into a new note)", () => {
     expect(parseImportDocumentInput({ ...base, markdown: "---\ntitle: Front\n---\n" })).toMatchObject({ title: "Front", markdown: "" });
   });
 
-  it.each([{ title: "T" }, { autosave: true }, { updateMetadataTitle: true }, { parentId: null }])("refuses %o beside filename", (extra) => {
+  it.each([{ autosave: true }, { updateMetadataTitle: true }, { parentId: null }])("refuses %o beside filename", (extra) => {
     expect(thrownBy(() => parseImportDocumentInput({ ...base, markdown: "x", ...extra }))).toBeInstanceOf(DomainError);
+  });
+
+  it("keeps the title the page already has over the file's, also in its properties", () => {
+    expect(parseImportDocumentInput({ ...base, title: " Leave policy ", markdown: "---\ntitle: Front\nowner: hr\n---\n# Heading\n" }))
+      .toMatchObject({ title: "Leave policy", metadata: { title: "Leave policy", owner: "hr" }, markdown: expect.stringContaining("# Heading") });
+    expect(parseImportDocumentInput({ ...base, title: "Leave policy", markdown: "# Heading\n" })).toMatchObject({ title: "Leave policy", metadata: {} });
   });
 
   it("requires the expected revision", () => {

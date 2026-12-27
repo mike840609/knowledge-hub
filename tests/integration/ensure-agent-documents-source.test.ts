@@ -69,16 +69,16 @@ describe("ensureAgentDocumentsSource", () => {
     const hubId = await ensureDefaultHubSource(uow(), caller, workspaceId);
     expect(hubId).not.toBe(agentDocumentsId);
     const hub = (await listAll(workspaceId)).find((s) => s.id === hubId);
-    expect(hub?.sourceRole ?? null).toBeNull();
+    expect(hub?.sourceRole).toBe("NOTES");
   });
 
-  it("lists the role on the Source view, and null on every other Source", async () => {
+  it("lists the role on the Source view, NOTES on the default one", async () => {
     const { owner, workspaceId } = await seedMySpace(pool);
     const caller = callerFromIdentity(owner);
     const hubId = await ensureDefaultHubSource(uow(), caller, workspaceId);
     const agentId = await ensureAgentDocumentsSource(uow(), caller, workspaceId);
     const views = await new KnowledgeQueryServiceImpl(uow()).listSources(caller, workspaceId);
     expect(views.find((v) => v.id === agentId)?.sourceRole).toBe("AGENT_DOCUMENTS");
-    expect(views.find((v) => v.id === hubId)?.sourceRole).toBeNull();
+    expect(views.find((v) => v.id === hubId)?.sourceRole).toBe("NOTES");
   });
 });

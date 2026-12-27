@@ -23,8 +23,8 @@ function unique(label: string) {
 const composer = (page: Page) => page.locator("main");
 const surfaceOf = (page: Page) => composer(page).getByRole("textbox", { name: "Content" });
 const listboxOf = (page: Page) => page.getByRole("listbox", { name: "Documents to link to" });
-// The "Create page" row (2026-11-20 links spec) is not a document; these specs count the documents.
-const optionsOf = (page: Page) => listboxOf(page).getByRole("option").filter({ hasNotText: /^Create page/ });
+// The "Create document" row (2026-11-20 links spec) is not a document; these specs count the documents.
+const optionsOf = (page: Page) => listboxOf(page).getByRole("option").filter({ hasNotText: /^Create document/ });
 
 async function mySpace(page: Page): Promise<string> {
   await page.goto("/");
@@ -119,7 +119,7 @@ test.describe("the `[[` list", () => {
     await expect(surface.locator("p").first()).toHaveText(`See ${stamp} Kubernetes upgrade for the plan.`);
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     expect(markdown).toContain(`See [[${stamp} Kubernetes upgrade]] for the plan.`);
     expect(markdown).not.toContain("\\[");
@@ -146,7 +146,7 @@ test.describe("the `[[` list", () => {
     await page.keyboard.press("Enter");
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     for (const url of [newer, older]) expect(markdown).toContain(`[[kh:doc:${url.split("/").at(-1)}|${title}]]`);
 
@@ -174,9 +174,9 @@ test.describe("the `[[` list", () => {
     await expect(optionsOf(page).nth(0)).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowDown");
     await expect(optionsOf(page).nth(1)).toHaveAttribute("aria-selected", "true");
-    // After the documents comes the "Create page" row; the next press wraps to the first.
+    // After the documents comes the "Create document" row; the next press wraps to the first.
     await page.keyboard.press("ArrowDown");
-    await expect(listboxOf(page).getByRole("option", { name: /^Create page/ })).toHaveAttribute("aria-selected", "true");
+    await expect(listboxOf(page).getByRole("option", { name: /^Create document/ })).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowDown");
     await expect(optionsOf(page).nth(0)).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowDown");
@@ -311,7 +311,7 @@ test.describe("the `[[` list", () => {
     await expect(page.locator(".kh-wikilink-suggest")).toBeHidden();
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     expect(sentMarkdown(await created)).toContain(`[[${stamp} Note]]`);
     await expect(page).not.toHaveURL(/\/new(?:\?.*)?$/, ROUND_TRIP);
     await expectBacklinkFrom(page, targetUrl);

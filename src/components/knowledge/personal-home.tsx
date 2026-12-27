@@ -276,14 +276,14 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           </Section> : null}
           {confirmed && access.actions.canWrite && emptyNotes.length > 0 && (
             <details className="px-3 text-body-sm">
-              <summary className="kh-focus-ring cursor-pointer text-kh-text-secondary">Empty notes ({emptyNotes.length})</summary>
-              <p className="py-2 text-caption text-kh-text-muted">Untitled notes with no edits. Open one to check it, or archive it here.</p>
+              <summary className="kh-focus-ring cursor-pointer text-kh-text-secondary">Empty documents ({emptyNotes.length})</summary>
+              <p className="py-2 text-caption text-kh-text-muted">Documents with no text. Open one to write in it, or archive it here.</p>
               <ul className="max-h-64 overflow-y-auto">
                 {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
                   <Link className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
                     {doc.sourceName} · {doc.title} · <Timestamp value={doc.updatedAt} />
                   </Link>
-                  <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} />
+                  <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} title={doc.title} />
                 </li>)}
               </ul>
             </details>

@@ -70,6 +70,6 @@ export function EditingNotice({ userId, documentId }: { userId: string; document
   }, []);
   return <div role="status" className="mb-3 rounded-md border border-kh-warning px-3 py-2 text-body-sm empty:hidden">
     {offline && <p>You&apos;re offline. Keep this tab open. Autosave will retry when you reconnect.</p>}
-    {shared && <p>This note is open in another tab. Edit in one tab at a time to avoid conflicting changes.</p>}
+    {shared && <p>This document is open in another tab. Edit in one tab at a time to avoid conflicting changes.</p>}
   </div>;
 }

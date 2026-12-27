@@ -151,7 +151,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       writtenTitle: () => latest.current.writtenTitle,
       // A page made from `[[`: the Workspace's default Hub source, at its top (the same place a new note goes).
       createPage: async (title) => { await governanceRequest(`/api/workspaces/${latest.current.workspaceId}/documents`, "POST", { title, markdown: "" }); },
-      onCreateFailed: (title) => latest.current.onNotice?.(`Couldn't create the page "${title}". The link is kept.`),
+      onCreateFailed: (title) => latest.current.onNotice?.(`Couldn't create the document "${title}". The link is kept.`),
     });
     const slash = slashCommands();
     const gutter = blockGutter({

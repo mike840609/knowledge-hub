@@ -64,14 +64,14 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("reading","閱讀、搜尋與整理",[
         "用 Search 找文章；同名時對照來源與原始路徑。Graph 可探索文章連結。",
         "在文件列的 ⋯ 選單選 Add to favorites 收藏（Home 列表也可點星號）；回 Home 的 Drafts 繼續寫作、Recent 繼續閱讀。",
-        "選 Create document 建立個人筆記；從文章選單使用封存、還原與歷史版本。",
+        "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本。",
       ],[{title:"接續工作與快捷操作",items:[
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
         "在 Focus settings 開啟 Remember mode for this note，讓這篇筆記下次沿用離開前的模式。窄欄、寬鬆行距與工具列常駐設定會套用到此瀏覽器的所有專注模式筆記。",
         "編輯時，Paragraph spotlight 會淡化游標所在區塊以外的內容。Typewriter scrolling 會在輸入或以方向鍵移動時，讓目前這一行靠近畫面中央。兩者可在 Focus settings 分別開啟。",
-        "已有 Markdown 檔案時，選 Create document，再於空白筆記選 Import Markdown file。檔案會填入這篇筆記，可以直接繼續編輯；標題取自 frontmatter、第一個 H1 或檔名。",
-        "在空白筆記選 Start from a template，也能把自訂 Markdown 模板存到這個瀏覽器。Home 的 Empty notes 可逐篇檢查、封存未使用的筆記。",
+        "已有 Markdown 檔案時，選 Create document，再於空白文件選 Import Markdown file。檔案會填入這篇文件，可以直接繼續編輯；已輸入的標題會保留，沒有標題時取自 frontmatter、第一個 H1 或檔名。",
+        "在空白文件選 Start from a template，也能把自訂 Markdown 模板存到這個瀏覽器；還沒有標題的文件會以模板名稱命名。誤建的文件可在頁面上選 Archive empty document 封存，或從 Home 的 Empty documents 逐篇檢查。",
         "在表格儲存格貼上試算表範圍會自動擴充列與欄。窄螢幕手機點 ⋯（More formatting）可切換工具，也可用 Pin shortcut 將常用按鈕移到最前面。",
         "移動文件時可選 New folder… 建立目的地。最近用過的資料夾會排在前面。",
       ]},{title:"未讀、裝置紀錄與草稿的差別",items:[
@@ -221,14 +221,14 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("reading","Read, search and organize",[
         "Find articles with Search; use source and original path to distinguish identical titles. Explore links in Graph.",
         "Save a favorite with Add to favorites in a document row's ⋯ menu (on Home, the star does the same); Drafts holds unfinished writing and Recent picks up where you left off.",
-        "Create a personal note with Create document. Use article actions for archive, restore and revision history.",
+        "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history.",
       ],[{title:"Resume work and use shortcuts",items:[
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
         "In Focus settings, choose Remember mode for this note to reopen it in the mode you left it in. Narrow column, Relaxed spacing and Always show toolbar apply across notes in focus mode on this browser.",
         "When editing, Paragraph spotlight dims the blocks around your cursor. Typewriter scrolling keeps the current line near the middle as you type or use the arrow keys. Turn on either option in Focus settings.",
-        "Already have a Markdown file? Choose Create document, then Import Markdown file in the blank note. The file fills that note and you go on editing it. Its title comes from the frontmatter, the first H1 or the file name.",
-        "Choose Start from a template in a blank note. Custom Markdown templates stay in this browser. On Home, open Empty notes to review and archive unused notes.",
+        "Already have a Markdown file? Choose Create document, then Import Markdown file in the empty document. The file fills it and you go on editing. A title you typed is kept; otherwise it comes from the frontmatter, the first H1 or the file name.",
+        "Choose Start from a template in an empty document; one without a title takes the template’s name. Custom Markdown templates stay in this browser. Choose Archive empty document to take back one made by accident, or review them all under Empty documents on Home.",
         "Paste a spreadsheet range into a table cell to extend the table. On narrow phones, tap ⋯ (More formatting) to switch tools. Pin shortcut moves a favorite tool to the front.",
         "Choose New folder… while moving a document to create a destination. Recently used folders appear first.",
       ]},{title:"Unread updates, device history and drafts",items:[

@@ -1,3 +1,4 @@
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { ExtractedLink } from "../domain/document-links";
 import type { CatalogDocument } from "../domain/link-resolution";
 
@@ -24,6 +25,8 @@ export type LinkTargetRow = {
   title: string;
   /** When the current revision was written: what "recently edited" means to someone choosing a link. */
   editedAt: Date;
+  /** Only for a document titled "Untitled". */
+  untitled?: UntitledDocument;
 };
 
 /**

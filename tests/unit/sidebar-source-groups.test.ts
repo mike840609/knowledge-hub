@@ -6,7 +6,7 @@ let n = 0;
 const src = (over: Partial<SourceView>): SourceView => ({
   id: `s${++n}`, workspaceId: "w", name: "X", sourceType: "HUB", status: "ACTIVE", ownership: "HUB_MANAGED", sourceRole: null, syncVersion: 0, ...over,
 });
-const notes = src({ name: "Notes" });
+const notes = src({ name: "Notes", sourceRole: "NOTES" });
 const agent = src({ name: "Agent Documents", sourceRole: "AGENT_DOCUMENTS" });
 const synced = src({ name: "Sample wiki", sourceType: "FOLDER_SYNC", ownership: "SOURCE_MANAGED" });
 const groups = (list: SourceView[]) => groupSources(list, (s) => s).map((g) => [g.kind, g.heading, g.items.map((s) => s.name)]);
@@ -41,9 +41,11 @@ describe("sidebar source groups", () => {
     expect(sourceGroupKind(renamed)).toBe("agent");
     expect(isNotesSource(renamed)).toBe(false);
     expect(isNotesSource(notes)).toBe(true);
+    expect(isNotesSource(src({ name: "My notes", sourceRole: "NOTES" }))).toBe(true);
+    expect(isNotesSource(src({ name: "Notes" }))).toBe(false);
     // and a Hub Source merely called "Agent Documents" is an ordinary Source
     expect(sourceGroupKind(src({ name: "Agent Documents" }))).toBe("notes");
-    expect(isNotesSource(src({ name: "Notes", status: "ARCHIVED" }))).toBe(false);
+    expect(isNotesSource(src({ name: "Notes", sourceRole: "NOTES", status: "ARCHIVED" }))).toBe(false);
   });
 
   it("never adds, drops or duplicates a Source", () => {

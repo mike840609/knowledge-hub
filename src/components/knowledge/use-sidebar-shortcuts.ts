@@ -1,6 +1,7 @@
 "use client";
+import type { UntitledDocument } from '@/lib/untitled-hint';
 import { startTransition, useEffect, useRef, useState } from 'react';
-export type SidebarShortcut = { documentId: string; sourceId: string; label: string; sourceName: string; ownership: 'SOURCE_MANAGED' | 'HUB_MANAGED'; pageIcon: string | null };
+export type SidebarShortcut = { documentId: string; sourceId: string; label: string; untitled?: UntitledDocument; sourceName: string; ownership: 'SOURCE_MANAGED' | 'HUB_MANAGED'; pageIcon: string | null };
 export function useSidebarShortcuts(workspaceId: string, idsKey: string, includeArchived: boolean, snapshot: unknown) {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ key: string; documents: SidebarShortcut[]; error: boolean } | null>(null);

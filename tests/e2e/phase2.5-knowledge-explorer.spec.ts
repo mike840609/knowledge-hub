@@ -90,7 +90,7 @@ test("reading navigation separates collections from authoring and source managem
   // A new document is made at once and opened in the editor; uploading a file is on the form.
   await explorer.getByRole("link", { name: "Create document", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/w/${WORKSPACE}/knowledge/[^/]+/[^/?#]+$`), { timeout: 15_000 });
-  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Untitled", { timeout: 15_000 });
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("", { timeout: 15_000 });
   await page.goto(`/w/${WORKSPACE}/knowledge/new?compose`);
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("New document");
   await expect(page.locator("main").getByRole("textbox", { name: "Content" })).toBeVisible();

@@ -12,7 +12,7 @@ test("same-note presence ends on tab close and offline edits sync on reconnect",
   await page.goto(url);
   const editor = page.getByRole("textbox", { name: "Content", exact: true });
   await expect(editor).toBeEditable();
-  const warning = "This note is open in another tab.";
+  const warning = "This document is open in another tab.";
   await expect(page.getByText(warning)).toHaveCount(0);
   const peer = await context.newPage();
   await peer.goto(url);

@@ -29,7 +29,7 @@ const linkView: DocumentLinkView = {
   localGraph: { nodes: [node("self"), node("other")], edges: [{ from: "self", to: "other", count: 1 }] },
 } as unknown as DocumentLinkView;
 const inspector = (depthHrefs: { 1: string; 2: string } | null, agentContext = true) => documentInspectorData({
-  workspaceId: "ws", workspaceName: "My Space", sourceId: "s", sourceName: "Notes", sourcePath: null, documentId: "self", status: "ACTIVE",
+  workspaceId: "ws", workspaceName: "My Space", sourceId: "s", sourceName: "Notes", sourcePath: null, tree: [], documentId: "self", status: "ACTIVE",
   revisions: [], selectedRevisionNo: 1, includeArchived: false, linkView, canCreate: false, graphDepth: 1, depthHrefs, agentContext,
 });
 
@@ -60,5 +60,20 @@ describe("the graph page entry", () => {
     expect(graphFocusContextHref({ workspaceId: "ws", focusId: "unresolved:WIKI:a&b", eligible: true, nodes })).toBeNull();
     expect(graphFocusContextHref({ workspaceId: "ws", focusId: null, eligible: true, nodes })).toBeNull();
     expect(graphFocusContextHref({ workspaceId: "ws", focusId: "doc", eligible: false, nodes })).toBeNull();
+  });
+});
+
+describe("the folder the palette creates in", () => {
+  const folder = (status: "ACTIVE" | "ARCHIVED") => documentInspectorData({
+    workspaceId: "ws", workspaceName: "My Space", sourceId: "s", sourceName: "Notes", sourcePath: null, documentId: "self", status: "ACTIVE",
+    tree: [
+      { type: "folder", id: "f", parentId: null, label: "Reports", position: 0, status },
+      { type: "document", id: "n", parentId: "f", label: "Self", position: 0, status: "ACTIVE", documentId: "self", currentRevisionId: "r" } as never,
+    ],
+    revisions: [], selectedRevisionNo: 1, includeArchived: true, linkView, canCreate: true, graphDepth: 1, depthHrefs: null, agentContext: true,
+  }).folder;
+  it("is the document's own, and none once it is archived", () => {
+    expect(folder("ACTIVE")).toEqual({ id: "f", label: "Reports" });
+    expect(folder("ARCHIVED")).toBeNull();
   });
 });

@@ -15,7 +15,7 @@ export const metadata = { title: "New document" };
  * reader may write into is passed on all the same, for the create request to refuse in words.
  *
  * `?title=` starts the document from the name a broken link gave it, and `?from=<document ID>` says
- * which document to go back to on Cancel. Both are the same kind of input: a title the create request
+ * which document to go back to on Cancel, or when the new one is archived while still empty. Both are the same kind of input: a title the create request
  * would refuse (empty, too long) is left out, and `from` is followed only if it names a document of
  * this workspace that the reader can read — otherwise Cancel goes to the list, as ever.
  *
@@ -36,13 +36,14 @@ export default async function NewNotePage({
   const folderId = typeof folder === "string" && isUuid(folder) ? folder : null;
   const folderLabel = folderId ? await findHubFolderLabel(workspaceId, folderId) : null;
   const seedTitle = parseSeedTitle(title);
+  const cancelHref = typeof from === "string" && isUuid(from) ? await findReadableDocumentHref(workspaceId, from) : null;
   if (compose === undefined) {
     const query = new URLSearchParams({ compose: "" });
     if (folderId) query.set("folder", folderId);
     if (seedTitle !== null) query.set("title", seedTitle);
-    return <NewNoteStarter workspaceId={workspaceId} userId={model.identityId} folderId={folderId} seedTitle={seedTitle} composeHref={`${workspacePath(workspaceId, "/knowledge/new")}?${query.toString()}`} />;
+    if (cancelHref) query.set("from", String(from));
+    return <NewNoteStarter workspaceId={workspaceId} userId={model.identityId} folderId={folderId} seedTitle={seedTitle} composeHref={`${workspacePath(workspaceId, "/knowledge/new")}?${query.toString()}`} originHref={cancelHref} />;
   }
-  const cancelHref = typeof from === "string" && isUuid(from) ? await findReadableDocumentHref(workspaceId, from) : null;
   return (
     <NewDocumentForm
       workspaceId={workspaceId}

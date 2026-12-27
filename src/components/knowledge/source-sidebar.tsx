@@ -1,5 +1,7 @@
 "use client";
 
+import { UntitledHint } from "./untitled-hint";
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { DESKTOP_NOTE_MEDIA, listenForNoteIntent } from "./note-prefetch";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
@@ -121,7 +123,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
     .sort((a, b) => Number(b.source.sourceType === "HUB") - Number(a.source.sourceType === "HUB")),
   [headers, collections, showArchived]);
   const documents = useMemo(() => {
-    const map = new Map<string, { documentId: string; sourceId: string; sourceName: string; ownership: SourceView["ownership"]; label: string; pageIcon: string | null }>();
+    const map = new Map<string, { documentId: string; sourceId: string; sourceName: string; ownership: SourceView["ownership"]; label: string; untitled?: UntitledDocument; pageIcon: string | null }>();
     const visibleSourceIds = new Set(visibleCollections.map(({ source }) => source.id));
     const authoritativeSources = new Set(collections.filter(({ source }) => {
       const state = treeStates?.[source.id];
@@ -130,7 +132,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
     for (const collection of visibleCollections) {
       if (!authoritativeSources.has(collection.source.id)) continue;
       for (const item of collection.tree) {
-        if (item.type === "document") map.set(`${collection.source.id}:${item.documentId}`, { documentId: item.documentId, sourceId: collection.source.id, sourceName: collection.source.name, ownership: collection.source.ownership, label: item.label, pageIcon: item.pageIcon ?? null });
+        if (item.type === "document") map.set(`${collection.source.id}:${item.documentId}`, { documentId: item.documentId, sourceId: collection.source.id, sourceName: collection.source.name, ownership: collection.source.ownership, label: item.label, untitled: item.untitled, pageIcon: item.pageIcon ?? null });
       }
     }
     for (const document of [...shortcutMetadata.documents, ...recentMetadata.documents]) {
@@ -189,7 +191,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
         className={selected ? "bg-kh-bg-selected font-medium text-kh-selected-text" : ""}
       >
         {document.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{document.pageIcon}</span> : <FileText size={14} className="shrink-0" aria-hidden="true" />}
-        <span className="min-w-0 flex-1 truncate" title={document.label}>{document.label}</span>
+        <span className="min-w-0 flex-1 truncate" title={document.label}>{document.label}<UntitledHint title={document.label} untitled={document.untitled} /></span>
         <span className="max-w-[40%] shrink-0 truncate text-caption text-kh-text-muted">{document.sourceName}</span>
         {document.ownership === "SOURCE_MANAGED" ? <LockKeyhole size={14} data-read-only-cue="" className="shrink-0 text-kh-text-muted" aria-hidden="true" /> : null}
       </MenuItem>

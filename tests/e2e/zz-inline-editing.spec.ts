@@ -472,7 +472,7 @@ test("inline: a page without a title saves as Untitled", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Breadcrumb" }).last()).toContainText("Untitled");
   await page.reload();
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toContainText("Body without a title.", { timeout: 15000 });
-  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Untitled");
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("");
 });
 
 test("inline: a conflict on different paragraphs merges and saves; on the same paragraph it stops", async ({ page }) => {

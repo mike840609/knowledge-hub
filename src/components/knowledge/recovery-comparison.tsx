@@ -73,7 +73,7 @@ export function RecoveryComparison({ documentId, workspaceId, draft, mine, metad
       // Use the existing recovery import so frontmatter survives along with the body.
       const title = duplicateTitle(mine.title);
       const metadataTitle = typeof metadata.title === "string" && metadata.title.trim();
-      const markdown = metadataTitle ? mine.markdown : duplicateMarkdown(mine.markdown, title);
+      const markdown = metadataTitle ? mine.markdown : duplicateMarkdown(mine, title);
       const output = await buildRecoveryMarkdown({ title, markdown, metadata });
       const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
         filename: "copy.kh-recovery.md", markdown: output.markdown,

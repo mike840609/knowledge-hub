@@ -100,7 +100,7 @@ export function AgentDialog({ markdown, section, source, workspace, view, origin
         {tab === "Task" && <>
           <Input aria-label="Task objective" placeholder="What should the agent do?" value={goal} maxLength={120} disabled={busy || !!saved} onChange={e => setGoal(e.target.value)} />
           <Textarea aria-label="Task brief" readOnly value={brief} className="font-mono text-body-sm" />
-          <p className="text-body-sm text-kh-text-muted">Saving creates a new note in this workspace with the current selection and any collected excerpts. Workspace readers may see it.</p>
+          <p className="text-body-sm text-kh-text-muted">Saving creates a new document in this workspace with the current selection and any collected excerpts. Workspace readers may see it.</p>
           <div className="flex flex-wrap gap-2">
             <Button disabled={!goal.trim() || !markdown} variant="secondary" onClick={() => copy(brief)}>Copy brief</Button>
             {saved ? <a href={saved} target="_blank" rel="noopener" className="self-center text-kh-link underline">Open task note</a> :

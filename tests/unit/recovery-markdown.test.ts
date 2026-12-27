@@ -25,10 +25,20 @@ describe("recovery downloads", () => {
   });
 
   it("keeps an opening heading as the title source", async () => {
-    const output = await buildRecoveryMarkdown({ title: "Old title", markdown: "# New heading\n\nBody.\n", metadata: {} });
+    const output = await buildRecoveryMarkdown({ title: "", markdown: "# New heading\n\nBody.\n", metadata: {} });
     const restored = parse(output.markdown);
     expect(restored.resolvedTitle).toBe("New heading");
     expect(restored.titleSource).toBe("H1");
     expect(restored.markdown).toBe("# New heading\n\nBody.\n");
+  });
+
+  it("keeps a typed title over a different opening heading", async () => {
+    const output = await buildRecoveryMarkdown({ title: "Q1 hiring plan", markdown: "# Background\n", metadata: {} });
+    expect(parse(output.markdown)).toMatchObject({ resolvedTitle: "Q1 hiring plan", markdown: "# Background\n" });
+  });
+
+  it("lets a heading edited in the downloaded file rename it", async () => {
+    const output = await buildRecoveryMarkdown({ title: "Plan", markdown: "# Plan\n", metadata: {} });
+    expect(parse(output.markdown.replace("# Plan", "# New plan")).resolvedTitle).toBe("New plan");
   });
 });

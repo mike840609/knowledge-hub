@@ -5,6 +5,9 @@ for (`new-note-starter.tsx`). A 2026-11-17 audit pressed Create the way a Notion
 writer does and found five places where it still answers differently. This spec
 decides each and amends the design-language contract. Nothing stored changes.
 
+> **Amended (2026-12-27):** the starter has the document page's own frame and prompt, a document a broken link names starts in
+> its text, a refused folder can be left out, and the hover `+` reads "Create document here" (`2026-12-27-new-document-titles-and-places-design.md`).
+
 ## Decisions
 
 1. **The Notes source's `+` is always in sight.** Notion's new-page button does

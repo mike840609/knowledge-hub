@@ -28,7 +28,7 @@ afterEach(() => {
 async function closeMenuInto(page: ReactNode) {
   const menu = (popup: boolean) => createElement(MenuRoot, { key: "menu", open: popup, modal: false },
     createElement(MenuTrigger, { "aria-label": "Actions" } as never),
-    popup ? createElement(MenuContent, null, createElement(MenuItem, null, "New document here")) : null);
+    popup ? createElement(MenuContent, null, createElement(MenuItem, null, "Create document here")) : null);
   await act(async () => { root.render([menu(true)]); });
   await act(async () => {
     await vi.waitFor(() => expect(document.querySelector('[role="menu"]')?.contains(document.activeElement)).toBe(true));

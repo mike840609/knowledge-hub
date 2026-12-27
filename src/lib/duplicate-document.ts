@@ -1,4 +1,4 @@
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { UNTITLED, contentOwnsTitle } from "@/lib/authored-title";
 
 const SUFFIX = " copy";
 const MAX_TITLE = 512;
@@ -9,7 +9,9 @@ const MAX_TITLE = 512;
  * up characters rather than the suffix, because the suffix is the point.
  */
 export function duplicateTitle(title: string): string {
-  const base = title.trim() || "Untitled document";
+  const base = title.trim();
+  // A page nobody named has no name to make a copy of; "Untitled copy" would be a name somebody typed.
+  if (!base || base === UNTITLED) return UNTITLED;
   if (base.length + SUFFIX.length <= MAX_TITLE) return `${base}${SUFFIX}`;
   return `${base.slice(0, MAX_TITLE - SUFFIX.length).trimEnd()}${SUFFIX}`;
 }
@@ -17,11 +19,13 @@ export function duplicateTitle(title: string): string {
 /**
  * When the page's title is the H1 it opens with, the title field cannot name
  * the copy — the H1 would keep showing the original. Renaming that line keeps
- * the tree, the header and the content saying the same thing. Inline marks on
+ * the tree, the header and the content saying the same thing. An H1 that is
+ * not the title is content, and stays. Inline marks on
  * the title line are not preserved: a copy's name is text, not formatting.
  */
-export function duplicateMarkdown(markdown: string, title: string): string {
-  if (!markdownOpensWithHeading(markdown)) return markdown;
+export function duplicateMarkdown(original: { title: string; markdown: string }, title: string): string {
+  const { markdown } = original;
+  if (!contentOwnsTitle(original)) return markdown;
   const lines = markdown.split(/\r?\n/);
   const index = lines.findIndex((line) => line.trim() !== "");
   if (index === -1) return markdown;

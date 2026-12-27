@@ -38,7 +38,7 @@ test("a search lands on its passage and a reload resumes reading", async ({ page
 test("a blank note accepts a template and focus mode leaves saving available", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   await page.goto("/w/" + workspace + "/knowledge/new");
-  await expect(page.getByRole("button", { name: "Cancel empty note" })).toBeVisible({ timeout: 15000 });
+  await expect(page.getByRole("button", { name: "Archive empty document" })).toBeVisible({ timeout: 15000 });
   await page.getByRole("button", { name: "Start from a template" }).click();
   await page.getByRole("menuitem", { name: "Meeting notes" }).click();
   const editor = page.getByRole("textbox", { name: "Content", exact: true });
@@ -102,7 +102,7 @@ test("an untouched blank can be archived from Home and restored", async ({ page 
   expect(response.ok()).toBeTruthy();
   const { documentId } = await response.json();
   await page.goto("/w/" + workspace + "/home");
-  await page.getByText(/^Empty notes \(/).click();
+  await page.getByText(/^Empty documents \(/).click();
   const row = page.locator("details li").filter({ has: page.locator('a[href$="' + documentId + '"]') });
   await row.getByRole("button", { name: "Archive" }).click();
   await expect(row).toHaveCount(0);

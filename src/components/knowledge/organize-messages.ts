@@ -67,7 +67,7 @@ export function folderNameProblem(raw: string, maxLength: number): string | null
 export function organizeFailure(failure: { code: string; message: string }): string {
   switch (failure.code) {
     case "REVISION_CONFLICT":
-      return "This note has changed. Refresh and review it before archiving.";
+      return "This document has changed. Refresh and review it before archiving.";
     case "FOLDER_NOT_EMPTY":
       return "This folder still holds documents or folders. Move or archive what's inside first, then archive it.";
     case "INVALID_PARENT":

@@ -900,14 +900,27 @@ describe("a new document's folder", () => {
     expect(nodeOf(first.documentId).position).toBeLessThan(nodeOf(second.documentId).position);
   });
 
-  it("does not go into an archived folder, or one in another source, and answers 404 for one that is not there", async () => {
+  it("goes into the folder it names in whatever Hub source that is, and never into a read-only or a foreign one", async () => {
+    const w = await world();
+    const [other, synced, stranger] = [await addSource(w), await addSource(w, { managed: true }), await world()];
+    const foreign = await addSource(stranger);
+    as(w.owner);
+    const response = await createDocument(request({ title: "A", markdown: "x", parentId: other.folderId }), inWorkspace(w.workspaceId));
+    expect(response.status).toBe(201);
+    const created = await response.json();
+    expect(created.sourceId).toBe(other.sourceId);
+    expect((await tree(w, other.sourceId)).find((item) => item.type === "document" && item.documentId === created.documentId)?.parentId).toBe(other.folderId);
+    const refused = await createDocument(request({ title: "A", markdown: "x", parentId: synced.folderId }), inWorkspace(w.workspaceId));
+    expect(refused.status).toBe(409);
+    await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: foreign.folderId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
+  });
+
+  it("does not go into an archived folder, and answers 404 for one that is not there", async () => {
     const w = await world();
     const archived = await makeFolder(w, "Archived");
     await hub.archiveFolder(w.owner, archived.treeNodeId);
-    const other = await addSource(w);
     as(w.owner);
     await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: archived.treeNodeId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
-    await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: other.folderId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
     await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: uuidv7() }), inWorkspace(w.workspaceId)), 404, "NOT_FOUND");
   });
 
@@ -939,4 +952,36 @@ it("refuses an empty-note archive if another tab has already written to the note
   const current = (await summaries()).find(doc => doc.documentId === documentId);
   expect(current?.status).toBe("ACTIVE");
   expect(current?.emptyRevisionId).toBeUndefined();
+});
+
+it("counts a document as empty while it has nothing in it, whatever its title and history", async () => {
+  const w = await world();
+  const { documentId } = await makeDocument(w, "Leave policy", "");
+  const summary = async () => (await queries.listDocumentSummaries(w.owner, w.workspaceId)).find(doc => doc.documentId === documentId)!;
+  const first = (await summary()).emptyRevisionId!;
+  expect(first).toBeTruthy();
+  const typed = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: first, title: "Leave policy", markdown: "a", metadata: {} });
+  expect((await summary()).emptyRevisionId).toBeUndefined();
+  const cleared = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: typed.revisionId, title: "Leave policy", markdown: "", metadata: {} });
+  expect((await summary()).emptyRevisionId).toBe(cleared.revisionId);
+  // What the Hub keeps there for itself, once a heading was renamed, is no property of the document.
+  const renamed = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: cleared.revisionId, title: "Leave policy", markdown: "", metadata: { khHeadingAliasesV1: [] } });
+  expect((await summary()).emptyRevisionId).toBe(renamed.revisionId);
+  const described = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: renamed.revisionId, title: "Leave policy", markdown: "", metadata: { owner: "hr" } });
+  expect(described.changed).toBe(true);
+  expect((await summary()).emptyRevisionId).toBeUndefined();
+});
+
+it("says what an untitled document opens with and when it was edited, and nothing of a titled one", async () => {
+  const w = await world();
+  const untitled = await makeDocument(w, "Untitled", "Call Mei about leave");
+  const titled = await makeDocument(w, "Plan", "Secret");
+  const summaries = await queries.listDocumentSummaries(w.owner, w.workspaceId);
+  const byIds = await queries.listDocumentSummariesByIds(w.owner, w.workspaceId, [untitled.documentId, titled.documentId]);
+  const items = (await tree(w, w.notes)).filter(item => item.type === "document");
+  const { targets } = await links.listLinkTargets(w.owner, w.workspaceId);
+  for (const list of [summaries, byIds, items, targets] as { documentId: string; untitled?: { hint: string; editedAt: string } }[][]) {
+    expect(list.find(item => item.documentId === untitled.documentId)?.untitled).toEqual({ hint: "Call Mei about leave", editedAt: expect.stringMatching(/^\d{4}-.*Z$/) });
+    expect(list.find(item => item.documentId === titled.documentId)).not.toHaveProperty("untitled");
+  }
 });

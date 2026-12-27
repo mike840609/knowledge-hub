@@ -9,12 +9,12 @@ import { isRecoveryFilename } from "@/lib/recovered-title";
 
 export type MarkdownFile = { filename: string; markdown: string };
 
-/** Only a note nobody has written in: an import fills it, and never replaces a word. */
-export function canImportInto({ title, markdown }: { title: string; markdown: string }): boolean {
-  return !markdown && (!title.trim() || title.trim() === "Untitled");
+/** Only a page without text: an import fills it, and never replaces a word. A title it has is kept. */
+export function canImportInto({ markdown }: { markdown: string }): boolean {
+  return !markdown;
 }
 
-/** Offered in an empty note, to bring in a file instead of writing. The note's editor does the saving. */
+/** Offered in an empty document, to bring in a file instead of writing. The note's editor does the saving. */
 export function ImportMarkdown({ onImport }: { onImport: (file: MarkdownFile) => Promise<void> }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);

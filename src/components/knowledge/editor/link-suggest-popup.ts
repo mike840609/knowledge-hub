@@ -1,3 +1,4 @@
+import { formatShortTime } from "@/lib/format-date";
 import type { Suggestion } from "./link-suggestions";
 
 /**
@@ -112,6 +113,14 @@ export function createSuggestPopup(): SuggestPopup {
         const title = document.createElement("span");
         title.className = `min-w-0 flex-1 truncate text-body font-medium ${index === view.active ? "text-kh-selected-text" : "text-kh-text"}`;
         title.textContent = suggestion.target.title;
+        const { untitled } = suggestion.target;
+        if (untitled) {
+          const hint = document.createElement("span");
+          hint.dataset.untitledHint = "";
+          hint.className = "ml-1.5 text-caption font-normal text-kh-text-muted";
+          hint.textContent = untitled.hint || `Edited ${formatShortTime(new Date(untitled.editedAt), Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+          title.append(hint);
+        }
         row.append(title);
         if (showSource) {
           const source = document.createElement("span");
@@ -135,7 +144,7 @@ export function createSuggestPopup(): SuggestPopup {
         row.className = `${ROW} ${index === view.active ? ROW_ACTIVE : ROW_IDLE}`;
         const title = document.createElement("span");
         title.className = `min-w-0 flex-1 truncate text-body ${index === view.active ? "text-kh-selected-text" : "text-kh-text"}`;
-        title.textContent = `Create page "${view.create}"`;
+        title.textContent = `Create document "${view.create}"`;
         row.append(title);
         row.addEventListener("mousedown", (event) => {
           if (event.button === 0) onPick(index);
@@ -146,7 +155,7 @@ export function createSuggestPopup(): SuggestPopup {
       message.textContent = text;
       message.hidden = text === "";
       const count = view.suggestions.length;
-      const said = view.message && !view.create ? text : `${count} ${count === 1 ? "suggestion" : "suggestions"}${view.create ? `, or create page "${view.create}"` : ""}.`;
+      const said = view.message && !view.create ? text : `${count} ${count === 1 ? "suggestion" : "suggestions"}${view.create ? `, or create document "${view.create}"` : ""}.`;
       if (said !== announced) {
         announced = said;
         announce.textContent = said;

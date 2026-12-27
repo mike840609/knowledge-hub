@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { showMarkdown } from "./composer-helpers";
 const wait = { timeout: 15000 };
-async function note(page: Page, markdown: string) {
+async function note(page: Page, markdown: string, title = `Remediation ${Date.now()}`) {
   const navigation = await (await page.request.get("/api/workspaces")).json();
   const workspaceId = navigation.items.find((item: { type: string }) => item.type === "PERSONAL").id;
-  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Remediation ${Date.now()}`, markdown } });
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
   expect(response.ok()).toBe(true);
   const doc = await response.json();
   return { ...doc, workspaceId, href: `/w/${workspaceId}/knowledge/${doc.sourceId}/${doc.documentId}` };
@@ -12,7 +12,7 @@ async function note(page: Page, markdown: string) {
 const longMarkdown = '# Shared reading\n\n' + Array.from({ length: 35 }, (_, i) => `## Section ${i + 1}\n\n${'A readable paragraph with enough content. '.repeat(15)}`).join('\n\n');
 
 test('public long reader scrolls and presents a single opening title', async ({ page }, info) => {
-  const doc = await note(page, longMarkdown);
+  const doc = await note(page, longMarkdown, 'Shared reading');
   const response = await page.request.post(`/api/documents/${doc.documentId}/share-links`, { data: { label: 'reader', expiresInDays: 1 } });
   expect(response.ok()).toBe(true);
   const shared = await response.json();

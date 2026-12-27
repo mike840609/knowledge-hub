@@ -8,13 +8,14 @@ export async function POST(
 ) {
   return workspaceHttp(async (s, caller) => {
     const { workspaceId, documentId } = await context.params;
-    const { revisionId } = await requestFields(request, ["revisionId"]);
+    const { revisionId, opened } = await requestFields(request, ["revisionId"], ["opened"]);
     await s.documentReadProgress.markRead(caller, {
       workspaceId,
       documentId,
       revisionId,
     });
-    await recordOnboardingStep(s.personalPreferences, caller, workspaceId, "read");
+    // A version saved by the page being written, and one with nothing in it, are no reading.
+    if (opened) await recordOnboardingStep(s.personalPreferences, caller, workspaceId, "read");
     revalidatePath(workspacePath(workspaceId, "/home"));
     revalidatePath(workspacePath(workspaceId, "/updates"));
   }, 204);

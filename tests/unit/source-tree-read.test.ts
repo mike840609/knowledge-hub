@@ -17,3 +17,8 @@ it('shortcut metadata is independent of trees and contains no body', async () =>
  const services = {queries:{listSources:async () => [{id:'s',name:'Source'}],listDocumentSummaries:async () => [{documentId:'d',sourceId:'s',title:'Title',ownership:'HUB_MANAGED',status:'ACTIVE',sourceStatus:'ACTIVE',markdown:'secret'}]}} as never;
  expect(await readSidebarShortcuts(services,caller,'w',['d'],false)).toEqual([{documentId:'d',sourceId:'s',label:'Title',sourceName:'Source',ownership:'HUB_MANAGED',pageIcon:null}]);
 });
+it('shortcut metadata tells untitled documents apart', async () => {
+ const untitled = {hint:'Call Mei',editedAt:'2026-09-01T00:00:00.000Z'};
+ const services = {queries:{listSources:async () => [{id:'s',name:'Source'}],listDocumentSummaries:async () => [{documentId:'d',sourceId:'s',title:'Untitled',untitled,ownership:'HUB_MANAGED'}]}} as never;
+ expect(await readSidebarShortcuts(services,caller,'w',['d'],false)).toMatchObject([{label:'Untitled',untitled}]);
+});

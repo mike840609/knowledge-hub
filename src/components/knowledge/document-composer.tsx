@@ -20,7 +20,7 @@ import { useHydrated } from "@/components/shell/use-hydrated";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { GovernanceError, governanceFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
-import { carryTitle, resolveAuthoredTitle } from "@/lib/authored-title";
+import { moveTitle, resolveAuthoredTitle } from "@/lib/authored-title";
 import { matchesInitial } from "@/lib/composer-output";
 import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
@@ -181,7 +181,7 @@ export function DocumentComposer({
   conflictHref: string | null;
   /** Another operation owns the page, e.g. an upload; nothing here may start. */
   blocked?: boolean;
-  footer?: (state: { busy: boolean }) => ReactNode;
+  footer?: (state: { busy: boolean; clearDrafts: () => Promise<void> }) => ReactNode;
 }) {
   const showToast = useToast();
   useRefusedFiles((message) => showToast({ message, tone: "danger" }));
@@ -231,6 +231,10 @@ export function DocumentComposer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);
+  /** The title a deleted H1 left in the field, until somebody types there (`moveTitle`). */
+  const carriedTitle = useRef<string | null>(null);
+  /** The field stays while it has the caret, also when it is emptied above an H1, which then names the document. */
+  const [titleFocused, setTitleFocused] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditor | null>(null);
   // The Markdown the rendered editor last showed or produced; if `markdown` differs, the editor is out of date.
@@ -421,9 +425,9 @@ export function DocumentComposer({
 
   function applyMarkdown(next: string): Content {
     const current = latestRef.current;
-    const before = resolveAuthoredTitle({ metadataTitle, markdown: current.markdown, typedTitle: current.title });
-    const after = resolveAuthoredTitle({ metadataTitle, markdown: next, typedTitle: current.title });
-    const content = { markdown: next, title: carryTitle(before, after, current.title) };
+    const moved = moveTitle(current, next, carriedTitle.current);
+    carriedTitle.current = moved.carried;
+    const content = { markdown: next, title: moved.title };
     setContent(content);
     keep(content.title, content.markdown);
     // Source edits never pass through `adopt`, and a revert inside the output
@@ -434,6 +438,7 @@ export function DocumentComposer({
   }
 
   function changeTitle(next: string) {
+    carriedTitle.current = null;
     setContent({ ...latestRef.current, title: next });
     keep(next, latestRef.current.markdown);
   }
@@ -488,6 +493,13 @@ export function DocumentComposer({
   function handleEditorMarkdown(next: string) {
     if (leaving.current || showing !== "rendered") return;
     adopt(next);
+  }
+
+  /** For a document made another way from this page: what was kept here, in the browser and the account, is not offered again. */
+  async function clearDrafts() {
+    leaving.current = true;
+    clearDraft(browserDraftStorage(), draftKey);
+    await persistent.current?.clear();
   }
 
   function discardDraft() {
@@ -703,7 +715,7 @@ export function DocumentComposer({
           </div>
         </div>
         <header className="kh-reading-column pb-3">
-          {resolved.source === "TYPED" ? (
+          {resolved.source === "TYPED" || (resolved.source === "H1" && titleFocused) ? (
             <input
               ref={titleRef}
               name="title"
@@ -715,6 +727,8 @@ export function DocumentComposer({
               disabled={!ready}
               onChange={(event) => changeTitle((event.nativeEvent as InputEvent).isComposing ? event.target.value : readTitleField(event.target))}
               onKeyDown={onTitleKeyDown}
+              onFocus={() => setTitleFocused(true)}
+              onBlur={() => setTitleFocused(false)}
               className="mt-2 block w-full border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted"
             />
           ) : null}
@@ -823,7 +837,7 @@ export function DocumentComposer({
         cancelLabel="Keep editing"
         onConfirm={leaveDiscarding}
       />
-      {footer ? <div className="kh-reading-column pb-6">{footer({ busy })}</div> : null}
+      {footer ? <div className="kh-reading-column pb-6">{footer({ busy, clearDrafts })}</div> : null}
     </DocumentPane>
   );
 }

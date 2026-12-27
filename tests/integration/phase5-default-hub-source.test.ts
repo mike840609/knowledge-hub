@@ -55,6 +55,39 @@ describe("ensureDefaultHubSource (spec §5)", () => {
     expect(sources).toHaveLength(1);
   });
 
+  it("stays the same source after it is renamed", async () => {
+    const workspaceId = await createWorkspace();
+    const unitOfWork = new MariaDbUnitOfWork(pool);
+    const caller = callerFromIdentity(owner);
+    const first = await ensureDefaultHubSource(unitOfWork, caller, workspaceId);
+    await unitOfWork.run((repositories) => repositories.sources.updateName(first, "My notes", owner.id));
+    expect(await ensureDefaultHubSource(unitOfWork, caller, workspaceId)).toBe(first);
+  });
+
+  it("marks a Notes source an older server made, instead of adding another", async () => {
+    const workspaceId = await createWorkspace();
+    const unitOfWork = new MariaDbUnitOfWork(pool);
+    const caller = callerFromIdentity(owner);
+    const first = await ensureDefaultHubSource(unitOfWork, caller, workspaceId);
+    await pool.query("UPDATE knowledge_sources SET source_role = NULL WHERE id = ?", [first]);
+    expect(await ensureDefaultHubSource(unitOfWork, caller, workspaceId)).toBe(first);
+    const sources = await unitOfWork.run((repositories) => repositories.sourcePolicy.listByWorkspaceId(workspaceId));
+    expect(sources).toMatchObject([{ id: first, sourceRole: "NOTES" }]);
+  });
+
+  it("makes a new one, which takes the mark, when the marked one is archived", async () => {
+    const workspaceId = await createWorkspace();
+    const unitOfWork = new MariaDbUnitOfWork(pool);
+    const caller = callerFromIdentity(owner);
+    const first = await ensureDefaultHubSource(unitOfWork, caller, workspaceId);
+    await unitOfWork.run((repositories) => repositories.sources.updateStatus(first, "ARCHIVED", owner.id));
+    const second = await ensureDefaultHubSource(unitOfWork, caller, workspaceId);
+    expect(second).not.toBe(first);
+    expect(await ensureDefaultHubSource(unitOfWork, caller, workspaceId)).toBe(second);
+    const archived = await unitOfWork.run((repositories) => repositories.sources.findById(first));
+    expect(archived).toMatchObject({ status: "ARCHIVED", sourceRole: null });
+  });
+
   it("creates exactly one source under concurrent first writes", async () => {
     const workspaceId = await createWorkspace();
     const caller = callerFromIdentity(owner);

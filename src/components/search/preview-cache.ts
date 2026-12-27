@@ -3,9 +3,9 @@ import type { Preview } from "./preview-window";
 async function readPreview(id: string, signal: AbortSignal): Promise<Preview> {
   const response = await fetch(`/api/documents/${encodeURIComponent(id)}/peek?preview`, { signal, cache: "no-store" });
   if (!response.ok) throw new Error("Preview unavailable");
-  const { title, markdown } = await response.json() as Preview;
+  const { title, markdown, metadataTitle } = await response.json() as Preview;
   signal.throwIfAborted();
-  const preview: Preview = { title, markdown };
+  const preview: Preview = { title, markdown, metadataTitle };
   // A compact table can contain hundreds of cells well below the usual cutoff.
   if (markdown.length >= 12000 || (markdown.includes("|") && /^(?:[^\n]*\n){24}/.test(markdown))) {
     const analysis = await import("@/components/knowledge/editor/document-analysis").catch(() => null);

@@ -1,10 +1,14 @@
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { TreeChainNode } from "../domain/document-share-link";
 import type { KnowledgeTreeNode } from "../domain/tree-node";
 
-export type TreeViewNode = KnowledgeTreeNode & { title: string | null; pageIcon?: string | null; documentStatus: "ACTIVE" | "ARCHIVED" | null; currentRevisionId: string | null };
+/** `untitled` here and below: only for a document titled "Untitled", what tells it from the next one. */
+export type TreeViewNode = KnowledgeTreeNode & { title: string | null; untitled?: UntitledDocument; pageIcon?: string | null; documentStatus: "ACTIVE" | "ARCHIVED" | null; currentRevisionId: string | null };
 
 export type DocumentSummary = {
+  /** The current revision of a Hub document with no text, icon or properties, whatever its title and history. */
   emptyRevisionId?: string;
+  untitled?: UntitledDocument;
   documentId: string; sourceId: string; title: string; updatedAt: Date;
   ownership: "SOURCE_MANAGED" | "HUB_MANAGED";
   status: "ACTIVE" | "ARCHIVED"; sourceStatus: "ACTIVE" | "ARCHIVED";
@@ -15,7 +19,7 @@ export type DocumentSummary = {
 export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
 
 export interface TreeRepository {
-  /** Current metadata only; never loads document bodies. */
+  /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */
   listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors?: boolean): Promise<DocumentSummary[]>;
   /** The named documents in the workspace, with `getDocument()`'s visibility. Missing IDs are simply absent. */
   listDocumentsByIds(workspaceId: string, documentIds: readonly string[], includeArchived: boolean): Promise<DocumentSummary[]>;

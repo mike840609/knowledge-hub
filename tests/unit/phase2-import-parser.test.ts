@@ -212,10 +212,10 @@ describe("Knowledge Hub recovered title", () => {
     expect(parsed.markdown).toBe("Body.\n");
   });
 
-  it("prefers a new opening H1 over the recovery marker", () => {
+  it("keeps the recovery marker, a title somebody typed, over the opening H1", () => {
     const text = '<!-- knowledge-hub-recovery-title:v1:%22Old%20title%22 -->\n# New heading\n\nBody.\n';
     const parsed = parseGenericMarkdownText({ sourcePath: "old.kh-recovery.md", text, sourceFileHash: hash(text) });
-    expect(parsed.resolvedTitle).toBe("New heading");
+    expect(parsed.resolvedTitle).toBe("Old title");
     expect(parsed.markdown).toBe("# New heading\n\nBody.\n");
   });
 

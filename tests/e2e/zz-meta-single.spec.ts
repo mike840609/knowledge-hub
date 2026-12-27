@@ -28,7 +28,7 @@ test("clearing the opening title leaves one meta line, not two", async ({ page }
 
 test("recovered changes show one meta line", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  const url = await createNote(page, unique("Meta recovery"), BODY);
+  const url = await createNote(page, "Alpha", BODY);
   const SAVES = "**/api/documents/*";
   const failPatch = (route: Route) => route.request().method() === "PATCH" ? route.abort() : route.continue();
   await page.route(SAVES, failPatch);
@@ -48,7 +48,7 @@ test("recovered changes show one meta line", async ({ page }) => {
 
 test("the disclosure in the article is the rail's list, in the reader and in the editor", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  const url = await createNote(page, unique("Meta outline"), BODY);
+  const url = await createNote(page, "Alpha", BODY);
   const check = async (scope: ReturnType<Page["locator"]>) => {
     const details = scope.locator("details").filter({ hasText: "On this page" }).first();
     await details.locator("summary").click();

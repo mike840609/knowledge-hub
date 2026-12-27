@@ -8,6 +8,8 @@ on addresses in pasted text) and the `[[` list of the daily-driver spec §6.1
 through the link extractor, as the wikilink rule (CLAUDE.md) asks. No colour,
 radius or elevation token is added.
 
+> **Amended (2026-12-27):** the last row of the `[[` list reads `Create document "…"` (`2026-12-27-new-document-titles-and-places-design.md` §12).
+
 ## Decisions
 
 1. **`[[` offers to create the page.** When a query nothing answers to is typed,

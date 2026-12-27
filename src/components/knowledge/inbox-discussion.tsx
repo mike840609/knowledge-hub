@@ -11,7 +11,7 @@ import { governanceRequest } from "@/components/workspaces/governance-error";
 import { shareDiscussionLink, sharedDocumentParam } from "@/lib/share-paths";
 import { MARKDOWN_ARTICLE } from "./markdown-article";
 import { MarkdownRenderer } from "./markdown-renderer";
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
 import { OwnerReviewPanel } from "./owner-review-panel";
 import { renderedLinksFrom } from "./rendered-links";
 import { ReviewThreadList, reviewRequest } from "./review-thread-list";
@@ -34,7 +34,7 @@ export function InboxDiscussion({ entry, onChanged }: { entry: InboxDiscussionVi
   </section>;
 }
 
-type Peek = { title: string; markdown: string; revisionId: string; status: string; sourceStatus: string; linkView: DocumentLinkView | null };
+type Peek = { title: string; metadataTitle?: string; markdown: string; revisionId: string; status: string; sourceStatus: string; linkView: DocumentLinkView | null };
 
 /** The owner's document as the reader shows it, its discussions beside it, the entry's one open. */
 function OwnerDocument({ entry, onChanged }: { entry: InboxDiscussionView; onChanged?: (threadId: string) => void }) {
@@ -53,7 +53,7 @@ function OwnerDocument({ entry, onChanged }: { entry: InboxDiscussionView; onCha
   return <div className="min-h-0 flex-1" style={{ "--kh-review-toolbar-top": "0px" } as CSSProperties}>
     <DocumentPane>
       <div className="kh-reading-column py-6">
-        {!markdownOpensWithHeading(peek.markdown) && <h1 className="mb-6 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{peek.title}</h1>}
+        {!contentOwnsTitle(peek) && <h1 className="mb-6 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{peek.title}</h1>}
         <OwnerReviewPanel documentId={entry.documentId} revisionId={peek.revisionId} markdown={peek.markdown} thread={entry.threadId} onChanged={onChanged} documentPath={entry.href || undefined}
           readOnly={peek.status !== "ACTIVE" || peek.sourceStatus !== "ACTIVE"}>
           <article data-review-document className={MARKDOWN_ARTICLE}>
