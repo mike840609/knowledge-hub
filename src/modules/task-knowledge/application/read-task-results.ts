@@ -73,9 +73,10 @@ export class TaskResultReadService {
 
   async list(
     caller: CallerContext, workspaceId: string,
-    query: { lifecycle?: TaskLifecycle; cursor?: string | null; search?: TaskSearchQuery },
+    query: { lifecycle?: TaskLifecycle; cursor?: string | null; search?: TaskSearchQuery; /** Fewer than a page: a short list of the latest. */ limit?: number },
   ): Promise<{ items: TaskListItem[]; nextCursor: string | null; hasTasksInLifecycle?: boolean; resetCursor?: boolean }> {
     if (!isUuid(workspaceId)) throw new DomainError("WORKSPACE_NOT_FOUND", "Workspace not found.");
+    const pageSize = Math.min(query.limit ?? TASK_LIST_PAGE_SIZE, TASK_LIST_PAGE_SIZE);
     return this.unitOfWork.run(async (r) => {
       assertOwnedPersonal(caller, await r.workspaces.lockSharedById(workspaceId));
       if (process.env.TASK_SEARCH_READ_ENABLED === "true") {
@@ -83,9 +84,9 @@ export class TaskResultReadService {
         const criteria = taskSearchCriteriaDigest(search, workspaceId);
         const decoded = decodeTaskSearchCursor(query.cursor, criteria);
         const records = await r.taskExports.searchTasks(
-          workspaceId, caller.identity.id, search, decoded.cursor, TASK_LIST_PAGE_SIZE + 1,
+          workspaceId, caller.identity.id, search, decoded.cursor, pageSize + 1,
         );
-        const visible = records.slice(0, TASK_LIST_PAGE_SIZE);
+        const visible = records.slice(0, pageSize);
         const items: TaskListItem[] = visible.map((row) => ({
           taskResultId: row.taskResultId, title: row.title, summary: buildTaskSearchPreview(row.summary, row.searchBody, search.terms),
           agent: row.agent, completedAt: new Date(row.completedAtEpochMs).toISOString(),
@@ -94,7 +95,7 @@ export class TaskResultReadService {
           bindingStatus: row.bindingStatus,
         }));
         const last = visible.at(-1);
-        const nextCursor = records.length > TASK_LIST_PAGE_SIZE && last
+        const nextCursor = records.length > pageSize && last
           ? encodeTaskSearchCursor({completedAtEpochMs: last.completedAtEpochMs, taskResultId: last.taskResultId}, criteria)
           : null;
         const hasTasksInLifecycle = items.length > 0 || await r.taskExports.hasTasksInLifecycle(
@@ -107,8 +108,8 @@ export class TaskResultReadService {
       const lifecycle = query.lifecycle ?? "ACTIVE";
       const criteria = taskSearchCriteriaDigest(parseTaskSearchQuery({ archived: lifecycle === "ARCHIVED" ? "1" : undefined }), workspaceId);
       const decoded = decodeTaskSearchCursor(query.cursor, criteria);
-      const rows = await r.taskExports.listTasks(workspaceId, { lifecycle, cursor: decoded.cursor, limit: TASK_LIST_PAGE_SIZE + 1 });
-      const visible = rows.slice(0, TASK_LIST_PAGE_SIZE);
+      const rows = await r.taskExports.listTasks(workspaceId, { lifecycle, cursor: decoded.cursor, limit: pageSize + 1 });
+      const visible = rows.slice(0, pageSize);
       const items = visible.map(({ task, bindingLabel, bindingStatus, artifactJson }) => {
         const { title, agent, completedAt, verification } = content(artifactJson);
         return {
@@ -117,7 +118,7 @@ export class TaskResultReadService {
         };
       });
       const last = visible.at(-1);
-      const nextCursor = rows.length > TASK_LIST_PAGE_SIZE && last
+      const nextCursor = rows.length > pageSize && last
         ? encodeTaskSearchCursor({ completedAtEpochMs: last.completedAtEpochMs, taskResultId: last.task.id }, criteria)
         : null;
       return { items, nextCursor };

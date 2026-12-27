@@ -77,7 +77,7 @@ parameter is ignored there.
 and actions. Each folder's health page (`/sources/<id>/health`) is unchanged and stays one click
 from the folder's page ("Check source health"); Sources' header button of that name, which led to
 the overview, goes. `/link-check` redirects straight to `/sources?sync=folders`.
-*Amended 2026-12-27:* each folder's health is now a section of the Source's own page
+*Amended 2026-12-27:* each folder's health is now a section of the Source's own page, for an active Source only
 ([Source health section](2026-12-27-source-health-section-design.md)).
 
 ## Not changed

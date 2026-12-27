@@ -6,6 +6,7 @@ import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/applicat
 import type { KnowledgeRevisionSummary } from "@/modules/knowledge/domain/revision";
 import type { WorkspaceAccessView, WorkspaceNavigationModel, WorkspaceNavigationItem } from "@/server/workspace-access";
 import { applicationServices } from "@/server/composition";
+import { identityProviderKind } from "@/server/config";
 
 export type KnowledgeDocumentModel = {
   view: {
@@ -85,6 +86,8 @@ export type WorkspaceShellModel = {
   identityId: string;
   identityName: string;
   identityEmpId: string;
+  /** The Hub holds the session itself (Google sign-in), so the account menu can end it. */
+  canSignOut: boolean;
   workspaces: readonly WorkspaceNavigationItem[];
   workspace: WorkspaceNavigationItem;
   navigation: WorkspaceNavigationModel;
@@ -130,6 +133,7 @@ export const getWorkspaceShellModel = cache(async (
     identityId: identity.id,
     identityName: identity.name,
     identityEmpId: identity.emp_id,
+    canSignOut: identityProviderKind() === "google",
     workspaces,
     workspace,
   };

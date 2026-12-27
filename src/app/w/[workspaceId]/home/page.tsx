@@ -11,6 +11,7 @@ import { notFound } from "next/navigation";
 import { FirstUseGuidance } from "@/components/knowledge/first-use-guidance";
 import { getHomeOnboardingState } from "@/server/onboarding-state";
 import { unreadHomeNotices } from "@/server/home-notices";
+import { latestHomeTasks } from "@/server/home-tasks";
 export const metadata = { title: "Home" };
 
 export default async function PersonalHomePage({ params }: { params: Promise<{ workspaceId: string }> }) {
@@ -41,6 +42,6 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const paths=new Map(locations.map(e=>[e.documentId,e.sourcePath]));
   const sourceNames=new Map(folderModel?.items.map(i=>[i.source.id,i.source.name])??[]);
   const reminders = knowledgeFreshness(folderModel?.items ?? [], freshnessThreshold(freshness.value), new Date());
-  const notices = await unreadHomeNotices(s.reviews, caller);
-  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={notices} />;
+  const [notices, tasks] = await Promise.all([unreadHomeNotices(s.reviews, caller), latestHomeTasks(s.taskResults, caller, workspaceId)]);
+  return <PersonalHome guidanceDismissed={onboarding.value.dismissed} slots={slots} workspaceId={workspaceId} documents={homeDocuments.map(d=>({...d,sourceName:sourceNames.get(d.sourceId),sourcePath:paths.get(d.documentId)}))} drafts={drafts} reminders={reminders} notices={notices} tasks={tasks} />;
 }

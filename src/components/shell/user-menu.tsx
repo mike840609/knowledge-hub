@@ -2,7 +2,7 @@
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { BarChart3, ChevronUp, Moon, Monitor, Rows3, Rows4, Sun, UserRound, Settings, CircleHelp, MessageSquareWarning } from "lucide-react";
+import { BarChart3, ChevronUp, Moon, Monitor, Rows3, Rows4, Sun, UserRound, Settings, CircleHelp, LogOut, MessageSquareWarning } from "lucide-react";
 import {Tooltip} from "@/components/ui/tooltip";
 import { buttonClasses } from "@/components/ui/button";
 import {
@@ -18,6 +18,8 @@ import {
 } from "@/components/ui/menu";
 import { useTheme, type Theme } from "./use-theme";
 import { useDensity, type Density } from "./use-density";
+import { useToast } from "@/components/ui/toast";
+import { signOut } from "./sign-out";
 
 const FeedbackReport = dynamic(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport), { loading: () => null });
 
@@ -29,9 +31,10 @@ const FeedbackReport = dynamic(() => import("@/components/knowledge/feedback-rep
  * not belong in Settings either — that surface is workspace governance, and
  * the theme is a personal preference held in this browser.
  */
-export function UserMenu({ identityName, identityEmpId, workspaceId, compact = false, trigger = "account", insightsHref }: { identityName: string; identityEmpId: string; workspaceId?: string; compact?: boolean; trigger?: "account" | "preferences"; insightsHref?: string }) {
+export function UserMenu({ identityName, identityEmpId, workspaceId, compact = false, trigger = "account", insightsHref, canSignOut = false }: { canSignOut?: boolean; identityName: string; identityEmpId: string; workspaceId?: string; compact?: boolean; trigger?: "account" | "preferences"; insightsHref?: string }) {
   const [reportOpen, setReportOpen] = useState<boolean>();
   const accountRef = useRef<HTMLButtonElement>(null);
+  const toast = useToast();
   const { theme, setTheme } = useTheme();
   const { density, setDensity } = useDensity();
 
@@ -103,6 +106,10 @@ export function UserMenu({ identityName, identityEmpId, workspaceId, compact = f
         {insightsHref ? <MenuItem render={<Link href={insightsHref} />}><BarChart3 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Insights</MenuItem> : null}
         {workspaceId ? <MenuItem render={<Link href="/help" />}><span className="flex items-center gap-2"><CircleHelp className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Help &amp; guides</span></MenuItem> : null}
         <MenuItem onClick={() => setReportOpen(true)}><span className="flex items-center gap-2"><MessageSquareWarning className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Report a problem</span></MenuItem>
+        {canSignOut ? <>
+          <MenuSeparator />
+          <MenuItem onClick={() => void signOut(toast)}><LogOut className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />Sign out</MenuItem>
+        </> : null}
       </MenuContent>
     </MenuRoot>
     {reportOpen !== undefined && <FeedbackReport empId={identityEmpId} open={reportOpen} onOpenChange={setReportOpen} returnFocus={accountRef} />}

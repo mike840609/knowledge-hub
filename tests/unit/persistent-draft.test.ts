@@ -38,7 +38,10 @@ it("discarding a conflicting recovery copy leaves the newer remote draft untouch
   const fetcher = vi.fn().mockImplementation(async () => Response.json({ value: remote, version: 3 }));
   vi.stubGlobal("fetch", fetcher);
   const client = new PersistentDraft("/personal", "draft:new", vi.fn());
-  await client.load(); await client.clear();
+  await client.load();
+  expect(client.unsaved).toBe(true);
+  await client.clear();
+  expect(client.unsaved).toBe(false);
   expect(await new PersistentDraft("/personal", "draft:new", vi.fn()).load()).toEqual(remote);
   expect(fetcher.mock.calls.every(call => call[1]?.method !== "PUT")).toBe(true);
 });
@@ -202,4 +205,22 @@ it("flushes recovery on failure or leaving, then clears only the uploaded draft"
   expect(JSON.parse(fetcher.mock.calls[2][1].body)).toMatchObject({ value: null, version: 1 });
   client.change(null); await client.flush();
   expect(fetcher).toHaveBeenCalledTimes(3);
+});
+it("knows what is not in the account yet: waiting, on its way, refused", async () => {
+  let answer!: (response: Response) => void;
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ value: null, version: 0 })).mockImplementationOnce(() => new Promise<Response>((resolve) => { answer = resolve; })).mockRejectedValue(new Error("offline"));
+  vi.stubGlobal("fetch", fetcher);
+  const client = new PersistentDraft("/personal", "draft:new", vi.fn());
+  await client.load();
+  expect(client.unsaved).toBe(false);
+  client.change(draft);
+  expect(client.unsaved).toBe(true);
+  const saving = client.flush();
+  expect(client.unsaved).toBe(true);
+  answer(Response.json({ version: 1 }));
+  await saving;
+  expect(client.unsaved).toBe(false);
+  client.change({ ...draft, markdown: "More" });
+  await client.flush();
+  expect(client.unsaved).toBe(true);
 });
