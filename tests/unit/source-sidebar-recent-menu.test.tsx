@@ -261,7 +261,7 @@ it("groups Sources by kind: no heading for Notes, headings for Agent and Synced 
   const set = [
     { id: "s", name: "Sample wiki", status: "ACTIVE", ownership: "SOURCE_MANAGED", sourceType: "FOLDER_SYNC", sourceRole: null },
     { id: "g", name: "Agent Documents", status: "ACTIVE", ownership: "HUB_MANAGED", sourceType: "HUB", sourceRole: "AGENT_DOCUMENTS" },
-    { id: "n", name: "Notes", status: "ACTIVE", ownership: "HUB_MANAGED", sourceType: "HUB", sourceRole: null },
+    { id: "n", name: "Notes", status: "ACTIVE", ownership: "HUB_MANAGED", sourceType: "HUB", sourceRole: "NOTES" },
   ] as SourceView[];
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(Response.json({ folders: [], documents: [] }))));
   const host = document.createElement("div");

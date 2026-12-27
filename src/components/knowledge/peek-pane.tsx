@@ -25,7 +25,7 @@ import { ActionIcon } from "@/components/actions/action-icon";
 import { requestShare } from "@/components/actions/action-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { extractOutline } from "@/shared/markdown/outline";
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
 import { DocumentViewer } from "./document-viewer";
 import { OutlineRail } from "./document-outline";
 import { BacklinksFooter } from "./backlinks-footer";
@@ -40,6 +40,7 @@ type DocumentDetails = Awaited<ReturnType<KnowledgeQueryService["getDocument"]>>
 
 type PeekResult = {
   title: string;
+  metadataTitle?: string;
   markdown: string;
   ownership: "HUB_MANAGED" | "SOURCE_MANAGED";
   workspaceId: string;
@@ -368,7 +369,7 @@ export function PeekPane({
               onShareClick={null}
               readOnly={peek.readOnly}
               syncHref={peek.syncHref}
-              contentOwnsTitle={markdownOpensWithHeading(peek.markdown)}
+              contentOwnsTitle={contentOwnsTitle(peek)}
               headerRef={headerRef}
               pinned={scrolledPast}
             />

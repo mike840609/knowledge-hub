@@ -39,7 +39,7 @@ import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } 
 import { PersistentDraft } from "@/lib/persistent-draft";
 import { caretOnLastLine } from "@/lib/title-keys";
 import { isListKey } from "@/lib/form-keys";
-import { carryTitle, resolveAuthoredTitle } from "@/lib/authored-title";
+import { UNTITLED, moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
 import { downloadMarkdown } from "@/lib/download-markdown";
@@ -103,8 +103,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
   const hasMetadataTitle = () => typeof currentMetadata.current.title === "string" && !!currentMetadata.current.title.trim();
-  const initialTitle = oneLineTitle(typeof metadataTitle === "string" && metadataTitle.trim() ? metadataTitle : detail.title).trim();
+  // The field's text, not the stored title: empty while the page is named by its H1, or by nobody (`titleFieldValue`).
+  const initialTitle = titleFieldValue({ title: hasMetadataTitle() ? String(metadataTitle) : detail.title, markdown, metadataTitle });
   const [content, setContent] = useState<DocumentContent>({ title: initialTitle, markdown });
+  /** The title a deleted H1 left in the field, until somebody types there (`moveTitle`). */
+  const carriedTitle = useRef<string | null>(null);
+  /** The field stays while it has the caret, also when it is emptied above an H1, which then names the page. */
+  const [titleFocused, setTitleFocused] = useState(false);
   const [savedRevision, setSavedRevision] = useState(revisionId);
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);
   const [savedTitle, setSavedTitle] = useState(detail.title);
@@ -188,6 +193,15 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     ? { title: value.title.trim(), source: "METADATA" as const }
     : resolveAuthoredTitle({ metadataTitle: currentMetadata.current.title, markdown: value.markdown, typedTitle: value.title });
   const resolved = resolve(content);
+  /** What a version of this page is, or would be, stored as. */
+  const storedTitle = (value: DocumentContent) => resolve(value).title || UNTITLED;
+  /** The same page with new text: its title follows the opening H1 only while nobody typed one. */
+  function withMarkdown(previous: DocumentContent, next: string): DocumentContent {
+    if (hasMetadataTitle()) return { title: previous.title, markdown: next };
+    const moved = moveTitle(previous, next, carriedTitle.current);
+    carriedTitle.current = moved.carried;
+    return { title: moved.title, markdown: next };
+  }
 
   function keepRecovery() {
     const writer = queue.current;
@@ -243,10 +257,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const next = editor.current.getMarkdown();
     editorSnapshot.current = { markdown: next, headings: editor.current.headingKey() };
     pending.current = false;
-    const previous = queue.current!.current;
-    const before = resolve(previous);
-    const after = resolve({ ...previous, markdown: next });
-    change({ title: carryTitle(before, after, previous.title), markdown: next });
+    change(withMarkdown(queue.current!.current, next));
   }
   toggleSource.current = (flush = true) => {
     // The offer, and the reason a file was refused, are in the rendered view.
@@ -298,7 +309,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, expectedCurrentRevisionId: expected }, { notifyMutation: false });
       rememberReplacement(expected, saved.revisionId);
       if (!alive.current) return;
-      const next = { title: saved.title, markdown: saved.markdown };
+      const next = { title: titleFieldValue({ ...saved, metadataTitle: saved.metadata.title }), markdown: saved.markdown };
       // The answer can come after a version saved elsewhere since, which this page already shows.
       if (acknowledgedRevisionNo.current > saved.revisionNo || !writer.adopt(next, saved.revisionId)) {
         router.refresh();
@@ -308,7 +319,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       setContent(next);
       keepRecovery();
       try { editor.current?.replaceMarkdown(next.markdown); } catch { setFailed(true); }
-      recordSaved(next.title, saved);
+      recordSaved(saved.title, saved);
       refreshMetadata();
       focusImported.current = true;
     } catch (error) {
@@ -350,8 +361,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const writer = new DocumentAutosave({ title: initialTitle, markdown }, revisionId, {
       write: async (snapshot, expectedRevisionId, options) => {
         if (!authorization.current) throw new Error("Editing is unavailable.");
-        // An untitled page saves as "Untitled", as Notion's does; typing a title later replaces it.
-        const title = resolve(snapshot).title || "Untitled";
+        // A page without a title saves as "Untitled", as Notion's does; the field goes on showing that as its placeholder.
+        const title = storedTitle(snapshot);
         const saved = await governanceRequest<SavedRevision>(`/api/documents/${detail.inspectorData.documentId}`, "PATCH", {
           title, markdown: snapshot.markdown, expectedCurrentRevisionId: expectedRevisionId, autosave: true,
           ...(hasMetadataTitle() ? { updateMetadataTitle: true } : {}),
@@ -375,7 +386,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         // Clear remote recovery only after all current text has reached the document.
         if (!writer.dirty) void persistent.current?.flush();
         if (!live) return;
-        recordSaved(resolve(snapshot).title || "Untitled", revision);
+        recordSaved(storedTitle(snapshot), revision);
         const previous = targets ?? savedLinks(markdown, analysis.signal);
         targets = savedLinks(snapshot.markdown, analysis.signal);
         void Promise.all([previous, targets]).then(([before, after]) => {
@@ -391,18 +402,18 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const settleConflict = async () => {
       if (composing.current || !writer.error || governanceFailure(writer.error).code !== "REVISION_CONFLICT") return;
       const expected = writer.revisionId;
-      let theirs: { title: string; markdown: string; revisionId: string };
+      let theirs: { title: string; metadataTitle?: string; markdown: string; revisionId: string };
       try {
         theirs = await governanceRequest(`/api/documents/${detail.inspectorData.documentId}/peek?brief`);
-        // Read as this page read its own when it opened: a line break saved long ago is no change of the title.
-        theirs.title = oneLineTitle(theirs.title).trim();
       } catch { return; }
       if (!live || comparing.current || composing.current || !writer.error || writer.revisionId !== expected || theirs.revisionId === expected) return;
       flushRef.current();
       const base = writer.saved, mine = writer.current;
       const markdown = mergeText(base.markdown, mine.markdown, theirs.markdown);
-      // The title field holds what was typed; a revision title equal to the base's resolved one (an empty one saved as "Untitled") is no change.
-      const theirsTitle = resolve(mine).source === "H1" || theirs.title === (resolve(base).title || "Untitled") ? base.title : theirs.title;
+      // The field holds what was typed. Their title is no change of it when the base's field, over their text, gives
+      // the same one; else it is read as this page reads its own when it opens.
+      const theirsTitle = oneLineTitle(storedTitle({ title: base.title, markdown: theirs.markdown })) === oneLineTitle(theirs.title).trim()
+        ? base.title : titleFieldValue({ ...theirs, metadataTitle: theirs.metadataTitle });
       const title = mine.title === base.title ? theirsTitle : theirsTitle === base.title || theirsTitle === mine.title ? mine.title : null;
       if (markdown === null || title === null) return;
       if (!writer.rebase({ title: theirsTitle, markdown: theirs.markdown }, theirs.revisionId, { title, markdown })) return;
@@ -419,7 +430,9 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       const local = readDraft(browserDraftStorage(), keyRef.current);
       const account = await remote?.load();
       if (!live) return;
-      const draft = local ?? account;
+      const kept = local ?? account;
+      // Kept by a version that wrote the stored title into the field, or by this one: read the same way.
+      const draft = kept && { ...kept, title: titleFieldValue({ ...kept, metadataTitle }) };
       if (draft && (draft.title !== initialTitle || draft.markdown !== markdown)) {
         // Written over the current version, it is this writer's own unsaved text: it goes on saving,
         // as Notion's does. Over an older one, saving it would overwrite what was saved since.
@@ -609,9 +622,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     if (detail.inspectorData.selectedRevisionNo <= acknowledgedRevisionNo.current) return;
     const writer = queue.current;
     if (!loaded || !writer || writer.revisionId === revisionId || pending.current || composing.current || recovery) return;
-    const next = { title: detail.title, markdown };
+    const next = { title: titleFieldValue({ title: detail.title, markdown, metadataTitle: metadata.title }), markdown };
     if (!writer.adopt(next, revisionId)) return;
     currentMetadata.current = metadata;
+    carriedTitle.current = null;
     applyExternalText(markdown);
     setContent(next);
     setSavedTitle(detail.title);
@@ -727,7 +741,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     element.style.height = "auto";
     element.style.height = `${element.scrollHeight}px`;
   }, []);
-  useLayoutEffect(resizeTitle, [content.title, resolved.source, resizeTitle]);
+  useLayoutEffect(resizeTitle, [content.title, resolved.source, titleFocused, resizeTitle]);
   useEffect(() => {
     window.addEventListener("resize", resizeTitle);
     return () => window.removeEventListener("resize", resizeTitle);
@@ -749,7 +763,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     metadataDirty.current = true;
     refreshMetadata();
   }
-  const displayTitle = dirty || recovery ? resolved.title || "Untitled" : savedTitle;
+  const displayTitle = dirty || recovery ? storedTitle(content) : savedTitle;
   // The browser tab names the page as it is being written, as Notion's does; the app's name when it goes.
   useTabTitle(displayTitle);
   // After the commit that makes the editor writable again: a read-only one takes no focus.
@@ -793,8 +807,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     if (arrived.text) input.value = arrived.text;
     focusArrival(() => {
       input.focus();
-      if (arrived.text) input.setSelectionRange(arrived.text.length, arrived.text.length);
-      else if (input.value === "Untitled") input.select();
+      input.setSelectionRange(input.value.length, input.value.length);
     });
   }, [editable, ready, source, failed]);
   useLayoutEffect(() => {
@@ -889,7 +902,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     flushEditor();
     comparing.current = true;
     const mine = writer.current;
-    setComparison({ title: resolve(mine).title || "Untitled", markdown: mine.markdown });
+    setComparison({ title: storedTitle(mine), markdown: mine.markdown });
   }
 
   const article = <>
@@ -926,7 +939,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
         flushEditor();
         const value = queue.current!.current;
-        const output = await buildRecoveryMarkdown({ ...value, metadata: currentMetadata.current });
+        const output = await buildRecoveryMarkdown({ title: storedTitle(value), markdown: value.markdown, metadata: currentMetadata.current });
         downloadMarkdown(output.title, output.markdown, { recovery: output.recovery });
       }}>Download my changes</Button>
     </div>}
@@ -1012,10 +1025,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       {(source || failed) && <textarea ref={sourceTextarea} aria-label="Markdown" value={content.markdown} disabled={!editable}
         spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Write in Markdown. Start with # to name the document."
         onChange={event => {
-          const next = event.target.value;
-          const before = resolve(content);
-          const after = resolve({ ...content, markdown: next });
-          change({ title: carryTitle(before, after, content.title), markdown: next });
+          change(withMarkdown(content, event.target.value));
         }} className={MARKDOWN_SOURCE_FIELD} />}
     </div>
     {ready && !recovery && !failed && !source && (importing || (editable && !content.markdown)) && (
@@ -1025,7 +1035,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         {editable && !content.markdown && <NoteTemplates key={detail.inspectorData.documentId} userId={userId}
           workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} />}
         {editable && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
-          savedRevision === revisionId && content.title === "Untitled" && !content.markdown &&
+          savedRevision === revisionId && !content.title && !content.markdown &&
           <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
             sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
       </div>
@@ -1037,22 +1047,23 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const previous = queue.current?.current;
     if (!previous || previous.markdown !== expected) return false;
     applyExternalText(markdown);
-    const title = carryTitle(resolve(previous), resolve({ ...previous, markdown }), previous.title);
-    change({ title, markdown });
+    change(withMarkdown(previous, markdown));
     return true;
   }
+  const ownsTitle = resolved.source === "METADATA" ? markdownOpensWithHeading(content.markdown) : resolved.source === "H1";
   const linkEditing = editable && !recovery && (ready || source || failed)
     ? { markdown: content.markdown, replace: replaceLinks } : null;
   return <LinkEditingContext.Provider value={linkEditing}><DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
     inspectorData={{ ...detail.inspectorData, headingAliases, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
     breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={source || failed ? [] : outline}
-    contentOwnsTitle={markdownOpensWithHeading(content.markdown)}
-    metaInArticle={markdownOpensWithHeading(content.markdown) && !source && !failed}
+    contentOwnsTitle={ownsTitle}
+    metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
     editorActions={<><AutosaveIndicator state={status} attention={attention} />{markdownToggle}</>}
-    titleControl={resolved.source !== "H1" ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
-      onChange={event => change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) })}
+    titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
+      onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
+      onChange={event => { carriedTitle.current = null; change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) }); }}
       onKeyDown={event => {
         if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Enter") {

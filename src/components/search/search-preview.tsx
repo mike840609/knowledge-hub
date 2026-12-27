@@ -10,7 +10,7 @@ import type { MatchNavigation } from "./preview-matches";
 import { PreviewWindow } from "./preview-window";
 export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
 
 type Summary = {
   documentId: string;
@@ -140,7 +140,7 @@ export function SearchPreview({ documentId, summary, hovered = false, immediate 
       ) : documentId && preview && Renderer ? (
         <>
           {/* A title inside another page (`page-title`); a document's own opening H1 is drawn by the prose instead. */}
-          {markdownOpensWithHeading(preview.markdown) ? null : <h2 data-preview-title className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
+          {contentOwnsTitle(preview) ? null : <h2 data-preview-title className="mb-4 text-page-title font-semibold text-kh-text">{preview.title}</h2>}
           <PreviewWindow key={JSON.stringify([documentId, terms])} pane={bodyRef} {...navigation} preview={preview} terms={terms} Renderer={Renderer} />
         </>
       ) : (

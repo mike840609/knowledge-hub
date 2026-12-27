@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { GovernanceError, governanceFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
+import { UNTITLED } from "@/lib/authored-title";
 import { MAX_MARKDOWN_BYTES, formatBytes } from "@/lib/markdown-limits";
 import { isRecoveryFilename } from "@/lib/recovered-title";
 
@@ -11,7 +12,7 @@ export type MarkdownFile = { filename: string; markdown: string };
 
 /** Only a note nobody has written in: an import fills it, and never replaces a word. */
 export function canImportInto({ title, markdown }: { title: string; markdown: string }): boolean {
-  return !markdown && (!title.trim() || title.trim() === "Untitled");
+  return !markdown && (!title.trim() || title.trim() === UNTITLED);
 }
 
 /** Offered in an empty note, to bring in a file instead of writing. The note's editor does the saving. */

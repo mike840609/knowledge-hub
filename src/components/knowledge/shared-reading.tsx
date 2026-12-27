@@ -1,5 +1,5 @@
 import type { SharedDocumentView } from "@/modules/knowledge/application/document-share-service";
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
 import { expiresSoon } from "@/lib/share-expiry";
 import { extractOutline } from "@/shared/markdown/outline";
 import { buttonClasses } from "@/components/ui/button";
@@ -32,7 +32,7 @@ export function SharedByline({ sharedByName, updatedAt, expiresAt }: { sharedByN
 export function SharedReading({ document, links, contentId }: { document: SharedDocumentView; links?: RenderedLinks; contentId?: string }) {
   const outline = extractOutline(document.markdown);
   // Title, then who shared it, then the article — whether the title is this page's or the document's own `#` heading.
-  const contentOwnsTitle = markdownOpensWithHeading(document.markdown);
+  const ownsTitle = contentOwnsTitle({ title: document.title, markdown: document.markdown, metadataTitle: document.metadata.title });
   const byline = <SharedByline sharedByName={document.sharedByName} updatedAt={document.updatedAt} expiresAt={document.expiresAt} />;
   const pageIcon = document.pageIcon ? <div data-shared-page-icon className="mb-2 select-none text-display leading-8" aria-hidden="true">{document.pageIcon}</div> : null;
   return (
@@ -40,13 +40,13 @@ export function SharedReading({ document, links, contentId }: { document: Shared
       {/* Outline: a rail off the column's left edge when there is room, else a disclosure above the title (share-page-outline spec §2). */}
       <div className="kh-share-outline"><SharedOutline entries={outline} placement="disclosure" /></div>
       {outline.length > 0 ? <div className="kh-share-outline-rail kh-reading-column sticky top-[4.5rem] z-10 h-0"><div className="kh-outline-hang absolute right-full top-0 w-52"><SharedOutline entries={outline} placement="rail" /></div></div> : null}
-      {contentOwnsTitle && pageIcon ? <div className="kh-reading-column pt-6">{pageIcon}</div> : null}
-      {contentOwnsTitle ? null : <header className="kh-reading-column pt-6">{pageIcon}<h1 id={contentId} tabIndex={contentId ? -1 : undefined} className="scroll-mt-14 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{document.title}</h1>{byline}</header>}
+      {ownsTitle && pageIcon ? <div className="kh-reading-column pt-6">{pageIcon}</div> : null}
+      {ownsTitle ? null : <header className="kh-reading-column pt-6">{pageIcon}<h1 id={contentId} tabIndex={contentId ? -1 : undefined} className="scroll-mt-14 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text">{document.title}</h1>{byline}</header>}
       {/* The skip target is the article only when the article owns the title; otherwise it is the
           page's own <h1>, so the link never skips the title and byline. The article stays a direct
           child of the panel's reading column either way (its comment-marker gutter depends on that). */}
-      <article id={contentOwnsTitle ? contentId : undefined} tabIndex={contentOwnsTitle && contentId ? -1 : undefined} data-review-document className={`kh-reading-column min-w-0 scroll-mt-14 pb-6 ${contentOwnsTitle ? "pt-6" : "pt-3"} [&>div>:first-child]:mt-0`}>
-        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText afterTitle={contentOwnsTitle ? byline : undefined} />
+      <article id={ownsTitle ? contentId : undefined} tabIndex={ownsTitle && contentId ? -1 : undefined} data-review-document className={`kh-reading-column min-w-0 scroll-mt-14 pb-6 ${ownsTitle ? "pt-6" : "pt-3"} [&>div>:first-child]:mt-0`}>
+        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText afterTitle={ownsTitle ? byline : undefined} />
       </article>
     </>
   );

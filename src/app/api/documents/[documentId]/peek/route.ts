@@ -7,6 +7,11 @@ import { documentLocation } from "@/server/document-location";
 import { getKnowledgeExplorerModel, getWorkspaceShellModel } from "@/server/knowledge-read";
 import { workspaceHttp } from "@/server/workspace-http";
 
+/** Named by its frontmatter: what a reader needs to know whether the text shows the title (`contentOwnsTitle`). */
+function metadataTitle(metadata: Record<string, unknown> | undefined): { metadataTitle?: string } {
+  return typeof metadata?.title === "string" && metadata.title.trim() ? { metadataTitle: metadata.title } : {};
+}
+
 export async function GET(request: Request, context: { params: Promise<{ documentId: string }> }) {
   return workspaceHttp(async (services, caller) => {
     const { documentId } = await context.params;
@@ -20,8 +25,8 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     // Search only shows active notes. getDocument checks membership and
     // visibility of both the document and its source in the same read.
     if (query.has("preview") && !query.has("paste")) {
-      const { currentRevision: { id, title, markdown } } = await services.queries.getDocument(caller, documentId);
-      return { title, markdown, revisionId: id };
+      const { currentRevision: { id, title, markdown, metadata } } = await services.queries.getDocument(caller, documentId);
+      return { title, ...metadataTitle(metadata), markdown, revisionId: id };
     }
     const brief = query.has("brief") && !query.has("paste");
     const view = brief ? await services.queries.getDocument(caller, documentId, { includeArchived: true }) : await services.queries.getDocument(caller, documentId);
@@ -46,7 +51,7 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     } catch {
       linkView = null;
     }
-    if (brief) return { title: view.currentRevision.title, markdown: view.currentRevision.markdown, revisionId: view.currentRevision.id, status: view.status, sourceStatus: source.status, linkView };
+    if (brief) return { title: view.currentRevision.title, ...metadataTitle(view.currentRevision.metadata), markdown: view.currentRevision.markdown, revisionId: view.currentRevision.id, status: view.status, sourceStatus: source.status, linkView };
     // Header facts under the same conditions as the full page (page.tsx): the
     // explorer and the shell are authorized reads of their own, so either one
     // failing closes the facts it feeds instead of failing the peek.
@@ -65,6 +70,7 @@ export async function GET(request: Request, context: { params: Promise<{ documen
       view.status === "ACTIVE";
     return {
       title,
+      ...metadataTitle(view.currentRevision.metadata),
       markdown: view.currentRevision.markdown,
       revisionId: view.currentRevision.id,
       ownership: source.ownership,

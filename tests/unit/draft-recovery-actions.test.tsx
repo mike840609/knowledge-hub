@@ -70,7 +70,7 @@ it("downloads and copies the draft", async () => {
   await act(async () => button("Download draft").dispatchEvent(new MouseEvent("click", { bubbles: true })));
   const [title, markdown, options] = mocks.download.mock.calls[0] as unknown as [string, string, { recovery: boolean }];
   const parsed = parseGenericMarkdownText({ sourcePath: "Draft.kh-recovery.md", text: markdown, sourceFileHash: "hash" });
-  expect(title).toBe("Unsaved body");
+  expect(title).toBe("Draft");
   expect(options.recovery).toBe(true);
   expect(parsed.markdown).toBe("# Unsaved body");
   await act(async () => button("Copy text").dispatchEvent(new MouseEvent("click", { bubbles: true })));

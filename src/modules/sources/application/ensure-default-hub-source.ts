@@ -19,7 +19,15 @@ export const DEFAULT_HUB_SOURCE_NAME = "Notes";
  * Authorized as "content-write" (document.write), not "source-import": the user
  * action is authoring, and Source creation is only incidental (spec §5.4).
  */
-function findDefaultHub(sources: readonly { id: string; sourceType: string; status: string; name: string; sourceRole?: string | null }[]): string | null {
+type Candidate = { id: string; sourceType: string; status: string; name: string; sourceRole?: string | null };
+
+/** By its mark, never its name: a rename must not lose it (new document titles and places design §2). */
+function findDefaultHub(sources: readonly Candidate[]): string | null {
+  return sources.find((source) => source.sourceRole === "NOTES" && source.status === "ACTIVE")?.id ?? null;
+}
+
+/** One named Notes that nothing has marked: a seed, or a Notes restored after a newer one took the mark and went. */
+function findUnmarked(sources: readonly Candidate[]): string | null {
   return sources.find((source) => source.sourceType === "HUB" && source.status === "ACTIVE" && source.name === DEFAULT_HUB_SOURCE_NAME && (source.sourceRole ?? null) === null)?.id ?? null;
 }
 
@@ -30,8 +38,7 @@ function findDefaultHub(sources: readonly { id: string; sourceType: string; stat
  * it would also hold back every other writer in the Workspace (a pending FOR UPDATE
  * blocks new LOCK IN SHARE MODE requests). So it first looks under the shared lock,
  * like any writer, and only when the Source is missing takes the Workspace FOR UPDATE
- * in a second transaction, re-checks and inserts: no unique key backs that
- * check-then-insert (workspace shared write lock design).
+ * in a second transaction, re-checks and marks or inserts (workspace shared write lock design).
  */
 export async function ensureDefaultHubSource(
   unitOfWork: SourceUnitOfWork,
@@ -47,15 +54,46 @@ export async function ensureDefaultHubSource(
 
   return unitOfWork.run(async (repositories) => {
     await lockWorkspaceForMutation(repositories, caller, workspaceId, "content-write", { exclusive: true });
-    const created = findDefaultHub(await repositories.sourcePolicy.listByWorkspaceId(workspaceId));
+    const sources = await repositories.sourcePolicy.listByWorkspaceId(workspaceId, { includeArchived: true });
+    const created = findDefaultHub(sources);
     if (created) return created;
+    // An archived one gives the mark up: one Source of a Workspace holds it.
+    const archived = sources.find((source) => source.sourceRole === "NOTES");
+    if (archived) await repositories.sources.updateRole(archived.id, null, caller.identity.id);
+    const unmarked = findUnmarked(sources);
+    if (unmarked) {
+      await repositories.sources.updateRole(unmarked, "NOTES", caller.identity.id);
+      return unmarked;
+    }
     const now = new Date();
     const id = uuidv7();
     await repositories.sources.insert({
-      id, name: DEFAULT_HUB_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED",
+      id, name: DEFAULT_HUB_SOURCE_NAME, workspaceId, sourceType: "HUB", ownership: "HUB_MANAGED", sourceRole: "NOTES",
       status: "ACTIVE", syncVersion: 0, createdBy: caller.identity.id, updatedBy: caller.identity.id,
       archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
     });
     return id;
   });
+}
+
+/**
+ * Where a new document goes: into the Source of the folder it names, else into the default one. A folder of
+ * another Workspace, or one that is not there, chooses nothing: the create is then refused as it always was.
+ * Choosing reads two rows and grants nothing; `createDocument` locks the Source and checks the policy.
+ */
+export async function sourceForNewDocument(
+  unitOfWork: SourceUnitOfWork,
+  caller: CallerContext,
+  workspaceId: string,
+  parentId: string | null,
+): Promise<string> {
+  if (parentId !== null) {
+    const chosen = await unitOfWork.read(async (repositories) => {
+      const node = await repositories.tree.findById(parentId);
+      const source = node && await repositories.sources.findById(node.sourceId);
+      return source?.workspaceId === workspaceId ? source.id : null;
+    });
+    if (chosen) return chosen;
+  }
+  return ensureDefaultHubSource(unitOfWork, caller, workspaceId);
 }

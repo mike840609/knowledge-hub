@@ -1,6 +1,7 @@
 "use client";
 
 import { documentPath } from "@/lib/hub-paths";
+import { UNTITLED } from "@/lib/authored-title";
 import { readTitleField } from "@/lib/one-line-title";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -68,7 +69,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
   const [created, setCreated] = useState<Created | null>(null);
   const [failure, setFailure] = useState<{ error: GovernanceFailure; recoveryId: string } | null>(null);
   const [transferFailed, setTransferFailed] = useState(false);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(seedTitle ?? "");
   const [body, setBody] = useState("");
   const titleField = useRef<HTMLTextAreaElement>(null);
   const bodyField = useRef<HTMLTextAreaElement>(null);
@@ -83,7 +84,9 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     if (left === asked.current) left = null;
     if (!initialized.current) {
       initialized.current = true;
-      const early = takeTyped();
+      const typed = takeTyped();
+      // A note that is named already starts in its text, and so does what was typed before it opened.
+      const early = seedTitle === null ? typed : { text: seedTitle, body: [typed.text, typed.body].filter(Boolean).join("\n"), entered: true };
       entered.current = early.entered;
       setTitle(early.text);
       setBody(early.body);
@@ -112,7 +115,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
       const place = JSON.stringify([workspaceId, folderId, seedTitle]);
       const waiting = left?.place === place && Date.now() - left.at <= ARRIVAL_TTL_MS ? left : null;
       const request: Asked = waiting ?? { place, at: Date.now(), note: governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
-        title: seedTitle ?? "Untitled", markdown: "", ...(folderId ? { parentId: folderId } : {}),
+        title: seedTitle ?? UNTITLED, markdown: "", ...(folderId ? { parentId: folderId } : {}),
       }) };
       left = null;
       asked.current = request;
@@ -156,7 +159,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
         setComposing(false);
       });
     }}>
-      <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={seedTitle ?? "Untitled"} value={title} rows={1} maxLength={512}
+      <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={UNTITLED} value={title} rows={1} maxLength={512}
         onFocus={() => { entered.current = false; if (carry.current) carry.current.entered = false; }}
         onChange={event => {
           const next = composing ? event.target.value : readTitleField(event.target);

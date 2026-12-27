@@ -21,7 +21,7 @@ const beta: SourceView = {
   id: "beta", name: "Beta", workspaceId: "w", sourceType: "FOLDER_SYNC",
   ownership: "SOURCE_MANAGED", status: "ACTIVE", syncVersion: 1,
 };
-const notes: SourceView = { ...beta, id: "notes", name: "Notes", sourceType: "HUB", ownership: "HUB_MANAGED" };
+const notes: SourceView = { ...beta, id: "notes", name: "Notes", sourceRole: "NOTES", sourceType: "HUB", ownership: "HUB_MANAGED" };
 const sources = [beta, notes];
 
 function documentItem(documentId: string, label: string): KnowledgeTreeItem {

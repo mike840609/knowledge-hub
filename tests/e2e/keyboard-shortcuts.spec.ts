@@ -221,7 +221,7 @@ async function openPersonalHome(page: Page) {
 test("C on Home opens a new note", async ({ page }) => {
   const workspaceId = await openPersonalHome(page);
   await pressUntil(page, "c", () => expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/knowledge/(?:new|[^/]+/[^/?#]+)$`), { timeout: 1_000 }));
-  // The note is made at once: the editor opens on it with "Untitled" ready to be typed over.
+  // The note is made at once: the editor opens on it with the caret in its empty title.
   await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/knowledge/[^/]+/[^/?#]+$`), ROUND_TRIP);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeFocused(ROUND_TRIP);
 });

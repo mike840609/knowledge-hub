@@ -15,7 +15,7 @@ import { DocumentViewer } from "@/components/knowledge/document-viewer";
 import { BacklinksFooter } from "@/components/knowledge/backlinks-footer";
 import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
 import { StatusMessage } from "@/components/ui/status-message";
-import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { contentOwnsTitle as ownsTitle } from "@/lib/authored-title";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
 import { extractOutline } from "@/shared/markdown/outline";
 
@@ -72,7 +72,7 @@ export default async function KnowledgeDocumentPage({
   }
 
   const { view, selectedRevision } = model;
-  const contentOwnsTitle = markdownOpensWithHeading(selectedRevision.markdown);
+  const contentOwnsTitle = ownsTitle({ title: selectedRevision.title, markdown: selectedRevision.markdown, metadataTitle: selectedRevision.metadata.title });
   const isHistorical = selectedRevision.id !== view.currentRevision.id;
   const archivedSuffix = includeArchived ? "?includeArchived=true" : "";
   // Badge visibility is ownership, not editability (spec §8.3): a HUB_MANAGED

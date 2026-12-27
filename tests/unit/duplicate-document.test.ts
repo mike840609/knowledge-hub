@@ -15,11 +15,12 @@ describe("duplicating a document", () => {
   });
 
   it("renames an opening H1, because that is the title the reader sees", () => {
-    expect(duplicateMarkdown("# Onboarding\n\nBody.", "Onboarding copy")).toBe("# Onboarding copy\n\nBody.");
+    expect(duplicateMarkdown({ title: "Onboarding", markdown: "# Onboarding\n\nBody." }, "Onboarding copy")).toBe("# Onboarding copy\n\nBody.");
   });
 
   it("leaves content alone when the title is not the opening H1", () => {
-    expect(duplicateMarkdown("Body only.", "Body only copy")).toBe("Body only.");
-    expect(duplicateMarkdown("## Section\n\nBody.", "Section copy")).toBe("## Section\n\nBody.");
+    expect(duplicateMarkdown({ title: "Body only", markdown: "Body only." }, "Body only copy")).toBe("Body only.");
+    expect(duplicateMarkdown({ title: "Section", markdown: "## Section\n\nBody." }, "Section copy")).toBe("## Section\n\nBody.");
+    expect(duplicateMarkdown({ title: "Q1 hiring plan", markdown: "# Background" }, "Q1 hiring plan copy")).toBe("# Background");
   });
 });

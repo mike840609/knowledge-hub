@@ -2,14 +2,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
 
-const shared = vi.hoisted(() => ({ markdown: "" }));
-vi.mock("@/server/share-read", () => ({ getShared: async () => ({ kind: "DOCUMENT", title: "Saved title", markdown: shared.markdown, sharedByName: "Owner", updatedAt: "2026-10-13", expiresAt: "2026-10-20", revisionId: "revision" }) }));
+const shared = vi.hoisted(() => ({ markdown: "", title: "" }));
+vi.mock("@/server/share-read", () => ({ getShared: async () => ({ kind: "DOCUMENT", title: shared.title, metadata: {}, markdown: shared.markdown, sharedByName: "Owner", updatedAt: "2026-10-13", expiresAt: "2026-10-20", revisionId: "revision" }) }));
 vi.mock("@/components/knowledge/save-share-button", () => ({ SaveShareButton: () => null }));
 vi.mock("@/components/knowledge/shared-review-panel", () => ({ SharedReviewPanel: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock("@/components/ui/timestamp", () => ({ Timestamp: () => null }));
 import SharedDocumentPage from "@/app/s/[token]/page";
 
-async function page(markdown: string) {
+async function page(markdown: string, title = "Saved title") {
+  shared.title = title;
   shared.markdown = markdown;
   return renderToStaticMarkup(await SharedDocumentPage({ params: Promise.resolve({ token: "share-token" }) }));
 }
@@ -30,7 +31,7 @@ describe("shared page: title, byline, article", () => {
   });
 
   it("puts the byline right under the document's own heading, and draws no second title", async () => {
-    const html = await page("# Own heading\n\nOpening paragraph.\n\n## Later\n");
+    const html = await page("# Own heading\n\nOpening paragraph.\n\n## Later\n", "Own heading");
     expect(count(html, "<h1")).toBe(1);
     expect(html).not.toContain("Saved title</h1>");
     expect(count(html, "Shared by Owner")).toBe(1);
@@ -42,8 +43,16 @@ describe("shared page: title, byline, article", () => {
     expect(html).toMatch(/<h1[^>]*\bid="own-heading"/);
   });
 
+  it("draws a title of its own above another opening heading, so the reader learns it", async () => {
+    const html = await page("# Background\n\nOpening paragraph.\n", "Q1 hiring plan");
+    const [title, byline, heading] = order(html, "Q1 hiring plan</h1>", "Shared by Owner", "Background</h1>");
+    expect(title).toBeGreaterThan(-1);
+    expect(byline).toBeGreaterThan(title);
+    expect(heading).toBeGreaterThan(byline);
+  });
+
   it("finds the opening heading past a byte-order mark and blank lines", async () => {
-    const html = await page("﻿\n  \r\n# Own heading\n\nOpening paragraph.\n");
+    const html = await page("﻿\n  \r\n# Own heading\n\nOpening paragraph.\n", "Own heading");
     expect(count(html, "<h1")).toBe(1);
     const [heading, byline, body] = order(html, "Own heading</h1>", "Shared by Owner", "Opening paragraph.");
     expect(byline).toBeGreaterThan(heading);
@@ -68,7 +77,7 @@ describe("shared page: title, byline, article", () => {
   });
 
   it("does not make the byline a paragraph of the article, so the prose's paragraph spacing and selectors pass it by", async () => {
-    const html = await page("# Own heading\n\nOpening paragraph.\n");
+    const html = await page("# Own heading\n\nOpening paragraph.\n", "Own heading");
     expect(html).toMatch(/<div class="kh-byline[^"]*">/);
     expect(html).not.toMatch(/<p class="kh-byline/);
   });

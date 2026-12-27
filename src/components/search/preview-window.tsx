@@ -5,7 +5,7 @@ import type { MarkdownRenderer } from "@/components/knowledge/markdown-renderer"
 import { PreviewMatches, type MatchNavigation } from "./preview-matches";
 import type { PreviewSections } from "./preview-sections";
 
-export type Preview = { markdown: string; title: string } & Partial<PreviewSections>;
+export type Preview = { markdown: string; title: string; metadataTitle?: string } & Partial<PreviewSections>;
 
 export function firstSection({ markdown, title, offsets }: Preview, terms: readonly string[]) {
   if (!offsets || offsets.length <= 1 || !terms.length) return 0;

@@ -37,7 +37,7 @@ export async function duplicateDocumentInTransaction(
     parentId: node.parentId,
     position: node.position + 1,
     title,
-    markdown: duplicateMarkdown(current.markdown, title),
+    markdown: duplicateMarkdown(current, title),
     metadata,
   });
   if (original.pageIcon) await repositories.documents.updatePageIcon(created.documentId, original.pageIcon, caller.identity.id);

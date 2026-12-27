@@ -217,7 +217,7 @@ describe("a document link's page", () => {
   });
 
   it("targets the article when the document's own heading is the title", async () => {
-    shared({ kind: "DOCUMENT", revisionId: "rev", title: "Doc", markdown: "# Own title\n\nBody.", metadata: {}, pageIcon: null, sharedByName: "Mike", updatedAt: new Date(), expiresAt: new Date() });
+    shared({ kind: "DOCUMENT", revisionId: "rev", title: "Own title", markdown: "# Own title\n\nBody.", metadata: {}, pageIcon: null, sharedByName: "Mike", updatedAt: new Date(), expiresAt: new Date() });
     const html = await render();
     expect(html).toMatch(/<article[^>]*id="shared-content:skip"[^>]*tabindex="-1"[^>]*data-review-document/);
     expect(html).not.toMatch(/<h1[^>]*id="shared-content:skip"/);

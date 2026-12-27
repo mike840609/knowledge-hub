@@ -3,10 +3,10 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { applicationServices as ApplicationServicesFn } from "@/server/composition";
 
 vi.mock("@/server/composition", () => ({ applicationServices: vi.fn() }));
-vi.mock("@/modules/sources/application/ensure-default-hub-source", () => ({ ensureDefaultHubSource: vi.fn() }));
+vi.mock("@/modules/sources/application/ensure-default-hub-source", () => ({ sourceForNewDocument: vi.fn() }));
 
 import { applicationServices } from "@/server/composition";
-import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
+import { sourceForNewDocument } from "@/modules/sources/application/ensure-default-hub-source";
 import { POST } from "@/app/api/workspaces/[workspaceId]/documents/route";
 
 type Services = ReturnType<typeof ApplicationServicesFn>;
@@ -44,7 +44,7 @@ describe("POST /api/workspaces/:workspaceId/documents (route wiring)", () => {
   it("responds 201 with exactly documentId, sourceId, revisionId from the collaborators", async () => {
     const createDocument = createDocumentMock({ documentId: "doc-1", revisionId: "rev-1" });
     vi.mocked(applicationServices).mockReturnValue(fakeServices({ createDocument }));
-    vi.mocked(ensureDefaultHubSource).mockResolvedValue("source-1");
+    vi.mocked(sourceForNewDocument).mockResolvedValue("source-1");
 
     const response = await POST(jsonRequest({ title: "Doc", markdown: "hello" }), context());
 
@@ -54,10 +54,10 @@ describe("POST /api/workspaces/:workspaceId/documents (route wiring)", () => {
     expect(Object.keys(body).sort()).toEqual(["documentId", "revisionId", "sourceId"]);
   });
 
-  it("passes ensureDefaultHubSource's sourceId into createDocument and echoes the same value back", async () => {
+  it("passes sourceForNewDocument's sourceId into createDocument and echoes the same value back", async () => {
     const createDocument = createDocumentMock({ documentId: "doc-2", revisionId: "rev-2" });
     vi.mocked(applicationServices).mockReturnValue(fakeServices({ createDocument }));
-    vi.mocked(ensureDefaultHubSource).mockResolvedValue("source-xyz");
+    vi.mocked(sourceForNewDocument).mockResolvedValue("source-xyz");
 
     const response = await POST(jsonRequest({ title: "Doc", markdown: "hello" }), context());
     const body = await response.json();
@@ -69,7 +69,7 @@ describe("POST /api/workspaces/:workspaceId/documents (route wiring)", () => {
   it("creates the document at the source root with empty metadata", async () => {
     const createDocument = createDocumentMock({ documentId: "doc-3", revisionId: "rev-3" });
     vi.mocked(applicationServices).mockReturnValue(fakeServices({ createDocument }));
-    vi.mocked(ensureDefaultHubSource).mockResolvedValue("source-1");
+    vi.mocked(sourceForNewDocument).mockResolvedValue("source-1");
 
     await POST(jsonRequest({ title: "Doc", markdown: "hello" }), context());
 
@@ -79,19 +79,19 @@ describe("POST /api/workspaces/:workspaceId/documents (route wiring)", () => {
   it("passes the trusted caller from establishTrustedCaller, not anything derived from the request body", async () => {
     const createDocument = createDocumentMock({ documentId: "doc-4", revisionId: "rev-4" });
     vi.mocked(applicationServices).mockReturnValue(fakeServices({ createDocument }));
-    vi.mocked(ensureDefaultHubSource).mockResolvedValue("source-1");
+    vi.mocked(sourceForNewDocument).mockResolvedValue("source-1");
 
     // The body carries an attacker-supplied "caller" key to prove the handler ignores it.
     await POST(jsonRequest({ title: "Doc", markdown: "hello", caller: { id: "attacker" } }), context());
 
     expect(createDocument.mock.calls[0]![0]).toBe(caller);
-    expect(ensureDefaultHubSource).toHaveBeenCalledWith(uowMarker, caller, WORKSPACE_ID);
+    expect(sourceForNewDocument).toHaveBeenCalledWith(uowMarker, caller, WORKSPACE_ID, null);
   });
 
   it("returns 400 for a malformed body instead of throwing out of the handler", async () => {
     const createDocument = createDocumentMock({ documentId: "doc-5", revisionId: "rev-5" });
     vi.mocked(applicationServices).mockReturnValue(fakeServices({ createDocument }));
-    vi.mocked(ensureDefaultHubSource).mockResolvedValue("source-1");
+    vi.mocked(sourceForNewDocument).mockResolvedValue("source-1");
 
     // Neither `title` nor `filename` present: parseCreateDocumentInput's either-or check must reject this.
     const response = await POST(jsonRequest({ markdown: "hello" }), context());
@@ -99,7 +99,7 @@ describe("POST /api/workspaces/:workspaceId/documents (route wiring)", () => {
     expect(response.status).toBe(400);
     const body = await response.json();
     expect(body.error.code).toBe("INVALID_REQUEST");
-    expect(ensureDefaultHubSource).not.toHaveBeenCalled();
+    expect(sourceForNewDocument).not.toHaveBeenCalled();
     expect(createDocument).not.toHaveBeenCalled();
   });
 });

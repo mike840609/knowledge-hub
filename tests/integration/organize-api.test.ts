@@ -900,14 +900,27 @@ describe("a new document's folder", () => {
     expect(nodeOf(first.documentId).position).toBeLessThan(nodeOf(second.documentId).position);
   });
 
-  it("does not go into an archived folder, or one in another source, and answers 404 for one that is not there", async () => {
+  it("goes into the folder it names in whatever Hub source that is, and never into a read-only or a foreign one", async () => {
+    const w = await world();
+    const [other, synced, stranger] = [await addSource(w), await addSource(w, { managed: true }), await world()];
+    const foreign = await addSource(stranger);
+    as(w.owner);
+    const response = await createDocument(request({ title: "A", markdown: "x", parentId: other.folderId }), inWorkspace(w.workspaceId));
+    expect(response.status).toBe(201);
+    const created = await response.json();
+    expect(created.sourceId).toBe(other.sourceId);
+    expect((await tree(w, other.sourceId)).find((item) => item.type === "document" && item.documentId === created.documentId)?.parentId).toBe(other.folderId);
+    const refused = await createDocument(request({ title: "A", markdown: "x", parentId: synced.folderId }), inWorkspace(w.workspaceId));
+    expect(refused.status).toBe(409);
+    await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: foreign.folderId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
+  });
+
+  it("does not go into an archived folder, and answers 404 for one that is not there", async () => {
     const w = await world();
     const archived = await makeFolder(w, "Archived");
     await hub.archiveFolder(w.owner, archived.treeNodeId);
-    const other = await addSource(w);
     as(w.owner);
     await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: archived.treeNodeId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
-    await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: other.folderId }), inWorkspace(w.workspaceId)), 409, "INVALID_PARENT");
     await expectError(await createDocument(request({ title: "A", markdown: "x", parentId: uuidv7() }), inWorkspace(w.workspaceId)), 404, "NOT_FOUND");
   });
 

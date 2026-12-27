@@ -88,10 +88,11 @@ async function arrive(draft: NewNoteDraft, outcome: "ready" | "fail" = "ready") 
   return document.activeElement as HTMLTextAreaElement;
 }
 
-it("an untitled note's title keeps the caret, all of it selected", async () => {
+it("an untitled note opens on an empty title, with its name as the placeholder", async () => {
   const field = await arrive({ text: "", body: "", entered: false });
   expect(field.getAttribute("aria-label")).toBe("Title");
-  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Untitled", 0, 8]);
+  expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["", 0, 0]);
+  expect(field.placeholder).toBe("Untitled");
 });
 
 it("a file imported in one render moves the caret from the title to the content", async () => {
