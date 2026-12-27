@@ -93,6 +93,17 @@ describe("SavedShareService.listNamedForRecipient", () => {
     expect(items[0].addedAt.getTime()).toBeGreaterThanOrEqual(items[1].addedAt.getTime());
   });
 
+  it("keeps the named shares whose title or owner holds the search, whatever its case, accents or width", async () => {
+    const f = await setup();
+    const one = await f.shares.create(f.caller, { documentId: f.firstId, recipients: [f.alice.id] });
+    const two = await f.shares.create(f.caller, { documentId: f.secondId, recipients: [f.alice.id] });
+    const found = async (q: string) => (await f.saved.listNamedForRecipient(f.aliceCaller, f.aliceWorkspaceId, q)).map(item => item.linkId).sort();
+    expect(await found("QUARTERLY")).toEqual([one.id]);
+    expect(await found("Ｑuártérly")).toEqual([one.id]);
+    expect(await found("list owner")).toEqual([one.id, two.id].sort());
+    expect(await found("100%")).toEqual([]);
+  });
+
   it("lists nothing for someone who is not named, and drops a removed recipient", async () => {
     const f = await setup();
     const view = await f.shares.create(f.caller, { documentId: f.firstId, recipients: [f.alice.id] });

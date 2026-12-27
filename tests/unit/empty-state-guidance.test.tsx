@@ -58,16 +58,17 @@ describe("first-use guidance counts any first document", () => {
   const guide = (props: { imported?: boolean; firstDocumentHref?: string; progress?: Partial<Record<"read" | "search" | "context", boolean>> }) => renderToStaticMarkup(
     <FirstUseGuidance workspaceId="ws" initial={{ value: { schemaVersion: 1, dismissed: false }, version: 0 }} imported={props.imported ?? false} firstDocumentHref={props.firstDocumentHref}
       progress={{ read: false, search: false, context: false, ...props.progress }} />);
-  it("sends a reader with nothing yet to the place that offers both ways in", () => {
+  it("offers a reader with nothing yet both ways in, never the page the guide is on", () => {
     const html = guide({});
     expect(html).toContain("0 of 4 steps complete");
     // Neither way in is presented as the only one, and the first step's drawing shows both.
     expect(html).toContain("Start your knowledge workspace");
     expect(html).toContain('data-illustration="start"');
-    expect(html).toContain("Import a folder, or write one here.");
+    expect(html).toContain('href="/w/ws/sources/import">Import a folder</a>, or <a');
+    expect(html).toContain('href="/w/ws/knowledge/new">write one here</a>.');
     expect(html).not.toMatch(/from your folder|source of truth/);
-    expect(html).toContain('<a class="kh-focus-ring rounded-md text-kh-link" href="/w/ws/knowledge">Add your first document</a>');
-    expect(html).toContain("To do: </span></span><a");
+    expect(html).not.toContain('href="/w/ws/knowledge"');
+    expect(html).toContain("To do: </span></span><span>Add your first document</span>");
   });
   it("completes the first step for a note-first reader, who never imports", () => {
     const html = guide({ firstDocumentHref: "/w/ws/knowledge/notes/doc" });

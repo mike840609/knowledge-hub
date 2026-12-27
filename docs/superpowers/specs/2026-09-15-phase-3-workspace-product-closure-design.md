@@ -520,7 +520,7 @@ Successful restore preserves Workspace ID, Source/Document IDs, memberships, and
 
 Existing pages must use the same server action model, beyond hiding primary navigation:
 
-- `/w/:workspaceId/knowledge` directly renders Knowledge empty state, removing the existing redirect to Sources when no Source exists.
+- `/w/:workspaceId/knowledge` directly renders Knowledge empty state, removing the existing redirect to Sources when no Source exists. *Amended 2026-12-27:* it redirects to Home, whose guide offers the same first steps ([page homes](2026-12-27-page-homes-design.md) §3).
 - Sources list's Import folder and Source detail's Update from folder must both display according to Workspace actions.
 - Source updates additionally require existing `isFolderSyncable(source)`; Workspace import capability does not mean every Source can be updated.
 - Import/create/update direct URLs must validate current capabilities/lifecycle server-side; VIEWER/ARCHIVED must not render submittable forms.

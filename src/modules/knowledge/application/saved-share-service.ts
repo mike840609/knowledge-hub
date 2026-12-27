@@ -8,6 +8,8 @@ import { judgeNamedShares, namedShareTitle } from "./internal/named-share-judgem
 import { uuidv7, isUuid } from "@/shared/ids/uuidv7";
 import { hubSharePath } from "@/lib/share-paths";
 const NAMED_SHARE_LIMIT = 100;
+/** Case, accents and full-width forms aside, as the saved list's `utf8mb4_unicode_ci` search has them. */
+const searchKey = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 export class SavedShareService {
   constructor(private readonly unitOfWork: KnowledgeUnitOfWork, private readonly clock: () => Date = () => new Date()) {}
   private async personal(r: KnowledgeRepositories, caller: CallerContext, workspaceId?: string) {
@@ -52,14 +54,16 @@ export class SavedShareService {
       return { query,items:rows.slice(0,SAVED_SHARE_PAGE_SIZE),hasNext:rows.length>SAVED_SHARE_PAGE_SIZE };
     });
   }
-  /** The named shares the caller is on that open now (up to NAMED_SHARE_LIMIT, newest first), without saving. A link that no longer opens is left out. */
-  async listNamedForRecipient(caller: CallerContext, workspaceId: string): Promise<NamedShareView[]> {
+  /** The named shares the caller is on that open now (up to NAMED_SHARE_LIMIT, newest first), without saving. A link that no longer opens is left out; `q` keeps those whose title or owner holds it. */
+  async listNamedForRecipient(caller: CallerContext, workspaceId: string, q = ""): Promise<NamedShareView[]> {
     return this.unitOfWork.run(async r => {
       await this.personal(r,caller,workspaceId);
-      const items: NamedShareView[] = [];
+      const items: NamedShareView[] = [], wanted = searchKey(q);
       for (const { link, addedAt, target } of await judgeNamedShares(r,caller.identity.id,NAMED_SHARE_LIMIT,this.clock())) {
         if (!target) continue;
-        items.push({ linkId:link.id,title:await namedShareTitle(r,caller,target),sharedByName:(await r.users.findById(link.createdBy))?.name ?? "",addedAt,href:hubSharePath(workspaceId,link.token) });
+        const title = await namedShareTitle(r,caller,target), sharedByName = (await r.users.findById(link.createdBy))?.name ?? "";
+        if (![title,sharedByName].some(text => searchKey(text).includes(wanted))) continue;
+        items.push({ linkId:link.id,title,sharedByName,addedAt,href:hubSharePath(workspaceId,link.token) });
       }
       return items;
     });

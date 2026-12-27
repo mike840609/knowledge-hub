@@ -36,7 +36,7 @@ export function NewDocumentForm({
   folder?: { id: string; label: string | null } | null;
   /** The title to start from: the name a broken link gave the document. */
   seedTitle?: string | null;
-  /** Where Cancel goes instead of the list: the document whose link this is for. Already checked by the page. */
+  /** Where Cancel goes instead of Home: the document whose link this is for. Already checked by the page. */
   cancelHref?: string | null;
   /** A failed automatic create opens its own browser draft. */
   recoveryId?: string;
@@ -50,7 +50,7 @@ export function NewDocumentForm({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!access.actions.canWrite) return null;
-  const listHref = workspacePath(workspaceId, "/knowledge");
+  const homeHref = workspacePath(workspaceId, "/home");
   const draftKey: DraftKey = { kind: "new", userId, workspaceId, title: seedTitle ?? undefined, recoveryId };
 
   async function create(body: unknown): Promise<string> {
@@ -98,7 +98,7 @@ export function NewDocumentForm({
       workspaceId={workspaceId}
       draftKey={draftKey}
       standIn={standIn}
-      location={[{ label: "Documents", href: listHref }, ...(folder?.label ? [{ label: folder.label }] : [])]}
+      location={[{ label: "My Space", href: homeHref }, ...(folder?.label ? [{ label: folder.label }] : [])]}
       untitledLabel="New document"
       metadataTitle={undefined}
       initialTitle={seedTitle ?? ""}
@@ -106,7 +106,7 @@ export function NewDocumentForm({
       currentRevisionId={null}
       submitLabel="Create document"
       busyLabel="Creating…"
-      cancelHref={cancelHref ?? listHref}
+      cancelHref={cancelHref ?? homeHref}
       conflictHref={null}
       onSubmit={({ title, markdown }) => create({ title, markdown })}
       blocked={uploading}

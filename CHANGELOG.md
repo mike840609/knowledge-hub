@@ -5,6 +5,7 @@
 - "Untitled" is a placeholder in the title field, and a title you typed is kept when the text opens with a heading.
 - New documents go into the folder they were asked for in any Hub source, and Notes can be renamed. This needs migration `040`; replace running servers when you migrate.
 - Archive an empty document from its page. Home lists every empty document, and untitled ones show their first words.
+- Updates is a tab of Sources, and Copy for Agent a tab of Agents. `/knowledge` opens Home. Shares → Shared with me lists shares that name you beside the links you saved, under one search.
 - API writes that a browser sends for another site are refused with `403 CROSS_SITE_REQUEST`. Behind a proxy that does not pass the original host on, set `KM_PUBLIC_ORIGIN`.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
