@@ -52,11 +52,12 @@ export async function middleware(request: NextRequest): Promise<Response> {
       { status: 403, headers: { "Cache-Control": "no-store" } },
     );
   }
-  if (process.env.KM_IDENTITY_PROVIDER !== "google") return applyLegacyPolicy(request);
+  // Signing out needs no session: an expired one is already what it asks for.
+  if (process.env.KM_IDENTITY_PROVIDER !== "google" || request.nextUrl.pathname === "/api/sign-out") return applyLegacyPolicy(request);
 
   const { googleAuth } = await import("@/auth.edge");
   const authMiddleware = googleAuth as unknown as GoogleAuthMiddleware;
-  return authMiddleware((req) => {
+  const response = await authMiddleware((req) => {
     const decision = googleGate({
       pathname: req.nextUrl.pathname,
       search: req.nextUrl.search,
@@ -71,7 +72,26 @@ export async function middleware(request: NextRequest): Promise<Response> {
     }
     return NextResponse.redirect(new URL(decision.location, req.url));
   })(request);
+  return isPageLoad(request) ? response : withoutSessionCookie(response);
 }
+
+/** A browser asks for HTML only when it loads a document; `fetch`, client navigations and beacons do not. */
+const isPageLoad = (request: NextRequest) => request.headers.get("accept")?.includes("text/html") ?? false;
+
+/**
+ * Auth.js renews the session cookie on every signed-in answer. A background request answered after the reader signed out,
+ * from this page or another tab, would sign them back in, so only a page load renews it (google login design §8).
+ */
+function withoutSessionCookie(response: Response): Response {
+  const cookies = response.headers.getSetCookie();
+  if (!cookies.some(isSessionCookie)) return response;
+  response.headers.delete("set-cookie");
+  for (const cookie of cookies) if (!isSessionCookie(cookie)) response.headers.append("set-cookie", cookie);
+  return response;
+}
+
+/** `authjs.session-token`, `__Secure-` over https, and `.0`, `.1` when it is split. */
+const isSessionCookie = (cookie: string) => /^(?:__Secure-)?authjs\.session-token(?:\.\d+)?=/.test(cookie);
 
 export const config = {
   // Pages and API routes. Static assets never need the password; share pages

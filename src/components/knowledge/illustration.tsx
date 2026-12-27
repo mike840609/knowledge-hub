@@ -31,21 +31,21 @@ const Added = ({ x, y }: { x: number; y: number }) => <path d={`M${x - 3} ${y}h6
 const Changed = ({ x, y }: { x: number; y: number }) => <circle cx={x} cy={y} r="1.5" className="fill-kh-primary stroke-kh-primary" />;
 
 /**
- * The two ways to a first document, side by side in the order the buttons below offer them: a folder
+ * The two ways to a first document, side by side: a folder
  * becomes a document that is read-only here (the lock), or a pencil writes one that stays editable.
  */
-function Start({ importFirst }: { importFirst: boolean }) {
+function Start() {
   // Lanes are drawn from x 0, each mark 4 short of its arrow: the import lane is 119 wide, the write lane 98. Each sits 12 from the hairline,
   // which reads as "or" so the two are never taken for one flow, and the pair is centred on the canvas.
-  const [left, right] = importFirst ? [119, 98] : [98, 119];
+  const left = 119, right = 98;
   const start = (256 - left - right - 24) / 2;
   const divider = start + left + 12;
-  const imported = <g key="import" transform={`translate(${importFirst ? start : divider + 12} 0)`}>
+  const imported = <g key="import" transform={`translate(${start} 0)`}>
     <Folder x={0} y={29} /><Arrow x={52} y={48} /><Doc x={80} y={29} />
     <circle cx="110" cy="64" r="9" className="fill-kh-bg stroke-kh-border-strong" />
     <rect x="106" y="63" width="8" height="6" rx="1" className="fill-kh-bg-selected stroke-kh-text-muted" /><path d="M107.5 63v-2a2.5 2.5 0 0 1 5 0v2" className="stroke-kh-text-muted" />
   </g>;
-  const written = <g key="write" transform={`translate(${importFirst ? divider + 12 : start} 0)`}>
+  const written = <g key="write" transform={`translate(${divider + 12} 0)`}>
     <path d="M0 66v-7l20-20 7 7-20 20zM16 43l7 7" className="fill-kh-bg-selected stroke-kh-primary" /><Arrow x={31} y={48} /><Doc x={59} y={29} accent />
     <circle cx="89" cy="64" r="9" className="fill-kh-bg stroke-kh-primary" />
     <path d="M85 68l1-3.5 5.5-5.5 2.5 2.5-5.5 5.5z" className="stroke-kh-primary" />
@@ -54,9 +54,9 @@ function Start({ importFirst }: { importFirst: boolean }) {
   return <>{imported}<path d={`M${divider} 28v46`} className="stroke-kh-border-strong" />{written}</>;
 }
 
-function drawing(kind: Kind, importFirst: boolean) {
+function drawing(kind: Kind) {
   switch (kind) {
-    case "start": return <Start importFirst={importFirst} />;
+    case "start": return <Start />;
     // Folder, then a Preview listing what will change (+ added, • changed), then the applied document.
     case "sources": return <>
       <Folder x={18} y={14} /><text x="42" y="40" textAnchor="middle" stroke="none" className="fill-kh-primary text-caption">.md</text>
@@ -143,8 +143,8 @@ function drawing(kind: Kind, importFirst: boolean) {
 }
 
 /** A small illustrative example: never a projection of workspace data, and hidden from assistive technology. */
-export function Illustration({ kind, importFirst = true }: { kind: Kind; importFirst?: boolean }) {
+export function Illustration({ kind }: { kind: Kind }) {
   return <svg data-illustration={kind} viewBox="0 0 256 96" className="h-24 w-64 max-w-full" fill="none" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-    {drawing(kind, importFirst)}
+    {drawing(kind)}
   </svg>;
 }

@@ -179,6 +179,14 @@ describe("the expanded page switch", () => {
     }
   });
 
+  // 2026-12-27-page-homes-design.md §1
+  it("raises Sources as the location on Updates", () => {
+    state.pathname = "/w/w1/updates";
+    render();
+    expect(link("/w/w1/sources").getAttribute("aria-current")).toBe("location");
+    expect(container.querySelectorAll('nav[aria-label="Primary"] [aria-current]')).toHaveLength(1);
+  });
+
   it("keeps Agents dark on a route that only shares a prefix with a page it holds", () => {
     for (const pathname of ["/w/w1/tasks-extra", "/w/w1/agent-contexts"]) {
       state.pathname = pathname;

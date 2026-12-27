@@ -37,24 +37,25 @@ export function SavedSharesView({ workspaceId,model,filterError,discussionsUnrea
     finally{pending.current=false;setBusy(null);}
   }
   return <div className="kh-page pb-6">
-    <SharesHeader workspaceId={workspaceId} active="saved" discussionsUnread={discussionsUnread} description="Keep articles shared with you within reach. Saving a link does not extend its access."/>
-    {/* Named shares sit above the whole list, so a search, a status or a later page shows only saved shares. */}
-    {sharedWithYou.length>0&&!model.query.q&&model.query.status==="all"&&model.query.page===1&&<section aria-label="Shared with you" className="mt-4">
-      <h2 className="text-body font-medium text-kh-text">Shared with you</h2>
-      <p className="text-caption text-kh-text-muted">Documents, folders and sources shared with you by name. Nothing to save: they stay here while the link is open.</p>
+    <SharesHeader workspaceId={workspaceId} active="saved" discussionsUnread={discussionsUnread} description="What others shared with you by name, and the links you saved. Saving a link does not extend its access."/>
+    <form ref={filterForm} action={base} method="get" aria-label="Filter shares" className="mt-4 flex flex-wrap items-center gap-2">
+      <Input type="hidden" name="tab" value="saved"/>
+      <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto"><label className="sr-only" htmlFor="saved-shares-query">Find shares</label><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kh-text-muted"/><Input id="saved-shares-query" name="q" defaultValue={model.query.q} placeholder="Find title or sharing person…" maxLength={200} className="kh-search-field"/></div>
+      <label className="sr-only" htmlFor="saved-shares-status">Share status</label><SelectMenu id="saved-shares-status" name="status" value={status} onValueChange={(value)=>applyAndSearch(filterForm.current,()=>setStatus(value))} options={[{value:"all",label:"All statuses"},{value:"available",label:"Available"},{value:"unavailable",label:"Unavailable"}]}/>
+      <LiveSearch/>
+      {filtered&&<Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={clear}>Clear filters</Link>}
+    </form>
+    {(error||filterError)&&<p role="alert" className="mt-3 text-body-sm text-kh-danger">{filterError||error}</p>}
+    {/* Not paged, and listed only while they open: a later page or the Unavailable filter has none. */}
+    {sharedWithYou.length>0&&<section aria-label="Shared by name" className="mt-6">
+      <h2 className="text-body font-medium text-kh-text">Shared by name</h2>
+      <p className="text-caption text-kh-text-muted">Documents, folders and sources whose owner named you. Nothing to save: they stay here while the link is open.</p>
       <ul onKeyDown={navigateListRows} className="mt-2 space-y-2">{sharedWithYou.map(item=><li key={item.linkId} className="rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover">
         <ReaderLink prefetch={false} data-list-row className="kh-focus-ring block truncate rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.href}>{item.title}</ReaderLink>
         <p className="truncate text-caption text-kh-text-muted">{item.sharedByName&&<>Shared by {item.sharedByName} · </>}<Timestamp value={item.addedAt}/></p>
       </li>)}</ul>
     </section>}
-    <form ref={filterForm} action={base} method="get" aria-label="Filter saved shares" className="mt-4 flex flex-wrap items-center gap-2">
-      <Input type="hidden" name="tab" value="saved"/>
-      <div className="relative min-w-0 basis-full sm:flex-1 sm:basis-auto"><label className="sr-only" htmlFor="saved-shares-query">Find saved shares</label><Search size={15} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-kh-text-muted"/><Input id="saved-shares-query" name="q" defaultValue={model.query.q} placeholder="Find title or sharing person…" maxLength={200} className="kh-search-field"/></div>
-      <label className="sr-only" htmlFor="saved-shares-status">Saved share status</label><SelectMenu id="saved-shares-status" name="status" value={status} onValueChange={(value)=>applyAndSearch(filterForm.current,()=>setStatus(value))} options={[{value:"all",label:"All statuses"},{value:"available",label:"Available"},{value:"unavailable",label:"Unavailable"}]}/>
-      <LiveSearch/>
-      {filtered&&<Link className="kh-focus-ring rounded-md text-body-sm text-kh-link" href={clear}>Clear filters</Link>}
-    </form>
-    {(error||filterError)&&<p role="alert" className="mt-3 text-body-sm text-kh-danger">{filterError||error}</p>}
+    {sharedWithYou.length>0&&<h2 className="mt-6 text-body font-medium text-kh-text">Saved</h2>}
     {!filterError&&items.length===0&&<EmptyState icon={Bookmark} illustration={!filtered?<Illustration kind="shares"/>:undefined} title={filtered?"No saved shares match these filters.":"No saved shares yet."} description={filtered?"Clear the filters to see your other saved shares.":"Open an article shared with you and choose Save while signed in. Find it here on any device; the sender can still revoke access."} action={filtered?<Link className={buttonClasses({variant:"secondary"})} href={clear}>Clear filters</Link>:undefined}/>}
     {items.length>0&&<div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_7rem_7rem_5rem] gap-3 border-b border-kh-border px-3 py-2 text-caption text-kh-text-muted md:grid"><span>Title / shared by</span><span>Saved</span><span>Expires</span><span/></div>}
     <ul aria-label="Saved shares" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:mt-0 md:space-y-0">{items.map(item=><li key={item.id} className="group rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-2">

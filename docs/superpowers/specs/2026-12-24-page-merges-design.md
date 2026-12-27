@@ -29,7 +29,8 @@ its search, filters and pagination exactly; only its header changes: title Agent
 strip. Its Set up export action stays: it names an action, not the page, and the user guide's
 Tasks screenshot shows it. A task result's own page
 (`/tasks/<id>`) is a detail page: its location reads **Task results**, linking to `/tasks`, and
-it shows no tabs. The page switch already lights Agents on all three
+it shows no tabs. *Amended 2026-12-27:* Copy for Agent is the third tab, and Sources has the same
+header with Updates ([page homes](2026-12-27-page-homes-design.md) §1, §2). The page switch already lights Agents on all three
 ([navigation findability](2026-12-24-navigation-findability-design.md) §2). Overview's no-binding
 header action, Task results, goes: the tab is that link.
 
@@ -76,7 +77,8 @@ parameter is ignored there.
 `/sources/health` redirects to `/sources?sync=folders`: the same folders, now with their status
 and actions. Each folder's health page (`/sources/<id>/health`) is unchanged and stays one click
 from the folder's page ("Check source health"); Sources' header button of that name, which led to
-the overview, goes. `/link-check` redirects straight to `/sources?sync=folders`.
+the overview, goes. *Amended 2026-12-27:* an archived folder's page does not offer it: health is checked for an active
+Source only, and the link answered not found. `/link-check` redirects straight to `/sources?sync=folders`.
 
 ## Not changed
 

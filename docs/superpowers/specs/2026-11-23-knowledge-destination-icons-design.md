@@ -25,6 +25,8 @@ switch of their own under Search, and gives the explorer back a plain heading.
   Copy for Agent (`/agent-context`), so it is raised there; Tasks leaves the list above
   ([navigation findability](2026-12-24-navigation-findability-design.md) §2). Graph's glyph
   is `Orbit`, not `Network` (§3).
+  *Amended 2026-12-27:* Sources is the location of Updates (`/updates`)
+  ([page homes](2026-12-27-page-homes-design.md) §1).
 - **Raised on click (amended 2026-11-24).** A plain click raises the clicked item at once,
   before the route commits, since a dynamic page can take a server round trip. It is
   appearance only: `aria-current` stays on the page showing. The raise is dropped when the

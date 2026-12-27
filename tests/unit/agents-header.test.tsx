@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentsHeader } from "@/components/task-knowledge/agents-header";
 
-/** 2026-12-24-page-merges-design.md §1: Agents and Task results are one place with two tabs that are links. */
+/** 2026-12-24-page-merges-design.md §1: Agents and the pages it holds are one place, with tabs that are links (2026-12-27-page-homes-design.md §2). */
 const nav = vi.hoisted(() => ({ pathname: "/w/ws/agents" }));
 vi.mock("next/navigation", () => ({ usePathname: () => nav.pathname }));
 vi.mock("next/link", async () => {
@@ -17,21 +17,21 @@ afterEach(async () => { await act(async () => root.unmount()); container.remove(
 const tabs = () => [...container.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Agents"] a')];
 
 describe("the Agents header", () => {
-  it("titles both pages Agents, from My Space, with the page's description", async () => {
+  it("titles every page Agents, from My Space, with the page's description", async () => {
     await act(async () => root.render(<AgentsHeader workspaceId="ws" />));
     expect(container.querySelector("h1")?.textContent).toBe("Agents");
     expect(container.querySelector('nav[aria-label="Breadcrumb"] a')?.getAttribute("href")).toBe("/w/ws/home");
     expect(container.textContent).toContain("Let your AI agent search and read My Space");
   });
 
-  it("offers Overview and Task results as links, never as role=tab", async () => {
+  it("offers Overview, Task results and Copy for Agent as links, never as role=tab", async () => {
     await act(async () => root.render(<AgentsHeader workspaceId="ws" />));
-    expect(tabs().map(a => [a.textContent, a.getAttribute("href")])).toEqual([["Overview", "/w/ws/agents"], ["Task results", "/w/ws/tasks"]]);
+    expect(tabs().map(a => [a.textContent, a.getAttribute("href")])).toEqual([["Overview", "/w/ws/agents"], ["Task results", "/w/ws/tasks"], ["Copy for Agent", "/w/ws/agent-context"]]);
     expect(container.querySelector('[role="tab"]')).toBeNull();
   });
 
   it("marks the tab of the page showing, and only it", async () => {
-    for (const [pathname, current] of [["/w/ws/agents", "Overview"], ["/w/ws/tasks", "Task results"]]) {
+    for (const [pathname, current] of [["/w/ws/agents", "Overview"], ["/w/ws/tasks", "Task results"], ["/w/ws/agent-context", "Copy for Agent"]]) {
       nav.pathname = pathname;
       await act(async () => root.render(<AgentsHeader workspaceId="ws" />));
       expect(tabs().filter(a => a.getAttribute("aria-current") === "page").map(a => a.textContent), pathname).toEqual([current]);

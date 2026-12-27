@@ -523,7 +523,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     // (`document-flush`), also when the reader leaves meanwhile and the save goes with them.
     const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
-      if (request?.documentId !== detail.inspectorData.documentId) return;
+      if (!request || (request.documentId !== undefined && request.documentId !== detail.inspectorData.documentId)) return;
       const save = () => saveEverything(writer, {
         once: request.once,
         composed,

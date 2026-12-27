@@ -256,7 +256,9 @@ Where the build differs from the text above, this section is the record.
    spares a signed-out visitor the sign-in step.
 3. **"Shared with you" on the Shares page is its own section**, above the saved
    shares, not rows merged into that list. Its entries are not saved shares and
-   offer no Save or Remove.
+   offer no Save or Remove. *Amended 2026-12-27:* it is **Shared by name**, under
+   the tab Shared with me, and the tab's search covers it
+   ([page homes](2026-12-27-page-homes-design.md) §4).
 4. Superseded by 2026-11-03-named-share-mention-proposals-design.md: **Mentioning a non-recipient through a NAMED link is refused at write time**
    (`MENTION_NOT_RECIPIENT`). The owner's mention-link offers
    (`mentionLinksForOwner`) omit NAMED links when no mentioned ids are given,

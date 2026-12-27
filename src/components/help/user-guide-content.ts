@@ -90,7 +90,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "用 All／My documents／Following／Mentions 切換關係，再用 Status（Any status／Open／Resolved）與 Unread 縮小範圍。",
         "點一列在右側閱讀整串討論並回覆或 Resolve；Open document 開原文。視窗較窄時，Inbox 是純清單，點列直接開文件。",
         "Mark read 只處理那一則，Mark all read 清掉目前未讀，Refresh 重新載入索引。",
-        "Proposals（具名分享的加入請求，擁有者可 Approve／Decline）與 Shared with you（別人具名分享給你的文件與資料夾）會出現在同一頁；後者也列在 Shares。",
+        "Proposals（具名分享的加入請求，擁有者可 Approve／Decline）與 Shared with you（別人具名分享給你的文件與資料夾）會出現在同一頁；後者也列在 Shares → Shared with me。",
       ],[
         {title:"已讀、解決與未讀",items:[
           "開啟討論會標為已讀，不代表你已回覆或解決。",
@@ -157,7 +157,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Copy private link 只複製私人網址，不會授權他人閱讀。要分享給別人，請開啟 Share link…，選好對象後按 Create share link，再按 Copy share link。",
         "資料夾或來源分享網址中的 ?d= 只指定先開啟哪篇文章，讀者仍能瀏覽整個分享範圍。若只想分享一篇，請在該篇文章建立分享連結。",
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
-        "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Saved shares，或在 Discussions 追蹤你參與的討論。",
+        "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Shared with me（別人指名分享給你的，以及你儲存的連結），或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
         "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，不含草稿、歷史版本或附件，不能當作完整備份。",
       ],[
@@ -248,7 +248,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Switch relationship with All / My documents / Following / Mentions; narrow with Status (Any status / Open / Resolved) and Unread.",
         "Select a row to read the thread beside the list and Reply or Resolve; Open document opens the article. Below the split width, a row opens the document.",
         "Mark read settles one item, Mark all read clears the current unread, and Refresh reloads the index.",
-        "Proposals (named-share requests an owner can Approve or Decline) and Shared with you (documents and folders shared with you by name) appear on the same page; Shared with you also lives in Shares.",
+        "Proposals (named-share requests an owner can Approve or Decline) and Shared with you (documents and folders shared with you by name) appear on the same page; Shared with you also lives in Shares → Shared with me.",
       ],[
         {title:"Read, resolve and unread",items:[
           "Opening a discussion marks it read; it does not mean you replied or resolved it.",
@@ -315,7 +315,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Copy private link copies the page address without granting access. To share the note, open Share link…, choose the audience, select Create share link, then Copy share link.",
         "On a shared folder or source, ?d= selects the first article a reader sees. The whole shared collection remains accessible. To share just one article, create the link on that article.",
         "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
-        "Manage expiry and revocation in Share link. Open Shares for My shares, Saved shares, or Discussions to follow the discussions you take part in.",
+        "Manage expiry and revocation in Share link. Open Shares for My shares, Shared with me (what others shared with you by name and the links you saved), or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
         "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",
       ],[

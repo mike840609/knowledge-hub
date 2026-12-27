@@ -315,7 +315,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
           scrollIntoView the pane could not satisfy scrolled the whole shell away. */}
       <nav aria-label="Document tree" className="kh-scroll-hover relative min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain">
         <span id={readOnlyDescriptionId} hidden>{READ_ONLY_DESCRIPTION}</span>
-        {getStarted ? <SidebarGetStarted actions={getStarted} compact={pathname === workspacePath(workspaceId, "/knowledge")} /> : null}
+        {getStarted ? <SidebarGetStarted actions={getStarted} /> : null}
         {!getStarted && !hasNotes && canCreate && (!needle || "notes".includes(needle)) ? (
           <div className="flex items-center justify-between pl-2">
             <Link href={newNoteHref} className="rounded-md text-body font-medium text-kh-text hover:underline kh-focus-ring">Notes</Link>

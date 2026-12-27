@@ -21,7 +21,8 @@ export function SourceDetail({ model, showImportSuccess = false, limits }: { mod
   return (
     <div className="flex flex-col gap-6">
       <PageHeader location="Sources" locationHref={workspacePath(workspace.id, "/sources")} title={model.actions.canImport ? <SourceNameEditor sourceId={source.id} name={source.name} /> : source.name}
-        actions={<><Link className={buttonClasses({ variant: "ghost" })} href={workspacePath(workspace.id, `/sources/${source.id}/health`)}>Check source health</Link><span className="flex items-center gap-2">{syncable ? <SourceSyncActions workspaceId={workspace.id} sourceId={source.id} limits={limits} /> : null}<SourceSharedMarker workspaceId={workspace.id} sourceId={source.id} status={source.status} /><SourceShareAction workspaceId={workspace.id} sourceId={source.id} sourceName={source.name} status={source.status} /><SourceLifecycleActions workspaceId={workspace.id} sourceId={source.id} sourceName={source.name} status={source.status} /></span></>}
+        // Health is checked for an active source only; an archived one's page answers not found.
+        actions={<>{source.status === "ACTIVE" ? <Link className={buttonClasses({ variant: "ghost" })} href={workspacePath(workspace.id, `/sources/${source.id}/health`)}>Check source health</Link> : null}<span className="flex items-center gap-2">{syncable ? <SourceSyncActions workspaceId={workspace.id} sourceId={source.id} limits={limits} /> : null}<SourceSharedMarker workspaceId={workspace.id} sourceId={source.id} status={source.status} /><SourceShareAction workspaceId={workspace.id} sourceId={source.id} sourceName={source.name} status={source.status} /><SourceLifecycleActions workspaceId={workspace.id} sourceId={source.id} sourceName={source.name} status={source.status} /></span></>}
       />
       {showImportSuccess ? (
         <p role="status" className="rounded-md border border-kh-success/40 bg-kh-bg px-3 py-2 text-body text-kh-success">

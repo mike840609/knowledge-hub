@@ -12,7 +12,7 @@ import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attent
 import type { FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
 
 import Link from "next/link";
-import { FileText, PenLine, Star, MoreHorizontal, Search, Plus } from "lucide-react";
+import { FileText, ListChecks, PenLine, Star, MoreHorizontal, Search, Plus } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { requestQuickSearch } from "@/components/search/search-nav-item";
 import { navigateListRows } from "@/lib/list-row-navigation";
@@ -28,9 +28,12 @@ import { RowActionsTrigger, RowContextMenu, useActionRunner } from "@/components
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { useHydrated } from "@/components/shell/use-hydrated";
+import { agentName } from "@/components/task-knowledge/agent-name";
 import { RowPreviewButton } from "./row-preview-button";
 
 type Doc = ContinueDoc;
+/** A task result an agent saved, as Home lists the latest ones. */
+export type HomeTask = { taskResultId: string; title: string; agent: string; completedAt: string };
 
 /** A labelled group of rows; the label is the rail's group-label style, not a heading-size title. */
 /** A section's "Open …" link: caption-sized beside its caption title, one look for every section. */
@@ -132,7 +135,7 @@ export function isNewNoteKey(event: KeyEventLike & { defaultPrevented: boolean }
   return !(typeof target?.closest === "function" && target.closest("[data-home-search]"));
 }
 
-export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; notices?: HomeNotice[] }) {
+export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], tasks = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; tasks?: readonly HomeTask[] | null; notices?: HomeNotice[] }) {
   const [dismissed, setDismissed] = useState(guidanceDismissed);
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
@@ -305,7 +308,9 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               : <EmptyLine>Star a document to keep it here.</EmptyLine>}
           </Section>
           <Section title="Tasks" action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/tasks")}>Open Tasks</Link>}>
-            <p className="px-3 text-caption text-kh-text-muted">Browse results from coding agents.</p>
+            {tasks?.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{tasks.map(task =>
+              <Row key={task.taskResultId} href={`${workspacePath(workspaceId, "/tasks")}/${task.taskResultId}`} icon={<ListChecks size={14} aria-hidden="true" />} title={task.title} provenance={agentName(task.agent)} timestamp={task.completedAt} eventLabel="Completed" stackProvenance />)}</ul>
+              : <EmptyLine>{tasks ? "Tasks your coding agent saves appear here." : "Recent tasks could not be loaded."}</EmptyLine>}
           </Section>
         </div>
       </div>

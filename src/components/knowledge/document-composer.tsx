@@ -29,6 +29,7 @@ import { MAX_MARKDOWN_BYTES, markdownBytes } from "@/lib/markdown-limits";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { DraftSizeHint } from "./draft-size-hint";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flush";
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import type { MarkdownEditor } from "./editor/editor-core";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
@@ -317,11 +318,26 @@ export function DocumentComposer({
       // still hold a stale `touched`: compare the flushed content before
       // prompting (spec §11.2, #65).
       if (matchesInitial(flushRef.current(), { title: initialTitle, markdown: initialMarkdown })) return;
+      // `draftStatus` is as of the last render; the draft itself knows whether it is in the account by now.
+      if (persistent.current && !persistent.current.unsaved) return;
       event.preventDefault();
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty, draftStatus, initialTitle, initialMarkdown]);
+
+  // Sign out asks whatever page is open to save first (`document-flush`): here, the draft. A named document is not this one.
+  useEffect(() => {
+    const flushForAction = (event: Event) => {
+      const request = (event as CustomEvent<DocumentFlushRequest>).detail;
+      const draft = persistent.current;
+      if (request.documentId !== undefined || !draft || leaving.current) return;
+      flushRef.current();
+      request.wait(draft.flush().then(() => { if (draft.unsaved) throw new Error("The draft is not in the account."); }));
+    };
+    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
+    return () => window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
+  }, []);
 
   // First focus: an empty title field when one is shown, else the start of the
   // text. Later: the surface a mode switch shows. Each waits until its surface can

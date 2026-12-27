@@ -14,7 +14,7 @@ const model:SavedShareList={query:{q:"",status:"all",page:1},hasNext:false,items
 const mount=async(value=model)=>{await act(async()=>root.render(<SavedSharesView workspaceId="reader" model={value}/>));};
 it("separates saved shares, preserves route filters and links only to the public reader",async()=>{
  await mount({...model,query:{q:"guide",status:"all",page:2},hasNext:true});
- expect(host.querySelector('a[aria-current="page"]')?.textContent).toBe("Saved shares");expect(host.querySelector('a[href="/w/reader/shares"]')).not.toBeNull();expect(host.querySelector('a[href="/s/live-token"]')).not.toBeNull();
+ expect(host.querySelector('a[aria-current="page"]')?.textContent).toBe("Shared with me");expect(host.querySelector('a[href="/w/reader/shares"]')).not.toBeNull();expect(host.querySelector('a[href="/s/live-token"]')).not.toBeNull();
  expect(host.querySelector('input[name="tab"]')?.getAttribute("value")).toBe("saved");const next=[...host.querySelectorAll("a")].find(x=>x.textContent==="Next");expect(next?.getAttribute("href")).toContain("tab=saved");expect(next?.getAttribute("href")).toContain("page=3");
  expect(host.textContent).not.toContain("Revoke");expect(host.textContent).not.toContain("Views");expect(host.textContent).not.toContain("Favorite");
 });
@@ -31,7 +31,7 @@ it("explains empty and filtered empty states",async()=>{
 });
 it.each(["en","zh-TW"] as const)("explains saved shares versus favorites in %s guide",locale=>{
  // The guide names the button as the reader sees it: "Save" (its "share" is for screen readers only).
- const text=JSON.stringify(userGuideContent(locale));expect(text).toContain("Saved shares");expect(text).toContain(locale==="en"?"choose Save":"按 Save");expect(text).not.toContain("Save share");expect(text).toContain(locale==="en"?"favorites":"最愛");
+ const text=JSON.stringify(userGuideContent(locale));expect(text).toContain("Shared with me");expect(text).toContain(locale==="en"?"choose Save":"按 Save");expect(text).not.toContain("Save share");expect(text).toContain(locale==="en"?"favorites":"最愛");
 });
 it("refresh can show a share re-saved on another device after local removal",async()=>{
  vi.stubGlobal("fetch",async()=>new Response(null,{status:204}));await mount();await act(async()=>host.querySelector<HTMLButtonElement>('button[aria-label="Remove saved share: A useful guide"]')!.click());expect(host.textContent).not.toContain("A useful guide");
