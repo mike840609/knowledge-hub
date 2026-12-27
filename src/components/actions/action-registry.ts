@@ -130,10 +130,12 @@ export type ActionCommand =
 export type FolderCommand = "folder.rename" | "folder.share" | "folder.archive" | "folder.restore";
 
 export type ActionEffect =
-  | { kind: "download"; href: string }
+  /** Downloads the saved document, so what is unsaved on its open page is saved first (`document-flush`). */
+  | { kind: "download"; href: string; documentId: string }
   /** Collapses or expands the app shell's navigation (or, where there is no rail, opens the menu). */
   | { kind: "toggle-nav" }
-  | { kind: "navigate"; href: string }
+  /** `reads`: the page there works on this saved document, so its open page is saved first (`document-flush`). */
+  | { kind: "navigate"; href: string; reads?: string }
   /** Leaves this tab where it is; what a middle-click on the row's link does. */
   | { kind: "open-new-tab"; href: string }
   /** Asks the shell to show this document in a side peek, leaving the open document where it is. */
@@ -399,8 +401,8 @@ export function availableActions(context: ActionContext): readonly Action[] {
   }
 
   if (target) {
-    if (can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`) } });
-    actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export` } });
+    if (can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`), reads: target.documentId } });
+    actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export`, documentId: target.documentId } });
     const documentHref = documentViewPath({
       workspaceId,
       sourceId: target.sourceId,

@@ -2,9 +2,10 @@
 
 import { documentPath, shortDocumentId, workspacePath } from "@/lib/hub-paths";
 import { useCallback, useMemo } from "react";
-import { useParams, usePathname, useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { refreshOnArrival, refreshOnArrivalElsewhere } from "@/components/shell/refresh-on-arrival";
 import { RetryableUndoError, useToast } from "@/components/ui/toast";
+import { UnsavedDocumentError, saveOpenEditor } from "./document-flush";
 import { commitSourceTree } from "./source-tree-cache";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 import { governanceFailure, governanceRequest } from "@/components/workspaces/governance-error";
@@ -14,6 +15,7 @@ import {
   archivedFolder,
   createdFolder,
   movedNode,
+  notSavedFirst,
   organizeFailure,
   renamedFolder,
   restoredDocument,
@@ -79,7 +81,6 @@ export type TreeMutations = {
 export function useTreeMutations(workspace?: string): TreeMutations {
   const router = useRouter();
   const toast = useToast();
-  const pathname = usePathname();
   const params = useParams<{ workspaceId?: string }>();
   const workspaceId = workspace ?? params?.workspaceId ?? "";
 
@@ -92,16 +93,18 @@ export function useTreeMutations(workspace?: string): TreeMutations {
 
   return useMemo<TreeMutations>(() => {
     const documentHref = (sourceId: string, documentId: string) => documentPath(workspaceId, sourceId, documentId);
-    const isOpen = (href: string, id: string, path = pathname) =>
+    /** Asked of the address when it matters: a reader may have gone on while a save and a request were on their way. */
+    const isOpen = (href: string, id: string, path = window.location.pathname) =>
       path === href || path.startsWith(`${href}/`) || shortDocumentId(path) === id;
 
     async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
       const href = documentHref(input.sourceId, input.documentId);
-      // Archiving the document that is open leaves the reader on a page that no longer exists for them.
-      const viewing = action === "archive" && isOpen(href, input.documentId);
       try {
+        if (action === "archive") await saveOpenEditor(input.documentId);
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
         const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
+        // Archiving the document that is open leaves the reader on a page that no longer exists for them.
+        const viewing = action === "archive" && isOpen(href, input.documentId);
         const undo = {
           label: UNDO_LABEL,
           run: async () => {
@@ -126,7 +129,8 @@ export function useTreeMutations(workspace?: string): TreeMutations {
           refresh();
         }
       } catch (failure) {
-        failed(failure);
+        if (failure instanceof UnsavedDocumentError) toast({ message: notSavedFirst("archived"), tone: "danger" });
+        else failed(failure);
       }
     }
 
@@ -234,6 +238,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       restoreDocument: (input) => setDocument("restore", input),
       async duplicateDocument({ documentId, sourceId, title }) {
         try {
+          await saveOpenEditor(documentId);
           const created = await governanceRequest<{ documentId: string }>(`/api/documents/${documentId}/duplicate`, "POST");
           const href = documentPath(workspaceId, sourceId, created.documentId);
           const originalHref = documentHref(sourceId, documentId);
@@ -247,7 +252,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
               run: async () => {
                 await governanceRequest(`/api/documents/${created.documentId}/archive`, "POST");
                 // Undo can outlive the route that started the copy.
-                if (isOpen(href, created.documentId, window.location.pathname)) {
+                if (isOpen(href, created.documentId)) {
                   refreshOnArrival(originalHref);
                   router.push(originalHref);
                 } else refresh();
@@ -258,7 +263,8 @@ export function useTreeMutations(workspace?: string): TreeMutations {
           refreshOnArrival(href);
           router.push(href);
         } catch (failure) {
-          failed(failure);
+          if (failure instanceof UnsavedDocumentError) toast({ message: notSavedFirst("duplicated"), tone: "danger" });
+          else failed(failure);
         }
       },
       archiveFolder: (input) => setFolder("archive", input),
@@ -293,5 +299,5 @@ export function useTreeMutations(workspace?: string): TreeMutations {
         }
       },
     };
-  }, [workspaceId, pathname, router, toast, refresh, failed]);
+  }, [workspaceId, router, toast, refresh, failed]);
 }

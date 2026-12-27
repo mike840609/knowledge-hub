@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -14,13 +14,22 @@ type Revision = { id: string; revisionNo: number; title: string; markdown: strin
 export function RevisionRestore({ documentId, href, historical, current, editable }: { documentId: string; href: string; historical: Revision; current: Revision; editable: boolean }) {
   const router = useRouter(); const hydrated = useHydrated(); const { confirmed, access } = useWorkspaceAuthorization();
   const [comparing, setComparing] = useState(false);
-  const [busy, setBusy] = useState(false); const [error, setError] = useState<GovernanceFailure | null>(null);
+  const [sending, setSending] = useState(false); const [refreshing, startRefresh] = useTransition(); const busy = sending || refreshing;
+  const [error, setError] = useState<GovernanceFailure | null>(null);
   async function restore() {
-    setBusy(true); setError(null);
+    setSending(true); setError(null);
     try {
       await governanceRequest(`/api/documents/${documentId}/restore-revision`, "POST", { revisionNo: historical.revisionNo, expectedCurrentRevisionId: current.id });
       refreshOnArrival(href); router.push(href);
-    } catch (e) { setError(governanceFailure(e)); setBusy(false); }
+    } catch (e) {
+      const failure = governanceFailure(e);
+      setSending(false);
+      if (failure.code !== "REVISION_CONFLICT") { setError(failure); return; }
+      // The page was rendered over an older version, and would send it again for ever. What a restore would replace is no
+      // longer what the reader compared, so the page shows it and asks once more (operation gaps design, part 1).
+      setError({ ...failure, message: "This document has changed since you opened this page. The comparison now shows its current version. Review it, then restore again." });
+      startRefresh(() => router.refresh());
+    }
   }
   return <section className="mb-4 space-y-3 border-b border-kh-border pb-4">
     <details onToggle={event => setComparing(event.currentTarget.open)}><summary className="kh-focus-ring rounded-md text-body text-kh-link">Compare revision {historical.revisionNo} with current revision {current.revisionNo}</summary>

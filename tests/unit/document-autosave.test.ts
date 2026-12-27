@@ -156,6 +156,30 @@ it("explicit comment saving rejects failure and cannot silently accept a paused 
   queue.pause(false);
   await expect(queue.saveCurrent()).rejects.toBe(failure);
 });
+it("an action waiting for the text settles with the save sent on leaving; a comment, which needs the page, does not", async () => {
+  let finish!: (revision: SavedRevision) => void;
+  const write = vi.fn().mockImplementationOnce(() => new Promise<SavedRevision>(resolve => { finish = resolve; }))
+    .mockResolvedValue({ revisionId: "r3", revisionNo: 3, changed: true });
+  const { queue } = setup(write);
+  queue.change({ ...original, markdown: "First" });
+  void queue.flush();
+  queue.change({ ...original, markdown: "Second" });
+  const action = queue.saveCurrent({ afterLeaving: true });
+  const comment = expect(queue.saveCurrent()).rejects.toThrow("closed before it finished saving");
+  queue.leave();
+  finish({ revisionId: "r2", revisionNo: 2, changed: true });
+  expect(await action).toBe("r3");
+  await comment;
+  expect(write).toHaveBeenLastCalledWith({ ...original, markdown: "Second" }, "r2", { keepalive: true });
+});
+it("an action waiting for the text fails when the save sent on leaving does", async () => {
+  const failure = new Error("conflict");
+  const { queue } = setup(vi.fn().mockRejectedValue(failure));
+  queue.change({ ...original, markdown: "Edited" });
+  const action = queue.saveCurrent({ afterLeaving: true });
+  queue.leave();
+  await expect(action).rejects.toBe(failure);
+});
 
 // Inline-editing spec, "Leaving and failures" (2026-11-16): a transient failure is tried again on
 // its own, and what is unsaved when the editor goes is sent with a request that outlives the page.

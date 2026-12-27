@@ -45,7 +45,7 @@ import { analyze, savedLinks } from "./editor/document-analysis";
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
-import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./page-lock-request";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flush";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
@@ -478,16 +478,18 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       else { writer.retryNow(); catchUp(); }
     };
     const online = () => writer.retryNow();
-    // Locking this page from its own menu: what is unsaved goes first, and the lock waits for it (page lock design).
-    const flushForLock = (event: Event) => {
+    // An action on this page from a menu or the palette: what is unsaved goes first, and the action waits for it
+    // (`document-flush`), also when the reader leaves meanwhile and the save goes with them.
+    const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       if (request?.documentId !== detail.inspectorData.documentId) return;
       persist();
-      // A refused file leaves nothing to save, so the lock goes on after it.
+      // A refused file leaves nothing to save, so the action goes on after it.
       const imported = importFlight.current?.catch(() => {});
-      request.wait(imported ? imported.then(() => writer.saveCurrent()) : writer.saveCurrent());
+      const save = () => writer.saveCurrent({ afterLeaving: true });
+      request.wait(imported ? imported.then(save) : save());
     };
-    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
+    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
     const unload = (event: BeforeUnloadEvent) => {
       persist();
       // Asked only when what is unsaved cannot go with the page: too large for that request, a failed
@@ -517,7 +519,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       window.removeEventListener("pagehide", sendNow);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("online", online);
-      window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
+      window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
       document.removeEventListener("visibilitychange", visibility);
       for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, pressEnded, true);
       window.removeEventListener("blur", pressEnded);

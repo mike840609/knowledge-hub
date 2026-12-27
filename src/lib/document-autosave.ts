@@ -126,14 +126,18 @@ export class DocumentAutosave {
       this.settled.clear();
     }
   }
-  /** Explicit actions such as commenting must wait for an existing write too. */
-  async saveCurrent(): Promise<string> {
+  /**
+   * Explicit actions such as commenting must wait for an existing write too. `afterLeaving`: the action does not
+   * need the page, only its text on the server, so once the editor goes it settles with the save `leave` sends.
+   */
+  async saveCurrent({ afterLeaving = false }: { afterLeaving?: boolean } = {}): Promise<string> {
+    const closed = () => this.disposed && !(afterLeaving && this.leaving);
     while (this.dirty && !this.error) {
-      if (this.disposed || this.paused) throw new Error("Finish editing or recovering the document before commenting.");
+      if (closed() || this.paused) throw new Error("Finish editing or recovering the document before commenting.");
       if (this.flight) await new Promise<void>(resolve => this.settled.add(resolve));
       else await this.flush();
     }
-    if (this.disposed) throw new Error("The document was closed before it finished saving.");
+    if (closed()) throw new Error("The document was closed before it finished saving.");
     if (this.error) throw this.error;
     return this.revisionId;
   }
