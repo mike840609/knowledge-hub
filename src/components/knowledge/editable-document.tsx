@@ -7,6 +7,8 @@ import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
+import { rememberReplacement, wasReplaced } from "./replaced-revisions";
+import { offerTitleLinks } from "./title-link-update";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
 import { useTabTitle } from "./use-tab-title";
 import { LinkEditingContext } from "./link-editing";
@@ -73,20 +75,11 @@ type EditableDocumentProps = {
   links?: RenderedLinks;
 };
 
-// A PATCH does not invalidate the client router cache. Remember only the
-// immutable revision IDs replaced in this tab, never the document contents.
-const replaced = new Set<string>();
-function rememberReplacement(previous: string, next: string) {
-  if (previous === next) return;
-  replaced.add(previous);
-  if (replaced.size > 256) replaced.delete(replaced.values().next().value!);
-}
-
 export function EditableDocument(props: EditableDocumentProps) {
   const router = useRouter();
   // Check only when entering a document. An active writer owns newer edits
   // than its initial props and must keep its selection, draft and undo stack.
-  const [stale] = useState(() => replaced.has(props.revisionId) ? props.revisionId : null);
+  const [stale] = useState(() => wasReplaced(props.revisionId) ? props.revisionId : null);
   const waiting = stale === props.revisionId;
   useEffect(() => {
     if (waiting) router.refresh();
@@ -116,6 +109,18 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);
   const [savedTitle, setSavedTitle] = useState(detail.title);
   const lastSavedTitle = useRef(detail.title);
+  /** The title links to this page may still have: its title when it was opened, or when `RenameImpact` was last answered. */
+  const [linkedTitle, setLinkedTitle] = useState(detail.title);
+  const linkedTitleRef = useRef(linkedTitle);
+  linkedTitleRef.current = linkedTitle;
+  /** What the server calls this page, as far as is known here. */
+  const knownTitle = useRef(detail.title);
+  /** Links are asked about where the page was renamed. A rename made here and not answered for is still open. */
+  function renamedElsewhere(title: string) {
+    if (linkedTitleRef.current === knownTitle.current) setLinkedTitle(title);
+    knownTitle.current = title;
+    setSavedTitle(title);
+  }
   const [savedAt, setSavedAt] = useState(detail.updatedAt);
   const [localRevisions, setLocalRevisions] = useState<DetailProps["inspectorData"]["revisions"]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -240,6 +245,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     // A new title is named in the tree at once, not on the next 30-second refresh, and without a refetch.
     if (title !== lastSavedTitle.current) window.dispatchEvent(new CustomEvent<DocumentRenamed>(DOCUMENT_RENAMED, { detail: { documentId: detail.inspectorData.documentId, title } }));
     lastSavedTitle.current = title;
+    knownTitle.current = title;
     setSavedTitle(title);
     const createdAt = new Date();
     setSavedAt(createdAt);
@@ -419,6 +425,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       const title = mine.title === base.title ? theirsTitle : theirsTitle === base.title || theirsTitle === mine.title ? mine.title : null;
       if (markdown === null || title === null) return;
       if (!writer.rebase({ title: theirsTitle, markdown: theirs.markdown }, theirs.revisionId, { title, markdown })) return;
+      renamedElsewhere(theirs.title);
       applyExternalText(markdown);
       setContent(writer.current);
       keepRecovery();
@@ -560,6 +567,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       clearTimeout(refreshTimer.current);
       // Navigation inside the app: what is unsaved goes with it, as the page would on a reload.
       writer.leave();
+      // A rename nobody answered for: once its last save is in, the next page asks (rename updates links design, part 1).
+      const linked = linkedTitleRef.current;
+      if (!discardingRef.current && (writer.dirty ? storedTitle(writer.current) : knownTitle.current) !== linked) {
+        void writer.saveCurrent({ afterLeaving: true }).then(() => offerTitleLinks(showToast, detail.inspectorData.documentId, linked), () => {});
+      }
       remote?.dispose();
       saves?.close();
       window.removeEventListener("pagehide", sendNow);
@@ -630,7 +642,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     carriedTitle.current = null;
     applyExternalText(markdown);
     setContent(next);
-    setSavedTitle(detail.title);
+    renamedElsewhere(detail.title);
     setHeadingAliases(detail.inspectorData.headingAliases);
     setSavedAt(detail.updatedAt);
     acknowledgedRevisionNo.current = detail.inspectorData.selectedRevisionNo;
@@ -908,7 +920,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   }
 
   const article = <>
-    <RenameImpact previous={detail.title} title={displayTitle} links={detail.inspectorData.links} />
+    <RenameImpact documentId={detail.inspectorData.documentId} previous={linkedTitle} title={displayTitle} saved={savedTitle}
+      onAnswered={title => {
+        setLinkedTitle(title);
+        // What links here is listed below and in the Links tab.
+        metadataDirty.current = true;
+        refreshMetadata();
+      }} />
     {editable && <EditingNotice userId={userId} documentId={detail.inspectorData.documentId} />}
     {recovery && <p role="status" className="mb-3 text-body-sm">
       This document changed while you were away. Saving is paused. Preview the draft to restore it or save a copy.{" "}

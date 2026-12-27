@@ -44,3 +44,25 @@ it("repairs a bound page in a table and keeps its escaped separator", () => {
   const edits = repairPreview(broken, new Map([[key, "Guide"]]));
   expect(applyLinkEdits(markdown, edits)).toBe(markdown.replace(target, "Guide"));
 });
+
+describe("links written with a backslash escape", () => {
+  const key = "WIKI:old_plan";
+  const found = (markdown: string) => [...scanLinkEdits(markdown, [], new Set([key, "WIKI:old plan"])).broken.values()].flat();
+
+  it("finds one whose alias or title holds an escape, by the title the reader sees", () => {
+    expect(found("[[Old plan|a\\*b]]")).toMatchObject([{ target: "Old plan", suffix: "|a\\*b" }]);
+    expect(found("[[Old\\_plan]]")).toMatchObject([{ target: "Old_plan", suffix: "" }]);
+    expect(found("[[Old plan\\|x]]")).toMatchObject([{ target: "Old plan", suffix: "\\|x", inTable: false }]);
+    expect(found("| a |\n| --- |\n| [[Old plan\\|x]] |")).toMatchObject([{ target: "Old plan", suffix: "\\|x", inTable: true }]);
+  });
+
+  it("leaves brackets that are escaped themselves", () => {
+    for (const markdown of ["\\[\\[Old plan\\]\\]", "\\[\\[Old plan]]", "[[Old plan\\]\\]", "[[Old plan\\]]", "[[Old plan]\\]"]) expect(found(markdown), markdown).toEqual([]);
+  });
+
+  it("repairs one, and keeps its words", () => {
+    const markdown = "See [[Old plan|a\\*b]].";
+    const { broken } = scanLinkEdits(markdown, [], new Set(["WIKI:old plan"]));
+    expect(applyLinkEdits(markdown, repairPreview(broken, new Map([["WIKI:old plan", "Atlas"]])))).toBe("See [[Atlas|a\\*b]].");
+  });
+});

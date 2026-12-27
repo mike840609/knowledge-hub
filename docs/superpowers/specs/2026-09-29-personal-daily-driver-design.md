@@ -49,7 +49,7 @@ Consequences:
 
 **Goal:** everyday writing, linking, organizing, finding, and code reading work on the web without switching to source merely to use a feature.
 
-**Deferred to later batches:** images/screenshots (storage and new authorization surface require specification), Mermaid, templates/daily notes, tags/frontmatter display, export/editable import, revision diff, link-rewriting rename, hover previews, properties, drag organization.
+**Deferred to later batches:** images/screenshots (storage and new authorization surface require specification), Mermaid, templates/daily notes, tags/frontmatter display, export/editable import, revision diff, link-rewriting rename (since built: `2026-12-27-rename-updates-links-design.md`), hover previews, properties, drag organization.
 
 > Mermaid is no longer deferred: `2026-10-13-reader-mermaid-design.md` (2026-10-13). The line above is left as it was written.
 

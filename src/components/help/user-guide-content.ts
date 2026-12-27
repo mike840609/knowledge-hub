@@ -74,6 +74,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "在空白文件選 Start from a template，也能把自訂 Markdown 模板存到這個瀏覽器；還沒有標題的文件會以模板名稱命名。誤建的文件可在頁面上選 Archive empty document 封存，或從 Home 的 Empty documents 逐篇檢查。",
         "在表格儲存格貼上試算表範圍會自動擴充列與欄。窄螢幕手機點 ⋯（More formatting）可切換工具，也可用 Pin shortcut 將常用按鈕移到最前面。",
         "移動文件時可選 New folder… 建立目的地。最近用過的資料夾會排在前面。",
+        "輸入 [[ 可連到其他文件。文件改名後，若有文件仍以舊標題連到它，文章上方會列出數量；選 Update links 會把那些連結改成新標題，選 Leave as they are 則保留。未回應就離開時，下一頁會再提示一次。已鎖定或由資料夾同步的文件不會更動；每篇更新過的文件都會留下名為 Links updated 的版本。",
       ]},{title:"未讀、裝置紀錄與草稿的差別",items:[
         "開啟目前版本會更新閱讀紀錄，不代表已讀完；文章再次同步更新後可能重新出現未讀。",
         "收藏、草稿與編輯紀錄保存到帳號；Recent 裡的最近開啟保存在裝置，換瀏覽器可能不同。",
@@ -231,6 +232,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Choose Start from a template in an empty document; one without a title takes the template’s name. Custom Markdown templates stay in this browser. Choose Archive empty document to take back one made by accident, or review them all under Empty documents on Home.",
         "Paste a spreadsheet range into a table cell to extend the table. On narrow phones, tap ⋯ (More formatting) to switch tools. Pin shortcut moves a favorite tool to the front.",
         "Choose New folder… while moving a document to create a destination. Recently used folders appear first.",
+        "Type [[ to link to another document. After you rename a document, the page says above the text how many documents still link to it by the old title: choose Update links to write the new title there, or Leave as they are. Leave the page without answering and the next page asks once more. Locked documents and those synced from a folder are not changed, and each updated document gets a version named Links updated.",
       ]},{title:"Unread updates, device history and drafts",items:[
         "Opening the current revision updates its read record, not whether you finished reading. A later synced revision may become unread again.",
         "Favorites, drafts and edits follow your account. Recently opened articles in Recent are stored on this device and may differ in another browser.",

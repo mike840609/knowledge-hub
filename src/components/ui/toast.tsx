@@ -31,10 +31,13 @@ import { buttonClasses } from "@/components/ui/button";
 /** A transient conflict: the Undo did not run, so keep its action retryable. */
 export class RetryableUndoError extends Error {}
 
+/** The toast's one action. Undo unless it says otherwise, as updating the links to a renamed page does. */
 export type ToastUndo = {
-  /** Run the reverse operation. Rejecting is reported rather than swallowed. */
-  run: () => Promise<void>;
+  /** Run the reverse operation. Rejecting is reported rather than swallowed. Words it resolves to are shown instead of "Undone.". */
+  run: () => Promise<void | string>;
   label?: string;
+  /** The button while `run` is under way, instead of "Undoing…". */
+  busyLabel?: string;
   failureMessage?: string;
 };
 
@@ -123,8 +126,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const { undo } = toast;
     setToast({ ...toast, state: "undoing" });
     try {
-      await undo.run();
-      setToast({ message: "Undone.", id: (nextId.current += 1), state: "idle" });
+      const done = await undo.run();
+      setToast({ message: done || "Undone.", id: (nextId.current += 1), state: "idle" });
     } catch (error) {
       if (error instanceof RetryableUndoError) {
         setToast((current) => current?.id === toast.id
@@ -183,7 +186,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 disabled={toast.state === "undoing"}
                 className={buttonClasses({ variant: "secondary", size: "sm" })}
               >
-                {toast.state === "undoing" ? "Undoing…" : (toast.undo.label ?? "Undo")}
+                {toast.state === "undoing" ? (toast.undo.busyLabel ?? "Undoing…") : (toast.undo.label ?? "Undo")}
               </button>
             ) : null}
             <button

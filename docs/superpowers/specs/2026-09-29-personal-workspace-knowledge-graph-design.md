@@ -36,7 +36,7 @@ TOC, links, backlinks, and graphs form one chain. Heading anchors give `[[Note#H
 
 - **Embeds/transclusion** (`![[Note]]`) and block references (`[[Note#^id]]`). Preserve embeds as text; ignore block ID but still link to the document.
 - **Obsidian-specific callouts, Dataview, and similar extensions.**
-- **Rewriting other documents to maintain links:** rename makes name/path links unresolved instead of modifying content (D10).
+- **Rewriting other documents to maintain links:** rename makes name/path links unresolved instead of modifying content (D10). *Changed 2026-12-27: a rename in the Hub offers to update them (`2026-12-27-rename-updates-links-design.md`).*
 - **Cross-workspace links:** resolve only inside the origin's workspace (§6.4).
 - **Link-granted authority:** membership still governs target reads (§12).
 - **Live collaboration/push:** compute on reads; refresh for updated backlinks.
@@ -56,7 +56,7 @@ TOC, links, backlinks, and graphs form one chain. Heading anchors give `[[Note#H
 | D7 | **Server-side**, seeded reproducible `d3-force` layout; browser draws SVG and handles pan/zoom | No force simulation in client bundle; complete SSR, pure unit-testable layout; server-only new dependency. |
 | D8 | Maximum **1000** nodes, highest-degree first, explicit truncation | Thousands of SVG nodes become unusable; orphans are removed first. |
 | D9 | Share pages **do not resolve links**; `[[X]]` stays text | Anonymous readers have no workspace access; `/w/` links are useless and disclose existence. |
-| D10 | **No content rewriting**; rename failures appear in Unresolved | SOURCE_MANAGED cannot be edited; bulk HUB_MANAGED rewrite creates revisions in every affected document, weakening history. Rewriting rename is backlog §16. |
+| D10 | **No content rewriting**; rename failures appear in Unresolved | SOURCE_MANAGED cannot be edited; bulk HUB_MANAGED rewrite creates revisions in every affected document, weakening history. Rewriting rename is backlog §16. *Built 2026-12-27, once the writer agrees, for HUB_MANAGED pages: `2026-12-27-rename-updates-links-design.md`. Everything else here stands: resolution is still at read time.* |
 | D11 | **GitHub-compatible unprefixed heading slugs** | Imported anchors work without rewriting content. |
 | D12 | v1 **has no HTTP API**; server components call service through read model | Matches Knowledge reading; Phase 7 determines external shape. |
 
@@ -432,5 +432,5 @@ Risks:
 | Favorites/Recents | Per-user table; registry reads favorite state | Field reserved |
 | Unlinked mentions | Phase4 title-occurrence search excluding links | Read-only |
 | Backlink optimization | target_key column/index | §14 extension |
-| Rewrite links on rename | HUB_MANAGED only; revision per affected document, confirmation | D10 alternative; separate history-impact specification |
+| Rewrite links on rename | HUB_MANAGED only; revision per affected document, confirmation | D10 alternative; separate history-impact specification. **Built:** `2026-12-27-rename-updates-links-design.md` |
 | Hover previews, daily notes, properties | — | P2 |
