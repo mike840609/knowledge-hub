@@ -43,7 +43,7 @@ export default async function WorkspaceSourcesPage({
         locationHref={workspaceLandingHref(model.workspace)}
         title="Sources"
         // The empty state carries the same action as its primary; two of them on one screen is one too many.
-        // Source health is each folder's own page, one click from it (2026-12-24-page-merges-design.md §3).
+        // Source health is a section of each folder's own page (2026-12-27-source-health-section-design.md).
         actions={model.items.length === 0 ? null : <WorkspaceImportLink
           className={buttonClasses({ variant: "secondary" })}
           href={workspacePath(workspaceId, "/sources/import")}
