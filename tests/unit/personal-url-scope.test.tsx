@@ -1,6 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
+import { Suspense } from "react";
 import { renderToReadableStream } from "react-dom/server";
-import PersonalDocumentLayout from "@/app/(personal)/d/layout";
+import PersonalDocumentPane from "@/app/(personal)/d/layout";
+import PersonalDocumentLayout from "@/app/(personal)/d/[code]/layout";
+import DocumentLoading from "@/app/(personal)/d/[code]/loading";
 import PersonalDocumentPage from "@/app/(personal)/d/[code]/page";
 import { DomainError } from "@/shared/domain/errors";
 import WorkspaceLayout from "@/app/w/[workspaceId]/layout";
@@ -117,16 +120,51 @@ it("marks a personal alias current when a workspace or rollback deployment emits
   expect(currentness("/tasks-extra", { href: `/w/${w}/tasks` })).toBeUndefined();
 });
 
-it("waits for a slow denial before the personal document layout can flush a successful shell", async () => {
+it("marks the open tab current in both address forms", async () => {
+  const { isOpenPage } = await import("@/lib/hub-paths");
+  expect(isOpenPage("/tasks", `/w/${w}/tasks`)).toBe(true);
+  expect(isOpenPage(`/w/${w}/tasks`, `/w/${w}/tasks`)).toBe(true);
+  expect(isOpenPage("/tasks", "/tasks")).toBe(true);
+  expect(isOpenPage("/tasks/setup", `/w/${w}/tasks`)).toBe(false);
+  expect(isOpenPage(`/w/${s}/tasks`, `/w/${w}/tasks`)).toBe(false);
+});
+
+it("forwards an old bookmark whose ids another tool upper-cased", async () => {
+  const source = "0199f100-0000-7000-8000-000000000abc";
+  state.getDocument.mockResolvedValue({ workspaceId: w, sourceId: source, documentId: d });
+  state.path = `/w/${w}/knowledge/${source.toUpperCase()}/${d.toUpperCase()}?revision=2`;
+  await expect(open()).rejects.toThrow("redirect:/d/AZLzpFtsfY6fASNFZ4mrzQ?revision=2");
+});
+
+// The tree Next builds for /d/<code>: loading.tsx sits between the segment's layout and its page.
+const openNote = (code: string) => renderToReadableStream(
+  <PersonalDocumentPane>
+    <PersonalDocumentLayout params={Promise.resolve({ code })}>
+      <Suspense fallback={<DocumentLoading />}>
+        <PersonalDocumentPage params={Promise.resolve({ code })} searchParams={Promise.resolve({})} />
+      </Suspense>
+    </PersonalDocumentLayout>
+  </PersonalDocumentPane>,
+  { onError: () => undefined },
+);
+
+it("waits for a slow denial before the loading skeleton can flush a successful shell", async () => {
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ";
   state.getDocument.mockImplementation(async () => {
     await new Promise(resolve => setImmediate(resolve));
     throw new DomainError("WORKSPACE_ACCESS_DENIED", "denied");
   });
-  const stream = renderToReadableStream(
-    <PersonalDocumentLayout>
-      <PersonalDocumentPage params={Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" })} searchParams={Promise.resolve({})} />
-    </PersonalDocumentLayout>,
-    { onError: () => undefined },
-  );
-  await expect(stream).rejects.toThrow("notFound");
+  await expect(openNote("AZLzpFtsfY6fASNFZ4mrzQ")).rejects.toThrow("notFound");
+});
+
+it.each([
+  ["", false],
+  ["?includeArchived=true", true],
+  ["?revision=2&includeArchived=true", true],
+  ["?includeArchived=false", false],
+  ["?includeArchived=true&includeArchived=true", false],
+])("checks access for the archive view the address %j asks for", async (search, includeArchived) => {
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ" + search;
+  await PersonalDocumentLayout({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), children: null });
+  expect(state.getDocument).toHaveBeenCalledExactlyOnceWith({ personalWorkspaceOnly: w }, d, { includeArchived });
 });
