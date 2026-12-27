@@ -55,6 +55,19 @@ describe("a dropped file", () => {
     expect(fire("drop", picture, "p").defaultPrevented).toBe(true);
     expect(say).toHaveBeenCalledTimes(1);
   });
+  it("is refused over a field that takes no such drop, where the browser would open the picture", () => {
+    const picture = { files: 1, types: ["Files", "text/uri-list", "text/html"] };
+    host.querySelector("textarea")!.disabled = true;
+    expect(fire("drop", picture, "textarea").defaultPrevented).toBe(true);
+    host.querySelector("textarea")!.disabled = false;
+    // A plain field has no use for HTML alone, and what is not editable inside the editor takes nothing.
+    expect(fire("drop", { files: 1, types: ["Files", "text/html"] }, "textarea").defaultPrevented).toBe(true);
+    const island = host.querySelector("#editor")!.appendChild(document.createElement("div"));
+    island.id = "island";
+    island.setAttribute("contenteditable", "false");
+    expect(fire("drop", picture, "#island").defaultPrevented).toBe(true);
+    expect(say).toHaveBeenCalledTimes(3);
+  });
   it("is left to whoever takes it", () => {
     const taken = (event: Event) => event.preventDefault();
     host.addEventListener("drop", taken);

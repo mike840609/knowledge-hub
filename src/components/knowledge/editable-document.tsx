@@ -394,6 +394,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       let theirs: { title: string; markdown: string; revisionId: string };
       try {
         theirs = await governanceRequest(`/api/documents/${detail.inspectorData.documentId}/peek?brief`);
+        // Read as this page read its own when it opened: a line break saved long ago is no change of the title.
+        theirs.title = oneLineTitle(theirs.title).trim();
       } catch { return; }
       if (!live || comparing.current || composing.current || !writer.error || writer.revisionId !== expected || theirs.revisionId === expected) return;
       flushRef.current();

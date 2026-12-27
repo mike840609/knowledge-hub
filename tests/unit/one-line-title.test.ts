@@ -23,6 +23,19 @@ describe("a title's line breaks", () => {
   });
 });
 
+describe("a long run of blanks", () => {
+  it("takes no longer than its length, with or without a line break after it", () => {
+    const blanks = " ".repeat(400_000);
+    const started = performance.now();
+    expect(oneLineTitle(`a${blanks}b`)).toBe(`a${blanks}b`);
+    expect(oneLineTitle(`a${blanks}\n${blanks}b`)).toBe("a b");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+  it("in an uploaded file's title is refused for its length", () => {
+    expect(() => parseCreateDocumentInput({ filename: "a.md", markdown: `---\ntitle: "a${" ".repeat(400_000)}b"\n---\n` })).toThrow("Title is too long.");
+  });
+});
+
 describe("characters no title can hold", () => {
   it.each([["a NUL", "Plan\0"], ["a control character", "Pl\u0007an"], ["half an emoji", "Plan \ud83d"], ["the other half", "\ude00 Plan"]])("%s is left out, not refused: nobody can see it to take it out", (_, title) => {
     expect(oneLineTitle(title).trim()).toBe("Plan");

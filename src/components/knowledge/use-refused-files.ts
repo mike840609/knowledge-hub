@@ -5,6 +5,18 @@ import { useEffect, useRef } from "react";
 const REFUSED = "Images and files can't be added to a page. Only text is kept here.";
 
 /**
+ * A picture dragged from a web page brings its address: a field takes that, as it takes text pasted beside a file. One
+ * that would not is no such place: left to it, the browser opens the picture over the page.
+ */
+function takesWords(target: EventTarget | null, types: readonly string[]): boolean {
+  const at = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+  const plain = types.includes("text/plain") || types.includes("text/uri-list");
+  if (at?.matches("input, textarea")) return plain && at.matches(":read-write");
+  const editable = at?.closest("[contenteditable]");
+  return !!editable && editable.getAttribute("contenteditable") !== "false" && (plain || types.includes("text/html"));
+}
+
+/**
  * While a page is open for editing, a file pasted or dropped on it is refused aloud (operation gaps design, part 3). A
  * page keeps text only; without this a pasted picture did nothing, and a dropped file opened over or beside the page.
  */
@@ -14,10 +26,7 @@ export function useRefusedFiles(say: (message: string) => void): void {
   useEffect(() => {
     const holdsFile = (event: DragEvent) => {
       const types = event.dataTransfer?.types ?? [];
-      if (!types.includes("Files")) return false;
-      // A picture dragged from a web page brings its address: a field takes that, as it takes text pasted beside a file.
-      const words = types.some((type) => type.startsWith("text/"));
-      return !words || !(event.target as Element).closest?.('textarea, input, [contenteditable]:not([contenteditable="false"])');
+      return types.includes("Files") && !takesWords(event.target, types);
     };
     const paste = (event: ClipboardEvent) => {
       const data = event.clipboardData;

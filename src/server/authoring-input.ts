@@ -176,10 +176,11 @@ function parseUploadedMarkdown(record: Record<string, unknown>): { title: string
       sourceFileHash: hash,
     });
     if (recovery && markdownBytes(parsed.markdown) > MAX_MARKDOWN_BYTES) invalid("Markdown is too large.");
+    const title = checkedTitle(parsed.resolvedTitle);
     // The page is named from this property, so it is one line as the title is.
     const named = parsed.metadata.title;
     const metadata = typeof named === "string" ? { ...parsed.metadata, title: oneLineTitle(named).trim() } : parsed.metadata;
-    return { title: checkedTitle(parsed.resolvedTitle), markdown: parsed.markdown, metadata };
+    return { title, markdown: parsed.markdown, metadata };
   } catch (error) {
     if (error instanceof SourceImportError) {
       invalid(error.message);
