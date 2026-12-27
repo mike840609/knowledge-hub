@@ -87,3 +87,24 @@ it("shows the destination alongside Undo and retains it if undo only partially c
   expect(element.querySelector("a")?.getAttribute("href")).toBe(link.href);
   await act(async () => root.unmount());
 });
+
+it("says what an action other than Undo is doing, and what it did", async () => {
+  let show!: ReturnType<typeof useToast>;
+  function Harness() {
+    show = useToast();
+    return null;
+  }
+  const element = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(element);
+  await act(async () => root.render(createElement(ToastProvider, null, createElement(Harness))));
+  let finish!: (words: string) => void;
+  await act(async () => show({ message: "2 documents still link here.", undo: { label: "Update links", busyLabel: "Updating…", run: () => new Promise<string>((resolve) => { finish = resolve; }) } }));
+  const action = () => element.querySelector<HTMLButtonElement>("button:not([aria-label])");
+  expect(action()?.textContent).toBe("Update links");
+  await act(async () => action()!.click());
+  expect(action()?.textContent).toBe("Updating…");
+  await act(async () => finish("Updated links in 2 documents."));
+  expect(element.querySelector(".kh-toast p")?.textContent).toBe("Updated links in 2 documents.");
+  expect(action()).toBeNull();
+  await act(async () => root.unmount());
+});

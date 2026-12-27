@@ -7,6 +7,7 @@ import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
+import { rememberReplacement, wasReplaced } from "./replaced-revisions";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
 import { useTabTitle } from "./use-tab-title";
 import { LinkEditingContext } from "./link-editing";
@@ -73,20 +74,11 @@ type EditableDocumentProps = {
   links?: RenderedLinks;
 };
 
-// A PATCH does not invalidate the client router cache. Remember only the
-// immutable revision IDs replaced in this tab, never the document contents.
-const replaced = new Set<string>();
-function rememberReplacement(previous: string, next: string) {
-  if (previous === next) return;
-  replaced.add(previous);
-  if (replaced.size > 256) replaced.delete(replaced.values().next().value!);
-}
-
 export function EditableDocument(props: EditableDocumentProps) {
   const router = useRouter();
   // Check only when entering a document. An active writer owns newer edits
   // than its initial props and must keep its selection, draft and undo stack.
-  const [stale] = useState(() => replaced.has(props.revisionId) ? props.revisionId : null);
+  const [stale] = useState(() => wasReplaced(props.revisionId) ? props.revisionId : null);
   const waiting = stale === props.revisionId;
   useEffect(() => {
     if (waiting) router.refresh();
