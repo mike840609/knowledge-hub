@@ -66,7 +66,7 @@ test.describe("the palette, before anything is typed", () => {
     await expect(options(page).nth(0)).toContainText("Notes");
     await expect(options(page).nth(0)).toHaveAttribute("aria-selected", "true");
     // The actions are still there, after them.
-    await expect(options(page).filter({ hasText: /Go to Knowledge|Go to My Space home/ }).first()).toBeVisible();
+    await expect(options(page).filter({ hasText: /Go to My Space home/ }).first()).toBeVisible();
 
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(notes.b.url, ROUND_TRIP);
@@ -192,7 +192,9 @@ test.describe("the palette, before anything is typed", () => {
 
   test("with no recent documents, contextual actions lead", async ({ page }) => {
     const workspaceId = await mySpace(page);
-    await page.goto(`/w/${workspaceId}/knowledge`);
+    // The one document opened is the page itself, which the list leaves out.
+    const only = await createNote(page, workspaceId, unique("Only"));
+    await page.goto(only.url);
     await expect(page.getByRole("treeitem").first()).toBeVisible(ROUND_TRIP);
     await openPalette(page);
     await expect(recentHeading(page)).toBeHidden();

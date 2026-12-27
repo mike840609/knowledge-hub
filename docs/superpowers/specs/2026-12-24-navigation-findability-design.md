@@ -45,7 +45,8 @@ first row for each of these words.
 
 Order: Home, Inbox, Updates, Shares, Agents, Task results, Copy for Agent, Knowledge, Graph,
 Search, Sources, Settings, Insights, user guide, then Toggle navigation, which stays last (the
-first row is what Enter does in an empty palette and must stay a destination). As everywhere in
+first row is what Enter does in an empty palette and must stay a destination).
+*Amended 2026-12-27:* Go to Knowledge is gone ([page homes](2026-12-27-page-homes-design.md) §3). As everywhere in
 the registry, a row decides only what is shown: each route still authorizes on its own.
 
 ### 2. Agents is the location of its pages
@@ -55,7 +56,8 @@ the registry, a row decides only what is shown: each route still authorizes on i
 carries `aria-current="location"` and is raised, in the expanded switch and in the collapsed rail
 alike. Matching is the existing rule (the path itself, or a path below it; `/tasks-extra` is not
 inside). Copy for Agent's header location reads **Agents** and links to `/agents`, as Task
-results' already does, so the crumb and the switch name the same place.
+results' already does, so the crumb and the switch name the same place. *Amended 2026-12-27:* it has
+Agents' own header and tab ([page homes](2026-12-27-page-homes-design.md) §2).
 
 This amends [the page switch](2026-11-23-knowledge-destination-icons-design.md) "What is
 current": Tasks leaves the list of pages that raise nothing; a document, Inbox and Settings stay

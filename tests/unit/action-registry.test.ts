@@ -71,7 +71,7 @@ describe("action registry — the workspace capability axis", () => {
     });
     // Reading is what makes the graph available: membership, nothing more. Collapsing the navigation is not
     // an action on anything, and the user guide is one page for everyone, so both are there for everyone.
-    expect(ids(availableActions(none))).toEqual(["navigate.home", "navigate.inbox", "navigate.updates", "navigate.knowledge", "navigate.graph", "navigate.insights", "navigate.help", "navigate.toggle-nav"]);
+    expect(ids(availableActions(none))).toEqual(["navigate.home", "navigate.inbox", "navigate.updates", "navigate.graph", "navigate.insights", "navigate.help", "navigate.toggle-nav"]);
   });
 
   it("leaves the first row of the palette — what Enter does in an empty one — a place to go, not Toggle navigation", () => {
@@ -878,7 +878,6 @@ describe("action registry — the row menu's sections (frontend-design-language 
       "navigate.agents",
       "navigate.tasks",
       "navigate.agent-context",
-      "navigate.knowledge",
       "navigate.graph",
       "navigate.search",
       "navigate.sources",
@@ -963,7 +962,7 @@ describe("action registry — palette destinations", () => {
   it("lists My Space's destinations in the order the spec gives, Toggle navigation still last", () => {
     expect(ids(navigation({}))).toEqual([
       "navigate.home", "navigate.inbox", "navigate.updates", "navigate.shares", "navigate.agents", "navigate.tasks",
-      "navigate.agent-context", "navigate.knowledge", "navigate.graph", "navigate.search", "navigate.sources",
+      "navigate.agent-context", "navigate.graph", "navigate.search", "navigate.sources",
       "navigate.insights", "navigate.help", "navigate.toggle-nav",
     ]);
   });
@@ -998,6 +997,7 @@ describe("action registry — palette destinations", () => {
     const found = (query: string) => ids(matchActions(actions, query));
     expect(found("notifications")).toContain("navigate.inbox");
     expect(found("feed")).toContain("navigate.updates");
+    expect(found("browse documents")).toContain("navigate.home");
     expect(found("bindings")).toContain("navigate.agents");
     expect(found("task results")).toContain("navigate.tasks");
     expect(found("statistics")).toContain("navigate.insights");

@@ -7,7 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFolderUpdates } from "@/server/sync-reading";
 import { UpdatesList } from "@/components/knowledge/updates-list";
-import { PageHeader } from "@/components/shell/page-header";
+import { SourcesHeader } from "@/components/sources/sources-header";
 import { LiveSearch } from "@/components/search/live-search-submit";
 export const metadata = { title: "Updates" };
 
@@ -46,11 +46,7 @@ export default async function UpdatesPage({
   }
   return (
     <div className="kh-page flex flex-col gap-5 pb-6">
-      <PageHeader
-        location="My Space"
-        locationHref={workspacePath(workspaceId, "/home")}
-        title="Updates"
-      />
+      <div><SourcesHeader workspaceId={workspaceId} /></div>
       {/* Keyed by the query: a client navigation (Show all updates) must reset fields the reader changed,
           or the next live change would send their stale values again. */}
       <form key={`${q.source ?? ""}|${q.unread ?? ""}`} action={workspacePath(workspaceId, "/updates")} aria-label="Filter updates" className="flex flex-wrap items-center gap-2 border-b border-kh-border pb-2">

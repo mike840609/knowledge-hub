@@ -6,7 +6,7 @@ import { tabClasses, tabListClasses } from "@/components/ui/tab";
 export function SharesNavigation({ workspaceId, active, discussionsUnread = 0 }: { workspaceId: string; active: "mine" | "saved" | "discussions"; discussionsUnread?: number }) {
   const sections = [
     { id: "mine", label: "My shares", href: workspacePath(workspaceId, "/shares") },
-    { id: "saved", label: "Saved shares", href: workspacePath(workspaceId, "/shares?tab=saved") },
+    { id: "saved", label: "Shared with me", href: workspacePath(workspaceId, "/shares?tab=saved") },
     { id: "discussions", label: "Discussions", href: workspacePath(workspaceId, "/shares?tab=discussions") },
   ] as const;
 

@@ -68,10 +68,10 @@ db-seed: db-migrate ## Load dev fixtures (idempotent, safe to re-run).
 
 .PHONY: bootstrap
 bootstrap: setup db-seed ## First-time setup: install, start DB, migrate, seed.
-	@echo "Done. Run 'make dev' and open http://127.0.0.1:3000/knowledge"
+	@echo "Done. Run 'make dev' and open http://127.0.0.1:3000"
 
 .PHONY: dev
-dev: db-up ## Start the dev server at http://127.0.0.1:3000/knowledge.
+dev: db-up ## Start the dev server at http://127.0.0.1:3000.
 	$(RUN) run dev
 
 # A second local user on a second port, for trying what takes two people (sharing, comments).

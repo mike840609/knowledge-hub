@@ -8,6 +8,7 @@ import ProfileSyncRedirect from "@/app/w/[workspaceId]/profile/sync/page";
 import SourceHealthRedirect from "@/app/w/[workspaceId]/sources/health/page";
 import SourceHealthSectionRedirect from "@/app/w/[workspaceId]/sources/[sourceId]/health/page";
 import LinkCheckPage from "@/app/w/[workspaceId]/link-check/page";
+import KnowledgePage from "@/app/w/[workspaceId]/knowledge/page";
 
 const params = Promise.resolve({ workspaceId: "ws" });
 async function landing(run: () => Promise<unknown>) {
@@ -32,6 +33,11 @@ describe("Insights' folder lists", () => {
       expect(await landing(() => ProfileSyncRedirect({ params, searchParams: Promise.resolve({ filter }) }))).toBe("/w/ws/sources");
     }
   });
+});
+
+// 2026-12-27-page-homes-design.md §3
+it("Knowledge leads Home, not to the first document by name", async () => {
+  expect(await landing(() => KnowledgePage({ params }))).toBe("/w/ws/home");
 });
 
 describe("Source health and Link check", () => {

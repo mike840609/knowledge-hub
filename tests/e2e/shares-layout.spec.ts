@@ -8,7 +8,7 @@ test("the Shares sections keep their tab row at the same height", async ({ page,
   await page.setViewportSize({ width: 390, height: 844 });
   const sections = [
     { path: "", description: "Manage links to your documents and folders." },
-    { path: "?tab=saved", description: "Keep articles shared with you within reach." },
+    { path: "?tab=saved", description: "What others shared with you by name, and the links you saved." },
     { path: "?tab=discussions", description: "Discussions you follow on shared articles." },
   ];
   const tops: number[] = [];

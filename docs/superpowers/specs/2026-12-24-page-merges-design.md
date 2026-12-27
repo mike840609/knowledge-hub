@@ -29,7 +29,8 @@ its search, filters and pagination exactly; only its header changes: title Agent
 strip. Its Set up export action stays: it names an action, not the page, and the user guide's
 Tasks screenshot shows it. A task result's own page
 (`/tasks/<id>`) is a detail page: its location reads **Task results**, linking to `/tasks`, and
-it shows no tabs. The page switch already lights Agents on all three
+it shows no tabs. *Amended 2026-12-27:* Copy for Agent is the third tab, and Sources has the same
+header with Updates ([page homes](2026-12-27-page-homes-design.md) §1, §2). The page switch already lights Agents on all three
 ([navigation findability](2026-12-24-navigation-findability-design.md) §2). Overview's no-binding
 header action, Task results, goes: the tab is that link.
 
