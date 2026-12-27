@@ -1,7 +1,9 @@
 "use client";
 
 import { ImportSafetyWarning } from "./import-safety-warning";
+import Link from "next/link";
 import { useMemo, useState } from "react";
+import { workspacePath } from "@/lib/hub-paths";
 import type { ImportPreview } from "@/modules/sources/application/reconcile-import-snapshot";
 import type { ImportPreviewChange } from "@/modules/sources/domain/import-plan";
 import { ImportChangeGroup } from "@/components/imports/import-change-group";
@@ -98,6 +100,13 @@ export function ImportPreview({
   return (
     <div className="flex flex-col gap-4 pb-6">
       <ImportSummary preview={preview} />
+      {preview.state === "READY" && preview.sameNameSource ? <section aria-label="Same name" className="rounded-md border border-kh-border p-3 text-body">
+        <p>You already have a source named “{preview.sameNameSource.name}”. Applying this import makes a second one.</p>
+        <Link className="kh-focus-ring rounded-md text-kh-link underline-offset-2 hover:underline"
+          href={workspacePath(workspaceId, `/sources/${preview.sameNameSource.id}${preview.sameNameSource.updatable ? "/update" : ""}`)}>
+          {preview.sameNameSource.updatable ? "Update the existing source" : "Open the existing source"}
+        </Link>
+      </section> : null}
       {preview.importScope ? <section aria-label="Import scope" className="rounded-md border border-kh-border p-3 text-body space-y-2">
         <p>{preview.importScope.excludedCount} files excluded during this folder scan.</p>
         <details><summary className="kh-focus-ring w-fit cursor-pointer rounded-md text-caption text-kh-text-muted">Excluded paths</summary><p className="mt-2 text-caption text-kh-text-muted">Excluded paths: {preview.importScope.paths.join(", ") || "None"}. Hidden files and folders and node_modules are always skipped.</p></details>

@@ -6,6 +6,7 @@ import { APPEND_POSITION, MAX_FOLDER_NAME_LENGTH, normalizeFolderName } from "@/
 import { isUuid } from "@/shared/ids/uuidv7";
 import { MAX_MARKDOWN_BYTES, MAX_TITLE_LENGTH, markdownBytes } from "@/lib/markdown-limits";
 import { isRecoveryFilename } from "@/lib/recovered-title";
+import { oneLineTitle, unstorableTitle } from "@/lib/one-line-title";
 
 export { MAX_TITLE_LENGTH };
 export { MAX_FOLDER_NAME_LENGTH };
@@ -33,9 +34,11 @@ function readMarkdown(record: Record<string, unknown>): string {
 }
 
 export function checkedTitle(raw: string): string {
-  const title = raw.trim();
+  const typed = raw.trim();
+  if (typed.length > MAX_TITLE_LENGTH) invalid("Title is too long.");
+  const title = oneLineTitle(typed).trim();
   if (!title) invalid("Provide a non-empty title.");
-  if (title.length > MAX_TITLE_LENGTH) invalid("Title is too long.");
+  if (unstorableTitle(title)) invalid("Title contains characters that cannot be saved.");
   return title;
 }
 

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Date | 2026-12-27 |
-| Status | Parts 1 and 2 implemented; parts 3 and 4 planned |
+| Status | Parts 1–3 implemented; part 4 planned |
 | Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown) |
 | Contract | `frontend-design-language.md` |
 
@@ -107,6 +107,42 @@ archived pages are shown, with Restore in its menu.
 
 It does not unlock or restore without being asked: somebody locked or archived the page on purpose.
 
+## Part 3: what is typed, pasted, dropped or imported
+
+### A title is one line
+
+The title field is a textarea so that a long title wraps, and it kept the line breaks of a pasted one; the list, the
+tree and the tab then showed a title that is two lines. The API kept them too, with NUL and half of an emoji, which the
+database stores as something else.
+
+- **A line break in a title is read as one space**, with the blanks around it: in the field as it is pasted, with the
+  caret after the same words, and in the API, for a title sent, a title in an uploaded file and an agent's document. It
+  is read, not refused: a wrapped `title:` in frontmatter is ordinary YAML, and those uploads work today.
+- **A control character or half a surrogate pair is refused by the API** ("Title contains characters that cannot be
+  saved.") and dropped by the field, so an open page is never left with a title it cannot save.
+- Folder sync keeps its own title rule. Changing it would write a new revision of every synced document it touches.
+- Titles saved before are left as they are; the next save of the page puts them right.
+
+### Images and files
+
+Images are outside what a page can hold (`2026-11-15-editor-notion-parity-design.md`, no binary storage). That stays.
+What was missing is the answer: a pasted picture did nothing, and a dropped file opened in the browser.
+
+**Both are refused aloud, in the toast: "Images and files can't be added to a page. Only text is kept here."** It holds
+for the whole page while it can be edited, not only for the editor's box, because a file dropped a little beside it is
+the same mistake. A file beside text or HTML on the clipboard (cells copied from a spreadsheet, a picture copied from a
+web page) is pasted as before. A drop that something on the page takes is left to it.
+
+### Importing a folder
+
+- **A new source with a name that is taken** made a second one without a word. The preview now says "You already have a
+  source named “Handbook”. Applying this import makes a second one.", with "Update the existing source" when a folder
+  feeds that one, else "Open the existing source". Case and outer spaces do not make another name. It is not refused:
+  two folders may well be called `notes`.
+- **A folder with no Markdown** made an empty source. Apply is off for a *new* source in that case, and the page says
+  "This folder has no Markdown files, so there is nothing to import." with a link to choose another. A source that
+  exists can still be emptied by its folder, behind the check that already asks for its name.
+
 ## Testing
 
 Every item starts from a test that fails. Part 1:
@@ -123,3 +159,10 @@ Part 2:
 - Unit: the sentence and its link, and in a toast; Quick search's answer to a 401; the open page with a save refused by
   each of the three: what it says, what it sends, and that a refused restore keeps the text.
 - Browser: each of the three on the rendered editor, ending with the text on the server.
+
+Part 3:
+
+- Unit: what is read as one line, what is refused, the caret after a paste; which pastes and drops are refused and which
+  are left alone; the preview's two messages and when Apply is off; the lookup by name, and that a failed one says nothing.
+- Browser: a title pasted over lines, a picture pasted and a file dropped on the rendered editor, words pasted beside a
+  picture, a second import of the same name, a folder without Markdown.

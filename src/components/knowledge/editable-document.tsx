@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { documentViewPath } from "@/lib/hub-paths";
+import { readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
+import { useRefusedFiles } from "./use-refused-files";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
@@ -96,6 +98,7 @@ export function EditableDocument(props: EditableDocumentProps) {
 function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
+  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const { confirmed, access } = useWorkspaceAuthorization();
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
@@ -1047,7 +1050,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
     editorActions={<><AutosaveIndicator state={status} attention={attention} />{markdownToggle}</>}
     titleControl={resolved.source !== "H1" ? <textarea ref={titleInput} name="title" aria-label="Title" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
-      onChange={event => change({ ...queue.current!.current, title: event.target.value })}
+      onChange={event => change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) })}
       onKeyDown={event => {
         if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Enter") {

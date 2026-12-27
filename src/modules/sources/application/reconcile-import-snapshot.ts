@@ -25,6 +25,8 @@ export type ImportPreview = {
   /** Human-readable Source name for existing Sources; null for new Sources or failed lookups. */
   sourceName: string | null;
   proposedSourceName: string | null;
+  /** For a new Source: an active one in this Workspace that already has its name. `updatable`: a folder feeds it. */
+  sameNameSource?: { id: string; name: string; updatable: boolean };
   basedOnVersion: number | null;
   expiresAt: Date;
   hasBlockers: boolean;
@@ -135,7 +137,10 @@ export function previewFromSnapshot(snapshot: ImportSnapshot, now: Date): Import
 /** Minimal repository surface needed to resolve human-readable preview names. */
 export type ImportPreviewNameSources = {
   workspaces: { findById(workspaceId: string): Promise<{ name: string } | null> };
-  sources: { findById(sourceId: string): Promise<{ name: string } | null> };
+  sources: {
+    findById(sourceId: string): Promise<{ name: string } | null>;
+    findByWorkspaceId(workspaceId: string): Promise<{ id: string; name: string; ownership: string }[]>;
+  };
 };
 
 /**
@@ -161,5 +166,19 @@ export async function resolveImportPreviewNames(
       sourceName = null;
     }
   }
-  return { ...preview, workspaceName, sourceName };
+  const sameNameSource = preview.sourceId === null && preview.proposedSourceName !== null
+    ? await findSameName(repositories, preview.workspaceId, preview.proposedSourceName) : undefined;
+  return { ...preview, workspaceName, sourceName, ...(sameNameSource ? { sameNameSource } : {}) };
+}
+
+/** Names as a reader tells them apart: neither case nor the spaces around one make it another. */
+async function findSameName(repositories: ImportPreviewNameSources, workspaceId: string, proposed: string): Promise<ImportPreview["sameNameSource"]> {
+  const key = (name: string) => name.trim().toLowerCase();
+  try {
+    const same = (await repositories.sources.findByWorkspaceId(workspaceId)).filter((source) => key(source.name) === key(proposed));
+    const found = same.find((source) => source.ownership === "SOURCE_MANAGED") ?? same[0];
+    return found && { id: found.id, name: found.name, updatable: found.ownership === "SOURCE_MANAGED" };
+  } catch {
+    return undefined;
+  }
 }

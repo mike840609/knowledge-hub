@@ -1,0 +1,56 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRefusedFiles } from "@/components/knowledge/use-refused-files";
+
+/** A file pasted or dropped on a page being edited is refused aloud (2026-12-27-operation-gaps-design.md, part 3). */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const say = vi.fn();
+function Page() { useRefusedFiles(say); return <><div id="editor" contentEditable suppressContentEditableWarning /><textarea /></>; }
+let root: Root;
+let host: HTMLElement;
+beforeEach(() => { say.mockClear(); host = document.body.appendChild(document.createElement("div")); root = createRoot(host); act(() => root.render(<Page />)); });
+afterEach(() => { act(() => root.unmount()); host.remove(); });
+
+type Held = { files: number; types: string[]; text?: string };
+function fire(kind: "paste" | "drop" | "dragover", held: Held, target: string) {
+  const data = { files: { length: held.files }, types: held.types, dropEffect: "", getData: (type: string) => type === "text/plain" ? held.text ?? "" : "" };
+  const event = new Event(kind, { bubbles: true, cancelable: true });
+  Object.assign(event, kind === "paste" ? { clipboardData: data } : { dataTransfer: data });
+  host.querySelector(target)!.dispatchEvent(event);
+  return event;
+}
+const SAID = "Images and files can't be added to a page. Only text is kept here.";
+
+describe("a pasted file", () => {
+  it.each(["#editor", "textarea"])("in %s says so, and puts nothing in", (target) => {
+    expect(fire("paste", { files: 1, types: ["Files"] }, target).defaultPrevented).toBe(true);
+    expect(say).toHaveBeenCalledExactlyOnceWith(SAID);
+  });
+  it("beside its text (a table from a spreadsheet, a picture from a page) is pasted as before", () => {
+    expect(fire("paste", { files: 1, types: ["text/plain", "Files"], text: "A\tB" }, "#editor").defaultPrevented).toBe(false);
+    expect(fire("paste", { files: 1, types: ["text/html", "Files"] }, "#editor").defaultPrevented).toBe(false);
+    expect(fire("paste", { files: 0, types: ["text/plain"], text: "words" }, "#editor").defaultPrevented).toBe(false);
+    expect(say).not.toHaveBeenCalled();
+  });
+});
+
+describe("a dropped file", () => {
+  it("does not open in place of the page, and says so", () => {
+    expect(fire("dragover", { files: 0, types: ["Files"] }, "#editor").defaultPrevented).toBe(true);
+    expect(fire("drop", { files: 1, types: ["Files"] }, "#editor").defaultPrevented).toBe(true);
+    expect(say).toHaveBeenCalledExactlyOnceWith(SAID);
+  });
+  it("is not confused with text or a block dragged inside the page", () => {
+    expect(fire("dragover", { files: 0, types: ["text/plain", "text/html"] }, "#editor").defaultPrevented).toBe(false);
+    expect(fire("drop", { files: 0, types: ["text/plain"], text: "words" }, "#editor").defaultPrevented).toBe(false);
+    expect(say).not.toHaveBeenCalled();
+  });
+  it("is left to whoever takes it", () => {
+    const taken = (event: Event) => event.preventDefault();
+    host.addEventListener("drop", taken);
+    fire("drop", { files: 1, types: ["Files"] }, "#editor");
+    expect(say).not.toHaveBeenCalled();
+  });
+});
