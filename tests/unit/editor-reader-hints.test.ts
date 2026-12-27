@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 import { editorViewCtx } from "@milkdown/kit/core";
-import type { Plugin } from "@milkdown/kit/prose/state";
-import { DecorationSet, type Decoration } from "@milkdown/kit/prose/view";
+import { undo } from "@milkdown/kit/prose/history";
+import { DecorationSet } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { headingText } from "@/components/knowledge/editor/block-actions";
+import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 
 const opened: MarkdownEditor[] = [];
@@ -142,58 +144,55 @@ describe("the reader's look, hinted in the editor", () => {
   });
 });
 
-/** A long document is one set of hints per heading; only what a change touched is worked out again. */
-describe("hints kept through a change", () => {
-  const PAGE = "# Plan\n\nFirst words.\n\n## Setup\n\nWords <u>under</u> here.\n\n## Setup\n\n> [!NOTE]\n> Mind this.\n\n- one\n- two\n\n### 請假流程\n\n> [!TIP]\n>\n> Try <kbd>K</kbd>.\n";
-  const read = (set: DecorationSet) => set.find().map((item: Decoration) => {
-    const { attrs, side, toDOM } = (item as unknown as { type: { attrs?: object; side?: number; toDOM?: unknown } }).type;
-    return JSON.stringify([item.from, item.to, attrs ?? null, side ?? null, !!toDOM, item.spec.key ?? null]);
-  }).sort();
-  const inspect = (editor: MarkdownEditor) => editor.action((ctx) => {
-    const view = ctx.get(editorViewCtx);
-    const plugin = view.state.plugins.find((item) => (item as unknown as { key: string }).key.startsWith("khReaderHints"))!;
-    const shown = (state: typeof view.state) => plugin.props.decorations!.call(plugin as Plugin, state) as DecorationSet;
-    // The same document, opened afresh.
-    const fresh = () => shown(view.state.reconfigure({ plugins: view.state.plugins.filter((item) => item !== plugin) }).reconfigure({ plugins: [plugin] }));
-    return { view, shown: () => read(shown(view.state)), fresh: () => read(fresh()) };
-  });
+describe("heading anchors through changes", () => {
+  const PAGE = "# Plan\n\nFirst words.\n\n## Setup\n\nWords.\n\n## Setup\n\n- one\n- two\n\n### 請假流程\n\nLast words.\n";
 
-  it("are what opening the changed document would give, whatever was changed", async () => {
-    const { editor } = await open(PAGE);
-    const { view, shown, fresh } = inspect(editor);
-    expect(shown().length).toBeGreaterThan(10);
+  it("are the reader's, whatever was changed", async () => {
+    const { root, editor } = await open(PAGE);
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
     let seed = 20261227;
-    const random = (limit: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return seed % limit; };
-    for (let step = 0; step < 300; step += 1) {
+    let applied = 0;
+    const random = (limit: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % limit; };
+    for (let step = 0; step < 200; step += 1) {
       const { doc, schema } = view.state;
       const spots: number[] = [];
       doc.descendants((node, pos) => { if (node.isTextblock) for (let at = 0; at <= node.content.size; at += 1) spots.push(pos + 1 + at); });
       const from = spots[random(spots.length)];
-      const to = Math.min(doc.content.size, from + random(12));
       const tr = view.state.tr;
       const kind = random(5);
-      try {
-        if (kind === 0) tr.insertText("ab", from);
-        else if (kind === 1) tr.delete(from, to);
-        else if (kind === 2) tr.split(from);
-        else if (kind === 3) tr.insert(doc.resolve(from).before(1), schema.nodes.heading.create({ level: 2 }, schema.text("Setup")));
-        else tr.setBlockType(from, from, random(2) ? schema.nodes.paragraph : schema.nodes.heading, null);
-      } catch { continue; }
+      if (kind === 0) tr.insertText("ab", from);
+      else if (kind === 1) tr.delete(from, Math.min(doc.resolve(from).end(), from + random(6)));
+      else if (kind === 2) tr.split(from);
+      else if (kind === 3) tr.insert(doc.resolve(from).before(1), schema.nodes.heading.create({ level: 2 }, schema.text("Setup")));
+      else tr.setBlockType(from, from, random(2) ? schema.nodes.paragraph : schema.nodes.heading, null);
+      if (tr.docChanged) applied += 1;
       view.dispatch(tr);
-      expect(shown(), `step ${step}, change ${kind} at ${from}`).toEqual(fresh());
+      const slugger = new HeadingSlugger();
+      const wanted: string[] = [];
+      view.state.doc.descendants((node) => { if (node.type.name === "heading") wanted.push(slugger.slug(headingText(node))); });
+      expect([...root.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((node) => node.id), `step ${step}, change ${kind} at ${from}`).toEqual(wanted);
     }
+    expect(applied).toBeGreaterThan(100);
   });
 
-  it("are not built again for the whole document at each key", async () => {
+  it("are no step of undo's", async () => {
     const { root, editor } = await open(PAGE);
-    const heading = root.querySelector("h3")!;
-    const built = vi.spyOn(DecorationSet, "create");
-    typeAfter(editor, "First", " few");
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
     typeAfter(editor, "Plan", " B");
-    expect(built.mock.calls.filter(([, found]) => found.some((item) => "id" in ((item as unknown as { type: { attrs?: object } }).type.attrs ?? {})))).toHaveLength(0);
-    built.mockRestore();
     expect(root.querySelector("h1")!.id).toBe("plan-b");
-    expect(root.querySelector("h3")).toBe(heading);
-    expect(heading.id).toBe("請假流程");
+    undo(view.state, view.dispatch);
+    expect(editor.getMarkdown()).toBe(PAGE);
+    expect(root.querySelector("h1")!.id).toBe("plan");
+  });
+
+  it("cost nothing at a key typed in a paragraph: no decoration for each, and none of them drawn again", async () => {
+    const { root, editor } = await open(Array.from({ length: 80 }, (_, i) => `## Part ${i}\n\nWords ${i}.\n`).join("\n"));
+    const headings = [...root.querySelectorAll("h2")];
+    const built = vi.spyOn(DecorationSet, "create");
+    typeAfter(editor, "Words 40", " more");
+    expect(Math.max(0, ...built.mock.calls.map(([, found]) => found.length))).toBeLessThan(10);
+    built.mockRestore();
+    expect([...root.querySelectorAll("h2")].every((node, i) => node === headings[i])).toBe(true);
+    expect(headings[79].id).toBe("part-79");
   });
 });

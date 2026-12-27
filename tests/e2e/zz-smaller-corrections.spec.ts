@@ -73,7 +73,7 @@ test("a phrase between quotation marks is searched as one", async ({ page }) => 
 test("pressing Specific people puts the caret where they are named", async ({ page }) => {
   const { href } = await create(page, unique("Shared"), "Settled.");
   await page.goto(href);
-  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await page.getByRole("button", { name: "Share link…", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByText("Specific people", { exact: true }).first().click();
   await expect(dialog.getByRole("combobox", { name: "People who can open it" })).toBeFocused();
@@ -103,4 +103,18 @@ test("Create, Back before the note is there, then Create again makes one note", 
   answer();
   await expect(body(page)).toBeEditable(ROUND_TRIP);
   expect(requests).toBe(1);
+});
+
+test("what follows the article makes room for the comments beside it", async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const target = unique("Cited");
+  const { href } = await create(page, target, "Settled.");
+  await create(page, unique("Citing"), `See [[${target}]].`);
+  await page.goto(href);
+  const footer = page.locator("[data-backlinks]");
+  await expect(footer).toBeVisible(ROUND_TRIP);
+  await expect(footer).toHaveCSS("max-width", "none");
+  await page.getByRole("button", { name: "Comments", exact: true, expanded: false }).click();
+  await expect(page.locator("[data-review-open][data-review-inline]")).toHaveCount(1);
+  await expect(footer).toHaveCSS("max-width", "calc(100% - 320px)");
 });

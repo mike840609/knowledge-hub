@@ -29,7 +29,6 @@ export function hasNewNoteDraft(documentId: string): boolean {
 
 /** The editor consumes its own draft once, including keystrokes during the route change. */
 export function takeNewNote(documentId: string): NewNoteDraft | null {
-  if (left?.made?.documentId === documentId) left = null;
   const arrival = arrivalFor(documentId);
   if (!arrival) return null;
   arriving = null;
@@ -38,17 +37,12 @@ export function takeNewNote(documentId: string): NewNoteDraft | null {
 }
 
 /**
- * A note asked for by a visit that ended before opening it: Create, then Back on a slow connection. The next Create in
- * the same place opens that one instead of leaving it empty beside a second (operation gaps design, part 4). It is not
- * offered once it was opened from elsewhere, or ten seconds after it was made.
+ * A note asked for by a visit that ended before the answer: Create, then Back on a slow connection. The next Create in
+ * the same place waits for that one instead of leaving it empty beside a second (operation gaps design, part 4). Not
+ * once it was made, when it may have been archived, moved or written in, nor when nothing was heard for ten seconds.
  */
-type Asked = { place: string; note: Promise<Created>; made: { documentId: string; at: number } | null };
+type Asked = { place: string; note: Promise<Created>; at: number };
 let left: Asked | null = null;
-
-function leftIn(place: string): Asked | null {
-  if (left?.place !== place) return null;
-  return left.made && Date.now() - left.made.at > ARRIVAL_TTL_MS ? null : left;
-}
 
 function focusAtEnd(field: HTMLTextAreaElement | null) {
   if (!field) return;
@@ -99,7 +93,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     }
     return () => {
       active.current = false;
-      if (asked.current && !carry.current) left = asked.current;
+      if (asked.current) left = asked.current;
       cancelAnimationFrame(compositionFrame.current);
       // A composition that began while navigation was already in flight can still have visible preedit text.
       if (carry.current && composingField.current) {
@@ -116,16 +110,16 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     setTransferFailed(false);
     try {
       const place = JSON.stringify([workspaceId, folderId, seedTitle]);
-      const request: Asked = leftIn(place) ?? { place, made: null, note: governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
+      const waiting = left?.place === place && Date.now() - left.at <= ARRIVAL_TTL_MS ? left : null;
+      const request: Asked = waiting ?? { place, at: Date.now(), note: governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
         title: seedTitle ?? "Untitled", markdown: "", ...(folderId ? { parentId: folderId } : {}),
       }) };
       left = null;
       asked.current = request;
-      const result = await request.note;
-      request.made ??= { documentId: result.documentId, at: Date.now() };
+      const result = await request.note.finally(() => { if (left === request) left = null; });
+      asked.current = null;
       if (active.current) setCreated(result);
     } catch (error) {
-      if (left === asked.current) left = null;
       asked.current = null;
       requested.current = false;
       if (active.current) setFailure({ error: governanceFailure(error), recoveryId: crypto.randomUUID() });

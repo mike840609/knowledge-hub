@@ -72,6 +72,22 @@ describe("Phase 4 search repository", () => {
     expect(await search({ terms: ["Runbook", "absent"], workspaceIds: [workspaceId] })).toHaveLength(0);
   });
 
+  it("finds a phrase over the line breaks and indents its words are wrapped at, and shows where", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const lead = "Settled words. ".repeat(20);
+    const add = (title: string, markdown: string) => hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    await add("Wrapped", `${lead}\nThe Rolling\nupdate goes on.`);
+    await add("Indented", "- The rolling\r\n  update goes on.");
+    await add("Apart", "An update that keeps rolling.");
+
+    const rows = await search({ terms: ["rolling update"], workspaceIds: [workspaceId] });
+    expect(rows.map((row) => row.title).sort()).toEqual(["Indented", "Wrapped"]);
+    expect(rows.find((row) => row.title === "Wrapped")!.snippet).toContain("Rolling\nupdate goes on.");
+    // A wildcard in a phrase is a character like any other there too.
+    expect(await search({ terms: ["rolling updat_"], workspaceIds: [workspaceId] })).toHaveLength(0);
+  });
+
   // hub.archiveDocument flips knowledge_documents.status and the document's tree
   // node together (set-document-lifecycle.ts), so this case cannot isolate
   // d.status from n.status — it only proves the pair is hidden as a unit.

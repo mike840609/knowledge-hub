@@ -89,26 +89,22 @@ describe("Create, Back before the note is made, then Create again", () => {
     back(); visit();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
-  it("does so when the note was made meanwhile", async () => {
+  it("makes another once the first was made: that one may have been archived, moved or written in since", async () => {
     visit(); back(); answers[0](made("doc-1")); await settle(); visit(); await settle();
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(navigation.replace).toHaveBeenCalledWith(`/w/ws-${space}/knowledge/src-1/doc-1`);
-  });
-  it("makes another in another folder, once the first was opened, after ten seconds, or when the first failed", async () => {
-    visit(); back(); visit("folder-1");
     expect(fetch).toHaveBeenCalledTimes(2);
-    back(); answers[1](made("doc-1")); await settle();
-    // Opened from the tree: it is no longer a note nobody has seen.
-    takeNewNote("doc-1");
-    visit("folder-1");
-    expect(fetch).toHaveBeenCalledTimes(3);
-    back(); answers[2](made("doc-2")); await settle();
+  });
+  it("makes another when the first has not been answered for ten seconds", async () => {
+    visit(); back();
     const later = Date.now() + 10_001;
     vi.spyOn(Date, "now").mockReturnValue(later);
+    visit();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("makes another in another folder, and when the first failed", async () => {
+    visit(); back(); visit("folder-1");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    back(); answers[1](new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "No" } }), { status: 500 })); await settle();
     visit("folder-1");
-    expect(fetch).toHaveBeenCalledTimes(4);
-    back(); answers[3](new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "No" } }), { status: 500 })); await settle();
-    visit("folder-1");
-    expect(fetch).toHaveBeenCalledTimes(5);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });

@@ -52,6 +52,9 @@ describe("findWikiLinkTrigger", () => {
     expect(findWikiLinkTrigger("[[關於「請假」")).toEqual({ from: 0, query: "關於「請假」" });
     expect(findWikiLinkTrigger("【【關於「請假」")).toEqual({ from: 0, query: "關於「請假」" });
     expect(findWikiLinkTrigger("「請假")).toBeNull();
+    // A title being typed after `[[` may hold them: the link is still the one that was begun.
+    expect(findWikiLinkTrigger("[[公告【【重要")).toEqual({ from: 0, query: "公告【【重要" });
+    expect(findWikiLinkTrigger("[[關於「「請假」」")).toEqual({ from: 0, query: "關於「「請假」」" });
   });
 
   it("gives up on a query too long to be a name", () => {

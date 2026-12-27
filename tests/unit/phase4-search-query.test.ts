@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   highlightSnippet,
   parseSearchQuery,
+  searchPhrase,
   toLikePattern,
   SEARCH_MAX_QUERY_LENGTH,
   SEARCH_MAX_TERMS,
@@ -35,6 +36,17 @@ describe("parseSearchQuery", () => {
     expect(parseSearchQuery('"  SWFP " swfp').terms).toEqual(["SWFP"]);
   });
 
+  it("reads any blanks between the words of a phrase as one", () => {
+    expect(parseSearchQuery('"rolling  update"').terms).toEqual(["rolling update"]);
+    expect(parseSearchQuery('"rolling　\tupdate"').terms).toEqual(["rolling update"]);
+  });
+
+  it("gives the words to look for in titles without the marks", () => {
+    expect(searchPhrase('  "Deploy  Guide" ')).toBe("Deploy Guide");
+    expect(searchPhrase('old "Deploy Guide"')).toBe("old Deploy Guide");
+    expect(searchPhrase('5" pipe')).toBe('5" pipe');
+  });
+
   it("reads a mark that holds no phrase as it was typed", () => {
     expect(parseSearchQuery('"rolling update').terms).toEqual(['"rolling', "update"]);
     expect(parseSearchQuery('name="a b"').terms).toEqual(['name="a', 'b"']);
@@ -50,6 +62,14 @@ describe("parseSearchQuery", () => {
   it("returns no terms for empty or whitespace-only input", () => {
     expect(parseSearchQuery("")).toEqual({ terms: [], tooLong: false });
     expect(parseSearchQuery("   　  ")).toEqual({ terms: [], tooLong: false });
+  });
+});
+
+describe("a phrase in a snippet", () => {
+  it("is marked where the source breaks the line between its words", () => {
+    expect(highlightSnippet("a rolling\nupdate goes", ["rolling update"])).toEqual([
+      { text: "a ", match: false }, { text: "rolling\nupdate", match: true }, { text: " goes", match: false },
+    ]);
   });
 });
 

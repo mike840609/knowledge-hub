@@ -4,7 +4,7 @@ import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCt
 import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, paragraphSchema } from "@milkdown/kit/preset/commonmark";
+import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, paragraphSchema, syncHeadingIdPlugin } from "@milkdown/kit/preset/commonmark";
 import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule } from "@milkdown/kit/preset/gfm";
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
@@ -15,6 +15,7 @@ import { detailsPlugins, detailsRemark } from "./details-node";
 import { focusWriting } from "./focus-writing";
 import { endStaleComposition } from "./stale-composition";
 import { formatMark, configureFormatStringify } from "./format-mark";
+import { headingIds } from "./heading-ids";
 import { readerHints } from "./reader-hints";
 import { codeBlockBackspace, liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
 import { flipNearestDetails, handleDetailsDeleteKey, inToggleTitle } from "./details-toggle";
@@ -91,6 +92,7 @@ const commonmarkWithLocalSchemas = commonmark.flatMap(plugin => {
   if (plugin === paragraphSchema[1]) return [linkedParagraph[1]];
   if (plugin === codeBlockSchema[0]) return [linkedCodeBlock[0]];
   if (plugin === codeBlockSchema[1]) return [linkedCodeBlock[1]];
+  if (plugin === syncHeadingIdPlugin) return [headingIds];
   return [plugin];
 });
 

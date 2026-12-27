@@ -3,7 +3,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { evaluateWorkspaceCapabilities } from "@/modules/workspaces/application/workspace-authorization";
 import type { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { parseSearchFilters, hasSearchFilters, type SearchFilterInput } from "../domain/search-filters";
-import { parseSearchQuery } from "../domain/search-query";
+import { parseSearchQuery, searchPhrase } from "../domain/search-query";
 import type { KnowledgeSearchRow } from "../ports/knowledge-search-repository";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
@@ -65,7 +65,7 @@ export class KnowledgeSearchService {
           );
       const rows = await repositories.search.search({
         terms: parsed.terms,
-        phrase: input.q.trim().replace(/\s+/g, " "),
+        phrase: searchPhrase(input.q),
         filters,
         workspaceIds,
         sourceId: input.sourceId ?? null,

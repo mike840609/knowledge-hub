@@ -157,15 +157,21 @@ web page) is pasted as before, and dropped into a field as before. A drop that s
   said "1 lines". The break is not counted, and the words fit the number.
 - **Full-width keys.** A Chinese keyboard types `／`, `【【` or `「「` on the keys of `/` and `[[`. They open the block list
   and the page list under the same rules. A pick replaces them, so what is saved is the block, or `[[Title]]`. Left
-  alone they stay as typed: `「「` are also quotation marks, and `【【x】】` is not made a link.
+  alone they stay as typed: `「「` are also quotation marks, and `【【x】】` is not made a link. Inside a `[[` being
+  written they are part of the title.
 - **A phrase in quotation marks** (`"rolling update"`, `“…”`) found nothing, since the marks were part of the words
-  looked for. What stands between them is one term. Marks that hold no phrase of their own (`5" pipe`) are still text.
-  Amends the Phase 4 query rules.
-- **Create, Back, Create again** on a slow connection left an empty note beside the one opened. The second Create opens
-  the note the first one asked for, when it is for the same place, was not opened meanwhile, and is not older than ten
-  seconds.
+  looked for. What stands between them is one term, also where the source wraps the line between its words. Marks that
+  hold no phrase of their own (`5" pipe`) are still text. Amends the Phase 4 query rules.
+- **Create, Back, Create again** on a slow connection left an empty note beside the one opened. The second Create waits
+  for the note the first one asked for, when it is for the same place, still on its way, and was asked for no more than
+  ten seconds before. One already made may have been archived, moved or written in, so then another is made.
 - **Sharing with specific people** puts the caret in the field for people once that choice is pressed. From the arrow
   keys the choice is still being made, so the focus stays on it.
+- **A page of thousands of headings** (3000 in 206 KB) took about ten seconds to open and 157 ms a key. Two causes,
+  both growing with the square of the page. One style ended in `~ *`, so the browser went back over every sibling before
+  every element; it asks for the column first now. And each heading had a decoration for its anchor, beside the other
+  anchor Milkdown kept in the node; the node holds the reader's anchor now, and nothing else does. The same page opens
+  in about five seconds and takes about 45 ms a key. What is left grows with the page, and is mostly styles.
 
 ## Testing
 
@@ -194,5 +200,7 @@ Part 3:
 Part 4:
 
 - Unit: the nearest page in every position; the search terms; both lists opened by full-width keys on the rendered
-  editor, and the links a saved document then holds; the counted changes; one request for two Creates; where the focus is.
-- Browser: each of them on the built app, except the counted changes.
+  editor, and the links a saved document then holds; the counted changes; one request for two Creates; where the focus
+  is; heading anchors after 200 random edits, and that a key builds no decoration for them; no style that ends in `~ *`.
+- Integration: a phrase wrapped over lines, and a quoted title ranked first.
+- Browser: each of them on the built app, except the counted changes. The times above were taken by hand.

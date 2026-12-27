@@ -14,13 +14,19 @@ export type ParsedSearchQuery = { terms: string[]; tooLong: boolean };
  */
 const TERM = /(?<!\S)(?:"([^"]*[^"\s][^"]*)"|“([^“”]*[^“”\s][^“”]*)”)(?!\S)|\S+/g;
 
+/** The terms as typed, without the marks around a phrase; any blanks inside one read as a space. */
+const pieces = (raw: string) => Array.from(raw.matchAll(TERM), ([piece, quoted, curly]) => (quoted ?? curly ?? piece).trim().replace(/\s+/g, " "));
+
+/** What a title is compared with as a whole. */
+export const searchPhrase = (raw: string): string => pieces(raw).join(" ");
+
 /** Terms are ANDed by the caller; JavaScript's `\s` already covers U+3000. */
 export function parseSearchQuery(raw: string): ParsedSearchQuery {
   if (raw.length > SEARCH_MAX_QUERY_LENGTH) return { terms: [], tooLong: true };
   const seen = new Set<string>();
   const terms: string[] = [];
-  for (const [piece, quoted, curly] of raw.matchAll(TERM)) {
-    const term = (quoted ?? curly ?? piece).trim().slice(0, SEARCH_MAX_TERM_LENGTH);
+  for (const piece of pieces(raw)) {
+    const term = piece.slice(0, SEARCH_MAX_TERM_LENGTH);
     const key = term.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
@@ -49,7 +55,8 @@ export type SnippetSegment = { text: string; match: boolean };
 export function highlightSnippet(snippet: string, terms: readonly string[]): SnippetSegment[] {
   const needles = terms.filter((term) => term.length > 0).map((term) => term.toLowerCase());
   if (needles.length === 0) return [{ text: snippet, match: false }];
-  const haystack = snippet.toLowerCase();
+  // A phrase may be broken over lines in the source, as the reader's page does not show.
+  const haystack = snippet.toLowerCase().replace(/\s/g, " ");
   const segments: SnippetSegment[] = [];
   let index = 0;
   while (index < snippet.length) {

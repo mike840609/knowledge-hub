@@ -59,6 +59,18 @@ describe("Phase 4 search authorization", () => {
     expect(result.hits[0].workspaceId).toBe(workspaceId);
   });
 
+  it("puts the page a quoted title names first, as it does without the marks", async () => {
+    const workspaceId = await createWorkspaceWithDocument({ owner: member, needle: "Deploy Guide" });
+    const unitOfWork = new MariaDbUnitOfWork(pool);
+    const [source] = await pool.query<{ id: string }[]>("SELECT id FROM knowledge_sources WHERE workspace_id = ?", [workspaceId]);
+    const hub = new HubKnowledgeCommandServiceImpl(unitOfWork);
+    for (const title of ["Deploy Guide", "Notes on the Deploy Guide change"]) await hub.createDocument(callerFromIdentity(member), { sourceId: source.id, parentId: null, title, markdown: "x", metadata: {} });
+    for (const q of ["Deploy Guide", '"Deploy Guide"']) {
+      const { hits } = await service().search(callerFromIdentity(member), { q, scope: { kind: "workspace", workspaceId } });
+      expect(hits.map((hit) => hit.title), q).toEqual(["Deploy Guide", "Notes on the Deploy Guide change", "Shared 文件"]);
+    }
+  });
+
   it("hides a non-member's workspace behind a non-enumerating not-found", async () => {
     const needle = `needle${uuidv7().slice(0, 8)}`;
     const workspaceId = await createWorkspaceWithDocument({ owner: member, needle });
