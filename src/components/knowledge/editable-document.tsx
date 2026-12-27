@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { documentViewPath } from "@/lib/hub-paths";
+import { requestPageLock } from "./page-lock-request";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
@@ -17,7 +19,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
-import { governanceFailure, governanceRequest, GovernanceError, GovernanceRequestError, transientSaveFailure } from "@/components/workspaces/governance-error";
+import { governanceFailure, governanceRequest, GovernanceError, GovernanceRequestError, isSignInExpired, transientSaveFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
@@ -476,8 +478,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     };
     const visibility = () => {
       if (document.visibilityState === "hidden") sendNow();
-      else { writer.retryNow(); catchUp(); }
+      else { signedInAgain(); writer.retryNow(); catchUp(); }
     };
+    // Signing in again happens in another tab or window, so coming back to this one is when to try again.
+    const signedInAgain = () => { if (writer.error && isSignInExpired(governanceFailure(writer.error))) void writer.retry(); };
     const online = () => writer.retryNow();
     // Until no word is being composed: at once, or after the end of it has been handled here. A page left meanwhile
     // has no more words to wait for.
@@ -521,6 +525,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     window.addEventListener("beforeunload", unload);
     window.addEventListener("online", online);
     document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("focus", signedInAgain);
     for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, pressEnded, true);
     // Not captured: a captured blur is any element's, and a press moves focus.
     window.addEventListener("blur", pressEnded);
@@ -542,6 +547,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       window.removeEventListener("online", online);
       window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
       document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("focus", signedInAgain);
       for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, pressEnded, true);
       window.removeEventListener("blur", pressEnded);
     };
@@ -679,9 +685,16 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The page was locked while this editor was open (page lock design): its next save was refused. The text stays
   // here and in the drafts, and the editor stops taking more of it, since none of it could be saved.
   const lockedOut = error?.code === "DOCUMENT_LOCKED";
+  // The same for a page archived meanwhile (operation gaps design, part 2).
+  const archivedOut = error?.code === "DOCUMENT_ARCHIVED";
+  const signedOut = isSignInExpired(error);
+  // Why the page could not be unlocked or restored, until its save goes through.
+  const [reopening, setReopening] = useState(false);
+  const [notReopened, setNotReopened] = useState<GovernanceFailure | null>(null);
+  useEffect(() => { if (!error) setNotReopened(null); }, [!error]);
   const dirty = !!writer?.dirty || pending.current;
   const writable = loaded && authorization.current;
-  const editable = writable && !lockedOut && !importing;
+  const editable = writable && !lockedOut && !archivedOut && !importing;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
   const status = !loaded ? "loading" : recovery ? "recovery" : error ? "error" : writer?.status === "saving" ? "saving" : dirty ? "pending" : "saved";
   // The page below already explains the recovery in full; the header's slot stays one short word.
@@ -829,8 +842,31 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     discardingRef.current = true;
     queue.current?.dispose();
     clearDraft(browserDraftStorage(), keyRef.current);
-    void persistent.current?.clear().then(() => { if (alive.current) window.location.reload(); });
-    if (!persistent.current) window.location.reload();
+    const { workspaceId, sourceId, documentId } = detail.inspectorData;
+    // An archived page answers only where archived pages are shown; its own address is a 404 by now.
+    const load = () => {
+      if (archivedOut) window.location.assign(documentViewPath({ workspaceId, sourceId, documentId, includeArchived: true }));
+      else window.location.reload();
+    };
+    void persistent.current?.clear().then(() => { if (alive.current) load(); });
+    if (!persistent.current) load();
+  }
+
+  /** The page was locked or archived while it was open: puts that right, then saves what waits here. */
+  async function reopenAndSave() {
+    const { documentId } = detail.inspectorData;
+    setReopening(true);
+    setNotReopened(null);
+    try {
+      if (archivedOut) await governanceRequest(`/api/documents/${documentId}/restore`, "POST");
+      else await requestPageLock(documentId, false);
+      await queue.current?.retry();
+      if (alive.current) router.refresh();
+    } catch (failure) {
+      if (alive.current) setNotReopened(governanceFailure(failure));
+    } finally {
+      if (alive.current) setReopening(false);
+    }
   }
 
   function compareChanges() {
@@ -852,14 +888,20 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
     {error && <div className="mb-3">
       {/* A conflict is said once, in the reader's words; the server's wording would say it again. */}
-      <GovernanceError error={conflict ? { ...error, message: "Someone updated this document." } : error} />
+      <GovernanceError error={conflict ? { ...error, message: "Someone updated this document." }
+        : archivedOut ? { ...error, message: "This page was archived while you were editing." }
+        : lockedOut ? { ...error, message: "This page was locked while you were editing." } : error} />
       {conflict ? <p className="text-body-sm">Your text is still here. Compare the two versions before saving.</p> : null}
-      {lockedOut ? <p className="text-body-sm">This page was locked while you were editing. Your text is still here and has not been saved. Download your changes, or unlock the page and retry.</p> : null}
+      {lockedOut || archivedOut ? <p className="text-body-sm">Your text is still here and has not been saved. {lockedOut ? "Unlock" : "Restore"} the page to save it, or download your changes.</p> : null}
+      {signedOut ? <p className="text-body-sm">Your text is kept here. Saving goes on when you come back to this tab.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
       <div className="flex flex-wrap items-center gap-2">
-        {!conflict && <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>}
-        <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
+        {(lockedOut || archivedOut) && <Button variant="secondary" disabled={!writable || reopening} onClick={() => void reopenAndSave()}>{lockedOut ? "Unlock and save" : "Restore and save"}</Button>}
+        {!conflict && <Button variant="link" disabled={!writable || reopening} onClick={() => void writer?.retry()}>Retry save</Button>}
+        {/* Signed out, there is no latest version to load: only the text would be lost. */}
+        {!signedOut && <Button variant="link" disabled={reopening} onClick={() => setDiscarding(true)}>{archivedOut ? "Open archived page" : "Load latest version"}</Button>}
       </div>
+      <GovernanceError error={notReopened} />
     </div>}
     {(error || recovery) && <div className="flex flex-wrap items-center gap-2">
       {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>

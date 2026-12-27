@@ -68,8 +68,8 @@ test("an editor open when the page is locked elsewhere keeps its text, stops tak
   await editor.fill("Words typed after the lock.");
   expect((await refusedSave).status()).toBe(409);
 
-  await expect(main.getByRole("alert")).toContainText("This page is locked. Unlock it to make changes.");
-  await expect(main.getByText("This page was locked while you were editing. Your text is still here and has not been saved.")).toBeVisible();
+  await expect(main.getByRole("alert")).toHaveText("This page was locked while you were editing.");
+  await expect(main.getByText("Your text is still here and has not been saved. Unlock the page to save it, or download your changes.")).toBeVisible();
   await expect(main.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "error");
   // The text is kept, and the editor takes no more of it.
   await expect(editor).toContainText("Words typed after the lock.");

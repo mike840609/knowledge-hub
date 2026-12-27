@@ -54,9 +54,22 @@ export async function governanceRequest<T>(
   return data as T;
 }
 export function governanceFailure(error: unknown): GovernanceFailure {
-  return error instanceof GovernanceRequestError
-    ? error.failure
-    : { code: "REQUEST_FAILED", message: "Unable to connect. Please try again." };
+  if (!(error instanceof GovernanceRequestError)) return { code: "REQUEST_FAILED", message: "Unable to connect. Please try again." };
+  // Where only words fit (a toast), they say how to get back in; `GovernanceError` has the link itself.
+  if (isSignInExpired(error.failure)) return { ...error.failure, message: "Your sign-in has expired. Reload the page to sign in again." };
+  return error.failure;
+}
+/** The session ended while the page was open: nothing here works until the reader signs in again. */
+export function isSignInExpired(failure: { code: string } | null): boolean {
+  return failure?.code === "AUTH_REQUIRED";
+}
+/** The way back in from a page that holds something: another tab, so what is typed here stays. */
+export function SignInAgain() {
+  return <>
+    Your sign-in has expired.{" "}
+    <a href="/login" target="_blank" rel="noopener noreferrer" className="kh-focus-ring rounded-md font-medium text-kh-link underline decoration-kh-link underline-offset-2">Sign in again</a>
+    {" "}in a new tab, then come back here and try again.
+  </>;
 }
 /** The tree's own refusals have a sentence of their own (daily-driver spec §7.1); a form that files a document into a folder shows it too. */
 const TREE_CODES: ReadonlySet<string> = new Set(["INVALID_PARENT", "FOLDER_NOT_EMPTY", "TREE_CYCLE", "CROSS_SOURCE_MOVE"]);
@@ -64,7 +77,9 @@ const TREE_CODES: ReadonlySet<string> = new Set(["INVALID_PARENT", "FOLDER_NOT_E
 export function GovernanceError({ error }: { error: GovernanceFailure | null }) {
   if (!error) return null;
   const message =
-    TREE_CODES.has(error.code)
+    isSignInExpired(error)
+      ? <SignInAgain />
+      : TREE_CODES.has(error.code)
       ? organizeFailure(error)
       : error.code === "NOT_FOUND"
       ? "This resource is not available."

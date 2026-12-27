@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Date | 2026-12-27 |
-| Status | Part 1 implemented; parts 2–4 planned |
-| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions) |
+| Status | Parts 1 and 2 implemented; parts 3 and 4 planned |
+| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown) |
 | Contract | `frontend-design-language.md` |
 
 ## Why
@@ -74,6 +74,36 @@ The page now refreshes itself on that refusal, says "This document has changed s
 comparison now shows its current version. Review it, then restore again.", and the button works again. It does not
 restore by itself: what would be replaced is no longer what the reader looked at.
 
+## Part 2: a save that stops
+
+### Found
+
+Three refusals left the writer looking at their unsaved text with no way on from that page:
+
+- **The sign-in expired** (a session lasts seven days). The page said "Sign in required." and had no sign-in; Quick
+  search said "Search is unavailable. Try the full search page."
+- **The page was archived elsewhere.** "Load latest version" reloaded an address that is a 404 for an archived page.
+- **The page was locked elsewhere.** The page said to unlock it, and had no button that does.
+
+### Decision
+
+**An expired sign-in says so, with the link.** "Your sign-in has expired. Sign in again in a new tab, then come back here
+and try again." It is one sentence for every form that shows a request's refusal (`GovernanceError`) and for Quick
+search. A new tab, because signing in here would take the page, and what is typed in it, away. A toast, which holds no
+link, says to reload the page.
+
+**The editor goes on by itself.** The text stays and more can be typed. When the reader comes back to the tab or the
+window, the save is tried again; if they are still signed out it says so again. "Load latest version" is not offered:
+signed out there is nothing to load, and the text would be lost for it.
+
+**Locked or archived: one press puts it right and saves.** "Unlock and save" and "Restore and save" stand first, beside
+"Retry save" and "Download my changes". Either is the same request the page's menu makes, so the server judges it the
+same way; if it is refused, the reason is shown there and the text stays. While the page is archived the editor takes no
+more text, as it already did while locked. "Load latest version" becomes "Open archived page", which opens where
+archived pages are shown, with Restore in its menu.
+
+It does not unlock or restore without being asked: somebody locked or archived the page on purpose.
+
 ## Testing
 
 Every item starts from a test that fails. Part 1:
@@ -84,3 +114,9 @@ Every item starts from a test that fails. Part 1:
   waited for, endless typing is not; the restore's second press carries the refreshed revision.
 - Browser, on the rendered editor: type, then at once Duplicate, Download, Archive and Copy for Agent with the save held
   back; a refused save stops each; a restore refused by a later save succeeds on the second press.
+
+Part 2:
+
+- Unit: the sentence and its link, and in a toast; Quick search's answer to a 401; the open page with a save refused by
+  each of the three: what it says, what it sends, and that a refused restore keeps the text.
+- Browser: each of the three on the rendered editor, ending with the text on the server.
