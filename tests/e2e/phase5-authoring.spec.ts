@@ -43,14 +43,14 @@ async function gotoKnowledgeReadyToUpload(page: Page, workspaceId: string) {
   // A temporary value proves the controlled input and submit handler are
   // wired after hydration without creating a document.
   await title.fill("Hydration probe");
-  await expect(page.getByRole("button", { name: "Create document" })).toBeEnabled(ROUND_TRIP);
+  await expect(page.getByRole("button", { name: "Create document", exact: true })).toBeEnabled(ROUND_TRIP);
   await title.fill("");
 }
 
 test("creates a document in My Space", async ({ page }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("My First Note");
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
 
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("My First Note", ROUND_TRIP);
@@ -59,7 +59,7 @@ test("creates a document in My Space", async ({ page }) => {
 test("edits a hub-managed document and records a second revision", async ({ page }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Editable Note");
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Editable Note", ROUND_TRIP);
 
@@ -85,7 +85,7 @@ test("after a save, the sidebar names the document by its new title", async ({ p
   const after = `Tree Title After ${run}`;
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill(before);
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(before, ROUND_TRIP);
   // Creating navigates to the new document too, and the tree must gain its row.
@@ -131,7 +131,7 @@ test("never shows Edit on source-managed content", async ({ page }) => {
 test("a stale second editor gets a conflict, keeps their input, and does not overwrite the winner", async ({ page, browser }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Conflict Note");
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Conflict Note", ROUND_TRIP);
   const documentUrl = page.url();
@@ -172,7 +172,7 @@ test("a stale second editor gets a conflict, keeps their input, and does not ove
 test("the editor cannot accept changes before hydration", async ({ page, browser }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
   await newTitle(page).fill("Pre-hydration Note");
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("Pre-hydration Note", ROUND_TRIP);
   const documentUrl = page.url();

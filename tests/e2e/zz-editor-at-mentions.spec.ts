@@ -75,7 +75,7 @@ test.describe("the `@` list", () => {
     await page.keyboard.type(" first.");
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     expect(markdown).toContain(`Read [[${stamp} Runbook]] first.`);
     expect(markdown).not.toContain("\\[");
@@ -103,7 +103,7 @@ test.describe("the `@` list", () => {
     await expect(surface.locator("p").first()).toHaveText(`Due ${tomorrow}, done 2026-12-01.`);
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     expect(markdown).toContain(`Due ${tomorrow}, done 2026-12-01.`);
     expect(markdown).not.toContain("[[");

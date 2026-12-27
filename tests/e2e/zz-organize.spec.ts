@@ -310,8 +310,8 @@ test.describe("what cannot be done", () => {
     await form.getByLabel("Title", { exact: true }).fill(unique("Nowhere"));
     await (await showMarkdown(form)).fill("x");
     const accessChecks = await countAccessChecks(page);
-    await page.getByRole("button", { name: "Create document" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "The destination folder no longer exists, or has been archived." })).toBeVisible(ROUND_TRIP);
+    await page.getByRole("button", { name: "Create document", exact: true }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "That folder no longer exists, or has been archived." })).toBeVisible(ROUND_TRIP);
     await expect(page).toHaveURL(new RegExp(`${newUrl.replace(/[?&]/g, "\\$&")}$`));
     // A refusal about the tree says nothing about the caller's access, so it does not ask for a re-check.
     expect(await accessChecks()).toBe(0);

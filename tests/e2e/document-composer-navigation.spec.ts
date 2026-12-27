@@ -84,7 +84,7 @@ test("typing Markdown syntax writes a heading and a list, and Create saves it", 
   const source = await showMarkdown(composer(page));
   await expect(source).toHaveValue(`# ${title}\n\n- one\n- two\n\n**x**\n`);
 
-  await composer(page).getByRole("button", { name: "Create document" }).click();
+  await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: title, exact: true })).toBeVisible(ROUND_TRIP);
 });
 
@@ -213,7 +213,7 @@ test("a new document can be named by its H1 alone", async ({ page }) => {
   const source = await showMarkdown(form);
   await source.fill(`# ${title}\n\nbody`);
   await expect(form.getByLabel("Title", { exact: true })).toHaveCount(0);
-  await form.getByRole("button", { name: "Create document" }).click();
+  await form.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page.getByRole("treeitem", { name: title, exact: true })).toBeVisible(ROUND_TRIP);
 });
 
@@ -244,7 +244,7 @@ test("an upload in flight disables Create, so the two cannot race", async ({ pag
     mimeType: "text/markdown",
     buffer: Buffer.from(`# ${title}\n\nbody`, "utf8"),
   });
-  await expect(form.getByRole("button", { name: "Create document" })).toBeDisabled();
+  await expect(form.getByRole("button", { name: "Create document", exact: true })).toBeDisabled();
 
   release();
   await expect(page.getByRole("treeitem", { name: title, exact: true })).toBeVisible(ROUND_TRIP);
@@ -270,7 +270,7 @@ test("a create in flight reads Creating…, so the save looks busy", async ({ pa
     await route.continue();
   });
 
-  await form.getByRole("button", { name: "Create document" }).click();
+  await form.getByRole("button", { name: "Create document", exact: true }).click();
   const busy = form.getByRole("button", { name: "Creating…" });
   await expect(busy).toBeVisible();
   await expect(busy).toBeDisabled();

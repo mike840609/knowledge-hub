@@ -152,7 +152,7 @@ test.describe("wikilinks in the rendered editor", () => {
     await expect(surface.locator("p").first()).toHaveText(`See ${target} for details.`);
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     expect(markdown).toContain(`See [[${target}]] for details.`);
     expect(markdown).not.toContain("\\[");

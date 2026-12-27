@@ -119,7 +119,7 @@ test.describe("the `[[` list", () => {
     await expect(surface.locator("p").first()).toHaveText(`See ${stamp} Kubernetes upgrade for the plan.`);
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     expect(markdown).toContain(`See [[${stamp} Kubernetes upgrade]] for the plan.`);
     expect(markdown).not.toContain("\\[");
@@ -146,7 +146,7 @@ test.describe("the `[[` list", () => {
     await page.keyboard.press("Enter");
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     const markdown = sentMarkdown(await created);
     for (const url of [newer, older]) expect(markdown).toContain(`[[kh:doc:${url.split("/").at(-1)}|${title}]]`);
 
@@ -311,7 +311,7 @@ test.describe("the `[[` list", () => {
     await expect(page.locator(".kh-wikilink-suggest")).toBeHidden();
 
     const created = nextWrite(page, "POST");
-    await composer(page).getByRole("button", { name: "Create document" }).click();
+    await composer(page).getByRole("button", { name: "Create document", exact: true }).click();
     expect(sentMarkdown(await created)).toContain(`[[${stamp} Note]]`);
     await expect(page).not.toHaveURL(/\/new(?:\?.*)?$/, ROUND_TRIP);
     await expectBacklinkFrom(page, targetUrl);

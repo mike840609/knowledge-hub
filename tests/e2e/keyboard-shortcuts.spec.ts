@@ -82,7 +82,7 @@ async function editOwnNote(page: Page, title: string) {
   const field = page.locator("main").getByLabel("Title", { exact: true });
   await expect(field).toBeEditable(ROUND_TRIP);
   await field.fill(title);
-  await page.getByRole("button", { name: "Create document" }).click();
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page).not.toHaveURL(/\/knowledge\/new(?:\?.*)?$/, ROUND_TRIP);
   const titleField = page.getByRole("textbox", { name: "Title", exact: true });
   await expect(titleField).toHaveValue(title, ROUND_TRIP);

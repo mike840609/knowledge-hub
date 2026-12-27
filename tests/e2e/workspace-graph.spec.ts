@@ -27,8 +27,8 @@ async function createMySpaceDocument(page: Page, title: string, body: string): P
   const form = page.locator("main");
   await form.getByLabel("Title", { exact: true }).fill(title);
   await (await showMarkdown(form)).fill(body);
-  await expect(page.getByRole("button", { name: "Create document" })).toBeEnabled(ROUND_TRIP);
-  await page.getByRole("button", { name: "Create document" }).click();
+  await expect(page.getByRole("button", { name: "Create document", exact: true })).toBeEnabled(ROUND_TRIP);
+  await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page.locator("article").first()).toBeVisible(ROUND_TRIP);
   return { workspaceId, url: page.url(), documentId: new URL(page.url()).pathname.split("/").at(-1)! };
 }
