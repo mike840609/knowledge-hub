@@ -37,6 +37,15 @@ export function documentPath(workspaceId: string, sourceId: string, documentId: 
     : `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
 }
 
+/** An existing personal bookmark can be open while the server emits scoped links: compare it with the short form. */
+export function hrefBeside(pathname: string, href: string): string {
+  return pathname.startsWith("/w/") ? href : href.replace(/^\/w\/[^/]+(?=\/)/, "");
+}
+
+export function isOpenPage(pathname: string, href: string): boolean {
+  return pathname === hrefBeside(pathname, href);
+}
+
 function documentViewQuery(includeArchived: boolean, revisionNo?: number): URLSearchParams {
   const query = new URLSearchParams();
   if (includeArchived) query.set("includeArchived", "true");

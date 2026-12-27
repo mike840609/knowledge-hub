@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { isOpenPage } from "@/lib/hub-paths";
 import { tabClasses, tabListClasses } from "@/components/ui/tab";
 
 export type NavTab = { href: string; label: string };
@@ -23,7 +24,7 @@ export function NavTabs({ label, tabs }: { label: string; tabs: readonly NavTab[
   return (
     <nav aria-label={label} className={tabListClasses}>
       {tabs.map((tab) => {
-        const active = pathname === tab.href;
+        const active = isOpenPage(pathname, tab.href);
         return (
           <Link
             key={tab.href}

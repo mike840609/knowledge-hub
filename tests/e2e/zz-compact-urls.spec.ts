@@ -192,3 +192,57 @@ test("rollback keeps issued links readable and produces scoped editor links on t
     server.kill("SIGTERM");
   }
 });
+
+for (const width of [1440, 390]) {
+  test(`opening a note over a slow connection shows its skeleton at once: ${width}px`, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const start = await note(request);
+    const destination = await note(request);
+    let prefetched = false;
+    page.on("response", response => {
+      if (new URL(response.url()).pathname === destination.path && response.request().headers()["next-router-prefetch"]) prefetched = true;
+    });
+    let release = () => {};
+    const held = new Promise<void>(resolve => { release = resolve; });
+    // Hold the navigation only. The prefetched loading boundary is what the click has to show.
+    await page.route(`**${destination.path}?*`, async route => {
+      if (!route.request().headers()["next-router-prefetch"]) await held;
+      await route.continue();
+    });
+    await page.goto(start.path);
+    const title = page.getByRole("textbox", { name: "Title", exact: true });
+    await expect(title).toHaveValue(start.title);
+    if (width < 1024) await page.getByRole("button", { name: "Open menu", exact: true }).click();
+    const explorer = width < 1024 ? page.getByRole("dialog") : page.getByRole("complementary", { name: "Knowledge explorer" });
+    const link = await revealAppendedNote(explorer, destination.title);
+    if (width < 1024) await link.scrollIntoViewIfNeeded();
+    else await link.hover();
+    await expect.poll(() => prefetched, { timeout: 15_000 }).toBe(true);
+    await link.click();
+    await expect(page.getByRole("status").filter({ hasText: "Loading document" })).toBeVisible();
+    await expect(page).toHaveURL(destination.path);
+    await expect(title).toHaveCount(0);
+    release();
+    await expect(title).toHaveValue(destination.title);
+  });
+}
+
+test("a note that cannot be opened answers 404 although its page has a loading skeleton", async ({ page, request }) => {
+  const doc = await note(request);
+  expect((await request.get(doc.path)).status()).toBe(200);
+  expect((await request.get(`/d/${urlCode(crypto.randomUUID())}`)).status()).toBe(404);
+  expect((await request.post(`/api/documents/${doc.documentId}/archive`)).ok()).toBe(true);
+  const archived = await page.goto(doc.path);
+  expect(archived?.status()).toBe(404);
+  await expect(page.getByText("Not found or no access", { exact: true })).toBeVisible();
+  // The refusal keeps the workspace around it.
+  await expect(page.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible();
+  expect((await request.get(doc.path + "?includeArchived=true")).status()).toBe(200);
+});
+
+test("a short bookmark marks its tab while the server emits scoped links", async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${process.env.KM_E2E_PORT ?? "3101"}/tasks`);
+  const current = page.getByRole("navigation", { name: "Agents" }).locator('[aria-current="page"]');
+  await expect(current).toHaveCount(1);
+  await expect(current).toHaveAttribute("href", /^\/w\/[^/]+\/tasks$/);
+});
