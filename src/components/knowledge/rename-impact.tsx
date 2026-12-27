@@ -80,7 +80,7 @@ export function RenameImpact({ documentId, previous, title, saved, onAnswered }:
       to = now.title;
       if (to === UNTITLED || (now.total > 0 && now.updatable === 0)) return;
       const { updated, skipped } = await updateTitleLinks(documentId, { from: previous, to }, (count) => { done = count; setProgress(count); });
-      const pages = refusedPages(skipped);
+      const pages = refusedPages(skipped, view);
       const message = updatedMessage(updated, pages.length);
       if (pages.length === 0) {
         toast({ message });

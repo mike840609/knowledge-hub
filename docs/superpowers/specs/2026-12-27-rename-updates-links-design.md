@@ -74,7 +74,9 @@ only when there is a link to update or one that cannot be.
 - **It stays until it is answered.** The box compares with the title the page had when it was opened, or when the box was
   last answered. A refresh does not end it, and renaming twice (A → B → C) still offers A → C.
 - **Leaving the page without answering** shows a toast on the next page: `5 documents still link to “Old plan”.` with
-  **Update links**, when at least one can be updated. The toast lasts 9 seconds, as every toast with an action does.
+  **Update links**, when at least one can be updated. The toast lasts 9 seconds, as every toast with an action does. What it
+  could not update it counts afterwards, locked and synced pages included, since it named none before. An update still
+  running when the page is left goes first; the toast then asks only if the page was renamed again meanwhile.
 - **Restoring an older version** with another title is a rename too, and shows the same toast on arrival.
 - A page left without a title ("Untitled") is not offered as a new name: the box says "Give this page a title to update
   the links."
@@ -110,7 +112,8 @@ the new version over, as it does one saved in another tab. (Changed while planni
 way is less to go wrong.)
 
 **A linking page named by its own H1** (`# About [[Old plan]]`) takes its title from the changed H1, as it would if the
-reader had edited it. This cannot start a second round: a title holding brackets cannot be linked by title.
+reader had edited it. An H1 that did not change leaves the title alone. This cannot start a second round: a title
+holding brackets cannot be linked by title.
 
 ## 3. How it is written
 

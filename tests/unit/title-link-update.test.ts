@@ -71,17 +71,28 @@ it.each([
   expect(toast).not.toHaveBeenCalled();
 });
 
-it("offers nothing while the same page's links are being updated", async () => {
+it("counts the locked and synced pages it leaves: nobody was told of them before", async () => {
+  fetched.mockResolvedValueOnce(Response.json({ ...view, total: 3 }))
+    .mockResolvedValueOnce(Response.json({ updated: [page("a"), page("b")], skipped: [{ documentId: "c", sourceId: "s", title: "C", reason: "LOCKED" }], next: null }));
+  const toast = vi.fn<(request: ToastRequest) => void>();
+  await offerTitleLinks(toast, "doc", "Old plan");
+  expect(await toast.mock.calls[0][0].undo!.run()).toBe("Updated links in 2 documents. 1 could not be updated.");
+});
+
+it.each([
+  ["written, about the title just written", () => Response.json({ updated: [], skipped: [], next: null }), "New plan"],
+  ["refused, about the title it was to replace", () => refusal("REVISION_CONFLICT"), "Old plan"],
+])("waits for an update under way, then asks: %s", async (_how, outcome, from) => {
   let finish!: (response: Response) => void;
-  fetched.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue(Response.json(view));
-  const running = updateTitleLinks("doc", { from: "Old plan", to: "New plan" });
+  fetched.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; })).mockResolvedValue(Response.json({ ...view, title: "Third" }));
+  const running = updateTitleLinks("doc", { from: "Old plan", to: "New plan" }).catch(() => {});
   const toast = vi.fn();
-  await offerTitleLinks(toast, "doc", "Old plan");
-  expect(toast).not.toHaveBeenCalled();
-  finish(Response.json({ updated: [], skipped: [], next: null }));
-  await running;
-  await offerTitleLinks(toast, "doc", "Old plan");
-  expect(toast).toHaveBeenCalledTimes(1);
+  const offered = offerTitleLinks(toast, "doc", "Old plan");
+  await heard();
+  expect(fetched).toHaveBeenCalledTimes(1);
+  finish(outcome());
+  await Promise.all([running, offered]);
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ message: `2 documents still link to “${from}”.` }));
 });
 
 it("counts documents in words that fit", () => {

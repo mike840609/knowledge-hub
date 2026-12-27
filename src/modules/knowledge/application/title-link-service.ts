@@ -175,8 +175,12 @@ function skipped(page: { documentId: string; sourceId: string; title: string }, 
   return { documentId: page.documentId, sourceId: page.sourceId, title: page.title, reason };
 }
 
-/** A page named by its own H1 takes the title that H1 has now; a title somebody typed, or the metadata's, stays. */
+/**
+ * A page named by its own H1 takes the title that H1 has now; a title somebody typed, or the metadata's, stays. So does
+ * any title when the H1 says what it said: read again from the text alone, `# [Guide][1]` would not be "Guide".
+ */
 function titleAfter({ title, markdown, metadata }: Pick<KnowledgeRevision, "title" | "markdown" | "metadata">, next: string): string {
   const typedTitle = titleFieldValue({ title, markdown, metadataTitle: metadata.title });
-  return resolveAuthoredTitle({ metadataTitle: metadata.title, markdown: next, typedTitle }).title || UNTITLED;
+  const named = (text: string) => resolveAuthoredTitle({ metadataTitle: metadata.title, markdown: text, typedTitle }).title;
+  return named(next) === named(markdown) ? title : named(next) || UNTITLED;
 }

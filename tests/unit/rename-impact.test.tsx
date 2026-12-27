@@ -142,6 +142,18 @@ it("stays with the documents it could not update, and tries them again", async (
   expect(toast).toHaveBeenCalledWith({ message: "Updated links in 1 document." });
 });
 
+it("names a page that was locked since the reader was told what can be updated, and no other locked one", async () => {
+  const locked = linking("Beta", { blocked: "LOCKED" });
+  answers.GET.push(Response.json(view([linking("Alpha"), locked, linking("Gamma")])), Response.json(view([linking("Alpha"), locked, linking("Gamma", { blocked: "LOCKED" })])));
+  const left = (title: string) => ({ documentId: title.toLowerCase(), sourceId: "s", title, reason: "LOCKED" });
+  answers.POST.push(Response.json({ updated: updated("alpha"), skipped: [left("Beta"), left("Gamma")], next: null }));
+  await show();
+  await settle();
+  await press("Update links in 2 documents");
+  expect(answered).not.toHaveBeenCalled();
+  expect([...host.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["Gamma · Locked"]);
+});
+
 it("says why nothing was updated, next to the button, and can be pressed again", async () => {
   answers.GET.push(Response.json(view([linking("Alpha")])), Response.json(view([linking("Alpha")])), Response.json(view([linking("Alpha")])));
   answers.POST.push(refusal("WORKSPACE_BUSY", "This workspace is busy.", 503), Response.json({ updated: updated("alpha"), skipped: [], next: null }));

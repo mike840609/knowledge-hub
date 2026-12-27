@@ -11,8 +11,8 @@ import { rememberReplacement } from "./replaced-revisions";
  */
 
 const address = (documentId: string) => `/api/documents/${documentId}/title-links`;
-/** Pages whose links are being updated: leaving one meanwhile offers nothing, since it is already happening. */
-const underWay = new Set<string>();
+/** Pages whose links are being updated, and the title the links have once that ends: the new one, or the old if it failed. */
+const underWay = new Map<string, Promise<string>>();
 
 export function lookUpTitleLinks(documentId: string, from: string): Promise<TitleLinksView> {
   return governanceRequest<TitleLinksView>(`${address(documentId)}?from=${encodeURIComponent(from)}`);
@@ -22,12 +22,20 @@ export function lookUpTitleLinks(documentId: string, from: string): Promise<Titl
  * Asks again until every page has had its turn. `progress` is told how many are written so far, also before a failure
  * rejects; what is written stays written, and asking again goes on with the rest.
  */
-export async function updateTitleLinks(
+export function updateTitleLinks(
   documentId: string,
   titles: { from: string; to: string },
   progress?: (updated: number) => void,
 ): Promise<{ updated: number; skipped: TitleLinkSkip[] }> {
-  underWay.add(documentId);
+  const run = write(documentId, titles, progress);
+  const ended = run.then(() => titles.to, () => titles.from).finally(() => {
+    if (underWay.get(documentId) === ended) underWay.delete(documentId);
+  });
+  underWay.set(documentId, ended);
+  return run;
+}
+
+async function write(documentId: string, titles: { from: string; to: string }, progress?: (updated: number) => void) {
   const tabs = typeof BroadcastChannel === "function" ? new BroadcastChannel("kh:document-saved") : null;
   const skipped: TitleLinkSkip[] = [];
   let updated = 0;
@@ -45,15 +53,16 @@ export async function updateTitleLinks(
     }
     return { updated, skipped };
   } finally {
-    underWay.delete(documentId);
     tabs?.close();
     if (updated > 0) window.dispatchEvent(new Event("kh:workspace-mutation"));
   }
 }
 
-/** Locked and synced pages are named before the update; only these come as news after it. */
-export function refusedPages(skipped: readonly TitleLinkSkip[]): TitleLinkSkip[] {
-  return skipped.filter((page) => page.reason === "CHANGED" || page.reason === "NOT_WRITTEN");
+/** What comes as news after an update: every page it left, but the locked and synced ones the reader was `told` of before. */
+export function refusedPages(skipped: readonly TitleLinkSkip[], told?: TitleLinksView | null): TitleLinkSkip[] {
+  // Of more pages than the list holds, the reader was told how many are blocked, not which.
+  const known = (page: TitleLinkSkip) => !!told && (told.total > told.pages.length || told.pages.some((one) => one.documentId === page.documentId && one.blocked));
+  return skipped.filter((page) => page.reason === "CHANGED" || page.reason === "NOT_WRITTEN" || !known(page));
 }
 
 export const documents = (count: number) => `${count} ${count === 1 ? "document" : "documents"}`;
@@ -66,9 +75,11 @@ export function updatedMessage(updated: number, refused: number): string {
 /**
  * For a page renamed and no longer on screen: offers the update in a toast, when at least one page can be updated. Never
  * rejects: nobody asked for it, so a failure to look is not reported.
+ *
+ * An update under way goes first. The page may have been renamed again meanwhile, and then the title it wrote is old, too.
  */
-export async function offerTitleLinks(toast: (request: ToastRequest) => void, documentId: string, from: string): Promise<void> {
-  if (underWay.has(documentId)) return;
+export async function offerTitleLinks(toast: (request: ToastRequest) => void, documentId: string, previous: string): Promise<void> {
+  const from = (await underWay.get(documentId)) ?? previous;
   const view = await lookUpTitleLinks(documentId, from).catch(() => null);
   if (!view || view.updatable === 0 || view.title === UNTITLED || underWay.has(documentId)) return;
   toast({

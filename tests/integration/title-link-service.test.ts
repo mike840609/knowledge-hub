@@ -144,6 +144,16 @@ describe("updating them", () => {
     expect(await current(typed.documentId)).toMatchObject({ title: "Typed title", markdown: "# About [[New plan]]" });
   });
 
+  it("leaves the title of a page whose H1 says what it said", async () => {
+    const { documentId, pages } = await renamed("New plan", {
+      Guide: "# [Guide][1]\n\nSee [[Old plan]].\n\n[1]: https://example.com",
+      Untitled: "# Heading\n\nSee [[Old plan]].",
+    });
+    expect((await service.update(owner, documentId, all)).updated).toHaveLength(2);
+    expect(await current(pages.Guide)).toMatchObject({ title: "Guide", markdown: expect.stringContaining("[[New plan]]") });
+    expect(await current(pages.Untitled)).toMatchObject({ title: "Untitled", markdown: expect.stringContaining("[[New plan]]") });
+  });
+
   it("keeps the title an Agent Documents page has in its metadata", async () => {
     const { scope, documentId, pages } = await renamed("New plan", { "From an agent": "# About [[Old plan]]" });
     await pool.query("UPDATE knowledge_sources SET source_role='AGENT_DOCUMENTS' WHERE id=?", [scope.hubSourceId]);

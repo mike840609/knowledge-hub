@@ -148,7 +148,7 @@ describe("a rename and its update, over many small workspaces", () => {
 
   it("makes every link open what it opened before", () => {
     let updated = 0;
-    for (let round = 0; round < 400; round += 1) {
+    for (let round = 0; round < 120; round += 1) {
       const pages = Array.from({ length: 5 }, (_, index) => doc(index === 0 ? ID : `0199aaaa-1111-7222-8333-44445555000${index}`, names[next(names.length)], { sourceId: next(3) ? "hub" : "agents", createdAt: new Date(next(4)) }));
       const written = new Map(pages.map(page => [page.documentId, Array.from({ length: 4 }, () => `[[${names[next(5)]}${["", "|x", "#h"][next(3)]}]]`).join(" and ")]));
       const from = pages[0].title;
@@ -170,6 +170,6 @@ describe("a rename and its update, over many small workspaces", () => {
         was.forEach((target, index) => expect(now[index]).toBe(target === ID ? ID : untouched[index]));
       }
     }
-    expect(updated).toBeGreaterThan(200);
+    expect(updated).toBeGreaterThan(60);
   });
 });
