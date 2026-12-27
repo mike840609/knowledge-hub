@@ -31,13 +31,16 @@ let root: Root;
 let container: HTMLElement;
 /** Settles the open editor's save. */
 let save: { finish: () => void; fail: () => void };
+let saves = 0;
 const answer = (event: Event) => {
   const { documentId, wait } = (event as CustomEvent<DocumentFlushRequest>).detail;
+  if (documentId === "d1") saves += 1;
   if (documentId === "d1") wait(new Promise<void>((resolve, reject) => { save = { finish: resolve, fail: () => reject(new Error("conflict")) }; }));
 };
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   for (const mock of Object.values(mocks)) mock.mockReset();
+  saves = 0;
   mocks.request.mockResolvedValue({ documentId: "copy", backlinks: null });
   window.history.replaceState(null, "", PAGE);
   window.addEventListener(DOCUMENT_FLUSH_EVENT, answer);
@@ -87,6 +90,38 @@ describe.each(CASES)("$id on a page with unsaved words", ({ id, done, expected }
       message: `Your latest changes to this page could not be saved, so it was not ${done}. Save or discard them, then try again.`,
       tone: "danger",
     });
+  });
+});
+
+describe.each(CASES)("$id chosen again while it waits", ({ id, expected }) => {
+  it("happens once, and can be chosen again afterwards", async () => {
+    await choose(id);
+    await choose(id);
+    expect(saves).toBe(1);
+    await act(async () => save.finish());
+    expected();
+    expect(happened()).toBe(id === "document.duplicate" || id === "document.archive" ? 2 : 1);
+    await choose(id);
+    expect(saves).toBe(2);
+  });
+  it("can be chosen again after a refusal", async () => {
+    await choose(id);
+    await act(async () => save.fail());
+    await choose(id);
+    await act(async () => save.finish());
+    expected();
+  });
+  it("says what it waits for when that takes long, and nothing when it does not", async () => {
+    vi.useFakeTimers();
+    try {
+      await choose(id);
+      await act(async () => vi.advanceTimersByTime(500));
+      expect(mocks.toast).not.toHaveBeenCalled();
+      await act(async () => vi.advanceTimersByTime(500));
+      expect(mocks.toast).toHaveBeenCalledExactlyOnceWith({ message: "Saving your latest changes first…" });
+      await act(async () => save.finish());
+      expected();
+    } finally { vi.useRealTimers(); }
   });
 });
 

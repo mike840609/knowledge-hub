@@ -26,6 +26,9 @@ export function archivedDocument(title: string, backlinks: number | null): strin
 export const notSavedFirst = (done: "archived" | "duplicated" | "downloaded" | "copied for an agent") =>
   `Your latest changes to this page could not be saved, so it was not ${done}. Save or discard them, then try again.`;
 
+/** Said when that save takes long enough to look as if nothing happened. */
+export const SAVING_FIRST = "Saving your latest changes first…";
+
 export const restoredDocument = (title: string) => `Restored ${quote(title)}.`;
 export const archivedFolder = (name: string) => `Archived folder ${quote(name)}.`;
 export const restoredFolder = (name: string) => `Restored folder ${quote(name)}.`;

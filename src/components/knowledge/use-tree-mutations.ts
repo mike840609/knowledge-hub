@@ -5,7 +5,7 @@ import { useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { refreshOnArrival, refreshOnArrivalElsewhere } from "@/components/shell/refresh-on-arrival";
 import { RetryableUndoError, useToast } from "@/components/ui/toast";
-import { UnsavedDocumentError, saveOpenEditor } from "./document-flush";
+import { onceSaved } from "./document-flush";
 import { commitSourceTree } from "./source-tree-cache";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 import { governanceFailure, governanceRequest } from "@/components/workspaces/governance-error";
@@ -15,7 +15,6 @@ import {
   archivedFolder,
   createdFolder,
   movedNode,
-  notSavedFirst,
   organizeFailure,
   renamedFolder,
   restoredDocument,
@@ -100,7 +99,6 @@ export function useTreeMutations(workspace?: string): TreeMutations {
     async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
       const href = documentHref(input.sourceId, input.documentId);
       try {
-        if (action === "archive") await saveOpenEditor(input.documentId);
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
         const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
         // Archiving the document that is open leaves the reader on a page that no longer exists for them.
@@ -129,8 +127,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
           refresh();
         }
       } catch (failure) {
-        if (failure instanceof UnsavedDocumentError) toast({ message: notSavedFirst("archived"), tone: "danger" });
-        else failed(failure);
+        failed(failure);
       }
     }
 
@@ -186,6 +183,39 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       finally { sourceArrangements.delete(key); }
     }
 
+    async function duplicate({ documentId, sourceId, title }: { documentId: string; sourceId: string; title: string }, from: string) {
+      try {
+        const created = await governanceRequest<{ documentId: string }>(`/api/documents/${documentId}/duplicate`, "POST");
+        const href = documentPath(workspaceId, sourceId, created.documentId);
+        const originalHref = documentHref(sourceId, documentId);
+        // A copy is opened, as a reader expects from Duplicate, unless they have gone on to another page meanwhile;
+        // the Undo follows it rather than the page it came from, and takes the reader
+        // back to the original when the copy was the page on screen.
+        const opens = window.location.pathname === from;
+        toast({
+          message: `Duplicated “${title}”.`,
+          undo: {
+            label: UNDO_LABEL,
+            run: async () => {
+              await governanceRequest(`/api/documents/${created.documentId}/archive`, "POST");
+              // Undo can outlive the route that started the copy.
+              if (isOpen(href, created.documentId)) {
+                refreshOnArrival(originalHref);
+                router.push(originalHref);
+              } else refresh();
+            },
+          },
+          ...(opens ? { survivesNavigation: true } : { link: { href, label: "Open copy" } }),
+        });
+        if (opens) {
+          refreshOnArrival(href);
+          router.push(href);
+        } else refresh();
+      } catch (failure) {
+        failed(failure);
+      }
+    }
+
     return {
       isSourceArrangementPending: (sourceId) => sourceArrangements.has(`${workspaceId}:${sourceId}`) || staleArrangements.has(`${workspaceId}:${sourceId}`),
       async moveNode({ sourceId, nodeId, label, from, to }, report = "dialog", onRefreshRequested) {
@@ -234,42 +264,11 @@ export function useTreeMutations(workspace?: string): TreeMutations {
         }
         });
       },
-      archiveDocument: (input) => setDocument("archive", input),
+      archiveDocument: (input) => onceSaved("archived", input.documentId, toast, () => setDocument("archive", input)),
       restoreDocument: (input) => setDocument("restore", input),
-      async duplicateDocument({ documentId, sourceId, title }) {
+      duplicateDocument: (input) => {
         const from = window.location.pathname;
-        try {
-          await saveOpenEditor(documentId);
-          const created = await governanceRequest<{ documentId: string }>(`/api/documents/${documentId}/duplicate`, "POST");
-          const href = documentPath(workspaceId, sourceId, created.documentId);
-          const originalHref = documentHref(sourceId, documentId);
-          // A copy is opened, as a reader expects from Duplicate, unless they have gone on to another page meanwhile;
-          // the Undo follows it rather than the page it came from, and takes the reader
-          // back to the original when the copy was the page on screen.
-          const opens = window.location.pathname === from;
-          toast({
-            message: `Duplicated “${title}”.`,
-            undo: {
-              label: UNDO_LABEL,
-              run: async () => {
-                await governanceRequest(`/api/documents/${created.documentId}/archive`, "POST");
-                // Undo can outlive the route that started the copy.
-                if (isOpen(href, created.documentId)) {
-                  refreshOnArrival(originalHref);
-                  router.push(originalHref);
-                } else refresh();
-              },
-            },
-            ...(opens ? { survivesNavigation: true } : { link: { href, label: "Open copy" } }),
-          });
-          if (opens) {
-            refreshOnArrival(href);
-            router.push(href);
-          } else refresh();
-        } catch (failure) {
-          if (failure instanceof UnsavedDocumentError) toast({ message: notSavedFirst("duplicated"), tone: "danger" });
-          else failed(failure);
-        }
+        return onceSaved("duplicated", input.documentId, toast, () => duplicate(input, from));
       },
       archiveFolder: (input) => setFolder("archive", input),
       restoreFolder: (input) => setFolder("restore", input),

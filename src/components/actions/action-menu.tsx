@@ -17,10 +17,9 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { saveOpenEditor } from "@/components/knowledge/document-flush";
+import { onceSaved } from "@/components/knowledge/document-flush";
 import { requestFolderName } from "@/components/knowledge/folder-name-request";
 import { requestMove } from "@/components/knowledge/move-request";
-import { notSavedFirst } from "@/components/knowledge/organize-messages";
 import { requestPeek } from "@/components/knowledge/peek-request";
 import { togglePageLock } from "@/components/knowledge/page-lock-request";
 import { requestNavToggle } from "@/components/shell/nav-toggle";
@@ -85,10 +84,7 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
           requestNavToggle();
           return;
         case "download":
-          void saveOpenEditor(effect.documentId).then(
-            () => startDownload(effect.href),
-            () => toast({ message: notSavedFirst("downloaded"), tone: "danger" }),
-          );
+          void onceSaved("downloaded", effect.documentId, toast, () => startDownload(effect.href));
           return;
         case "navigate":
           // The global import action must open the full page even from a Sources
@@ -96,11 +92,8 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
           if (action.id === "create.import") window.location.assign(effect.href);
           else if (effect.reads) {
             const from = window.location.pathname;
-            void saveOpenEditor(effect.reads).then(
-              // A slow save must not pull back a reader who has gone on to another page.
-              () => { if (window.location.pathname === from) router.push(effect.href); },
-              () => toast({ message: notSavedFirst("copied for an agent"), tone: "danger" }),
-            );
+            // A slow save must not pull back a reader who has gone on to another page.
+            void onceSaved("copied for an agent", effect.reads, toast, () => { if (window.location.pathname === from) router.push(effect.href); });
           }
           else {
             if (isNewNoteHref(effect.href)) bufferTyping();

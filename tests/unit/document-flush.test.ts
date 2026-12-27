@@ -65,7 +65,9 @@ describe("what the open editor does before it answers", () => {
       change: () => {}, saved: () => {},
     });
     const collect = () => { if (state.typed !== undefined) { writer.change(text(state.typed)); state.typed = undefined; } };
-    return { state, writer, written, save: (recover: () => Promise<unknown>) => saveEverything(writer, { collect, recover }) };
+    const save = (recover: () => Promise<unknown>, options: { composed?: () => Promise<void>; once?: boolean } = {}) =>
+      saveEverything(writer, { collect, recover, composed: () => Promise.resolve(), ...options });
+    return { state, writer, written, save };
   }
   const refuse = (message: string) => () => Promise.reject(new Error(message));
 
@@ -105,4 +107,46 @@ describe("what the open editor does before it answers", () => {
     await expect(save(recover)).rejects.toThrow("Finish editing or recovering");
     expect(recover).not.toHaveBeenCalled();
   });
+
+  it("waits for a word being composed with an input method, which holds saving back", async () => {
+    let finish!: () => void;
+    const { state, writer, written, save } = editor([]);
+    writer.pause(true);
+    const saving = save(() => Promise.resolve(), { composed: () => new Promise<void>(resolve => { finish = () => { state.typed = "設計"; writer.pause(false); resolve(); }; }) });
+    expect(await settled(saving)).toBe(false);
+    finish();
+    await saving;
+    expect(written).toEqual(["設計"]);
+  });
+
+  /** Somebody who never stops typing: there is always another word by the time a save returns. */
+  function tireless(once?: boolean) {
+    const page = editor([]);
+    let words = 0;
+    const type = () => { page.state.typed = `${++words} words`; };
+    type();
+    const original = page.writer.saveCurrent.bind(page.writer);
+    page.writer.saveCurrent = async (options) => { const revision = await original(options); type(); return revision; };
+    return { ...page, saving: page.save(() => Promise.resolve(), { once }) };
+  }
+  it("does not hold an action for as long as somebody goes on typing", async () => {
+    const { saving, written } = tireless();
+    await saving;
+    expect(written).toEqual(["1 words", "2 words", "3 words"]);
+  });
+  it("holds Lock for one save, as before", async () => {
+    const { saving, written } = tireless(true);
+    await saving;
+    expect(written).toEqual(["1 words"]);
+  });
+});
+
+it("Lock asks for one save, and the actions that read the document for all of them", async () => {
+  const asked: unknown[] = [];
+  const listener = (event: Event) => asked.push((event as CustomEvent<DocumentFlushRequest>).detail.once);
+  editors.push(listener);
+  window.addEventListener(DOCUMENT_FLUSH_EVENT, listener);
+  await flushOpenEditor("doc");
+  await saveOpenEditor("doc");
+  expect(asked).toEqual([true, undefined]);
 });

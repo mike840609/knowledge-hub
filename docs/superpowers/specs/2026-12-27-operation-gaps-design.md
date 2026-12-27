@@ -40,7 +40,13 @@ Copy for Agent ask the open editor to save (`kh:document-flush`, the request Loc
 A document no editor holds open answers at once, so a row's menu elsewhere is no slower.
 
 **What is typed during the wait counts too.** The editor is asked again after each save, and answers when nothing on the
-page is unsaved.
+page is unsaved. A word being composed with an input method (Chinese, Japanese, Korean) is waited for: it holds saving
+back until it is done. An action waits for three saves at most, so somebody who never stops typing does not put it off
+for ever; what comes after stays in the page and its draft.
+
+**A long wait says what it is for, and a second press is not a second wish.** After 0.8 seconds a toast says "Saving your
+latest changes first…". The same action chosen again for the same page before it is done does nothing more, so two
+presses of Duplicate make one copy.
 
 **A failure that puts itself right does not stop the action.** A version saved elsewhere that merges, and one retry of a
 save that failed in passing, are waited for first.
@@ -50,7 +56,7 @@ saved, so it was not archived. Save or discard them, then try again." The altern
 is the defect. The page already shows why the save failed, and its ways out. This also covers a page whose recovered
 draft waits for a decision, and a save refused because the page is locked.
 
-**Lock page is unchanged:** it waits, then locks either way, as its design records.
+**Lock page is unchanged:** it waits for one save, then locks either way, as its design records.
 
 **Leaving during the wait does not cancel the action.** The editor sends what is unsaved as it goes
 (`DocumentAutosave.leave`), and the action waits for that save instead. What the action then does to the screen depends
@@ -74,6 +80,7 @@ Every item starts from a test that fails. Part 1:
 
 - Unit: the request reaches only the named document's editor, and a failed save fails it; a save sent on leaving
   settles it; Duplicate and Archive send nothing until it settles, and nothing at all when it fails; the same for
-  Download and Copy for Agent through the action runner; the restore's second press carries the refreshed revision.
+  Download and Copy for Agent through the action runner; each chosen twice happens once; a word being composed is
+  waited for, endless typing is not; the restore's second press carries the refreshed revision.
 - Browser, on the rendered editor: type, then at once Duplicate, Download, Archive and Copy for Agent with the save held
   back; a refused save stops each; a restore refused by a later save succeeds on the second press.

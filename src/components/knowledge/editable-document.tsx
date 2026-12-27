@@ -403,7 +403,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       setContent(writer.current);
       keepRecovery();
     };
-    settleRef.current = () => void settleConflict();
+    settleRef.current = () => { settling = settleConflict(); };
     writer.pause(true);
     queue.current = writer;
     const remote = personal ? new PersistentDraft(`/api/workspaces/${detail.inspectorData.workspaceId}/personal`, `draft:${detail.inspectorData.documentId}`, () => {}, { autoSync: false, delay: 15_000 }) : null;
@@ -479,15 +479,31 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       else { writer.retryNow(); catchUp(); }
     };
     const online = () => writer.retryNow();
+    // Until no word is being composed: at once, or after the end of it has been handled here. A page left meanwhile
+    // has no more words to wait for.
+    let left!: () => void;
+    const leaving = new Promise<void>(resolve => { left = resolve; });
+    const composed = async () => {
+      while (live && composing.current) {
+        await Promise.race([leaving, new Promise(resolve => window.addEventListener("compositionend", () => setTimeout(resolve, 0), { once: true }))]);
+      }
+    };
     // An action on this page from a menu or the palette: what is unsaved goes first, and the action waits for it
     // (`document-flush`), also when the reader leaves meanwhile and the save goes with them.
     const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       if (request?.documentId !== detail.inspectorData.documentId) return;
       const save = () => saveEverything(writer, {
+        once: request.once,
+        composed,
         // Once the editor goes, its last words are already with the writer.
         collect: () => { if (live) persist(); },
-        recover: async (failure) => { await (governanceFailure(failure).code === "REVISION_CONFLICT" ? settling : writer.retry()); },
+        recover: async (failure) => {
+          if (governanceFailure(failure).code !== "REVISION_CONFLICT") return writer.retry();
+          // A merge waits for the composing to end, too.
+          await composed();
+          await settling;
+        },
       });
       // A refused file leaves nothing to save, so the action goes on after it.
       const imported = importFlight.current?.catch(() => {});
@@ -511,6 +527,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     return () => {
       persist();
       live = false;
+      left();
       analysis.abort();
       earlyParse.current = undefined;
       alive.current = false;

@@ -81,6 +81,48 @@ test("Archive keeps words typed while it waits, and a version saved elsewhere th
   await expect(page.locator("main").getByText("Last paragraph. LASTWORDS AFTERTHOUGHT")).toBeVisible();
 });
 
+test("Duplicate waits for a word being composed with an input method", async ({ page }) => {
+  const note = await openNote(page);
+  await holdSaves(page, note.documentId, 1000);
+  await typeThenChoose(page, note, "Duplicate document");
+  await note.editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "設", selectionStart: 1, selectionEnd: 1 });
+  // Past the first save, which used to end in a refusal here.
+  await page.waitForResponse((response) => response.url().endsWith(`/api/documents/${note.documentId}`) && response.request().method() === "PATCH");
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("status").filter({ hasText: REFUSED("duplicated") })).toHaveCount(0);
+  await expect(page).toHaveURL(note.href);
+  await cdp.send("Input.insertText", { text: "設計" });
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(`${note.title} copy`, ROUND_TRIP);
+  await expect(note.editor).toContainText("LASTWORDS設計", ROUND_TRIP);
+});
+
+test("Duplicate waits for a merge that began when the composing ended", async ({ page }) => {
+  const note = await openNote(page, "First paragraph.\n\nLast paragraph.");
+  const { revisionId } = (await (await page.request.get(`/api/documents/${note.documentId}/peek?brief`)).json()) as { revisionId: string };
+  await holdSaves(page, note.documentId, 800);
+  // The other version, read while the action waits.
+  await page.route(`**/api/documents/${note.documentId}/peek?brief`, async (route) => { await new Promise((resolve) => setTimeout(resolve, 1500)); await route.continue(); });
+  const elsewhere = await page.request.patch(`/api/documents/${note.documentId}`, { data: { title: note.title, markdown: "First paragraph, edited elsewhere.\n\nLast paragraph.", expectedCurrentRevisionId: revisionId } });
+  expect(elsewhere.ok()).toBe(true);
+  await note.editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  const refused = page.waitForResponse((response) => response.url().endsWith(`/api/documents/${note.documentId}`) && response.request().method() === "PATCH");
+  await page.keyboard.type(" LASTWORDS");
+  await page.waitForRequest((request) => request.url().endsWith(`/api/documents/${note.documentId}`) && request.method() === "PATCH");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "設", selectionStart: 1, selectionEnd: 1 });
+  expect((await refused).status()).toBe(409);
+  await cdp.send("Input.insertText", { text: "設計" });
+  await note.main.getByRole("button", { name: "Document actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Duplicate document", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(`${note.title} copy`, ROUND_TRIP);
+  await expect(note.editor).toContainText("First paragraph, edited elsewhere.", ROUND_TRIP);
+  await expect(note.editor).toContainText("LASTWORDS設計");
+});
+
 test("Copy for Agent prepares the words just typed", async ({ page }) => {
   const note = await openNote(page);
   await holdSaves(page, note.documentId);
