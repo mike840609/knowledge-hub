@@ -64,7 +64,7 @@ export async function redirectPersonalBookmark(workspaceId: string, requestPath:
     if (!isUuid(sourceId) || !isUuid(documentId)) notFound();
     const includeArchived = !!draft || new URLSearchParams(query).get("includeArchived") === "true";
     const view = await visibleDocument(documentId, includeArchived);
-    if (view.workspaceId !== workspaceId || view.sourceId !== sourceId) notFound();
+    if (view.workspaceId !== workspaceId || view.sourceId !== sourceId.toLowerCase()) notFound();
     destination = (draft ? draftPath : documentPath)(workspaceId, sourceId, documentId);
   } else if (share) {
     destination = hubSharePath(workspaceId, share[1]);

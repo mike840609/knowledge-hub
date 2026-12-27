@@ -116,6 +116,17 @@ pass.
   inputs, never authorization proof, and the application service must
   re-verify policy regardless of what the UI allowed. A UI selector is not an
   access check.
+  **A short address is a spelling, not a grant.** My Space pages live at the root
+  (`src/app/(personal)`), a document at `/d/<code>` and its recovery page at
+  `/drafts/<code>`; `/s/`, `/shares/` and `?d=` take a UUID or a code. A code is the
+  UUID's 16 bytes in canonical Base64url, decoded only by `src/shared/ids/url-id.ts`.
+  `/d/<code>` takes the workspace from the trusted caller and must prove the
+  document is in it, above `loading.tsx`, so a hidden document answers a real 404.
+  An old `/w/<ws>/…` address redirects only after its workspace and source match the
+  document. Build links with `src/lib/hub-paths.ts` and `src/lib/share-paths.ts`,
+  never by hand: `KM_COMPACT_URLS_ENABLED` (`true`, `shares`, `false`) chooses which
+  form is written, and every form stays readable
+  (`docs/superpowers/specs/2026-12-26-compact-urls-design.md`).
   A **document share link** is an owner-issued random UUIDv4, expiring,
   revocable grant on a document, a My Space folder **or a My Space Source**. A folder link grants
   read of the documents currently under that folder, re-derived on every
@@ -150,7 +161,7 @@ pass.
   A **mention** hands a link's reference to one named, signed-in Hub user's Inbox:
   the writer passes on the link they already hold or own, recorded instead of
   pasted. It reads only where that link is read, like any holder (`/s/:token`;
-  a NAMED link's Hub reader, `/w/<ws>/shares/:token`), is judged per
+  a NAMED link's Hub reader, `/shares/:token`), is judged per
   request against the link's validity, never extends its lifetime, and grants no
   Workspace membership, search, tree, history, MCP, Markdown edits or revision
   writes. Its candidate search (`/api/review-mentions/candidates`) answers
@@ -165,8 +176,8 @@ pass.
   A share link has an **audience**. `LINK` opens for anyone holding it; `NAMED`
   opens only for a signed-in recipient its owner listed, or for the owner. A NAMED
   link never expires, is never read caller-less (`/s/:token` answers it as a dead
-  link does), and is read in the Hub at `/w/<ws>/shares/:token`, reached through
-  `/s/:token/open`. It grants nothing beyond what a link grants. A mention
+  link does), and is read in the Hub at `/shares/:token` (`/w/<ws>/shares/:token` in the
+  scoped form), reached through `/s/:token/open`. It grants nothing beyond what a link grants. A mention
   through it reaches its recipients; a mention of anyone else is a proposal that
   grants nothing and tells that person only the proposer's name and the title,
   until the owner adds them; the owner's own mention through it adds the person

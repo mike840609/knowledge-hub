@@ -1,6 +1,6 @@
 "use client";
 
-import { workspaceBase } from "@/lib/hub-paths";
+import { hrefBeside, isOpenPage, workspaceBase } from "@/lib/hub-paths";
 import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
@@ -31,10 +31,8 @@ const at = (pathname: string, href: string) => pathname === href || pathname.sta
 
 /** `page` on the destination itself, `location` below it or on a page it holds (`within`); `/tasks-extra` is not `/tasks`. */
 export function currentness(pathname: string, { href, within = [] }: Pick<Destination, "href" | "within">): "page" | "location" | undefined {
-  // An existing personal bookmark can be open while the server emits scoped links.
-  const matchPath = (path: string) => pathname.startsWith("/w/") ? path : path.replace(/^\/w\/[^/]+(?=\/)/, "");
-  if (pathname === matchPath(href)) return "page";
-  return at(pathname, matchPath(href)) || within.some(page => at(pathname, matchPath(page))) ? "location" : undefined;
+  if (isOpenPage(pathname, href)) return "page";
+  return [href, ...within].some(page => at(pathname, hrefBeside(pathname, page))) ? "location" : undefined;
 }
 
 /**
