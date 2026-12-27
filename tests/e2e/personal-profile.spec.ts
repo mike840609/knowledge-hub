@@ -27,7 +27,7 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
   const browsed=Number(await page.locator("[data-browsed-count]").filter({visible:true}).getAttribute("data-browsed-count"));
   return {articles,folders,browsed};
  };
- const baseline={...await overview(),favorites:await detailCount("favorites"),unread:await detailCount("unread")};
+ const baseline={...await overview(),unread:await detailCount("unread")};
  let source:string="";
  for(const name of ["Work Wiki","Engineering notes","Reading notes","Product docs"]){
   const snapshot=await stageReadingFolder(request,{workspaceId:ws,sourceName:name,fixture:"reading-flow-v1"});
@@ -38,8 +38,9 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  await stageReadingFolder(request,{workspaceId:ws,sourceId:source,sourceName:"Product docs",fixture:"reading-flow-v1"});
  const updated=await overview();
  expect(updated.articles).toBe(baseline.articles+9);expect(updated.folders).toBe(baseline.folders+4);expect(updated.browsed).toBe(baseline.browsed);
- expect(await detailCount("favorites")).toBe(baseline.favorites+1);
- await expect(main.getByRole("heading",{name:"Favorites",exact:true,level:1})).toBeVisible();await expect(main.getByRole("link",{name:/Dashboard favorite/})).toBeVisible();
+ // Favorites is Home's list; the address Insights used to have for it leads there.
+ await page.goto(`/w/${ws}/profile/articles?filter=favorites`);
+ await expect(main.getByRole("region",{name:"Favorites",exact:true}).getByRole("link",{name:/Dashboard favorite/}).first()).toBeVisible();
  expect(await detailCount("unread")).toBe(baseline.unread+8);
  await expect(page.getByRole("heading",{name:"Unread updates",exact:true,level:1})).toBeVisible();
  const marked=page.waitForResponse(r=>r.url().endsWith("/read")&&r.request().method()==="POST");

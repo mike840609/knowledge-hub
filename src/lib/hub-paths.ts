@@ -94,11 +94,14 @@ export function shortDocumentId(pathname: string): string | undefined {
 }
 
 const PERSONAL_PAGES = new Set([
-  "/", "/knowledge", "/new", "/inbox", "/search", "/graph", "/updates", "/link-check",
-  "/agent-context", "/agents", "/tasks", "/tasks/setup", "/profile", "/profile/articles",
-  "/profile/sync", "/sources", "/sources/health", "/sources/import", "/sources/import/guide",
-  "/shares",
+  "/", "/knowledge", "/new", "/inbox", "/search", "/graph", "/updates",
+  "/agent-context", "/agents", "/tasks", "/profile", "/profile/articles",
+  "/sources", "/sources/import", "/shares",
 ]);
+
+/** Pages that moved: they answer under `/w/<ws>` only, each with one redirect to where it went. */
+const MOVED_PAGES = new Set(["/link-check", "/profile/sync", "/sources/health", "/sources/import/guide", "/tasks/setup"]);
+export const isMovedPage = (path: string) => MOVED_PAGES.has(path);
 
 /** Navigation destinations accepted by both old bookmarks and sign-in callbacks. */
 export function isPersonalPage(path: string): boolean {

@@ -78,6 +78,12 @@ and actions. Each folder's health page (`/sources/<id>/health`) is unchanged and
 from the folder's page ("Check source health"); Sources' header button of that name, which led to
 the overview, goes. `/link-check` redirects straight to `/sources?sync=folders`.
 
+*Amended 2026-12-27:* these moved pages, and `/sources/import/guide` and `/tasks/setup`, answer under
+`/w/<ws>` only, where every link to them was written, each in one redirect. The short forms the
+[compact addresses](2026-12-26-compact-urls-design.md) gave them two days later only added a hop, and
+are gone. A sign-in still returns to the old address. `/profile/articles?filter=favorites`, unlinked
+since Insights lost its Favorites count, leads Home, which has the list.
+
 ## Not changed
 
 Who may open what: every redirect lands on a page that authorizes as before, and `sync` is a

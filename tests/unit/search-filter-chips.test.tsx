@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 type Props = Partial<Parameters<typeof SearchForm>[0]>;
 function chips(props: Props) {
   const html = renderToStaticMarkup(
-    <SearchForm workspaceId="ws" q="needle" scope="workspace" sourceId={null} includeArchived={false}
+    <SearchForm workspaceId="ws" q="needle" sourceId={null} includeArchived={false}
       sources={[{ id: "src-1", name: "Runbooks" } as never]} {...props} />,
   );
   const container = document.createElement("div");
@@ -32,7 +32,7 @@ describe("search filter chips", () => {
 
   it("names each condition in force with its value", () => {
     const shown = chips({
-      scope: "workspace", sourceId: "src-1", includeArchived: true,
+      sourceId: "src-1", includeArchived: true,
       filters: { path: "docs/runbooks", from: "2026-01-01", to: "2026-02-01", sort: "newest" },
     });
     expect(shown.map((chip) => chip.text)).toEqual([
@@ -53,12 +53,6 @@ describe("search filter chips", () => {
     const [sort] = chips({ filters: { sort: "oldest" } });
     expect(sort!.text).toBe("Sort: Oldest first");
     expect(sort!.params).toEqual({ q: "needle" });
-  });
-
-  it("returns a widened scope to this workspace", () => {
-    const [scope] = chips({ scope: "all" });
-    expect(scope!.text).toBe("Scope: All my workspaces");
-    expect(scope!.params).toEqual({ q: "needle" });
   });
 
   it("falls back to the id when a source is not in the list", () => {

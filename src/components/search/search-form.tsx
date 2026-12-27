@@ -16,12 +16,11 @@ import { Label } from "@/components/ui/label";
  * JavaScript it searches as the reader types (`LiveSearchSubmit`).
  */
 export function SearchForm({
-  workspaceId, q, scope, sourceId, includeArchived, sources, filters = {},
+  workspaceId, q, sourceId, includeArchived, sources, filters = {},
 }: {
   filters?: SearchFilterInput;
   workspaceId: string;
   q: string;
-  scope: "workspace" | "all";
   sourceId: string | null;
   includeArchived: boolean;
   sources: SourceView[];
@@ -33,12 +32,11 @@ export function SearchForm({
     filters.from && { param: "from", label: "Updated from", value: filters.from },
     filters.to && { param: "to", label: "Updated to", value: filters.to },
     sortLabel && { param: "sort", label: "Sort", value: sortLabel },
-    scope === "all" && { param: "scope", label: "Scope", value: "All my workspaces" },
     sourceId && { param: "source", label: "Source", value: sources.find(s => s.id === sourceId)?.name ?? sourceId },
     includeArchived && { param: "archived", label: "Archived", value: "Included" },
   ].filter((chip): chip is { param: string; label: string; value: string } => Boolean(chip));
   const fields: [string, string | null | undefined][] = [
-    ["q", q], ["scope", scope === "all" ? "all" : null], ["source", sourceId], ["archived", includeArchived ? "1" : null],
+    ["q", q], ["source", sourceId], ["archived", includeArchived ? "1" : null],
     ["path", filters.path], ["from", filters.from], ["to", filters.to], ["sort", sortLabel ? filters.sort : null], ["offset", filters.offset],
   ];
   // The search as it is, less one parameter; the page goes too, so a wider search starts at its first page.
@@ -64,18 +62,14 @@ export function SearchForm({
       </div>
       {/* Positioned, so on a phone a panel opens under the whole row. */}
       <div className="relative flex flex-wrap items-center gap-2">
-        {scope === "workspace" ? (
-          <div className="flex w-full min-w-0 gap-2 sm:w-auto">
-            {scope === "workspace" ? (
-              <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
-                <option value="">All sources</option>
-                {sources.map((source) => (
-                  <option key={source.id} value={source.id}>{source.name}</option>
-                ))}
-              </Select>
-            ) : null}
-          </div>
-        ) : null}
+        <div className="flex w-full min-w-0 gap-2 sm:w-auto">
+          <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
+            <option value="">All sources</option>
+            {sources.map((source) => (
+              <option key={source.id} value={source.id}>{source.name}</option>
+            ))}
+          </Select>
+        </div>
         <FilterPanel label="Updated" group="search-filters" state={filters.from || filters.to ? "applied" : undefined}>
           <Label htmlFor="search-from">Updated from
             <Input id="search-from" name="from" type="date" defaultValue={filters.from ?? ""} className="mt-1 w-full" />
@@ -115,7 +109,7 @@ export function SearchForm({
               <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             </Link>
           ))}
-          <Link className="kh-focus-ring rounded-md text-caption text-kh-link" href={workspacePath(workspaceId, `/search?${new URLSearchParams({q, scope})}`)}>Clear filters</Link>
+          <Link className="kh-focus-ring rounded-md text-caption text-kh-link" href={workspacePath(workspaceId, `/search?${new URLSearchParams({ q })}`)}>Clear filters</Link>
         </div>
       ) : null}
     </form>

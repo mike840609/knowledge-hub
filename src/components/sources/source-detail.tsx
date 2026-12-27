@@ -37,10 +37,6 @@ export function SourceDetail({ model, showImportSuccess = false, limits }: { mod
         <h2 id="source-overview-heading" className="text-body font-medium text-kh-text">Overview</h2>
         <dl className="mt-3 grid gap-2 text-body sm:grid-cols-2">
           <div className="flex gap-2">
-            <dt className="w-24 shrink-0 text-kh-text-muted">Workspace</dt>
-            <dd className="text-kh-text">{workspace.name}</dd>
-          </div>
-          <div className="flex gap-2">
             <dt className="w-24 shrink-0 text-kh-text-muted">Ownership</dt>
             <dd className="text-kh-text">{source.ownership === "SOURCE_MANAGED" ? "Source-managed (read-only)" : "Hub-managed"}</dd>
           </div>

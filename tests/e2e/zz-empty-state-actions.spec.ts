@@ -21,7 +21,7 @@ test("empty-result recovery preserves work and successful imports lead to readin
   await page.goto(`/w/${ws}/search?scope=workspace&q=empty-state-no-hit-742&path=absent-folder`);
   await expect(page.getByRole("heading", { name: "No results for this query.", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Search without filters", exact: true }).click();
-  await expect(page).toHaveURL(url => url.searchParams.get("q") === "empty-state-no-hit-742" && url.searchParams.get("scope") === "workspace" && !url.searchParams.has("path"));
+  await expect(page).toHaveURL(url => url.searchParams.get("q") === "empty-state-no-hit-742" && !url.searchParams.has("scope") && !url.searchParams.has("path"));
   await page.goto(`/w/${ws}/agent-context`);
   await page.getByLabel("Find documents").fill("Empty state reading folder");
   await page.getByRole("checkbox", { name: /^Select / }).first().check();

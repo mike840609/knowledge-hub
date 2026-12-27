@@ -1,7 +1,7 @@
 import { headingSlug } from "@/shared/markdown/heading-slug";
 import { MAX_TITLE_LENGTH } from "./markdown-limits";
 import { isUuid } from "@/shared/ids/uuid";
-import { isNewNotePath, isPersonalPage, shortDocumentId } from "./hub-paths";
+import { isMovedPage, isNewNotePath, isPersonalPage, shortDocumentId } from "./hub-paths";
 
 const MAX_ENCODED_ANCHOR = 1536;
 const LEGACY_DOCUMENT = /^\/w\/[a-z0-9-]+\/knowledge\/[a-z0-9-]+\/[a-z0-9-]+(?:\/edit)?$/i;
@@ -94,7 +94,7 @@ export function isPrivateReturn(destination: string): boolean {
     : isNewNotePath(path) ? "/new"
     : /^\/w\/[a-z0-9-]+\/home$/i.test(path) ? "/"
     : path.replace(/^\/w\/[a-z0-9-]+(?=\/)/i, "");
-  if (!document && !isPersonalPage(page)) return false;
+  if (!document && !isPersonalPage(page) && !(path !== page && isMovedPage(page))) return false;
   if (query === undefined) return true;
   const seen = new Set<string>();
   for (const pair of query.split("&")) {

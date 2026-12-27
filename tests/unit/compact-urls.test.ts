@@ -131,12 +131,19 @@ describe("signed-out navigation to a filtered destination", () => {
     "/shares?tab=discussions&status=unread",
     `/inbox?kind=mention&status=open&unread=1&item=${documentId}`, "/sources?sync=folders",
     "/sources?attention=1", "/sources?sync=failed&attention=1",
-    "/tasks?q=review&archived=1", "/profile?days=30", "/sources/import/guide?lang=zh-TW",
+    "/tasks?q=review&archived=1", "/profile?days=30",
   ])("restores the exact personal and scoped destination %s", page => {
     for (const address of [page, `/w/${workspace}${page}`]) {
       expect(safeReturnTo(address)).toBe(address);
     }
   });
+
+  // The short form of a moved page never answers, so a sign-in does not return to it.
+  it.each(["/link-check", "/profile/sync?filter=failed", "/sources/health", "/sources/import/guide?lang=zh-TW", "/tasks/setup"])(
+    "restores a moved page by its old address only: %s", page => {
+      expect(safeReturnTo(`/w/${workspace}${page}`)).toBe(`/w/${workspace}${page}`);
+      expect(safeReturnTo(page)).toBe("/");
+    });
 
   it.each([
     "/sources?attention=0", "/sources?attention=1&attention=1",

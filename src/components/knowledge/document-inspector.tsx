@@ -47,7 +47,6 @@ import { Timestamp } from "@/components/ui/timestamp";
 export type DocumentInspectorData = {
   headingAliases?: HeadingAlias[];
   workspaceId: string;
-  workspaceName: string;
   sourceId: string;
   sourceName: string;
   sourcePath?:string|null;
@@ -168,10 +167,6 @@ function InspectorTabs({
       </TabsList>
       <TabsPanel value="details">
         <dl className="space-y-3 text-body-sm [&>div]:grid [&>div]:grid-cols-[6rem_minmax(0,1fr)] [&>div]:items-baseline [&>div]:gap-x-3 [&_dd]:col-start-2 [&_dd]:min-w-0 [&_dd]:break-words">
-          <div>
-            <dt className="text-caption text-kh-text-muted">Workspace</dt>
-            <dd className="text-kh-text">{data.workspaceName}</dd>
-          </div>
           <div>
             <dt className="text-caption text-kh-text-muted">Source</dt>
             <dd className="text-kh-text">{data.sourceName}</dd>

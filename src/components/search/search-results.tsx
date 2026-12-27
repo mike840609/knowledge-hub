@@ -11,8 +11,8 @@ import { SearchResultRow } from "@/components/search/search-result-row";
 import { SearchResultList } from "@/components/search/search-result-list";
 
 function pageHref(model: SearchPageModel, page: number): string {
-  const params = new URLSearchParams({ q: model.q, scope: model.scope });
-  if (model.scope === "workspace" && model.sourceId) params.set("source", model.sourceId);
+  const params = new URLSearchParams({ q: model.q });
+  if (model.sourceId) params.set("source", model.sourceId);
   for (const key of ["path", "from", "to", "offset", "sort"] as const) if (model[key]) params.set(key, model[key]!);
   if (model.includeArchived) params.set("archived", "1");
   if (page > 1) params.set("page", String(page));
@@ -24,21 +24,21 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
   if (model.timedOut) {
     return (
       <p role="alert" className="rounded-md border border-kh-border p-6 text-body text-kh-danger">
-        Search timed out. Narrow the scope or add filters, then try again.
+        Search timed out. Add filters, then try again.
       </p>
     );
   }
   if (model.result?.tooLong) {
     return <p role="alert" className="rounded-md border border-kh-border p-6 text-body text-kh-danger">Query is too long; use at most 200 characters.</p>;
   }
-  if (model.hasDocuments === false && model.scope === "workspace") return <EmptyState icon={FileText} title="No saved documents yet" illustration={<Illustration kind="search" />} description="Search finds words in your documents." action={<WorkspaceContentActions workspaceId={model.workspaceId} />} />;
+  if (model.hasDocuments === false) return <EmptyState icon={FileText} title="No saved documents yet" illustration={<Illustration kind="search" />} description="Search finds words in your documents." action={<WorkspaceContentActions workspaceId={model.workspaceId} />} />;
   const result = model.result;
   if (result === null) {
     return <p className="py-2 text-body text-kh-text-muted">Enter a keyword or choose a source, path or date range.</p>;
   }
   if (result.hits.length === 0) {
     const filtered = Boolean(model.sourceId || model.path || model.from || model.to || model.includeArchived || model.page > 1);
-    const params = new URLSearchParams({ q: model.q, scope: model.scope });
+    const params = new URLSearchParams({ q: model.q });
     return <EmptyState icon={Search} title="No results for this query." description={filtered ? "Keep your keyword and remove the source, path or date filters to search more broadly." : "Try a shorter keyword or a phrase from a document. You can also browse your saved knowledge."} action={filtered ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, `/search?${params}`)}>Search without filters</Link> : <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, "/knowledge")}>Browse documents</Link>} />;
   }
   const start = (result.page - 1) * SEARCH_PAGE_SIZE + 1;
@@ -56,7 +56,6 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
             hit={hit}
             terms={result.terms}
             includeArchived={model.includeArchived}
-            showWorkspace={model.scope === "all"}
           />
         ))}
       </SearchResultList>

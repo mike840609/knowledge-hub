@@ -113,7 +113,7 @@ it("marks a personal alias current when a workspace or rollback deployment emits
   const { currentness } = await import("@/components/shell/knowledge-destinations");
   expect(currentness("/graph", { href: `/w/${w}/graph` })).toBe("page");
   expect(currentness("/inbox", { href: `/w/${w}/inbox` })).toBe("page");
-  expect(currentness("/sources/health", { href: `/w/${w}/sources` })).toBe("location");
+  expect(currentness("/sources/abc", { href: `/w/${w}/sources` })).toBe("location");
   expect(currentness("/shares/abc", { href: `/w/${w}/shares` })).toBe("location");
   expect(currentness("/tasks", { href: `/w/${w}/agents`, within: [`/w/${w}/tasks`] })).toBe("location");
   expect(currentness(`/w/${s}/graph`, { href: `/w/${w}/graph` })).toBeUndefined();
@@ -125,7 +125,7 @@ it("marks the open tab current in both address forms", async () => {
   expect(isOpenPage("/tasks", `/w/${w}/tasks`)).toBe(true);
   expect(isOpenPage(`/w/${w}/tasks`, `/w/${w}/tasks`)).toBe(true);
   expect(isOpenPage("/tasks", "/tasks")).toBe(true);
-  expect(isOpenPage("/tasks/setup", `/w/${w}/tasks`)).toBe(false);
+  expect(isOpenPage("/tasks/abc", `/w/${w}/tasks`)).toBe(false);
   expect(isOpenPage(`/w/${s}/tasks`, `/w/${w}/tasks`)).toBe(false);
 });
 

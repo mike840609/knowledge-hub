@@ -21,6 +21,9 @@ describe("pages inside the shell", () => {
     expect(unnamed.map((file) => file.slice(WORKSPACE.length + 1, -"/page.tsx".length)).sort()).toEqual([
       "help", "knowledge/[sourceId]/[documentId]/edit", "link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup",
     ]);
+    // A page that moved redirects from its /w/ address only: a short twin would add a hop to it.
+    const short = files("src/app/(personal)").map((file) => file.slice("src/app/(personal)/".length));
+    for (const moved of ["link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup"]) expect(short).not.toContain(`${moved}/page.tsx`);
     expect(readFileSync("src/app/help/page.tsx", "utf8")).toContain("export async function generateMetadata");
   });
 

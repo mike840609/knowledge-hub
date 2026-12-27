@@ -7,7 +7,6 @@ const active="d.status='ACTIVE' AND s.status='ACTIVE'";
 const agent = "s.source_role <=> 'AGENT_DOCUMENTS'";
 const knowledge = `s.source_type <> 'FOLDER_SYNC' AND NOT (${agent})`;
 const archived="(d.status='ARCHIVED' OR s.status='ARCHIVED')";
-const favorite="JSON_CONTAINS(f.payload,'true','$.favorite')";
 // Only the current published revision's recorded content changes count as unread.
 // Legacy imports without a permanent change journal are not invented as events.
 const unread=`s.source_type='FOLDER_SYNC' AND r.revision_no>COALESCE(p.revision_no,0) AND EXISTS (
@@ -17,7 +16,6 @@ const unread=`s.source_type='FOLDER_SYNC' AND r.revision_no>COALESCE(p.revision_
  AND (JSON_CONTAINS(c.labels,'"ADDED"') OR JSON_CONTAINS(c.labels,'"UPDATED"')))`;
 const documentsFrom=`FROM knowledge_documents d JOIN knowledge_sources s ON s.id=d.source_id
  JOIN knowledge_revisions r ON r.id=d.current_revision_id AND r.document_id=d.id
- LEFT JOIN personal_items f ON f.user_id=? AND f.workspace_id=s.workspace_id AND f.item_key=CONCAT('favorite:',d.id)
  LEFT JOIN document_read_progress p ON p.user_id=? AND p.workspace_id=s.workspace_id AND p.document_id=d.id
  WHERE s.workspace_id=?`;
 const latestAttempt=`(SELECT status FROM sync_runs run WHERE run.source_id=s.id AND run.status IN ('APPLIED','FAILED') ORDER BY run.started_at DESC,run.id DESC LIMIT 1)`;
@@ -97,7 +95,7 @@ function documentPredicate(filter:ProfileDocumentFilter):string {
   switch(filter){case "all":return active;case "synced":return `${active} AND s.source_type='FOLDER_SYNC'`;case "notes":return `${active} AND ${knowledge}`;
     case "agent":return `${active} AND ${agent}`;
     case "agent-unviewed":return `${active} AND ${agent} AND p.document_id IS NULL`;
-    case "favorites":return `${active} AND ${favorite}`;case "unread":return `${active} AND ${unread}`;case "archived":return archived;case "added":case "updated":case "recent-archived":
+    case "unread":return `${active} AND ${unread}`;case "archived":return archived;case "added":case "updated":case "recent-archived":
       return `d.id IN (SELECT document_id FROM changes WHERE ${changeFilters[filter]})`;
   }
 }
@@ -115,7 +113,6 @@ export class MariaDbPersonalProfileRepository implements PersonalProfileReposito
      COALESCE(SUM(${active} AND ${agent}),0) agent,
      COALESCE(SUM(${active} AND ${agent} AND p.document_id IS NOT NULL),0) agent_browsed,
      COALESCE(SUM(${archived}),0) archived,
-     COALESCE(SUM(${active} AND ${favorite}),0) favorites,
      COUNT(DISTINCT CASE WHEN ${active} AND p.document_id IS NOT NULL THEN d.id END) browsed,
      COUNT(DISTINCT CASE WHEN ${active} AND s.source_type='FOLDER_SYNC' AND p.document_id IS NOT NULL THEN d.id END) synced_browsed,
      COALESCE(SUM(${active} AND ${unread}),0) unread ${documentsFrom}),
@@ -150,7 +147,7 @@ SELECT article_stats.*,sync_stats.*,pending_stats.total pending_total,
    (SELECT activity_date,COUNT(*) articles FROM document_read_activity WHERE user_id=? AND workspace_id=? AND activity_date BETWEEN ? AND ? AND opened_at<=? GROUP BY activity_date) daily) reading_daily,
  (SELECT started_at FROM reading_activity_tracking WHERE id=1) tracked_since,
  (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',id,'name',name,'articles',articles,'viewed',viewed,'last_synced_at',DATE_FORMAT(last_synced_at,'%Y-%m-%dT%H:%i:%s.%fZ')) ORDER BY articles DESC,name,id) FROM source_stats) source_json
- FROM article_stats CROSS JOIN sync_stats CROSS JOIN pending_stats CROSS JOIN legacy_stats`,[...periodParams(scope),scope.userId,scope.userId,scope.workspaceId,scope.workspaceId,scope.workspaceId,scope.userId,scope.now,scope.userId,scope.workspaceId,scope.workspaceId,scope.since,scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now]);
+ FROM article_stats CROSS JOIN sync_stats CROSS JOIN pending_stats CROSS JOIN legacy_stats`,[...periodParams(scope),scope.userId,scope.workspaceId,scope.workspaceId,scope.workspaceId,scope.userId,scope.now,scope.userId,scope.workspaceId,scope.workspaceId,scope.since,scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now]);
     const row=rows[0],syncRow=row;
     const pending=[{total:row.pending_total}];
     const { changes, activity } = summarizeActivity(row, dates);
@@ -158,12 +155,12 @@ SELECT article_stats.*,sync_stats.*,pending_stats.total pending_total,
     const sources:DbRow[]=typeof row.source_json==='string'?JSON.parse(row.source_json):row.source_json??[];
     const dailyRows: { date: string; articles: number }[] = typeof row.reading_daily === "string" ? JSON.parse(row.reading_daily) : row.reading_daily ?? [];
     const daily = dates.map(date => ({date, articles: Number(dailyRows.find(item => item.date === date)?.articles ?? 0)}));
-    return {reading: {articles: count(row,"reading_articles"), activeDays: daily.filter(day => day.articles > 0).length, trackedSince: asNullableDate(row.tracked_since)?.toISOString() ?? null, daily},counts:{articles:count(row,"articles"),synced:count(row,"synced"),notes:count(row,"notes"),agent:count(row,"agent"),agentBrowsed:count(row,"agent_browsed"),archived:count(row,"archived"),folders:count(syncRow,"folders"),favorites:count(row,"favorites"),unread:count(row,"unread"),browsed:count(row,"browsed"),syncedBrowsed:count(row,"synced_browsed")},changes,activity,sync:{successful:count(syncRow,"successful"),failed:count(syncRow,"failed"),neverSynced:count(syncRow,"never_synced"),pending:count(pending[0],"total")},sources:sources.map(source=>({sourceId:String(source.id),name:String(source.name),articles:count(source,"articles"),viewed:count(source,"viewed"),lastSyncedAt:asNullableDate(source.last_synced_at)?.toISOString()??null})),legacyChangesUnavailable:Boolean(count(legacy[0],"missing"))};
+    return {reading: {articles: count(row,"reading_articles"), activeDays: daily.filter(day => day.articles > 0).length, trackedSince: asNullableDate(row.tracked_since)?.toISOString() ?? null, daily},counts:{articles:count(row,"articles"),synced:count(row,"synced"),notes:count(row,"notes"),agent:count(row,"agent"),agentBrowsed:count(row,"agent_browsed"),archived:count(row,"archived"),folders:count(syncRow,"folders"),unread:count(row,"unread"),browsed:count(row,"browsed"),syncedBrowsed:count(row,"synced_browsed")},changes,activity,sync:{successful:count(syncRow,"successful"),failed:count(syncRow,"failed"),neverSynced:count(syncRow,"never_synced"),pending:count(pending[0],"total")},sources:sources.map(source=>({sourceId:String(source.id),name:String(source.name),articles:count(source,"articles"),viewed:count(source,"viewed"),lastSyncedAt:asNullableDate(source.last_synced_at)?.toISOString()??null})),legacyChangesUnavailable:Boolean(count(legacy[0],"missing"))};
   }
   async documents(scope:ProfileScope,filter:ProfileDocumentFilter,after?:string):Promise<ProfilePage<ProfileDocument>>{
     const period = Object.hasOwn(changeFilters, filter);
     const from = `${documentsFrom} AND (${documentPredicate(filter)})`;
-    const params = [...(period ? periodParams(scope) : []), scope.userId, scope.userId, scope.workspaceId];
+    const params = [...(period ? periodParams(scope) : []), scope.userId, scope.workspaceId];
     const rows=await this.connection.query<DbRow[]>(`WITH ${period ? changeSet + "," : ""} filtered AS (SELECT d.id,s.id source_id,r.title,r.created_at updated_at,s.name source_name,(${archived}) archived,(SELECT source_path FROM source_entries e WHERE e.source_id=s.id AND e.document_id=d.id AND e.entry_type='DOCUMENT' ORDER BY e.id LIMIT 1) source_path ${from}), totals AS (SELECT COUNT(*) total FROM filtered), items AS (SELECT * FROM filtered ${after?"WHERE id>?":""} ORDER BY id LIMIT 51) SELECT totals.total,items.* FROM totals LEFT JOIN items ON TRUE ORDER BY items.id`,[...params,...(after?[after]:[])]);
     return page(rows.filter(row=>row.id!=null).map(row=>({documentId:String(row.id),sourceId:String(row.source_id),title:String(row.title),sourceName:String(row.source_name),sourcePath:row.source_path==null?null:String(row.source_path),updatedAt:asDate(row.updated_at).toISOString(),archived:Boolean(count(row,"archived"))})),count(rows[0],"total"),d=>d.documentId);
   }

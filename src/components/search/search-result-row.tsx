@@ -12,13 +12,11 @@ function asDate(value: Date): Date {
 
 
 export function SearchResultRow({
-  hit, terms, includeArchived, showWorkspace,
+  hit, terms, includeArchived,
 }: {
   hit: KnowledgeSearchRow;
   terms: readonly string[];
   includeArchived: boolean;
-  /** Only when results can span workspaces; otherwise the column is noise. */
-  showWorkspace: boolean;
 }) {
   const href = `${documentPath(hit.workspaceId, hit.sourceId, hit.documentId)}${includeArchived ? "?includeArchived=true" : ""}`;
   const snippet = plainSearchSnippet(hit.snippet, hit.snippetClipped);
@@ -45,9 +43,6 @@ export function SearchResultRow({
             )}
           </span>
           <span className="mt-1.5 flex flex-wrap items-center gap-2 text-caption text-kh-text-muted sm:mt-0 sm:shrink-0 sm:flex-nowrap sm:justify-end">
-            {showWorkspace && (
-              <span className="max-w-[9rem] truncate">{hit.workspaceName}</span>
-            )}
             <span className="max-w-[10rem] truncate">
               {hit.sourceName}
             </span>

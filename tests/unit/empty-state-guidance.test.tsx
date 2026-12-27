@@ -10,7 +10,7 @@ import type { SearchPageModel } from "@/server/search-read";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }), usePathname: () => "/w/ws/graph" }));
 const auth = vi.hoisted(() => ({ confirmed: true, workspaceId: "ws", type: "PERSONAL", lifecycleState: "ACTIVE", canImport: true, canWrite: true }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: auth.confirmed, access: { workspace: { id: auth.workspaceId, type: auth.type, lifecycleState: auth.lifecycleState }, actions: { canImport: auth.canImport, canWrite: auth.canWrite } } }) }));
-const base: SearchPageModel = { workspaceId: "ws", workspaceName: "My Space", q: "needle", scope: "workspace", sourceId: null, includeArchived: false, page: 1, sources: [], result: { terms: ["needle"], hits: [], page: 1, hasNext: false, tooLong: false }, timedOut: false };
+const base: SearchPageModel = { workspaceId: "ws", workspaceName: "My Space", q: "needle", sourceId: null, includeArchived: false, page: 1, sources: [], result: { terms: ["needle"], hits: [], page: 1, hasNext: false, tooLong: false }, timedOut: false };
 beforeEach(() => Object.assign(auth, { confirmed: true, workspaceId: "ws", type: "PERSONAL", lifecycleState: "ACTIVE", canImport: true, canWrite: true }));
 describe("contextual empty-state recovery", () => {
   const links = (html: string) => [...html.matchAll(/<a class="([^"]*)" href="([^"]*)">.*?<\/svg>([^<]*)<\/a>/g)].map(([, cls, href, label]) => ({ label, href, primary: cls.includes("bg-kh-primary ") }));
@@ -38,9 +38,9 @@ describe("contextual empty-state recovery", () => {
   it("distinguishes a workspace without content from a query with no matches", () => {
     const empty = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: false }} />);
     expect(empty).toContain("No saved documents yet"); expect(empty).toContain("Import your first knowledge source");
-    const filtered = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: true, path: "docs", page: 3, scope: "all" }} />);
+    const filtered = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: true, path: "docs", page: 3 }} />);
     expect(filtered).toContain("No results for this query."); expect(filtered).toContain("Search without filters");
-    expect(filtered).toContain('/w/ws/search?q=needle&amp;scope=all'); expect(filtered).not.toContain("sources/import");
+    expect(filtered).toContain('href="/w/ws/search?q=needle"'); expect(filtered).not.toContain("sources/import");
   });
   it("does not conceal failures behind a first-use message", () => {
     for (const model of [{ ...base, hasDocuments: false, timedOut: true }, { ...base, hasDocuments: false, filterError: "Invalid path" }, { ...base, hasDocuments: false, result: { ...base.result!, tooLong: true } }]) {
@@ -48,9 +48,9 @@ describe("contextual empty-state recovery", () => {
       expect(html).toContain('role="alert"'); expect(html).not.toContain("No saved documents yet");
     }
   });
-  it("keeps the query and scope when clearing active form filters", () => {
-    const html = renderToStaticMarkup(<SearchForm workspaceId="ws" q="needle" scope="all" sourceId={null} includeArchived={false} sources={[]} filters={{ path: "docs" }} />);
-    expect(html).toContain('/w/ws/search?q=needle&amp;scope=all');
+  it("keeps the query when clearing active form filters", () => {
+    const html = renderToStaticMarkup(<SearchForm workspaceId="ws" q="needle" sourceId={null} includeArchived={false} sources={[]} filters={{ path: "docs" }} />);
+    expect(html).toContain('href="/w/ws/search?q=needle"');
   });
 });
 
@@ -75,7 +75,7 @@ describe("first-use guidance counts any first document", () => {
     expect(html).toContain("Completed: </span></span><span>Add your first document</span>");
     expect(html).toContain("Get started with your documents");
     expect(html).toContain('href="/w/ws/knowledge/notes/doc"');
-    expect(html).toContain('href="/w/ws/search?scope=workspace"');
+    expect(html).toContain('href="/w/ws/search"');
     expect(html).toContain('href="/w/ws/agent-context"');
   });
   it("completes the first step for an importer, and tells only an importer where its files change", () => {

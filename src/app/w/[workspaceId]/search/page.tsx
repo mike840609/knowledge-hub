@@ -16,7 +16,6 @@ export default async function WorkspaceSearchPage({
   searchParams?: Promise<{
     path?: SearchParamValue; from?: SearchParamValue; to?: SearchParamValue; offset?: SearchParamValue; sort?: SearchParamValue;
     q?: SearchParamValue;
-    scope?: SearchParamValue;
     source?: SearchParamValue;
     archived?: SearchParamValue;
     page?: SearchParamValue;
@@ -25,7 +24,6 @@ export default async function WorkspaceSearchPage({
   const { workspaceId } = await params;
   const query = await searchParams;
   const q = firstSearchParam(query?.q);
-  const scope = firstSearchParam(query?.scope);
   const source = firstSearchParam(query?.source);
   const archived = firstSearchParam(query?.archived);
   const page = firstSearchParam(query?.page);
@@ -33,7 +31,6 @@ export default async function WorkspaceSearchPage({
   const model = await getSearchPageModel(workspaceId, {
     path: firstSearchParam(query?.path), from: firstSearchParam(query?.from), to: firstSearchParam(query?.to), offset: firstSearchParam(query?.offset), sort: firstSearchParam(query?.sort),
     q: q ?? "",
-    scope: scope === "all" ? "all" : "workspace",
     sourceId: source ? source : null,
     includeArchived: archived === "1",
     page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
@@ -46,7 +43,6 @@ export default async function WorkspaceSearchPage({
         <SearchForm
           workspaceId={model.workspaceId}
           q={model.q}
-          scope={model.scope}
           sourceId={model.sourceId}
           includeArchived={model.includeArchived}
           filters={model}

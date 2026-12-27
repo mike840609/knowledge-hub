@@ -212,6 +212,10 @@ Wrap the query with `max_statement_time=5`. Convert timeout (errno 1969) locally
 
 ### 7.3 Page Behavior
 
+*Amended 2026-12-27:* a person has one workspace, My Space, so the page no longer offers or reads
+`scope`: an old `scope=all` address or saved search is a search of My Space. The application service keeps
+both scopes for its other callers.
+
 Route: `/w/[workspaceId]/search?q=&scope=workspace|all&source=&archived=1&page=`
 
 - **Use GET for the form**: usable without JavaScript, with a directly shareable URL.

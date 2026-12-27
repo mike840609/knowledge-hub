@@ -10,7 +10,7 @@ const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: navigation.replace }) }));
 
 const props = {
-  workspaceId: "ws", q: "needle", scope: "workspace" as const,
+  workspaceId: "ws", q: "needle",
   sourceId: "src-1", includeArchived: true,
   sources: [{ id: "src-1", name: "Runbooks" } as never],
   filters: { path: "docs/runbooks", from: "2026-01-01", to: "2026-02-01", sort: "newest" as const, offset: "480" },
@@ -71,17 +71,6 @@ describe("search form fields", () => {
     host.innerHTML = renderToStaticMarkup(<SearchForm {...props} filters={{ to: "2026-02-01" }} />);
     expect([...host.querySelectorAll("summary")].map((summary) => summary.textContent)).toEqual(["Updated, applied", "Path", "Display, changed"]);
     host.replaceChildren();
-  });
-
-  it("offers a scope only where there is another one to choose", () => {
-    const scope = (extra: Partial<Parameters<typeof SearchForm>[0]>) => {
-      host.innerHTML = renderToStaticMarkup(<SearchForm {...props} {...extra} />);
-      const found = host.querySelector('[name="scope"]') !== null;
-      host.replaceChildren();
-      return found;
-    };
-    expect(scope({})).toBe(false);
-    expect(scope({ scope: "all" })).toBe(false);
   });
 
   it("keeps a panel open while its filter applies", async () => {
