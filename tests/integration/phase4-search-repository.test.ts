@@ -91,6 +91,8 @@ describe("Phase 4 search repository", () => {
     // What a pattern would read as its own is what was typed.
     await add("Signs", "Run a+b (c)\n[d] twice.");
     expect((await search({ terms: ["a+b (c) [d]"], workspaceIds: [workspaceId] })).map((row) => row.title)).toEqual(["Signs"]);
+    await add("Wide blank", `${lead}\n\n看請假\u3000流程一節。`);
+    expect((await search({ terms: ["請假 流程"], workspaceIds: [workspaceId] })).map((row) => row.snippet)).toEqual([expect.stringContaining("請假\u3000流程一節。")]);
     expect(await search({ terms: ["roll.ng update"], workspaceIds: [workspaceId] })).toHaveLength(0);
     // A wildcard in a phrase is a character like any other there too.
     expect(await search({ terms: ["rolling updat_"], workspaceIds: [workspaceId] })).toHaveLength(0);

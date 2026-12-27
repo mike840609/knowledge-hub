@@ -47,12 +47,15 @@ export function toLikePattern(term: string): string {
 
 const escaped = (text: string) => text.replace(/[^\p{L}\p{N}\s]/gu, (sign) => (sign.codePointAt(0)! < 128 ? `\\${sign}` : sign));
 
+// The blanks written as themselves: JavaScript and MariaDB name them in different ways.
+const BLANK = "[ \\t\u00a0\u3000]";
+
 /**
  * A phrase as a pattern for the source it may stand in otherwise than on the page: blanks between its words, or one line
  * break and the indent after it. Not an empty line, which the page shows as another paragraph.
  */
 export function toPhrasePattern(phrase: string): string {
-  return phrase.split(" ").map(escaped).join("(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)");
+  return phrase.split(" ").map(escaped).join(`(?:${BLANK}+|${BLANK}*\\r?\\n${BLANK}*)`);
 }
 
 export type SnippetSegment = { text: string; match: boolean };

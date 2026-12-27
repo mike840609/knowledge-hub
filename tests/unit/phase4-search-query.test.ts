@@ -71,6 +71,7 @@ describe("a phrase in a snippet", () => {
       { text: "a ", match: false }, { text: "rolling\nupdate", match: true }, { text: " goes", match: false },
     ]);
     expect(highlightSnippet("Rolling\r\n  update (c)", ["rolling update", "(c)"]).filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Rolling\r\n  update", "(c)"]);
+    expect(highlightSnippet("看請假\u3000流程，a\u00a0b", ["請假 流程", "a b"]).filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["請假\u3000流程", "a\u00a0b"]);
   });
 });
 
