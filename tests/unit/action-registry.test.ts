@@ -634,6 +634,26 @@ describe("action registry — a folder's actions (daily-driver spec §7.2)", () 
   });
 });
 
+describe("action registry — Create document from a document being read", () => {
+  const create = (overrides: Partial<ActionContext>) => availableActions(context(overrides)).find((action) => action.id === "create.document")!;
+  const inFolder = { id: "11111111-1111-4111-8111-111111111111", label: "Reports" };
+
+  it("creates in the folder of the Hub document being read, and says so", () => {
+    const action = create({ target: { ...target(), folder: inFolder } });
+    expect(action.label).toBe("Create document in “Reports”");
+    expect(action.effect).toMatchObject({ kind: "navigate", href: expect.stringMatching(/\/new\?folder=11111111-1111-4111-8111-111111111111$/) });
+    expect(ids(matchActions([action], "create document"))).toEqual(["create.document"]);
+  });
+
+  it("goes to Notes from the top level, a synced document or an archived one", () => {
+    for (const from of [target(), { ...target({ ownership: "SOURCE_MANAGED" }), folder: inFolder }, { ...target({ status: "ARCHIVED" }), folder: inFolder }]) {
+      const action = create({ target: from });
+      expect(action.label).toBe("Create document");
+      expect(action.effect).toMatchObject({ href: expect.not.stringContaining("folder=") });
+    }
+  });
+});
+
 describe("action registry — Create folder", () => {
   it("is offered where Create document is, and not to someone who cannot write", () => {
     expect(ids(availableActions(context()))).toContain("create.folder");

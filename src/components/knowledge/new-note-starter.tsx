@@ -3,10 +3,12 @@
 import { documentPath } from "@/lib/hub-paths";
 import { UNTITLED } from "@/lib/authored-title";
 import { readTitleField } from "@/lib/one-line-title";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { DocumentPane } from "./document-pane";
+import { InspectorContext } from "./inspector-context";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { browserDraftStorage, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
@@ -37,6 +39,12 @@ export function takeNewNote(documentId: string): NewNoteDraft | null {
   return arrival.draft;
 }
 
+/** The document whose broken link a new one was made for, so that archiving the new one can go back to it. */
+const origins = new Map<string, string>();
+export function newDocumentOrigin(documentId: string): string | null {
+  return origins.get(documentId) ?? null;
+}
+
 /**
  * A note asked for by a visit that ended before the answer: Create, then Back on a slow connection. The next Create in
  * the same place waits for that one instead of leaving it empty beside a second (operation gaps design, part 4). Not
@@ -52,15 +60,21 @@ function focusAtEnd(field: HTMLTextAreaElement | null) {
 }
 
 /** Create at once and replace this route in history when the document is ready for autosave. */
-export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, composeHref }: {
+export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder, seedTitle, composeHref, originHref = null }: {
   workspaceId: string;
   userId: string;
   folderId: string | null;
   seedTitle: string | null;
   /** The form with a Create button, kept for uploading a file and for drafts written there before. */
   composeHref: string;
+  /** Where the broken link is that this document is made for. Already checked by the page. */
+  originHref?: string | null;
 }) {
   const router = useRouter();
+  const inspector = useContext(InspectorContext);
+  /** The folder was refused: asking for it again could only be refused again. */
+  const [folderGone, setFolderGone] = useState(false);
+  const folderId = folderGone ? null : requestedFolder;
   const active = useRef(false);
   const initialized = useRef(false);
   const started = useRef(false);
@@ -125,7 +139,10 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     } catch (error) {
       asked.current = null;
       requested.current = false;
-      if (active.current) setFailure({ error: governanceFailure(error), recoveryId: crypto.randomUUID() });
+      if (!active.current) return;
+      const refused = governanceFailure(error);
+      if (folderId && refused.code === "INVALID_PARENT") setFolderGone(true);
+      setFailure({ error: refused, recoveryId: crypto.randomUUID() });
     }
   }, [workspaceId, folderId, seedTitle]);
 
@@ -142,12 +159,16 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     carry.current = draft;
     arriving = { documentId: created.documentId, draft, at: Date.now() };
     const href = documentPath(workspaceId, created.sourceId, created.documentId);
+    if (originHref) origins.set(created.documentId, originHref);
     refreshOnArrival(href);
     router.replace(href);
-  }, [created, composing, router, workspaceId]);
+  }, [created, composing, router, workspaceId, originHref]);
 
+  const formHref = new URL(`${composeHref}&recovery=${failure?.recoveryId ?? ""}`, "http://hub.invalid");
+  if (folderGone) formHref.searchParams.delete("folder");
+  // The document page's own frame, line by line (`DocumentHeader`), so nothing moves when the editor takes over.
   return (
-    <div className="mx-auto max-w-reading px-4 py-6" onCompositionStart={event => {
+    <div className="contents" onCompositionStart={event => {
       if (!(event.target instanceof HTMLTextAreaElement)) return;
       cancelAnimationFrame(compositionFrame.current);
       composingField.current = { input: event.target, key: event.target === titleField.current ? "text" : "body" };
@@ -159,30 +180,39 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
         setComposing(false);
       });
     }}>
-      <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={UNTITLED} value={title} rows={1} maxLength={512}
-        onFocus={() => { entered.current = false; if (carry.current) carry.current.entered = false; }}
-        onChange={event => {
-          const next = composing ? event.target.value : readTitleField(event.target);
-          setTitle(next);
-          if (carry.current) carry.current.text = next;
-        }}
-        onKeyDown={event => {
-          if (event.key !== "Enter" || composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
-          event.preventDefault();
-          if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAtEnd(bodyField.current);
-        }}
-        className="mt-6 block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted" />
-      <textarea ref={bodyField} aria-label="Content" spellCheck={false} placeholder="Write here" value={body} rows={4}
-        onFocus={() => { entered.current = true; if (carry.current) carry.current.entered = true; }}
-        onChange={event => {
-          setBody(event.target.value);
-          if (carry.current) carry.current.body = event.target.value;
-        }}
-        className="mt-4 block w-full resize-y border-0 bg-transparent p-0 text-reading text-kh-text outline-none placeholder:text-kh-text-muted" />
-      {failure ? <>
-        <GovernanceError error={failure.error} />
-        <Button className="mt-3" onClick={() => { focusAtEnd(entered.current ? bodyField.current : titleField.current); void create(); }}>Retry creation</Button>
-        <p className="mt-3 text-body"><Link className="underline" href={`${composeHref}&recovery=${failure.recoveryId}`} onClick={event => {
+      <DocumentPane inspectorOpen={inspector?.open}>
+        <div className="kh-reading-column kh-document-toolbar flex min-h-12 items-center py-2">
+          {failure ? null : <p role="status" className="text-body text-kh-text-muted">{created ? "Opening the document…" : "Creating the document…"}</p>}
+        </div>
+        <div className="kh-reading-column pb-3">
+          <div className="h-8" />
+          <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={UNTITLED} value={title} rows={1} maxLength={512}
+            onFocus={() => { entered.current = false; if (carry.current) carry.current.entered = false; }}
+            onChange={event => {
+              const next = composing ? event.target.value : readTitleField(event.target);
+              setTitle(next);
+              if (carry.current) carry.current.text = next;
+            }}
+            onKeyDown={event => {
+              if (event.key !== "Enter" || composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
+              event.preventDefault();
+              if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAtEnd(bodyField.current);
+            }}
+            className="mt-2 block w-full min-h-[1lh] [field-sizing:content] resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted" />
+          <div className="mt-1.5 h-4" />
+        </div>
+        <div className="kh-reading-column py-6">
+          <textarea ref={bodyField} aria-label="Content" spellCheck={false} placeholder="Write, or press / for commands" value={body} rows={4}
+            onFocus={() => { entered.current = true; if (carry.current) carry.current.entered = true; }}
+            onChange={event => {
+              setBody(event.target.value);
+              if (carry.current) carry.current.body = event.target.value;
+            }}
+            className="block w-full resize-y border-0 bg-transparent p-0 text-reading text-kh-text outline-none placeholder:text-kh-text-muted" />
+          {failure ? <>
+            <GovernanceError error={failure.error} />
+            <Button className="mt-3" onClick={() => { focusAtEnd(entered.current ? bodyField.current : titleField.current); void create(); }}>{folderGone ? "Create without a folder" : "Retry creation"}</Button>
+            <p className="mt-3 text-body"><Link className="underline" href={`${formHref.pathname}${formHref.search}`} onClick={event => {
           const initial = { title: seedTitle ?? "", markdown: "" };
           const draft = { title: titleField.current?.value || initial.title, markdown: bodyField.current?.value ?? "", baseRevisionId: null };
           if (draft.title === initial.title && !draft.markdown) return;
@@ -195,7 +225,9 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
           setTransferFailed(true);
         }}>Write it in the new-document form instead</Link></p>
         {transferFailed && <p role="alert" className="mt-2 text-body text-kh-danger">This browser couldn’t open a recovery draft. Your text is still here.</p>}
-      </> : <p role="status" className="mt-2 text-caption text-kh-text-muted">{created ? "Opening the note…" : "Creating a new note…"}</p>}
+          </> : null}
+        </div>
+      </DocumentPane>
     </div>
   );
 }

@@ -113,6 +113,7 @@ export default async function KnowledgeDocumentPage({
     sourceId,
     sourceName: explorer?.source.name,
     sourcePath: model.sourcePath,
+    tree: explorer?.tree ?? [],
     documentId,
     status: view.status,
     revisions: model.revisions,
@@ -172,7 +173,7 @@ export default async function KnowledgeDocumentPage({
         <TabTitle name={selectedRevision.title} />
         {shell && !isHistorical && <DocumentPosition userId={shell.identityId} documentId={documentId} />}
         {isHistorical && <RevisionRestore documentId={documentId} href={documentHrefBase} historical={selectedRevision} current={view.currentRevision} editable={!sourceManaged && view.status === "ACTIVE" && !view.lock && explorer?.source.status === "ACTIVE"} />}
-        {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id}/> : null}
+        {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id} opened={selectedRevision.markdown.trim() ? selectedRevision.id : null}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}
         {shell?.workspace.type === "PERSONAL" && !isHistorical
           ? <OwnerReviewPanel key={documentId} readOnly={view.status !== "ACTIVE" || explorer?.source.status !== "ACTIVE"} documentId={documentId} revisionId={view.currentRevision.id} markdown={view.currentRevision.markdown}>{viewer()}</OwnerReviewPanel>

@@ -1,4 +1,4 @@
-import { contentOwnsTitle } from "@/lib/authored-title";
+import { UNTITLED, contentOwnsTitle } from "@/lib/authored-title";
 
 const SUFFIX = " copy";
 const MAX_TITLE = 512;
@@ -9,7 +9,9 @@ const MAX_TITLE = 512;
  * up characters rather than the suffix, because the suffix is the point.
  */
 export function duplicateTitle(title: string): string {
-  const base = title.trim() || "Untitled document";
+  const base = title.trim();
+  // A page nobody named has no name to make a copy of; "Untitled copy" would be a name somebody typed.
+  if (!base || base === UNTITLED) return UNTITLED;
   if (base.length + SUFFIX.length <= MAX_TITLE) return `${base}${SUFFIX}`;
   return `${base.slice(0, MAX_TITLE - SUFFIX.length).trimEnd()}${SUFFIX}`;
 }

@@ -196,10 +196,16 @@ export function isImportDocumentBody(body: unknown): boolean {
 
 export function parseImportDocumentInput(body: unknown): { title: string; markdown: string; metadata: KnowledgeMetadata; expectedCurrentRevisionId: string } {
   const record = readObject(body);
-  for (const field of ["title", "autosave", "updateMetadataTitle", "parentId"]) {
+  for (const field of ["autosave", "updateMetadataTitle", "parentId"]) {
     if (record[field] !== undefined) invalid(`Leave out ${field} when importing a file.`);
   }
-  return { ...parseUploadedMarkdown(record), expectedCurrentRevisionId: readString(record, "expectedCurrentRevisionId") };
+  const file = parseUploadedMarkdown(record);
+  const expectedCurrentRevisionId = readString(record, "expectedCurrentRevisionId");
+  if (record.title === undefined) return { ...file, expectedCurrentRevisionId };
+  // The page has a name of its own: it stays, over the file's, and over the property that would name the page instead.
+  const title = checkedTitle(readString(record, "title"));
+  const metadata = file.metadata.title === undefined ? file.metadata : { ...file.metadata, title };
+  return { ...file, title, metadata, expectedCurrentRevisionId };
 }
 
 export function parseUpdateDocumentInput(body: unknown): {

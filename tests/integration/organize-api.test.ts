@@ -953,3 +953,32 @@ it("refuses an empty-note archive if another tab has already written to the note
   expect(current?.status).toBe("ACTIVE");
   expect(current?.emptyRevisionId).toBeUndefined();
 });
+
+it("counts a document as empty while it has nothing in it, whatever its title and history", async () => {
+  const w = await world();
+  const { documentId } = await makeDocument(w, "Leave policy", "");
+  const summary = async () => (await queries.listDocumentSummaries(w.owner, w.workspaceId)).find(doc => doc.documentId === documentId)!;
+  const first = (await summary()).emptyRevisionId!;
+  expect(first).toBeTruthy();
+  const typed = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: first, title: "Leave policy", markdown: "a", metadata: {} });
+  expect((await summary()).emptyRevisionId).toBeUndefined();
+  const cleared = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: typed.revisionId, title: "Leave policy", markdown: "", metadata: {} });
+  expect((await summary()).emptyRevisionId).toBe(cleared.revisionId);
+  const described = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: cleared.revisionId, title: "Leave policy", markdown: "", metadata: { owner: "hr" } });
+  expect(described.changed).toBe(true);
+  expect((await summary()).emptyRevisionId).toBeUndefined();
+});
+
+it("says what an untitled document opens with and when it was edited, and nothing of a titled one", async () => {
+  const w = await world();
+  const untitled = await makeDocument(w, "Untitled", "Call Mei about leave");
+  const titled = await makeDocument(w, "Plan", "Secret");
+  const summaries = await queries.listDocumentSummaries(w.owner, w.workspaceId);
+  const byIds = await queries.listDocumentSummariesByIds(w.owner, w.workspaceId, [untitled.documentId, titled.documentId]);
+  const items = (await tree(w, w.notes)).filter(item => item.type === "document");
+  const { targets } = await links.listLinkTargets(w.owner, w.workspaceId);
+  for (const list of [summaries, byIds, items, targets] as { documentId: string; untitled?: { hint: string; editedAt: string } }[][]) {
+    expect(list.find(item => item.documentId === untitled.documentId)?.untitled).toEqual({ hint: "Call Mei about leave", editedAt: expect.stringMatching(/^\d{4}-.*Z$/) });
+    expect(list.find(item => item.documentId === titled.documentId)).not.toHaveProperty("untitled");
+  }
+});

@@ -240,7 +240,7 @@ test("a folder row's menu is Share link, what changes the folder, then Archive a
   await header(page, folder).click({ button: "right" });
   await expect(page.getByRole("menu")).toBeVisible(ROUND_TRIP);
   const shape = await menuShape(page.getByRole("menu"));
-  expect(shape).toEqual(["Share link…", RULE, "New document here", "New folder here", "Rename folder", "Move folder…", RULE, "Archive folder"]);
+  expect(shape).toEqual(["Share link…", RULE, "Create document here", "Create folder here", "Rename folder", "Move folder…", RULE, "Archive folder"]);
   expectRulesOnlyBetweenItems(shape);
 });
 

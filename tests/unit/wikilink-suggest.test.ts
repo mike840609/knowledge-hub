@@ -904,7 +904,7 @@ describe("leaving nothing behind", () => {
   });
 });
 
-// The 2026-11-20 spec, decision 1: a name no document answers to offers a last row, "Create page".
+// The 2026-11-20 spec, decision 1: a name no document answers to offers a last row, "Create document".
 describe("creating a page from a name nothing answers to", () => {
   it("offers it last, writes the link at once, and makes the page behind it", async () => {
     const createPage = vi.fn(async () => {});
@@ -912,14 +912,14 @@ describe("creating a page from a name nothing answers to", () => {
     focusAtEnd(editor);
     typeText(editor, "[[Roadmap");
     await flush();
-    expect(titles()).toEqual(['Create page "Roadmap"']);
-    expect(announced()).toBe('0 suggestions, or create page "Roadmap".');
+    expect(titles()).toEqual(['Create document "Roadmap"']);
+    expect(announced()).toBe('0 suggestions, or create document "Roadmap".');
     expect(message().hidden).toBe(true);
     // Not chosen until an arrow key moves there: Enter alone must not make a page nobody asked for.
     expect(activeTitle()).toBeUndefined();
     expect(domOf(editor).hasAttribute("aria-activedescendant")).toBe(false);
     press(editor, "ArrowDown");
-    expect(activeTitle()).toBe('Create page "Roadmap"');
+    expect(activeTitle()).toBe('Create document "Roadmap"');
     expect(press(editor, "Enter").defaultPrevented).toBe(true);
     expect(createPage).toHaveBeenCalledWith("Roadmap");
     expect(savedLinks(editor)).toEqual([["WIKI", "Roadmap", null]]);
@@ -947,9 +947,9 @@ describe("creating a page from a name nothing answers to", () => {
     focusAtEnd(editor);
     typeText(editor, "[[kub");
     await flush();
-    expect(titles()).toEqual(["Kube-proxy", "Kubernetes", 'Create page "kub"']);
+    expect(titles()).toEqual(["Kube-proxy", "Kubernetes", 'Create document "kub"']);
     press(editor, "ArrowUp");
-    expect(activeTitle()).toBe('Create page "kub"');
+    expect(activeTitle()).toBe('Create document "kub"');
     press(editor, "ArrowDown");
     expect(activeTitle()).toBe("Kube-proxy");
     options()[2].dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }));
@@ -981,7 +981,7 @@ describe("creating a page from a name nothing answers to", () => {
     focusAtEnd(editor);
     typeText(editor, `[[${query}`);
     await flush();
-    expect(titles().filter((title) => title?.startsWith("Create page"))).toEqual([]);
+    expect(titles().filter((title) => title?.startsWith("Create document"))).toEqual([]);
   });
 
   it("does not offer the same page a second time while the first is still being made", async () => {
@@ -1022,7 +1022,7 @@ describe("creating a page from a name nothing answers to", () => {
     await flush();
     typeText(editor, " and [[Roadmap");
     await flush();
-    expect(titles()).toEqual(['Create page "Roadmap"']);
+    expect(titles()).toEqual(['Create document "Roadmap"']);
   });
 });
 

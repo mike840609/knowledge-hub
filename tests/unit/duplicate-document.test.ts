@@ -5,7 +5,11 @@ describe("duplicating a document", () => {
   it("names the copy so it can be told apart in the tree", () => {
     expect(duplicateTitle("Onboarding")).toBe("Onboarding copy");
     expect(duplicateTitle("  Onboarding  ")).toBe("Onboarding copy");
-    expect(duplicateTitle("")).toBe("Untitled document copy");
+  });
+
+  it("leaves a page nobody named without a name", () => {
+    expect(duplicateTitle("Untitled")).toBe("Untitled");
+    expect(duplicateTitle("")).toBe("Untitled");
   });
 
   it("gives up title characters rather than the suffix at the 512-character limit", () => {

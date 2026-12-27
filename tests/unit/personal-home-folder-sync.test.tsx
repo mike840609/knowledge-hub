@@ -272,7 +272,7 @@ it("dates an empty note as a moment in the reader's zone, never as a UTC string"
   // Design contract, "A timestamp is rendered in the reader's zone": only Timestamp renders a moment in time.
   const empty = doc("empty", { title: "Untitled", emptyRevisionId: "rev-1", updatedAt: "2026-10-09T08:30:00.000Z" });
   const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[empty]} drafts={[]} />);
-  expect(html).toContain("Empty notes (1)");
+  expect(html).toContain("Empty documents (1)");
   expect(html).toContain('<time dateTime="2026-10-09T08:30:00.000Z"');
   expect(html).not.toMatch(/\d{2}:\d{2} UTC/);
 });

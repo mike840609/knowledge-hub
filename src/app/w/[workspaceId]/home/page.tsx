@@ -27,7 +27,8 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const homeDocuments = documentsForHome(allDocuments, drafts);
   const folderModel=await getSourceListModel(workspaceId);
   const folderIds = new Set(folderModel?.items.filter(item => item.source.sourceType === "FOLDER_SYNC").map(item => item.source.id));
-  const firstReadableDocument = activeDocuments.find(doc => folderIds.has(doc.sourceId)) ?? activeDocuments[0];
+  // An empty document is neither added nor anything to read.
+  const firstReadableDocument = activeDocuments.find(doc => folderIds.has(doc.sourceId)) ?? activeDocuments.find(doc => !doc.emptyRevisionId);
   const progress = await getOnboardingProgress(s.personalPreferences, caller, workspaceId);
   // Only a potentially empty workspace needs the additional preview / archive check.
   const hasContent = allDocuments.length > 0 || items.some(item => !item.key.startsWith("prefs:"))

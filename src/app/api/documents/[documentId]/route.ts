@@ -14,10 +14,10 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
     if (isImportDocumentBody(body)) {
       const file = parseImportDocumentInput(body);
       const empty = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
-      // An import fills a note, never overwrites one. When current is not the expected revision,
+      // An import fills a document, never overwrites one. When current is not the expected revision,
       // createRevision decides: the same file again is its no-op, anything else its conflict.
       if (empty.id === file.expectedCurrentRevisionId && empty.markdown) {
-        throw new DomainError("INVALID_REQUEST", "This note already has content. Create a new note to import the file.");
+        throw new DomainError("INVALID_REQUEST", "This document already has content. Create a new document to import the file.");
       }
       // No saveMode: the text as imported is a version of its own, not part of an autosave window.
       const saved = await services.hub.createRevision(caller, { documentId, ...file });

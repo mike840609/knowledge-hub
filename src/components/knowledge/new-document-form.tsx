@@ -6,18 +6,21 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
-import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
-import { browserDraftStorage, clearDraft, type DraftKey } from "@/lib/document-draft";
+import { GovernanceError, GovernanceRequestError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
+import type { DraftKey } from "@/lib/document-draft";
 import { DocumentComposer } from "./document-composer";
 
 type Created = { documentId: string; sourceId: string };
+
+/** The folder was archived or moved away while this form was open, or before. */
+export const FOLDER_GONE = "That folder no longer exists, or has been archived. Create it again to put the document in Notes, without a folder.";
 
 export function NewDocumentForm({
   workspaceId,
   workspaceName,
   userId,
   standIn,
-  folder = null,
+  folder: requestedFolder = null,
   seedTitle = null,
   cancelHref = null,
   recoveryId,
@@ -39,6 +42,8 @@ export function NewDocumentForm({
 }) {
   const router = useRouter();
   const { access, confirmed } = useWorkspaceAuthorization();
+  const [folderGone, setFolderGone] = useState(false);
+  const folder = folderGone ? null : requestedFolder;
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<GovernanceFailure | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -48,13 +53,20 @@ export function NewDocumentForm({
   const draftKey: DraftKey = { kind: "new", userId, workspaceId, title: seedTitle ?? undefined, recoveryId };
 
   async function create(body: unknown): Promise<string> {
-    const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", { ...(body as object), ...(folder ? { parentId: folder.id } : {}) });
-    return documentPath(workspaceId, created.sourceId, created.documentId);
+    try {
+      const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", { ...(body as object), ...(folder ? { parentId: folder.id } : {}) });
+      return documentPath(workspaceId, created.sourceId, created.documentId);
+    } catch (failure) {
+      if (!folder || governanceFailure(failure).code !== "INVALID_PARENT") throw failure;
+      // Asking for it again can only be refused again: the next press goes without it.
+      setFolderGone(true);
+      throw new GovernanceRequestError({ code: "FOLDER_GONE", message: FOLDER_GONE });
+    }
   }
 
   // Upload bypasses the composer: the file is the document, and the server
   // resolves its title the way folder import does (frontmatter → H1 → filename).
-  async function upload(file: File) {
+  async function upload(file: File, clearDrafts: () => Promise<void>) {
     setUploading(true);
     setUploadError(null);
     try {
@@ -69,7 +81,7 @@ export function NewDocumentForm({
       // The composer's own draft is for the form the upload just bypassed;
       // the label offers upload "instead", so leaving it behind would offer
       // to restore a stale draft next time this workspace's /new is opened.
-      clearDraft(browserDraftStorage(), draftKey);
+      await clearDrafts();
       refreshOnArrival(href);
       router.push(href);
     } catch (failure) {
@@ -97,7 +109,7 @@ export function NewDocumentForm({
       conflictHref={null}
       onSubmit={({ title, markdown }) => create({ title, markdown })}
       blocked={uploading}
-      footer={({ busy }) => (
+      footer={({ busy, clearDrafts }) => (
         <div className="space-y-2 border-t border-kh-border pt-4">
           {/* The button takes focus, so keyboard users see the one focus ring;
               the file input is only the picker it opens. */}
@@ -123,7 +135,7 @@ export function NewDocumentForm({
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (file) void upload(file);
+              if (file) void upload(file, clearDrafts);
             }}
           />
           <GovernanceError error={uploadError} />

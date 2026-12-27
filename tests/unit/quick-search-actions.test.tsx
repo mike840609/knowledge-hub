@@ -11,13 +11,13 @@ import { DocumentTopbarContext, type DocumentTopbarState } from "@/components/sh
 const authorization = vi.hoisted(() => ({
   access: {
     workspace: { type: "PERSONAL" as const },
-    actions: { canSearch: true },
+    actions: { canSearch: true, canWrite: false },
     isPersonalOwner: true,
   },
   confirmed: true,
 }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: pushed }),
   usePathname: () => "/w/ws-1/knowledge/src-1/doc-1",
 }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
@@ -27,7 +27,9 @@ vi.mock("@/components/knowledge/use-document-shortcuts", () => ({
   documentShortcutKey: (sourceId: string, documentId: string) => `${sourceId}:${documentId}`,
   useDocumentShortcuts: () => ({ shortcuts: { recent: [], favorites: [] }, update: () => {}, ready: true }),
 }));
-vi.mock("@/components/actions/action-menu", () => ({ useActionRunner: () => () => {} }));
+const ran = vi.hoisted(() => vi.fn());
+const pushed = vi.hoisted(() => vi.fn());
+vi.mock("@/components/actions/action-menu", () => ({ useActionRunner: () => ran }));
 
 import { QuickSearch } from "@/components/search/quick-search";
 
@@ -61,6 +63,9 @@ afterEach(async () => {
   container.remove();
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
+  authorization.access.actions.canWrite = false;
+  ran.mockClear();
+  pushed.mockClear();
 });
 
 function openPalette(isPersonalOwner: boolean) {
@@ -80,4 +85,40 @@ it("offers Share link… to the My Space owner in the palette", () => {
 
 it("does not offer Share link… to a member who does not own the My Space", () => {
   expect(openPalette(false).some((text) => text.includes("Share link…"))).toBe(false);
+});
+
+const field = () => document.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+const options = () => [...document.querySelectorAll('[role="option"]')];
+const press = (key: string) => act(async () => { field().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+async function search(query: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => { setter.call(field(), query); field().dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+}
+
+it("offers to create the document a search did not find, but only Enter on that row does it", async () => {
+  authorization.access.actions.canWrite = true;
+  openPalette(true);
+  await search("Zebra policy");
+  expect(options().at(-1)?.textContent).toBe("Create document “Zebra policy”");
+  expect(document.querySelector('[role="option"][aria-selected="true"]')).toBeNull();
+  await press("ArrowDown");
+  expect(options().at(-1)?.getAttribute("aria-selected")).toBe("true");
+  await press("Enter");
+  expect(ran).toHaveBeenCalledWith(expect.objectContaining({ effect: { kind: "navigate", href: expect.stringContaining("/new?title=Zebra+policy") } }));
+});
+
+it("still opens the search page for Enter on a search that found nothing", async () => {
+  authorization.access.actions.canWrite = true;
+  openPalette(true);
+  await search("Zebra policy");
+  await press("Enter");
+  expect(ran).not.toHaveBeenCalled();
+  expect(pushed).toHaveBeenCalledWith(expect.stringContaining("/search?q=Zebra%20policy"));
+});
+
+it("does not offer it to someone who cannot write", async () => {
+  openPalette(true);
+  await search("Zebra policy");
+  expect(options()).toHaveLength(0);
 });

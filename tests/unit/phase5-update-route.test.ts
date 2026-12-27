@@ -174,7 +174,7 @@ describe("PATCH /api/documents/[documentId] with a file (import into a new note)
     const response = await PATCH(request(file), context);
 
     expect(response.status).toBe(400);
-    expect(await response.json()).toMatchObject({ error: { message: "This note already has content. Create a new note to import the file." } });
+    expect(await response.json()).toMatchObject({ error: { message: "This document already has content. Create a new document to import the file." } });
     expect(createRevision).not.toHaveBeenCalled();
   });
 

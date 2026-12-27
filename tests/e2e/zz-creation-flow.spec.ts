@@ -111,7 +111,7 @@ test.describe("creation flow", () => {
     const body = main.getByRole("textbox", { name: "Content" });
     try {
       await create.click();
-      await expect(main.getByText("Creating a new note…")).toBeVisible(ROUND_TRIP);
+      await expect(main.getByText("Creating the document…")).toBeVisible(ROUND_TRIP);
       await page.keyboard.type(title);
       await page.keyboard.press("Enter");
       await page.keyboard.type("First sentence.");
@@ -137,11 +137,11 @@ test.describe("creation flow", () => {
     const title = main.getByRole("textbox", { name: "Title" });
     try {
       await create.click();
-      await expect(main.getByText("Creating a new note…")).toBeVisible(ROUND_TRIP);
+      await expect(main.getByText("Creating the document…")).toBeVisible(ROUND_TRIP);
       await cdp.send("Input.imeSetComposition", { text: "設", selectionStart: 1, selectionEnd: 1 });
       await expect(title).toHaveValue("設");
     } finally { release(); }
-    await expect(main.getByText("Opening the note…")).toBeVisible(ROUND_TRIP);
+    await expect(main.getByText("Opening the document…")).toBeVisible(ROUND_TRIP);
     await expect(title).toBeFocused();
     await cdp.send("Input.insertText", { text: "設計" });
     await expect(main.locator(".ProseMirror[aria-label='Content']")).toBeEditable(ROUND_TRIP);
@@ -274,7 +274,7 @@ test.describe("creation flow", () => {
     const folder = page.getByRole("treeitem", { name });
     await expect(folder).toBeVisible(ROUND_TRIP);
     await folder.hover();
-    await folder.getByRole("button", { name: `New document in ${name}` }).click();
+    await folder.getByRole("button", { name: `Create document in ${name}` }).click();
     await expect(page.locator("main").getByRole("textbox", { name: "Content" })).toBeEditable(ROUND_TRIP);
     await expect(page.locator("main nav").first()).toContainText(name);
   });

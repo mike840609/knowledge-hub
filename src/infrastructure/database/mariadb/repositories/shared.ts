@@ -1,3 +1,4 @@
+import { UNTITLED_TEXT_LENGTH, untitledHint, type UntitledDocument } from "@/lib/untitled-hint";
 import { rememberOrigin } from "@/shared/error-origin";
 import { IntegrityError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import { importError } from "@/modules/sources/domain/import-errors";
@@ -126,4 +127,15 @@ export function insertBatches<T>(items: readonly T[], bytesOf: (item: T) => numb
 export function valueRows(rows: number, columns: number): string {
   const row = `(${Array(columns).fill("?").join(", ")})`;
   return Array(rows).fill(row).join(", ");
+}
+
+/**
+ * For a list row called "Untitled": the start of its text and when it was written, to tell it from the next one.
+ * A titled document's text is never read (`untitled-hint.ts`). Expects the current revision as `r`.
+ */
+export const UNTITLED_COLUMNS = `CASE WHEN BINARY r.title = 'Untitled' THEN LEFT(r.markdown, ${UNTITLED_TEXT_LENGTH}) END AS untitled_text, r.created_at AS untitled_at`;
+
+export function untitledOf(row: DbRow): { untitled?: UntitledDocument } {
+  if (row.untitled_text === null || row.untitled_text === undefined) return {};
+  return { untitled: { hint: untitledHint(String(row.untitled_text)), editedAt: asDate(row.untitled_at).toISOString() } };
 }

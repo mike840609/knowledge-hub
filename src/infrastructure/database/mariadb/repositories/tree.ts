@@ -3,7 +3,7 @@ import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
 import type { CurrentRevisionSummary, DocumentSummary, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, valueRows } from "./shared";
+import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
 function mapNode(row: DbRow): KnowledgeTreeNode {
   return {
@@ -19,6 +19,7 @@ function mapDocumentSummary(row: DbRow): DocumentSummary {
   return {
     documentId: String(row.document_id), sourceId: String(row.source_id),
     ...(row.empty_revision_id ? { emptyRevisionId: String(row.empty_revision_id) } : {}),
+    ...untitledOf(row),
     title: asRequiredString(row.title, "document summary title"), updatedAt: asDate(row.updated_at),
     ownership: String(row.ownership) as DocumentSummary["ownership"],
     status: String(row.status) as DocumentSummary["status"], sourceStatus: String(row.source_status) as DocumentSummary["sourceStatus"],
@@ -51,9 +52,9 @@ export class MariaDbTreeRepository implements TreeRepository {
       JOIN hidden_nodes parent ON child.parent_id = parent.id AND child.source_id = parent.source_id
     )` : "";
     const rows = await this.connection.query<DbRow[]>(
-      `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon,
-              CASE WHEN s.ownership = 'HUB_MANAGED' AND r.revision_no = 1 AND BINARY r.title = 'Untitled'
-                AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0 THEN r.id END AS empty_revision_id,
+      `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon, ${UNTITLED_COLUMNS},
+              CASE WHEN s.ownership = 'HUB_MANAGED' AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0
+                AND JSON_LENGTH(r.metadata) = 0 THEN r.id END AS empty_revision_id,
               s.ownership, s.status AS source_status, d.status
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id
@@ -78,7 +79,7 @@ export class MariaDbTreeRepository implements TreeRepository {
     for (let start = 0; start < documentIds.length; start += DOCUMENT_ID_CHUNK) {
       const batch = documentIds.slice(start, start + DOCUMENT_ID_CHUNK);
       const rows = await this.connection.query<DbRow[]>(
-        `SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon,
+        `SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon, ${UNTITLED_COLUMNS},
                 s.ownership, s.status AS source_status, d.status
          FROM knowledge_documents d
          JOIN knowledge_sources s ON s.id = d.source_id
@@ -136,7 +137,7 @@ export class MariaDbTreeRepository implements TreeRepository {
    */
   async listBySource(sourceId: string): Promise<TreeViewNode[]> {
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT n.*, r.title AS title, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
+      `SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
        FROM knowledge_tree_nodes n
        LEFT JOIN knowledge_documents d ON d.id = n.document_id AND d.source_id = n.source_id
        LEFT JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
@@ -144,7 +145,7 @@ export class MariaDbTreeRepository implements TreeRepository {
        WHERE n.source_id = ? ORDER BY n.parent_id, n.position, n.id`,
       [sourceId],
     );
-    return rows.map((row) => ({ ...mapNode(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
+    return rows.map((row) => ({ ...mapNode(row), ...untitledOf(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
   }
 
   async listCurrentRevisionSummaries(sourceId: string, limit: number): Promise<CurrentRevisionSummary[]> {

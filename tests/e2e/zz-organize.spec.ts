@@ -55,10 +55,10 @@ async function chooseFromFolderMenu(page: Page, folder: string, item: string) {
   await menu.getByRole("menuitem", { name: item }).click();
 }
 
-/** New document in a folder, through the folder's own menu: it is made at once and opened in the editor. */
+/** Create document in a folder, through the folder's own menu: it is made at once and opened in the editor. */
 async function createDocumentIn(page: Page, folder: string, title: string) {
   const before = new URL(page.url()).pathname;
-  await chooseFromFolderMenu(page, folder, "New document here");
+  await chooseFromFolderMenu(page, folder, "Create document here");
   // The document open before has an address of the same shape: wait for the new one, and for its editor. Text filled while
   // the starting page gives way to the editor is lost, since `fill` sends no key for the page to carry over.
   await expect(page).toHaveURL((url) => url.pathname !== before && /\/knowledge\/[^/]+\/[^/]+$/.test(url.pathname), ROUND_TRIP);
@@ -128,7 +128,7 @@ test.describe("folders", () => {
     const menu = await openFolderMenu(page, name);
     // An archived folder offers to come back, not to be changed.
     await expect(menu.getByRole("menuitem", { name: "Restore folder" })).toBeVisible();
-    for (const gone of ["Rename folder", "Archive folder", "New document here", "New folder here"]) {
+    for (const gone of ["Rename folder", "Archive folder", "Create document here", "Create folder here"]) {
       await expect(menu.getByRole("menuitem", { name: gone })).toHaveCount(0);
     }
     await menu.getByRole("menuitem", { name: "Restore folder" }).click();
@@ -171,11 +171,11 @@ test.describe("folders", () => {
 
     // Right-click on the folder's header is the folder's menu; on a document inside it, the document's.
     await header(page, name).click({ button: "right" });
-    await expect(page.getByRole("menuitem", { name: "New folder here" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Create folder here" })).toBeVisible();
     await closeMenu(page);
     await row(page, title).click({ button: "right" });
     await expect(page.getByRole("menuitem", { name: "Archive document" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "New folder here" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Create folder here" })).toHaveCount(0);
   });
 });
 

@@ -37,9 +37,9 @@ async function choose(name: string, bytes: Uint8Array) {
 }
 const text = (value: string) => new TextEncoder().encode(value);
 
-it.each([["", "", true], ["Untitled", "", true], [" ", "", true], ["Plan", "", false], ["Untitled", "x", false]])(
-  "title %j with content %j can take a file: %s", (title, markdown, shown) => {
-    expect(canImportInto({ title, markdown })).toBe(shown);
+it.each([["", "", true], ["Untitled", "", true], [" ", "", true], ["Plan", "", true], ["Untitled", "x", false]])(
+  "title %j with content %j can take a file: %s", (_title, markdown, shown) => {
+    expect(canImportInto({ markdown })).toBe(shown);
   });
 
 it("offers Markdown files and passes the chosen one's name and text on", async () => {

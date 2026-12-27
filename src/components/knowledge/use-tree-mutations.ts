@@ -41,7 +41,8 @@ export type MoveNodeInput = {
 };
 
 export type TreeMutations = {
-  archiveDocument(input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }): Promise<void>;
+  /** `returnTo`: where to go when the archived document is the open one, instead of what stood beside it. */
+  archiveDocument(input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string; returnTo?: string | null }): Promise<void>;
   restoreDocument(input: { documentId: string; sourceId: string; title: string }): Promise<void>;
   /** Creates a copy beside the original and opens it; Undo archives the copy. */
   duplicateDocument(input: { documentId: string; sourceId: string; title: string }): Promise<void>;
@@ -96,7 +97,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
     const isOpen = (href: string, id: string, path = window.location.pathname) =>
       path === href || path.startsWith(`${href}/`) || shortDocumentId(path) === id;
 
-    async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string }) {
+    async function setDocument(action: "archive" | "restore", input: { expectedRevisionId?: string; documentId: string; sourceId: string; title: string; returnTo?: string | null }) {
       const href = documentHref(input.sourceId, input.documentId);
       try {
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
@@ -120,8 +121,9 @@ export function useTreeMutations(workspace?: string): TreeMutations {
           // The toast is shown first and told to outlive the navigation it is about to cause.
           toast({ message, undo, survivesNavigation: true });
           // The source's page redirects to what stands beside it, so where the reader lands is not known from here.
-          refreshOnArrivalElsewhere();
-          router.push(listHref);
+          if (input.returnTo) refreshOnArrival(input.returnTo);
+          else refreshOnArrivalElsewhere();
+          router.push(input.returnTo ?? listHref);
         } else {
           toast({ message, undo });
           refresh();

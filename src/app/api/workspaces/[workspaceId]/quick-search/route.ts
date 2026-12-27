@@ -1,3 +1,4 @@
+import { UNTITLED } from "@/lib/authored-title";
 import { NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { toWorkspaceErrorResponse } from "@/server/http-error-response";
@@ -27,6 +28,8 @@ export async function GET(request: Request, context: { params: Promise<{ workspa
         sourceName: hit.sourceName,
         folderPath: hit.folderPath,
         sourcePath: hit.sourcePath,
+        // An untitled one without text has nothing but this to be told by.
+        ...(hit.title === UNTITLED && !hit.snippet.trim() ? { untitled: { hint: "", editedAt: new Date(hit.updatedAt).toISOString() } } : {}),
         snippet: hit.snippet,
         snippetClipped: hit.snippetClipped,
       })) ?? [],

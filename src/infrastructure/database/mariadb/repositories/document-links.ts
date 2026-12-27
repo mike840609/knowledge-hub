@@ -11,7 +11,7 @@ import type {
   LinkTargetRow,
 } from "@/modules/knowledge/ports/document-link-repository";
 import type { DbRow, QueryConnection } from "./shared";
-import { asDate, asNumber, asRequiredString, insertBatches, valueRows } from "./shared";
+import { asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
 /** Rows per multi-row INSERT: 7 parameters each, well inside the packet and placeholder limits. */
 const INSERT_CHUNK = 500;
@@ -162,7 +162,7 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
   ): Promise<LinkTargetRow[]> {
     // The same WHERE as `loadCatalog`, on purpose: what is offered is what a link would resolve to.
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT d.id AS document_id, d.source_id AS source_id, r.title AS title, r.created_at AS edited_at
+      `SELECT d.id AS document_id, d.source_id AS source_id, r.title AS title, r.created_at AS edited_at, ${UNTITLED_COLUMNS}
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id
        JOIN knowledge_revisions r ON r.id = d.current_revision_id
@@ -177,6 +177,7 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
       sourceId: String(row.source_id),
       title: asRequiredString(row.title, "link target title"),
       editedAt: asDate(row.edited_at),
+      ...untitledOf(row),
     }));
   }
 

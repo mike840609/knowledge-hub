@@ -1,5 +1,6 @@
 "use client";
 
+import { UntitledHint, untitledName } from "./untitled-hint";
 import { documentPath } from "@/lib/hub-paths";
 import Link from "next/link";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -127,7 +128,7 @@ function TreeNodeRow({
         actions={actions}
         onRun={onRunAction}
         role="treeitem"
-        aria-label={item.label}
+        aria-label={untitledName(item.label, item.untitled)}
         aria-level={depth}
         aria-posinset={windowed ? position + 1 : undefined}
         aria-setsize={windowed ? siblings : undefined}
@@ -151,7 +152,7 @@ function TreeNodeRow({
           }`}
         >
           {item.pageIcon ? <span className="flex size-3.5 shrink-0 items-center justify-center text-body leading-none" aria-hidden="true">{item.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
-          <span className="truncate">{item.label}</span>
+          <span className="truncate">{item.label}<UntitledHint title={item.label} untitled={item.untitled} /></span>
           {archived ? <Status kind="archived" className="ml-auto shrink-0 text-caption font-normal text-kh-text-muted">Archived</Status> : null}
         </Link>
         <Tooltip label={isFavorite ? "Remove from favorites" : "Add to favorites"}><button type="button" onClick={() => onToggleFavorite(item.documentId)} aria-label={`${isFavorite ? "Remove from" : "Add to"} favorites: ${item.label}`} className="kh-row-action mr-1 inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring">
@@ -215,7 +216,7 @@ function TreeNodeRow({
         <div className="kh-row-action absolute right-1 top-1/2 flex -translate-y-1/2 items-center rounded-md bg-inherit">
           <RowActionsTrigger actions={actions} onRun={onRunAction} label={item.label} />
           {/* A document is made in a folder from its row, as a Notion page is from its `+`. */}
-          {newHere ? <Tooltip label="New document here"><button type="button" tabIndex={-1} aria-label={`New document in ${item.label}`} onClick={() => onRunAction(newHere)} className="inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring"><Plus size={14} aria-hidden="true" /></button></Tooltip> : null}
+          {newHere ? <Tooltip label="Create document here"><button type="button" tabIndex={-1} aria-label={`Create document in ${item.label}`} onClick={() => onRunAction(newHere)} className="inline-flex kh-control kh-icon-control h-6 w-6 shrink-0 items-center justify-center rounded-md text-kh-text-muted hover:bg-kh-bg-hover kh-focus-ring"><Plus size={14} aria-hidden="true" /></button></Tooltip> : null}
         </div>
       </RowContextMenu>
       {!collapsed && node.children.length > 0 ? (

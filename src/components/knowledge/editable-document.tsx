@@ -111,6 +111,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   /** The field stays while it has the caret, also when it is emptied above an H1, which then names the page. */
   const [titleFocused, setTitleFocused] = useState(false);
   const [savedRevision, setSavedRevision] = useState(revisionId);
+  /** Versions saved while writing are not read, and neither is an empty page. */
+  const [openedToRead] = useState(() => markdown.trim() ? revisionId : null);
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);
   const [savedTitle, setSavedTitle] = useState(detail.title);
   const lastSavedTitle = useRef(detail.title);
@@ -299,14 +301,14 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     flushEditor();
     const writer = queue.current;
     if (!writer || !editable || recovery || composing.current || !canImportInto(writer.current)) {
-      throw new GovernanceRequestError({ code: "NOT_EMPTY", message: "Only an empty note can take a file. Create a new note to import it." });
+      throw new GovernanceRequestError({ code: "NOT_EMPTY", message: "Only an empty document can take a file. Create a new document to import it." });
     }
     setImporting(true);
     try {
       // A cleared title may still be on its way.
       const expected = await writer.saveCurrent();
       const saved = await governanceRequest<SavedRevision & DocumentContent & { metadata: Record<string, unknown> }>(
-        `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, expectedCurrentRevisionId: expected }, { notifyMutation: false });
+        `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, ...(writer.saved.title ? { title: writer.saved.title } : {}), expectedCurrentRevisionId: expected }, { notifyMutation: false });
       rememberReplacement(expected, saved.revisionId);
       if (!alive.current) return;
       const next = { title: titleFieldValue({ ...saved, metadataTitle: saved.metadata.title }), markdown: saved.markdown };
@@ -328,7 +330,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         showToast({ message: `${file.filename} was not imported. ${governanceFailure(error).message}`, tone: "danger" });
       } else if (governanceFailure(error).code === "REVISION_CONFLICT") {
         // The other text replaces this empty note, and the offer goes with it: say why somewhere that stays.
-        showToast({ message: "This note was changed somewhere else, so the file was not imported.", tone: "danger" });
+        showToast({ message: "This document was changed somewhere else, so the file was not imported.", tone: "danger" });
         router.refresh();
       }
       throw error;
@@ -1033,11 +1035,16 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       <div data-note-start="" className="-ml-3 flex flex-col items-start">
         {(importing || canImportInto(content)) && <ImportMarkdown onImport={importFile} />}
         {editable && !content.markdown && <NoteTemplates key={detail.inspectorData.documentId} userId={userId}
-          workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} />}
-        {editable && status === "saved" && !detail.pageIcon && detail.inspectorData.selectedRevisionNo === 1 &&
-          savedRevision === revisionId && !content.title && !content.markdown &&
-          <ArchiveEmptyNote cancel workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
-            sourceId={detail.inspectorData.sourceId} revisionId={revisionId} />}
+          workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} onApplied={name => {
+            const { current } = queue.current!;
+            if (current.title) return;
+            // Not typed there, so an opening H1 written later still names the page.
+            carriedTitle.current = name;
+            change({ ...current, title: name });
+          }} />}
+        {editable && !detail.pageIcon && !content.markdown &&
+          <ArchiveEmptyNote offer ready={status === "saved"} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId}
+            sourceId={detail.inspectorData.sourceId} revisionId={savedRevision} title={displayTitle} />}
       </div>
     )}
   </>;
@@ -1076,7 +1083,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
       onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
-      {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} />}
+      {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} opened={openedToRead} />}
       {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>

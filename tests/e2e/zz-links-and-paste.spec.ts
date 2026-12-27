@@ -37,7 +37,7 @@ test.describe("links and paste", () => {
     const id = await openNew(page, workspaceId, unique("Create"));
     const name = unique("Roadmap");
     await page.keyboard.type(`see [[${name}`);
-    const row = page.getByRole("option", { name: `Create page "${name}"` });
+    const row = page.getByRole("option", { name: `Create document "${name}"` });
     await expect(row).toBeVisible(ROUND_TRIP);
     // Enter alone is the editor's; the row is chosen with an arrow key.
     await page.keyboard.press("ArrowDown");

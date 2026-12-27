@@ -1,3 +1,4 @@
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import {
@@ -46,6 +47,8 @@ export type KnowledgeTreeItem =
       status: "ACTIVE" | "ARCHIVED";
       /** The page's chosen emoji, or null for the file glyph. */
       pageIcon?: string | null;
+      /** Only for a document titled "Untitled": what tells it from the next one. */
+      untitled?: UntitledDocument;
     };
 
 export type KnowledgeRevisionView = {
@@ -138,6 +141,7 @@ function toTreeItem(node: TreeViewNode, includeArchived: boolean): KnowledgeTree
     position: node.position,
     status: node.status,
     pageIcon: node.pageIcon,
+    ...(node.untitled ? { untitled: node.untitled } : {}),
   };
 }
 

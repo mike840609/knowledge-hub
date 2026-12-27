@@ -1,6 +1,7 @@
 import { workspacePath } from "@/lib/hub-paths";
 import type { DocumentInspectorData } from "@/components/knowledge/document-inspector";
 import { toGraphViewData } from "@/components/knowledge/graph-model";
+import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 import { createHrefForNode, createLinksFor } from "@/lib/create-from-link";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
 import type { RevisionSummary } from "@/server/knowledge-read";
@@ -31,6 +32,13 @@ export function graphFocusContextHref(input: {
   return workspacePath(input.workspaceId, `/agent-context?around=${encodeURIComponent(input.focusId!)}&depth=1`);
 }
 
+/** The folder a document is in, or null at the top level. */
+function folderOf(tree: readonly KnowledgeTreeItem[], documentId: string): { id: string; label: string } | null {
+  const node = tree.find((item) => item.type === "document" && item.documentId === documentId);
+  const folder = node?.parentId ? tree.find((item) => item.id === node.parentId) : undefined;
+  return folder?.type === "folder" ? { id: folder.id, label: folder.label } : null;
+}
+
 /**
  * What the Details panel shows of a document. The reader and the composer both open it, so it is
  * assembled once: a panel that differs between reading and editing would be a page that moves.
@@ -41,6 +49,7 @@ export function documentInspectorData(input: {
   sourceId: string;
   sourceName: string | undefined;
   sourcePath: string | null | undefined;
+  tree: readonly KnowledgeTreeItem[];
   documentId: string;
   status: "ACTIVE" | "ARCHIVED";
   revisions: RevisionSummary[];
@@ -62,6 +71,7 @@ export function documentInspectorData(input: {
     sourceId,
     sourceName: input.sourceName ?? sourceId,
     sourcePath: input.sourcePath,
+    folder: folderOf(input.tree, documentId),
     documentId,
     status: input.status,
     revisions: input.revisions,

@@ -181,7 +181,7 @@ export function DocumentComposer({
   conflictHref: string | null;
   /** Another operation owns the page, e.g. an upload; nothing here may start. */
   blocked?: boolean;
-  footer?: (state: { busy: boolean }) => ReactNode;
+  footer?: (state: { busy: boolean; clearDrafts: () => Promise<void> }) => ReactNode;
 }) {
   const showToast = useToast();
   useRefusedFiles((message) => showToast({ message, tone: "danger" }));
@@ -493,6 +493,13 @@ export function DocumentComposer({
   function handleEditorMarkdown(next: string) {
     if (leaving.current || showing !== "rendered") return;
     adopt(next);
+  }
+
+  /** For a document made another way from this page: what was kept here, in the browser and the account, is not offered again. */
+  async function clearDrafts() {
+    leaving.current = true;
+    clearDraft(browserDraftStorage(), draftKey);
+    await persistent.current?.clear();
   }
 
   function discardDraft() {
@@ -830,7 +837,7 @@ export function DocumentComposer({
         cancelLabel="Keep editing"
         onConfirm={leaveDiscarding}
       />
-      {footer ? <div className="kh-reading-column pb-6">{footer({ busy })}</div> : null}
+      {footer ? <div className="kh-reading-column pb-6">{footer({ busy, clearDrafts })}</div> : null}
     </DocumentPane>
   );
 }

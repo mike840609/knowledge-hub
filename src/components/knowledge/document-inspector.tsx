@@ -51,6 +51,8 @@ export type DocumentInspectorData = {
   sourceId: string;
   sourceName: string;
   sourcePath?:string|null;
+  /** The folder the document is in, or null at the top level. */
+  folder?: { id: string; label: string } | null;
   documentId: string;
   status: "ACTIVE" | "ARCHIVED";
   revisions: RevisionSummary[];
@@ -468,12 +470,13 @@ export function DocumentDetailClient({
       ownership,
       status: status === "ACTIVE" && sourceStatus === "ACTIVE" ? ("ACTIVE" as const) : ("ARCHIVED" as const),
       sourceStatus,
+      folder: inspectorData.folder,
       revisionNo: revisionBanner?.viewingNo,
       revision: revisionBanner ? ("HISTORICAL" as const) : ("CURRENT" as const),
       // Only a Hub page can be locked; elsewhere nothing is said, and Lock is not offered.
       ...(ownership === "HUB_MANAGED" ? { locked: !!lock } : {}),
     }),
-    [inspectorData.documentId, inspectorData.sourceId, title, ownership, status, sourceStatus, revisionBanner, lock],
+    [inspectorData.documentId, inspectorData.sourceId, inspectorData.folder, title, ownership, status, sourceStatus, revisionBanner, lock],
   );
   // The header asks the registry, like every other surface (action-model
   // spec §4; share-link spec §10.1), rather than re-deriving the rule.

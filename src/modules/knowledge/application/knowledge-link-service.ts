@@ -1,3 +1,4 @@
+import type { UntitledDocument } from "@/lib/untitled-hint";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { IntegrityViolationError, RevisionNotFoundError } from "../domain/errors";
@@ -92,6 +93,8 @@ export type LinkTargetView = {
   title: string;
   /** ISO 8601: when the document's current revision was written. */
   editedAt: string;
+  /** Only for a document titled "Untitled": what tells it from the next one. */
+  untitled?: UntitledDocument;
 };
 
 export type LinkTargetsView = {
@@ -246,6 +249,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
           sourceName: sourceNames.get(row.sourceId) ?? "",
           title: row.title,
           editedAt: row.editedAt.toISOString(),
+          ...(row.untitled ? { untitled: row.untitled } : {}),
         })),
         truncated: rows.length > limit,
         sharedTitles: sharedTitleKeys(titles),

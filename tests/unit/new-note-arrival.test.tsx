@@ -121,3 +121,32 @@ describe("Create, Back before the note is made, then Create again", () => {
     expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("a folder that is gone", () => {
+  const refused = () => new Response(JSON.stringify({ error: { code: "INVALID_PARENT", message: "gone" } }), { status: 409, headers: { "content-type": "application/json" } });
+  const visit = async () => {
+    act(() => {
+      root = createRoot(host);
+      root.render(createElement(NewNoteStarter, { workspaceId: "ws-gone", userId: "user-1", folderId: "folder-1", seedTitle: null, composeHref: "/w/ws-gone/knowledge/new?compose=&folder=folder-1" }));
+    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  };
+
+  it("offers to create the document without the folder, there and in the form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(refused()).mockResolvedValueOnce(new Response(JSON.stringify({ documentId: "doc-1", sourceId: "src-1" }), { status: 200, headers: { "content-type": "application/json" } })));
+    await visit();
+    const buttons = [...host.querySelectorAll("button")];
+    expect(buttons.map(button => button.textContent)).toEqual(["Create without a folder"]);
+    expect(host.querySelector("a")!.getAttribute("href")).not.toContain("folder=");
+    await act(async () => { buttons[0].click(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[1][1]!.body as string)).not.toHaveProperty("parentId");
+    expect(navigation.replace).toHaveBeenCalledWith("/w/ws-gone/knowledge/src-1/doc-1");
+  });
+
+  it("goes on retrying in the folder when it was something else that failed", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
+    await visit();
+    expect([...host.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Retry creation"]);
+    expect(host.querySelector("a")!.getAttribute("href")).toContain("folder=folder-1");
+  });
+});

@@ -7,7 +7,7 @@ import type { NewNoteDraft } from "@/components/knowledge/typing-ahead";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const stage = vi.hoisted(() => ({ draft: null as unknown, ready: () => {}, fail: () => {}, closeMenu: () => {} }));
+const stage = vi.hoisted(() => ({ draft: null as unknown, ready: () => {}, fail: () => {}, closeMenu: () => {}, applied: (() => {}) as (name: string) => void }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {}, replace: () => {}, push: () => {} }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => () => {} }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
@@ -16,8 +16,8 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
 vi.mock("@/components/knowledge/document-inspector", () => ({
   DocumentDetailClient: ({ titleControl, children }: { titleControl: ReactNode; children: ReactNode }) => createElement(Fragment, null, titleControl, children),
 }));
-vi.mock("@/components/knowledge/note-templates", () => ({ NoteTemplates: () => null }));
-vi.mock("@/components/knowledge/archive-empty-note", () => ({ ArchiveEmptyNote: () => null }));
+vi.mock("@/components/knowledge/note-templates", () => ({ NoteTemplates: ({ onApplied }: { onApplied: (name: string) => void }) => { stage.applied = onApplied; return null; } }));
+vi.mock("@/components/knowledge/archive-empty-note", () => ({ ArchiveEmptyNote: ({ ready, revisionId }: { ready: boolean; revisionId: string }) => createElement("i", { "data-archive": revisionId, "data-ready": String(ready) }) }));
 vi.mock("@/components/knowledge/document-position", () => ({ DocumentPosition: () => null, readPosition: () => 0 }));
 vi.mock("@/components/knowledge/new-note-starter", () => ({
   hasNewNoteDraft: () => stage.draft !== null,
@@ -69,7 +69,7 @@ function Page() {
   return createElement(Fragment, null,
     createElement(MenuRoot, { open: menu, modal: false },
       createElement(MenuTrigger, { "aria-label": "Actions" } as never),
-      menu ? createElement(MenuContent, null, createElement(MenuItem, null, "New document here")) : null),
+      menu ? createElement(MenuContent, null, createElement(MenuItem, null, "Create document here")) : null),
     createElement(EditableDocument, { detail, markdown: "", metadata: {}, revisionId: `r-${visit}`, userId: "user-1", personal: false, standIn: null, backlinks: null } as never));
 }
 
@@ -133,4 +133,17 @@ it("a title that is cleared says what the page will be called, instead of leavin
   const field = await arrive({ text: "", body: "", entered: false });
   expect(field.name).toBe("title");
   expect(field.placeholder).toBe("Untitled");
+});
+
+it("a template names a page nobody named, and only such a page", async () => {
+  const title = await arrive({ text: "", body: "", entered: false });
+  await act(async () => stage.applied("Meeting notes"));
+  expect(title.value).toBe("Meeting notes");
+  await act(async () => stage.applied("Technical design"));
+  expect(title.value).toBe("Meeting notes");
+});
+
+it("offers to archive a page without text, also a named one, but not while it is being saved", async () => {
+  await arrive({ text: "Leave policy", body: "", entered: true });
+  expect(host.querySelector("[data-archive]")?.getAttribute("data-ready")).toBe("false");
 });
