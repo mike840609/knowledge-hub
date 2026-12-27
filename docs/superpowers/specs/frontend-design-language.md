@@ -714,6 +714,8 @@ The graph is the one exception to the two durations (2026-12-25,
 spring with no fixed duration, in under two seconds. It moves by script, which
 the global rule does not reach, so it asks for `prefers-reduced-motion` itself
 and then puts the node back at once. Nothing else moves this way.
+The full graph also arrives once, as one picture, over 300ms: an area this
+large reads as a blink at 160ms. The global rule covers that one.
 
 ## 10. Focus and keyboard
 
