@@ -57,6 +57,17 @@ describe("Tasks list with task search off: completion order", () => {
     expect(page.nextCursor).toBeNull();
   });
 
+  it("reads no more than a short list asks for", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "false");
+    const f = service([1, 2, 3, 4].map((n) => row(n, `2026-12-0${5 - n}T00:00:00Z`)));
+    const page = await f.reads.list(caller, workspaceId, { lifecycle: "ACTIVE", limit: 3 });
+    expect(f.listTasks).toHaveBeenCalledWith(workspaceId, { lifecycle: "ACTIVE", cursor: null, limit: 4 });
+    expect(page.items.map((item) => item.taskResultId)).toEqual([id(1), id(2), id(3)]);
+    expect(page.nextCursor).not.toBeNull();
+    await f.reads.list(caller, workspaceId, { limit: 500 });
+    expect(f.listTasks).toHaveBeenLastCalledWith(workspaceId, { lifecycle: "ACTIVE", cursor: null, limit: TASK_LIST_PAGE_SIZE + 1 });
+  });
+
   it("cuts a full page at 50 and points the next page at the last row shown, by completion time and id", async () => {
     vi.stubEnv("TASK_SEARCH_READ_ENABLED", "false");
     // Rows 50 and 51 (1-based) complete in the same millisecond: the boundary falls inside a tie.

@@ -16,7 +16,7 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
 vi.mock("@/components/actions/action-menu", () => ({
   useActionRunner: () => () => {},
   RowContextMenu: ({ children }: { children: React.ReactNode }) => (
-    <div>{children}</div>
+    <li>{children}</li>
   ),
   RowActionsTrigger: () => null,
 }));
@@ -249,6 +249,22 @@ describe("C on Home opens a new note", () => {
     const classOf = (label: string) => new RegExp(`<a[^>]*class="([^"]*)"[^>]*>${label}<`).exec(html)?.[1];
     expect(classOf("Open Inbox")).toBeDefined();
     expect(classOf("Open Tasks")).toBe(classOf("Open Inbox"));
+  });
+
+  it("lists the latest task results, and says when there are none or they could not be read", () => {
+    const tasks = (over: React.ComponentProps<typeof PersonalHome>["tasks"]) => {
+      const html = renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={[]} drafts={[]} tasks={over} />);
+      return html.slice(html.indexOf('aria-label="Tasks"'));
+    };
+    const some = tasks([{ taskResultId: "t1", title: "Fix the import", agent: "claude-code", completedAt: "2026-12-20T00:00:00.000Z" }]);
+    expect(some).toContain('href="/w/ws/tasks/t1"');
+    expect(some).toContain("Fix the import");
+    expect(some).toContain("Claude Code");
+    expect(some).toContain("Open Tasks");
+    // The row is the list item itself.
+    expect(some).not.toMatch(/<li[^>]*><li/);
+    expect(tasks([])).toContain("Tasks your coding agent saves appear here.");
+    expect(tasks(null)).toContain("Recent tasks could not be loaded.");
   });
 
   // Launcher audit (axe `label-content-name-mismatch`): the field is announced as "Search
