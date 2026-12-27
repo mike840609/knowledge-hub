@@ -45,7 +45,7 @@ import { analyze, savedLinks } from "./editor/document-analysis";
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
-import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flush";
+import { DOCUMENT_FLUSH_EVENT, saveEverything, type DocumentFlushRequest } from "./document-flush";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
@@ -361,7 +361,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         // A failed document write gets an account recovery copy; normal saves only use local storage.
         if (writer.status === "error" && previousStatus !== "error") {
           void persistent.current?.flush();
-          if (governanceFailure(writer.error).code === "REVISION_CONFLICT") void settleConflict();
+          if (governanceFailure(writer.error).code === "REVISION_CONFLICT") settling = settleConflict();
         }
         previousStatus = writer.status;
       },
@@ -380,6 +380,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         });
       },
     });
+    let settling: Promise<void> | undefined;
     // A conflict whose two sides changed different lines is merged and goes on saving, as Notion's
     // does; changes to the same lines still stop for the writer to decide (inline editing spec).
     const settleConflict = async () => {
@@ -483,10 +484,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       if (request?.documentId !== detail.inspectorData.documentId) return;
-      persist();
+      const save = () => saveEverything(writer, {
+        // Once the editor goes, its last words are already with the writer.
+        collect: () => { if (live) persist(); },
+        recover: async (failure) => { await (governanceFailure(failure).code === "REVISION_CONFLICT" ? settling : writer.retry()); },
+      });
       // A refused file leaves nothing to save, so the action goes on after it.
       const imported = importFlight.current?.catch(() => {});
-      const save = () => writer.saveCurrent({ afterLeaving: true });
       request.wait(imported ? imported.then(save) : save());
     };
     window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);

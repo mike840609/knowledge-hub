@@ -65,6 +65,22 @@ test("Archive keeps the words just typed", async ({ page }) => {
   await expect(page.locator("main").getByText("Settled wording. LASTWORDS")).toBeVisible(ROUND_TRIP);
 });
 
+test("Archive keeps words typed while it waits, and a version saved elsewhere that it merges with", async ({ page }) => {
+  const note = await openNote(page, "First paragraph.\n\nMiddle paragraph.\n\nLast paragraph.");
+  const { revisionId } = (await (await page.request.get(`/api/documents/${note.documentId}/peek?brief`)).json()) as { revisionId: string };
+  const elsewhere = await page.request.patch(`/api/documents/${note.documentId}`, { data: { title: note.title, markdown: "First paragraph, edited elsewhere.\n\nMiddle paragraph.\n\nLast paragraph.", expectedCurrentRevisionId: revisionId } });
+  expect(elsewhere.ok()).toBe(true);
+  await holdSaves(page, note.documentId);
+  await typeThenChoose(page, note, "Archive document");
+  await note.editor.click();
+  await page.keyboard.press("ControlOrMeta+End");
+  await page.keyboard.type(" AFTERTHOUGHT");
+  await expect(page.getByRole("status").filter({ hasText: `Archived “${note.title}”.` })).toBeVisible(ROUND_TRIP);
+  await page.goto(`${note.href}?includeArchived=true`);
+  await expect(page.locator("main").getByText("First paragraph, edited elsewhere.")).toBeVisible(ROUND_TRIP);
+  await expect(page.locator("main").getByText("Last paragraph. LASTWORDS AFTERTHOUGHT")).toBeVisible();
+});
+
 test("Copy for Agent prepares the words just typed", async ({ page }) => {
   const note = await openNote(page);
   await holdSaves(page, note.documentId);

@@ -39,6 +39,12 @@ Copy for Agent did the same when the save took longer than opening its page. Non
 Copy for Agent ask the open editor to save (`kh:document-flush`, the request Lock page already makes) and wait for it.
 A document no editor holds open answers at once, so a row's menu elsewhere is no slower.
 
+**What is typed during the wait counts too.** The editor is asked again after each save, and answers when nothing on the
+page is unsaved.
+
+**A failure that puts itself right does not stop the action.** A version saved elsewhere that merges, and one retry of a
+save that failed in passing, are waited for first.
+
 **If that save fails, the action does not happen, and a toast says so.** "Your latest changes to this page could not be
 saved, so it was not archived. Save or discard them, then try again." The alternative, going on without the last words,
 is the defect. The page already shows why the save failed, and its ways out. This also covers a page whose recovered
@@ -49,7 +55,8 @@ draft waits for a decision, and a save refused because the page is locked.
 **Leaving during the wait does not cancel the action.** The editor sends what is unsaved as it goes
 (`DocumentAutosave.leave`), and the action waits for that save instead. What the action then does to the screen depends
 on where the reader is by then: archiving takes them to the source only if the archived page is still the one on
-screen, and Copy for Agent opens its page only if they are still where they asked for it.
+screen, and Duplicate and Copy for Agent open their page only if they are still where they asked for it. Duplicate's
+toast then links to the copy instead.
 
 ### A refused restore
 

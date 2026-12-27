@@ -237,14 +237,16 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       archiveDocument: (input) => setDocument("archive", input),
       restoreDocument: (input) => setDocument("restore", input),
       async duplicateDocument({ documentId, sourceId, title }) {
+        const from = window.location.pathname;
         try {
           await saveOpenEditor(documentId);
           const created = await governanceRequest<{ documentId: string }>(`/api/documents/${documentId}/duplicate`, "POST");
           const href = documentPath(workspaceId, sourceId, created.documentId);
           const originalHref = documentHref(sourceId, documentId);
-          // A copy is opened, as a reader expects from Duplicate; the Undo
-          // follows it rather than the page it came from, and takes the reader
+          // A copy is opened, as a reader expects from Duplicate, unless they have gone on to another page meanwhile;
+          // the Undo follows it rather than the page it came from, and takes the reader
           // back to the original when the copy was the page on screen.
+          const opens = window.location.pathname === from;
           toast({
             message: `Duplicated “${title}”.`,
             undo: {
@@ -258,10 +260,12 @@ export function useTreeMutations(workspace?: string): TreeMutations {
                 } else refresh();
               },
             },
-            survivesNavigation: true,
+            ...(opens ? { survivesNavigation: true } : { link: { href, label: "Open copy" } }),
           });
-          refreshOnArrival(href);
-          router.push(href);
+          if (opens) {
+            refreshOnArrival(href);
+            router.push(href);
+          } else refresh();
         } catch (failure) {
           if (failure instanceof UnsavedDocumentError) toast({ message: notSavedFirst("duplicated"), tone: "danger" });
           else failed(failure);

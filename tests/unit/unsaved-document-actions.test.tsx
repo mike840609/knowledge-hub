@@ -98,6 +98,15 @@ describe("a reader who leaves while the save is on its way", () => {
     expect(mocks.request).toHaveBeenCalledWith("/api/documents/d1/archive", "POST");
     expect(mocks.push).not.toHaveBeenCalled();
   });
+  it("has the copy made, and is told, but is not taken to it", async () => {
+    await choose("document.duplicate");
+    window.history.replaceState(null, "", "/w/w1/knowledge/s1/elsewhere");
+    await act(async () => save.finish());
+    expect(mocks.request).toHaveBeenCalledWith("/api/documents/d1/duplicate", "POST");
+    expect(mocks.toast).toHaveBeenCalledWith(expect.objectContaining({ message: "Duplicated “Plan”." }));
+    expect(mocks.push).not.toHaveBeenCalled();
+    expect(mocks.refresh).toHaveBeenCalled();
+  });
   it("is not taken to Copy for Agent", async () => {
     await choose("document.agent-context");
     window.history.replaceState(null, "", "/w/w1/knowledge/s1/elsewhere");
