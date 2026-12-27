@@ -47,8 +47,10 @@ test("shows Details metadata in the Inspector", async ({ page }) => {
   await page.locator("main").getByRole("button", { name: "Details" }).click();
   await expect(page.getByRole("tab", { name: "Details" })).toBeVisible();
   const detailsPanel = page.getByRole("tabpanel", { name: "Details" });
-  await expect(detailsPanel.getByText("My Space")).toBeVisible();
   await expect(detailsPanel.getByText("Obsidian Wiki")).toBeVisible();
+  // Every document here is in My Space, so Details does not repeat it; its ID stays in the closed Technical IDs.
+  await expect(detailsPanel.getByRole("term").filter({ hasText: /^Source$/ })).toHaveCount(1);
+  await expect(detailsPanel.getByRole("term").filter({ hasText: /^Workspace$/ })).toHaveCount(0);
 });
 
 test("shows not-found for an unknown revision number", async ({ page }) => {
