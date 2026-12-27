@@ -12,7 +12,13 @@ export function useRefusedFiles(say: (message: string) => void): void {
   const latest = useRef(say);
   latest.current = say;
   useEffect(() => {
-    const holdsFile = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
+    const holdsFile = (event: DragEvent) => {
+      const types = event.dataTransfer?.types ?? [];
+      if (!types.includes("Files")) return false;
+      // A picture dragged from a web page brings its address: a field takes that, as it takes text pasted beside a file.
+      const words = types.some((type) => type.startsWith("text/"));
+      return !words || !(event.target as Element).closest?.('textarea, input, [contenteditable]:not([contenteditable="false"])');
+    };
     const paste = (event: ClipboardEvent) => {
       const data = event.clipboardData;
       // A spreadsheet or a web page puts a picture beside the text it copies: the text is what is pasted.

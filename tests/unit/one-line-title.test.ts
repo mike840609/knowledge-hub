@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { oneLineTitle, readTitleField, unstorableTitle } from "@/lib/one-line-title";
-import { parseCreateDocumentInput, parseUpdateDocumentInput } from "@/server/authoring-input";
+import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
+import { parseCreateDocumentInput, parseSeedTitle, parseUpdateDocumentInput } from "@/server/authoring-input";
 
 /** A title is one line of text (2026-12-27-operation-gaps-design.md, part 3). */
 describe("a title's line breaks", () => {
@@ -24,13 +24,27 @@ describe("a title's line breaks", () => {
 });
 
 describe("characters no title can hold", () => {
-  it.each([["a NUL", "Plan\0"], ["a control character", "Pl\u0007an"], ["half an emoji", "Plan \ud83d"], ["the other half", "\ude00 Plan"]])("%s is refused", (_, title) => {
-    expect(unstorableTitle(title)).toBe(true);
-    expect(() => parseCreateDocumentInput({ title, markdown: "" })).toThrow("Title contains characters that cannot be saved.");
+  it.each([["a NUL", "Plan\0"], ["a control character", "Pl\u0007an"], ["half an emoji", "Plan \ud83d"], ["the other half", "\ude00 Plan"]])("%s is left out, not refused: nobody can see it to take it out", (_, title) => {
+    expect(oneLineTitle(title).trim()).toBe("Plan");
+    expect(parseCreateDocumentInput({ title, markdown: "" }).title).toBe("Plan");
+    expect(parseUpdateDocumentInput({ title, markdown: "", expectedCurrentRevisionId: "r" }).title).toBe("Plan");
   });
   it("whole emoji and other scripts are not among them", () => {
-    expect(unstorableTitle("請假流程 😀👨‍👩‍👧 é")).toBe(false);
+    expect(oneLineTitle("請假流程 😀👨‍👩‍👧 é")).toBe("請假流程 😀👨‍👩‍👧 é");
   });
+  it("leave nothing of a title that was only those", () => {
+    expect(() => parseCreateDocumentInput({ title: "\u0007", markdown: "" })).toThrow("Provide a non-empty title.");
+  });
+});
+
+it("an uploaded file's own title property is one line too, since the page is named from it", () => {
+  const upload = parseCreateDocumentInput({ filename: "a.md", markdown: "---\ntitle: |\n  Plan\n  Q3\nowner: hr\n---\n" });
+  expect(upload.metadata).toEqual({ title: "Plan Q3", owner: "hr" });
+  expect(parseCreateDocumentInput({ filename: "a.md", markdown: "---\ntitle: 5\n---\n# Heading\n" }).metadata).toEqual({ title: 5 });
+});
+
+it("a title offered in an address is not used when it would be saved as another", () => {
+  expect(["Plan\u0007", "Plan\u2028Q3", "Plan \ud83d"].map(parseSeedTitle)).toEqual([null, null, null]);
 });
 
 describe("the title field", () => {
@@ -45,7 +59,7 @@ describe("the title field", () => {
     expect(readTitleField(input)).toBe("Plan Q3 review");
     expect([input.value, input.selectionStart, input.selectionEnd]).toEqual(["Plan Q3 review", 7, 7]);
   });
-  it("drops what no title can hold, so the save is not refused for it", () => {
+  it("drops what no title can hold", () => {
     // The caret is after "Q": a textarea holds a break as one character.
     const input = field("Pl\u0007an\n\n Q3 \ud83d", 9);
     expect(readTitleField(input)).toBe("Plan Q3 ");

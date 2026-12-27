@@ -314,6 +314,13 @@ describe("duplicate check and the trimmed title", () => {
     await create(s);
     await expect(create(s, { title: "  Login redirect " })).rejects.toMatchObject({ code: "DUPLICATE_TITLE" });
   });
+
+  it("knows a title stored over two lines before titles were one line", async () => {
+    const s = await setup();
+    const { revisionId } = await create(s);
+    await pool.query("UPDATE knowledge_revisions SET title = ? WHERE id = ?", ["Login\nredirect", revisionId]);
+    await expect(create(s)).rejects.toMatchObject({ code: "DUPLICATE_TITLE" });
+  });
 });
 
 describe("AgentDocumentService.list", () => {

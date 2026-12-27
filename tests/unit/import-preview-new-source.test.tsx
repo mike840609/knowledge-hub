@@ -42,6 +42,11 @@ describe("a folder with no Markdown in it", () => {
     expect(host.textContent).toContain("This folder has no Markdown files, so there is nothing to import.");
     expect([...host.querySelectorAll("a")].find(item => item.textContent === "Choose another folder")?.getAttribute("href")).toBe("/w/w1/sources/import");
   });
+  it("is not what is said of a folder whose files are blocked", async () => {
+    await show(preview({ hasBlockers: true }, 0));
+    expect(apply().disabled).toBe(true);
+    expect(host.textContent).not.toContain("no Markdown files");
+  });
   it("is applied when it has some", async () => {
     await show(preview());
     expect(apply().disabled).toBe(false);

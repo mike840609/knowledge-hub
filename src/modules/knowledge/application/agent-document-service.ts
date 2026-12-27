@@ -1,3 +1,4 @@
+import { oneLineTitle } from "@/lib/one-line-title";
 import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
@@ -92,7 +93,8 @@ export class AgentDocumentService {
       if (!input.newDocument) {
         // ponytail: one tree query per create; add a title-indexed query if Agent Documents grows large.
         const matches = (await activeDocumentNodes(r, sourceId))
-          .filter((n) => n.title === input.title.trim())
+          // A title saved before titles were one line is still the same title.
+          .filter((n) => n.title !== null && oneLineTitle(n.title).trim() === input.title.trim())
           .map((n) => ({ documentId: n.documentId!, title: n.title!, revisionId: n.currentRevisionId! }));
         if (matches.length) throw new DuplicateDocumentTitleError(matches);
       }

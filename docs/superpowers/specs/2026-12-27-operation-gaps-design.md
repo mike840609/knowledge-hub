@@ -116,12 +116,14 @@ tree and the tab then showed a title that is two lines. The API kept them too, w
 database stores as something else.
 
 - **A line break in a title is read as one space**, with the blanks around it: in the field as it is pasted, with the
-  caret after the same words, and in the API, for a title sent, a title in an uploaded file and an agent's document. It
-  is read, not refused: a wrapped `title:` in frontmatter is ordinary YAML, and those uploads work today.
-- **A control character or half a surrogate pair is refused by the API** ("Title contains characters that cannot be
-  saved.") and dropped by the field, so an open page is never left with a title it cannot save.
+  caret after the same words, and in the API, for a title sent, a title in an uploaded file (and its `title` property,
+  which names the page) and an agent's document.
+- **A control character or half a surrogate pair is left out**, in the same places.
+- Neither is refused. A wrapped `title:` in frontmatter is ordinary YAML, those uploads work today, and nobody can see a
+  control character to take it out: an open page whose opening heading holds one could no longer be saved at all.
 - Folder sync keeps its own title rule. Changing it would write a new revision of every synced document it touches.
-- Titles saved before are left as they are; the next save of the page puts them right.
+- Titles saved before are left as they are, shown in the title field as one line, and put right by the next save of the
+  page. An agent creating a document is still told of one whose stored title differs only in this.
 
 ### Images and files
 
@@ -131,7 +133,7 @@ What was missing is the answer: a pasted picture did nothing, and a dropped file
 **Both are refused aloud, in the toast: "Images and files can't be added to a page. Only text is kept here."** It holds
 for the whole page while it can be edited, not only for the editor's box, because a file dropped a little beside it is
 the same mistake. A file beside text or HTML on the clipboard (cells copied from a spreadsheet, a picture copied from a
-web page) is pasted as before. A drop that something on the page takes is left to it.
+web page) is pasted as before, and dropped into a field as before. A drop that something on the page takes is left to it.
 
 ### Importing a folder
 
@@ -162,7 +164,7 @@ Part 2:
 
 Part 3:
 
-- Unit: what is read as one line, what is refused, the caret after a paste; which pastes and drops are refused and which
+- Unit: what is read as one line, what is left out, the caret after a paste; which pastes and drops are refused and which
   are left alone; the preview's two messages and when Apply is off; the lookup by name, and that a failed one says nothing.
 - Browser: a title pasted over lines, a picture pasted and a file dropped on the rendered editor, words pasted beside a
   picture, a second import of the same name, a folder without Markdown.

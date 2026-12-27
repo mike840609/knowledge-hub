@@ -93,8 +93,9 @@ export function ImportStickyFooter({
   }, [preview.expired, preview.expiresAt]);
   const effectiveState = versionConflict ? "STALE" : preview.state;
   const stale = effectiveState === "STALE" || effectiveState === "APPLIED" || expired;
-  // A source made from it would be empty. For one that exists, an emptied folder is a change like any other.
-  const nothingToImport = preview.sourceId === null && preview.summary.documents.added === 0 && effectiveState === "READY" && !expired;
+  // A source made from it would be empty. For one that exists, an emptied folder is a change like any other. A file
+  // that is blocked is not counted as added, and has its own message.
+  const nothingToImport = preview.sourceId === null && !preview.hasBlockers && preview.summary.documents.added === 0 && effectiveState === "READY" && !expired;
   const disabled = nothingToImport || !riskConfirmed || !allowed || preview.hasBlockers || stale || effectiveState !== "READY";
   const cancelHref = preview.sourceId
     ? workspacePath(workspaceId, `/sources/${preview.sourceId}`)

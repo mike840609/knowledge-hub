@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { documentViewPath } from "@/lib/hub-paths";
-import { readTitleField } from "@/lib/one-line-title";
+import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
 import { useToast } from "@/components/ui/toast";
@@ -103,7 +103,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
   const hasMetadataTitle = () => typeof currentMetadata.current.title === "string" && !!currentMetadata.current.title.trim();
-  const initialTitle = typeof metadataTitle === "string" && metadataTitle.trim() ? metadataTitle.trim() : detail.title;
+  const initialTitle = oneLineTitle(typeof metadataTitle === "string" && metadataTitle.trim() ? metadataTitle : detail.title).trim();
   const [content, setContent] = useState<DocumentContent>({ title: initialTitle, markdown });
   const [savedRevision, setSavedRevision] = useState(revisionId);
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);

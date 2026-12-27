@@ -7,7 +7,7 @@ import { useRefusedFiles } from "@/components/knowledge/use-refused-files";
 /** A file pasted or dropped on a page being edited is refused aloud (2026-12-27-operation-gaps-design.md, part 3). */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const say = vi.fn();
-function Page() { useRefusedFiles(say); return <><div id="editor" contentEditable suppressContentEditableWarning /><textarea /></>; }
+function Page() { useRefusedFiles(say); return <><div id="editor" contentEditable suppressContentEditableWarning /><textarea /><p>Beside</p></>; }
 let root: Root;
 let host: HTMLElement;
 beforeEach(() => { say.mockClear(); host = document.body.appendChild(document.createElement("div")); root = createRoot(host); act(() => root.render(<Page />)); });
@@ -46,6 +46,14 @@ describe("a dropped file", () => {
     expect(fire("dragover", { files: 0, types: ["text/plain", "text/html"] }, "#editor").defaultPrevented).toBe(false);
     expect(fire("drop", { files: 0, types: ["text/plain"], text: "words" }, "#editor").defaultPrevented).toBe(false);
     expect(say).not.toHaveBeenCalled();
+  });
+  it("that carries an address or text (a picture dragged from a web page) still goes into a field as that", () => {
+    const picture = { files: 1, types: ["Files", "text/uri-list", "text/html"] };
+    for (const target of ["textarea", "#editor"]) for (const kind of ["dragover", "drop"] as const) expect(fire(kind, picture, target).defaultPrevented).toBe(false);
+    expect(say).not.toHaveBeenCalled();
+    // Beside a field there is nothing to put the address in.
+    expect(fire("drop", picture, "p").defaultPrevented).toBe(true);
+    expect(say).toHaveBeenCalledTimes(1);
   });
   it("is left to whoever takes it", () => {
     const taken = (event: Event) => event.preventDefault();
