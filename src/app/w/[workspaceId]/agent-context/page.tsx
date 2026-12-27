@@ -1,9 +1,8 @@
-import { workspacePath } from "@/lib/hub-paths";
 import { notFound } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
 import { AgentContextBuilder } from "@/components/knowledge/agent-context-builder";
-import { PageHeader } from "@/components/shell/page-header";
+import { AgentsHeader } from "@/components/task-knowledge/agents-header";
 import { getLocalGraphModel } from "@/server/link-graph-read";
 import { neighbourhoodSelection, parseNeighbourhoodDepth } from "@/modules/knowledge/domain/agent-context";
 export const metadata = { title: "Copy for Agent" };
@@ -30,5 +29,5 @@ export default async function AgentContextPage({ params, searchParams }: { param
   const preselected = new Set(initialDocumentIds);
   const documents = [...choices.filter(d => preselected.has(d.documentId)), ...choices.filter(d => !preselected.has(d.documentId))];
   const nearby = neighbourhood && neighbourhood.ids.length ? { selected: neighbourhood.ids.length, total: neighbourhood.total } : undefined;
-  return <div className="kh-page pb-6"><PageHeader location="Agents" locationHref={workspacePath(workspaceId, "/agents")} title="Copy for Agent" /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></div>;
+  return <div className="kh-page pb-6"><AgentsHeader workspaceId={workspaceId} /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></div>;
 }

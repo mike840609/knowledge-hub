@@ -22,7 +22,7 @@ export default async function SharesPage({ params, searchParams }: { params: Pro
     if(tab!=="mine"&&tab!=="saved"&&tab!=="discussions") {
       // Prove ownership before showing a validation response on this route.
       await s.shares.listManagement(caller,workspaceId,{});
-      throw new ValidationError("Choose My shares, Saved shares or Discussions.");
+      throw new ValidationError("Choose My shares, Shared with me or Discussions.");
     }
     if(tab==="discussions") {
       // Prove ownership of this personal Workspace, as the other tabs do.
@@ -32,9 +32,9 @@ export default async function SharesPage({ params, searchParams }: { params: Pro
     }
     if(tab==="saved") {
       const model=await s.savedShares.list(caller,workspaceId,input);
-      // Shown only above the unfiltered first page (the view says so too); elsewhere not worth judging.
-      const unfiltered=!model.query.q&&model.query.status==="all"&&model.query.page===1;
-      const sharedWithYou=unfiltered?await s.savedShares.listNamedForRecipient(caller,workspaceId):[];
+      // Named shares are not paged, and each is available: listed ones open now.
+      const named=model.query.page===1&&model.query.status!=="unavailable";
+      const sharedWithYou=named?await s.savedShares.listNamedForRecipient(caller,workspaceId,model.query.q):[];
       return <SavedSharesView key={JSON.stringify(model.query)} workspaceId={workspaceId} model={model} discussionsUnread={discussionsUnread} sharedWithYou={sharedWithYou}/>;
     }
     const model=await s.shares.listManagement(caller,workspaceId,input);

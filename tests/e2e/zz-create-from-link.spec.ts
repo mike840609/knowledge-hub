@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./fixtures/test";
-import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
+import { mySpacePaths, personalWorkspaceId as mySpace } from "./fixtures/my-space";
 import { openPalette } from "./fixtures/palette";
 
 // Server-bound assertions only; see the note in phase5-authoring.spec.ts.
@@ -31,13 +31,6 @@ async function createNote(page: Page, workspaceId: string, title: string, markdo
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Knowledge redirects to the default document in a nonempty workspace. */
-async function knowledgeLandingUrl(page: Page, workspaceId: string): Promise<string> {
-  await page.goto(`/w/${workspaceId}/knowledge`);
-  await expect(page).toHaveURL(new RegExp(`/w/${workspaceId}/knowledge/[^/]+/[^/?]+$`), ROUND_TRIP);
-  return page.url();
-}
 
 /** The inspector's Links tab, opened as reading-links.spec.ts opens it: from the command palette. */
 async function openLinksTab(page: Page) {
@@ -127,14 +120,13 @@ test.describe("creating the document a broken link names", () => {
     await page.goto(sourceUrl);
     await expect(page.locator("article").first().locator("[data-unresolved-link]")).toHaveCount(1, ROUND_TRIP);
     await expect(page.locator("article").first().locator("a[data-create-link]")).toHaveCount(0);
-    const fallbackUrl = await knowledgeLandingUrl(page, workspaceId);
 
     // Addresses anyone can write: `from` is followed only when it is a readable document of this workspace.
     for (const from of ["javascript:alert(1)", "https://example.com/", "../../etc/passwd", "0199f500-0000-7000-8000-00000000dead"]) {
       await page.goto(`/w/${workspaceId}/knowledge/new?compose&title=${encodeURIComponent(`${stamp} T`)}&from=${encodeURIComponent(from)}`);
       await expect(composer(page).getByLabel("Title", { exact: true })).toHaveValue(`${stamp} T`, ROUND_TRIP);
       await composer(page).getByRole("button", { name: "Cancel" }).click();
-      await expect(page, from).toHaveURL(fallbackUrl, ROUND_TRIP);
+      await expect(page, from).toHaveURL(mySpacePaths(workspaceId).home, ROUND_TRIP);
     }
     // A title the create request would refuse is left out rather than cut.
     await page.goto(`/w/${workspaceId}/knowledge/new?compose&title=${"x".repeat(600)}`);

@@ -53,7 +53,6 @@ const icons: Record<ActionIconName, LucideIcon> = {
   "copy-link": Link2,
   duplicate: CopyPlus,
   sidebar: PanelLeft,
-  knowledge: FileText,
   search: Search,
   // Not `Network`: an org chart, read alongside Share2 (2026-12-24-navigation-findability-design.md §3).
   graph: Orbit,

@@ -8,7 +8,7 @@ import type { SourceSyncFilterView } from "@/server/source-sync-filter";
  */
 const state = vi.hoisted(() => ({ type: "PERSONAL", asked: [] as unknown[][], listProps: null as null | Record<string, unknown> }));
 const VIEW: SourceSyncFilterView = { filter: "failed", label: "Last sync failed", sourceIds: ["s1"], newFolders: [] };
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("notFound"); } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/w/ws/sources", notFound: () => { throw new Error("notFound"); } }));
 vi.mock("@/server/source-read", () => ({ getSourceListModel: async () => ({ workspace: { id: "ws", name: "My Space", type: state.type }, items: [{ source: { id: "s1" }, pendingPreviewId: "blocked" }] }) }));
 vi.mock("@/server/source-sync-filter", () => ({ sourceSyncFilter: async (...args: unknown[]) => { state.asked.push(args); return args[1] === "pending" ? { ...VIEW, filter: "pending", pendingBySource: { s1: "eligible" } } : VIEW; } }));
 vi.mock("@/server/composition", () => ({ applicationServices: () => ({ establishTrustedCaller: async () => ({ caller: {} }), personalPreferences: { get: async () => ({ value: null, version: 0 }) } }) }));
@@ -44,6 +44,13 @@ describe("Sources and the sync filter", () => {
     expect(html).not.toContain("Check source health");
     expect(html).not.toContain("/sources/health");
     expect(html).toContain('href="/w/ws/sources/import"');
+  });
+
+  // 2026-12-27-page-homes-design.md §1
+  it("shares its header with Updates: two tabs, All sources current", async () => {
+    const html = await render();
+    expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>All sources<\/a>/);
+    expect(html).toMatch(/<a[^>]*href="\/w\/ws\/updates"[^>]*>Updates<\/a>/);
   });
 });
 

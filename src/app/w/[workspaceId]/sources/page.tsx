@@ -1,5 +1,4 @@
 import { workspacePath } from "@/lib/hub-paths";
-import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { applicationServices } from "@/server/composition";
 import { FRESHNESS_KEY, freshnessThreshold } from "@/modules/personal/application/knowledge-freshness";
 import { importRuntimeConfig } from "@/server/import-config";
@@ -8,7 +7,7 @@ import { WorkspaceImportLink } from "@/components/shell/workspace-import-link";
 import { SourceList } from "@/components/sources/source-list";
 import { getSourceListModel } from "@/server/source-read";
 import { sourceSyncFilter } from "@/server/source-sync-filter";
-import { PageHeader } from "@/components/shell/page-header";
+import { SourcesHeader } from "@/components/sources/sources-header";
 import { buttonClasses } from "@/components/ui/button";
 
 export const metadata = { title: "Sources" };
@@ -38,10 +37,8 @@ export default async function WorkspaceSourcesPage({
   const limits = importRuntimeConfig().limits;
   return (
     <div className="kh-page pb-6">
-      <PageHeader
-        location={model.workspace.name}
-        locationHref={workspaceLandingHref(model.workspace)}
-        title="Sources"
+      <SourcesHeader
+        workspaceId={workspaceId}
         // The empty state carries the same action as its primary; two of them on one screen is one too many.
         // Source health is each folder's own page, one click from it (2026-12-24-page-merges-design.md §3).
         actions={model.items.length === 0 ? null : <WorkspaceImportLink

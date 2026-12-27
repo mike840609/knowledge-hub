@@ -10,6 +10,7 @@ import ProfileError from "@/app/w/[workspaceId]/profile/error";
 
 const calls = vi.hoisted(() => [] as string[]);
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/w/w/sources",
   useRouter: () => ({ refresh: () => calls.push("refresh") }),
   useParams: () => ({ workspaceId: "ws-1" }),
 }));

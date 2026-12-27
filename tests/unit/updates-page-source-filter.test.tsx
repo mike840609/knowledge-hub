@@ -14,6 +14,7 @@ vi.mock("@/server/composition", () => ({
   }),
 }));
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/w/ws/updates",
   notFound: () => {
     throw new Error("notFound");
   },

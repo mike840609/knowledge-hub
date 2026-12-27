@@ -29,25 +29,23 @@ describe("empty-state illustrations", () => {
     }
   });
 
-  it("draws the two ways in the order the buttons below offer them, centred on the hairline between them", () => {
+  it("draws the two ways in, the import first, centred on the hairline between them", () => {
     const widths = { imported: 119, written: 98 };
-    for (const importFirst of [true, false]) {
-      const html = renderToStaticMarkup(<Illustration kind="start" importFirst={importFirst} />);
-      // A lane is the last lane group opened before its badge: the lock's shackle (read-only) or the pencil (editable).
-      const lane = (badge: string) => {
-        const at = html.indexOf(badge);
-        return Number([...html.matchAll(/translate\(([\d.]+) 0\)/g)].filter((match) => match.index! < at).at(-1)![1]);
-      };
-      const imported = lane("a2.5 2.5"), written = lane("5.5-5.5 2.5 2.5");
-      const divider = Number(html.match(/d="M([\d.]+) 28v46"/)![1]);
-      const [first, second] = importFirst ? (["imported", "written"] as const) : (["written", "imported"] as const);
-      const x = { imported, written };
-      expect(x[first], `${first} leads`).toBeLessThan(x[second]);
-      // The same gap either side of the hairline, and the same margin either side of the pair.
-      expect(divider - (x[first] + widths[first])).toBe(x[second] - divider);
-      expect(x[first]).toBe(256 - (x[second] + widths[second]));
-      expect(x[first]).toBeGreaterThanOrEqual(0);
-    }
+    const html = renderToStaticMarkup(<Illustration kind="start" />);
+    // A lane is the last lane group opened before its badge: the lock's shackle (read-only) or the pencil (editable).
+    const lane = (badge: string) => {
+      const at = html.indexOf(badge);
+      return Number([...html.matchAll(/translate\(([\d.]+) 0\)/g)].filter((match) => match.index! < at).at(-1)![1]);
+    };
+    const imported = lane("a2.5 2.5"), written = lane("5.5-5.5 2.5 2.5");
+    const divider = Number(html.match(/d="M([\d.]+) 28v46"/)![1]);
+    const [first, second] = ["imported", "written"] as const;
+    const x = { imported, written };
+    expect(x[first], `${first} leads`).toBeLessThan(x[second]);
+    // The same gap either side of the hairline, and the same margin either side of the pair.
+    expect(divider - (x[first] + widths[first])).toBe(x[second] - divider);
+    expect(x[first]).toBe(256 - (x[second] + widths[second]));
+    expect(x[first]).toBeGreaterThanOrEqual(0);
   });
 
   it("keeps every coordinate inside the canvas", () => {

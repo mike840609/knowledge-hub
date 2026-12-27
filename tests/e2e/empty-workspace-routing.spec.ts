@@ -8,20 +8,17 @@ test("an empty workspace offers its first import regardless of other test data",
     const workspace = (await (await context.request.get("/api/workspaces")).json()).items[0];
     const page = await context.newPage();
     await page.goto(`/w/${workspace.id}/knowledge`);
-    await expect(page.getByRole("heading", { name: "No documents yet", exact: true })).toBeVisible();
-    const importLink = page.getByRole("link", { name: "Import your first knowledge source", exact: true });
-    await expect(importLink).toBeVisible();
-    await expect(importLink).toHaveAttribute("href", `/w/${workspace.id}/sources/import`);
+    // Home's guide names both ways in; the explorer beside it offers them too (2026-12-27-page-homes-design.md §3).
+    await expect(page).toHaveURL(`/w/${workspace.id}/home`);
+    const guide = page.locator("#kh-workspace-main").getByRole("region", { name: "Get started", exact: true });
+    await expect(guide.getByRole("link", { name: "Import a folder", exact: true })).toHaveAttribute("href", `/w/${workspace.id}/sources/import`);
 
-    // The page says once what each way in leads to; the explorer is there too, but does not offer them a second time.
-    await expect(page.getByText("Imported folders stay read-only here; documents you write stay editable.", { exact: true })).toBeVisible();
     const explorer = page.getByRole("complementary", { name: "Knowledge explorer" });
-    await expect(explorer.getByText("No documents yet", { exact: true })).toBeVisible();
-    await expect(explorer.getByRole("region", { name: "Get started" })).toHaveCount(0);
+    await expect(explorer.getByRole("region", { name: "Get started" }).getByRole("link", { name: /^Import your first knowledge source/ })).toHaveAttribute("href", `/w/${workspace.id}/sources/import`);
     await explorer.getByRole("button", { name: "Document options", exact: true }).click();
     await expect(page.getByRole("menuitem", { name: "Import folder", exact: true })).toHaveAttribute("href", `/w/${workspace.id}/sources/import`);
     await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Create document", exact: true }).click();
+    await guide.getByRole("link", { name: "write one here", exact: true }).click();
     // The note is made at once and opened in the editor.
     await expect(page).toHaveURL(new RegExp(`/w/${workspace.id}/knowledge/[^/]+/[^/?#]+$`));
   } finally { await context.close(); }
