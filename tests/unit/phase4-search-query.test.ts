@@ -28,6 +28,20 @@ describe("parseSearchQuery", () => {
     expect(parseSearchQuery(long).terms[0]).toHaveLength(SEARCH_MAX_TERM_LENGTH);
   });
 
+  it("keeps the words between quotation marks together", () => {
+    expect(parseSearchQuery('"rolling update"').terms).toEqual(["rolling update"]);
+    expect(parseSearchQuery('deploy "rolling update" k8s').terms).toEqual(["deploy", "rolling update", "k8s"]);
+    expect(parseSearchQuery("“rolling update”　部署").terms).toEqual(["rolling update", "部署"]);
+    expect(parseSearchQuery('"  SWFP " swfp').terms).toEqual(["SWFP"]);
+  });
+
+  it("reads a mark that holds no phrase as it was typed", () => {
+    expect(parseSearchQuery('"rolling update').terms).toEqual(['"rolling', "update"]);
+    expect(parseSearchQuery('name="a b"').terms).toEqual(['name="a', 'b"']);
+    expect(parseSearchQuery('5" pipe 6"').terms).toEqual(['5"', "pipe", '6"']);
+    expect(parseSearchQuery('"" "  "').terms).toEqual(['""', '"']);
+  });
+
   it("reports an over-long query instead of parsing it", () => {
     const parsed = parseSearchQuery("y".repeat(SEARCH_MAX_QUERY_LENGTH + 1));
     expect(parsed).toEqual({ terms: [], tooLong: true });

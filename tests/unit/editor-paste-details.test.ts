@@ -1650,7 +1650,8 @@ describe("copy and paste over random toggle documents", () => {
     expect(crossings).toBeGreaterThan(5);
     expect(wholeTitles).toBeGreaterThan(5);
     expect(Date.now() - started).toBeLessThan(15000);
-  });
+    // Past the budget above, so that a slow run fails by it and not by the runner's five seconds.
+  }, 20_000);
 });
 
 // One undo of a paste puts the document back as it was, and one redo puts the paste back

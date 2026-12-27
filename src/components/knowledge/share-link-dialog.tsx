@@ -84,6 +84,13 @@ export function ShareLinkDialog({
   const isDocument = target !== null && "documentId" in target;
   const [expiresInDays, setExpiresInDays] = useState<number>(DEFAULT_EXPIRY_DAYS);
   const [mode, setMode] = useState<Mode>("LINK");
+  // Whether the last touch on the choice was a press, and whether the field for people is to take the caret once it is there.
+  const pressed = useRef(false);
+  const focusPeople = useRef(false);
+  useEffect(() => {
+    if (focusPeople.current) document.getElementById("share-recipients")?.focus();
+    focusPeople.current = false;
+  }, [mode]);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
   const [managing, setManaging] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -371,14 +378,15 @@ export function ShareLinkDialog({
         <Dialog.Backdrop className={dialogBackdropClasses()} />
         <Dialog.Popup className={dialogPopupClasses("max-h-[85vh] w-[min(36rem,92vw)] overflow-y-auto")}>
           <Dialog.Title className="text-title font-semibold">{isSource ? (sourceName ? `Share source ${sourceName}` : "Share source") : isFolder ? (folderName ? `Share folder ${folderName}` : "Share folder") : "Share link"}</Dialog.Title>
-          <fieldset className="mt-4 flex gap-1 rounded-md border border-kh-border p-1" disabled={busy}>
+          <fieldset className="mt-4 flex gap-1 rounded-md border border-kh-border p-1" disabled={busy} onPointerDown={() => { pressed.current = true; }} onKeyDown={() => { pressed.current = false; }}>
             <legend className="sr-only">{isDocument ? "Create a link for" : "Who can open it"}</legend>
+            {/* Choosing people is the start of naming them. Only for a press: from the arrow keys the choice is still being made. */}
             {MODES.map((option) => (
               <label
                 key={option.value}
                 className="relative flex flex-1 cursor-pointer flex-col rounded-sm border border-transparent px-3 py-2 text-body hover:bg-kh-bg-hover has-[:checked]:border-kh-primary has-[:checked]:bg-kh-bg-selected has-[:checked]:font-medium has-[:checked]:text-kh-selected-text has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-kh-focus has-[:disabled]:cursor-default has-[:disabled]:text-kh-text-muted has-[:disabled]:hover:bg-transparent"
               >
-                <input type="radio" name="share-audience" value={option.value} className="sr-only" checked={mode === option.value} onChange={() => setMode(option.value)} />
+                <input type="radio" name="share-audience" value={option.value} className="sr-only" checked={mode === option.value} onChange={() => { focusPeople.current = pressed.current && option.value === "NAMED"; setMode(option.value); }} />
                 <span>{option.label}</span>
                 <span className="text-caption font-normal text-kh-text-muted">{option.hint}</span>
               </label>

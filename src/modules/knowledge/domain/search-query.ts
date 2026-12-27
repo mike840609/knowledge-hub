@@ -8,14 +8,19 @@ export const SEARCH_MAX_TERM_LENGTH = 64;
 
 export type ParsedSearchQuery = { terms: string[]; tooLong: boolean };
 
+/**
+ * One term: words between quotation marks, straight or curly, that stand on their own; else what is between blanks.
+ * A mark that opens no such phrase (`5" pipe`, `name="a b"`) is part of what was typed.
+ */
+const TERM = /(?<!\S)(?:"([^"]*[^"\s][^"]*)"|“([^“”]*[^“”\s][^“”]*)”)(?!\S)|\S+/g;
+
 /** Terms are ANDed by the caller; JavaScript's `\s` already covers U+3000. */
 export function parseSearchQuery(raw: string): ParsedSearchQuery {
   if (raw.length > SEARCH_MAX_QUERY_LENGTH) return { terms: [], tooLong: true };
   const seen = new Set<string>();
   const terms: string[] = [];
-  for (const piece of raw.split(/\s+/)) {
-    if (piece === "") continue;
-    const term = piece.slice(0, SEARCH_MAX_TERM_LENGTH);
+  for (const [piece, quoted, curly] of raw.matchAll(TERM)) {
+    const term = (quoted ?? curly ?? piece).trim().slice(0, SEARCH_MAX_TERM_LENGTH);
     const key = term.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

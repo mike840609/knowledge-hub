@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CALLOUTS } from "../markdown-callout";
 import type { CalloutKind } from "@/shared/markdown/remark-callouts";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { dispatchBlockAction, headingText } from "./block-actions";
@@ -79,8 +79,8 @@ function inlinePairs(block: ProseNode, start: number, found: Decoration[]): void
     if (at === -1) return;
     const opening = open[at];
     open.length = at;
-    found.push(Decoration.node(opening.from, opening.to, { class: "kh-html-tag" }), Decoration.node(from, to, { class: "kh-html-tag" }));
-    if (from > opening.to) found.push(Decoration.inline(opening.to, from, { nodeName: name }));
+    found.push(Decoration.node(opening.from, opening.to, { class: "kh-html-tag" }, { is: "tag" }), Decoration.node(from, to, { class: "kh-html-tag" }, { is: "tag" }));
+    if (from > opening.to) found.push(Decoration.inline(opening.to, from, { nodeName: name }, { is: name }));
   });
 }
 
@@ -102,21 +102,43 @@ function hiddenMarker(state: EditorState): { body: number | null; end: number } 
   }
 }
 
-function hints(doc: ProseNode): DecorationSet {
+/** What a decoration says, beside where it stands: two of them alike in both are one and the same. */
+const same = (item: Decoration) => `${item.from}-${item.to}-${item.spec.is}`;
+/** More than this many to change, and one new set is less work than changing the old one. */
+const MANY_CHANGED = 64;
+
+/**
+ * The hints of a changed document: the ones it had, moved, with only those put right that the change made wrong.
+ * Building a set costs the number of hints times the number of blocks, which at every key was most of what typing cost
+ * in a page of thousands of headings (operation gaps design, part 4).
+ */
+function hintsAfter(transaction: Transaction, previous: DecorationSet): DecorationSet {
+  const next = hints(transaction.doc);
+  const wanted = new Map(next.map(item => [same(item), item]));
+  const moved = previous.map(transaction.mapping, transaction.doc);
+  const wrong = moved.find().filter(item => !wanted.delete(same(item)));
+  if (wrong.length + wanted.size > MANY_CHANGED) return DecorationSet.create(transaction.doc, next);
+  return moved.remove(wrong).add(transaction.doc, [...wanted.values()]);
+}
+
+function hints(doc: ProseNode): Decoration[] {
   const found: Decoration[] = [];
   const slugger = new HeadingSlugger();
   doc.descendants((node, pos) => {
-    if (node.type.name === "heading") found.push(Decoration.node(pos, pos + node.nodeSize, { id: slugger.slug(headingText(node)) }));
+    if (node.type.name === "heading") {
+      const id = slugger.slug(headingText(node));
+      found.push(Decoration.node(pos, pos + node.nodeSize, { id }, { is: `#${id}` }));
+    }
     if (node.type.name === "blockquote") {
       const kind = calloutOf(node);
       if (kind) {
-        found.push(Decoration.node(pos, pos + node.nodeSize, { [CALLOUT_ATTRIBUTE]: kind, role: "note" }));
+        found.push(Decoration.node(pos, pos + node.nodeSize, { [CALLOUT_ATTRIBUTE]: kind, role: "note" }, { is: kind }));
         const paragraph = node.firstChild!;
         const marker = paragraph.firstChild!;
         if (paragraph.childCount === 1) {
-          found.push(Decoration.node(pos + 1, pos + 1 + paragraph.nodeSize, { class: "kh-callout-marker" }));
+          found.push(Decoration.node(pos + 1, pos + 1 + paragraph.nodeSize, { class: "kh-callout-marker" }, { is: "marker" }));
         } else {
-          found.push(Decoration.inline(pos + 2, pos + 2 + marker.nodeSize + (paragraph.maybeChild(1)?.type.name === "hardbreak" ? 1 : 0), { class: "kh-callout-marker" }));
+          found.push(Decoration.inline(pos + 2, pos + 2 + marker.nodeSize + (paragraph.maybeChild(1)?.type.name === "hardbreak" ? 1 : 0), { class: "kh-callout-marker" }, { is: "marker" }));
         }
         found.push(Decoration.widget(pos + 1, (view, getPos) => {
           const { title, Icon, glyph } = CALLOUTS[kind as CalloutKind];
@@ -144,12 +166,12 @@ function hints(doc: ProseNode): DecorationSet {
           });
           label.append(button);
           return label;
-        }, { key: `callout-${kind}`, side: -1, stopEvent: () => true, ignoreSelection: true }));
+        }, { is: `title-${kind}`, key: `callout-${kind}`, side: -1, stopEvent: () => true, ignoreSelection: true }));
       }
     }
     if (node.isTextblock) inlinePairs(node, pos + 1, found);
   });
-  return DecorationSet.create(doc, found);
+  return found;
 }
 
 
@@ -255,8 +277,8 @@ export const readerHints = $prose(
     new Plugin({
       key,
       state: {
-        init: (_config, state) => hints(state.doc),
-        apply: (transaction, previous) => (transaction.docChanged ? hints(transaction.doc) : previous),
+        init: (_config, state) => DecorationSet.create(state.doc, hints(state.doc)),
+        apply: (transaction, previous) => (transaction.docChanged ? hintsAfter(transaction, previous) : previous),
       },
       appendTransaction(transactions, _previous, state) {
         if (!transactions.some(transaction => transaction.selectionSet || transaction.docChanged)) return null;

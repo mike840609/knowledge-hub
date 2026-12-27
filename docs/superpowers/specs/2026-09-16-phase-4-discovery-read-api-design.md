@@ -132,7 +132,8 @@ Match only the title and Markdown body of each Document's **current version** (`
 - Deduplicate repeated terms.
 - Limits: `q` 200 characters, 5 terms, 64 characters per term; truncate or reject excess.
 - Multiple terms use **AND**: each term must appear in the title or body.
-- Boolean operators and quoted phrases are unsupported.
+- Boolean operators are unsupported. Quoted phrases were too until 2026-12-27; words between quotation marks are one
+  term since (`2026-12-27-operation-gaps-design.md`, part 4).
 - Escape `!`, `%`, and `_` (prefix `!`); SQL uses `ESCAPE '!'`.
 - Empty or whitespace-only queries do not access the DB.
 

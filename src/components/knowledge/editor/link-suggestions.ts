@@ -22,20 +22,27 @@ export type WikiLinkTrigger = {
 };
 
 /**
+ * What opens the list, and what no query after it holds: `[[`, and the full-width brackets a Chinese keyboard types on
+ * the same keys (operation gaps design, part 4). Those open the list only. A pick writes a wikilink over them; left
+ * alone they stay the quotation marks or brackets they also are.
+ */
+const OPENERS = [["[[", /[\]\[|#\n\r]/], ["【【", /[】【|#\n\r]/], ["「「", /[」「|#\n\r]/]] as const;
+
+/**
  * The link being written at the end of `textBefore` (the text of the caret's block, up to the caret),
- * or `null` when there is none: `[[` and then a query with no `]`, `[`, `|`, `#` or line break in it.
+ * or `null` when there is none: the last opener, and then a query with none of its brackets, `|`, `#` or line break in it.
  *
  * `|` and `#` end it because they say the name is chosen and what follows is an alias or a heading,
  * which no document list can complete. A backslash before the brackets is an escape, and a `!` is
  * an embed — neither is a link (`findWikiLinks`), so neither offers to complete one.
  */
 export function findWikiLinkTrigger(textBefore: string): WikiLinkTrigger | null {
-  const open = textBefore.lastIndexOf("[[");
+  const [open, ends] = OPENERS.map(([mark, end]) => [textBefore.lastIndexOf(mark), end] as const).reduce((last, next) => (next[0] > last[0] ? next : last));
   if (open === -1) return null;
   const before = textBefore[open - 1];
   if (before === "\\" || before === "!") return null;
   const query = textBefore.slice(open + 2);
-  if (query.length > MAX_QUERY_LENGTH || /[\]\[|#\n\r]/.test(query)) return null;
+  if (query.length > MAX_QUERY_LENGTH || ends.test(query)) return null;
   return { from: open, query };
 }
 

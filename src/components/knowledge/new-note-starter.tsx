@@ -29,11 +29,25 @@ export function hasNewNoteDraft(documentId: string): boolean {
 
 /** The editor consumes its own draft once, including keystrokes during the route change. */
 export function takeNewNote(documentId: string): NewNoteDraft | null {
+  if (left?.made?.documentId === documentId) left = null;
   const arrival = arrivalFor(documentId);
   if (!arrival) return null;
   arriving = null;
   finishTyping(arrival.draft);
   return arrival.draft;
+}
+
+/**
+ * A note asked for by a visit that ended before opening it: Create, then Back on a slow connection. The next Create in
+ * the same place opens that one instead of leaving it empty beside a second (operation gaps design, part 4). It is not
+ * offered once it was opened from elsewhere, or ten seconds after it was made.
+ */
+type Asked = { place: string; note: Promise<Created>; made: { documentId: string; at: number } | null };
+let left: Asked | null = null;
+
+function leftIn(place: string): Asked | null {
+  if (left?.place !== place) return null;
+  return left.made && Date.now() - left.made.at > ARRIVAL_TTL_MS ? null : left;
 }
 
 function focusAtEnd(field: HTMLTextAreaElement | null) {
@@ -56,6 +70,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
   const initialized = useRef(false);
   const started = useRef(false);
   const requested = useRef(false);
+  const asked = useRef<Asked | null>(null);
   const [created, setCreated] = useState<Created | null>(null);
   const [failure, setFailure] = useState<{ error: GovernanceFailure; recoveryId: string } | null>(null);
   const [transferFailed, setTransferFailed] = useState(false);
@@ -71,6 +86,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
 
   useLayoutEffect(() => {
     active.current = true;
+    if (left === asked.current) left = null;
     if (!initialized.current) {
       initialized.current = true;
       const early = takeTyped();
@@ -83,6 +99,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     }
     return () => {
       active.current = false;
+      if (asked.current && !carry.current) left = asked.current;
       cancelAnimationFrame(compositionFrame.current);
       // A composition that began while navigation was already in flight can still have visible preedit text.
       if (carry.current && composingField.current) {
@@ -98,11 +115,18 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
     setFailure(null);
     setTransferFailed(false);
     try {
-      const result = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
+      const place = JSON.stringify([workspaceId, folderId, seedTitle]);
+      const request: Asked = leftIn(place) ?? { place, made: null, note: governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", {
         title: seedTitle ?? "Untitled", markdown: "", ...(folderId ? { parentId: folderId } : {}),
-      });
+      }) };
+      left = null;
+      asked.current = request;
+      const result = await request.note;
+      request.made ??= { documentId: result.documentId, at: Date.now() };
       if (active.current) setCreated(result);
     } catch (error) {
+      if (left === asked.current) left = null;
+      asked.current = null;
       requested.current = false;
       if (active.current) setFailure({ error: governanceFailure(error), recoveryId: crypto.randomUUID() });
     }

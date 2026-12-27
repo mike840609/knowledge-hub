@@ -40,6 +40,20 @@ describe("findWikiLinkTrigger", () => {
     expect(findWikiLinkTrigger("no brackets")).toBeNull();
   });
 
+  it("is there after the full-width brackets a Chinese keyboard types for `[[`", () => {
+    expect(findWikiLinkTrigger("參考【【知識")).toEqual({ from: 2, query: "知識" });
+    expect(findWikiLinkTrigger("參考「「知識")).toEqual({ from: 2, query: "知識" });
+    expect(findWikiLinkTrigger("[[done]] 「「ne")).toEqual({ from: 9, query: "ne" });
+  });
+
+  it("is over at the mark that closes those, and not before", () => {
+    expect(findWikiLinkTrigger("「「知識」")).toBeNull();
+    expect(findWikiLinkTrigger("【【知識】")).toBeNull();
+    expect(findWikiLinkTrigger("[[關於「請假」")).toEqual({ from: 0, query: "關於「請假」" });
+    expect(findWikiLinkTrigger("【【關於「請假」")).toEqual({ from: 0, query: "關於「請假」" });
+    expect(findWikiLinkTrigger("「請假")).toBeNull();
+  });
+
   it("gives up on a query too long to be a name", () => {
     expect(findWikiLinkTrigger(`[[${"a".repeat(MAX_QUERY_LENGTH)}`)).not.toBeNull();
     expect(findWikiLinkTrigger(`[[${"a".repeat(MAX_QUERY_LENGTH + 1)}`)).toBeNull();

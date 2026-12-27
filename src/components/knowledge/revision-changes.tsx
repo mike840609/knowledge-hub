@@ -5,6 +5,10 @@ import type { DocumentContent } from "@/lib/document-autosave";
 import { revisionDiff, revisionDiffContext } from "@/lib/revision-diff";
 import { Button } from "@/components/ui/button";
 
+/** Whether a text ends in a line break shows on no page, and as a line of its own it reads as a change. */
+const ended = (markdown: string) => markdown.replace(/\r?\n$/, "");
+const lines = (count: number) => `${count} ${count === 1 ? "line" : "lines"}`;
+
 export function RevisionChanges({ historical, current, beforeLabel, afterLabel, caption, children }: {
   historical: DocumentContent;
   current: DocumentContent;
@@ -14,13 +18,13 @@ export function RevisionChanges({ historical, current, beforeLabel, afterLabel, 
   children?: ReactNode;
 }) {
   const [visible, setVisible] = useState(100);
-  const diff = useMemo(() => revisionDiff(historical.markdown, current.markdown), [historical.markdown, current.markdown]);
+  const diff = useMemo(() => revisionDiff(ended(historical.markdown), ended(current.markdown)), [historical.markdown, current.markdown]);
   const changes = useMemo(() => revisionDiffContext(diff), [diff]);
   const added = diff.filter(line => line.kind === "added").length;
   const removed = diff.filter(line => line.kind === "removed").length;
   return (
     <div className="mt-3 space-y-3">
-      <p className="text-caption text-kh-text-muted">{added} lines added · {removed} lines removed</p>
+      <p className="text-caption text-kh-text-muted">{`${lines(added)} added · ${lines(removed)} removed`}</p>
       {children}
       {historical.title !== current.title ? <p className="text-body">Title: {historical.title} → {current.title}</p> : null}
       {changes.length ? <div className="max-h-96 overflow-auto rounded-md border border-kh-border">

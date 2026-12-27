@@ -3,7 +3,7 @@ import { FileText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { findFirstReadableDocument } from "@/lib/knowledge-navigation";
+import { findFirstReadableDocument, findNearestReadableDocument } from "@/lib/knowledge-navigation";
 import { getKnowledgeExplorerModel } from "@/server/knowledge-read";
 import { buttonClasses } from "@/components/ui/button";
 import { StatusMessage } from "@/components/ui/status-message";
@@ -16,7 +16,7 @@ export default async function SourceKnowledgePage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string; sourceId: string }>;
-  searchParams?: Promise<{ includeArchived?: string }>;
+  searchParams?: Promise<{ includeArchived?: string; near?: string }>;
 }) {
   const { workspaceId, sourceId } = await params;
   const query = await searchParams;
@@ -33,7 +33,11 @@ export default async function SourceKnowledgePage({
       </div>
     );
   }
-  const first = findFirstReadableDocument(model.tree);
+  // `near` is a document archived a moment ago: only the tree with archived ones knows where it stood. It is a
+  // navigation input, looked up in what this reader may list anyway.
+  const near = typeof query?.near === "string" ? query.near : null;
+  const around = near === null ? null : includeArchived ? model : await getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived: true });
+  const first = (near !== null && around ? findNearestReadableDocument(around.tree, near) : undefined) ?? findFirstReadableDocument(model.tree);
   if (first) redirect(`${documentPath(workspaceId, sourceId, first.documentId)}${archivedSuffix}`);
   return (
     <div className="flex min-h-full flex-col justify-center">

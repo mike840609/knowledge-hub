@@ -58,17 +58,40 @@ export function findFirstReadableDocument(
   items: KnowledgeTreeItem[],
 ): ReadableDocument | undefined {
   const roots = buildKnowledgeTree(items);
-  const visit = (
-    list: KnowledgeTreeNode[],
-  ): ReadableDocument | undefined => {
-    for (const node of list) {
-      if (node.item.type === "document") return node.item;
-      const found = visit(node.children);
-      if (found) return found;
+  return firstDocument(roots, () => true);
+}
+
+function firstDocument(
+  nodes: KnowledgeTreeNode[],
+  opens: (item: KnowledgeTreeItem) => boolean,
+): ReadableDocument | undefined {
+  for (const { item, children } of nodes) {
+    if (!opens(item)) continue;
+    const found = item.type === "document" ? item : firstDocument(children, opens);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * Where a reader goes on from a document that was just archived (operation gaps design, part 4): the page that takes
+ * its place in its folder, else the nearest one before it there, else what stands nearest to that folder. `items` holds
+ * the archived ones too, or the document is not in it; only what is active is an answer.
+ */
+export function findNearestReadableDocument(
+  items: KnowledgeTreeItem[],
+  documentId: string,
+): ReadableDocument | undefined {
+  const active = (item: KnowledgeTreeItem) => item.status === "ACTIVE";
+  const search = (siblings: KnowledgeTreeNode[]): { found?: ReadableDocument } | null => {
+    for (const [index, { item, children }] of siblings.entries()) {
+      const inside = item.type === "document" ? (item.documentId === documentId ? {} : null) : search(children);
+      if (!inside) continue;
+      return { found: inside.found ?? firstDocument([...siblings.slice(index + 1), ...siblings.slice(0, index).reverse()], active) };
     }
-    return undefined;
+    return null;
   };
-  return visit(roots);
+  return search(buildKnowledgeTree(items))?.found;
 }
 
 export function filterKnowledgeTree(

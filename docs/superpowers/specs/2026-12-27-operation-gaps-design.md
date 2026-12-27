@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Date | 2026-12-27 |
-| Status | Parts 1–3 implemented; part 4 planned |
-| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown) |
+| Status | Implemented |
+| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown); `2026-09-16-phase-4-discovery-read-api-design.md` §6.1 (quoted phrases) |
 | Contract | `frontend-design-language.md` |
 
 ## Why
@@ -145,6 +145,28 @@ web page) is pasted as before, and dropped into a field as before. A drop that s
   "This folder has no Markdown files, so there is nothing to import." with a link to choose another. A source that
   exists can still be emptied by its folder, behind the check that already asks for its name.
 
+## Part 4: smaller corrections
+
+- **After archiving the open page** the reader landed on the first page of the source, which had nothing to do with it.
+  They now land on the page that takes its place in its folder, else the one before it there, else what stands nearest to
+  that folder. The source's own page works it out from `?near=<document id>`, a navigation input looked up in the tree
+  this reader may list anyway. Undo still leads back.
+- **A cleared title** showed nothing where the heading was. It shows "Untitled", the name the breadcrumb and the tab
+  already use then.
+- **The changes between two versions** counted the line break that ends one text and not the other as a changed line, and
+  said "1 lines". The break is not counted, and the words fit the number.
+- **Full-width keys.** A Chinese keyboard types `／`, `【【` or `「「` on the keys of `/` and `[[`. They open the block list
+  and the page list under the same rules. A pick replaces them, so what is saved is the block, or `[[Title]]`. Left
+  alone they stay as typed: `「「` are also quotation marks, and `【【x】】` is not made a link.
+- **A phrase in quotation marks** (`"rolling update"`, `“…”`) found nothing, since the marks were part of the words
+  looked for. What stands between them is one term. Marks that hold no phrase of their own (`5" pipe`) are still text.
+  Amends the Phase 4 query rules.
+- **Create, Back, Create again** on a slow connection left an empty note beside the one opened. The second Create opens
+  the note the first one asked for, when it is for the same place, was not opened meanwhile, and is not older than ten
+  seconds.
+- **Sharing with specific people** puts the caret in the field for people once that choice is pressed. From the arrow
+  keys the choice is still being made, so the focus stays on it.
+
 ## Testing
 
 Every item starts from a test that fails. Part 1:
@@ -168,3 +190,9 @@ Part 3:
   are left alone; the preview's two messages and when Apply is off; the lookup by name, and that a failed one says nothing.
 - Browser: a title pasted over lines, a picture pasted and a file dropped on the rendered editor, words pasted beside a
   picture, a second import of the same name, a folder without Markdown.
+
+Part 4:
+
+- Unit: the nearest page in every position; the search terms; both lists opened by full-width keys on the rendered
+  editor, and the links a saved document then holds; the counted changes; one request for two Creates; where the focus is.
+- Browser: each of them on the built app, except the counted changes.
