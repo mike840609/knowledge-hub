@@ -164,20 +164,24 @@ test("rollback keeps issued links readable and produces scoped editor links on t
       await page.keyboard.press("Enter");
     };
     const paragraph = editor.getByText("Home screen instructions", { exact: true });
-    await paragraph.click();
-    await editor.getByText("Instructions", { exact: true }).click();
-    await expect.poll(() => editor.evaluate(element => element.ownerDocument.getSelection()?.anchorNode?.parentElement?.closest("h2")?.textContent)).toBe("Instructions");
+    // The editor takes in a click a moment after the browser moves the caret. A key pressed within that moment,
+    // faster than a person can, still acts on the block before.
+    const caretIn = async (block: typeof paragraph) => {
+      await block.click();
+      await page.waitForTimeout(100);
+    };
+    await caretIn(paragraph);
+    await caretIn(editor.getByText("Instructions", { exact: true }));
     await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to heading", exact: true }).click();
     await expect.poll(clipboard).toBe(origin + doc.old + "#instructions");
-    await paragraph.click();
-    await page.keyboard.press("Home");
-    await page.keyboard.press("Shift+End");
+    // Home and End do not move the caret on macOS; a triple click selects the paragraph everywhere.
+    await paragraph.click({ clickCount: 3 });
     await page.getByRole("button", { name: "Agent tools" }).click();
     await page.getByRole("button", { name: "Copy with context" }).click();
     await expect.poll(clipboard).toContain(origin + doc.old + "\n\nHome screen instructions");
     await page.keyboard.press("Escape");
-    await paragraph.click();
+    await caretIn(paragraph);
     await openBlockMenu();
     await page.getByRole("menuitem", { name: "Copy link to block", exact: true }).click();
     await expect.poll(clipboard).toMatch(/#kh-block-[0-9a-f-]{36}$/);
