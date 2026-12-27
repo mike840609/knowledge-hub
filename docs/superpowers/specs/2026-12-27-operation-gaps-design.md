@@ -93,12 +93,15 @@ search. A new tab, because signing in here would take the page, and what is type
 link, says to reload the page.
 
 **The editor goes on by itself.** The text stays and more can be typed. When the reader comes back to the tab or the
-window, the save is tried again; if they are still signed out it says so again. "Load latest version" is not offered:
+window, the save is tried again; the message stays where it is until that save goes through, so a press on its link is not
+lost. "Load latest version" is not offered:
 signed out there is nothing to load, and the text would be lost for it.
 
 **Locked or archived: one press puts it right and saves.** "Unlock and save" and "Restore and save" stand first, beside
 "Retry save" and "Download my changes". Either is the same request the page's menu makes, so the server judges it the
-same way; if it is refused, the reason is shown there and the text stays. While the page is archived the editor takes no
+same way; if it is refused, the reason is shown there and the text stays. If it is done and the save is then refused for
+something else (a version saved elsewhere before the lock), the page says that it is unlocked or restored now and the
+text is not saved. While the page is archived the editor takes no
 more text, as it already did while locked. "Load latest version" becomes "Open archived page", which opens where
 archived pages are shown, with Restore in its menu.
 

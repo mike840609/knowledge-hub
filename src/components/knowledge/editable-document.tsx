@@ -680,7 +680,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     return () => observer.disconnect();
   }, [source, failed, content.markdown]);
   const writer = queue.current;
-  const error = writer?.error ? governanceFailure(writer.error) : null;
+  const failure = writer?.error ? governanceFailure(writer.error) : null;
+  // Coming back to the window tries the save again, and the press that did it may be on "Sign in again": that message
+  // stays until the save goes through or is refused for something else.
+  const signInFailure = useRef<GovernanceFailure | null>(null);
+  if (failure) signInFailure.current = isSignInExpired(failure) ? failure : null;
+  else if (writer?.status === "saved" || writer?.status === "pending") signInFailure.current = null;
+  const error = failure ?? signInFailure.current;
   const conflict = error?.code === "REVISION_CONFLICT";
   // The page was locked while this editor was open (page lock design): its next save was refused. The text stays
   // here and in the drafts, and the editor stops taking more of it, since none of it could be saved.
@@ -691,7 +697,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // Why the page could not be unlocked or restored, until its save goes through.
   const [reopening, setReopening] = useState(false);
   const [notReopened, setNotReopened] = useState<GovernanceFailure | null>(null);
-  useEffect(() => { if (!error) setNotReopened(null); }, [!error]);
+  const [reopened, setReopened] = useState<"unlocked" | "restored" | null>(null);
+  useEffect(() => { if (!error) { setNotReopened(null); setReopened(null); } }, [!error]);
   const dirty = !!writer?.dirty || pending.current;
   const writable = loaded && authorization.current;
   const editable = writable && !lockedOut && !archivedOut && !importing;
@@ -861,7 +868,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       if (archivedOut) await governanceRequest(`/api/documents/${documentId}/restore`, "POST");
       else await requestPageLock(documentId, false);
       await queue.current?.retry();
-      if (alive.current) router.refresh();
+      if (!alive.current) return;
+      // What had stood in the way is gone, and the save may still have met something else.
+      if (queue.current?.error) setReopened(archivedOut ? "restored" : "unlocked");
+      router.refresh();
     } catch (failure) {
       if (alive.current) setNotReopened(governanceFailure(failure));
     } finally {
@@ -893,6 +903,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         : lockedOut ? { ...error, message: "This page was locked while you were editing." } : error} />
       {conflict ? <p className="text-body-sm">Your text is still here. Compare the two versions before saving.</p> : null}
       {lockedOut || archivedOut ? <p className="text-body-sm">Your text is still here and has not been saved. {lockedOut ? "Unlock" : "Restore"} the page to save it, or download your changes.</p> : null}
+      {reopened && !lockedOut && !archivedOut ? <p className="text-body-sm">The page is {reopened} now, but your text has not been saved.</p> : null}
       {signedOut ? <p className="text-body-sm">Your text is kept here. Saving goes on when you come back to this tab.</p> : null}
       {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -919,7 +930,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     <div ref={pressArea} data-tab-stays="" onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {
       composing.current = false;
       flushEditor();
-      writer?.pause(!editable || !!recovery);
+      writer?.pause(!writable || !!recovery);
       settleRef.current?.();
     }} onBlur={() => flushEditor()} onKeyDownCapture={event => {
       // The page-level listener may have taken this key already; its preventDefault alone would not
@@ -1047,7 +1058,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       }}
       className="mt-2 block w-full min-h-[1lh] [field-sizing:content] resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none"
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
-      onCompositionEnd={() => { composing.current = false; writer?.pause(!editable || !!recovery); settleRef.current?.(); }} /> : undefined}>
+      onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
       {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} />}
       {personal ? <OwnerReviewPanel documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}

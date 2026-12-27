@@ -36,16 +36,20 @@ let visit = 0;
 /** What the server says to each request, by method and the end of its path; a save is answered with success once nothing is left to say. */
 let refusals: Record<string, { status: number; code: string; message: string }[]>;
 let asked: string[];
+/** A save waits for this before it is answered. */
+let held: Promise<void> | undefined;
 beforeEach(() => {
   visit += 1;
   refusals = {};
   asked = [];
+  held = undefined;
   router.refresh.mockClear();
   localStorage.clear();
   sessionStorage.clear();
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     const request = `${init?.method ?? "GET"} ${url.replace(`/api/documents/doc-${visit}`, "") || "document"}`;
     if (init?.method && init.method !== "GET") asked.push(request);
+    if (request === "PATCH document") await held;
     const refusal = refusals[request]?.shift();
     if (refusal) return Response.json({ error: { code: refusal.code, message: refusal.message } }, { status: refusal.status });
     return Response.json(request === "PATCH document" ? { revisionId: `saved-${visit}`, revisionNo: 2, changed: true } : {});
@@ -110,6 +114,23 @@ describe("a sign-in that expired while writing", () => {
   });
 });
 
+describe("coming back to the window while still signed out", () => {
+  it("leaves the message and its link in place while the save is tried", async () => {
+    await refusedSave({ status: 401, code: "AUTH_REQUIRED", message: "Sign in required." });
+    const link = host.querySelector('[role="alert"] a')!;
+    let answer!: () => void;
+    held = new Promise(resolve => { answer = resolve; });
+    refusals["PATCH document"] = [{ status: 401, code: "AUTH_REQUIRED", message: "Sign in required." }];
+    await act(async () => { window.dispatchEvent(new Event("focus")); });
+    expect(asked).toEqual(["PATCH document"]);
+    // The press that brought the window back may be on this very link.
+    expect(host.querySelector('[role="alert"] a')).toBe(link);
+    await act(async () => answer());
+    await settle();
+    expect(host.querySelector('[role="alert"] a')).toBe(link);
+  });
+});
+
 describe("a page archived elsewhere while it was open", () => {
   const archived = { status: 409, code: "DOCUMENT_ARCHIVED", message: "The Knowledge document is archived." };
 
@@ -148,4 +169,28 @@ it("a page locked elsewhere while it was open is unlocked and saved in one step"
   expect(JSON.parse(vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/lock"))![1]!.body as string)).toEqual({ locked: false });
   expect(alert()).toBeNull();
   expect(title().disabled).toBe(false);
+});
+
+it.each([
+  ["DOCUMENT_ARCHIVED", "Restore and save"],
+  ["DOCUMENT_LOCKED", "Unlock and save"],
+])("a word composed while the %s refusal came does not keep the save from going on", async (code, name) => {
+  await refusedSave({ status: 409, code, message: "Refused." });
+  const content = host.querySelector('[aria-label="Content"]')!;
+  await act(async () => { content.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
+  await act(async () => { content.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })); });
+  await act(async () => button(name)!.click());
+  await settle();
+  expect(asked.at(-1)).toBe("PATCH document");
+  expect(alert()).toBeNull();
+});
+
+it("says that the page was unlocked when the save is then refused for something else", async () => {
+  await refusedSave({ status: 409, code: "DOCUMENT_LOCKED", message: "This page is locked. Unlock it to make changes." });
+  refusals["PATCH document"] = [{ status: 409, code: "REVISION_CONFLICT", message: "Changed." }];
+  refusals["GET /peek?brief"] = [{ status: 500, code: "REQUEST_FAILED", message: "Down." }];
+  await act(async () => button("Unlock and save")!.click());
+  await settle();
+  expect(alert()).toBe("Someone updated this document.");
+  expect(host.textContent).toContain("The page is unlocked now, but your text has not been saved.");
 });
