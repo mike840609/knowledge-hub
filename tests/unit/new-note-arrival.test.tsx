@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NewNoteStarter, hasNewNoteDraft, takeNewNote } from "@/components/knowledge/new-note-starter";
 import { takeTyped } from "@/components/knowledge/typing-ahead";
 
@@ -64,4 +64,47 @@ it("does not replay an arrival the editor never reached after ten seconds", asyn
   vi.spyOn(Date, "now").mockReturnValue(Date.now() + 10_001);
   expect(hasNewNoteDraft("doc-1")).toBe(false);
   expect(takeNewNote("doc-1")).toBeNull();
+});
+
+describe("Create, Back before the note is made, then Create again", () => {
+  let space = 1;
+  const visit = (folderId: string | null = null) => act(() => {
+    root = createRoot(host);
+    root.render(createElement(NewNoteStarter, { workspaceId: `ws-${space}`, userId: "user-1", folderId, seedTitle: null, composeHref: "/compose=" }));
+  });
+  const back = () => act(() => { root!.unmount(); root = null; });
+  const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+  const answers: ((response: Response) => void)[] = [];
+  const made = (id: string) => new Response(JSON.stringify({ documentId: id, sourceId: "src-1" }), { status: 200, headers: { "content-type": "application/json" } });
+  // Each in its own space: what one test left behind is not found by the next.
+  beforeEach(() => { space += 1; answers.length = 0; vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(resolve => { answers.push(resolve); }))); });
+  afterEach(() => { takeNewNote("doc-2"); });
+
+  it("opens the note the first Create made, instead of leaving it empty beside a second", async () => {
+    visit(); back(); visit();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    answers[0](made("doc-1")); await settle();
+    expect(navigation.replace).toHaveBeenCalledWith(`/w/ws-${space}/knowledge/src-1/doc-1`);
+    // That note is used now: the next Create makes another.
+    back(); visit();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("makes another once the first was made: that one may have been archived, moved or written in since", async () => {
+    visit(); back(); answers[0](made("doc-1")); await settle(); visit(); await settle();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("makes another when the first has not been answered for ten seconds", async () => {
+    visit(); back();
+    const later = Date.now() + 10_001;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    visit();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("makes another in another folder, and when the first failed", async () => {
+    visit(); back(); visit("folder-1");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    back(); answers[1](new Response(JSON.stringify({ error: { code: "INTERNAL_ERROR", message: "No" } }), { status: 500 })); await settle();
+    visit("folder-1");
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 });

@@ -1,6 +1,8 @@
+import { createElement } from "react";
 import { describe, it, expect, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ESLint } from "eslint";
+import { RevisionChanges } from "@/components/knowledge/revision-changes";
 import { revisionDiff, revisionDiffContext } from "@/lib/revision-diff";
 import { prioritizePaletteActions } from "@/lib/palette-actions";
 import type { Action } from "@/components/actions/action-registry";
@@ -30,6 +32,18 @@ describe("revision comparison", () => {
     const before = Array.from({ length: 1000 }, (_, i) => `old ${i}`).join("\n");
     const after = Array.from({ length: 1000 }, (_, i) => `new ${i}`).join("\n");
     expect(revisionDiff(before, after).filter(l => l.kind === "added")).toHaveLength(1000);
+  });
+});
+
+describe("the changes shown between two versions", () => {
+  const shown = (before: string, after: string) => renderToStaticMarkup(createElement(RevisionChanges, { historical: { title: "Plan", markdown: before }, current: { title: "Plan", markdown: after }, beforeLabel: "Saved", afterLabel: "Yours" }));
+  it("does not count the line break that ends one text and not the other", () => {
+    expect(shown("one", "one\n")).toContain("No content changes.");
+    expect(shown("one\n", "one\ntwo")).toContain("1 line added · 0 lines removed");
+    expect(shown("one\n\n", "one")).toContain("0 lines added · 1 line removed");
+  });
+  it("counts in words that fit the number", () => {
+    expect(shown("one", "two\nthree")).toContain("2 lines added · 1 line removed");
   });
 });
 

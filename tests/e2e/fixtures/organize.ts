@@ -48,14 +48,15 @@ export async function openKnowledge(page: Page, workspaceId: string) {
 }
 
 export const row = (page: Page, name: string) => page.getByRole("treeitem", { name, exact: true });
-/** API-created notes are appended to Notes. Scroll there as a reader would
- * so the link exists even when only a window of a large tree is mounted. */
+/** API-created notes are appended to Notes. Scroll to its end as a reader would, so the link exists even
+ * when only a window of a large tree is mounted. Not to the end of the rail: other sources stand below
+ * Notes, and with enough of them its last rows are out of that window again. */
 export async function revealAppendedNote(container: Locator, title: string) {
   const link = container.getByRole("link", { name: title, exact: true });
-  const tree = container.getByRole("navigation", { name: "Document tree", exact: true });
+  const notes = container.getByRole("region", { name: "Notes documents", exact: true });
   await expect(async () => {
     if (!await link.isVisible()) {
-      await tree.evaluate(element => { element.scrollTop = element.scrollHeight; });
+      await notes.evaluate(element => element.scrollIntoView({ block: "end" }));
     }
     await expect(link).toBeVisible({ timeout: 1000 });
   }).toPass(ROUND_TRIP);

@@ -125,6 +125,12 @@ describe.each(CASES)("$id chosen again while it waits", ({ id, expected }) => {
   });
 });
 
+it("an archived page gives way to the one beside it", async () => {
+  await choose("document.archive");
+  await act(async () => save.finish());
+  expect(mocks.push).toHaveBeenCalledWith("/w/w1/knowledge/s1?near=d1");
+});
+
 describe("a reader who leaves while the save is on its way", () => {
   it("still has the page archived, and is not taken from where they went", async () => {
     await choose("document.archive");

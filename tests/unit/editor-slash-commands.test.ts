@@ -1086,3 +1086,17 @@ it.each(["/date", "/link"])("clears deleted formatting for %s alone in a list it
   view.dispatch(view.state.tr.insertText(" more"));
   expect(view.state.selection.$from.parent.firstChild?.marks).toEqual([]);
 });
+
+it.each([['／heading 2', '## New block'], ['Words ／h2', 'Words \n\n## New block']])('opens for the full-width ／ of a Chinese keyboard (%s)', async (typed, markdown) => {
+  const { editor, view } = await open();
+  view.dispatch(view.state.tr.insertText(typed));
+  expect(menu().hidden).toBe(false);
+  key(view.dom, 'Enter');
+  view.dispatch(view.state.tr.insertText('New block'));
+  expect(editor.getMarkdown().trim()).toBe(markdown);
+});
+it('leaves a full-width ／ inside words alone', async () => {
+  const { view } = await open();
+  view.dispatch(view.state.tr.insertText('是／否'));
+  expect(menu().hidden).toBe(true);
+});

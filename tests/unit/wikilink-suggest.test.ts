@@ -1025,3 +1025,23 @@ describe("creating a page from a name nothing answers to", () => {
     expect(titles()).toEqual(['Create page "Roadmap"']);
   });
 });
+
+it.each(["【【", "「「"])("opens after %s too, and a pick is saved as a link", async (brackets) => {
+  const { editor } = await open();
+  focusAtEnd(editor);
+  typeText(editor, `${brackets}kubern`);
+  await flush();
+  expect(isShown()).toBe(true);
+  press(editor, "Enter");
+  expect(editor.getMarkdown()).toBe("Start[[Kubernetes]]\n");
+  expect(extractDocumentLinks(editor.getMarkdown())).toHaveLength(1);
+});
+
+it("leaves full-width brackets as typed when nothing is picked", async () => {
+  const { editor } = await open();
+  focusAtEnd(editor);
+  typeText(editor, "「「請假」流程」");
+  await flush();
+  expect(isShown()).toBe(false);
+  expect(editor.getMarkdown()).toBe("Start「「請假」流程」\n");
+});

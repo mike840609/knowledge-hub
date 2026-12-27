@@ -349,3 +349,18 @@ it("reveals the correct URL for manual copying when clipboard access fails", asy
   await click("Copy share link");
   expect(details.open).toBe(true);
 });
+
+it("puts the caret where people are named once Specific people is pressed, and leaves the arrow keys in the choice", async () => {
+  await open();
+  const press = async (name: string) => act(async () => {
+    mode(name).dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    mode(name).click();
+  });
+  await press("Specific people");
+  expect(document.activeElement).toBe(combobox());
+  await press("Anyone with the link");
+  const radio = mode("Specific people").querySelector("input")!;
+  await act(async () => { radio.focus(); radio.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); radio.click(); });
+  expect(combobox()).not.toBeNull();
+  expect(document.activeElement).toBe(radio);
+});

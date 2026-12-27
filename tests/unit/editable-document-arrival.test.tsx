@@ -127,3 +127,9 @@ it("so does the Markdown field that stands in for an editor that failed", async 
   expect(field.getAttribute("aria-label")).toBe("Markdown");
   expect([field.value, field.selectionStart]).toEqual(["First words", 11]);
 });
+
+it("a title that is cleared says what the page will be called, instead of leaving a blank", async () => {
+  const field = await arrive({ text: "", body: "", entered: false });
+  expect(field.name).toBe("title");
+  expect(field.placeholder).toBe("Untitled");
+});

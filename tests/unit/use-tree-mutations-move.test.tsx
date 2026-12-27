@@ -215,7 +215,7 @@ it("leaves an archived note even when a scoped deployment opened it via a person
     await act(async () => harness.archiveDocument!({
       documentId: "0192f3a4-5b6c-7d8e-9f01-23456789abcd", sourceId: "s1", title: "Note",
     }));
-    expect(mocks.push).toHaveBeenCalledWith("/w/w1/knowledge/s1");
+    expect(mocks.push).toHaveBeenCalledWith("/w/w1/knowledge/s1?near=0192f3a4-5b6c-7d8e-9f01-23456789abcd");
   } finally {
     window.history.replaceState(null, "", previous);
   }

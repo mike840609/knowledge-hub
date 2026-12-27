@@ -116,10 +116,10 @@ export function useTreeMutations(workspace?: string): TreeMutations {
         };
         const message = action === "archive" ? archivedDocument(input.title, result?.backlinks ?? null) : restoredDocument(input.title);
         if (viewing) {
-          const listHref = workspacePath(workspaceId, `/knowledge/${input.sourceId}`);
+          const listHref = workspacePath(workspaceId, `/knowledge/${input.sourceId}?near=${encodeURIComponent(input.documentId)}`);
           // The toast is shown first and told to outlive the navigation it is about to cause.
           toast({ message, undo, survivesNavigation: true });
-          // The source's page redirects, so where the reader lands is not known from here.
+          // The source's page redirects to what stands beside it, so where the reader lands is not known from here.
           refreshOnArrivalElsewhere();
           router.push(listHref);
         } else {

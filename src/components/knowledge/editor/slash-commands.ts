@@ -146,7 +146,8 @@ function detect(state: EditorState): Trigger | null {
   // A line whose formatted words were deleted types its "/" in that formatting; only inline code and link text keep a
   // "/" as text, as mid-line (small-keys spec, decision 4). The chosen block replaces the line, formatting and all.
   if ($from.parent.childCount !== 1 || !$from.parent.firstChild?.isText || $from.parent.firstChild.marks.some(keepsAsText)) return null;
-  const match = /^\/([^/\n]{0,40})$/.exec($from.parent.textContent);
+  // The full-width "／" is what a Chinese keyboard types for it; the chosen block takes out either.
+  const match = /^[/／]([^/／\n]{0,40})$/.exec($from.parent.textContent);
   // A colon query belongs to the emoji list; both menus must not claim the same line.
   return match && !match[1].includes(":") ? { ...at, from: $from.start(), query: match[1].toLowerCase().trim(), inline: false } : null;
 }
@@ -163,7 +164,7 @@ function detectInline(state: EditorState): Trigger | null {
   if ((state.storedMarks ?? $from.marks()).some(keepsAsText)) return null;
   // Marks do not matter to a "/" (after **bold** is as good a place as after plain words), and an inline node
   // (a wikilink, a line break) reads as one character, which is not a word character either.
-  const match = /(?:^|[\s\ufffc])\/((?:turn[ \u00a0]|轉為(?:折疊)?標題[ \u00a0])[^/:\n\ufffc]{0,35}|[^\s/:\ufffc]{0,40})$/i.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
+  const match = /(?:^|[\s\ufffc])[/／]((?:turn[ \u00a0]|轉為(?:折疊)?標題[ \u00a0])[^/／:\n\ufffc]{0,35}|[^\s/／:\ufffc]{0,40})$/i.exec($from.parent.textBetween(0, $from.parentOffset, undefined, "\ufffc"));
   if (!match) return null;
   const from = $from.pos - match[1].length - 1;
   const query = match[1].toLowerCase().replace(/\u00a0/g, " ");

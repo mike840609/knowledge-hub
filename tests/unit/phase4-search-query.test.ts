@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   highlightSnippet,
   parseSearchQuery,
+  searchPhrase,
   toLikePattern,
   SEARCH_MAX_QUERY_LENGTH,
   SEARCH_MAX_TERMS,
@@ -28,6 +29,31 @@ describe("parseSearchQuery", () => {
     expect(parseSearchQuery(long).terms[0]).toHaveLength(SEARCH_MAX_TERM_LENGTH);
   });
 
+  it("keeps the words between quotation marks together", () => {
+    expect(parseSearchQuery('"rolling update"').terms).toEqual(["rolling update"]);
+    expect(parseSearchQuery('deploy "rolling update" k8s').terms).toEqual(["deploy", "rolling update", "k8s"]);
+    expect(parseSearchQuery("“rolling update”　部署").terms).toEqual(["rolling update", "部署"]);
+    expect(parseSearchQuery('"  SWFP " swfp').terms).toEqual(["SWFP"]);
+  });
+
+  it("reads any blanks between the words of a phrase as one", () => {
+    expect(parseSearchQuery('"rolling  update"').terms).toEqual(["rolling update"]);
+    expect(parseSearchQuery('"rolling　\tupdate"').terms).toEqual(["rolling update"]);
+  });
+
+  it("gives the words to look for in titles without the marks", () => {
+    expect(searchPhrase('  "Deploy  Guide" ')).toBe("Deploy Guide");
+    expect(searchPhrase('old "Deploy Guide"')).toBe("old Deploy Guide");
+    expect(searchPhrase('5" pipe')).toBe('5" pipe');
+  });
+
+  it("reads a mark that holds no phrase as it was typed", () => {
+    expect(parseSearchQuery('"rolling update').terms).toEqual(['"rolling', "update"]);
+    expect(parseSearchQuery('name="a b"').terms).toEqual(['name="a', 'b"']);
+    expect(parseSearchQuery('5" pipe 6"').terms).toEqual(['5"', "pipe", '6"']);
+    expect(parseSearchQuery('"" "  "').terms).toEqual(['""', '"']);
+  });
+
   it("reports an over-long query instead of parsing it", () => {
     const parsed = parseSearchQuery("y".repeat(SEARCH_MAX_QUERY_LENGTH + 1));
     expect(parsed).toEqual({ terms: [], tooLong: true });
@@ -36,6 +62,16 @@ describe("parseSearchQuery", () => {
   it("returns no terms for empty or whitespace-only input", () => {
     expect(parseSearchQuery("")).toEqual({ terms: [], tooLong: false });
     expect(parseSearchQuery("   　  ")).toEqual({ terms: [], tooLong: false });
+  });
+});
+
+describe("a phrase in a snippet", () => {
+  it("is marked where the source breaks the line between its words", () => {
+    expect(highlightSnippet("a rolling\nupdate goes", ["rolling update"])).toEqual([
+      { text: "a ", match: false }, { text: "rolling\nupdate", match: true }, { text: " goes", match: false },
+    ]);
+    expect(highlightSnippet("Rolling\r\n  update (c)", ["rolling update", "(c)"]).filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Rolling\r\n  update", "(c)"]);
+    expect(highlightSnippet("看請假\u3000流程，a\u00a0b", ["請假 流程", "a b"]).filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["請假\u3000流程", "a\u00a0b"]);
   });
 });
 

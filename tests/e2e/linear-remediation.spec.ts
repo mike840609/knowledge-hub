@@ -163,7 +163,7 @@ test('history presents changed lines before optional full Markdown', async ({ pa
   const content = page.getByRole("region", { name: "Document content", exact: true });
   await content.getByText('Compare revision 1 with current revision 2', { exact: true }).click();
   await expect(content.getByRole('table', { name: 'Changed lines from revision 1 to 2' })).toBeVisible();
-  await expect(content.getByText('1 lines added · 1 lines removed', { exact: true })).toBeVisible();
+  await expect(content.getByText('1 line added · 1 line removed', { exact: true })).toBeVisible();
   await expect(content.getByText('Revision 2 · Revised', { exact: true })).not.toBeVisible();
   await content.getByText('View full Markdown', { exact: true }).click();
   await expect(content.getByText('Revision 2 · Revised', { exact: true })).toBeVisible();

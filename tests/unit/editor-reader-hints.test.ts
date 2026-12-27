@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
+import { undoInputRule } from "@milkdown/kit/prose/inputrules";
 import { editorViewCtx } from "@milkdown/kit/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { undo } from "@milkdown/kit/prose/history";
+import { DecorationSet } from "@milkdown/kit/prose/view";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { headingText } from "@/components/knowledge/editor/block-actions";
+import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 
 const opened: MarkdownEditor[] = [];
@@ -137,5 +142,75 @@ describe("the reader's look, hinted in the editor", () => {
     ["a <details>", "<details>\n<summary>More</summary>\n\nbody\n\n</details>\n", "<details>\n<summary>More</summary>\n\nbody\n\n</details>\n"],
   ])("writes %s as it did before: the hints are not in the document", async (_name, markdown, written) => {
     expect((await open(markdown)).editor.getMarkdown()).toBe(written);
+  });
+});
+
+describe("heading anchors through changes", () => {
+  const PAGE = "# Plan\n\nFirst words.\n\n## Setup\n\nWords.\n\n## Setup\n\n- one\n- two\n\n### 請假流程\n\nLast words.\n";
+
+  it("are the reader's, whatever was changed", async () => {
+    const { root, editor } = await open(PAGE);
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
+    let seed = 20261227;
+    let applied = 0;
+    const random = (limit: number) => { seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff; return (seed >> 8) % limit; };
+    for (let step = 0; step < 200; step += 1) {
+      const { doc, schema } = view.state;
+      const spots: number[] = [];
+      doc.descendants((node, pos) => { if (node.isTextblock) for (let at = 0; at <= node.content.size; at += 1) spots.push(pos + 1 + at); });
+      const from = spots[random(spots.length)];
+      const tr = view.state.tr;
+      const kind = random(5);
+      if (kind === 0) tr.insertText("ab", from);
+      else if (kind === 1) tr.delete(from, Math.min(doc.resolve(from).end(), from + random(6)));
+      else if (kind === 2) tr.split(from);
+      else if (kind === 3) tr.insert(doc.resolve(from).before(1), schema.nodes.heading.create({ level: 2 }, schema.text("Setup")));
+      else tr.setBlockType(from, from, random(2) ? schema.nodes.paragraph : schema.nodes.heading, null);
+      if (tr.docChanged) applied += 1;
+      view.dispatch(tr);
+      const slugger = new HeadingSlugger();
+      const wanted: string[] = [];
+      view.state.doc.descendants((node) => { if (node.type.name === "heading") wanted.push(slugger.slug(headingText(node))); });
+      // One made empty has none until it has words; one emptied has the reader's, not the one of the words it had.
+      const shown = [...root.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((node, i) => node.id || (node.textContent ? "none" : wanted[i]));
+      expect(shown, `step ${step}, change ${kind} at ${from}`).toEqual(wanted);
+    }
+    expect(applied).toBeGreaterThan(100);
+  });
+
+  it("leave a heading just made with `## ` to the keys that take it back", async () => {
+    const { root, editor } = await open("");
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
+    view.focus();
+    for (const character of "## ") {
+      const { from, to } = view.state.selection;
+      if (!view.someProp("handleTextInput", (handler) => handler(view, from, to, character, () => view.state.tr.insertText(character, from, to)))) view.dispatch(view.state.tr.insertText(character, from, to));
+    }
+    expect(view.state.doc.firstChild!.type.name).toBe("heading");
+    // Any change after the rule's own forgets the rule, and Backspace would then do something else.
+    expect(undoInputRule(view.state)).toBe(true);
+    view.dispatch(view.state.tr.insertText("Plan"));
+    expect(root.querySelector("h2")!.id).toBe("plan");
+  });
+
+  it("are no step of undo's", async () => {
+    const { root, editor } = await open(PAGE);
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
+    typeAfter(editor, "Plan", " B");
+    expect(root.querySelector("h1")!.id).toBe("plan-b");
+    undo(view.state, view.dispatch);
+    expect(editor.getMarkdown()).toBe(PAGE);
+    expect(root.querySelector("h1")!.id).toBe("plan");
+  });
+
+  it("cost nothing at a key typed in a paragraph: no decoration for each, and none of them drawn again", async () => {
+    const { root, editor } = await open(Array.from({ length: 80 }, (_, i) => `## Part ${i}\n\nWords ${i}.\n`).join("\n"));
+    const headings = [...root.querySelectorAll("h2")];
+    const built = vi.spyOn(DecorationSet, "create");
+    typeAfter(editor, "Words 40", " more");
+    expect(Math.max(0, ...built.mock.calls.map(([, found]) => found.length))).toBeLessThan(10);
+    built.mockRestore();
+    expect([...root.querySelectorAll("h2")].every((node, i) => node === headings[i])).toBe(true);
+    expect(headings[79].id).toBe("part-79");
   });
 });

@@ -1,6 +1,6 @@
 import { hasSearchFilters } from "@/modules/knowledge/domain/search-filters";
 import { SearchTimeoutError } from "@/modules/knowledge/domain/errors";
-import { toLikePattern } from "@/modules/knowledge/domain/search-query";
+import { toLikePattern, toPhrasePattern } from "@/modules/knowledge/domain/search-query";
 import type {
   KnowledgeSearchCriteria,
   KnowledgeSearchRepository,
@@ -75,18 +75,26 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
   async search(criteria: KnowledgeSearchCriteria): Promise<KnowledgeSearchRow[]> {
     if (criteria.workspaceIds.length === 0 || (criteria.terms.length === 0 && !criteria.sourceId && !(criteria.filters && hasSearchFilters(criteria.filters)))) return [];
     const anchor = criteria.terms[0] ?? "";
-    const parameters: unknown[] = [anchor, anchor, anchor, SNIPPET_LEAD, SNIPPET_LENGTH, SNIPPET_LENGTH];
+    const body = "body_r.markdown COLLATE utf8mb4_unicode_ci";
+    const phrase = anchor.includes(" ");
+    const place = phrase ? `REGEXP_INSTR(${body}, ?)` : `LOCATE(?, ${body})`;
+    const sought = phrase ? toPhrasePattern(anchor) : anchor;
+    const parameters: unknown[] = [sought, sought, sought, SNIPPET_LEAD, SNIPPET_LENGTH, SNIPPET_LENGTH];
     const titleHits = titleRank(criteria, parameters);
     parameters.push(...criteria.workspaceIds);
     parameters.push(criteria.includeArchived ? 1 : 0);
     parameters.push(criteria.sourceId === null ? 1 : 0, criteria.sourceId);
-    const termClauses = criteria.terms.map(
-      () => "(r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!')",
-    );
-    for (const term of criteria.terms) {
+    const termClauses = criteria.terms.map((term) => {
       const pattern = toLikePattern(term);
       parameters.push(pattern, pattern);
-    }
+      const plain = "r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'";
+      if (!term.includes(" ")) return `(${plain})`;
+      // A phrase may be wrapped over lines, or indented, where the page shows one space. One pattern, asked of the body as
+      // it is: rewriting each body to compare it took 92 seconds over 5000 pages of 22 KB, this 0.7 beside the 1.6 of LIKE.
+      const wrapped = toPhrasePattern(term);
+      parameters.push(wrapped, wrapped);
+      return `(${plain} OR r.title COLLATE utf8mb4_unicode_ci REGEXP ? OR r.markdown COLLATE utf8mb4_unicode_ci REGEXP ?)`;
+    });
     const filterClauses: string[] = [];
     if (criteria.filters?.path) {
       const literal = toLikePattern(criteria.filters.path).slice(1, -1);
@@ -104,10 +112,10 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
     const sql = `SET STATEMENT max_statement_time=${SEARCH_TIMEOUT_SECONDS} FOR
       SELECT matched.document_id, matched.source_id, matched.workspace_id, matched.title, matched.page_icon,
              matched.source_name, matched.workspace_name, matched.status, matched.updated_at,
-             LOCATE(?, body_r.markdown COLLATE utf8mb4_unicode_ci) AS anchor_at,
+             ${place} AS anchor_at,
              CHAR_LENGTH(body_r.markdown) AS markdown_length,
-             CASE WHEN LOCATE(?, body_r.markdown COLLATE utf8mb4_unicode_ci) > 0
-                  THEN SUBSTRING(body_r.markdown, GREATEST(LOCATE(?, body_r.markdown COLLATE utf8mb4_unicode_ci) - ?, 1), ?)
+             CASE WHEN ${place} > 0
+                  THEN SUBSTRING(body_r.markdown, GREATEST(${place} - ?, 1), ?)
                   ELSE SUBSTRING(body_r.markdown, 1, ?) END AS snippet,
              matched.title_hits AS title_hits
       FROM (

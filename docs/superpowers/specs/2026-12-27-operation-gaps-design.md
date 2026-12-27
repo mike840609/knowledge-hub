@@ -3,8 +3,8 @@
 | | |
 |---|---|
 | Date | 2026-12-27 |
-| Status | Parts 1–3 implemented; part 4 planned |
-| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown) |
+| Status | Implemented |
+| Amends | `2026-12-05-page-lock-design.md` ("Locking your own open editor": the same request now serves four more actions; "A stale editor": the page is unlocked where the refusal is shown); `2026-09-16-phase-4-discovery-read-api-design.md` §6.1 (quoted phrases) |
 | Contract | `frontend-design-language.md` |
 
 ## Why
@@ -145,6 +145,35 @@ web page) is pasted as before, and dropped into a field as before. A drop that s
   "This folder has no Markdown files, so there is nothing to import." with a link to choose another. A source that
   exists can still be emptied by its folder, behind the check that already asks for its name.
 
+## Part 4: smaller corrections
+
+- **After archiving the open page** the reader landed on the first page of the source, which had nothing to do with it.
+  They now land on the page that takes its place in its folder, else the one before it there, else what stands nearest to
+  that folder. The source's own page works it out from `?near=<document id>`, a navigation input looked up in the tree
+  this reader may list anyway. Undo still leads back.
+- **A cleared title** showed nothing where the heading was. It shows "Untitled", the name the breadcrumb and the tab
+  already use then.
+- **The changes between two versions** counted the line break that ends one text and not the other as a changed line, and
+  said "1 lines". The break is not counted, and the words fit the number.
+- **Full-width keys.** A Chinese keyboard types `／`, `【【` or `「「` on the keys of `/` and `[[`. They open the block list
+  and the page list under the same rules. A pick replaces them, so what is saved is the block, or `[[Title]]`. Left
+  alone they stay as typed: `「「` are also quotation marks, and `【【x】】` is not made a link. Inside a `[[` being
+  written they are part of the title.
+- **A phrase in quotation marks** (`"rolling update"`, `“…”`) found nothing, since the marks were part of the words
+  looked for. What stands between them is one term, also where the source wraps the line between its words. Marks that
+  hold no phrase of their own (`5" pipe`) are still text. Amends the Phase 4 query rules.
+- **Create, Back, Create again** on a slow connection left an empty note beside the one opened. The second Create waits
+  for the note the first one asked for, when it is for the same place, still on its way, and was asked for no more than
+  ten seconds before. One already made may have been archived, moved or written in, so then another is made.
+- **Sharing with specific people** puts the caret in the field for people once that choice is pressed. From the arrow
+  keys the choice is still being made, so the focus stays on it.
+- **A page of thousands of headings** (3000 in 206 KB) took about ten seconds to open and 157 ms a key. Two causes,
+  both growing with the square of the page. One style ended in `~ *`, so the browser went back over every sibling before
+  every element; it asks for the column first now. And each heading had a decoration for its anchor, beside the other
+  anchor Milkdown kept in the node; the node holds the reader's anchor now, and nothing else does. The same page opens
+  in about five seconds and takes about 45 ms a key. What is left grows with the page, and is mostly styles. Callouts
+  and inline tags are still decorations, built again at each key as before; no page was found to be slow for them.
+
 ## Testing
 
 Every item starts from a test that fails. Part 1:
@@ -168,3 +197,11 @@ Part 3:
   are left alone; the preview's two messages and when Apply is off; the lookup by name, and that a failed one says nothing.
 - Browser: a title pasted over lines, a picture pasted and a file dropped on the rendered editor, words pasted beside a
   picture, a second import of the same name, a folder without Markdown.
+
+Part 4:
+
+- Unit: the nearest page in every position; the search terms; both lists opened by full-width keys on the rendered
+  editor, and the links a saved document then holds; the counted changes; one request for two Creates; where the focus
+  is; heading anchors after 200 random edits, and that a key builds no decoration for them; no style that ends in `~ *`.
+- Integration: a phrase wrapped over lines, and a quoted title ranked first.
+- Browser: each of them on the built app, except the counted changes. The times above were taken by hand.
