@@ -9,6 +9,7 @@ import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { GovernanceError, GovernanceRequestError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import type { DraftKey } from "@/lib/document-draft";
 import { DocumentComposer } from "./document-composer";
+import { folderRefused } from "./folder-refused";
 
 type Created = { documentId: string; sourceId: string };
 
@@ -57,7 +58,7 @@ export function NewDocumentForm({
       const created = await governanceRequest<Created>(`/api/workspaces/${workspaceId}/documents`, "POST", { ...(body as object), ...(folder ? { parentId: folder.id } : {}) });
       return documentPath(workspaceId, created.sourceId, created.documentId);
     } catch (failure) {
-      if (!folder || governanceFailure(failure).code !== "INVALID_PARENT") throw failure;
+      if (!folder || !folderRefused(governanceFailure(failure))) throw failure;
       // Asking for it again can only be refused again: the next press goes without it.
       setFolderGone(true);
       throw new GovernanceRequestError({ code: "FOLDER_GONE", message: FOLDER_GONE });

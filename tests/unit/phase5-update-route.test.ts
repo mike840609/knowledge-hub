@@ -143,17 +143,26 @@ describe("PATCH /api/documents/[documentId] with a file (import into a new note)
     return { establishTrustedCaller: vi.fn(async () => ({ caller })), queries: { getCurrentRevision }, hub: { createRevision } } as unknown as Services;
   }
 
-  it("fills an empty revision and replaces its metadata, as an ordinary save", async () => {
+  it("fills an empty revision, its other properties kept and its heading aliases dropped", async () => {
     const createRevision = createRevisionMock({ revisionId: "rev-2", revisionNo: 2, changed: true });
-    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-1", markdown: "", metadata: { keep: "me" } }));
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-1", markdown: "", metadata: { keep: "me", khHeadingAliasesV1: [] } }));
 
     const response = await PATCH(request(file), context);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ revisionId: "rev-2", title: "F", markdown: "Body", metadata: { title: "F" } });
+    expect(await response.json()).toMatchObject({ revisionId: "rev-2", title: "F", markdown: "Body", metadata: { keep: "me", title: "F" } });
     expect(createRevision.mock.calls[0]![1]).toEqual({
-      documentId: DOCUMENT_ID, expectedCurrentRevisionId: "rev-1", title: "F", markdown: "Body", metadata: { title: "F" },
+      documentId: DOCUMENT_ID, expectedCurrentRevisionId: "rev-1", title: "F", markdown: "Body", metadata: { keep: "me", title: "F" },
     });
+  });
+
+  it("keeps a title property in step with the title, when the file brings none", async () => {
+    const createRevision = createRevisionMock({ revisionId: "rev-2", revisionNo: 2, changed: true });
+    vi.mocked(applicationServices).mockReturnValue(services(createRevision, { id: "rev-1", markdown: "", metadata: { title: "Old", tags: ["hr"] } }));
+
+    await PATCH(request({ ...file, markdown: "---\ntags: [it]\n---\nBody", title: "New" }), context);
+
+    expect(createRevision.mock.calls[0]![1]).toMatchObject({ title: "New", metadata: { title: "New", tags: ["it"] } });
   });
 
   it("answers with what was stored, which a source's own rules may have changed", async () => {

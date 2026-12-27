@@ -172,7 +172,7 @@ test("a document that opens with an H1 is named by it, with no title field", asy
   await expect(readerTitle(page)).toHaveText(after, ROUND_TRIP);
 });
 
-test("opening preserves the stored title until an actual edit adopts the H1", async ({ page }) => {
+test("a title of its own outlives an edit below a different opening H1", async ({ page }) => {
   const stored = unique("Stored Title");
   const heading = unique("Divergent Heading");
   const url = await createNote(page, stored, `# ${heading}\n\nbody`);
@@ -182,8 +182,8 @@ test("opening preserves the stored title until an actual edit adopts the H1", as
   await source.fill(`# ${heading}\n\nchanged body`);
   const saved = nextSave(page);
   await saveInline(page);
-  expect(sentBody(await saved).title).toBe(heading);
-  await expect(readerTitle(page)).toHaveText(heading, ROUND_TRIP);
+  expect(sentBody(await saved).title).toBe(stored);
+  await expect(composer(page).getByLabel("Title", { exact: true })).toHaveValue(stored);
 });
 
 test("a document whose H1 already matches its stored title shows no rename warning", async ({ page }) => {

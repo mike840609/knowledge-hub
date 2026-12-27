@@ -7,6 +7,8 @@
 | Amends | `2026-09-16-phase-5-human-authoring-design.md` (upload), `2026-09-28-document-composer-design.md` (upload lived only on the creation form) |
 | Contract | `frontend-design-language.md` |
 
+> **Amended (2026-12-27):** a page with a title and no text takes a file too, and keeps its title (`2026-12-27-new-document-titles-and-places-design.md` §9).
+
 ## Why
 
 Someone who already has a `.md` file should see, at the moment they create a note, that they can bring it in and go on editing it in the Hub.

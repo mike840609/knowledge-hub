@@ -1,3 +1,4 @@
+import { formatShortTime } from "@/lib/format-date";
 import type { Suggestion } from "./link-suggestions";
 
 /**
@@ -112,6 +113,14 @@ export function createSuggestPopup(): SuggestPopup {
         const title = document.createElement("span");
         title.className = `min-w-0 flex-1 truncate text-body font-medium ${index === view.active ? "text-kh-selected-text" : "text-kh-text"}`;
         title.textContent = suggestion.target.title;
+        const { untitled } = suggestion.target;
+        if (untitled) {
+          const hint = document.createElement("span");
+          hint.dataset.untitledHint = "";
+          hint.className = "ml-1.5 text-caption font-normal text-kh-text-muted";
+          hint.textContent = untitled.hint || `Edited ${formatShortTime(new Date(untitled.editedAt), Date.now(), Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+          title.append(hint);
+        }
         row.append(title);
         if (showSource) {
           const source = document.createElement("span");

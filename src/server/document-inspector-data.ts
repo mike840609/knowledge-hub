@@ -32,11 +32,11 @@ export function graphFocusContextHref(input: {
   return workspacePath(input.workspaceId, `/agent-context?around=${encodeURIComponent(input.focusId!)}&depth=1`);
 }
 
-/** The folder a document is in, or null at the top level. */
+/** The active folder a document is in, or null at the top level. */
 function folderOf(tree: readonly KnowledgeTreeItem[], documentId: string): { id: string; label: string } | null {
   const node = tree.find((item) => item.type === "document" && item.documentId === documentId);
   const folder = node?.parentId ? tree.find((item) => item.id === node.parentId) : undefined;
-  return folder?.type === "folder" ? { id: folder.id, label: folder.label } : null;
+  return folder?.type === "folder" && folder.status === "ACTIVE" ? { id: folder.id, label: folder.label } : null;
 }
 
 /**

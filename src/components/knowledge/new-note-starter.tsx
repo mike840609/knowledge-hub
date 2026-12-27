@@ -8,6 +8,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { DocumentPane } from "./document-pane";
+import { folderRefused } from "./folder-refused";
 import { InspectorContext } from "./inspector-context";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
@@ -141,7 +142,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
       requested.current = false;
       if (!active.current) return;
       const refused = governanceFailure(error);
-      if (folderId && refused.code === "INVALID_PARENT") setFolderGone(true);
+      if (folderId && folderRefused(refused)) setFolderGone(true);
       setFailure({ error: refused, recoveryId: crypto.randomUUID() });
     }
   }, [workspaceId, folderId, seedTitle]);

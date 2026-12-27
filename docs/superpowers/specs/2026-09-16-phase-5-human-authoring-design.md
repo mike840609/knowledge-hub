@@ -71,6 +71,9 @@ POST /api/workspaces/{id}/documents
 → createDocument(caller, { sourceId, parentId: null, title, markdown, metadata: {} })   ← transaction 2
 ```
 
+> **Amended (2026-12-27):** the default Source is found by `source_role = NOTES`, not by its name, and a document asked for in a
+> folder goes into that folder's Source (`2026-12-27-new-document-titles-and-places-design.md` §2).
+
 `ensureDefaultHubSource`: lock the Workspace row → find a Source in that Workspace with `sourceType = "HUB"`, `status = "ACTIVE"`, and `name = "Notes"` → return its id if found; otherwise create one with `uuidv7()` and return it.
 
 Module ownership: `src/modules/sources/application/ensure-default-hub-source.ts`, running on `SourceUnitOfWork`. `SourceRepositories` is already `KnowledgeRepositories & { sources, workspaces, workspaceMemberships, groupMappings, … }` (`src/modules/sources/ports/unit-of-work.ts:16`), providing all repositories needed by `sources.insert` and `lockWorkspaceForMutation`; **no port changes are needed**. Source creation stays in the sources module; the knowledge module does not acquire Source creation capabilities.

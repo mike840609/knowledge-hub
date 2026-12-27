@@ -54,7 +54,7 @@ export class MariaDbTreeRepository implements TreeRepository {
     const rows = await this.connection.query<DbRow[]>(
       `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon, ${UNTITLED_COLUMNS},
               CASE WHEN s.ownership = 'HUB_MANAGED' AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0
-                AND JSON_LENGTH(r.metadata) = 0 THEN r.id END AS empty_revision_id,
+                AND JSON_LENGTH(JSON_REMOVE(r.metadata, '$.khHeadingAliasesV1')) = 0 THEN r.id END AS empty_revision_id,
               s.ownership, s.status AS source_status, d.status
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id

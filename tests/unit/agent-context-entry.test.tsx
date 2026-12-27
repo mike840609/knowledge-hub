@@ -62,3 +62,18 @@ describe("the graph page entry", () => {
     expect(graphFocusContextHref({ workspaceId: "ws", focusId: "doc", eligible: false, nodes })).toBeNull();
   });
 });
+
+describe("the folder the palette creates in", () => {
+  const folder = (status: "ACTIVE" | "ARCHIVED") => documentInspectorData({
+    workspaceId: "ws", workspaceName: "My Space", sourceId: "s", sourceName: "Notes", sourcePath: null, documentId: "self", status: "ACTIVE",
+    tree: [
+      { type: "folder", id: "f", parentId: null, label: "Reports", position: 0, status },
+      { type: "document", id: "n", parentId: "f", label: "Self", position: 0, status: "ACTIVE", documentId: "self", currentRevisionId: "r" } as never,
+    ],
+    revisions: [], selectedRevisionNo: 1, includeArchived: true, linkView, canCreate: true, graphDepth: 1, depthHrefs: null, agentContext: true,
+  }).folder;
+  it("is the document's own, and none once it is archived", () => {
+    expect(folder("ACTIVE")).toEqual({ id: "f", label: "Reports" });
+    expect(folder("ARCHIVED")).toBeNull();
+  });
+});

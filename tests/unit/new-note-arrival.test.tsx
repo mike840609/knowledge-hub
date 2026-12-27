@@ -123,7 +123,7 @@ describe("Create, Back before the note is made, then Create again", () => {
 });
 
 describe("a folder that is gone", () => {
-  const refused = () => new Response(JSON.stringify({ error: { code: "INVALID_PARENT", message: "gone" } }), { status: 409, headers: { "content-type": "application/json" } });
+  const refused = (code = "INVALID_PARENT") => new Response(JSON.stringify({ error: { code, message: "gone" } }), { status: 409, headers: { "content-type": "application/json" } });
   const visit = async () => {
     act(() => {
       root = createRoot(host);
@@ -141,6 +141,12 @@ describe("a folder that is gone", () => {
     await act(async () => { buttons[0].click(); await new Promise(resolve => setTimeout(resolve, 20)); });
     expect(JSON.parse(vi.mocked(fetch).mock.calls[1][1]!.body as string)).not.toHaveProperty("parentId");
     expect(navigation.replace).toHaveBeenCalledWith("/w/ws-gone/knowledge/src-1/doc-1");
+  });
+
+  it.each(["SOURCE_ARCHIVED", "SOURCE_MANAGED_READ_ONLY", "TREE_NODE_NOT_FOUND"])("does the same for %s, which is the folder's too", async (code) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(refused(code)));
+    await visit();
+    expect([...host.querySelectorAll("button")].map(button => button.textContent)).toEqual(["Create without a folder"]);
   });
 
   it("goes on retrying in the folder when it was something else that failed", async () => {

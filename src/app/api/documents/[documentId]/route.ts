@@ -7,6 +7,15 @@ import { workspaceHttp } from "@/server/workspace-http";
 
 type DocumentRouteContext = { params: Promise<{ documentId: string }> };
 
+/** The page's own properties stay unless the file has them too. The aliases of headings that are gone do not. */
+function importedMetadata(own: Record<string, unknown>, file: { title: string; metadata: Record<string, unknown> }) {
+  const metadata = { ...own, ...file.metadata };
+  if (file.metadata.khHeadingAliasesV1 === undefined) delete metadata.khHeadingAliasesV1;
+  // The property names the page, so one the page had follows the title it is saved with.
+  if (file.metadata.title === undefined && metadata.title !== undefined) metadata.title = file.title;
+  return canonicalizeJsonObject(metadata);
+}
+
 export async function PATCH(request: Request, context: DocumentRouteContext) {
   return workspaceHttp(async (services, caller) => {
     const { documentId } = await context.params;
@@ -20,10 +29,11 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
         throw new DomainError("INVALID_REQUEST", "This document already has content. Create a new document to import the file.");
       }
       // No saveMode: the text as imported is a version of its own, not part of an autosave window.
-      const saved = await services.hub.createRevision(caller, { documentId, ...file });
+      const filled = { ...file, metadata: importedMetadata(empty.metadata, file) };
+      const saved = await services.hub.createRevision(caller, { documentId, ...filled });
       // The page takes these over, so it is told what was stored, not what was sent.
       const stored = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
-      const { title, markdown, metadata } = stored.id === saved.revisionId ? stored : file;
+      const { title, markdown, metadata } = stored.id === saved.revisionId ? stored : filled;
       return { ...saved, title, markdown, metadata };
     }
     const input = parseUpdateDocumentInput(body);

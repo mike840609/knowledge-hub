@@ -113,6 +113,21 @@ it("a file imported in one render moves the caret from the title to the content"
   expect(document.activeElement).toBe(host.querySelector('[aria-label="Content"]'));
 });
 
+it("a title of blanks is no title to keep over the file's", async () => {
+  await arrive({ text: " ", body: "", entered: false });
+  const input = host.querySelector<HTMLInputElement>('input[type="file"][accept=".md,.markdown"]')!;
+  const bytes = new TextEncoder().encode("Notes");
+  Object.defineProperty(input, "files", { value: [{ name: "plan.md", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }] });
+  vi.mocked(fetch).mockImplementation(async () => Response.json({ title: "Plan", markdown: "Notes", metadata: {}, revisionId: "imported", revisionNo: 2 }));
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 50));
+  });
+  const imported = vi.mocked(fetch).mock.calls.map(([, init]) => init?.method === "PATCH" ? JSON.parse(String(init.body)) as Record<string, unknown> : {}).find(body => body.filename);
+  expect(imported).toBeDefined();
+  expect(imported).not.toHaveProperty("title");
+});
+
 it("a title typed early is kept, with the caret after it", async () => {
   const field = await arrive({ text: "Plan", body: "", entered: false });
   expect(field.getAttribute("aria-label")).toBe("Title");

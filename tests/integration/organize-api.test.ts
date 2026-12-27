@@ -964,7 +964,10 @@ it("counts a document as empty while it has nothing in it, whatever its title an
   expect((await summary()).emptyRevisionId).toBeUndefined();
   const cleared = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: typed.revisionId, title: "Leave policy", markdown: "", metadata: {} });
   expect((await summary()).emptyRevisionId).toBe(cleared.revisionId);
-  const described = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: cleared.revisionId, title: "Leave policy", markdown: "", metadata: { owner: "hr" } });
+  // What the Hub keeps there for itself, once a heading was renamed, is no property of the document.
+  const renamed = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: cleared.revisionId, title: "Leave policy", markdown: "", metadata: { khHeadingAliasesV1: [] } });
+  expect((await summary()).emptyRevisionId).toBe(renamed.revisionId);
+  const described = await hub.createRevision(w.owner, { documentId, expectedCurrentRevisionId: renamed.revisionId, title: "Leave policy", markdown: "", metadata: { owner: "hr" } });
   expect(described.changed).toBe(true);
   expect((await summary()).emptyRevisionId).toBeUndefined();
 });

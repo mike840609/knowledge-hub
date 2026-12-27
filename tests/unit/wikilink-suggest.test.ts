@@ -1045,3 +1045,17 @@ it("leaves full-width brackets as typed when nothing is picked", async () => {
   expect(isShown()).toBe(false);
   expect(editor.getMarkdown()).toBe("Start「「請假」流程」\n");
 });
+
+it("tells untitled documents apart by their first words, or by when they were edited", async () => {
+  const list = [
+    { ...target("Untitled", "2026-09-02T00:00:00.000Z", "Notes", "one"), untitled: { hint: "Call Mei", editedAt: "2026-09-02T00:00:00.000Z" } },
+    { ...target("Untitled", "2026-09-01T00:00:00.000Z", "Notes", "two"), untitled: { hint: "", editedAt: "2026-09-01T00:00:00.000Z" } },
+  ];
+  const { editor } = await open({ targets: list });
+  focusAtEnd(editor);
+  typeText(editor, "[[Unt");
+  await flush();
+  const rows = options().map((row) => row.querySelector("[data-untitled-hint]")?.textContent);
+  expect(rows[0]).toBe("Call Mei");
+  expect(rows[1]).toMatch(/^Edited .*Sep/);
+});

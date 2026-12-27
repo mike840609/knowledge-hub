@@ -308,7 +308,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       // A cleared title may still be on its way.
       const expected = await writer.saveCurrent();
       const saved = await governanceRequest<SavedRevision & DocumentContent & { metadata: Record<string, unknown> }>(
-        `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, ...(writer.saved.title ? { title: writer.saved.title } : {}), expectedCurrentRevisionId: expected }, { notifyMutation: false });
+        `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, ...(writer.saved.title.trim() ? { title: writer.saved.title } : {}), expectedCurrentRevisionId: expected }, { notifyMutation: false });
       rememberReplacement(expected, saved.revisionId);
       if (!alive.current) return;
       const next = { title: titleFieldValue({ ...saved, metadataTitle: saved.metadata.title }), markdown: saved.markdown };
@@ -1037,7 +1037,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         {editable && !content.markdown && <NoteTemplates key={detail.inspectorData.documentId} userId={userId}
           workspaceId={detail.inspectorData.workspaceId} getEditor={() => editor.current} onApplied={name => {
             const { current } = queue.current!;
-            if (current.title) return;
+            if (current.title.trim()) return;
             // Not typed there, so an opening H1 written later still names the page.
             carriedTitle.current = name;
             change({ ...current, title: name });

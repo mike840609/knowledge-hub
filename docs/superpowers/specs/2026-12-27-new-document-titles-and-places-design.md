@@ -70,7 +70,7 @@ front of the common case. What was missing is the way back.
 
 ## 6. A folder that is gone is not a dead end
 
-When the create is refused because of its folder (`INVALID_PARENT`), the starter offers **Create without a folder**
+When the create is refused because of its folder or that folder's Source (`folderRefused`), the starter offers **Create without a folder**
 instead of a retry that can only fail again, and its link to the form leaves the folder out. The form itself drops a
 refused folder and says so; the next press creates the document in the default Source.
 
@@ -95,7 +95,7 @@ document tree, sidebar shortcuts, palette, the `[[` list. Search results already
 - A template gives its name to a page without one ("Daily note" with the date), unless its text opens with an H1.
 - A copy of an "Untitled" page is "Untitled", not "Untitled copy": it has no name to make a copy of.
 - **Import Markdown file** is offered on any page without text. A title already there is kept over the file's, also in its
-  frontmatter; nothing the writer wrote is replaced.
+  frontmatter; nothing the writer wrote is replaced. The page's own properties stay, but for those the file has too.
 - Uploading from the form also clears the draft kept in the account, which used to come back on the next visit.
 
 ## 10. The starter page is the document page
