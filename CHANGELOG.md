@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renaming a document offers to update the `[[links]]` to it in your other documents. Each one gets a version named "Links updated"; locked and synced documents are listed and left as they are.
 - "Untitled" is a placeholder in the title field, and a title you typed is kept when the text opens with a heading.
 - New documents go into the folder they were asked for in any Hub source, and Notes can be renamed. This needs migration `040`; replace running servers when you migrate.
 - Archive an empty document from its page. Home lists every empty document, and untitled ones show their first words.

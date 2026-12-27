@@ -1925,7 +1925,10 @@ app shell, `role="status"` with `aria-live="polite"`. It holds one message at a
 time and clears on navigation, because a toast describes what just happened
 *here* — except one that says its own action is what navigates: archiving the
 document that is open sends the reader to the list, and the Undo has to be
-there when they arrive. Such a toast survives the navigations of the next few
+there when they arrive. Its one action is Undo, or, after a rename left
+unanswered, `Update links`: an action that is not Undo names what it is doing
+(`busyLabel`) and, when done, what it did, since "Undone." would be wrong
+(`2026-12-27-rename-updates-links-design.md`). Such a toast survives the navigations of the next few
 seconds, plural because one push can be several (the router changes the
 address to the route it was sent to, and that route redirects), and a later,
 unrelated navigation clears it as usual.

@@ -47,7 +47,8 @@ Sources, §6.2 rule 2 ranks an exact title before a stem-only match.
 Obsidian, in an export and to an agent. `kh:doc:` means something only to the
 Hub. Binding is used where the bare form is wrong, not everywhere. When a page
 linked by a bare title is renamed, the link becomes unresolved, and the
-existing broken-link repair (#465) fixes it.
+existing broken-link repair (#465) fixes it. *Since 2026-12-27 the rename itself
+offers to update it (`2026-12-27-rename-updates-links-design.md`).*
 
 ## Syntax and resolution
 
@@ -98,16 +99,19 @@ existing broken-link repair (#465) fixes it.
 - Binding a hand-typed `[[Title]]`, a pasted link, mention linking, or the
   list's "Create page" row (that row is offered only when no document has the
   title).
-- Rewriting links already written.
+- Rewriting links already written. *A rename now offers to (`2026-12-27-rename-updates-links-design.md`), and writes the
+  bound form where the new title is shared.*
 - Offering, through the bound form, titles that cannot be written as a bare
-  wikilink (`isWritableAsWikiLink`).
+  wikilink (`isWritableAsWikiLink`). *A rename to such a title does write the bound form: the link exists, and would be
+  lost otherwise (`2026-12-27-rename-updates-links-design.md`, part 2).*
 - Keeping a bare link on its page when a same-title page is made later,
   including when the document being written takes the title after the pick.
   The ranking decides that, as it always has. Within one Source the earlier
   page keeps the link.
 - Telling the rename warning (`rename-impact.tsx`) which backlinks are bound.
   It still counts every backlink as one that may break. That errs toward
-  caution, and bound backlinks are only the same-title cases.
+  caution, and bound backlinks are only the same-title cases. *No longer so: the box counts only the links the rename
+  broke (`2026-12-27-rename-updates-links-design.md`).*
 
 ## Deviations recorded
 

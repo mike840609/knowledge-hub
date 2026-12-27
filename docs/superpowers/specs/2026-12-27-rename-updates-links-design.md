@@ -3,8 +3,9 @@
 | | |
 |---|---|
 | Date | 2026-12-27 |
-| Status | **Proposed**, no code yet |
-| Will amend | `2026-09-29-personal-workspace-knowledge-graph-design.md` (non-goal "Rewriting other documents to maintain links", D10, backlog "Rewrite links on rename"); `2026-09-29-personal-daily-driver-design.md` (deferred "link-rewriting rename"); `2026-12-24-same-title-page-picks-design.md` (non-goals "Rewriting links already written" and titles that cannot be a bare wikilink); `2026-12-27-operation-gaps-design.md` ("Not here"). Each gets a note in place when the code lands, not before. |
+| Status | **Implemented** 2026-12-27 |
+| Amends | `2026-09-29-personal-workspace-knowledge-graph-design.md` (non-goal "Rewriting other documents to maintain links", D10, backlog "Rewrite links on rename"); `2026-09-29-personal-daily-driver-design.md` (deferred "link-rewriting rename"); `2026-12-24-same-title-page-picks-design.md` (non-goals "Rewriting links already written" and titles that cannot be a bare wikilink); `2026-12-27-operation-gaps-design.md` ("Not here"). Each has a note in place. |
+| Plan | `docs/superpowers/plans/2026-12-27-rename-updates-links.md` |
 | Contract | `frontend-design-language.md` |
 
 ## Why
@@ -13,7 +14,7 @@ A `[[Title]]` link finds its page by title. Rename the page and every such link 
 that has the old title. The owner decided (2026-12-27) that renaming updates those links, after showing how many pages
 are affected and asking.
 
-**Today** a box above the text says "3 documents link to “Old plan”… may break" and lists them. It offers nothing to do
+**Before this** a box above the text says "3 documents link to “Old plan”… may break" and lists them. It offers nothing to do
 about it, and it does not last: it compares the title with the one the server last rendered, and the page refreshes itself
 30 seconds after a save. Measured in a production build: gone after 31 seconds, with the three links broken. After that,
 the only repair is to open each linking page and choose the new title in its Links tab.
@@ -65,7 +66,7 @@ only when there is a link to update or one that cannot be.
 
 - **Review documents** lists title, Source and number of links. One that cannot be updated says why: "Locked" or "Synced
   from a folder". When none can be, there is no Update button. A link the page wrote to itself is listed as "This document".
-- When the link index is incomplete the box says so, as today: other documents may link here too.
+- When the link index is incomplete the box says so, as before: other documents may link here too.
 - **Update links** first saves what is unsaved in the open page, then shows "Updating… 20 of 135". When done the box goes
   and the toast says `Updated links in 4 documents.` If a page was refused on the way, the box stays, with the pages that are
   left and why.
@@ -103,7 +104,10 @@ another page has the same title, as page picks already do, or when the title can
 `/`, `[`…). The second is new: a pick leaves such a title out, but here a link exists and would otherwise be lost. An alias
 or heading already there is kept. Where the title cannot even be an alias, the link keeps the words it showed.
 
-**The page's own links to itself** are changed too, in the open editor, as an edit ⌘Z takes back.
+**The page's own links to itself** are changed too, by the same request, as any other page's; the open editor then takes
+the new version over, as it does one saved in another tab. (Changed while planning. The editor was to do it, as an edit
+⌘Z takes back. After leaving the page or restoring a version no editor is open, so the server has to do it anyway, and one
+way is less to go wrong.)
 
 **A linking page named by its own H1** (`# About [[Old plan]]`) takes its title from the changed H1, as it would if the
 reader had edited it. This cannot start a second round: a title holding brackets cannot be linked by title.
@@ -121,7 +125,8 @@ Rules:
 - `from` is only text. It selects links; it grants nothing. Every page is found inside the document's own Workspace, and
   every write goes through `createRevision`, which checks the caller, the Source's ownership, the lifecycle and the lock
   again. No new exception to the caller rule.
-- `to` must be the page's current title, else the request is refused and the box looks again.
+- `to` must be the page's current title, else the request is refused and the box looks again. When some pages were given
+  the title it had meanwhile, the box asks about those next, once this question is answered.
 - **One request does part of the work.** It stops after 20 pages or 5 seconds, whichever is first, and the client goes on
   from `after`. Rewriting a 22 KB page took 150 ms here and a 100 KB page 760 ms, so a few hundred pages are too long for
   one request.
@@ -164,12 +169,12 @@ The box does not list these. Its question is about the links.
 - **End to end:** rename, update, follow a link; the box is still there after the 30-second refresh; leave and update from
   the toast; restore an older version; a linking page open in a second tab with unsaved text. One case reads a linking page
   back in the rendered editor, as `CLAUDE.md` asks for anything that writes wikilinks.
-- `tests/unit/heading-renames.test.tsx` covers today's warning and changes with it.
+- The old warning's test in `tests/unit/heading-renames.test.tsx` went; `tests/unit/rename-impact.test.tsx` covers the box.
 
 ## Left to the builder
 
 The names of the service and components, the exact words of errors, and whether the box asks again when the window gets
-focus. No migration is needed: `history_reason` is free text. `CHANGELOG.md` and the user guide, which says nothing
+focus (it does not). No migration is needed: `history_reason` is free text. `CHANGELOG.md` and the user guide, which says nothing
 about links between pages yet, change with the code, and both tables in `docs/development/maintainers*.md` gain a row.
 
 ## Order of work

@@ -144,6 +144,14 @@ describe("updating them", () => {
     expect(await current(typed.documentId)).toMatchObject({ title: "Typed title", markdown: "# About [[New plan]]" });
   });
 
+  it("keeps the title an Agent Documents page has in its metadata", async () => {
+    const { scope, documentId, pages } = await renamed("New plan", { "From an agent": "# About [[Old plan]]" });
+    await pool.query("UPDATE knowledge_sources SET source_role='AGENT_DOCUMENTS' WHERE id=?", [scope.hubSourceId]);
+    await reviseHubDocument(pool, pages["From an agent"], (await current(pages["From an agent"])).id, "From an agent", "# About [[Old plan]]\n");
+    expect((await service.update(owner, documentId, all)).updated).toHaveLength(1);
+    expect(await current(pages["From an agent"])).toMatchObject({ title: "From an agent", markdown: "# About [[New plan]]\n", metadata: { title: "From an agent" } });
+  });
+
   it("refuses a title the page does not have any more, before anything is written", async () => {
     const { documentId, pages } = await renamed("Third name");
     const before = (await current(pages.Linker)).id;

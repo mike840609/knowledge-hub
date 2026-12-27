@@ -22,7 +22,8 @@ own pull request.
 | 4 | Smaller corrections |
 
 Not here: a page's title changing the `[[Title]]` links other pages wrote to it. Rewriting them would write revisions of
-documents the reader did not open; it stays deferred (`2026-09-29-personal-daily-driver-design.md`) until it has a design.
+documents the reader did not open; it stays deferred (`2026-09-29-personal-daily-driver-design.md`) until it has a design. *It has one, and is built:
+`2026-12-27-rename-updates-links-design.md`.*
 
 ## Part 1: actions on the open page
 
