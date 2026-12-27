@@ -78,12 +78,20 @@ describe("Phase 4 search repository", () => {
     const lead = "Settled words. ".repeat(20);
     const add = (title: string, markdown: string) => hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
     await add("Wrapped", `${lead}\nThe Rolling\nupdate goes on.`);
-    await add("Indented", "- The rolling\r\n  update goes on.");
+    await add("Indented", `${lead}\r\n\r\n- The rolling\r\n  update goes on.`);
+    await add("The Rolling  Update", "Named with two spaces, as its page does not show.");
+    // A heading and what stands under it are not side by side on the page.
+    await add("Under a heading", "## Rolling\n\nUpdate the servers first.");
     await add("Apart", "An update that keeps rolling.");
 
     const rows = await search({ terms: ["rolling update"], workspaceIds: [workspaceId] });
-    expect(rows.map((row) => row.title).sort()).toEqual(["Indented", "Wrapped"]);
+    expect(rows.map((row) => row.title).sort()).toEqual(["Indented", "The Rolling  Update", "Wrapped"]);
     expect(rows.find((row) => row.title === "Wrapped")!.snippet).toContain("Rolling\nupdate goes on.");
+    expect(rows.find((row) => row.title === "Indented")!.snippet).toContain("rolling\n  update goes on.");
+    // What a pattern would read as its own is what was typed.
+    await add("Signs", "Run a+b (c)\n[d] twice.");
+    expect((await search({ terms: ["a+b (c) [d]"], workspaceIds: [workspaceId] })).map((row) => row.title)).toEqual(["Signs"]);
+    expect(await search({ terms: ["roll.ng update"], workspaceIds: [workspaceId] })).toHaveLength(0);
     // A wildcard in a phrase is a character like any other there too.
     expect(await search({ terms: ["rolling updat_"], workspaceIds: [workspaceId] })).toHaveLength(0);
   });

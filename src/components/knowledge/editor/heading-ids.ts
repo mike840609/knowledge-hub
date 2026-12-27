@@ -23,8 +23,10 @@ export const headingIds = $prose(() => new Plugin({
       const slugger = new HeadingSlugger();
       done.descendants((node, pos) => {
         if (node.type.name === "heading") {
-          const id = slugger.slug(headingText(node));
-          if (node.attrs.id !== id) tr.setNodeMarkup(pos, undefined, { ...node.attrs, id });
+          const text = headingText(node);
+          const id = slugger.slug(text);
+          // One just made with `# ` waits for its words: any change here would forget the rule that Backspace takes back.
+          if (node.attrs.id !== id && (text.trim() || node.attrs.id)) tr.setNodeMarkup(pos, undefined, { ...node.attrs, id });
         }
         return !node.isTextblock;
       });

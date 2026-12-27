@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { undoInputRule } from "@milkdown/kit/prose/inputrules";
 import { editorViewCtx } from "@milkdown/kit/core";
 import { undo } from "@milkdown/kit/prose/history";
 import { DecorationSet } from "@milkdown/kit/prose/view";
@@ -170,9 +171,26 @@ describe("heading anchors through changes", () => {
       const slugger = new HeadingSlugger();
       const wanted: string[] = [];
       view.state.doc.descendants((node) => { if (node.type.name === "heading") wanted.push(slugger.slug(headingText(node))); });
-      expect([...root.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((node) => node.id), `step ${step}, change ${kind} at ${from}`).toEqual(wanted);
+      // One made empty has none until it has words; one emptied has the reader's, not the one of the words it had.
+      const shown = [...root.querySelectorAll("h1,h2,h3,h4,h5,h6")].map((node, i) => node.id || (node.textContent ? "none" : wanted[i]));
+      expect(shown, `step ${step}, change ${kind} at ${from}`).toEqual(wanted);
     }
     expect(applied).toBeGreaterThan(100);
+  });
+
+  it("leave a heading just made with `## ` to the keys that take it back", async () => {
+    const { root, editor } = await open("");
+    const view = editor.action((ctx) => ctx.get(editorViewCtx));
+    view.focus();
+    for (const character of "## ") {
+      const { from, to } = view.state.selection;
+      if (!view.someProp("handleTextInput", (handler) => handler(view, from, to, character, () => view.state.tr.insertText(character, from, to)))) view.dispatch(view.state.tr.insertText(character, from, to));
+    }
+    expect(view.state.doc.firstChild!.type.name).toBe("heading");
+    // Any change after the rule's own forgets the rule, and Backspace would then do something else.
+    expect(undoInputRule(view.state)).toBe(true);
+    view.dispatch(view.state.tr.insertText("Plan"));
+    expect(root.querySelector("h2")!.id).toBe("plan");
   });
 
   it("are no step of undo's", async () => {

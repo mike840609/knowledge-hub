@@ -171,7 +171,8 @@ web page) is pasted as before, and dropped into a field as before. A drop that s
   both growing with the square of the page. One style ended in `~ *`, so the browser went back over every sibling before
   every element; it asks for the column first now. And each heading had a decoration for its anchor, beside the other
   anchor Milkdown kept in the node; the node holds the reader's anchor now, and nothing else does. The same page opens
-  in about five seconds and takes about 45 ms a key. What is left grows with the page, and is mostly styles.
+  in about five seconds and takes about 45 ms a key. What is left grows with the page, and is mostly styles. Callouts
+  and inline tags are still decorations, built again at each key as before; no page was found to be slow for them.
 
 ## Testing
 

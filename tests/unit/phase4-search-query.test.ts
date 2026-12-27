@@ -70,6 +70,7 @@ describe("a phrase in a snippet", () => {
     expect(highlightSnippet("a rolling\nupdate goes", ["rolling update"])).toEqual([
       { text: "a ", match: false }, { text: "rolling\nupdate", match: true }, { text: " goes", match: false },
     ]);
+    expect(highlightSnippet("Rolling\r\n  update (c)", ["rolling update", "(c)"]).filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["Rolling\r\n  update", "(c)"]);
   });
 });
 

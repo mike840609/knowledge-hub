@@ -114,7 +114,7 @@ test("what follows the article makes room for the comments beside it", async ({ 
   const footer = page.locator("[data-backlinks]");
   await expect(footer).toBeVisible(ROUND_TRIP);
   await expect(footer).toHaveCSS("max-width", "none");
-  await page.getByRole("button", { name: "Comments", exact: true, expanded: false }).click();
+  await page.getByRole("button", { name: /^Show comments/, expanded: false }).click();
   await expect(page.locator("[data-review-open][data-review-inline]")).toHaveCount(1);
   await expect(footer).toHaveCSS("max-width", "calc(100% - 320px)");
 });

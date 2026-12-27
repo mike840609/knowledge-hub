@@ -45,6 +45,16 @@ export function toLikePattern(term: string): string {
   return `%${term.replace(/[!%_]/g, (character) => `!${character}`)}%`;
 }
 
+const escaped = (text: string) => text.replace(/[^\p{L}\p{N}\s]/gu, (sign) => (sign.codePointAt(0)! < 128 ? `\\${sign}` : sign));
+
+/**
+ * A phrase as a pattern for the source it may stand in otherwise than on the page: blanks between its words, or one line
+ * break and the indent after it. Not an empty line, which the page shows as another paragraph.
+ */
+export function toPhrasePattern(phrase: string): string {
+  return phrase.split(" ").map(escaped).join("(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)");
+}
+
 export type SnippetSegment = { text: string; match: boolean };
 
 /**
@@ -53,30 +63,15 @@ export type SnippetSegment = { text: string; match: boolean };
  * full-width hit can stay unmarked (spec §6.4 known limitation).
  */
 export function highlightSnippet(snippet: string, terms: readonly string[]): SnippetSegment[] {
-  const needles = terms.filter((term) => term.length > 0).map((term) => term.toLowerCase());
-  if (needles.length === 0) return [{ text: snippet, match: false }];
-  // A phrase may be broken over lines in the source, as the reader's page does not show.
-  const haystack = snippet.toLowerCase().replace(/\s/g, " ");
+  // The longest first: where two begin at one place, that one is marked.
+  const patterns = terms.filter((term) => term.length > 0).sort((a, b) => b.length - a.length).map(toPhrasePattern);
+  if (patterns.length === 0) return [{ text: snippet, match: false }];
   const segments: SnippetSegment[] = [];
   let index = 0;
-  while (index < snippet.length) {
-    let bestAt = -1;
-    let bestLength = 0;
-    for (const needle of needles) {
-      const at = haystack.indexOf(needle, index);
-      if (at === -1) continue;
-      if (bestAt === -1 || at < bestAt || (at === bestAt && needle.length > bestLength)) {
-        bestAt = at;
-        bestLength = needle.length;
-      }
-    }
-    if (bestAt === -1) {
-      segments.push({ text: snippet.slice(index), match: false });
-      break;
-    }
-    if (bestAt > index) segments.push({ text: snippet.slice(index, bestAt), match: false });
-    segments.push({ text: snippet.slice(bestAt, bestAt + bestLength), match: true });
-    index = bestAt + bestLength;
+  for (const { 0: text, index: at } of snippet.matchAll(new RegExp(patterns.join("|"), "gi"))) {
+    segments.push({ text: snippet.slice(index, at), match: false }, { text, match: true });
+    index = at + text.length;
   }
+  segments.push({ text: snippet.slice(index), match: false });
   return segments.filter((segment) => segment.text.length > 0);
 }
