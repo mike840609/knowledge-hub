@@ -23,8 +23,8 @@ export function archivedDocument(title: string, backlinks: number | null): strin
 }
 
 /** The page's last words could not be saved, so an action that works on the saved document did not go ahead. */
-export const notSavedFirst = (done: "archived" | "duplicated" | "downloaded" | "copied for an agent") =>
-  `Your latest changes to this page could not be saved, so it was not ${done}. Save or discard them, then try again.`;
+export const notSavedFirst = (done: "archived" | "duplicated" | "downloaded" | "copied for an agent" | "signed out") =>
+  `Your latest changes to this page could not be saved, so ${done === "signed out" ? "you were" : "it was"} not ${done}. Save or discard them, then try again.`;
 
 /** Said when that save takes long enough to look as if nothing happened. */
 export const SAVING_FIRST = "Saving your latest changes first…";

@@ -8,7 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 make bootstrap        # first time: install, start MariaDB, migrate, seed
-make dev              # dev server at http://127.0.0.1:3000/knowledge
+make dev              # dev server at http://127.0.0.1:3000
 make verify           # local mirror of the DB-free CI gate: unit + typecheck + lint + build
 ```
 

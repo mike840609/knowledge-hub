@@ -28,7 +28,6 @@ export type ActionId =
   | "navigate.tasks"
   | "navigate.agent-context"
   | "document.agent-context"
-  | "navigate.knowledge"
   | "navigate.search"
   | "navigate.graph"
   | "navigate.sources"
@@ -94,7 +93,6 @@ export type ActionIconName =
   | "copy-link"
   | "duplicate"
   | "sidebar"
-  | "knowledge"
   | "search"
   | "graph"
   | "sources"
@@ -284,7 +282,6 @@ export type ActionContext = {
 export function availableActions(context: ActionContext): readonly Action[] {
   const { workspaceId, can, confirmed, target, folder, source } = context;
   const archived = context.includeArchived === true;
-  const suffix = archived ? "?includeArchived=true" : "";
   const actions: Action[] = [];
   // Each page a reader can reach by pointer is reachable here too, gated where the page itself answers
   // (2026-12-24-navigation-findability-design.md §1).
@@ -294,7 +291,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   // A keyword typed exactly puts its row above the documents and gives it Enter (quick-search's commandRank), so
   // a single word is a keyword only when it can mean nothing but that page. Words a document could be about are
   // phrases: still found as you type them, listed after the documents.
-  actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });
+  actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export", "browse documents"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });
   actions.push(go("navigate.inbox", "Go to Inbox", "inbox", page("inbox"), ["notifications", "comments and replies", "mentions and discussions", "unread replies"]));
   actions.push(go("navigate.updates", "Go to Updates", "updates", page("updates"), ["folder updates", "sync changes", "unread changes", "change feed"]));
 
@@ -302,17 +299,8 @@ export function availableActions(context: ActionContext): readonly Action[] {
   if (can.canSearch) actions.push(go("navigate.agents", "Go to Agents", "agent", page("agents"), ["bindings", "export token", "agent skills", "machine setup", "cli setup"]));
   if (can.canSearch) actions.push(go("navigate.tasks", "Go to Task results", "tasks", page("tasks"), ["tasks", "task exports", "agent results"]));
   if (can.canSearch) actions.push({ id: "navigate.agent-context", label: "Open Copy for Agent", group: "navigate", icon: "agent", keywords: ["agent", "context", "markdown"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/agent-context") } });
-  actions.push({
-    id: "navigate.knowledge",
-    label: "Go to Knowledge",
-    group: "navigate",
-    icon: "knowledge",
-    keywords: ["documents", "tree", "browse"],
-    surfaces: ["palette"],
-    effect: { kind: "navigate", href: workspacePath(workspaceId, `/knowledge${suffix}`) },
-  });
   // Reading Knowledge is what makes a graph of it available; no capability
-  // beyond membership, so it is offered wherever Go to Knowledge is (graph spec §11).
+  // beyond membership, so every member is offered it (graph spec §11).
   actions.push({
     id: "navigate.graph",
     label: "Open graph",

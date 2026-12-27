@@ -19,7 +19,7 @@ describe("pages inside the shell", () => {
       !/export const metadata|export async function generateMetadata|<TabTitle /.test(readFileSync(file, "utf8")));
     // Listed, not guessed from the source: a page may redirect on one branch and draw on another.
     expect(unnamed.map((file) => file.slice(WORKSPACE.length + 1, -"/page.tsx".length)).sort()).toEqual([
-      "help", "knowledge/[sourceId]/[documentId]/edit", "link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup",
+      "help", "knowledge", "knowledge/[sourceId]/[documentId]/edit", "link-check", "profile/sync", "sources/health", "sources/import/guide", "tasks/setup",
     ]);
     // A page that moved redirects from its /w/ address only: a short twin would add a hop to it.
     const short = files("src/app/(personal)").map((file) => file.slice("src/app/(personal)/".length));

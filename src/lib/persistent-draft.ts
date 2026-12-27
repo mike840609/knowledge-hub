@@ -119,6 +119,10 @@ export class PersistentDraft {
     await this.flight;
     this.flight = undefined;
   }
+  /** What was typed is not all in the account: waiting, on its way, refused, or held back by a conflict. */
+  get unsaved(): boolean {
+    return this.tooLarge || this.pending !== undefined || this.flight !== undefined;
+  }
   async retry() {
     if (this.stopped || this.tooLarge) return;
     if (!this.loaded) {

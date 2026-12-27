@@ -16,7 +16,6 @@ test("new users get actionable guidance on every empty page and can reopen Home 
   const output = process.env.KM_EMPTY_SCREENSHOTS ?? comparisonDir("empty-state-guidance");
   await mkdir(output, { recursive: true });
   const pages = [
-    ["knowledge", "No documents yet"],
     ["sources", "No sources yet"],
     ["search?scope=workspace", "No saved documents yet"],
     ["agent-context", "Add documents to prepare AI context"],
@@ -30,10 +29,6 @@ test("new users get actionable guidance on every empty page and can reopen Home 
     await expect(page.locator("[data-illustration]")).toHaveCount(1);
     await expect(page.locator("#kh-workspace-main").getByRole("link", { name: route === "sources" ? "Import folder" : "Import your first knowledge source", exact: true })).toBeVisible();
     // Personal leads with the import, in the explorer as on the page.
-    // Knowledge draws both ways in and says once what each leads to; the explorer beside it does not offer them again.
-    if (route === "knowledge") await expect(page.locator('[data-illustration="start"]')).toBeVisible();
-    if (route === "knowledge") await expect(page.getByText("Imported folders stay read-only here; documents you write stay editable.", { exact: true })).toBeVisible();
-    if (route === "knowledge") await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
     for (const [name, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
       await page.setViewportSize(viewport);
       await page.screenshot({ path: `${output}/after-${route.split("?")[0]}-${name}.png`, fullPage: false, animations: "disabled" });

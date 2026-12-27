@@ -11,7 +11,10 @@ test("sources list renders compact rows", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Synced folders", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Managed in Hub" }).getByRole("link", { name: /^Obsidian Wiki/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "Synced folders" }).getByRole("link", { name: /^Vendor Compliance Vault/ })).toBeVisible();
-  await expect(page.getByText("All sources", { exact: false })).toHaveCount(0);
+  // The two groups are the list's only headings; "All sources" is the page's tab (2026-12-27-page-homes-design.md §1).
+  await expect(page.getByRole("heading", { name: /All sources/ })).toHaveCount(0);
+  await expect(page.getByText("All sources", { exact: false })).toHaveCount(1);
+  await expect(page.getByRole("navigation", { name: "Sources", exact: true }).getByRole("link", { name: "All sources", exact: true })).toHaveAttribute("aria-current", "page");
 });
 
 test("source detail renders overview and hides folder update for a Hub-managed source", async ({ page }) => {

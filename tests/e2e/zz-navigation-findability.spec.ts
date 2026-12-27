@@ -32,6 +32,8 @@ test("Agents is the location on Task results and Copy for Agent, and Graph is an
     await page.goto(`/w/${workspace}/${path}`);
     await expect(primary.getByRole("link", { name: "Agents", exact: true }), path).toHaveAttribute("aria-current", "location", ROUND_TRIP);
   }
-  await expect(page.getByRole("main").getByRole("link", { name: "Agents", exact: true })).toHaveAttribute("href", `/w/${workspace}/agents`);
+  // Its header is Agents' own, whose first tab leads to the overview (2026-12-27-page-homes-design.md §2).
+  await expect(page.getByRole("heading", { name: "Agents", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Agents", exact: true }).getByRole("link", { name: "Overview", exact: true })).toHaveAttribute("href", `/w/${workspace}/agents`);
   await expect(primary.getByRole("link", { name: "Graph", exact: true }).locator("svg.lucide-orbit")).toHaveCount(1);
 });

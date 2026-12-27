@@ -1,11 +1,12 @@
 import { documentPath } from "@/lib/hub-paths";
 import { cache } from "react";
-import { findFirstReadableDocument, sortSourcesByName } from "@/lib/knowledge-navigation";
+import { sortSourcesByName } from "@/lib/knowledge-navigation";
 import { isHiddenReadFailure } from "./read-errors";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { KnowledgeRevisionSummary } from "@/modules/knowledge/domain/revision";
 import type { WorkspaceAccessView, WorkspaceNavigationModel, WorkspaceNavigationItem } from "@/server/workspace-access";
 import { applicationServices } from "@/server/composition";
+import { identityProviderKind } from "@/server/config";
 
 export type KnowledgeDocumentModel = {
   view: {
@@ -85,6 +86,8 @@ export type WorkspaceShellModel = {
   identityId: string;
   identityName: string;
   identityEmpId: string;
+  /** The Hub holds the session itself (Google sign-in), so the account menu can end it. */
+  canSignOut: boolean;
   workspaces: readonly WorkspaceNavigationItem[];
   workspace: WorkspaceNavigationItem;
   navigation: WorkspaceNavigationModel;
@@ -130,6 +133,7 @@ export const getWorkspaceShellModel = cache(async (
     identityId: identity.id,
     identityName: identity.name,
     identityEmpId: identity.emp_id,
+    canSignOut: identityProviderKind() === "google",
     workspaces,
     workspace,
   };
@@ -222,26 +226,6 @@ export async function findReadableDocumentHref(workspaceId: string, documentId: 
     const { caller } = await services.establishTrustedCaller();
     const view = await services.queries.getDocument(caller, documentId, {});
     return view.workspaceId === workspaceId ? documentPath(workspaceId, view.sourceId, view.documentId) : null;
-  } catch {
-    return null;
-  }
-}
-
-export async function getDefaultKnowledgeTarget(
-  workspaceId: string,
-): Promise<{ sourceId: string; documentId: string } | null> {
-  const services = applicationServices();
-  const { caller } = await services.establishTrustedCaller();
-  try {
-    const sources = sortSourcesByName(
-      await services.queries.listSources(caller, workspaceId),
-    );
-    for (const source of sources) {
-      const tree = await services.queries.listTree(caller, source.id);
-      const first = findFirstReadableDocument(tree);
-      if (first) return { sourceId: source.id, documentId: first.documentId };
-    }
-    return null;
   } catch {
     return null;
   }

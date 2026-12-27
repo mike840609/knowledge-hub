@@ -45,7 +45,7 @@ export default async function AgentsPage({ params }: { params: Promise<{ workspa
   let agentDocuments: AgentDocumentsView = null;
   if (bindings.length > 0) {
     // Most recently completed first, with task search on or off.
-    recent = (await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null })).items.slice(0, 5);
+    recent = (await services.taskResults.list(caller, workspaceId, { lifecycle: "ACTIVE", cursor: null, limit: 5 })).items;
     const found = await services.agentDocuments.listRecent(caller, workspaceId, 5);
     agentDocuments = found && { sourceId: found.sourceId, documents: found.documents.map((document) => ({ ...document, updatedAt: document.updatedAt.toISOString() })) };
   }

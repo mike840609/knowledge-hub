@@ -141,6 +141,17 @@ test.describe("named-recipient share, end to end", () => {
     const line = page.getByText("Phase3 reviewOwner shared this with you", { exact: true });
     await expect(line).toBeVisible(ROUND_TRIP);
     const hubUrl = `${reader}/w/${readerWorkspace}/shares/${token}`;
+    // Shares → Shared with me lists it, and its search finds it by who shared it (2026-12-27-page-homes-design.md §4).
+    await page.goto(`${reader}/w/${readerWorkspace}/shares?tab=saved`);
+    const named = page.getByRole("region", { name: "Shared by name" });
+    const row = named.locator(`a[href="/w/${readerWorkspace}/shares/${token}"]`);
+    await expect(row).toBeVisible(ROUND_TRIP);
+    await page.getByLabel("Find shares", { exact: true }).fill("phase3 reviewowner");
+    await expect(page).toHaveURL(/q=phase3/);
+    await expect(row).toBeVisible(ROUND_TRIP);
+    await page.getByLabel("Find shares", { exact: true }).fill("nobody of that name");
+    await expect(page).toHaveURL(/q=nobody/);
+    await expect(named).toHaveCount(0, ROUND_TRIP);
     await page.goto(`${reader}/s/${token}/open`);
     await expect(page).toHaveURL(hubUrl, ROUND_TRIP);
     await expect(page.getByText("passage to review.")).toBeVisible(ROUND_TRIP);

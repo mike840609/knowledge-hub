@@ -39,7 +39,7 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
   if (result.hits.length === 0) {
     const filtered = Boolean(model.sourceId || model.path || model.from || model.to || model.includeArchived || model.page > 1);
     const params = new URLSearchParams({ q: model.q });
-    return <EmptyState icon={Search} title="No results for this query." description={filtered ? "Keep your keyword and remove the source, path or date filters to search more broadly." : "Try a shorter keyword or a phrase from a document. You can also browse your saved knowledge."} action={filtered ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, `/search?${params}`)}>Search without filters</Link> : <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, "/knowledge")}>Browse documents</Link>} />;
+    return <EmptyState icon={Search} title="No results for this query." description={filtered ? "Keep your keyword and remove the source, path or date filters to search more broadly." : "Try a shorter keyword or a phrase from a document. You can also go on from a recent document on Home."} action={filtered ? <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, `/search?${params}`)}>Search without filters</Link> : <Link className={buttonClasses({ variant: "secondary" })} href={workspacePath(model.workspaceId, "/home")}>Go to Home</Link>} />;
   }
   const start = (result.page - 1) * SEARCH_PAGE_SIZE + 1;
   const end = start + result.hits.length - 1;
