@@ -81,7 +81,7 @@ test.describe("a read-only synced page", () => {
     await page.keyboard.press("Escape");
     await expect(popup).toBeHidden();
 
-    const region = page.getByRole("region", { name: "Table" });
+    const region = page.getByRole("region", { name: "Table", exact: true });
     await region.scrollIntoViewIfNeeded();
     const facts = await region.evaluate((element) => {
       const style = getComputedStyle(element);
@@ -125,7 +125,7 @@ test.describe("a read-only synced page", () => {
     await expect(nav.getByRole("button", { name: /more level/ })).toBeHidden();
     const [titleBox, metaBox] = await Promise.all([title.boundingBox(), page.locator("[data-document-meta]").boundingBox()]);
     expect(titleBox!.y).toBeLessThan(metaBox!.y);
-    const region = page.getByRole("region", { name: "Table" });
+    const region = page.getByRole("region", { name: "Table", exact: true });
     const facts = await region.evaluate((element) => ({ scrolls: element.scrollWidth > element.clientWidth, tabIndex: element.getAttribute("tabindex") }));
     expect(facts).toEqual({ scrolls: false, tabIndex: null });
   });
