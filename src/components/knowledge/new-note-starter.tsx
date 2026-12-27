@@ -1,6 +1,7 @@
 "use client";
 
 import { documentPath } from "@/lib/hub-paths";
+import { readTitleField } from "@/lib/one-line-title";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -140,8 +141,9 @@ export function NewNoteStarter({ workspaceId, userId, folderId, seedTitle, compo
       <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={seedTitle ?? "Untitled"} value={title} rows={1} maxLength={512}
         onFocus={() => { entered.current = false; if (carry.current) carry.current.entered = false; }}
         onChange={event => {
-          setTitle(event.target.value);
-          if (carry.current) carry.current.text = event.target.value;
+          const next = composing ? event.target.value : readTitleField(event.target);
+          setTitle(next);
+          if (carry.current) carry.current.text = next;
         }}
         onKeyDown={event => {
           if (event.key !== "Enter" || composing || event.nativeEvent.isComposing || event.keyCode === 229) return;

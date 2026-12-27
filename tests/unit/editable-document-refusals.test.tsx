@@ -23,7 +23,7 @@ vi.mock("@/components/knowledge/document-position", () => ({ DocumentPosition: (
 vi.mock("@/components/knowledge/new-note-starter", () => ({ hasNewNoteDraft: () => false, takeNewNote: () => null }));
 vi.mock("@/components/knowledge/editor/rendered-editor", () => ({
   RenderedEditor: ({ onReady }: { onReady: (editor: MarkdownEditor, openedWith: string) => void }) => {
-    useEffect(() => { onReady({ focusEnd: () => {}, focusStart: () => {}, replaceMarkdown: () => {}, headingKey: () => "", snapshot: () => null } as unknown as MarkdownEditor, "Body"); }, []);
+    useEffect(() => { onReady({ focusEnd: () => {}, focusStart: () => {}, replaceMarkdown: () => {}, getMarkdown: () => "Body", headingKey: () => "", snapshot: () => null } as unknown as MarkdownEditor, "Body"); }, []);
     return createElement("div", { tabIndex: 0, "aria-label": "Content" });
   },
 }));
@@ -35,12 +35,15 @@ let root: Root;
 let visit = 0;
 /** What the server says to each request, by method and the end of its path; a save is answered with success once nothing is left to say. */
 let refusals: Record<string, { status: number; code: string; message: string }[]>;
+/** What a request that is not a refusal is answered with, where `{}` will not do. */
+let answers: Record<string, object>;
 let asked: string[];
 /** A save waits for this before it is answered. */
 let held: Promise<void> | undefined;
 beforeEach(() => {
   visit += 1;
   refusals = {};
+  answers = {};
   asked = [];
   held = undefined;
   router.refresh.mockClear();
@@ -52,6 +55,7 @@ beforeEach(() => {
     if (request === "PATCH document") await held;
     const refusal = refusals[request]?.shift();
     if (refusal) return Response.json({ error: { code: refusal.code, message: refusal.message } }, { status: refusal.status });
+    if (answers[request]) return Response.json(answers[request]);
     return Response.json(request === "PATCH document" ? { revisionId: `saved-${visit}`, revisionNo: 2, changed: true } : {});
   }));
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -71,10 +75,10 @@ const button = (name: string) => [...host.querySelectorAll("button")].find(item 
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 
 /** Opens the page, types a title, and has the save answered with `refusal`. */
-async function refusedSave(refusal: { status: number; code: string; message: string }) {
+async function refusedSave(refusal: { status: number; code: string; message: string }, stored = "Plan") {
   refusals["PATCH document"] = [refusal];
   const detail = {
-    title: "Plan", updatedAt: "2026-12-27T00:00:00.000Z", outline: [], breadcrumb: [{ label: "Plan" }],
+    title: stored, updatedAt: "2026-12-27T00:00:00.000Z", outline: [], breadcrumb: [{ label: "Plan" }],
     inspectorData: { workspaceId: "ws-1", documentId: `doc-${visit}`, sourceId: "src-1", revisions: [], selectedRevisionNo: 1, headingAliases: [] },
   };
   await act(async () => root.render(createElement(EditableDocument, { detail, markdown: "Body", metadata: {}, revisionId: `r-${visit}`, userId: "user-1", personal: false, standIn: null, backlinks: null } as never)));
@@ -193,4 +197,14 @@ it("says that the page was unlocked when the save is then refused for something 
   await settle();
   expect(alert()).toBe("Someone updated this document.");
   expect(host.textContent).toContain("The page is unlocked now, but your text has not been saved.");
+});
+
+it("a page whose stored title still has a line break is merged like any other, not left for the writer to decide", async () => {
+  const theirs = `theirs-${visit}`;
+  answers["GET /peek?brief"] = { title: "Login\nredirect", markdown: "Body", revisionId: theirs };
+  await refusedSave({ status: 409, code: "REVISION_CONFLICT", message: "Changed." }, "Login\nredirect");
+  // The merged page is saved as typing is, about a second later.
+  await vi.waitFor(async () => { await settle(); expect(asked).toEqual(["PATCH document"]); }, { timeout: 4000 });
+  expect(alert()).toBeNull();
+  expect(title().value).toBe("Plan, revised");
 });

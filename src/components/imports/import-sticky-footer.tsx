@@ -93,7 +93,10 @@ export function ImportStickyFooter({
   }, [preview.expired, preview.expiresAt]);
   const effectiveState = versionConflict ? "STALE" : preview.state;
   const stale = effectiveState === "STALE" || effectiveState === "APPLIED" || expired;
-  const disabled = !riskConfirmed || !allowed || preview.hasBlockers || stale || effectiveState !== "READY";
+  // A source made from it would be empty. For one that exists, an emptied folder is a change like any other. A file
+  // that is blocked is not counted as added, and has its own message.
+  const nothingToImport = preview.sourceId === null && !preview.hasBlockers && preview.summary.documents.added === 0 && effectiveState === "READY" && !expired;
+  const disabled = nothingToImport || !riskConfirmed || !allowed || preview.hasBlockers || stale || effectiveState !== "READY";
   const cancelHref = preview.sourceId
     ? workspacePath(workspaceId, `/sources/${preview.sourceId}`)
     : workspacePath(workspaceId, "/sources");
@@ -184,6 +187,12 @@ export function ImportStickyFooter({
       {effectiveState === "STALE" || expired ? (
         <p className="mx-auto mt-2 max-w-page text-body text-kh-danger">
           {expired ? "This preview expired. Check for changes again to create a fresh preview." : "The source was updated by another sync. Check for changes again to create a fresh preview."}
+        </p>
+      ) : null}
+      {nothingToImport ? (
+        <p className="mx-auto mt-2 max-w-page text-body text-kh-text-muted">
+          This folder has no Markdown files, so there is nothing to import.{" "}
+          <Link href={refreshHref} className="kh-focus-ring rounded-md text-kh-link underline-offset-2 hover:underline">Choose another folder</Link>
         </p>
       ) : null}
       {effectiveState === "APPLIED" ? (

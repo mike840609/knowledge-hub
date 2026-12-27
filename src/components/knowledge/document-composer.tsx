@@ -14,6 +14,8 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
+import { readTitleField } from "@/lib/one-line-title";
+import { useRefusedFiles } from "@/components/knowledge/use-refused-files";
 import { useHydrated } from "@/components/shell/use-hydrated";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
@@ -182,6 +184,7 @@ export function DocumentComposer({
   footer?: (state: { busy: boolean }) => ReactNode;
 }) {
   const showToast = useToast();
+  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const router = useRouter();
   const pathname = usePathname();
   const paneRef = useRef<HTMLDivElement>(null);
@@ -710,7 +713,7 @@ export function DocumentComposer({
               value={title}
               maxLength={512}
               disabled={!ready}
-              onChange={(event) => changeTitle(event.target.value)}
+              onChange={(event) => changeTitle((event.nativeEvent as InputEvent).isComposing ? event.target.value : readTitleField(event.target))}
               onKeyDown={onTitleKeyDown}
               className="mt-2 block w-full border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted"
             />

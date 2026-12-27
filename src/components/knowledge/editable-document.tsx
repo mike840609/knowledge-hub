@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { documentViewPath } from "@/lib/hub-paths";
+import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
+import { useRefusedFiles } from "./use-refused-files";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
 import { scrollToDocumentHash } from "./use-scroll-to-hash";
@@ -96,11 +98,12 @@ export function EditableDocument(props: EditableDocumentProps) {
 function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
+  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const { confirmed, access } = useWorkspaceAuthorization();
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
   const hasMetadataTitle = () => typeof currentMetadata.current.title === "string" && !!currentMetadata.current.title.trim();
-  const initialTitle = typeof metadataTitle === "string" && metadataTitle.trim() ? metadataTitle.trim() : detail.title;
+  const initialTitle = oneLineTitle(typeof metadataTitle === "string" && metadataTitle.trim() ? metadataTitle : detail.title).trim();
   const [content, setContent] = useState<DocumentContent>({ title: initialTitle, markdown });
   const [savedRevision, setSavedRevision] = useState(revisionId);
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);
@@ -391,6 +394,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       let theirs: { title: string; markdown: string; revisionId: string };
       try {
         theirs = await governanceRequest(`/api/documents/${detail.inspectorData.documentId}/peek?brief`);
+        // Read as this page read its own when it opened: a line break saved long ago is no change of the title.
+        theirs.title = oneLineTitle(theirs.title).trim();
       } catch { return; }
       if (!live || comparing.current || composing.current || !writer.error || writer.revisionId !== expected || theirs.revisionId === expected) return;
       flushRef.current();
@@ -1047,7 +1052,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
     editorActions={<><AutosaveIndicator state={status} attention={attention} />{markdownToggle}</>}
     titleControl={resolved.source !== "H1" ? <textarea ref={titleInput} name="title" aria-label="Title" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
-      onChange={event => change({ ...queue.current!.current, title: event.target.value })}
+      onChange={event => change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) })}
       onKeyDown={event => {
         if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
         if (event.key === "Enter") {
