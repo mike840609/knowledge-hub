@@ -10,6 +10,11 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
   requestWorkspaceAccessCheck: () => {},
 }));
 
+const offer = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("@/components/knowledge/title-link-update", () => ({ offerTitleLinks: offer }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/toast", () => ({ useToast: () => toast }));
+
 import { RevisionRestore } from "@/components/knowledge/revision-restore";
 
 const old = { id: "r1", revisionNo: 1, title: "Plan", markdown: "v1" };
@@ -24,7 +29,7 @@ const sent = () => fetched.mock.calls.map(([, init]) => JSON.parse((init as Requ
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", fetched.mockReset());
-  router.push.mockReset(); router.refresh.mockReset();
+  router.push.mockReset(); router.refresh.mockReset(); offer.mockClear();
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
   await show({ ...old, id: "r2", revisionNo: 2, markdown: "v2" });
@@ -50,4 +55,21 @@ it("keeps the server's words for any other refusal, and does not refresh", async
   await act(async () => button().click());
   expect(host.querySelector('[role="alert"]')?.textContent).toBe("This page is locked.");
   expect(router.refresh).not.toHaveBeenCalled();
+});
+
+it("offers to update the links when the restored version has another title, which is a rename", async () => {
+  fetched.mockResolvedValueOnce(Response.json({}));
+  await show({ ...old, id: "r2", revisionNo: 2, title: "Newer plan" });
+  await act(async () => button().click());
+  expect(offer).toHaveBeenCalledWith(toast, "d1", "Newer plan");
+});
+
+it("offers nothing when the title stays, or nothing was restored", async () => {
+  fetched.mockResolvedValueOnce(Response.json({}));
+  await act(async () => button().click());
+  await act(async () => root.render(null));
+  fetched.mockResolvedValueOnce(refusal("DOCUMENT_LOCKED", "This page is locked."));
+  await show({ ...old, id: "r2", revisionNo: 2, title: "Newer plan" });
+  await act(async () => button().click());
+  expect(offer).not.toHaveBeenCalled();
 });

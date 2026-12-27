@@ -8,11 +8,13 @@ import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-auth
 import { governanceRequest, governanceFailure, GovernanceError, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
 import { useHydrated } from "@/components/shell/use-hydrated";
+import { useToast } from "@/components/ui/toast";
+import { offerTitleLinks } from "./title-link-update";
 
 const RevisionChanges = dynamic(() => import("./revision-changes").then(module => module.RevisionChanges), { loading: () => null });
 type Revision = { id: string; revisionNo: number; title: string; markdown: string; createdAt?: Date | string };
 export function RevisionRestore({ documentId, href, historical, current, editable }: { documentId: string; href: string; historical: Revision; current: Revision; editable: boolean }) {
-  const router = useRouter(); const hydrated = useHydrated(); const { confirmed, access } = useWorkspaceAuthorization();
+  const router = useRouter(); const toast = useToast(); const hydrated = useHydrated(); const { confirmed, access } = useWorkspaceAuthorization();
   const [comparing, setComparing] = useState(false);
   const [sending, setSending] = useState(false); const [refreshing, startRefresh] = useTransition(); const busy = sending || refreshing;
   const [error, setError] = useState<GovernanceFailure | null>(null);
@@ -21,6 +23,8 @@ export function RevisionRestore({ documentId, href, historical, current, editabl
     try {
       await governanceRequest(`/api/documents/${documentId}/restore-revision`, "POST", { revisionNo: historical.revisionNo, expectedCurrentRevisionId: current.id });
       refreshOnArrival(href); router.push(href);
+      // The restored title is a rename: links by the title it replaces are offered an update on arrival.
+      if (historical.title !== current.title) void offerTitleLinks(toast, documentId, current.title);
     } catch (e) {
       const failure = governanceFailure(e);
       setSending(false);

@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+import { act, createElement, Fragment, useEffect, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+
+/** What an open page does with its own rename (rename updates links design, part 1): the box, and the toast after it. */
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const router = vi.hoisted(() => ({ refresh: vi.fn(), replace: () => {}, push: () => {} }));
+const toast = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/components/ui/toast", () => ({ useToast: () => toast }));
+vi.mock("@/components/shell/use-workspace-authorization", () => ({
+  requestWorkspaceAccessCheck: () => {},
+  useWorkspaceAuthorization: () => ({ confirmed: true, access: { actions: { canWrite: true }, workspace: { lifecycleState: "ACTIVE" } } }),
+}));
+vi.mock("@/components/knowledge/document-inspector", () => ({
+  DocumentDetailClient: ({ titleControl, children }: { titleControl: ReactNode; children: ReactNode }) => createElement(Fragment, null, titleControl, children),
+}));
+vi.mock("@/components/knowledge/note-templates", () => ({ NoteTemplates: () => null }));
+vi.mock("@/components/knowledge/archive-empty-note", () => ({ ArchiveEmptyNote: () => null }));
+vi.mock("@/components/knowledge/document-position", () => ({ DocumentPosition: () => null, readPosition: () => 0 }));
+vi.mock("@/components/knowledge/new-note-starter", () => ({ hasNewNoteDraft: () => false, takeNewNote: () => null }));
+vi.mock("@/components/knowledge/editor/rendered-editor", () => ({
+  RenderedEditor: ({ onReady }: { onReady: (editor: MarkdownEditor, openedWith: string) => void }) => {
+    useEffect(() => { onReady({ focusEnd: () => {}, focusStart: () => {}, replaceMarkdown: () => {}, getMarkdown: () => "Body", headingKey: () => "", snapshot: () => null } as unknown as MarkdownEditor, "Body"); }, []);
+    return createElement("div", { tabIndex: 0, "aria-label": "Content" });
+  },
+}));
+
+import { EditableDocument } from "@/components/knowledge/editable-document";
+
+let host: HTMLDivElement;
+let root: Root;
+let visit = 0;
+let asked: string[];
+/** The title the server has for the page. */
+let stored: string;
+beforeEach(() => {
+  visit += 1;
+  asked = [];
+  stored = "Plan";
+  toast.mockReset();
+  router.refresh.mockReset();
+  localStorage.clear();
+  sessionStorage.clear();
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    const at = new URL(url, "http://hub.test");
+    const body = init?.body ? JSON.parse(init.body as string) : {};
+    if (at.pathname.endsWith("/title-links")) {
+      asked.push(`${init?.method ?? "GET"} links ${at.searchParams.get("from") ?? `${body.from} -> ${body.to}`}`);
+      if (init?.method === "POST") return Response.json({ updated: [{ documentId: "other", previousRevisionId: "o1", revisionId: "o2" }], skipped: [], next: null });
+      const pages = at.searchParams.get("from") === stored ? [] : [{ documentId: "other", sourceId: "s", sourceName: "Notes", title: "Other", count: 1, blocked: null }];
+      return Response.json({ workspaceId: "ws-1", documentId: `doc-${visit}`, title: stored, total: pages.length, updatable: pages.length, pages, index: { documents: 2, stale: 0 } });
+    }
+    if (init?.method === "PATCH") {
+      stored = body.title;
+      asked.push(`PATCH ${body.title}`);
+      return Response.json({ revisionId: `r-${visit}-${body.title}`, revisionNo: 2, changed: true });
+    }
+    return Response.json({});
+  }));
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("CSS", { supports: () => true, escape: (value: string) => value });
+  host = document.body.appendChild(document.createElement("div"));
+  root = createRoot(host);
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+
+const field = () => host.querySelector<HTMLTextAreaElement>('textarea[name="title"]')!;
+const button = (name: RegExp) => [...host.querySelectorAll("button")].find((item) => name.test(item.textContent ?? ""));
+const pause = (ms = 20) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+const page = (title = "Plan", revisionId = `r-${visit}`, revisionNo = 1) => act(async () => root.render(createElement(EditableDocument, {
+  detail: {
+    title, updatedAt: "2026-12-27T00:00:00.000Z", outline: [], breadcrumb: [{ label: "Plan" }],
+    inspectorData: { workspaceId: "ws-1", documentId: `doc-${visit}`, sourceId: "src-1", revisions: [], selectedRevisionNo: revisionNo, headingAliases: [] },
+  },
+  markdown: "Body", metadata: {}, revisionId, userId: "user-1", personal: false, standIn: null, backlinks: null,
+} as never)));
+async function open() {
+  await page();
+  await vi.waitFor(async () => { await pause(); expect(field().disabled).toBe(false); expect(host.querySelector('[aria-label="Content"]')).not.toBeNull(); });
+}
+async function rename(title: string, save = true) {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), title);
+    field().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  if (save) await act(async () => { host.querySelector('[aria-label="Content"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true })); });
+  await pause();
+}
+
+it("offers the update once the new title is saved, and goes on doing so after a refresh and another rename", async () => {
+  await open();
+  await rename("New plan");
+  expect(host.textContent).not.toContain("links to");
+  await pause(1_050);
+  expect(host.textContent).toContain("1 document links to “Plan”. Update it to “New plan”?");
+  // The refresh 30 seconds after a save brings the new title as the server's.
+  await page("New plan", `r-${visit}-New plan`, 2);
+  await pause(1_050);
+  expect(host.textContent).toContain("1 document links to “Plan”. Update it to “New plan”?");
+  await rename("Third");
+  await pause(1_050);
+  expect(host.textContent).toContain("1 document links to “Plan”. Update it to “Third”?");
+  await act(async () => button(/^Update links/)!.click());
+  await pause();
+  expect(asked.at(-1)).toBe("POST links Plan -> Third");
+  expect(host.textContent).not.toContain("links to");
+  expect(toast).toHaveBeenCalledWith({ message: "Updated links in 1 document." });
+  // Answered: leaving says nothing more.
+  toast.mockReset();
+  await act(async () => root.render(null));
+  await pause();
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("offers it in a toast when the page is left before answering, after its last save", async () => {
+  await open();
+  await rename("New plan", false);
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked).toEqual(["PATCH New plan", "GET links Plan"]);
+  expect(toast).toHaveBeenCalledTimes(1);
+  expect(toast.mock.calls[0][0]).toMatchObject({ message: "1 document still links to “Plan”.", undo: { label: "Update links" } });
+});
+
+it("says nothing on leaving when the links were left as they are, or the title came back", async () => {
+  await open();
+  await rename("New plan");
+  await pause(1_050);
+  await act(async () => button(/^Leave as they are/)!.click());
+  await rename("Third");
+  await rename("New plan");
+  asked = [];
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("leaves a rename made somewhere else to whoever made it", async () => {
+  await open();
+  await page("Renamed elsewhere", "r-elsewhere", 5);
+  expect(field().value).toBe("Renamed elsewhere");
+  await pause(1_050);
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked).toEqual([]);
+  expect(toast).not.toHaveBeenCalled();
+});
