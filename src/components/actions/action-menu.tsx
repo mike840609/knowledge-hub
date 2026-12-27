@@ -17,6 +17,7 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { onceSaved } from "@/components/knowledge/document-flush";
 import { requestFolderName } from "@/components/knowledge/folder-name-request";
 import { requestMove } from "@/components/knowledge/move-request";
 import { requestPeek } from "@/components/knowledge/peek-request";
@@ -24,6 +25,7 @@ import { togglePageLock } from "@/components/knowledge/page-lock-request";
 import { requestNavToggle } from "@/components/shell/nav-toggle";
 import { useTreeMutations } from "@/components/knowledge/use-tree-mutations";
 import { shortcutLabel } from "@/lib/shortcut-keys";
+import { startDownload } from "@/lib/start-download";
 import { ActionIcon } from "./action-icon";
 import { rowMenuSections, type Action } from "./action-registry";
 
@@ -82,12 +84,17 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
           requestNavToggle();
           return;
         case "download":
-          window.location.assign(effect.href);
+          void onceSaved("downloaded", effect.documentId, toast, () => startDownload(effect.href));
           return;
         case "navigate":
           // The global import action must open the full page even from a Sources
           // descendant, where a client navigation would intercept it as a modal.
           if (action.id === "create.import") window.location.assign(effect.href);
+          else if (effect.reads) {
+            const from = window.location.pathname;
+            // A slow save must not pull back a reader who has gone on to another page.
+            void onceSaved("copied for an agent", effect.reads, toast, () => { if (window.location.pathname === from) router.push(effect.href); });
+          }
           else {
             if (isNewNoteHref(effect.href)) bufferTyping();
             router.push(effect.href);

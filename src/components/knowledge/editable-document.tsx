@@ -45,7 +45,7 @@ import { analyze, savedLinks } from "./editor/document-analysis";
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
-import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./page-lock-request";
+import { DOCUMENT_FLUSH_EVENT, saveEverything, type DocumentFlushRequest } from "./document-flush";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
@@ -361,7 +361,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         // A failed document write gets an account recovery copy; normal saves only use local storage.
         if (writer.status === "error" && previousStatus !== "error") {
           void persistent.current?.flush();
-          if (governanceFailure(writer.error).code === "REVISION_CONFLICT") void settleConflict();
+          if (governanceFailure(writer.error).code === "REVISION_CONFLICT") settling = settleConflict();
         }
         previousStatus = writer.status;
       },
@@ -380,6 +380,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         });
       },
     });
+    let settling: Promise<void> | undefined;
     // A conflict whose two sides changed different lines is merged and goes on saving, as Notion's
     // does; changes to the same lines still stop for the writer to decide (inline editing spec).
     const settleConflict = async () => {
@@ -402,7 +403,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       setContent(writer.current);
       keepRecovery();
     };
-    settleRef.current = () => void settleConflict();
+    settleRef.current = () => { settling = settleConflict(); };
     writer.pause(true);
     queue.current = writer;
     const remote = personal ? new PersistentDraft(`/api/workspaces/${detail.inspectorData.workspaceId}/personal`, `draft:${detail.inspectorData.documentId}`, () => {}, { autoSync: false, delay: 15_000 }) : null;
@@ -478,16 +479,37 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       else { writer.retryNow(); catchUp(); }
     };
     const online = () => writer.retryNow();
-    // Locking this page from its own menu: what is unsaved goes first, and the lock waits for it (page lock design).
-    const flushForLock = (event: Event) => {
+    // Until no word is being composed: at once, or after the end of it has been handled here. A page left meanwhile
+    // has no more words to wait for.
+    let left!: () => void;
+    const leaving = new Promise<void>(resolve => { left = resolve; });
+    const composed = async () => {
+      while (live && composing.current) {
+        await Promise.race([leaving, new Promise(resolve => window.addEventListener("compositionend", () => setTimeout(resolve, 0), { once: true }))]);
+      }
+    };
+    // An action on this page from a menu or the palette: what is unsaved goes first, and the action waits for it
+    // (`document-flush`), also when the reader leaves meanwhile and the save goes with them.
+    const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       if (request?.documentId !== detail.inspectorData.documentId) return;
-      persist();
-      // A refused file leaves nothing to save, so the lock goes on after it.
+      const save = () => saveEverything(writer, {
+        once: request.once,
+        composed,
+        // Once the editor goes, its last words are already with the writer.
+        collect: () => { if (live) persist(); },
+        recover: async (failure) => {
+          if (governanceFailure(failure).code !== "REVISION_CONFLICT") return writer.retry();
+          // A merge waits for the composing to end, too.
+          await composed();
+          await settling;
+        },
+      });
+      // A refused file leaves nothing to save, so the action goes on after it.
       const imported = importFlight.current?.catch(() => {});
-      request.wait(imported ? imported.then(() => writer.saveCurrent()) : writer.saveCurrent());
+      request.wait(imported ? imported.then(save) : save());
     };
-    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
+    window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
     const unload = (event: BeforeUnloadEvent) => {
       persist();
       // Asked only when what is unsaved cannot go with the page: too large for that request, a failed
@@ -505,6 +527,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     return () => {
       persist();
       live = false;
+      left();
       analysis.abort();
       earlyParse.current = undefined;
       alive.current = false;
@@ -517,7 +540,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       window.removeEventListener("pagehide", sendNow);
       window.removeEventListener("beforeunload", unload);
       window.removeEventListener("online", online);
-      window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForLock);
+      window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
       document.removeEventListener("visibilitychange", visibility);
       for (const type of ["pointerup", "pointercancel"]) window.removeEventListener(type, pressEnded, true);
       window.removeEventListener("blur", pressEnded);
