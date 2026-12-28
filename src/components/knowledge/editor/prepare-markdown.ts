@@ -36,6 +36,14 @@ export function editorDocument(ctx: Ctx, tree: Root, text: string) {
   return parser.toDoc();
 }
 
+// Give input a turn but keep the continuation ahead of unrelated queued
+// tasks. Repeated zero-delay timers can otherwise exhaust Milkdown's startup
+// timeout while the full server-rendered article is still being hydrated.
+export function yieldToInput(): Promise<void> {
+  const scheduler = (globalThis as typeof globalThis & { scheduler?: { yield?: () => Promise<void> } }).scheduler;
+  return scheduler?.yield?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0));
+}
+
 // Transform the whole tree once so definitions and editor plugins can see
 // every block. Only split the root's children, keeping one parser stack and
 // leaving nested lists, tables, marks and the synchronous paste path intact.
@@ -50,7 +58,7 @@ export async function openingDocument(ctx: Ctx, tree: Root, text: string, signal
     let start = performance.now();
     for (let index = 0; index < blocks.length; index += 32) {
       if (index && performance.now() - start >= 12) {
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        await yieldToInput();
         signal?.throwIfAborted();
         start = performance.now();
       }
