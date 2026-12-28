@@ -254,6 +254,14 @@ kh-reading-column  860px  the document column — the document, its editor,
                           and every message state
 ```
 
+Home, Search and Copy for Agent add `kh-list-page` to the existing page
+container. Size the list to its content box after the sidebar and any preview
+take their space. At `pane-sm` (28rem) the search controls fit together.
+Below that, `pane-compact` gives the filter panel the whole row. At `pane-md`
+(40rem) metadata can align in columns and Copy for Agent can show its
+selection beside the list. At `pane-lg` (47rem) Recent and Discussions fit
+beside each other on Home.
+
 Inside that column running text — paragraphs, lists, quotes and callouts,
 headings — is held to `max-w-measure` (40rem: about 80 Latin or 42 CJK
 characters a line, measured), while tables, code and diagrams keep the whole
@@ -942,9 +950,13 @@ peek lives at the right: it slides in from there and *Close preview* (»,
 pointing the way it goes) or Escape slides it back out, both 160ms on the one
 curve and by transform only, so the page beside it takes its width at once,
 under the pane, and its text rewraps once rather than through the motion.
-On the inline explorer and desktop Home, a separate row button appears on hover
-and keyboard focus. Opening it focuses Close preview. Closing returns focus to
-the preview button or the originating menu row with the scroll position intact.
+On the inline explorer and desktop Home, Search and Copy for Agent, a separate
+preview button appears on hover and keyboard focus. In the three page lists
+and in quick search, Alt+Enter also opens the preview. Archived search hits
+keep their full-page links and carry a status instead of a preview button.
+Opening a preview focuses Close preview. Keep the originating row marked and
+in view as the list narrows. On close, return focus to the initiating control
+and restore the previous scroll position if the reader has left it alone.
 If the origin is gone, focus goes to the document beside the preview. Remove is last and alone,
 because Archive and Restore are what looks hardest to take back and a menu keeps
 those where a stray click is least likely to land. The sections follow a
@@ -957,7 +969,7 @@ the row is a link, so a click or Enter already opens it, and it was the only ite
 that duplicated a gesture rather than adding one. *Open in new tab* and *Copy
 link* stay, for the reason above.
 
-That trigger is floated over the row's own background rather than given a
+In the explorer the trigger is floated over the row's own background rather than given a
 column of its own. A second reserved control slot re-truncates every label in
 the tree to buy a button that is invisible most of the time; a float costs
 nothing when hidden. It follows that a row holding a floated control must have
