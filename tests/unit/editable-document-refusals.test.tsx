@@ -155,10 +155,10 @@ describe("a save that is being tried again (2026-12-28-ui-review-third-round-des
 
   it("does not promise a save the server refused", async () => {
     online(false);
-    await refusedSave({ status: 409, code: "REVISION_CONFLICT", message: "Conflict" });
+    await refusedSave({ status: 401, code: "AUTH_REQUIRED", message: "Sign in required." });
     expect(host.textContent).toContain("You're offline.");
     expect(host.textContent).not.toContain("will save when you reconnect");
-    expect(alert()).toBe("Someone updated this document.");
+    expect(alert()).toContain("Your sign-in has expired.");
   });
 });
 
