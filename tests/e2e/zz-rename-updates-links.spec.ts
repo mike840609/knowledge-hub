@@ -54,8 +54,11 @@ test("a rename offers to update the links, and they open the page again", async 
   expect(await markdownOf(page, locked.documentId)).toBe(`[[${was}]]`);
 
   await open(page, linking.href);
+  // Seen by what the new tab asks for: now and then Playwright never lists a tab opened with `noopener`, though it has loaded.
+  const opened = page.context().waitForEvent("request", { predicate: (request) => request.isNavigationRequest() && request.url().endsWith(target.href), ...ROUND_TRIP });
   await body(page).getByText("the plan", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
-  await expect.poll(() => page.context().pages().some((tab) => tab.url().includes(target.documentId)), ROUND_TRIP).toBe(true);
+  expect((await (await opened).response())?.status()).toBe(200);
+  await expect(page).toHaveURL(linking.href);
 });
 
 test("a rename left unanswered is offered on the next page", async ({ page }) => {
