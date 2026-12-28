@@ -9,7 +9,9 @@ import { syncStatusKind, syncStatusLabel } from "@/components/sources/source-lis
 import { changeLabelText } from "@/lib/sync-wording";
 export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
   const { source, run, changes } = detail,
-    base = workspaceBase(source.workspaceId);
+    base = workspaceBase(source.workspaceId),
+    runHref = `${base}/sources/${source.id}/runs/${run.id}`,
+    warned = detail.unchangedWithWarnings;
   const docs=run.summary.documents;
   const documentSummary=docs&&typeof docs==="object" ? docs as Record<string,unknown> : null;
   const count=(key:string)=>typeof documentSummary?.[key]==="number"?documentSummary[key]:"Not recorded";
@@ -46,6 +48,9 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
           is still available.
         </p>
       ) : (
+        <>
+        {detail.unchanged ? <h2 className="text-heading">Unchanged files with warnings</h2> : null}
+        {!detail.unchanged && changes.length === 0 ? <p className="text-body text-kh-text-muted">No files changed.</p> : null}
         <ul className="divide-y divide-kh-border">
           {changes.map((c) => (
             <li key={c.id} className="py-3">
@@ -73,7 +78,7 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
                   {d.message}
                 </p>
               ))}
-              {c.diff ? (
+              {c.diff && !detail.unchanged ? (
                 <details className="mt-2 text-caption">
                   <summary className="kh-focus-ring rounded-md text-kh-link">
                     View changes
@@ -121,6 +126,7 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
             </li>
           ))}
         </ul>
+        </>
       )}
       <details className="text-caption">
         <summary className="kh-focus-ring rounded-md">Sync summary</summary>
@@ -131,10 +137,18 @@ export function SyncRunDetailView({ detail }: { detail: SyncRunDetail }) {
       {detail.nextOrdinal !== null ? (
         <Link
           className="text-kh-link"
-          href={`${base}/sources/${source.id}/runs/${run.id}?after=${detail.nextOrdinal}`}
+          href={`${runHref}?${detail.unchanged ? "unchanged=1&" : ""}after=${detail.nextOrdinal}`}
         >
-          Next changes
+          {detail.unchanged ? "Next files" : "Next changes"}
         </Link>
+      ) : null}
+      {detail.unchanged ? (
+        <Link className="text-body text-kh-link" href={runHref}>Show changed files</Link>
+      ) : warned > 0 ? (
+        <p className="text-body text-kh-text-muted">
+          {warned} unchanged {warned === 1 ? "file has" : "files have"} warnings.{" "}
+          <Link className="text-kh-link" href={`${runHref}?unchanged=1`}>Show unchanged files</Link>
+        </p>
       ) : null}
     </div>
   );

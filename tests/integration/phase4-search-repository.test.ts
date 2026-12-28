@@ -46,6 +46,18 @@ async function search(criteria: Partial<KnowledgeSearchCriteria> & { terms: stri
 }
 
 describe("Phase 4 search repository", () => {
+  it("counts every match beside a page of them when asked, and only in the caller's scope", async () => {
+    const outside = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const add = (sourceId: string, title: string, markdown: string) => hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    await add(outside.sourceId, "Elsewhere", "tally");
+    const { workspaceId, sourceId } = await createScope();
+    for (const n of [1, 2, 3, 4, 5]) await add(sourceId, `Page ${n}`, n === 5 ? "other" : "tally");
+    const page = await search({ terms: ["tally"], workspaceIds: [workspaceId], limit: 2, offset: 2, countTotal: true });
+    expect(page.map((row) => row.total)).toEqual([4, 4]);
+    expect((await search({ terms: ["tally"], workspaceIds: [workspaceId] }))[0]).not.toHaveProperty("total");
+  });
+
   it("matches mixed Chinese/English content case- and width-insensitively", async () => {
     const { workspaceId, sourceId } = await createScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));

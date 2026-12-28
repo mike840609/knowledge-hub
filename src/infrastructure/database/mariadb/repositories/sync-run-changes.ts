@@ -15,6 +15,8 @@ function jsonArray<T>(value: unknown): T[] {
 function nullableString(value: unknown): string | null {
   return value == null ? null : String(value);
 }
+/** A file the run left as it was: no other label beside this one. */
+const UNCHANGED = "(JSON_LENGTH(labels)=1 AND JSON_CONTAINS(labels,'\"UNCHANGED\"'))";
 function positiveLimit(limit: number): void {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 1000)
     throw new Error("Invalid history limit.");
@@ -113,15 +115,20 @@ export class MariaDbSyncRunChangeRepository implements SyncRunChangeRepository {
     runId: string,
     afterOrdinal: number,
     limit: number,
+    unchanged?: boolean,
   ): Promise<SyncRunChange[]> {
     positiveLimit(limit);
     if (!Number.isSafeInteger(afterOrdinal) || afterOrdinal < 0)
       throw new Error("Invalid history cursor.");
     const rows = await this.connection.query<DbRow[]>(
-      "SELECT * FROM sync_run_changes WHERE run_id=? AND ordinal>? ORDER BY ordinal LIMIT ?",
+      `SELECT * FROM sync_run_changes WHERE run_id=? AND ordinal>? ${unchanged === undefined ? "" : `AND ${unchanged ? "" : "NOT "}${UNCHANGED}`} ORDER BY ordinal LIMIT ?`,
       [runId, afterOrdinal, limit],
     );
     return rows.map(mapChange);
+  }
+  async countUnchanged(runId: string): Promise<number> {
+    const rows = await this.connection.query<DbRow[]>(`SELECT COUNT(*) AS total FROM sync_run_changes WHERE run_id=? AND ${UNCHANGED}`, [runId]);
+    return asNumber(rows[0].total, "unchanged count");
   }
   async listAppliedRuns(
     workspaceId: string,

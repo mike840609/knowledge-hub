@@ -6,7 +6,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { WorkspaceContentActions } from "@/components/knowledge/workspace-content-actions";
 import Link from "next/link";
 import type { SearchPageModel } from "@/server/search-read";
-import { SEARCH_PAGE_SIZE } from "@/modules/knowledge/application/knowledge-search-service";
+import { SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE } from "@/modules/knowledge/application/knowledge-search-service";
 import { SearchResultRow } from "@/components/search/search-result-row";
 import { SearchResultList } from "@/components/search/search-result-list";
 
@@ -43,8 +43,11 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
   }
   const start = (result.page - 1) * SEARCH_PAGE_SIZE + 1;
   const end = start + result.hits.length - 1;
+  const total = result.total ?? end;
+  // Only as many pages as can be opened.
+  const pages = Math.max(result.page, Math.min(Math.ceil(total / SEARCH_PAGE_SIZE), SEARCH_MAX_PAGE));
   const countLabel = result.page > 1 || result.hasNext
-    ? `Showing ${start}–${end} results`
+    ? `Showing ${start}–${end} of ${total} results · Page ${result.page} of ${pages}`
     : `${result.hits.length} ${result.hits.length === 1 ? "result" : "results"}`;
   return (
     <>
@@ -61,7 +64,7 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
       </SearchResultList>
       <nav aria-label="Search pages" className="mt-4 flex gap-3 text-body">
         {result.page > 1 && <Link className="underline" href={pageHref(model, result.page - 1)}>Previous</Link>}
-        {result.hasNext && <Link className="underline" href={pageHref(model, result.page + 1)}>Next</Link>}
+        {result.hasNext && result.page < SEARCH_MAX_PAGE && <Link className="underline" href={pageHref(model, result.page + 1)}>Next</Link>}
       </nav>
     </>
   );

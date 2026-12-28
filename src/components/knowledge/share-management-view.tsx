@@ -78,15 +78,8 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     const field = fields.current.get(manualCopy.id)?.querySelector("input");
     field?.focus(); field?.select();
   }, [manualCopy]);
-  // Multiple share links can point to one document. Show a single badge per
-  // document in the current page, rather than repeating the unread count per link.
-  // A folder link has its own count, keyed by the link.
-  const firstLinkByDocument = new Map<string, string>();
-  for (const item of model.items) {
-    if (item.kind === "DOCUMENT" && !firstLinkByDocument.has(item.documentId)) firstLinkByDocument.set(item.documentId, item.id);
-  }
-  const unreadByDocument = new Map(unreadCounts.filter(count => count.shareLinkId === null).map(count => [count.documentId, count]));
-  const unreadByLink = new Map(unreadCounts.flatMap(count => count.shareLinkId === null ? [] : [[count.shareLinkId, count] as const]));
+  // Comments are new on the link they came through, never on another link of the same document.
+  const unreadByLink = new Map(unreadCounts.map(count => [count.shareLinkId, count]));
   const confirmedItem = model.items.find(item => item.id === confirming);
   const filtered = !!model.query.q || model.query.status !== "all" || model.query.page > 1;
   const href = (page: number) => workspacePath(workspaceId, `/shares?${new URLSearchParams({ q: model.query.q, status: model.query.status, page: String(page) })}`);
@@ -134,9 +127,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
         const named = folder ? `folder ${item.title}` : source ? `source ${item.title}` : item.title;
         const linkName = `${named} · ${item.label ?? "Untitled link"}`;
         const actionLabel = `Share actions for ${linkName}`;
-        const notice = item.kind !== "DOCUMENT"
-          ? unreadByLink.get(item.id)
-          : firstLinkByDocument.get(item.documentId) === item.id ? unreadByDocument.get(item.documentId) : undefined;
+        const notice = unreadByLink.get(item.id);
         return <li key={item.id} className="group rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-0.5">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] md:gap-y-0">
             <div className="min-w-0">

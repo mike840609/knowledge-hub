@@ -19,7 +19,7 @@ export function SearchResultRow({
   includeArchived: boolean;
 }) {
   const href = `${documentPath(hit.workspaceId, hit.sourceId, hit.documentId)}${includeArchived ? "?includeArchived=true" : ""}`;
-  const snippet = plainSearchSnippet(hit.snippet, hit.snippetClipped);
+  const snippet = plainSearchSnippet(hit.snippet, hit.snippetClipped, terms);
   const updatedAt = asDate(hit.updatedAt);
   return (
     <li>

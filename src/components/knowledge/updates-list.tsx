@@ -6,6 +6,11 @@ import type { FolderUpdatesPage } from "@/modules/personal/application/list-fold
 import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Timestamp } from "@/components/ui/timestamp";
+/** "Added 3, updated 2", less a count of nothing. */
+function countsText(added: number, updated: number): string {
+  if (!updated) return `Added ${added}`;
+  return added ? `Added ${added}, updated ${updated}` : `Updated ${updated}`;
+}
 export function UpdatesList({
   page,
   workspaceId,
@@ -29,19 +34,16 @@ export function UpdatesList({
   return page.runs.length ? (
     <div className="flex flex-col gap-6">
       {page.runs.map(
-        ({ run, sourceName, changes, totalChanges, added, updated }) => (
-          <section key={run.id}>
-            <div className="flex items-baseline justify-between gap-3 pb-1">
-              <Link
-                className="text-body font-medium text-kh-text hover:underline"
-                href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
-              >
-                {sourceName} · Added {added}, updated {updated}
-              </Link>
-              <span className="text-caption text-kh-text-muted">
+        ({ run, sourceName, changes, totalChanges, added, updated, firstImport }) => (
+          <details key={run.id} open={!firstImport}>
+            <summary className="kh-focus-ring flex items-center gap-1 rounded-md pb-1">
+              <span className="min-w-0 flex-1 text-body font-medium text-kh-text">
+                {[sourceName, firstImport ? "First import" : "", countsText(added, updated)].filter(Boolean).join(" · ")}
+              </span>
+              <span className="shrink-0 text-caption text-kh-text-muted">
                 <Timestamp value={run.completedAt ?? run.startedAt} />
               </span>
-            </div>
+            </summary>
             <ul className="-mx-3 space-y-0.5">
               {changes.map((c) => c.documentId && (
                 <li key={c.id} className="kh-interactive-row relative px-3 py-2">
@@ -63,15 +65,13 @@ export function UpdatesList({
                 </li>
               ))}
             </ul>
-            {totalChanges > changes.length ? (
-              <Link
-                className="block py-2 text-caption text-kh-link"
-                href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
-              >
-                View all changes
-              </Link>
-            ) : null}
-          </section>
+            <Link
+              className="kh-focus-ring inline-block rounded-md py-2 text-caption text-kh-link"
+              href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
+            >
+              {totalChanges > changes.length ? "View all changes" : "View sync result"}
+            </Link>
+          </details>
         ),
       )}
     </div>

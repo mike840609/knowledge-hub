@@ -70,7 +70,7 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
       sourceId: input.sourceId,
       includeArchived: input.includeArchived,
       page: input.page,
-      ...(mode === "palette" ? { palette: true } : {}),
+      ...(mode === "palette" ? { palette: true } : { countTotal: true }),
     });
     if (input.q.trim()) await recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search");
     if (!result.hits.length) return { ...base, ...(!result.tooLong ? await emptyState() : {}), result, timedOut: false };

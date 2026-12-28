@@ -200,15 +200,20 @@ describe("the unread badge for a folder link", () => {
     const counts = await f.review.listUnreadShareCountsForOwner(f.owner.caller);
     expect(counts).toHaveLength(2);
     expect(counts).toContainEqual({ shareLinkId: f.link.id, documentId: f.faq.documentId, unreadCount: 2, latestThreadId: latest.id });
-    expect(counts).toContainEqual({ shareLinkId: null, documentId: f.welcome.documentId, unreadCount: 1, latestThreadId: own.id });
+    expect(counts).toContainEqual({ shareLinkId: documentLink.id, documentId: f.welcome.documentId, unreadCount: 1, latestThreadId: own.id });
     expect(await f.review.countUnreadForOwner(f.owner.caller)).toEqual({ count: 3 });
   });
 
-  it("leaves a document link's count exactly as it was", async () => {
+  it("counts a document's comments by the link each came through", async () => {
     const f = await fixture();
     const documentLink = await f.shares.create(f.owner.caller, { documentId: f.outside.documentId });
     const thread = await f.comment(f.outside, documentLink.path.slice("/s/".length));
-    expect(await f.review.listUnreadShareCountsForOwner(f.owner.caller)).toEqual([{ shareLinkId: null, documentId: f.outside.documentId, unreadCount: 1, latestThreadId: thread.id }]);
+    const second = await f.shares.create(f.owner.caller, { documentId: f.outside.documentId });
+    const other = await f.comment(f.outside, second.path.slice("/s/".length));
+    const counts = await f.review.listUnreadShareCountsForOwner(f.owner.caller);
+    expect(counts).toHaveLength(2);
+    expect(counts).toContainEqual({ shareLinkId: documentLink.id, documentId: f.outside.documentId, unreadCount: 1, latestThreadId: thread.id });
+    expect(counts).toContainEqual({ shareLinkId: second.id, documentId: f.outside.documentId, unreadCount: 1, latestThreadId: other.id });
   });
 
   it("drops a document's comments from the folder row once the owner has read them", async () => {

@@ -121,7 +121,7 @@ describe("Source share lists", () => {
     await f.comment(f.welcome, documentLink.path.slice("/s/".length));
     expect(await f.review.listUnreadShareCountsForOwner(f.owner.caller)).toEqual(expect.arrayContaining([
       expect.objectContaining({ shareLinkId: f.link.id, unreadCount: 2 }),
-      expect.objectContaining({ shareLinkId: null, documentId: f.welcome.documentId, unreadCount: 1 }),
+      expect.objectContaining({ shareLinkId: documentLink.id, documentId: f.welcome.documentId, unreadCount: 1 }),
     ]));
   });
 });

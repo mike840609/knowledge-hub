@@ -70,13 +70,13 @@ describe("share-comment notify: link-origin comments notify the owner",()=>{
   await expect(f.service.markDocumentRead(f.viewer,f.documentId)).rejects.toMatchObject({code:"SHARE_LINK_NOT_FOUND"});
   expect(t.id).toBeTruthy();
  });
- it("groups unread link comments by document and selects the latest thread", async () => {
+ it("groups unread comments by their link and selects the latest thread", async () => {
   const f = await fixture();
   const first = await f.service.createForLink(f.viewer, { token: f.token, expectedRevisionId: f.revisionId, anchor: f.anchor, body: "First", idempotencyKey: randomUUID() });
   const reply = await f.service.replyForLink(f.viewer, { token: f.token, threadId: first.id, body: "Second", idempotencyKey: randomUUID() });
   expect(reply.id).toBeTruthy();
   expect(await f.service.listUnreadShareCountsForOwner(f.caller)).toEqual([
-    { documentId: f.documentId, shareLinkId: null, unreadCount: 2, latestThreadId: first.id },
+    { documentId: f.documentId, shareLinkId: expect.stringMatching(/^[0-9a-f-]{36}$/), unreadCount: 2, latestThreadId: first.id },
   ]);
   expect(await f.service.listUnreadShareCountsForOwner(f.viewer)).toEqual([]);
   await f.service.markDocumentRead(f.caller, f.documentId);

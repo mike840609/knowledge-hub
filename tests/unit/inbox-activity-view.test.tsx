@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ToastProvider } from "@/components/ui/toast";
 import type { InboxDiscussionView, InboxPage } from "@/modules/knowledge/domain/inbox-discussion";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 
@@ -110,7 +111,7 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-const mount = async () => { await act(async () => root.render(<InboxActivityView workspaceId="ws" />)); await act(async () => {}); };
+const mount = async () => { await act(async () => root.render(<ToastProvider><InboxActivityView workspaceId="ws" /></ToastProvider>)); await act(async () => {}); };
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
 const pane = () => host.querySelector<HTMLElement>('[aria-label="Selected discussion"]');
 const row = (id: string) => host.querySelector<HTMLElement>(`[aria-label="Inbox discussions"] [data-inbox-entry="${id}"]`)!;

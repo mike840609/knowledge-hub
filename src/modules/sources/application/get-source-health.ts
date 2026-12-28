@@ -1,3 +1,4 @@
+import { isUnchanged } from "../domain/sync-run-change";
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { SourceUnitOfWork } from "../ports/unit-of-work";
@@ -139,7 +140,7 @@ export class GetSourceHealthService {
             code: d.code,
             message: d.message,
             href: c.documentId
-              ? workspacePath(workspaceId, `/sources/${sourceId}/runs/${latest.id}`)
+              ? workspacePath(workspaceId, `/sources/${sourceId}/runs/${latest.id}${isUnchanged(c.labels) ? "?unchanged=1" : ""}`)
               : null,
           });
           if (diagnostics.length > 50)

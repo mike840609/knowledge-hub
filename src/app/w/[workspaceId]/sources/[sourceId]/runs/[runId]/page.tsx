@@ -9,15 +9,16 @@ export default async function RunPage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string; sourceId: string; runId: string }>;
-  searchParams: Promise<{ after?: string }>;
+  searchParams: Promise<{ after?: string; unchanged?: string }>;
 }) {
   const { workspaceId, sourceId, runId } = await params;
-  const { after } = await searchParams;
+  const { after, unchanged } = await searchParams;
   const detail = await getSyncRunDetail(
     workspaceId,
     sourceId,
     runId,
     Number(after) || 0,
+    unchanged === "1",
   );
   if (!detail) notFound();
   return (

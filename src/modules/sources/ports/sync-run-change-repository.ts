@@ -21,11 +21,15 @@ export interface SyncRunChangeRepository {
     limit: number,
   ): Promise<SyncRunChange[]>;
   insertMany(changes: SyncRunChange[]): Promise<void>;
+  /** `unchanged` keeps only the files the run left as they were, or only the others; without it, every row. */
   listByRun(
     runId: string,
     afterOrdinal: number,
     limit: number,
+    unchanged?: boolean,
   ): Promise<SyncRunChange[]>;
+  /** An unchanged file is recorded only for its warnings, so this counts unchanged files with warnings. */
+  countUnchanged(runId: string): Promise<number>;
   listAppliedRuns(
     workspaceId: string,
     options: { sourceId?: string; cursor?: RunCursor; limit: number },

@@ -6,6 +6,7 @@ import { applicationServices } from "@/server/composition";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getFolderUpdates } from "@/server/sync-reading";
+import { MarkUpdatesRead } from "@/components/knowledge/mark-updates-read";
 import { UpdatesList } from "@/components/knowledge/updates-list";
 import { SourcesHeader } from "@/components/sources/sources-header";
 import { LiveSearch } from "@/components/search/live-search-submit";
@@ -37,6 +38,8 @@ export default async function UpdatesPage({
   const sources = await services.queries.listSources(caller, workspaceId, {
     includeArchived: true,
   });
+  // It clears every folder, so it is not offered beside one folder's updates.
+  const newest = !q.source && page.runs.some((group) => group.changes.some((change) => change.unread)) ? page.runs[0].run.completedAt : null;
   const next = new URLSearchParams();
   if (q.source) next.set("source", q.source);
   if (q.unread) next.set("unread", q.unread);
@@ -65,6 +68,7 @@ export default async function UpdatesPage({
         <noscript>
           <Button type="submit" variant="secondary">Filter</Button>
         </noscript>
+        {newest ? <div className="ml-auto flex items-center gap-2"><MarkUpdatesRead workspaceId={workspaceId} through={newest.toISOString()} /></div> : null}
       </form>
       <UpdatesList workspaceId={workspaceId} page={page} filters={{ sourceId: q.source, unreadOnly: q.unread === "true", paginated: Boolean(q.time && q.run) }} />
       {page.nextCursor ? (

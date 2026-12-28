@@ -78,6 +78,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "文件名稱太長時，拖曳側欄右緣可加寬，連按兩下恢復原本的寬度；這個瀏覽器會記住寬度。",
       ]},{title:"未讀、裝置紀錄與草稿的差別",items:[
         "開啟目前版本會更新閱讀紀錄，不代表已讀完；文章再次同步更新後可能重新出現未讀。",
+        "資料夾第一次匯入不算未讀。Updates 的 Mark all read 會一次清掉所有資料夾目前的未讀；這不算閱讀，Insights 的閱讀紀錄不變。",
         "收藏、草稿與編輯紀錄保存到帳號；Recent 裡的最近開啟保存在裝置，換瀏覽器可能不同。",
         "同一篇筆記在其他分頁有更新時，系統會嘗試合併不同段落的修改。儲存衝突時選 Compare changes，舊草稿則選 Preview draft，查看與已儲存版本的差異。",
         "Save a copy 會另存到 Notes，保留原筆記。若要用自己的內容取代已儲存的版本，選 Keep my version 或 Restore draft，再確認取代。",
@@ -238,6 +239,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Drag the sidebar's right edge to make room for long names, and double-click it for the usual width. This browser remembers the width.",
       ]},{title:"Unread updates, device history and drafts",items:[
         "Opening the current revision updates its read record, not whether you finished reading. A later synced revision may become unread again.",
+        "A folder's first import does not count as unread. Mark all read on Updates clears every folder's unread updates at once; it is not reading, so the reading figures on Insights stay as they are.",
         "Favorites, drafts and edits follow your account. Recently opened articles in Recent are stored on this device and may differ in another browser.",
         "Edits to separate paragraphs can merge automatically. If saving stops, use Compare changes for a conflict or Preview draft for an older draft to see what changed.",
         "Save a copy creates a separate note in Notes. To replace the saved text, select Keep my version or Restore draft and confirm.",

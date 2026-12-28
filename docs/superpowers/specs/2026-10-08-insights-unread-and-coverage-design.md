@@ -23,6 +23,8 @@ Both figures are about the caller's own activity in their own Personal workspace
 
 Unchanged. It is the count Home already shows (`counts.unread`): active documents in active folder-sync sources whose current revision was written by a recorded Added or Updated sync change and is newer than the revision the caller last read. Insights now shows the same number and links to the same list, so the two pages cannot disagree.
 
+*Amended 2026-12-28:* a folder's first import is not unread, and **Mark all read** on Updates clears what was synced up to its moment (`2026-12-28-ui-review-second-round-design.md` §3).
+
 ### 2.2 Viewed
 
 A document is **viewed** when the caller has a `document_read_progress` row for it in this workspace: they opened it at least once, at any revision. This is the definition `counts.browsed` already uses.

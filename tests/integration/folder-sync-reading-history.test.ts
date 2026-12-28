@@ -241,7 +241,9 @@ it("groups applied runs in run order with unread flags and stable pagination", a
       readAt: new Date(),
     }),
   );
-  const service = new ListFolderUpdatesService(uow);
+  // As later syncs: a folder's first import is never unread (tests/integration/folder-updates.test.ts).
+  await pool.query("UPDATE sync_runs SET based_on_version=1 WHERE id IN (?,?)", [alpha.runId, beta.runId]);
+  const service = new ListFolderUpdatesService(uow, { get: async () => null });
   const full = await service.list(fixtureCaller(), updatesWorkspaceId, {
     limit: 20,
   });

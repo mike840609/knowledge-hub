@@ -19,6 +19,9 @@ export type SyncRunDetail = {
     revisionUnavailable: boolean;
   })[];
   nextOrdinal: number | null;
+  /** Whether `changes` are the unchanged files that have warnings, rather than what the run changed. */
+  unchanged: boolean;
+  unchangedWithWarnings: number;
 };
 export class GetSyncRunDetailService {
   constructor(private readonly uow: SourceUnitOfWork) {}
@@ -28,6 +31,7 @@ export class GetSyncRunDetailService {
     sourceId: string,
     runId: string,
     afterOrdinal = 0,
+    unchanged = false,
   ): Promise<SyncRunDetail> {
     return this.uow.run(async (r) => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
@@ -46,9 +50,12 @@ export class GetSyncRunDetailService {
         runId,
         Math.max(0, Math.floor(afterOrdinal)),
         51,
+        unchanged,
       );
+      const unchangedWithWarnings = await r.syncRunChanges.countUnchanged(runId);
       const hasRecordedChanges =
         rows.length > 0 ||
+        unchangedWithWarnings > 0 ||
         (await r.syncRunChanges.listByRun(runId, 0, 1)).length > 0;
       const page = rows.slice(0, 50);
       const revisionIds = [
@@ -85,7 +92,7 @@ export class GetSyncRunDetailService {
               ? `${documentPath(workspaceId, sourceId, c.documentId)}?revision=${selected.revisionNo}&includeArchived=true`
               : null,
           diff:
-            !revisionUnavailable && c.kind === "DOCUMENT" && (before || after)
+            !unchanged && !revisionUnavailable && c.kind === "DOCUMENT" && (before || after)
               ? buildImportContentDiff(before, after)
               : null,
         };
@@ -95,6 +102,8 @@ export class GetSyncRunDetailService {
         source,
         hasRecordedChanges,
         changes,
+        unchanged,
+        unchangedWithWarnings,
         nextOrdinal:
           rows.length > 50 ? changes[changes.length - 1].ordinal : null,
       };
