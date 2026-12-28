@@ -27,7 +27,9 @@ test("personal saved search save, reload, reopen, rename, conflict, delete and u
  expect(await region.getByRole("list").evaluate(list => list.scrollWidth <= list.clientWidth)).toBe(true);
  const output = comparisonDir("mvp-saved-searches"); await mkdir(output,{recursive:true});
  await page.getByRole("button",{name:"Dismiss notification"}).click();
- if (await region.isHidden()) await open.click();
+ // The toast is outside the popover. Wait for its exit transition before reopening.
+ await expect(region).toBeHidden();
+ await open.click();
  await expect(region.getByRole("link",{name:"Weekly research",exact:true})).toBeVisible();
  await page.screenshot({path:path.join(output,"desktop.png"),fullPage:true,animations:"disabled"});
  await page.setViewportSize({width:390,height:844});

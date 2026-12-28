@@ -95,3 +95,25 @@ it("restores a deleted search only against the version returned by the delete", 
   await toggle();
   expect(button("Rename Weekly")).toBeDefined();
 });
+
+it("uses arrows to scan names and keeps a place in the list after deleting one", async () => {
+  const saved = ["First", "Next", "Last"].map((label, index) => ({ id: String(index), name: label, filters }));
+  const fetches = vi.fn()
+    .mockResolvedValueOnce(Response.json({ version: 1, searches: saved }))
+    .mockResolvedValueOnce(Response.json({ version: 2, searches: [saved[0], saved[2]] }));
+  vi.stubGlobal("fetch", fetches);
+  await toggle();
+  const links = document.querySelectorAll<HTMLAnchorElement>('[role=dialog] li a');
+  links[0].focus();
+  const press = (key: string) => act(async () => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  });
+  await press("End");
+  expect(document.activeElement).toBe(links[2]);
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(links[1]);
+  await act(async () => button("Delete Next")!.click());
+  expect(document.activeElement).toBe(links[2]);
+  await press("Home");
+  expect(document.activeElement).toBe(links[0]);
+});

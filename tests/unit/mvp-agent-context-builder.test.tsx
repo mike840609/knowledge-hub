@@ -41,3 +41,45 @@ it("preselects the neighbourhood and says how much of it", async () => {
     expect(host.textContent).not.toContain("nearby document");
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
+
+it("navigates selectable boxes from the query and skips disabled rows at the limit", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const documents = Array.from({ length: 22 }, (_, i) => ({
+    documentId: String(i), sourceId: "s", title: `Meeting ${i}`, sourceName: "Wiki", sourcePath: null,
+  }));
+  const key = async (value: string, options: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent("keydown", { key: value, bubbles: true, cancelable: true, ...options });
+    await act(async () => { document.activeElement!.dispatchEvent(event); });
+    return event.defaultPrevented;
+  };
+  try {
+    await act(async () => root.render(<AgentContextBuilder workspaceId="ws" documents={documents}
+      initialDocumentIds={documents.slice(1, 21).map(doc => doc.documentId)} />));
+    const query = host.querySelector<HTMLInputElement>("#context-search")!;
+    const boxes = host.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    query.focus();
+    expect(await key("ArrowDown", { isComposing: true })).toBe(false);
+    expect(await key("ArrowDown", { shiftKey: true })).toBe(false);
+    expect(await key("Home")).toBe(false);
+    expect(document.activeElement).toBe(query);
+    expect(await key("ArrowDown")).toBe(true);
+    expect(document.activeElement).toBe(boxes[1]);
+    await key("End");
+    expect(document.activeElement).toBe(boxes[20]);
+    await key("Home");
+    await key("ArrowUp");
+    expect(document.activeElement).toBe(query);
+    await act(async () => boxes[5].click());
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(boxes[0]);
+    const read = host.querySelectorAll("a[data-list-row]");
+    (read[0] as HTMLElement).focus();
+    await key("ArrowDown");
+    expect(document.activeElement).toBe(read[1]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
