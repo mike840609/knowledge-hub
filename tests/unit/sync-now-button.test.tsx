@@ -81,7 +81,7 @@ async function renderButton() {
 }
 
 function syncButton(): HTMLButtonElement | null {
-  return container.querySelector('button[aria-label="Check for changes"]');
+  return [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Check for changes") ?? null;
 }
 
 function clickSync(): void {
@@ -116,12 +116,11 @@ it("renders nothing when no folder is remembered", async () => {
   expect(container.innerHTML).toBe("");
 });
 
-it("renders an icon-only Check for changes button: accessible name, no visible text, icon shape", async () => {
+it("names Check for changes in words, beside its icon", async () => {
   await renderButton();
   const button = syncButton();
   expect(button).not.toBeNull();
-  expect(button?.textContent?.trim()).toBe("");
-  expect(button?.className).toContain("kh-icon-control");
+  expect(button?.className).not.toContain("kh-icon-control");
   expect(button?.className).toContain("bg-kh-bg-selected");
   expect(button?.className).toContain("text-kh-selected-text");
   expect(button?.className).not.toContain("bg-kh-primary");

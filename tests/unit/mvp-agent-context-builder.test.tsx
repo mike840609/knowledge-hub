@@ -16,7 +16,8 @@ it("prepares the selected saved content, offers manual clipboard fallback and in
   try {
     await act(async () => root.render(<AgentContextBuilder workspaceId="ws" documents={[{ documentId: "doc", sourceId: "s", title: "Guide", sourceName: "Wiki", sourcePath: "docs/guide.md" }]} />));
     const checkbox = host.querySelector<HTMLInputElement>("input[type=checkbox]")!;
-    await act(async () => checkbox.click()); await click("Prepare context");
+    const primary = () => [...host.querySelectorAll("button")].filter(button => button.className.includes("bg-kh-primary")).map(button => button.textContent);
+    await act(async () => checkbox.click()); expect(primary()).toEqual(["Prepare context"]); await click("Prepare context"); expect(primary()).toEqual(["Copy for Agent"]);
     expect(JSON.parse(fetch.mock.calls[0]?.[1]?.body as string)).toEqual({ documentIds: ["doc"] });
     const preview = host.querySelector<HTMLTextAreaElement>("textarea")!; expect(preview.value).toContain("Saved context");
     expect(host.textContent).toContain("1 documents · 2 discussions · 3 comments · 4 links");
@@ -25,7 +26,7 @@ it("prepares the selected saved content, offers manual clipboard fallback and in
     await click("Copy for Agent"); expect(copied).toBe(preview.value);
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: vi.fn(async () => { throw new Error("denied"); }) } });
     await click("Copy for Agent"); expect(host.querySelector('[role="alert"]')?.textContent).toContain("copy it manually"); expect(document.activeElement).toBe(preview); expect(preview.selectionEnd).toBe(preview.value.length);
-    await act(async () => checkbox.click()); expect(host.querySelector("textarea")).toBeNull();
+    await act(async () => checkbox.click()); expect(host.querySelector("textarea")).toBeNull(); expect(primary()).toEqual(["Prepare context"]);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 it("preselects the neighbourhood and says how much of it", async () => {

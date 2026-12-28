@@ -1587,7 +1587,8 @@ language stopped at the moment the control was used; twelve such fields in
 settings, imports, the graph and the share dialog were native for no reason
 beyond having been written that way. It reports through `onValueChange` and has
 no `name` unless it sits in a GET form: given one, Base UI's hidden input submits
-it, so the URL stays the state. It has no filter field; one is added when a list outgrows type-ahead.
+it, so the URL stays the state. Where the choice is the user's to make and no option is a safe default, it
+starts at `null` with a `placeholder`. It has no filter field; one is added when a list outgrows type-ahead.
 
 `Select` stays a native `<select>`, for a form that submits by GET: the search
 page and the Updates source filter, both server-rendered. (The shares status

@@ -5,8 +5,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import { SourceSidebar } from "@/components/knowledge/source-sidebar";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 
+const route = vi.hoisted(() => ({ pathname: "/w/w/knowledge/a" }));
 const shortcuts = vi.hoisted(() => ({ current: { favorites: [] as string[], recent: [] as string[], ready: true } }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/w/w/knowledge/a", useSearchParams: () => new URLSearchParams(), useParams: () => ({}) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => route.pathname, useSearchParams: () => new URLSearchParams(), useParams: () => ({}) }));
 vi.mock("next/link", () => ({ default: ({ children, onClick, ...props }: React.ComponentProps<"a">) => <a {...props} onClick={(event) => { onClick?.(event); event.preventDefault(); }}>{children}</a> }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ access: { actions: {}, workspace: { type: "PERSONAL" } }, confirmed: true }) }));
 vi.mock("@/components/knowledge/use-document-shortcuts", () => ({ useDocumentShortcuts: () => ({ shortcuts: { favorites: shortcuts.current.favorites, recent: shortcuts.current.recent }, ready: shortcuts.current.ready, update: vi.fn() }), documentShortcutKey: (s: string, d: string) => `${s}:${d}` }));
@@ -287,4 +288,17 @@ it("groups Sources by kind: no heading for Notes, headings for Agent and Synced 
 it("shows no group heading when only Notes exists", async () => {
   await mount();
   expect(document.querySelector('nav[aria-label="Document tree"] [role="group"]')).toBeNull();
+});
+
+it("marks the source whose own page is open, and not while one of its documents is", async () => {
+  const row = () => document.querySelector('button[aria-controls="collection-a"]')?.getAttribute("aria-current");
+  try {
+    const render = await mount();
+    expect(row()).toBe("page");
+    route.pathname = "/w/w/knowledge/a/d1/history";
+    await render();
+    expect(row()).toBeNull();
+  } finally {
+    route.pathname = "/w/w/knowledge/a";
+  }
 });

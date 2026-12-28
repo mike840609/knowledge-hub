@@ -36,15 +36,15 @@ const STATUS_OPTIONS = [
 export function FeedbackReport({ empId, open, onOpenChange, returnFocus }: { empId: string; open: boolean; onOpenChange: (open: boolean) => void; returnFocus?: RefObject<HTMLElement | null> }){
   const id = useId();
   const [tab, setTab] = useState<Tab>("report");
-  const [category,setCategory]=useState<FeedbackCategory>("Sync");const [description,setDescription]=useState("");const [saved,setSaved]=useState(false);
-  const [sending,setSending]=useState(false);const [error,setError]=useState("");
+  const [category,setCategory]=useState<FeedbackCategory|null>(null);const [description,setDescription]=useState("");const [saved,setSaved]=useState(false);
+  const [sending,setSending]=useState(false);const [error,setError]=useState("");const [missing,setMissing]=useState<"category"|"description"|null>(null);
   const [status,setStatus]=useState<StatusFilter>("all");const [mine,setMine]=useState(false);
   const [items,setItems]=useState<FeedbackIssuePage["items"]>([]);const [nextCursor,setNextCursor]=useState<FeedbackIssuePage["nextCursor"]>(null);
   const [listState,setListState]=useState<"idle"|"loading"|"ready"|"error">("idle");const [loadingMore,setLoadingMore]=useState(false);
   const [listVersion,setListVersion]=useState(0);
 
-  // Reopening always starts at the form; the list is fetched afresh when its tab is shown.
-  useEffect(() => { if (!open) setTab("report"); }, [open]);
+  // Reopening always starts at the form, without what was said of the last report; the list is fetched afresh when its tab is shown.
+  useEffect(() => { if (!open) { setTab("report");setSaved(false);setError("");setMissing(null); } }, [open]);
 
   useEffect(() => {
     if (!open || tab !== "issues") return;
@@ -84,16 +84,23 @@ export function FeedbackReport({ empId, open, onOpenChange, returnFocus }: { emp
   }
 
   async function send(){
+    const lacks = category === null ? "category" : description.trim() ? null : "description";
+    setSaved(false);setMissing(lacks);
+    if (lacks) {
+      setError(lacks === "category" ? "Choose a category." : "Describe what happened.");
+      document.getElementById(`${id}-${lacks}`)?.focus();
+      return;
+    }
     setSending(true);setError("");
     try {
       // Who is reporting is decided on the server from the signed-in caller; the browser sends only what was typed and where.
       const response=await fetch("/api/feedback-reports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({category,description,pagePath:feedbackPagePath(window.location.pathname)})});
       if (!response.ok) { const body=await response.json().catch(()=>null); throw new Error(body?.error?.message??"Could not send the report. Try again."); }
-      setSaved(true);setDescription("");
+      setSaved(true);setCategory(null);setDescription("");
     } catch (failure) {setError(failure instanceof Error?failure.message:"Could not send the report. Try again.");}
     finally {setSending(false);}
   }
-  function edited(){setSaved(false);setError("");}
+  function edited(){setSaved(false);setError("");setMissing(null);}
   return <Dialog.Root open={open} onOpenChange={onOpenChange}><Dialog.Portal>
     <Dialog.Backdrop className={dialogBackdropClasses()} />
     <Dialog.Popup finalFocus={returnFocus} className={dialogPopupClasses("max-h-[90dvh] w-[min(40rem,94vw)] overflow-y-auto text-kh-text")}>
@@ -105,16 +112,15 @@ export function FeedbackReport({ empId, open, onOpenChange, returnFocus }: { emp
         <TabsTab value="issues">Issues</TabsTab>
       </TabsList>
       <TabsPanel value="report" className="space-y-3">
+        <Label htmlFor={`${id}-category`}>Category</Label>
+        <SelectMenu id={`${id}-category`} className="flex w-full" placeholder="Choose a category" aria-invalid={missing === "category" || undefined} aria-describedby={missing === "category" ? `${id}-error` : undefined} value={category} onValueChange={value=>{setCategory(value);edited();}} options={FEEDBACK_CATEGORIES.map(value=>({value,label:value}))} />
+        <Label htmlFor={`${id}-description`}>What happened?</Label><Textarea id={`${id}-description`} aria-invalid={missing === "description" || undefined} aria-describedby={missing === "description" ? `${id}-error` : undefined} maxLength={5000} value={description} onChange={e=>{setDescription(e.target.value);edited();}} placeholder="Steps to reproduce, what you expected, and any error message" />
         {/* Shown so the reporter sees what is attached; the server still takes it from the signed-in caller, never from this field.
-            Out of the tab order: nothing to do there, and the dialog's first focus belongs to Category. */}
-        <div className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-3">
-          <Label htmlFor={`${id}-emp`}>Employee ID</Label><Label htmlFor={`${id}-category`}>Category</Label>
-          <Input id={`${id}-emp`} readOnly tabIndex={-1} value={empId} className="cursor-not-allowed read-only:bg-kh-bg-sunken read-only:text-kh-text-muted" />
-          <SelectMenu id={`${id}-category`} className="flex" value={category} onValueChange={value=>{setCategory(value);edited();}} options={FEEDBACK_CATEGORIES.map(value=>({value,label:value}))} />
-        </div>
-        <Label htmlFor={`${id}-description`}>What happened?</Label><Textarea id={`${id}-description`} maxLength={5000} value={description} onChange={e=>{setDescription(e.target.value);edited();}} placeholder="Steps to reproduce, what you expected, and any error message" />
-        <div className="flex flex-wrap items-center justify-end gap-2"><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button><Button variant="secondary" disabled={!description.trim()||sending} onClick={()=>void send()}>{sending?"Sending…":"Send report"}</Button></div>
-        {error?<p role="alert" className="text-body-sm text-kh-text">{error}</p>:null}
+            Last, and out of the tab order: there is nothing to do there. */}
+        <Label htmlFor={`${id}-emp`}>Employee ID</Label>
+        <Input id={`${id}-emp`} readOnly tabIndex={-1} value={empId} className="cursor-not-allowed read-only:bg-kh-bg-sunken read-only:text-kh-text-muted" />
+        <div className="flex flex-wrap items-center justify-end gap-2"><Button variant="ghost" onClick={() => onOpenChange(false)}>Close</Button><Button disabled={sending} onClick={()=>void send()}>{sending?"Sending…":"Send report"}</Button></div>
+        {error?<p id={`${id}-error`} role="alert" className="text-body-sm text-kh-text">{error}</p>:null}
         {saved?<p role="status" className="text-caption text-kh-text-muted">Report sent. Thank you.</p>:null}
       </TabsPanel>
       <TabsPanel value="issues" className="space-y-3">

@@ -73,21 +73,24 @@ async function renderActions() {
   });
 }
 
+function checkButton() {
+  return [...container.querySelectorAll("button")].find((button) => button.textContent?.trim() === "Check for changes") ?? null;
+}
+
 function updateLink(): HTMLAnchorElement | null {
   return container.querySelector('a[href="/w/ws-1/sources/src-1/update"]');
 }
 
-it("renders Update from folder as an icon-only primary link when no folder is remembered", async () => {
+it("names Update from folder, as the primary link, when no folder is remembered", async () => {
   store.meta = null;
   await renderActions();
   const link = updateLink();
-  expect(link?.getAttribute("aria-label")).toBe("Update from folder");
-  expect(link?.textContent?.trim()).toBe("");
+  expect(link?.textContent?.trim()).toBe("Update from folder");
   expect(link?.querySelector("svg")).not.toBeNull();
   expect(link?.className).toContain("bg-kh-primary");
   expect(link?.className).not.toContain("bg-transparent");
-  expect(link?.className).toContain("kh-icon-control");
-  expect(container.querySelector('button[aria-label="Check for changes"]')).toBeNull();
+  expect(link?.className).not.toContain("kh-icon-control");
+  expect(checkButton()).toBeNull();
   expect(container.textContent).not.toContain("Last folder:");
 });
 
@@ -101,10 +104,10 @@ it("orders Check for changes before Update when a folder is remembered (ghost Up
   expect(link?.className).not.toContain("bg-kh-primary");
   expect(link?.className).toContain("kh-icon-control");
   // Integration-style: the real SyncNowButton renders alongside the link.
-  const syncButton = container.querySelector('button[aria-label="Check for changes"]');
+  const syncButton = checkButton();
   expect(syncButton).not.toBeNull();
   expect(link).not.toBeNull();
-  expect(syncButton?.textContent?.trim()).toBe("");
+  expect(syncButton?.textContent?.trim()).toBe("Check for changes");
   expect(container.textContent).not.toContain("Last folder");
   if (syncButton && link) {
     expect(syncButton.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -116,7 +119,7 @@ it("orders Check for changes before Update when a folder is remembered (ghost Up
 it("renders the Check for changes button with the soft variant when memory exists", async () => {
   store.meta = { rootName: "notes", lastSyncAt: "2026-10-02T00:00:00.000Z" };
   await renderActions();
-  const syncButton = container.querySelector('button[aria-label="Check for changes"]');
+  const syncButton = checkButton();
   expect(syncButton?.className).toContain("bg-kh-bg-selected");
   expect(syncButton?.className).toContain("text-kh-selected-text");
   expect(syncButton?.className).not.toContain("bg-kh-primary");
@@ -129,11 +132,10 @@ it("never renders the old secondary Update from folder", async () => {
   expect(updateLink()?.className).not.toContain("border-kh-border-strong");
 });
 
-it("server render shows an icon-only primary Update link and reads no browser storage", () => {
+it("server render names the primary Update link and reads no browser storage", () => {
   const html = renderToString(<SourceSyncActions workspaceId="ws-1" sourceId="src-1" />);
-  expect(html).toContain('aria-label="Update from folder"');
   expect(html).toContain("bg-kh-primary");
-  expect(html).not.toContain(">Update from folder<");
+  expect(html).toContain("Update from folder</a>");
   expect(html).not.toContain("Check for changes");
   expect(store.isDirectoryPickerSupported).not.toHaveBeenCalled();
   expect(store.getRememberedFolderMeta).not.toHaveBeenCalled();
