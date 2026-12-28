@@ -277,6 +277,12 @@ text fills it as tables and code do, and the outline disclosure above it, which 
 with it. With it off, below `sm` (where the setting is not offered), or while the discussions rail is open, the
 measure stands (`2026-11-20-page-chrome-design.md` §2).
 
+The reading column sets `--kh-prose-measure` when Full width applies. Both
+the text and the outline disclosure inherit it through `max-w-measure`.
+Keep the check for an open discussions rail on the column. Applying a
+`:has()` check to every prose block caused Chromium to recalculate the
+style of every paragraph when unrelated controls changed visibility.
+
 The outline rail stays quiet beside the article (2026-10-28): a `border`
 track line with the current entry's `primary` mark on it; up to two lines per
 entry (`2026-10-20-share-page-outline-design.md` §5). It prints no

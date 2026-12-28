@@ -37,7 +37,7 @@ describe("token scales", () => {
     const widths = theme.maxWidth as Record<string, string>;
     expect(widths.panel).toBe("36rem");
     // Running text inside the reading column (reader-measure spec §1).
-    expect(widths.measure).toBe("40rem");
+    expect(widths.measure).toBe("var(--kh-prose-measure, 40rem)");
     expect(widths.reading).toBe("860px");
     expect(widths.page).toBe("56rem");
     expect(widths.wide).toBe("64rem");

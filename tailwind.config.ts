@@ -81,7 +81,7 @@ const config: Config = {
       full: "100%",
       panel: "36rem", // a form panel sitting inside a page
       reading: "860px", // the document column — see §7
-      measure: "40rem", // running text inside it: ~80 Latin or ~42 CJK characters a line
+      measure: "var(--kh-prose-measure, 40rem)", // running text inside it: ~80 Latin or ~42 CJK characters a line
       page: "56rem", // the standard page container
       wide: "64rem", // a page whose content is a table
     },

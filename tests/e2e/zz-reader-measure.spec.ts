@@ -20,7 +20,7 @@ const MARKDOWN = [
   "| A | B | C |", "|---|---|---|", `| ${"wide cell ".repeat(12)} | ${"wide cell ".repeat(12)} | x |`, "",
 ].join("\n");
 
-type Measured = { maxText: number; table: number; sizes: Record<string, number>; body: number; leading: number; above: number; below: number };
+type Measured = { limits: string[]; maxText: number; table: number; sizes: Record<string, number>; body: number; leading: number; above: number; below: number };
 
 /** The widest text block, the table's width, each heading's and the body's font size, the body's leading, and the room above and below an h2, in px. */
 function measure(page: Page, root: string) {
@@ -28,10 +28,11 @@ function measure(page: Page, root: string) {
     const scope = document.querySelector(selector)!;
     const width = (element: Element) => element.getBoundingClientRect().width;
     const px = (element: Element | null) => (element ? parseFloat(getComputedStyle(element).fontSize) : 0);
-    const text = Array.from(scope.querySelectorAll("p, ul, ol, h1, h2, h3, h4, h5, h6"));
+    const text = Array.from(scope.querySelectorAll("p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6"));
     const h2 = scope.querySelector("h2")!;
     const box = (element: Element | null) => element!.getBoundingClientRect();
     return {
+      limits: [...new Set(text.map(element => getComputedStyle(element).maxWidth))],
       maxText: Math.max(...text.map(width)),
       table: width(scope.querySelector("table")!),
       // Not the opening `#`, which is the page's title when it is first.
@@ -45,6 +46,7 @@ function measure(page: Page, root: string) {
 }
 
 function expectMeasured(measured: Measured) {
+  expect(measured.limits).toEqual(["640px"]);
   expect(measured.maxText).toBeLessThanOrEqual(640);
   // A table is not prose: it keeps the column, wider than the measure.
   expect(measured.table).toBeGreaterThan(640);
@@ -97,6 +99,7 @@ test("with Full width on, running text fills the column as tables do", async ({ 
   const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
   const url = `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
   const expectWide = (measured: Measured) => {
+    expect(measured.limits).toEqual(["none"]);
     expect(measured.maxText).toBeGreaterThan(900);
     // Text and table share the column: neither is wider than the other by more than the table's own borders.
     expect(Math.abs(measured.maxText - measured.table)).toBeLessThan(80);
