@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("notFound");
   },
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
 }));
 
 import UpdatesPage from "@/app/w/[workspaceId]/updates/page";
@@ -72,5 +72,17 @@ describe("Updates folder filter", () => {
     expect(html).toMatch(/<input type="checkbox"[^>]* name="unread" checked="" value="true"\/>Unread only/);
     expect(html.match(/<button[^>]*type="submit"/g) ?? []).toHaveLength(1);
     expect(html).toMatch(/<noscript><button[^>]*type="submit"[^>]*>Filter<\/button><\/noscript>/);
+  });
+
+  it("offers Mark all read for every folder's updates, and only while one is unread", async () => {
+    const draw = async (unread: boolean, query: { source?: string } = {}) => {
+      const completedAt = new Date("2026-12-20T00:00:00.123Z");
+      pageState.getFolderUpdates.mockResolvedValue({ nextCursor: null, runs: [{ run: { id: "run", sourceId: "s", basedOnVersion: 1, completedAt, startedAt: completedAt }, sourceName: "Folder", firstImport: false, added: 0, updated: 1, totalChanges: 1, changes: [{ id: "c", documentId: "d", title: "Guide", unread, labels: ["UPDATED"], sourcePath: "guide.md", afterRevisionNo: 2 }] }] });
+      return renderToStaticMarkup(await UpdatesPage({ params: Promise.resolve({ workspaceId: WORKSPACE_ID }), searchParams: Promise.resolve(query) }));
+    };
+    expect(await draw(true)).toContain("Mark all read");
+    expect(await draw(false)).not.toContain("Mark all read");
+    // It clears every folder, so it does not stand beside one folder's updates.
+    expect(await draw(true, { source: "s" })).not.toContain("Mark all read");
   });
 });

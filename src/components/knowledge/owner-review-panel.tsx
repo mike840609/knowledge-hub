@@ -6,6 +6,7 @@ import { awaitingOwner, type OwnerReviewThreadView, type ReviewArrival } from "@
 import { readerDocumentPath } from "./editor/editor-location";
 import { ownerDiscussionUrl } from "@/lib/hub-paths";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
 import { asKnownNow, dismissedKey, learnAwaiting, opensOnArrival, parseDismissed } from "./review-auto-open";
@@ -60,6 +61,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const [commentRevision, setCommentRevision] = useState<string>();
   const [savingDocument, setSavingDocument] = useState(false);
   const [saveError, setSaveError] = useState<string>();
+  const toast = useToast();
   const requestVersion = useRef(0);
   const returnPassage = useRef<(() => void) | null>(null);
   // The drawer's CTA closes the drawer to free the text; focus follows it back to the article, not the entry button.
@@ -284,7 +286,12 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
               edit: async (threadId, commentId, body) => { await reviewRequest(`${base}/${threadId}/comments/${commentId}/body`, { body }); await load(); onChanged?.(threadId); },
               remove: async (threadId, commentId) => { await reviewRequest(`${base}/${threadId}/comments/${commentId}/deletion`, {}); await load(); onChanged?.(threadId); },
             }}
-            moderate={async (threadId, action, value, commentId) => { const path = commentId ? `${base}/${threadId}/comments/${commentId}/visibility` : `${base}/${threadId}/${action}`; await reviewRequest(path, action === "resolution" ? { status: value } : { visibility: value }); await load(); onChanged?.(threadId); }} /></div>}
+            moderate={async (threadId, action, value, commentId) => { const path = commentId ? `${base}/${threadId}/comments/${commentId}/visibility` : `${base}/${threadId}/${action}`; await reviewRequest(path, action === "resolution" ? { status: value } : { visibility: value }); await load(); onChanged?.(threadId);
+              // The list starts on Open, so a resolved card is gone at once: say so, and offer it back.
+              if (action === "resolution" && value === "RESOLVED") toast({ message: "Comment resolved.", undo: {
+                run: async () => { await reviewRequest(path, { status: "OPEN" }); await load(); setActiveThreadId(threadId); onChanged?.(threadId); return "Comment reopened."; },
+                failureMessage: "Could not reopen the comment. Find it under Resolved.",
+              } }); }} /></div>}
         </div></ReviewPanelShell>
       </aside>
     </div>

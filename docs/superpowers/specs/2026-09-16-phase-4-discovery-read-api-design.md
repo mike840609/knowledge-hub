@@ -184,6 +184,7 @@ LIMIT ? OFFSET ?
 - 20 rows per page; fetch 21 to determine whether a next page exists.
 - `page` is capped at 50 (OFFSET 980 for page 50).
 - **Do not compute total count**: `COUNT` requires another corpus scan, doubling response time.
+  *(Amended 2026-12-28)* The search page asks for a total, counted by a window over the rows the one scan already ranks, so no second scan runs; the palette and the agent search still ask for none (`2026-12-28-ui-review-second-round-design.md` §5).
 
 ### 6.6 Timeout
 

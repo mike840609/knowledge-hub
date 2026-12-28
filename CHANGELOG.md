@@ -16,6 +16,11 @@
 - The first paragraph of a callout takes comments in the editor.
 - Tables keep words whole, and a diagram wider than the page can be enlarged and scrolled with the keyboard.
 - On a phone, fields no longer make the page zoom, a document's name has more room, and the Menu button shows when the Inbox has something unread.
+- Resolving a comment offers **Undo**.
+- A sync result lists the files that changed first. Unchanged files with warnings are one line, with a link to their list.
+- **Mark all read** on Updates clears every folder at once. A folder's first import no longer counts as unread, on Updates or Insights, and each sync can be folded.
+- In Shares, "new" stands on the link the comments came through.
+- Search results say how many there are and which page you are on, their excerpts leave out callout markers, tags and diagram source, and the Search page opens with the cursor in its field.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 

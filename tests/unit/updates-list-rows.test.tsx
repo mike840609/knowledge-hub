@@ -17,6 +17,7 @@ function page(changes: ReturnType<typeof change>[]): FolderUpdatesPage {
         totalChanges: changes.length,
         added: 1,
         updated: 1,
+        firstImport: false,
       },
     ],
     nextCursor: null,
@@ -52,7 +53,8 @@ describe("Updates rows", () => {
   it("writes titles and the run heading in text colour, not link colour", () => {
     expect(rowFor(html, "Fresh guide")).toContain("text-kh-text");
     expect(rowFor(html, "Fresh guide")).not.toContain("text-kh-link");
-    expect(html).toContain('class="text-body font-medium text-kh-text hover:underline" href="/w/ws/sources/src-1/runs/run-1"');
+    expect(html).toContain('text-body font-medium text-kh-text">Team folder · Added 1, updated 1</span>');
+    expect(html).toMatch(/href="\/w\/ws\/sources\/src-1\/runs\/run-1">View sync result</);
   });
 
   it("shows an empty list as every other empty list: centred, titled, with its action", () => {
@@ -68,5 +70,22 @@ describe("Updates rows", () => {
 
   it("still links each change to the revision it produced", () => {
     expect(rowFor(html, "Fresh guide")).toContain('href="/w/ws/knowledge/src-1/doc-a?revision=2"');
+  });
+
+  it("does not write a count of nothing", () => {
+    const one = page([change("a", "Fresh guide", true, "ADDED")]);
+    Object.assign(one.runs[0], { added: 36, updated: 0 });
+    expect(renderToStaticMarkup(<UpdatesList workspaceId="ws" page={one} />)).toMatch(/Team folder · Added 36</);
+    Object.assign(one.runs[0], { added: 0, updated: 2 });
+    expect(renderToStaticMarkup(<UpdatesList workspaceId="ws" page={one} />)).toMatch(/Team folder · Updated 2</);
+  });
+
+  it("folds each sync, and starts with a folder's first import folded", () => {
+    const both = page([change("a", "Fresh guide", true, "ADDED")]);
+    both.runs.push({ ...both.runs[0], run: { ...both.runs[0].run, id: "run-0" }, firstImport: true });
+    const drawn = renderToStaticMarkup(<UpdatesList workspaceId="ws" page={both} />);
+    expect(drawn.match(/<details/g)).toHaveLength(2);
+    expect(drawn.match(/<details[^>]*open/g)).toHaveLength(1);
+    expect(drawn).toContain("First import");
   });
 });

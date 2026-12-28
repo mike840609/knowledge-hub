@@ -8,6 +8,7 @@ import { DocumentReviewService } from "@/modules/knowledge/application/document-
 import { AuthUnavailableError } from "@/modules/identity/domain/identity-session-errors";
 import { DomainError } from "@/shared/domain/errors";
 import { reviewWritesEnabled } from "./config";
+import { UpdatesReadService } from "@/modules/personal/application/updates-read-service";
 import { PersonalPreferencesService } from "@/modules/personal/application/personal-preferences-service";
 import { PersonalProfileService } from "@/modules/personal/application/personal-profile-service";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
@@ -90,8 +91,9 @@ export function buildApplicationServices(databasePool: Pool, options: {
   const links = new KnowledgeLinkServiceImpl(unitOfWork);
   const titleLinks = new TitleLinkService(unitOfWork, hub);
   const documentReadProgress = new DocumentReadProgressService(unitOfWork, queries);
-  const personalPreferences = new PersonalPreferencesService(new MariaDbPersonalStore(databasePool), unitOfWork);
-  const personal = new PersonalService(new MariaDbPersonalStore(databasePool), queries, unitOfWork);
+  const personalStore = new MariaDbPersonalStore(databasePool);
+  const personalPreferences = new PersonalPreferencesService(personalStore, unitOfWork);
+  const personal = new PersonalService(personalStore, queries, unitOfWork);
   const reviews = new DocumentReviewService(unitOfWork, undefined, reviewWritesEnabled);
   const savedShares = new SavedShareService(unitOfWork);
   const feedbackReportStore = new MariaDbFeedbackReportStore(databasePool);
@@ -159,7 +161,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     personalProfile: new PersonalProfileService(unitOfWork),
     agentContext: new AgentContextService(unitOfWork),
     agentDocuments: new AgentDocumentService(unitOfWork),
-    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, titleLinks, shares, savedShares, reviews, sources, workspaces, search, imports };
+    importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork, personalStore), updatesRead: new UpdatesReadService(personalPreferences), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, titleLinks, shares, savedShares, reviews, sources, workspaces, search, imports };
 }
 
 export function applicationServices() {

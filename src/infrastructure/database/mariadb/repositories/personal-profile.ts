@@ -1,3 +1,4 @@
+import { UPDATES_READ_KEY } from "@/modules/personal/domain/updates-read";
 import { readingDates } from "@/modules/personal/domain/reading-activity";
 import { PROFILE_SOURCES, type ProfileSourceKind, type ProfileActivity, type ProfileChanges } from "@/modules/personal/domain/personal-profile";
 import type {PersonalProfileRepository,ProfileScope} from "@/modules/personal/ports/personal-profile-repository";
@@ -9,14 +10,17 @@ const knowledge = `s.source_type <> 'FOLDER_SYNC' AND NOT (${agent})`;
 const archived="(d.status='ARCHIVED' OR s.status='ARCHIVED')";
 // Only the current published revision's recorded content changes count as unread.
 // Legacy imports without a permanent change journal are not invented as events.
+// A folder's first import (version 0) is not news, and Mark all read clears what was synced up to its moment.
+const cleared = "COALESCE(CAST(REPLACE(REPLACE(JSON_VALUE(cleared.payload,'$.through'),'T',' '),'Z','') AS DATETIME(6)),'1970-01-01')";
 const unread=`s.source_type='FOLDER_SYNC' AND r.revision_no>COALESCE(p.revision_no,0) AND EXISTS (
- SELECT 1 FROM sync_run_changes c JOIN sync_runs run ON run.id=c.run_id AND run.status='APPLIED'
+ SELECT 1 FROM sync_run_changes c JOIN sync_runs run ON run.id=c.run_id AND run.status='APPLIED' AND run.based_on_version>0 AND run.completed_at>${cleared}
  WHERE c.document_id=d.id AND c.source_id=s.id AND c.workspace_id=s.workspace_id AND c.kind='DOCUMENT'
  AND c.after_revision_no=r.revision_no AND c.after_revision_no>COALESCE(c.before_revision_no,0)
  AND (JSON_CONTAINS(c.labels,'"ADDED"') OR JSON_CONTAINS(c.labels,'"UPDATED"')))`;
 const documentsFrom=`FROM knowledge_documents d JOIN knowledge_sources s ON s.id=d.source_id
  JOIN knowledge_revisions r ON r.id=d.current_revision_id AND r.document_id=d.id
  LEFT JOIN document_read_progress p ON p.user_id=? AND p.workspace_id=s.workspace_id AND p.document_id=d.id
+ LEFT JOIN personal_items cleared ON cleared.user_id=? AND cleared.workspace_id=s.workspace_id AND cleared.item_key='${UPDATES_READ_KEY}'
  WHERE s.workspace_id=?`;
 const latestAttempt=`(SELECT status FROM sync_runs run WHERE run.source_id=s.id AND run.status IN ('APPLIED','FAILED') ORDER BY run.started_at DESC,run.id DESC LIMIT 1)`;
 const lastSuccessful=`(SELECT MAX(completed_at) FROM sync_runs run WHERE run.source_id=s.id AND run.status='APPLIED')`;
@@ -147,7 +151,7 @@ SELECT article_stats.*,sync_stats.*,pending_stats.total pending_total,
    (SELECT activity_date,COUNT(*) articles FROM document_read_activity WHERE user_id=? AND workspace_id=? AND activity_date BETWEEN ? AND ? AND opened_at<=? GROUP BY activity_date) daily) reading_daily,
  (SELECT started_at FROM reading_activity_tracking WHERE id=1) tracked_since,
  (SELECT JSON_ARRAYAGG(JSON_OBJECT('id',id,'name',name,'articles',articles,'viewed',viewed,'last_synced_at',DATE_FORMAT(last_synced_at,'%Y-%m-%dT%H:%i:%s.%fZ')) ORDER BY articles DESC,name,id) FROM source_stats) source_json
- FROM article_stats CROSS JOIN sync_stats CROSS JOIN pending_stats CROSS JOIN legacy_stats`,[...periodParams(scope),scope.userId,scope.workspaceId,scope.workspaceId,scope.workspaceId,scope.userId,scope.now,scope.userId,scope.workspaceId,scope.workspaceId,scope.since,scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now]);
+ FROM article_stats CROSS JOIN sync_stats CROSS JOIN pending_stats CROSS JOIN legacy_stats`,[...periodParams(scope),scope.userId,scope.userId,scope.workspaceId,scope.workspaceId,scope.workspaceId,scope.userId,scope.now,scope.userId,scope.workspaceId,scope.workspaceId,scope.since,scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now,scope.userId,scope.workspaceId,dates[0],dates.at(-1),scope.now]);
     const row=rows[0],syncRow=row;
     const pending=[{total:row.pending_total}];
     const { changes, activity } = summarizeActivity(row, dates);
@@ -160,7 +164,7 @@ SELECT article_stats.*,sync_stats.*,pending_stats.total pending_total,
   async documents(scope:ProfileScope,filter:ProfileDocumentFilter,after?:string):Promise<ProfilePage<ProfileDocument>>{
     const period = Object.hasOwn(changeFilters, filter);
     const from = `${documentsFrom} AND (${documentPredicate(filter)})`;
-    const params = [...(period ? periodParams(scope) : []), scope.userId, scope.workspaceId];
+    const params = [...(period ? periodParams(scope) : []), scope.userId, scope.userId, scope.workspaceId];
     const rows=await this.connection.query<DbRow[]>(`WITH ${period ? changeSet + "," : ""} filtered AS (SELECT d.id,s.id source_id,r.title,r.created_at updated_at,s.name source_name,(${archived}) archived,(SELECT source_path FROM source_entries e WHERE e.source_id=s.id AND e.document_id=d.id AND e.entry_type='DOCUMENT' ORDER BY e.id LIMIT 1) source_path ${from}), totals AS (SELECT COUNT(*) total FROM filtered), items AS (SELECT * FROM filtered ${after?"WHERE id>?":""} ORDER BY id LIMIT 51) SELECT totals.total,items.* FROM totals LEFT JOIN items ON TRUE ORDER BY items.id`,[...params,...(after?[after]:[])]);
     return page(rows.filter(row=>row.id!=null).map(row=>({documentId:String(row.id),sourceId:String(row.source_id),title:String(row.title),sourceName:String(row.source_name),sourcePath:row.source_path==null?null:String(row.source_path),updatedAt:asDate(row.updated_at).toISOString(),archived:Boolean(count(row,"archived"))})),count(rows[0],"total"),d=>d.documentId);
   }

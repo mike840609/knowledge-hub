@@ -16,6 +16,8 @@ export type KnowledgeSearchRow = {
   snippetClipped?: { start: boolean; end: boolean };
   status: "ACTIVE" | "ARCHIVED";
   updatedAt: Date;
+  /** How many documents match in all, the same on every row; only with `countTotal`. */
+  total?: number;
 };
 
 export type KnowledgeSearchCriteria = {
@@ -30,6 +32,7 @@ export type KnowledgeSearchCriteria = {
   includeArchived: boolean;
   limit: number;
   offset: number;
+  countTotal?: boolean;
 };
 
 export interface KnowledgeSearchRepository {

@@ -473,3 +473,22 @@ it("keeps run-detail hrefs, diffs, and unavailability across before/after combin
   expect(unavailable.href).toBeNull();
   expect(unavailable.diff).toBeNull();
 });
+
+it("lists changed files, and unchanged ones with warnings only when asked", async () => {
+  const files = (text: string) => Array.from({ length: 53 }, (_, i) => ({ path: `f${String(i).padStart(2, "0")}.md`, text: `---\nknowledge_id: warn-${i}\ntitle: Other ${i}\n---\n# File ${i}\n${i === 52 ? text : "Same"}` }));
+  const first = await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, null, files("one")));
+  if (first.kind !== "APPLIED") throw Error("fixture");
+  const second = await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, first.sourceId, files("two")));
+  if (second.kind !== "APPLIED" || !second.runId) throw Error("fixture");
+  const get = (after?: number, unchanged?: boolean) => s.syncReading.get(fixtureCaller(), workspaceId, first.sourceId, second.runId!, after, unchanged);
+  const changed = await get();
+  expect(changed.changes.map((c) => [c.sourcePath, c.labels])).toEqual([["f52.md", ["UPDATED"]]]);
+  expect(changed).toMatchObject({ unchanged: false, unchangedWithWarnings: 52, nextOrdinal: null, hasRecordedChanges: true });
+  const unchanged = await get(0, true);
+  expect(unchanged.changes).toHaveLength(50);
+  expect(unchanged.changes.every((c) => c.labels[0] === "UNCHANGED" && c.diff === null && c.diagnostics.length > 0)).toBe(true);
+  expect((await get(unchanged.nextOrdinal!, true)).changes).toHaveLength(2);
+  // A warning in Source health leads to the list that holds its file.
+  const health = await s.sourceHealth.get(fixtureCaller(), workspaceId, first.sourceId);
+  expect(health.diagnostics.find((d) => d.sourcePath === "f00.md")?.href).toMatch(/\/runs\/[0-9a-f-]+\?unchanged=1$/);
+});

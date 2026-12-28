@@ -86,7 +86,7 @@ function fakeUnitOfWork() {
 describe("folder updates batching", () => {
   it("reads the source list and read progress once for the whole page", async () => {
     const calls = fakeUnitOfWork();
-    const page = await new ListFolderUpdatesService(calls.uow).list(caller, WORKSPACE_ID, { limit: 20 });
+    const page = await new ListFolderUpdatesService(calls.uow, { get: async () => null }).list(caller, WORKSPACE_ID, { limit: 20 });
 
     expect(calls.listAppliedRuns).toHaveBeenCalledTimes(1);
     expect(calls.listReadingChanges).toHaveBeenCalledTimes(3);

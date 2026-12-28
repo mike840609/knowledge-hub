@@ -76,7 +76,7 @@ it("draws a folder row with its source link, its own unread badge and the folder
   const documentItem: ManagedShareLink = { ...folderItem, id: "doc-link", kind: "DOCUMENT", documentId: "doc-a", folderNodeId: null, title: "Guide" };
   vi.stubGlobal("fetch", async () => Response.json({ counts: [
     { documentId: "doc-b", shareLinkId: "folder-link", unreadCount: 2, latestThreadId: "thread-b" },
-    { documentId: "doc-a", shareLinkId: null, unreadCount: 1, latestThreadId: "thread-a" },
+    { documentId: "doc-a", shareLinkId: "doc-link", unreadCount: 1, latestThreadId: "thread-a" },
   ] }));
   const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
   try {
@@ -93,6 +93,20 @@ it("draws a folder row with its source link, its own unread badge and the folder
     expect(doc.querySelector("a[data-list-row]")!.getAttribute("href")).toBe("/w/ws/knowledge/source/doc-a?includeArchived=true");
     expect(doc.querySelector("a[aria-label*='unread comments']")?.textContent).toBe("1 new");
     expect(doc.querySelector("[title='Documents opened through this link']")).toBeNull(); expect(doc.querySelector("svg.lucide-folder")).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("draws a document's comments on the link they came through, and on no other", async () => {
+  const documentItem: ManagedShareLink = { ...folderItem, id: "first", kind: "DOCUMENT", documentId: "doc-a", folderNodeId: null, title: "Guide" };
+  vi.stubGlobal("fetch", async () => Response.json({ counts: [
+    { documentId: "doc-a", shareLinkId: "second", unreadCount: 1, latestThreadId: "thread-a" },
+    { documentId: "doc-a", shareLinkId: "revoked-elsewhere", unreadCount: 4, latestThreadId: "thread-b" },
+  ] }));
+  const host = document.createElement("div"); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<ShareManagementView workspaceId="ws" model={{ items: [documentItem, { ...documentItem, id: "second" }], query: { q: "", status: "all", page: 1 }, hasNext: false }} />));
+    const badges = [...host.querySelectorAll("ul[aria-label='Share links'] > li")].map(row => row.querySelector("a[aria-label*='unread comments']")?.textContent ?? null);
+    expect(badges).toEqual([null, "1 new"]);
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 

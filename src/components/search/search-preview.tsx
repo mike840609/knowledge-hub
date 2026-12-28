@@ -209,7 +209,7 @@ function PendingPreview({ keepEmpty, summary, terms, delay }: {
       )}
       {slow && (summary?.snippet ? (
         <p className="break-words text-body leading-relaxed text-kh-text">
-          <HighlightedSearchText text={plainSearchSnippet(summary.snippet, summary.snippetClipped)} terms={terms} />
+          <HighlightedSearchText text={plainSearchSnippet(summary.snippet, summary.snippetClipped, terms)} terms={terms} />
         </p>
       ) : (
         <div aria-hidden="true" className="space-y-3">

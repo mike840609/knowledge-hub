@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { OwnerReviewPanel } from "@/components/knowledge/owner-review-panel";
+import { ToastProvider } from "@/components/ui/toast";
 import type { ReviewArrival } from "@/modules/knowledge/domain/document-review";
 
 /**
@@ -48,14 +49,16 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (url === THREADS && init?.method === "POST") { posted.push(JSON.parse(String(init.body)).body); return answer({ id: "new" }, 201); }
     if (url === THREADS) { await hold; return answer({ threads: threads.map(view), writesEnabled: true, revisionId: "r1", callerUserId: "owner" }); }
+    const resolution = new RegExp(`^${THREADS}/([^/]+)/resolution$`).exec(url);
+    if (resolution) { threads = threads.map((thread) => thread.id === resolution[1] ? { ...thread, status: JSON.parse(String(init!.body)).status } : thread); return answer({}); }
     return answer({ items: [], links: [], count: 0 });
   }));
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); Element.prototype.getClientRects = elementRects; vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
-const draw = (arrival?: ReviewArrival) => act(async () => root.render(<OwnerReviewPanel documentId={DOC} revisionId="r1" markdown={passages.join("\n\n")} arrival={arrival}>
+const draw = (arrival?: ReviewArrival) => act(async () => root.render(<ToastProvider><OwnerReviewPanel documentId={DOC} revisionId="r1" markdown={passages.join("\n\n")} arrival={arrival}>
   <article data-review-document>{passages.map((text, index) => <p key={text} data-review-path={index}>{text}</p>)}</article>
-</OwnerReviewPanel>));
+</OwnerReviewPanel></ToastProvider>));
 /** The document's page as it is come to: anew, or by Back, which brings the same `arrival` again. */
 async function open(arrival?: ReviewArrival) {
   host = document.body.appendChild(document.createElement("div"));
@@ -173,4 +176,28 @@ it("opens, on the way back, for a comment the page was told of after its discuss
   expect(railOpen()).toBe(false);
   await leave();
   expect(await open(refreshed)).toBe(true);
+});
+
+it("offers to take a resolve back, and reopens the discussion where it was", async () => {
+  threads = [{ id: "t1", status: "OPEN", own: [false] }];
+  await open({ awaiting: [], asked: true, marked: false });
+  const card = () => host.querySelector('[data-review-thread="t1"]');
+  await act(async () => card()!.querySelector<HTMLButtonElement>('button[aria-label="Resolve"]')!.click());
+  await settle();
+  expect(card()).toBeNull();
+  expect(document.body.textContent).toContain("Comment resolved.");
+  await act(async () => [...document.querySelectorAll("button")].find((button) => button.textContent === "Undo")!.click());
+  await settle();
+  expect(threads[0].status).toBe("OPEN");
+  expect(card()?.getAttribute("aria-current")).toBe("true");
+});
+
+it("says nothing when a discussion is reopened: its card is still there", async () => {
+  threads = [{ id: "t1", status: "RESOLVED", own: [false] }];
+  await open({ awaiting: [], asked: true, marked: false });
+  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Show resolved")!.click());
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-review-thread="t1"] button[aria-label="Reopen"]')!.click());
+  await settle();
+  expect(threads[0].status).toBe("OPEN");
+  expect([...document.querySelectorAll("button")].some((button) => button.textContent === "Undo")).toBe(false);
 });

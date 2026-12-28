@@ -83,4 +83,30 @@ describe("plainSearchSnippet", () => {
   it("returns nothing, not a lone ellipsis, when the cut leaves no text", () => {
     expect(plainSearchSnippet("https://example.com/very/long", { start: true, end: true })).toBe("");
   });
+
+  it("drops a callout's marker and keeps its words", () => {
+    expect(plainSearchSnippet("> [!WARNING]\n> Back up first.\n\nThen go on.")).toBe("Back up first. Then go on.");
+    // The cut took the quote mark.
+    expect(plainSearchSnippet("> [!TIP]\n> Use the menu.", { start: true, end: false })).toBe("…Use the menu.");
+    expect(plainSearchSnippet("Write [!WARNING] to begin one.")).toBe("Write [!WARNING] to begin one.");
+  });
+
+  it("drops the tags the reader builds, and only those", () => {
+    expect(plainSearchSnippet("<details open>\n<summary>H<sub>2</sub>O plan</summary>\n\nBody<br>two\n\n</details>")).toBe("H2O plan Body two");
+    expect(plainSearchSnippet('<summary><a href="https://example.com/a">The plan</a></summary>')).toBe("The plan");
+    expect(plainSearchSnippet("A List<String> and <b>bold</b> stay.")).toBe("A List<String> and <b>bold</b> stay.");
+  });
+
+  it("keeps a tag that is written as code", () => {
+    expect(plainSearchSnippet("Write `<br>` for a line.\n\n```html\n<details>\n```")).toBe("Write <br> for a line. <details>");
+  });
+
+  it("drops a diagram's source unless the search is in it", () => {
+    const text = "Before.\n\n```mermaid\nflowchart LR\n  A[Order] --> B\n```\n\nAfter.";
+    expect(plainSearchSnippet(text)).toBe("Before. After.");
+    expect(plainSearchSnippet(text, undefined, ["before"])).toBe("Before. After.");
+    expect(plainSearchSnippet(text, undefined, ["order"])).toContain("A[Order]");
+    // Cut before its closing fence.
+    expect(plainSearchSnippet("Before.\n\n```mermaid\nflowchart LR\n  A --", { start: false, end: true })).toBe("Before.…");
+  });
 });

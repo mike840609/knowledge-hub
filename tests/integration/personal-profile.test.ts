@@ -23,7 +23,7 @@ it("counts active articles and folders without loading Markdown or counting draf
   await s.personal.put(fixtureCaller(),ws,"draft:new",{title:"Unsaved",markdown:"draft",baseRevisionId:null},0);
   await apply(files(3));
   const result=await s.personalProfile.get(fixtureCaller(),ws,7);
-  expect(result.counts).toEqual({articles:4,synced:3,notes:1,agent:0,agentBrowsed:0,archived:0,folders:1,unread:3,browsed:0,syncedBrowsed:0});
+  expect(result.counts).toEqual({articles:4,synced:3,notes:1,agent:0,agentBrowsed:0,archived:0,folders:1,unread:0,browsed:0,syncedBrowsed:0});
   expect(result.sync).toEqual({successful:1,failed:0,neverSynced:0,pending:0});
   expect(result.sources[0].articles).toBe(3);
 });
@@ -69,7 +69,7 @@ it("paginates exact matching article totals and excludes archived sources from a
   const second=await s.personalProfile.documents(fixtureCaller(),ws,{filter:"all",days:7,after:first.nextCursor!});expect(second.items).toHaveLength(3);expect(second.nextCursor).toBeNull();expect(new Set([...first.items,...second.items].map(d=>d.documentId)).size).toBe(53);
   await uow.run(r=>r.documents.updateStatus(first.items[0].documentId,"ARCHIVED",fixtureCaller().identity.id));
   await s.personal.put(fixtureCaller(),ws,`favorite:${first.items[0].documentId}`,{favorite:true},0);
-  expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:52,archived:1,unread:52});
+  expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:52,archived:1,unread:0});
   await pool.query("UPDATE knowledge_sources SET status='ARCHIVED',archived_at=NOW(6),archived_by=? WHERE id=?",[fixtureCaller().identity.id,source.sourceId]);
   expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:0,archived:53,folders:0,unread:0});
   expect((await s.personalProfile.documents(fixtureCaller(),ws,{filter:"archived",days:7})).total).toBe(53);
@@ -151,6 +151,8 @@ it("records unique daily article views without rewriting history or inflating pe
 it("reports how much of each synced folder has been viewed",async()=>{
  const note=await createDocumentFixture(pool,noteSource,folder);
  const source=await apply(files(3));
+ // A first import is not news; what a later sync changes is.
+ await apply(files(3).map(f=>({...f,text:f.text.replace("Original","Updated")})),source.sourceId);
  const docs=(await s.personalProfile.documents(fixtureCaller(),ws,{filter:"synced",days:7})).items;
  const read=async(documentId:string)=>{const doc=await s.queries.getDocument(fixtureCaller(),documentId);await s.documentReadProgress.markRead(fixtureCaller(),{workspaceId:ws,documentId,revisionId:doc.currentRevision.id});};
  let result=await s.personalProfile.get(fixtureCaller(),ws,7);
