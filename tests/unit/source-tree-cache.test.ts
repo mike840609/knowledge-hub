@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { SourceTreeCache, commitSourceTree, matchesCommittedTreeView } from '@/components/knowledge/source-tree-cache';
+import { SourceTreeCache, commitSourceTree, matchesCommittedTreeView, renameInSourceTrees } from '@/components/knowledge/source-tree-cache';
 it('deduplicates concurrent expansion and caches even an empty result', async () => {
  let resolve!: (v: unknown) => void;
  const fetcher = vi.fn(() => new Promise(r => {resolve=r;}));
@@ -92,4 +92,36 @@ it('does not mistake an archived-inclusive view lacking newly archived nodes for
  ] as never;
  expect(matchesCommittedTreeView(displayed,canonical,true)).toBe(false);
  expect(matchesCommittedTreeView(displayed,canonical,false)).toBe(true);
+});
+
+const page=(documentId: string,label: string)=>({id:`node-${documentId}`,type:'document',documentId,label,currentRevisionId:'r1',position:0,parentId:null,status:'ACTIVE'});
+it('names a document by the title just saved in every cache that shows it, and leaves the other trees alone', () => {
+ const other=[page('d2','Other')];
+ const cache=new SourceTreeCache('w',[{source:{id:'s1'} as never,tree:[page('d1','Old'),page('d2','Other')] as never},{source:{id:'s2'} as never,tree:other as never}]);
+ const seen=vi.fn(); const unsubscribe=cache.subscribe(seen);
+ renameInSourceTrees('d1','New');
+ expect(cache.snapshot().s1).toEqual({status:'loaded',tree:[page('d1','New'),page('d2','Other')]});
+ expect(cache.snapshot().s2).toMatchObject({tree:other});
+ expect((cache.snapshot().s2 as {tree: unknown}).tree).toBe(other);
+ expect(seen).toHaveBeenCalledTimes(1);
+ // Every save says its title, and most change nothing.
+ renameInSourceTrees('d1','New');
+ expect(seen).toHaveBeenCalledTimes(1);
+ unsubscribe();
+});
+
+it('keeps a title saved while the tree was being read, whichever title the answer has', async () => {
+ let resolve!: (v: unknown) => void;
+ const fetcher=vi.fn(()=>new Promise(r=>{resolve=r;}));
+ const kept=[{source:{id:'s1'} as never,tree:[page('d1','Old')] as never}];
+ const cache=new SourceTreeCache('w',[],fetcher as never,kept);
+ const unsubscribe=cache.subscribe(()=>{});
+ const reading=cache.ensure('s1');
+ renameInSourceTrees('d1','New');
+ expect(cache.snapshot().s1).toEqual({status:'loaded',tree:[page('d1','New')],stale:true});
+ // Read before the save: the rest of it is newer than what is shown, and is taken.
+ resolve(Response.json({tree:[page('d1','Old'),page('d3','Added elsewhere')]})); await reading;
+ expect(cache.snapshot().s1).toEqual({status:'loaded',tree:[page('d1','New'),page('d3','Added elsewhere')]});
+ // The next server tree decides again: it may have been renamed elsewhere since.
+ unsubscribe();
 });

@@ -37,6 +37,7 @@ vi.mock("@/components/knowledge/editor/rendered-editor", () => ({
 }));
 
 import { EditableDocument } from "@/components/knowledge/editable-document";
+import { SourceTreeCache } from "@/components/knowledge/source-tree-cache";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 
 let host: HTMLDivElement;
@@ -111,6 +112,28 @@ it("a file imported in one render moves the caret from the title to the content"
   });
   expect(title.value).toBe("Plan");
   expect(document.activeElement).toBe(host.querySelector('[aria-label="Content"]'));
+});
+
+it("a file whose import ends after the note was left names it in the sidebar all the same", async () => {
+  const tree = [{ type: "document", id: "node", documentId: `doc-${visit}`, label: "Untitled" }];
+  const sidebar = new SourceTreeCache("ws-1", [{ source: { id: "src-1" }, tree } as never]);
+  sidebar.subscribe(() => {});
+  await arrive({ text: "", body: "", entered: false });
+  const input = host.querySelector<HTMLInputElement>('input[type="file"][accept=".md,.markdown"]')!;
+  const bytes = new TextEncoder().encode("Notes");
+  Object.defineProperty(input, "files", { value: [{ name: "plan.md", size: bytes.byteLength, arrayBuffer: async () => bytes.buffer }] });
+  let land!: (response: Response) => void;
+  vi.mocked(fetch).mockReturnValueOnce(new Promise((resolve) => { land = resolve; }));
+  await act(async () => {
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  await act(async () => root.render(null));
+  await act(async () => {
+    land(Response.json({ title: "Plan", markdown: "Notes", metadata: {}, revisionId: "imported", revisionNo: 2 }));
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  expect(sidebar.snapshot()["src-1"]).toMatchObject({ tree: [{ label: "Plan" }] });
 });
 
 it("a title of blanks is no title to keep over the file's", async () => {

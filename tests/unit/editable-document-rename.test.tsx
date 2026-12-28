@@ -32,6 +32,7 @@ vi.mock("@/components/knowledge/editor/rendered-editor", () => ({
 }));
 
 import { EditableDocument } from "@/components/knowledge/editable-document";
+import { SourceTreeCache } from "@/components/knowledge/source-tree-cache";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -177,4 +178,65 @@ it("asks nothing on leaving a page nobody changed, whatever its properties call 
   await act(async () => root.render(null));
   await pause();
   expect(asked).toEqual([]);
+});
+
+/** The sidebar's tree, as it was read before the page was opened. */
+function sidebar() {
+  const cache = new SourceTreeCache("ws-1", [{ source: { id: "src-1" }, tree: [{ type: "document", id: "node", documentId: `doc-${visit}`, label: "Plan" }] } as never]);
+  cache.subscribe(() => {});
+  return () => (cache.snapshot()["src-1"] as unknown as { tree: { label: string }[] }).tree[0].label;
+}
+const write = (markdown: string) => act(async () => { typed.markdown = markdown; typed.edited(); });
+
+it("tells the sidebar and the next page of a title whose save ends after the page was left", async () => {
+  const label = sidebar();
+  await open();
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  let land = () => {};
+  const landed = new Promise<void>((resolve) => { land = resolve; });
+  vi.mocked(fetch).mockImplementation(async (...request) => { if (request[1]?.method === "PATCH") await landed; return answer(...request); });
+  await rename("New plan", false);
+  await act(async () => root.render(null));
+  await pause();
+  // The next page was made before the save, and would only be made again as it was.
+  expect(label()).toBe("Plan");
+  expect(router.refresh).not.toHaveBeenCalled();
+  land();
+  await pause();
+  expect(label()).toBe("New plan");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("renders the other pages again on leaving, when the new title was saved and the refresh after it still to come", async () => {
+  const label = sidebar();
+  await open();
+  await rename("New plan");
+  expect(label()).toBe("New plan");
+  expect(router.refresh).not.toHaveBeenCalled();
+  await act(async () => root.render(null));
+  await pause();
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("does so, too, when the last save fails: the title went in with one before it", async () => {
+  await open();
+  await rename("New plan");
+  const answer = vi.mocked(fetch).getMockImplementation()!;
+  vi.mocked(fetch).mockImplementation(async (...request) => request[1]?.method === "PATCH" ? Response.json({ error: { code: "INTERNAL_ERROR", message: "No." } }, { status: 500 }) : answer(...request));
+  await write("Body\n\nThe last words.");
+  await act(async () => root.render(null));
+  await pause();
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+});
+
+it("leaves without a refresh when the title is the one it was opened with", async () => {
+  await open();
+  await write("Body\n\nMore.");
+  await rename("New plan");
+  await rename("Plan");
+  await write("Body\n\nMore, and the last words.");
+  await act(async () => root.render(null));
+  await pause();
+  expect(asked.filter((request) => request.startsWith("PATCH")).at(-1)).toBe("PATCH Plan");
+  expect(router.refresh).not.toHaveBeenCalled();
 });

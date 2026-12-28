@@ -63,6 +63,17 @@ decides each and amends the design-language contract. Nothing stored changes.
    no refetch: an inline save stays free of page traffic
    (`zz-inline-editing.spec.ts`). The breadcrumb and the tab follow on the
    usual refresh.
+   - **Amended 2026-12-28.** The label was held by the tree component, which
+     lost it when a source was closed and opened again, and the Favorites and
+     Recent menus never had it. A save now writes its title into the sidebar's
+     trees (`renameInSourceTrees` in `source-tree-cache.ts`), and every list
+     drawn from them has it. There is no `kh:document-renamed` event any more.
+   - **A page that is left.** A save that ended after the page was left told
+     nobody, and leaving cancelled the 30-second refresh: the sidebar and
+     Home's Recent kept the old title until a reload. The title is now written
+     into the trees then, too, and the page the reader went to is refreshed
+     once, after the last save. Only a title that the rest of the Hub has not
+     shown yet causes this; leaving after writing makes no extra request.
 5. **One name, one hint.**
    - **The button.** Home's button reads **Create document**, the name the
      sidebar, the palette and the `C` key already use. It used to read
