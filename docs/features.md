@@ -22,7 +22,7 @@
 | **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs; picking one of two same-title pages links the page you picked |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
-| **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
+| **Export** | Download a document as Markdown or export My Space as a ZIP with the directory structure and a stable ID/path manifest. With JavaScript off, a document address offers the latest Markdown, even on a revision link. |
 | **Agent context** | Copy for Agent includes discussions. From **Find documents**, use ↓ to reach the list, Space to select a document and `Alt+Enter` to preview it. **View selected** skips to your choices even when filtered out. Review the Markdown before copying it. Workspace-scoped read/context APIs follow the application's access rules |
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.

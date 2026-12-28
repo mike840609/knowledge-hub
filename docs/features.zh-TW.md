@@ -22,7 +22,7 @@
 | **知識連結** | `[[wikilink]]`、相對 `.md` 連結、Backlinks、Workspace／Local graph；在同名頁面中選取時，連到你選的那一頁 |
 | **討論** | 擁有者在段落旁討論、分享頁留言、回覆、解決與隱藏、未讀通知與追蹤中的討論 |
 | **分享** | My Space 匿名唯讀文件連結，可設期限與撤銷；只限指定已登入人員開啟的永久連結；收件者可將分享存到 Shares；擁有者可管理與隱藏留言 |
-| **匯出** | 單篇 Markdown 下載、My Space ZIP 匯出，保留目錄與穩定 ID/path manifest |
+| **匯出** | 可下載單篇 Markdown，或將 My Space 匯出為 ZIP，保留目錄與穩定的 ID 和路徑對照表。停用 JavaScript 時，文件頁提供最新版 Markdown 下載，即使開啟的是舊版本連結。 |
 | **Agent context** | Copy for Agent 包含討論內容。在 **Find documents** 按 ↓ 進入列表，用空白鍵勾選文件、`Alt+Enter` 預覽。按 **View selected** 可跳到已選文件，即使篩選後看不到該文件也能查看。複製前可先檢查 Markdown。Workspace 範圍的讀取／context API 沿用應用程式的存取規則 |
 
 開啟系統高對比模式後，勾號代表已選取的項目。實線框標示鍵盤焦點，虛線框標示正在側邊預覽的文件。

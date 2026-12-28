@@ -28,8 +28,16 @@ In a 1920px window an empty list said there were no matches on the left, yet the
 
 Arrow keys, Home and End start from the focused discussion. In the split Inbox they select and open the discussion, preserving the existing mark-as-read behaviour. When there is no adjacent pane, move focus only and leave Enter to the link. Modified keys, input method composition and Mark read buttons do not open a discussion.
 
-## 5. Verification
+## 5. Opening a document
+
+On a direct visit the server sends the whole article. With a long flat list of paragraphs React can send a separate insertion script for almost every block. That work competes with the editor while it is trying to give the browser time to respond to input. Group adjacent top-level nodes into React fragments after Markdown processing. Keep the same DOM, including whitespace, heading IDs, comment paths and interactive elements. Keep the existing timeouts and fallbacks.
+
+If scripting is disabled the browser cannot finish assembling a streamed page. In place of a permanent document skeleton, explain how to open the page and offer a download of the latest Markdown on a document address. Use the existing export endpoint, which checks access. It always serves the current revision, including when the address points to a historical revision. Label the link accordingly. Never use a draft or source ID for that download.
+
+## 6. Verification
 
 Exercise normal and wide sidebars, search and preview by pointer and keyboard, archived items, Home with a peek open, and selections inside and outside a filter. Compare desktop captures from the same synthetic workspaces on both revisions. Include light and dark themes and reduced motion.
 
 With forced colors active, check a document and move focus to another. The check should stay visible and the focus outline should move. Open a preview and look for the dashed outline on its original row. In Inbox, the current tab and the Unread check should stay distinct from keyboard focus.
+
+Open a long document from its address, check that the last paragraph is present and editable and test autosave. With scripting disabled, follow the download link and verify the contents of the file.

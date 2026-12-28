@@ -1846,6 +1846,10 @@ per area rather than beside a caller: the document skeleton had two callers,
 was copied into both, and the two drifted to different paddings, so the page
 shifted as the route boundary handed over to the `Suspense` fallback.
 
+When scripting is disabled the streamed document cannot replace its skeleton.
+Show a `StatusMessage` in the reading column explaining how to open the page.
+For a document address, offer the latest Markdown download there.
+
 **A list that is being re-asked keeps its last answer.** The palette's
 document results, between one keystroke's answer and the next, stay on screen
 at half opacity, `inert` and outside the listbox, with the `Searching` status
