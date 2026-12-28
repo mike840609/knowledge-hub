@@ -693,6 +693,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
      The tab's `-mb-px` overlap has to stay inside the clip: with `overflow-y: hidden`
      the bottom row of the 2px active underline and the inset focus ring would be cut. */
   .kh-tab-list {
+    container: kh-tabs / inline-size;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -701,6 +702,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
   .kh-tab-list::-webkit-scrollbar { display: none; }
   .kh-tab-list > * { flex-shrink: 0; white-space: nowrap; }
+  /* Keep all destinations in view on phones and in the split Inbox. Leave
+     horizontal scrolling available for larger type and long unread counts. */
+  @container kh-tabs (max-width: 21rem) {
+    .kh-tab-list > .kh-control { @apply min-w-6 px-2; }
+  }
+  @container kh-tabs (max-width: 19rem) {
+    .kh-tab-list > .kh-control { @apply px-1; }
+  }
 
   /* The document pane, not the viewport, decides where the outline goes: the
      primary nav, the explorer and the inspector take a variable share of the

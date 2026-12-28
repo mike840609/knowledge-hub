@@ -52,7 +52,7 @@ export function ImportFolderDialog({
               <span>Folder format guide</span>
             ) : (
               <Link
-                className="rounded-md text-kh-link underline-offset-4 hover:underline kh-focus-ring"
+                className="rounded-md text-kh-link underline underline-offset-4 kh-focus-ring"
                 href="/help#format-reference"
               >
                 Folder format guide

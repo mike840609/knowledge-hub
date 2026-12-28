@@ -7,6 +7,7 @@ import type { InboxDiscussionView, InboxPage } from "@/modules/knowledge/domain/
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/w/ws/inbox",
 }));

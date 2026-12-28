@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { workspacePath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
@@ -47,9 +48,7 @@ function writeLocation(filters: Filters, item: string | null) {
   window.history.replaceState(window.history.state, "", url);
 }
 
-function initialView(): { item: string | null; filters: Filters } {
-  if (typeof window === "undefined") return { item: null, filters: DEFAULT_FILTERS };
-  const query = new URLSearchParams(window.location.search);
+function initialView(query: Pick<URLSearchParams, "get">): { item: string | null; filters: Filters } {
   const kind = query.get("kind");
   const status = query.get("status");
   return {
@@ -105,7 +104,10 @@ function useSplit() {
 const failure = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 
 export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
-  const [initial] = useState(initialView);
+  // Render the bookmarked filters on the server too. React does not repair mismatched
+  // className and aria-pressed attributes when hydrating a different client selection.
+  const query = useSearchParams();
+  const [initial] = useState(() => initialView(query));
   const [kind, setKind] = useState<InboxKindFilter>(initial.filters.kind);
   const [status, setStatus] = useState<InboxStatusFilter>(initial.filters.status);
   const [unread, setUnread] = useState(initial.filters.unread);
@@ -421,9 +423,9 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
       : { title: "No discussions yet.", detail: "Comments on your shared documents, replies in discussions you follow, and mentions will appear here." };
 
   const header = <PageHeader location="My Space" locationHref={workspacePath(workspaceId, "/home")} title="Inbox" actions={
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1 sm:gap-2">
       <Button variant="ghost" icon aria-label="Refresh discussions" onClick={refresh} disabled={loading || busy}><RefreshCw size={16} /></Button>
-      <Button variant="ghost" onClick={() => void markAll()} disabled={busy || badge === 0}><CheckCheck size={16} />Mark all read</Button>
+      <Button variant="ghost" className="max-sm:px-1.5" onClick={() => void markAll()} disabled={busy || badge === 0}><CheckCheck className="hidden sm:block" size={16} aria-hidden="true" />Mark all read</Button>
     </div>
   } />;
   const errorLine = error && <p role="alert" className="text-body-sm text-kh-danger">{error}</p>;

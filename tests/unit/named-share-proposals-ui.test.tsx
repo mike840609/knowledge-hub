@@ -6,6 +6,7 @@ import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/sh
 import { isLinkEntry, notificationHref, notificationLabel, notificationLine, notificationTitle } from "@/components/knowledge/notification-href";
 
 vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(window.location.search),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/w/me/inbox",
 }));

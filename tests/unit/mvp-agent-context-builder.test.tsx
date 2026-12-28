@@ -19,7 +19,7 @@ it("prepares the selected saved content, offers manual clipboard fallback and in
     await act(async () => checkbox.click()); await click("Prepare context");
     expect(JSON.parse(fetch.mock.calls[0]?.[1]?.body as string)).toEqual({ documentIds: ["doc"] });
     const preview = host.querySelector<HTMLTextAreaElement>("textarea")!; expect(preview.value).toContain("Saved context");
-    expect(host.textContent).toContain("1 documents · 2 discussions · 3 comments · 4 links");
+    expect(host.textContent).toContain("1 document · 2 discussions · 3 comments · 4 links");
     let copied = "";
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { copied = text; } } });
     await click("Copy for Agent"); expect(copied).toBe(preview.value);
