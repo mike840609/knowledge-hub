@@ -16,17 +16,16 @@ beforeEach(async()=>{if(ws)await pool.query("UPDATE workspaces SET workspace_typ
 afterAll(async()=>{await pool?.end();if(handle)await disposeIsolatedDatabase(handle);});
 async function apply(files:{path:string;text:string}[],sourceId:string|null=null){const result=await s.imports.apply.apply(fixtureCaller(),await prepareReadingImport(uow,ws,sourceId,files));if(result.kind!=="APPLIED")throw Error("fixture");return result;}
 const files=(count:number)=>Array.from({length:count},(_,i)=>({path:`${i}.md`,text:`---\nknowledge_id: profile-${i}\n---\n# Article ${i}\nOriginal`}));
-it("counts active articles, favorites and folders without loading Markdown or counting drafts",async()=>{
+it("counts active articles and folders without loading Markdown or counting drafts",async()=>{
   expect(s).toHaveProperty("personalProfile");
   const note=await createDocumentFixture(pool,noteSource,folder);
   await s.personal.put(fixtureCaller(),ws,`favorite:${note.documentId}`,{favorite:true},0);
   await s.personal.put(fixtureCaller(),ws,"draft:new",{title:"Unsaved",markdown:"draft",baseRevisionId:null},0);
   await apply(files(3));
   const result=await s.personalProfile.get(fixtureCaller(),ws,7);
-  expect(result.counts).toEqual({articles:4,synced:3,notes:1,agent:0,agentBrowsed:0,archived:0,folders:1,favorites:1,unread:3,browsed:0,syncedBrowsed:0});
+  expect(result.counts).toEqual({articles:4,synced:3,notes:1,agent:0,agentBrowsed:0,archived:0,folders:1,unread:3,browsed:0,syncedBrowsed:0});
   expect(result.sync).toEqual({successful:1,failed:0,neverSynced:0,pending:0});
   expect(result.sources[0].articles).toBe(3);
-  expect((await s.personalProfile.documents(fixtureCaller(),ws,{filter:"favorites",days:7})).total).toBe(1);
 });
 it("deduplicates latest unread versions and period changes, excludes move-only changes, and matches drilldowns",async()=>{
   const source=await apply(files(2));
@@ -70,7 +69,7 @@ it("paginates exact matching article totals and excludes archived sources from a
   const second=await s.personalProfile.documents(fixtureCaller(),ws,{filter:"all",days:7,after:first.nextCursor!});expect(second.items).toHaveLength(3);expect(second.nextCursor).toBeNull();expect(new Set([...first.items,...second.items].map(d=>d.documentId)).size).toBe(53);
   await uow.run(r=>r.documents.updateStatus(first.items[0].documentId,"ARCHIVED",fixtureCaller().identity.id));
   await s.personal.put(fixtureCaller(),ws,`favorite:${first.items[0].documentId}`,{favorite:true},0);
-  expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:52,archived:1,favorites:0,unread:52});
+  expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:52,archived:1,unread:52});
   await pool.query("UPDATE knowledge_sources SET status='ARCHIVED',archived_at=NOW(6),archived_by=? WHERE id=?",[fixtureCaller().identity.id,source.sourceId]);
   expect((await s.personalProfile.get(fixtureCaller(),ws,7)).counts).toMatchObject({articles:0,archived:53,folders:0,unread:0});
   expect((await s.personalProfile.documents(fixtureCaller(),ws,{filter:"archived",days:7})).total).toBe(53);

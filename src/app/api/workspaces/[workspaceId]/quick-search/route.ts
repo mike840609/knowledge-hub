@@ -12,7 +12,6 @@ export async function GET(request: Request, context: { params: Promise<{ workspa
   try {
     const model = await getSearchPageModel(workspaceId, {
       q,
-      scope: "workspace",
       sourceId: null,
       includeArchived: false,
       page: 1,

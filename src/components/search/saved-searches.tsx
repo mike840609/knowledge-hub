@@ -54,7 +54,7 @@ export function SavedSearches({ workspaceId }: { workspaceId: string }) {
     if (!state) return;
     if (!name.trim() || name.length > 80) { setError("Enter a name of up to 80 characters."); return; }
     if(editing) { void update(state.searches.map(s => s.id === editing ? {...s, name: name.trim()} : s), "Saved search renamed."); return; }
-    const filters: SavedSearchFilters = { q: params.get("q") ?? "", scope: params.get("scope") === "all" ? "all" : "workspace", source: params.get("scope") === "all" ? "" : params.get("source") ?? "", path: params.get("path") ?? "", from: params.get("from") ?? "", to: params.get("to") ?? "", offset: params.get("offset") ?? "0", sort: params.get("sort") ?? "relevance", archived: params.get("archived") === "1" };
+    const filters: SavedSearchFilters = { q: params.get("q") ?? "", scope: "workspace", source: params.get("source") ?? "", path: params.get("path") ?? "", from: params.get("from") ?? "", to: params.get("to") ?? "", offset: params.get("offset") ?? "0", sort: params.get("sort") ?? "relevance", archived: params.get("archived") === "1" };
     void update([...state.searches, { id: crypto.randomUUID(), name: name.trim(), filters }], "Search saved.");
   }
   // A rename left half done does not wait behind a closed popover: the next name typed would rename that search.

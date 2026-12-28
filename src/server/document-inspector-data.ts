@@ -45,7 +45,6 @@ function folderOf(tree: readonly KnowledgeTreeItem[], documentId: string): { id:
  */
 export function documentInspectorData(input: {
   workspaceId: string;
-  workspaceName: string | undefined;
   sourceId: string;
   sourceName: string | undefined;
   sourcePath: string | null | undefined;
@@ -67,7 +66,6 @@ export function documentInspectorData(input: {
   const { workspaceId, sourceId, documentId, linkView, canCreate } = input;
   return {
     workspaceId,
-    workspaceName: input.workspaceName ?? workspaceId,
     sourceId,
     sourceName: input.sourceName ?? sourceId,
     sourcePath: input.sourcePath,

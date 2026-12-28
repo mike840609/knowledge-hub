@@ -109,7 +109,6 @@ export default async function KnowledgeDocumentPage({
 
   const inspectorData = documentInspectorData({
     workspaceId,
-    workspaceName: shell?.workspace.name,
     sourceId,
     sourceName: explorer?.source.name,
     sourcePath: model.sourcePath,

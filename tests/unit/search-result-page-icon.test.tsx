@@ -19,7 +19,7 @@ function hit(pageIcon: string | null): KnowledgeSearchRow {
 }
 
 const render = (row: KnowledgeSearchRow) => renderToStaticMarkup(
-  <SearchResultRow hit={row} terms={[]} includeArchived={false} showWorkspace={false} />,
+  <SearchResultRow hit={row} terms={[]} includeArchived={false} />,
 );
 
 it("shows the document's page icon when it has one", () => {

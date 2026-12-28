@@ -14,7 +14,7 @@ type Services = ReturnType<typeof ApplicationServicesFn>;
 const WORKSPACE_ID = "0199f400-0000-7000-8000-0000000004b1";
 const caller = callerFromIdentity({ id: "0199f400-0000-7000-8000-0000000004b2", emp_id: "P4-READ", name: "Reader", org_code: "HRSD" });
 const navigationItem = { id: WORKSPACE_ID, name: "Workspace", type: "PERSONAL" as const, lifecycleState: "ACTIVE" as const };
-const baseInput = { q: "needle", scope: "workspace" as const, sourceId: null, includeArchived: false, page: 1 };
+const baseInput = { q: "needle", sourceId: null, includeArchived: false, page: 1 };
 
 function fakeServices(overrides: {
   workspaceState?: () => Promise<unknown>;

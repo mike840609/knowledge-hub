@@ -1,10 +1,10 @@
 import type { ReadingActivity } from "./reading-activity";
-export const PROFILE_DOCUMENT_FILTERS = ["all", "synced", "notes", "agent", "agent-unviewed", "favorites", "unread", "archived", "added", "updated", "recent-archived"] as const;
+export const PROFILE_DOCUMENT_FILTERS = ["all", "synced", "notes", "agent", "agent-unviewed", "unread", "archived", "added", "updated", "recent-archived"] as const;
 export type ProfileDocumentFilter = typeof PROFILE_DOCUMENT_FILTERS[number];
 export const PROFILE_SYNC_FILTERS = ["folders", "successful", "failed", "pending"] as const;
 export type ProfileSyncFilter = typeof PROFILE_SYNC_FILTERS[number];
 export type ProfilePeriod = 7 | 30;
-export type ProfileCounts = { articles: number; synced: number; notes: number; agent: number; agentBrowsed: number; archived: number; folders: number; favorites: number; unread: number; browsed: number; syncedBrowsed: number };
+export type ProfileCounts = { articles: number; synced: number; notes: number; agent: number; agentBrowsed: number; archived: number; folders: number; unread: number; browsed: number; syncedBrowsed: number };
 export type ProfileChanges = { added: number; updated: number; archived: number };
 export type ProfileSyncCounts = { successful: number; failed: number; neverSynced: number; pending: number };
 export type ProfileSource = { sourceId: string; name: string; articles: number; viewed: number; lastSyncedAt: string | null };

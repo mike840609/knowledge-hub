@@ -12,7 +12,6 @@ const AUTHORIZATION_NOT_FOUND_CODES = ["WORKSPACE_NOT_FOUND", "WORKSPACE_ACCESS_
 
 export type SearchPageInput = SearchFilterInput & {
   q: string;
-  scope: "workspace" | "all";
   sourceId: string | null;
   includeArchived: boolean;
   page: number;
@@ -58,7 +57,7 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   );
   const base = { ...input, workspaceId, workspaceName: workspace.name, isPersonal: workspace.type === "PERSONAL", sources };
   // Content presence matters only for an empty personal search, not every live query.
-  const emptyState = async () => mode === "page" && workspace.type === "PERSONAL" && input.scope === "workspace"
+  const emptyState = async () => mode === "page" && workspace.type === "PERSONAL"
     ? { hasDocuments: (await services.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true })).length > 0 }
     : {};
   try {
@@ -67,13 +66,13 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
     const result = await services.search.search(caller, {
       ...input,
       q: input.q,
-      scope: input.scope === "all" ? { kind: "all" } : { kind: "workspace", workspaceId },
-      sourceId: input.scope === "all" ? null : input.sourceId,
+      scope: { kind: "workspace", workspaceId },
+      sourceId: input.sourceId,
       includeArchived: input.includeArchived,
       page: input.page,
       ...(mode === "palette" ? { palette: true } : {}),
     });
-    if (input.scope === "workspace" && input.q.trim()) await recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search");
+    if (input.q.trim()) await recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search");
     if (!result.hits.length) return { ...base, ...(!result.tooLong ? await emptyState() : {}), result, timedOut: false };
     const grouped = new Map<string, string[]>();
     for (const hit of result.hits) {

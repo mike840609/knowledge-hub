@@ -5,7 +5,7 @@ vi.mock("@/server/composition", () => ({ applicationServices: vi.fn() }));
 import { applicationServices } from "@/server/composition";
 import { getSearchPageModel } from "@/server/search-read";
 const listDocuments = vi.fn(), search = vi.fn(), listChains = vi.fn();
-const input = { q: "needle", scope: "workspace" as const, sourceId: null, includeArchived: false, page: 1 };
+const input = { q: "needle", sourceId: null, includeArchived: false, page: 1 };
 const emptyResult = { terms: ["needle"], hits: [], page: 1, hasNext: false, tooLong: false };
 beforeEach(() => {
   vi.clearAllMocks(); listDocuments.mockResolvedValue([]); search.mockResolvedValue(emptyResult);
@@ -44,9 +44,7 @@ it("avoids an extra document-list query for successful live search results", asy
   expect(listChains).toHaveBeenCalledWith(["doc"], "notes");
   expect(listDocuments).not.toHaveBeenCalled();
 });
-it("does not inspect local content for all-workspace queries or search errors", async () => {
-  await getSearchPageModel("ws", { ...input, scope: "all" });
-  expect(listDocuments).not.toHaveBeenCalled();
+it("does not inspect local content on search errors", async () => {
   search.mockRejectedValueOnce(new SearchTimeoutError());
   expect(await getSearchPageModel("ws", input)).toMatchObject({ timedOut: true });
   expect(listDocuments).not.toHaveBeenCalled();
