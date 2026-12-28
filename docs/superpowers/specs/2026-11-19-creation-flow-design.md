@@ -72,7 +72,9 @@ decides each and amends the design-language contract. Nothing stored changes.
      nobody, and leaving cancelled the 30-second refresh: the sidebar and
      Home's Recent kept the old title until a reload. The title is now written
      into the trees then, too, and the page the reader went to is refreshed
-     once, after the last save. Only a title that the rest of the Hub has not
+     once, after the last save and once the page's recovery draft is cleared:
+     Home lists a page that has a draft under Drafts, not in Recent, and a
+     refresh sent beside the clearing now and then found it there. Only a title that the rest of the Hub has not
      shown yet causes this; leaving after writing makes no extra request.
 5. **One name, one hint.**
    - **The button.** Home's button reads **Create document**, the name the

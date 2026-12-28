@@ -22,11 +22,18 @@ async function open(page: Page, href: string, name: string) {
   await expect(tree(page).getByRole("link", { name })).toBeVisible(ROUND_TRIP);
   await editable(page);
 }
-/** Holds the page's saves back, so that they end after it was left. */
-const slowSaves = (page: Page, documentId: string) => page.route(`**/api/documents/${documentId}`, async (route) => {
-  if (route.request().method() === "PATCH") await new Promise((resolve) => setTimeout(resolve, 1_500));
-  await route.continue();
-});
+const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Holds the page's saves back, so that they end after it was left, and the clearing of its recovery draft after them. */
+async function slowSaves(page: Page, documentId: string) {
+  await page.route(`**/api/documents/${documentId}`, async (route) => {
+    if (route.request().method() === "PATCH") await later(1_500);
+    await route.continue();
+  });
+  await page.route("**/api/workspaces/*/personal", async (route) => {
+    if (route.request().method() === "PUT" && (route.request().postDataJSON() as { value: unknown }).value === null) await later(500);
+    await route.continue();
+  });
+}
 async function renameAndSave(page: Page, documentId: string, to: string) {
   const saved = page.waitForResponse((response) => response.request().method() === "PATCH" && response.url().endsWith(documentId));
   await title(page).fill(to);
@@ -45,6 +52,8 @@ test("a page renamed and left at once has its new title in the sidebar and in Re
   await expect(recent(page).getByText(now)).toBeVisible(ROUND_TRIP);
   await expect(tree(page).getByRole("link", { name: now })).toBeVisible(ROUND_TRIP);
   await expect(page.getByText(was)).toHaveCount(0);
+  // It is saved, so it is nobody's draft: Home lists a page with one under Drafts only.
+  await expect(page.getByRole("region", { name: "Drafts", exact: true }).getByText(now)).toHaveCount(0);
 });
 
 test("so has a page left for another document", async ({ page }) => {

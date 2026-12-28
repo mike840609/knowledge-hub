@@ -2023,12 +2023,12 @@ before pushing, and the destination (`useRefreshOnArrival` in
 there is no navigation left to race. Saving and creating a document both work
 this way.
 An open document that was renamed and then left is the one other case: it
-refreshes from its own unmount, once its last save has ended. The page it was
-left for has replaced it by then. Measured 2026-12-28 in a production build: a
+refreshes from its own unmount, once its last save has ended and its recovery
+draft is cleared. The page it was left for has replaced it by then. Measured 2026-12-28 in a production build: a
 refresh sent 0 to 400 ms after a push, also one to a route that redirects, left
 nobody on the page they came from (0 of 100), and neither did a rename followed
 at once by creating a document, archiving, or going on to a second page
-(0 of 75).
+(0 of 78).
 
 **Undo is offered only where a reverse operation already exists.** An "Undo"
 that cannot restore the previous state is a lie. Archiving a workspace,

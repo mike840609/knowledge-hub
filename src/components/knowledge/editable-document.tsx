@@ -249,8 +249,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
    * Once the page is left, nobody waits for its next refresh: Home and the pages kept for the browser's Back would go
    * on with the old title. Only for a title, so that leaving after writing stays free of page traffic.
    */
-  function refreshTitleElsewhere() {
-    if (knownTitle.current !== shownTitle.current) refreshMetadata();
+  async function refreshTitleElsewhere() {
+    if (knownTitle.current === shownTitle.current) return;
+    // The save clears the page's recovery draft as it ends, and Home lists a page that has one under Drafts only.
+    await persistent.current?.flush();
+    refreshMetadata();
   }
 
   /** What the page shows of a revision this editor just saved, by typing or by importing a file. */
@@ -330,7 +333,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       rememberReplacement(expected, saved.revisionId);
       if (!alive.current) {
         recordTitle(saved.title);
-        refreshTitleElsewhere();
+        void refreshTitleElsewhere();
         return;
       }
       const next = { title: titleFieldValue({ ...saved, metadataTitle: saved.metadata.title }), markdown: saved.markdown };
