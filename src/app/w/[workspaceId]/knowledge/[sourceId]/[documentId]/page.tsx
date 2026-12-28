@@ -16,7 +16,7 @@ import { DocumentPosition } from "@/components/knowledge/document-position";
 import { DocumentViewer } from "@/components/knowledge/document-viewer";
 import { BacklinksFooter } from "@/components/knowledge/backlinks-footer";
 import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
-import { StatusMessage } from "@/components/ui/status-message";
+import { NotFoundMessage } from "@/components/shell/not-found-message";
 import { contentOwnsTitle as ownsTitle } from "@/lib/authored-title";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
 import { extractOutline } from "@/shared/markdown/outline";
@@ -35,21 +35,11 @@ export default async function KnowledgeDocumentPage({
   let revisionNo: number | undefined;
   if (query?.revision !== undefined) {
     if (!/^[0-9]+$/.test(query.revision)) {
-      return (
-        <StatusMessage
-          title="Not found or no access"
-          description="This content does not exist or you do not have access to it."
-        />
-      );
+      return <NotFoundMessage />;
     }
     const parsed = Number(query.revision);
     if (!Number.isSafeInteger(parsed) || parsed < 1) {
-      return (
-        <StatusMessage
-          title="Not found or no access"
-          description="This content does not exist or you do not have access to it."
-        />
-      );
+      return <NotFoundMessage />;
     }
     revisionNo = parsed;
   }
@@ -67,12 +57,7 @@ export default async function KnowledgeDocumentPage({
   ]);
   if (!model) {
     if (!includeArchived) await redirectToArchived(documentId, (found) => found.workspaceId === workspaceId && found.sourceId === sourceId);
-    return (
-      <StatusMessage
-        title="Not found or no access"
-        description="This content does not exist or you do not have access to it."
-      />
-    );
+    return <NotFoundMessage />;
   }
 
   const { view, selectedRevision } = model;

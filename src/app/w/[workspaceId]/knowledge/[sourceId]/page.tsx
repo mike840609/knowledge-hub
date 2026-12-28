@@ -2,11 +2,10 @@ import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { FileText } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { findFirstReadableDocument, findNearestReadableDocument } from "@/lib/knowledge-navigation";
 import { getKnowledgeExplorerModel } from "@/server/knowledge-read";
 import { buttonClasses } from "@/components/ui/button";
-import { StatusMessage } from "@/components/ui/status-message";
 import { RefreshOnArrival } from "@/components/shell/refresh-on-arrival";
 
 export const metadata = { title: "Knowledge" };
@@ -23,16 +22,7 @@ export default async function SourceKnowledgePage({
   const includeArchived = query?.includeArchived === "true";
   const archivedSuffix = includeArchived ? "?includeArchived=true" : "";
   const model = await getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived });
-  if (!model) {
-    return (
-      <div className="flex min-h-full flex-col justify-center">
-        <StatusMessage
-          title="Not found or no access"
-          description="This content does not exist or you do not have access to it."
-        />
-      </div>
-    );
-  }
+  if (!model) notFound();
   // `near` is a document archived a moment ago: only the tree with archived ones knows where it stood. It is a
   // navigation input, looked up in what this reader may list anyway.
   const near = typeof query?.near === "string" ? query.near : null;

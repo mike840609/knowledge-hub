@@ -211,6 +211,33 @@ describe("the Task export setup page", () => {
     expect(container.querySelector("form")).not.toBeNull();
   });
 
+  describe("Add a machine and the keyboard (2026-12-28-ui-review-third-round-design.md, part 4)", () => {
+    const named = (name: string) => [...container.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    const open = async () => { render([binding]); named("Add a machine").focus(); await act(async () => { named("Add a machine").click(); }); };
+    const escape = (init: KeyboardEventInit = {}) => act(async () => { container.querySelector("#task-export-label")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init })); });
+
+    it("takes the focus into the field, and gives it back on Cancel", async () => {
+      await open();
+      expect(document.activeElement?.id).toBe("task-export-label");
+      await act(async () => { named("Cancel").click(); });
+      expect(container.querySelector("form")).toBeNull();
+      expect(document.activeElement).toBe(named("Add a machine"));
+    });
+    it("closes on Escape, but not on the one that ends a composition", async () => {
+      await open();
+      await escape({ isComposing: true });
+      expect(container.querySelector("form")).not.toBeNull();
+      await escape();
+      expect(container.querySelector("form")).toBeNull();
+      expect(document.activeElement).toBe(named("Add a machine"));
+    });
+    it("does not take the focus, or offer Cancel, where the form is the first step of the page", () => {
+      render([]);
+      expect(document.activeElement).toBe(document.body);
+      expect(named("Cancel")).toBeUndefined();
+    });
+  });
+
   it("keeps the first binding's setup line in its step after the page refreshes with that binding", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId: "b1", token: "khx_secret" }), { status: 201 })));
     render([]);

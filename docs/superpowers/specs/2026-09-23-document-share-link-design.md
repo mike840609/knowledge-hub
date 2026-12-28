@@ -197,6 +197,7 @@ GET /s/:token (server component, outside /w/ layout)
        │    `recordView: false` and passes through; the page itself was the read)
        └─ Return { title, markdown, metadata, revisionId, sharedByName, updatedAt, expiresAt }  (metadata since 2026-11-17, §5.3)
   → Any error → uniform page (§6.3), HTTP 404
+       (2026-12-28: except that no database connection could be had → "temporarily unavailable", 500)
 ```
 
 `readShared` takes **no caller**, and never calls `workspaceAccess.requireMembership`. It must be the **only** content-returning method without a caller in the codebase, tested under §13.
@@ -231,6 +232,8 @@ Missing, revoked, expired, archived, or no-longer-authorized links use the same 
 This link is unavailable
 It may have expired, been revoked, or never existed. Contact the person who shared it if you need the document.
 ```
+
+*(Amended 2026-12-28)* When no database connection can be had, no link has been looked up: the page then says it is temporarily unavailable, the same for every token (`2026-12-28-ui-review-third-round-design.md` §1).
 
 Follow Phase 2.5 §24.1's non-disclosure rule. Anonymous response differences must not distinguish formerly valid from never-existing links.
 

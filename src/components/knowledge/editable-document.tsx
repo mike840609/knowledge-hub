@@ -16,7 +16,7 @@ import { DocumentDetailClient } from "./document-inspector";
 import { OwnerReviewPanel } from "./owner-review-panel";
 import type { ReviewArrival } from "@/modules/knowledge/domain/document-review";
 import { AutosaveIndicator } from "./autosave-indicator";
-import { EditingNotice } from "./editing-notice";
+import { EditingNotice, useOffline } from "./editing-notice";
 import { ReadRevisionMarker } from "./read-revision-marker";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -720,6 +720,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   if (failure) signInFailure.current = isSignInExpired(failure) ? failure : null;
   else if (writer?.status === "saved" || writer?.status === "pending") signInFailure.current = null;
   const error = failure ?? signInFailure.current;
+  // A failed save that is being tried again says so once, and goes on saying it through each attempt rather than
+  // leaving and returning every few seconds (2026-12-28-ui-review-third-round-design.md, part 5).
+  const offline = useOffline();
+  const heldWaiting = useRef(false);
+  if (writer?.error) heldWaiting.current = writer.retrying;
+  else if (writer?.status === "saved" || writer?.status === "pending") heldWaiting.current = false;
+  const waiting = heldWaiting.current;
   const conflict = error?.code === "REVISION_CONFLICT";
   // The page was locked while this editor was open (page lock design): its next save was refused. The text stays
   // here and in the drafts, and the editor stops taking more of it, since none of it could be saved.
@@ -918,6 +925,15 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     setComparison({ title: storedTitle(mine), markdown: mine.markdown });
   }
 
+  const downloadChanges = (
+    <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
+      flushEditor();
+      const value = queue.current!.current;
+      const output = await buildRecoveryMarkdown({ title: storedTitle(value), markdown: value.markdown, metadata: currentMetadata.current });
+      downloadMarkdown(output.title, output.markdown, { recovery: output.recovery });
+    }}>Download my changes</Button>
+  );
+
   const article = <>
     <RenameImpact documentId={detail.inspectorData.documentId} previous={linkedTitle} title={displayTitle} saved={savedTitle}
       onAnswered={title => {
@@ -926,14 +942,25 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         metadataDirty.current = true;
         refreshMetadata();
       }} />
-    {editable && <EditingNotice userId={userId} documentId={detail.inspectorData.documentId} />}
+    {editable && <EditingNotice userId={userId} documentId={detail.inspectorData.documentId} offline={offline} willSave={!recovery && (!error || waiting)} />}
     {recovery && <p role="status" className="mb-3 text-body-sm">
       This document changed while you were away. Saving is paused. Preview the draft to restore it or save a copy.{" "}
       <Button variant="link" onClick={() => setDiscarding(true)}>Discard recovered changes</Button>
     </p>}
     {recovery === "stale" && recoveryMetadata === "loading" ? <p role="status" className="mb-3 text-body-sm">Loading the draft's original metadata…</p> : null}
     {recovery === "stale" && recoveryMetadata === "unavailable" ? <p role="status" className="mb-3 text-body-sm">The draft's original metadata is unavailable; the download uses metadata from the latest saved version.</p> : null}
-    {error && <div className="mb-3">
+    {/* Offline, the notice above has said it all: only the download is left to offer. */}
+    {waiting && <div className="mb-3">
+      {!offline && <p role="alert" className="mb-1 text-body-sm">Couldn&apos;t save just now. Your text is kept here. Trying again automatically.</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {!offline && <>
+          <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>
+          <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
+        </>}
+        {downloadChanges}
+      </div>
+    </div>}
+    {error && !waiting && <div className="mb-3">
       {/* A conflict is said once, in the reader's words; the server's wording would say it again. */}
       <GovernanceError error={conflict ? { ...error, message: "Someone updated this document." }
         : archivedOut ? { ...error, message: "This page was archived while you were editing." }
@@ -942,7 +969,6 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       {lockedOut || archivedOut ? <p className="text-body-sm">Your text is still here and has not been saved. {lockedOut ? "Unlock" : "Restore"} the page to save it, or download your changes.</p> : null}
       {reopened && !lockedOut && !archivedOut ? <p className="text-body-sm">The page is {reopened} now, but your text has not been saved.</p> : null}
       {signedOut ? <p className="text-body-sm">Your text is kept here. Saving goes on when you come back to this tab.</p> : null}
-      {writer?.retrying ? <p className="text-body-sm">Your text is kept here. Trying again automatically.</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         {(lockedOut || archivedOut) && <Button variant="secondary" disabled={!writable || reopening} onClick={() => void reopenAndSave()}>{lockedOut ? "Unlock and save" : "Restore and save"}</Button>}
         {!conflict && <Button variant="link" disabled={!writable || reopening} onClick={() => void writer?.retry()}>Retry save</Button>}
@@ -951,18 +977,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       </div>
       <GovernanceError error={notReopened} />
     </div>}
-    {(error || recovery) && <div className="flex flex-wrap items-center gap-2">
+    {((error && !waiting) || recovery) && <div className="flex flex-wrap items-center gap-2">
       {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>
         {recovery ? "Preview draft" : "Compare changes"}
       </Button>}
-      <Button variant="link" disabled={recovery === "stale" && recoveryMetadata === "loading"} onClick={async () => {
-        flushEditor();
-        const value = queue.current!.current;
-        const output = await buildRecoveryMarkdown({ title: storedTitle(value), markdown: value.markdown, metadata: currentMetadata.current });
-        downloadMarkdown(output.title, output.markdown, { recovery: output.recovery });
-      }}>Download my changes</Button>
+      {downloadChanges}
     </div>}
-    {(error || recovery) && resolved.title ? <p className="mb-3 text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading this draft to restore it accurately.</p> : null}
+    {((error && !waiting) || recovery) && resolved.title ? <p className="mb-3 text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading this draft to restore it accurately.</p> : null}
     {failed && <p role="status" className="mb-3 text-body-sm">Rendered editing is unavailable. You can continue in Markdown.</p>}
     <div ref={pressArea} data-tab-stays="" onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {
       composing.current = false;
