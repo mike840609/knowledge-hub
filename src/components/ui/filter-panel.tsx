@@ -66,7 +66,7 @@ export function FilterPanel({ label, group, state, display = false, children }: 
   }, []);
   return (
     <details ref={ref} name={group} className={`sm:relative ${display ? "ml-auto" : ""}`}>
-      <summary className={buttonClasses({ variant: state ? "soft" : "quiet", className: "select-none before:hidden" })}>
+      <summary className={buttonClasses({ variant: state ? "soft" : "quiet", className: "select-none before:hidden max-sm:gap-1 max-sm:px-2" })}>
         {display ? <SlidersHorizontal size={14} aria-hidden="true" /> : null}
         <span>{label}{state ? <span className="sr-only">, {state}</span> : null}</span>
         {display ? null : <ChevronDown size={14} className="text-kh-text-muted" aria-hidden="true" />}

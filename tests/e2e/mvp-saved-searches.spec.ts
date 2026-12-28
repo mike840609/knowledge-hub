@@ -2,7 +2,7 @@ import { test, expect } from "./fixtures/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import { comparisonDir } from "./fixtures/ui-comparisons";
-test("personal saved search save, reload, reopen, rename, conflict and delete", async ({page, request}) => {
+test("personal saved search save, reload, reopen, rename, conflict, delete and undo", async ({page, request}) => {
  const nav = await (await request.get("/api/workspaces")).json();
  const ws = nav.items.find((w:{type:string}) => w.type === "PERSONAL").id;
  const endpoint = `/api/workspaces/${ws}/saved-searches`;
@@ -40,6 +40,13 @@ test("personal saved search save, reload, reopen, rename, conflict and delete", 
  await expect(region.getByRole("alert")).toContainText("Latest searches loaded");
  await expect(region.getByRole("link",{name:"Other session",exact:true})).toBeVisible();
  await page.screenshot({path:path.join(output,"conflict.png"),fullPage:true,animations:"disabled"});
+ await region.getByRole("button",{name:"Delete Other session",exact:true}).click();
+ await expect(region.getByRole("link",{name:"Other session",exact:true})).toHaveCount(0);
+ await page.getByRole("button",{name:"Undo",exact:true}).click();
+ await expect(page.getByText("Saved search restored.",{exact:true})).toBeVisible();
+ await page.reload();
+ await open.click();
+ await expect(region.getByRole("link",{name:"Other session",exact:true})).toBeVisible();
  await region.getByRole("button",{name:"Delete Other session",exact:true}).click();
  await expect(region.getByRole("link",{name:"Other session",exact:true})).toHaveCount(0);
  await page.reload();await open.click();await expect(region.getByText("Save a query and its filters to reopen it here.")).toBeVisible();await expect(region.getByRole("link")).toHaveCount(0);
