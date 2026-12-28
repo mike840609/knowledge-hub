@@ -87,6 +87,7 @@ make test-mermaid-assumptions
 | 留言錨點與擁有者討論 | [規格](../../docs/superpowers/specs/2026-10-13-review-anchors-and-owner-threads-design.md) | — | 可在表格儲存格與程式碼留言；無法留言的選取會說明原因；擁有者可發起討論；callout、task list 或 footnote 不再停用留言。 |
 | 已儲存的分享 | [規格](../../docs/superpowers/specs/2026-10-12-saved-shares-design.md) | [計畫](../../docs/superpowers/plans/2026-10-12-saved-shares.md) | 保存別人分享的文章連結，可跨裝置使用；與最愛分開，閱讀權限仍由原分享連結控制。 |
 | 個人與分享短網址 | [規格](../../docs/superpowers/specs/2026-12-26-compact-urls-design.zh-TW.md) | — | 網址格式、私人與分享範圍、相容性及分批上線。 |
+| 來源頁面上的 Source health | [規格](../../docs/superpowers/specs/2026-12-27-source-health-section-design.md) | — | 顯示位置、載入方式，以及舊網址導向何處。 |
 | 新文件的標題與位置 | [規格](../../docs/superpowers/specs/2026-12-27-new-document-titles-and-places-design.md) | — | 「Untitled」只作提示、標題優先順序、文件建立的位置，以及如何收回誤建的文件。 |
 | 改名時更新連結 | [規格](../../docs/superpowers/specs/2026-12-27-rename-updates-links-design.md) | [計畫](../../docs/superpowers/plans/2026-12-27-rename-updates-links.md) | 改名弄斷了哪些 `[[標題]]` 連結、如何把新標題寫進那些頁面，以及哪些無法更新。 |
 | Updates、Copy for Agent、Knowledge 與分享的歸屬 | [規格](../../docs/superpowers/specs/2026-12-27-page-homes-design.md) | — | Updates 歸 Sources、Copy for Agent 歸 Agents、`/knowledge` 導向 Home，指名分享與儲存的分享並列。 |

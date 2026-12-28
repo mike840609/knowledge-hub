@@ -121,6 +121,9 @@ Home shows the latest 3 batches, at most 5 articles each. Full Updates uses curs
 
 ### Source health
 
+*Amended 2026-12-27:* it is a section of the Source's own page
+([Source health section](2026-12-27-source-health-section-design.md)).
+
 Source detail provides Health, collecting current documents' unresolved links and latest valid import warnings.
 Each item opens its article and shows reason/relative path. Diagnostics neither block ordinary reading nor automatically edit sources.
 Paginate and batch-query existing links/warnings; avoid reparsing every Markdown body on Home.

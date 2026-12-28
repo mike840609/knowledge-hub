@@ -27,12 +27,15 @@ test("folder preview → durable result → revision-aware personal reading", as
   await page.goto(`/w/${ws}/sources`);
   await page.setViewportSize({width:390,height:844});
   await expect(page.getByText("Last synced", {exact:false}).first()).toBeVisible();
-  // Source health is each folder's own page; the old overview lands on Sources' synced folders (2026-12-24-page-merges-design.md §3).
+  // Source health is a section of each folder's page; the old overview lands on Sources' synced folders (2026-12-24-page-merges-design.md §3).
   await page.goto(`/w/${ws}/sources/health`);
   await expect(page).toHaveURL(new RegExp(`/w/${ws}/sources\\?sync=folders$`));
   await page.locator("a[data-list-row]").filter({hasText:"Reading workflow"}).click();
-  await page.getByRole("link", {name:"Check source health"}).click();
-  await expect(page).toHaveURL(new RegExp(`/sources/${source}/health$`));
+  const health = page.getByRole("region", {name:"Source health", exact:true});
+  await expect(health.getByText(/No link issues or recorded import warnings\.|No issues found|Cannot resolve|Multiple articles match|warnings without/).first()).toBeVisible();
+  await page.goto(`/w/${ws}/sources/${source}/health`);
+  await expect(page).toHaveURL(new RegExp(`/w/${ws}/sources/${source}#source-health$`));
+  await expect(health).toBeInViewport();
   await page.goto(`/w/${ws}/sources/${source}/update`);
   await page.getByText("Excluded paths", {exact:true}).click();
   await page.getByRole("textbox",{name:"One file or folder path per line, relative to the selected folder"}).fill("private");

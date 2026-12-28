@@ -6,6 +6,7 @@ vi.mock("next/navigation", () => ({ redirect: (to: string) => { redirected.to = 
 
 import ProfileSyncRedirect from "@/app/w/[workspaceId]/profile/sync/page";
 import SourceHealthRedirect from "@/app/w/[workspaceId]/sources/health/page";
+import SourceHealthSectionRedirect from "@/app/w/[workspaceId]/sources/[sourceId]/health/page";
 import LinkCheckPage from "@/app/w/[workspaceId]/link-check/page";
 import KnowledgePage from "@/app/w/[workspaceId]/knowledge/page";
 
@@ -46,5 +47,15 @@ describe("Source health and Link check", () => {
 
   it("go straight there from /link-check, not through /sources/health", async () => {
     expect(await landing(() => LinkCheckPage({ params }))).toBe("/w/ws/sources?sync=folders");
+  });
+});
+
+describe("A Source's own health page", () => {
+  const source = Promise.resolve({ workspaceId: "ws", sourceId: "s1" });
+  const open = (after?: string | string[]) => landing(() => SourceHealthSectionRedirect({ params: source, searchParams: Promise.resolve({ after }) }));
+  it("lands on the section, at the same place in the list", async () => {
+    expect(await open()).toBe("/w/ws/sources/s1#source-health");
+    expect(await open("link:doc:00000003")).toBe("/w/ws/sources/s1?after=link%3Adoc%3A00000003#source-health");
+    expect(await open(["a", "b"])).toBe("/w/ws/sources/s1#source-health");
   });
 });

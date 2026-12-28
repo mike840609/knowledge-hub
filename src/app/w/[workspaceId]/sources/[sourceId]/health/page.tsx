@@ -1,22 +1,13 @@
-import { TabTitle } from "@/components/shell/tab-title";
-import { notFound } from "next/navigation";
-import { getSourceHealth } from "@/server/source-health";
-import { SourceHealth } from "@/components/sources/source-health";
-export default async function HealthPage({
-  params,
-  searchParams,
-}: {
+import { workspacePath } from "@/lib/hub-paths";
+import { redirect } from "next/navigation";
+
+/** Source health is a section of the Source's page (2026-12-27-source-health-section-design.md); an old link, its place in the list kept, lands on it. */
+export default async function SourceHealthRedirect({ params, searchParams }: {
   params: Promise<{ workspaceId: string; sourceId: string }>;
-  searchParams: Promise<{ after?: string }>;
+  searchParams: Promise<{ after?: string | string[] }>;
 }) {
   const { workspaceId, sourceId } = await params;
   const { after } = await searchParams;
-  const model = await getSourceHealth(workspaceId, sourceId, after);
-  if (!model) notFound();
-  return (
-    <div className="kh-page pb-6">
-      <TabTitle name={`Source health: ${model.sourceName}`} />
-      <SourceHealth model={model} />
-    </div>
-  );
+  const query = typeof after === "string" && after ? `?${new URLSearchParams({ after })}` : "";
+  redirect(workspacePath(workspaceId, `/sources/${encodeURIComponent(sourceId)}${query}#source-health`));
 }

@@ -1,16 +1,21 @@
 import { workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import type { SourceHealthPage } from "@/modules/sources/application/get-source-health";
-import { PageHeader } from "@/components/shell/page-header";
 import { CopySourcePath } from "@/components/knowledge/copy-source-path";
-export function SourceHealth({ model }: { model: SourceHealthPage }) {
+
+/** The Source page's health section below its heading. `firstHref` leads back to the first issues, from a later page or a place in the list that is gone. */
+export function SourceHealth({ model, firstHref }: { model: SourceHealthPage | null; firstHref?: string }) {
+  const first = firstHref ? <Link className="rounded-md text-body text-kh-link kh-focus-ring" href={firstHref}>First issues</Link> : null;
+  if (!model) {
+    return (
+      <div className="flex flex-col items-start gap-2">
+        <p role="alert" className="text-body text-kh-danger">Source health could not be checked. {firstHref ? "Start again from the first issues." : "Reload the page to try again."}</p>
+        {first}
+      </div>
+    );
+  }
   return (
-    <div className="flex flex-col gap-5">
-      <PageHeader
-        location={model.sourceName}
-        locationHref={workspacePath(model.workspaceId, `/sources/${model.sourceId}`)}
-        title="Source health"
-      />
+    <div className="flex flex-col gap-3">
       {model.indexIncomplete ? (
         <p role="status" className="text-body text-kh-text-muted">
           Link checks are incomplete because some workspace indexes are missing
@@ -46,13 +51,18 @@ export function SourceHealth({ model }: { model: SourceHealthPage }) {
             : "No link issues or recorded import warnings."}
         </p>
       )}
-      {model.nextCursor ? (
-        <Link
-          className="text-kh-link"
-          href={`?after=${encodeURIComponent(model.nextCursor)}`}
-        >
-          Next issues
-        </Link>
+      {first || model.nextCursor ? (
+        <nav aria-label="Source health pages" className="flex gap-4">
+          {first}
+          {model.nextCursor ? (
+            <Link
+              className="rounded-md text-body text-kh-link kh-focus-ring"
+              href={`${workspacePath(model.workspaceId, `/sources/${model.sourceId}`)}?after=${encodeURIComponent(model.nextCursor)}#source-health`}
+            >
+              Next issues
+            </Link>
+          ) : null}
+        </nav>
       ) : null}
     </div>
   );
