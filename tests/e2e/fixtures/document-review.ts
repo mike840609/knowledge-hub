@@ -36,3 +36,13 @@ export async function openReviewDiscussions(page: Page) {
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Refresh comments" })).toBeVisible();
 }
+
+/**
+ * Narrows the window to a phone's and opens the comments there. An open rail never turns into a drawer by itself: it steps
+ * aside once the page has seen the new width, and until then the button still says, and opens, the rail.
+ */
+export async function openReviewDrawer(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".kh-review-document")).not.toHaveAttribute("data-review-inline");
+  await openReviewDiscussions(page);
+}
