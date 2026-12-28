@@ -746,6 +746,14 @@ left out `outline-none`, so the browser drew its own black outline on top of
 the themed ring; that one is a visible defect in both themes and neither
 review nor the type checker had any way to see it.
 
+In forced colors, transparent outlines can turn opaque, and a check drawn
+with a background mask can disappear into its box. Keep the solid system
+outline for visible keyboard focus and a dashed outline for the document open
+beside a list. Let the browser draw native checks, including the ones normally
+hidden under filter labels. Only the current tab gets a contrasting underline.
+Use system text colors for masked glyphs such as the editor's task check,
+a disclosure chevron or an external link marker.
+
 A rule stated absolutely and enforced by nothing is a rule that decays at the
 rate people forget it.
 

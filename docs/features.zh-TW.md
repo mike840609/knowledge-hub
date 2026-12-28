@@ -25,6 +25,8 @@
 | **匯出** | 單篇 Markdown 下載、My Space ZIP 匯出，保留目錄與穩定 ID/path manifest |
 | **Agent context** | Copy for Agent 包含討論內容。在 **Find documents** 按 ↓ 進入列表，用空白鍵勾選文件、`Alt+Enter` 預覽。按 **View selected** 可跳到已選文件，即使篩選後看不到該文件也能查看。複製前可先檢查 Markdown。Workspace 範圍的讀取／context API 沿用應用程式的存取規則 |
 
+開啟系統高對比模式後，勾號代表已選取的項目。實線框標示鍵盤焦點，虛線框標示正在側邊預覽的文件。
+
 ### 私人網址與分享網址
 
 預設的個人模式用 `/` 開啟首頁、`/new` 建立筆記、`/d/<短碼>` 開啟文件。

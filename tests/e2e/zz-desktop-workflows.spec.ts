@@ -196,3 +196,40 @@ test("the widest sidebar leaves room for Home actions and the active Agents tab 
     else await expect(control.getByRole("link", { name: "Copy for Agent" })).toBeInViewport({ ratio: 1 });
   }
 });
+
+test("forced colors distinguish checked documents, the preview origin and the current Inbox filter", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await page.setViewportSize({ width: 1440, height: 860 });
+  const workspace = await personalWorkspaceId(page);
+  const { base } = mySpacePaths(workspace);
+  const title = unique("Agenda");
+  await save(page, workspace, title);
+  await page.goto(base + "/agent-context");
+  const field = page.getByLabel("Find documents");
+  await field.fill(title);
+  await field.press("ArrowDown");
+  const box = page.getByRole("checkbox", { name: new RegExp(title) });
+  await expect(box).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(box).toBeChecked();
+  // A check drawn with a background mask becomes the same colour as the box.
+  await expect(box).toHaveCSS("appearance", "auto");
+  await expect(box).toHaveCSS("outline-style", "solid");
+  await expect(field).toHaveCSS("outline-style", "none");
+  await page.keyboard.press("Alt+Enter");
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect(page.locator("[data-peek-origin]")).toHaveCSS("outline-style", "dashed");
+  await page.keyboard.press("Escape");
+  await expect(box).toBeFocused();
+
+  await page.goto(base + "/inbox?kind=mention");
+  const tabs = page.getByRole("group", { name: "Inbox relationships" });
+  const current = tabs.getByRole("button", { name: "Mentions" });
+  const idle = tabs.getByRole("button", { name: "All", exact: true });
+  await expect(current).toHaveAttribute("aria-pressed", "true");
+  await expect(current).not.toHaveCSS("border-bottom-color", await idle.evaluate(el => getComputedStyle(el).borderBottomColor));
+  const unread = page.getByRole("checkbox", { name: "Unread", exact: true });
+  await unread.check();
+  await expect(unread).toBeChecked();
+  await expect(unread).toHaveCSS("opacity", "1");
+});

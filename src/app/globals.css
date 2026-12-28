@@ -728,6 +728,34 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     }
   }
 
+  @media (forced-colors: active) {
+    /* Transparent outlines and borders become visible, while shadows, fills
+       and the masked check disappear. Reserve the solid outline for focus. */
+    .kh-focus-ring:not(:focus-visible) { outline: none; }
+    .kh-focus-ring:focus-visible { outline: 2px solid Highlight; }
+    .kh-focus-ring.ring-inset:focus-visible { outline-offset: -2px; }
+    input[type="checkbox"] { appearance: auto; }
+    input[type="checkbox"]:checked::after { content: none; }
+    /* The editor draws its own task marker. Use system ink for masks
+       that have no native equivalent in the rendered document. */
+    summary::before, .kh-editor li[data-item-type="task"][data-checked="true"]::after {
+      background-color: CanvasText;
+    }
+    .kh-editor a:is([href^="http://"], [href^="https://"], [href^="//"])::after {
+      background-color: LinkText;
+    }
+    input[type="search"]::-webkit-search-cancel-button { background-color: ButtonText; }
+
+    .kh-tab-list > .kh-control { border-bottom-color: Canvas; }
+    .kh-tab-list > .kh-control:is([aria-current="page"], [aria-pressed="true"], [data-active]) {
+      border-bottom-color: Highlight;
+    }
+    .kh-list-page [data-peek-origin] {
+      outline: 1px dashed Highlight;
+      outline-offset: -1px;
+    }
+  }
+
   /* The document pane, not the viewport, decides where the outline goes: the
      primary nav, the explorer and the inspector take a variable share of the
      window, so a viewport breakpoint says nothing about the room the content

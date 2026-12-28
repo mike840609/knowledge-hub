@@ -25,6 +25,8 @@
 | **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
 | **Agent context** | Copy for Agent includes discussions. From **Find documents**, use ↓ to reach the list, Space to select a document and `Alt+Enter` to preview it. **View selected** skips to your choices even when filtered out. Review the Markdown before copying it. Workspace-scoped read/context APIs follow the application's access rules |
 
+With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
+
 ### Private and shared addresses
 
 In the default personal setup, Home is `/`, a new note starts at `/new`, and

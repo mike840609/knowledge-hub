@@ -31,3 +31,5 @@ Arrow keys, Home and End start from the focused discussion. In the split Inbox t
 ## 5. Verification
 
 Exercise normal and wide sidebars, search and preview by pointer and keyboard, archived items, Home with a peek open, and selections inside and outside a filter. Compare desktop captures from the same synthetic workspaces on both revisions. Include light and dark themes and reduced motion.
+
+With forced colors active, check a document and move focus to another. The check should stay visible and the focus outline should move. Open a preview and look for the dashed outline on its original row. In Inbox, the current tab and the Unread check should stay distinct from keyboard focus.
