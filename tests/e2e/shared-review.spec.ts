@@ -2,7 +2,7 @@ import { urlCode } from "../fixtures/url";
 import type { APIRequestContext } from "@playwright/test";
 import { expect, test } from "./fixtures/test";
 import { phase3Origin, phase3NoSessionOrigin, phase3UnconfiguredOrigin, phase3UserId } from "./fixtures/phase3-identities";
-import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
+import { createReviewDocument, openReviewDiscussions, openReviewDrawer, selectPassage } from "./fixtures/document-review";
 
 test("two trusted people use different links for the same discussion", async ({ page, request }) => {
   const doc = await createReviewDocument(request);
@@ -31,8 +31,7 @@ test("two trusted people use different links for the same discussion", async ({ 
   expect(JSON.stringify(result.threads)).not.toContain(phase3UserId("viewer"));
   expect(result.threads).toHaveLength(1);
   await page.screenshot({ path: "/tmp/document-review-desktop.png", fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openReviewDiscussions(page);
+  await openReviewDrawer(page);
   await expect(page.getByRole("dialog").getByRole("button", { name: "Refresh comments" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");

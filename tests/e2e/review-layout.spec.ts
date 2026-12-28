@@ -1,6 +1,6 @@
 import { expect, test } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
-import { createReviewDocument, openReviewDiscussions, selectPassage } from "./fixtures/document-review";
+import { createReviewDocument, openReviewDiscussions, openReviewDrawer, selectPassage } from "./fixtures/document-review";
 import { projectReviewBlocks } from "../../src/modules/knowledge/domain/review-anchor";
 
 test("shared comments follow passage order and the selected card stays beside its highlight", async ({ page, request }) => {
@@ -152,8 +152,7 @@ test("comments stay compact until a reply is requested on desktop and mobile", a
   await thread.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(thread.getByRole("textbox")).toHaveCount(0);
   await page.screenshot({ path: "/tmp/document-review-refined-desktop.png", fullPage: true });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openReviewDiscussions(page);
+  await openReviewDrawer(page);
   const drawer = page.getByRole("dialog");
   await expect(drawer).toHaveCSS("opacity", "1");
   await expect(drawer.getByRole("textbox")).toHaveCount(0);
@@ -289,8 +288,7 @@ test("keyboard expansion keeps a stable focus target and Escape preserves reply 
   await expect(card.getByRole("textbox", { name: "Reply" })).toHaveValue("Keep this draft");
 
   // The same form key must not invoke the modal drawer's Escape dismissal.
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openReviewDiscussions(page);
+  await openReviewDrawer(page);
   const drawer = page.getByRole("dialog");
   await expect(drawer).toHaveCSS("opacity", "1");
   // The drawer's copy of the card opens on the reply the rail's held: the draft is kept, not the form.
@@ -527,8 +525,7 @@ test("the shared rail's heading is one row, as the owner's is: its name and filt
 
   // As a drawer, which names and closes itself, the row is the filter and refresh.
   await page.getByRole("button", { name: "Close comments", exact: true }).click();
-  await page.setViewportSize({ width: 390, height: 844 });
-  await openReviewDiscussions(page);
+  await openReviewDrawer(page);
   const drawer = page.getByRole("dialog", { name: "Comments" });
   await expect(drawer.locator(".kh-review-rail-only").getByRole("button", { name: "Close comments", exact: true })).toHaveCount(0);
   await expect(drawer.locator("h2").filter({ hasText: /^Comments$/ }).filter({ visible: true })).toHaveCount(1);
