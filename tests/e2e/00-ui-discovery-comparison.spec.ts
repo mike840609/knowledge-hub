@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures/test';
+import { chooseOption } from './fixtures/select-menu';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { stageReadingFolder } from './fixtures/folder-reading';
@@ -32,7 +33,9 @@ test('find feedback, sortable graph, search disclosure and safe share cancellati
  await expect(report).toBeVisible();
  const empId=report.getByLabel('Employee ID');
  await expect(empId).toHaveAttribute('readonly','');await expect(empId).toHaveValue(/\S/);await expect(empId).not.toBeFocused();
- await expect(report.getByRole('button',{name:'Send report'})).toBeDisabled();
+ // Always available: with nothing filled in it says what is missing (2026-12-28-ui-review-fourth-round-design.md §3).
+ await report.getByRole('button',{name:'Send report'}).click();
+ await expect(report.getByRole('alert')).toHaveText('Choose a category.');
  await page.keyboard.press('Escape');await expect(report).toBeHidden();
  await expect(page.getByRole('button',{name:/^Account:/})).toBeFocused();
  await page.goto(`/w/${ws}/graph?view=list`);await page.getByLabel('Find a document').fill('Feedback guide');
@@ -41,6 +44,7 @@ test('find feedback, sortable graph, search disclosure and safe share cancellati
  await expect(page.locator('tbody tr')).toHaveCount(1);
  await page.getByRole('button',{name:/^Account:/}).click();
  await page.getByRole('menuitem',{name:'Report a problem',exact:true}).click();
+ await chooseOption(report.getByLabel('Category'),'Sync');
  await report.getByLabel('What happened?').fill('Graph issue');
  const sent=page.waitForResponse(r=>r.url().endsWith('/api/feedback-reports')&&r.request().method()==='POST');
  await report.getByRole('button',{name:'Send report'}).click();
