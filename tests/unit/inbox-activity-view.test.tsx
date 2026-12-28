@@ -674,3 +674,66 @@ it("in a narrow box the index is a plain list: rows navigate and no pane exists"
   expect(pane()).toBeNull();
   expect(host.querySelector('[aria-label="Inbox discussions"] button[data-inbox-entry]')).toBeNull();
 });
+
+it("offers one recovery in the empty pane and no impossible selection", async () => {
+  window.history.replaceState(null, "", "/w/ws/inbox?kind=mention");
+  await mount();
+  expect(host.textContent).not.toContain("Select a discussion");
+  expect(host.querySelectorAll("h2")).toHaveLength(1);
+  expect(host.querySelector("h2")?.textContent).toBe("No discussions match these filters.");
+  await button("Clear filters");
+  expect(host.textContent).toContain("No discussions yet.");
+  expect(host.textContent).not.toContain("Select a discussion");
+});
+
+it("starts from the focused row, ignoring modified keys, composition and secondary controls", async () => {
+  page = { discussions: [discussion("t1", { unreadCount: 1, latestAt: at(20) }), discussion("t2", { latestAt: at(10) })], shared: [], nextCursor: null };
+  threads["doc-t1"] = [thread("t1")];
+  threads["doc-t2"] = [thread("t2")];
+  await mount();
+  const move = async (target: Element, key: string, setup: KeyboardEventInit = {}) => {
+    await act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...setup })); });
+    await settle();
+  };
+  await move(markReadButtons()[0], "ArrowDown");
+  await move(row("t1"), "ArrowDown", { altKey: true });
+  await move(row("t1"), "ArrowDown", { isComposing: true });
+  expect(item()).toBeNull();
+  expect(posts).toHaveLength(0);
+  await move(row("t1"), "ArrowDown");
+  expect(document.activeElement).toBe(row("t2"));
+  expect(item()).toBe("t2");
+  await move(row("t2"), "Home");
+  expect(document.activeElement).toBe(row("t1"));
+  await move(row("t1"), "End");
+  expect(document.activeElement).toBe(row("t2"));
+});
+
+it("moves between links in a single column without opening or marking anything", async () => {
+  width = 1168;
+  page = { discussions: [discussion("t1", { latestAt: at(20) }), discussion("t2", { unreadCount: 1, latestAt: at(10) })], shared: [], nextCursor: null };
+  await mount();
+  await act(async () => { row("t1").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+  expect(document.activeElement).toBe(row("t2"));
+  expect(item()).toBeNull();
+  expect(posts).toHaveLength(0);
+});
+
+it("does not report stale matches or an empty Inbox when a filter fails to load", async () => {
+  page = { discussions: [discussion("t1")], shared: [], nextCursor: null };
+  filtered = { discussions: [], shared: [], nextCursor: null };
+  await mount();
+  const load = globalThis.fetch;
+  vi.stubGlobal("fetch", async (...args: Parameters<typeof fetch>) =>
+    String(args[0]).includes("/inbox?kind=mention")
+      ? Response.json({ message: "Offline" }, { status: 503 })
+      : load(...args));
+  await tab("Mentions");
+  expect(rows()).toHaveLength(0);
+  expect(host.textContent).not.toContain("No discussions");
+  expect(host.textContent).not.toContain("Select a discussion");
+  vi.stubGlobal("fetch", load);
+  await button("Retry");
+  expect(host.textContent).toContain("No discussions match these filters.");
+  expect(new URL(window.location.href).searchParams.get("kind")).toBe("mention");
+});
