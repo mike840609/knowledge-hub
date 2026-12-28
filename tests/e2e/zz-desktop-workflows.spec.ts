@@ -1,0 +1,160 @@
+import { expect, test, type Page } from "./fixtures/test";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
+import { ROUND_TRIP, unique } from "./fixtures/organize";
+
+async function save(page: Page, workspace: string, title: string) {
+  const saved = await page.request.post(`/api/workspaces/${workspace}/documents`, {
+    data: { title, markdown: `Decisions for ${title}.` },
+  });
+  expect(saved.ok()).toBe(true);
+  return (await saved.json() as { documentId: string }).documentId;
+}
+
+test("the last hit stays in view while reading, then returns to its previous position", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  const workspace = await personalWorkspaceId(page);
+  const key = unique("Agenda");
+  for (let i = 1; i <= 8; i++) await save(page, workspace, `${key} part ${i}`);
+  const archived = await save(page, workspace, `${key} draft`);
+  expect((await page.request.post(`/api/documents/${archived}/archive`)).ok()).toBe(true);
+  await page.goto(`${mySpacePaths(workspace).base}/search?q=${encodeURIComponent(key)}&archived=1&sort=newest`);
+  const results = page.getByRole("list", { name: "Search results" });
+  const archivedRow = results.getByRole("listitem").filter({ hasText: `${key} draft` });
+  await expect(archivedRow).toContainText("Archived");
+  await expect(archivedRow.getByRole("button")).toHaveCount(0);
+  await expect(archivedRow.getByRole("link")).toHaveAttribute("href", /includeArchived=true/);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  const last = results.getByRole("link").last();
+  await page.locator("#search-q").press("ArrowDown");
+  await page.keyboard.press("End");
+  await expect(last).toBeFocused();
+  const scroll = () => page.locator("main").evaluate(main => main.scrollTop);
+  const before = await scroll();
+  expect(before).toBeGreaterThan(0);
+  await page.keyboard.press("Alt+Enter");
+  const preview = page.getByTestId("side-peek");
+  await expect(preview).toContainText("Decisions for", ROUND_TRIP);
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await expect(results.locator("[data-peek-origin]")).toContainText(`${key} part`);
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(last).toBeFocused();
+  await expect.poll(scroll).toBe(before);
+  await expect(results.locator("[data-peek-origin]")).toHaveCount(0);
+});
+
+test("Home stacks Recent and Discussions only when the preview leaves too little room", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  const workspace = await personalWorkspaceId(page);
+  const title = unique("Review");
+  await save(page, workspace, title);
+  await page.goto(mySpacePaths(workspace).home);
+  const recent = page.getByRole("region", { name: "Recent", exact: true });
+  const discussions = page.getByRole("region", { name: "Discussions", exact: true });
+  const beside = async () => (await discussions.boundingBox())!.x > (await recent.boundingBox())!.x;
+  await expect.poll(beside).toBe(true);
+  await recent.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).click();
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect.poll(beside).toBe(false);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(beside).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("side-peek")).toHaveCount(0);
+  const link = recent.getByRole("link", { name: new RegExp(title) });
+  await link.press("Alt+Enter");
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeFocused();
+});
+
+test("Copy for Agent checks and previews documents by keyboard without losing the selection", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const workspace = await personalWorkspaceId(page);
+  const key = unique("Brief");
+  for (const title of [`${key} A`, `${key} B`]) await save(page, workspace, title);
+  await page.goto(mySpacePaths(workspace).base + "/agent-context");
+  const find = page.getByLabel("Find documents");
+  const list = page.getByRole("list", { name: "Documents for Agent" });
+  const boxes = list.getByRole("checkbox");
+  const selection = page.getByRole("complementary", { name: "Selected documents" });
+  await find.fill(key);
+  await expect(boxes).toHaveCount(2);
+  await find.press("ArrowDown");
+  await expect(boxes.first()).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await expect(boxes.last()).toBeFocused();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Alt+Enter");
+  const peek = page.getByTestId("side-peek");
+  await expect(peek).toContainText(`Decisions for ${key}`, ROUND_TRIP);
+  await expect(page.getByRole("button", { name: "View selected (2)" })).toBeInViewport();
+  await expect.poll(() => list.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(boxes.last()).toBeFocused();
+  await expect(boxes.first()).toBeChecked();
+  await expect(boxes.last()).toBeChecked();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowUp");
+  await expect(find).toBeFocused();
+  await find.press("Escape");
+  await expect(find).toHaveValue("");
+  await expect(selection).toContainText("2 / 20");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "View selected (2)" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(selection.getByRole("heading")).toBeFocused();
+  await selection.getByRole("button", { name: "Prepare context" }).click();
+  const preview = page.getByLabel("Markdown preview");
+  await expect(preview).toBeFocused();
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await expect(preview).toHaveValue(/Decisions for Brief/);
+  await page.keyboard.press("Tab");
+  const copy = page.getByRole("button", { name: "Copy for Agent", exact: true });
+  await expect(copy).toBeFocused();
+  await expect(copy).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Back to documents" }).click();
+  await expect(find).toBeFocused();
+  await selection.getByRole("button", { name: /^Remove / }).first().click();
+  await expect(preview).toHaveCount(0);
+  await expect(selection.getByRole("button", { name: /^Remove / })).toBeFocused();
+});
+
+test("a wide Inbox recovers from a failed filter without showing the old list as a match", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const { base } = mySpacePaths(await personalWorkspaceId(page));
+  const latestAt = new Date().toISOString();
+  const entry = {
+    threadId: "t1", kind: "OWNER", documentId: "doc", sourceId: "src", documentTitle: "Planning notes",
+    href: base + "/knowledge/src/doc?thread=t1", latestAt, commentCount: 1, unreadCount: 0, status: "OPEN",
+    latest: { authorName: "Ann", excerpt: "Friday works for me.", createdAt: latestAt },
+    following: false, mentioned: false,
+  };
+  let fail = true;
+  await page.route("**/api/review-notifications/inbox*", route => {
+    const mention = new URL(route.request().url()).searchParams.get("kind") === "mention";
+    if (mention && fail) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { discussions: mention ? [] : [entry], shared: [], nextCursor: null } });
+  });
+  await page.goto(base + "/inbox");
+  const item = page.getByRole("list", { name: "Inbox discussions" }).getByText("Planning notes");
+  const select = page.getByText("Select a discussion", { exact: true });
+  await expect(item).toBeVisible();
+  await expect(select).toBeVisible();
+  const filters = page.getByRole("group", { name: "Inbox relationships" });
+  const mentions = filters.getByRole("button", { name: "Mentions" });
+  await mentions.click();
+  await expect(page.getByText("Discussions are temporarily unavailable.")).toBeVisible();
+  await expect(item).toHaveCount(0);
+  await expect(select).toHaveCount(0);
+  fail = false;
+  await page.getByRole("button", { name: "Retry" }).press("Enter");
+  await expect(page.getByRole("heading", { name: "No discussions match these filters." })).toBeVisible();
+  await expect(mentions).toBeFocused();
+  await expect(mentions).toHaveAttribute("aria-pressed", "true");
+  await expect(page).toHaveURL(/kind=mention/);
+  await page.getByRole("button", { name: "Clear filters" }).press("Enter");
+  await expect(item).toBeVisible();
+  await expect(select).toBeVisible();
+  await expect(filters.getByRole("button", { name: "All", exact: true })).toBeFocused();
+});
