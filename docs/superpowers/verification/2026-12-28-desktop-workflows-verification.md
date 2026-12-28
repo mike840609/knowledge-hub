@@ -1,6 +1,6 @@
 # Reviewing documents beside a list
 
-The screenshots compare production builds of main at `84c69d9a` and the desktop changes at `5409f7fa`, with forced-color examples from `6c9387f4` and the long-note comparison from `e3486af4`. Each pair shows the same synthetic workspace, theme and window size in Chromium with reduced motion. The high contrast examples use Chromium’s forced colors emulation. The original Search and Copy for Agent pages have no preview button. For those comparisons, the same document was opened from the sidebar on main and from the list in the new version.
+The screenshots compare production builds of main at `84c69d9a` and the desktop changes at `5409f7fa`, with forced-color examples from `6c9387f4` and the long-note and JavaScript-off examples from `393b49e8`. Each pair shows the same synthetic workspace, theme and window size in Chromium with reduced motion. The high contrast examples use Chromium’s forced colors emulation. The original Search and Copy for Agent pages have no preview button. For those comparisons, the same document was opened from the sidebar on main and from the list in the new version.
 
 The sidebar label, both Inbox filter bars, the editor detail and the Agents setup example show the relevant area of the browser. All other images show the full window. The long saved-search menu, failed requests and size error use controlled responses. The long-note example shows an intermittent timeout on main with no simulated failures. Selection, preparation, previews, archiving, pagination and deleting and restoring a search use the application API with an isolated MariaDB database.
 
@@ -14,6 +14,7 @@ The sidebar label, both Inbox filter bars, the editor detail and the Agents setu
 - Open a page past the end of the results. Go to first page should keep the query, dates, source, sort and archive setting. Try a keyword that matches only an archived document, include archived results, sort by newest and choose a path with no matches. Search without filters should find that document without resetting the sort.
 - In Saved searches, rename a search and cancel, then delete it, undo and reload.
 - Open a 10,000-paragraph document directly in a new tab and confirm that the last paragraph is editable. Type at the beginning and check that the changes save. Turn Full width on and open the discussions rail. Text should return to the usual measure until the rail closes. Use `EDITOR_BENCHMARK=1 npm run test:e2e -- zz-editor-latency` for the typing and outline checks on an idle machine.
+- Turn JavaScript off and open a document by its address. Download latest Markdown should return the most recently saved version. Enable JavaScript, reload and confirm that the document replaces the loading skeleton.
 
 ## Desktop
 
@@ -53,7 +54,7 @@ The sidebar label, both Inbox filter bars, the editor detail and the Agents setu
 | The list has no discussions but the pane says to select one. | The pane explains why it is empty and offers Clear filters. |
 
 <details>
-<summary>Additional desktop comparisons (25 pairs)</summary>
+<summary>Additional desktop comparisons (26 pairs)</summary>
 
 **Selected documents stand out while moving through the list** (1440 × 840)
 
@@ -96,6 +97,13 @@ The sidebar label, both Inbox filter bars, the editor detail and the Agents setu
 | --- | --- |
 | ![A slow opening can time out and leave the document in Markdown](2026-12-28-desktop-workflows/before-large-note.png) | ![The same note opens in the rendered editor with all 10,000 paragraphs](2026-12-28-desktop-workflows/after-large-note.png) |
 | A slow opening can time out and leave the document in Markdown. | The same note opens in the rendered editor with all 10,000 paragraphs. |
+
+**A document still offers a download with JavaScript off** (1280 × 790)
+
+| Before | After |
+| --- | --- |
+| ![The page stays on the loading skeleton](2026-12-28-desktop-workflows/before-noscript-doc.png) | ![The reader explains how to open the page and offers the latest Markdown](2026-12-28-desktop-workflows/after-noscript-doc.png) |
+| The page stays on the loading skeleton. | The reader explains how to open the page and offers the latest Markdown. |
 
 **The bookmarked relationship in a 1220px desktop window, shown in detail** (476 × 170)
 
