@@ -31,6 +31,7 @@
 - **Report a problem** no longer starts at the category Sync, and says what is missing when you send.
 - The task filters apply by themselves, and their dates name your time zone from the start.
 - An empty source's page shows the source's name, and an empty Notes offers **Create document**.
+- A document you rename has its new title in the sidebar and on Home at once, also when you leave it before the save has ended.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 

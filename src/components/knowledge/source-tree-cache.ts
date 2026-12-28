@@ -53,6 +53,23 @@ export function commitSourceTree(workspaceId: string, sourceId: string, tree: Kn
   for (const listener of listeners) listener(workspaceId, sourceId, tree);
 }
 
+type RenameListener = (documentId: string, title: string) => void;
+const renameListeners = new Set<RenameListener>();
+
+/** The same tree, not a copy, when it already has the title or does not hold the document. */
+function withTitle(tree: KnowledgeTreeItem[], documentId: string, title: string): KnowledgeTreeItem[] {
+  const old = (item: KnowledgeTreeItem) => item.type === 'document' && item.documentId === documentId && item.label !== title;
+  return tree.some(old) ? tree.map(item => old(item) ? { ...item, label: title } : item) : tree;
+}
+
+/**
+ * A title saved in this tab names the document in the sidebar at once, without a refetch. It is written into the trees
+ * themselves, so every list drawn from them has it, also one that is drawn anew; the next server tree replaces it.
+ */
+export function renameInSourceTrees(documentId: string, title: string): void {
+  for (const listener of renameListeners) listener(documentId, title);
+}
+
 /** One cache per server snapshot. Pending responses never cross snapshot/workspace boundaries. */
 export class SourceTreeCache {
   private states: Record<string, TreeLoadState>;
@@ -60,6 +77,10 @@ export class SourceTreeCache {
   private pending = new Map<string, Promise<void>>();
   private controllers = new Set<AbortController>();
   private unsubscribeCommit: (() => void) | null = null;
+  /** Sources whose tree was committed while a GET for it was under way: that answer is older. */
+  private superseded = new Set<string>();
+  /** Titles saved while a GET was under way: its answer may have been read before them. */
+  private renames: { documentId: string; title: string }[] = [];
   private disposed = false;
   constructor(
     private workspaceId: string,
@@ -88,10 +109,13 @@ export class SourceTreeCache {
     this.listeners.add(listener);
     if (!this.unsubscribeCommit) {
       const receive: CommitListener = (workspaceId, sourceId, tree) => {
-        if (workspaceId === this.workspaceId) this.put(sourceId, { status: 'loaded', tree });
+        if (workspaceId !== this.workspaceId) return;
+        this.superseded.add(sourceId);
+        this.put(sourceId, { status: 'loaded', tree });
       };
       listeners.add(receive);
-      this.unsubscribeCommit = () => listeners.delete(receive);
+      renameListeners.add(this.rename);
+      this.unsubscribeCommit = () => { listeners.delete(receive); renameListeners.delete(this.rename); };
     }
     return () => {
       this.listeners.delete(listener);
@@ -102,6 +126,16 @@ export class SourceTreeCache {
     if (this.disposed) return;
     this.states = { ...this.states, [id]: state }; this.listeners.forEach(listener => listener());
   }
+  private rename: RenameListener = (documentId, title) => {
+    if (this.disposed) return;
+    if (this.pending.size > 0) this.renames.push({ documentId, title });
+    const renamed = Object.entries(this.states).flatMap(([id, state]) => {
+      const tree = state.status === 'loaded' ? withTitle(state.tree, documentId, title) : null;
+      return state.status === 'loaded' && tree && tree !== state.tree ? [[id, { ...state, tree }] as const] : [];
+    });
+    if (renamed.length === 0) return;
+    this.states = { ...this.states, ...Object.fromEntries(renamed) }; this.listeners.forEach(listener => listener());
+  };
   ensure = (id: string): Promise<void> => {
     if (this.disposed) return Promise.resolve();
     const pending = this.pending.get(id); if (pending) return pending;
@@ -111,20 +145,22 @@ export class SourceTreeCache {
     const committedAtStart = committedTree(key);
     const controller = new AbortController(); this.controllers.add(controller);
     if (!existing) this.put(id, committedAtStart ? { status: 'loaded', tree: committedAtStart, stale: true } : { status: 'loading' });
-    const initialState = this.states[id];
+    this.superseded.delete(id);
+    const renamesAtStart = this.renames.length;
     const work = (async () => {
       try {
         const response = await this.fetcher(`/api/workspaces/${this.workspaceId}/sources/${id}/tree`, { cache: 'no-store', signal: controller.signal });
         if (!response.ok) throw new Error('Tree unavailable');
         const body = await response.json();
         if (!Array.isArray(body.tree)) throw new Error('Invalid tree response');
-        if (this.states[id] !== initialState) return;
+        if (this.superseded.has(id)) return;
         // A GET started after a commit is fresh. A commit during the GET wins
         // over its older response, including while this cache has no listeners.
         const latest = committedTree(key);
-        this.put(id, { status: 'loaded', tree: latest && latest !== committedAtStart ? latest : body.tree });
+        const read: KnowledgeTreeItem[] = latest && latest !== committedAtStart ? latest : body.tree;
+        this.put(id, { status: 'loaded', tree: this.renames.slice(renamesAtStart).reduce((tree, { documentId, title }) => withTitle(tree, documentId, title), read) });
       } catch {
-        if (!controller.signal.aborted && this.states[id] === initialState) this.put(id, { status: 'error' });
+        if (!controller.signal.aborted && !this.superseded.has(id)) this.put(id, { status: 'error' });
       }
       finally { this.pending.delete(id); this.controllers.delete(controller); }
     })();

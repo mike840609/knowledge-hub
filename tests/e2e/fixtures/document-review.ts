@@ -32,13 +32,17 @@ export async function openReviewDiscussions(page: Page) {
   const entry = page.getByRole("button", { name: /^((Show|Hide) comments|Comments\b)/, includeHidden: true });
   await expect(entry).toBeVisible();
   await expect(page.locator(".kh-review-document")).toHaveAttribute("data-review-ready", "");
-  // A window made narrower a moment ago puts the open rail away, and only once its resize event is heard: until the
-  // page has caught up with its width, "expanded" may still be said of a rail that is about to go.
-  await page.waitForFunction(() => {
-    const reviewed = document.querySelector(".kh-review-document")!;
-    return reviewed.hasAttribute("data-review-inline") === (getComputedStyle(reviewed).getPropertyValue("--review-rail").trim() === "inline");
-  });
   if (await entry.getAttribute("aria-expanded") === "false") await entry.click();
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Refresh comments" })).toBeVisible();
+}
+
+/**
+ * Narrows the window to a phone's and opens the comments there. An open rail never turns into a drawer by itself: it steps
+ * aside once the page has seen the new width, and until then the button still says, and opens, the rail.
+ */
+export async function openReviewDrawer(page: Page) {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.locator(".kh-review-document")).not.toHaveAttribute("data-review-inline");
+  await openReviewDiscussions(page);
 }

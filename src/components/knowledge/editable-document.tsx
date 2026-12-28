@@ -49,7 +49,7 @@ import { countWords } from "@/shared/markdown/word-count";
 import { analyze, savedLinks } from "./editor/document-analysis";
 import type { RenderedLinks } from "./rendered-links";
 import type { MarkdownEditor } from "./editor/editor-core";
-import { DOCUMENT_RENAMED, type DocumentRenamed } from "./knowledge-tree";
+import { renameInSourceTrees } from "./source-tree-cache";
 import { DOCUMENT_FLUSH_EVENT, saveEverything, type DocumentFlushRequest } from "./document-flush";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
@@ -108,13 +108,14 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const [openedToRead] = useState(() => markdown.trim() ? revisionId : null);
   const [headingAliases, setHeadingAliases] = useState(detail.inspectorData.headingAliases);
   const [savedTitle, setSavedTitle] = useState(detail.title);
-  const lastSavedTitle = useRef(detail.title);
   /** The title links to this page may still have: its title when it was opened, or when `RenameImpact` was last answered. */
   const [linkedTitle, setLinkedTitle] = useState(detail.title);
   const linkedTitleRef = useRef(linkedTitle);
   linkedTitleRef.current = linkedTitle;
   /** What the server calls this page, as far as is known here. */
   const knownTitle = useRef(detail.title);
+  /** What the rest of the Hub calls it: its title when that was last rendered (`refreshMetadata`). */
+  const shownTitle = useRef(detail.title);
   /** Links are asked about where the page was renamed. A rename made here and not answered for is still open. */
   function renamedElsewhere(title: string) {
     if (linkedTitleRef.current === knownTitle.current) setLinkedTitle(title);
@@ -130,6 +131,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     clearTimeout(refreshTimer.current);
     refreshTimer.current = undefined;
     metadataDirty.current = false;
+    shownTitle.current = knownTitle.current;
     window.dispatchEvent(new Event("kh:workspace-mutation"));
     router.refresh();
   }, [router]);
@@ -237,15 +239,29 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     }
   }
 
+  /** A saved title names the page in the sidebar at once, not on the next 30-second refresh, and without a refetch. */
+  function recordTitle(title: string) {
+    renameInSourceTrees(detail.inspectorData.documentId, title);
+    knownTitle.current = title;
+    metadataDirty.current = true;
+  }
+  /**
+   * Once the page is left, nobody waits for its next refresh: Home and the pages kept for the browser's Back would go
+   * on with the old title. Only for a title, so that leaving after writing stays free of page traffic.
+   */
+  async function refreshTitleElsewhere() {
+    if (knownTitle.current === shownTitle.current) return;
+    // The save clears the page's recovery draft as it ends, and Home lists a page that has one under Drafts only.
+    await persistent.current?.flush();
+    refreshMetadata();
+  }
+
   /** What the page shows of a revision this editor just saved, by typing or by importing a file. */
   function recordSaved(title: string, revision: SavedRevision) {
     acknowledgedRevisionNo.current = revision.revisionNo;
     setSavedRevision(revision.revisionId);
     if (revision.headingAliases) setHeadingAliases(revision.headingAliases);
-    // A new title is named in the tree at once, not on the next 30-second refresh, and without a refetch.
-    if (title !== lastSavedTitle.current) window.dispatchEvent(new CustomEvent<DocumentRenamed>(DOCUMENT_RENAMED, { detail: { documentId: detail.inspectorData.documentId, title } }));
-    lastSavedTitle.current = title;
-    knownTitle.current = title;
+    recordTitle(title);
     setSavedTitle(title);
     const createdAt = new Date();
     setSavedAt(createdAt);
@@ -256,7 +272,6 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       return [...retained, { id: revision.revisionId, revisionNo: revision.revisionNo, createdAt, history: revision.history ? { ...revision.history, windowStartedAt: revision.history.windowStartedAt ? new Date(revision.history.windowStartedAt) : null } : undefined }];
     });
     savesRef.current?.postMessage({ documentId: detail.inspectorData.documentId, revisionId: revision.revisionId });
-    metadataDirty.current = true;
   }
 
   function flushEditor() {
@@ -316,7 +331,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       const saved = await governanceRequest<SavedRevision & DocumentContent & { metadata: Record<string, unknown> }>(
         `/api/documents/${detail.inspectorData.documentId}`, "PATCH", { ...file, ...(writer.saved.title.trim() ? { title: writer.saved.title } : {}), expectedCurrentRevisionId: expected }, { notifyMutation: false });
       rememberReplacement(expected, saved.revisionId);
-      if (!alive.current) return;
+      if (!alive.current) {
+        recordTitle(saved.title);
+        void refreshTitleElsewhere();
+        return;
+      }
       const next = { title: titleFieldValue({ ...saved, metadataTitle: saved.metadata.title }), markdown: saved.markdown };
       // The answer can come after a version saved elsewhere since, which this page already shows.
       if (acknowledgedRevisionNo.current > saved.revisionNo || !writer.adopt(next, saved.revisionId)) {
@@ -393,7 +412,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         keepRecovery();
         // Clear remote recovery only after all current text has reached the document.
         if (!writer.dirty) void persistent.current?.flush();
-        if (!live) return;
+        if (!live) {
+          recordTitle(storedTitle(snapshot));
+          return;
+        }
         recordSaved(storedTitle(snapshot), revision);
         const previous = targets ?? savedLinks(markdown, analysis.signal);
         targets = savedLinks(snapshot.markdown, analysis.signal);
@@ -567,10 +589,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       clearTimeout(refreshTimer.current);
       // Navigation inside the app: what is unsaved goes with it, as the page would on a reload.
       writer.leave();
+      const lastSave = writer.saveCurrent({ afterLeaving: true });
+      // Also when it fails: a save before it may have had the title.
+      void lastSave.then(refreshTitleElsewhere, refreshTitleElsewhere);
       // A rename nobody answered for: once its last save is in, the next page asks (rename updates links design, part 1).
       const linked = linkedTitleRef.current;
       if (!discardingRef.current && (writer.dirty ? storedTitle(writer.current) : knownTitle.current) !== linked) {
-        void writer.saveCurrent({ afterLeaving: true }).then(() => offerTitleLinks(showToast, detail.inspectorData.documentId, linked), () => {});
+        void lastSave.then(() => offerTitleLinks(showToast, detail.inspectorData.documentId, linked), () => {});
       }
       remote?.dispose();
       saves?.close();
