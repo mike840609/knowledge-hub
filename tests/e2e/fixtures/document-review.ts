@@ -32,6 +32,12 @@ export async function openReviewDiscussions(page: Page) {
   const entry = page.getByRole("button", { name: /^((Show|Hide) comments|Comments\b)/, includeHidden: true });
   await expect(entry).toBeVisible();
   await expect(page.locator(".kh-review-document")).toHaveAttribute("data-review-ready", "");
+  // A window made narrower a moment ago puts the open rail away, and only once its resize event is heard: until the
+  // page has caught up with its width, "expanded" may still be said of a rail that is about to go.
+  await page.waitForFunction(() => {
+    const reviewed = document.querySelector(".kh-review-document")!;
+    return reviewed.hasAttribute("data-review-inline") === (getComputedStyle(reviewed).getPropertyValue("--review-rail").trim() === "inline");
+  });
   if (await entry.getAttribute("aria-expanded") === "false") await entry.click();
   await expect(entry).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("button", { name: "Refresh comments" })).toBeVisible();
