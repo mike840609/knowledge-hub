@@ -1,14 +1,15 @@
 # Reviewing documents beside a list
 
-The screenshots compare production builds of main at `84c69d9a` and the desktop changes at `5409f7fa`. Each pair shows the same synthetic workspace, theme and window size in Chromium with reduced motion. The original Search and Copy for Agent pages have no preview button. For those comparisons, the same document was opened from the sidebar on main and from the list in the new version.
+The screenshots compare production builds of main at `84c69d9a` and the desktop changes at `5409f7fa`, with forced-color examples from `6c9387f4`. Each pair shows the same synthetic workspace, theme and window size in Chromium with reduced motion. The high contrast examples use Chromium’s forced colors emulation. The original Search and Copy for Agent pages have no preview button. For those comparisons, the same document was opened from the sidebar on main and from the list in the new version.
 
-The sidebar label, Inbox filter bar and Agents setup example show the relevant area of the browser. All other images show the full window. The long saved-search menu, failed requests and size error use controlled responses. Selection, preparation, previews, archiving, pagination and deleting and restoring a search use the application API with an isolated MariaDB database.
+The sidebar label, both Inbox filter bars, the editor detail and the Agents setup example show the relevant area of the browser. All other images show the full window. The long saved-search menu, failed requests and size error use controlled responses. Selection, preparation, previews, archiving, pagination and deleting and restoring a search use the application API with an isolated MariaDB database.
 
 ## Checks to repeat
 
 - Open a document beside Home at 1280px, then widen the window to 1920px. Recent should use the full list width first and then share the row with Discussions. Try the narrowest and widest sidebar settings.
 - In Search, press ↓ from the query, then End and Alt+Enter. The last result should stay in view. Escape should restore focus and the previous scroll position. Enter should still open the document. Include archived results and check that they have a status and a working link.
 - In Copy for Agent, press ↓ from Find documents, use Space to select two documents and preview one with Alt+Enter. Press Escape, then filter one out. Prepare context and verify both are in the Markdown. Return to the list and remove a document. The previous preview should disappear.
+- Emulate forced colors in light and dark appearances. Check two documents and move focus. Both checks should stay visible. The solid focus outline should follow the keyboard while the previewed row has a dashed outline.
 - Open Inbox with `?kind=mention`. The selected relationship and list should agree on the first visit and on reload. Simulate a failed filter change. Retry should keep the current filter, and Clear filters should return focus to All.
 - Open a page past the end of the results. Go to first page should keep the query, dates, source, sort and archive setting. Try a keyword that matches only an archived document, include archived results, sort by newest and choose a path with no matches. Search without filters should find that document without resetting the sort.
 - In Saved searches, rename a search and cancel, then delete it, undo and reload.
@@ -51,7 +52,7 @@ The sidebar label, Inbox filter bar and Agents setup example show the relevant a
 | The list has no discussions but the pane says to select one. | The pane explains why it is empty and offers Clear filters. |
 
 <details>
-<summary>Additional desktop comparisons (20 pairs)</summary>
+<summary>Additional desktop comparisons (24 pairs)</summary>
 
 **Selected documents stand out while moving through the list** (1440 × 840)
 
@@ -59,6 +60,34 @@ The sidebar label, Inbox filter bar and Agents setup example show the relevant a
 | --- | --- |
 | ![Small checks are the only selection cues](2026-12-28-desktop-workflows/before-agent-keyboard.png) | ![The selected rows are highlighted and the keyboard hints are visible](2026-12-28-desktop-workflows/after-agent-keyboard.png) |
 | Small checks are the only selection cues. | The selected rows are highlighted and the keyboard hints are visible. |
+
+**System colors distinguish a checked document from the focused one** (1440 × 860)
+
+| Before | After |
+| --- | --- |
+| ![Both checked documents look unchecked and many controls appear focused](2026-12-28-desktop-workflows/before-agent-high-contrast.png) | ![Both documents have checkmarks and only Release checklist has a focus outline](2026-12-28-desktop-workflows/after-agent-high-contrast.png) |
+| Both checked documents look unchecked and many controls appear focused. | Both documents have checkmarks and only Release checklist has a focus outline. |
+
+**The previewed search result stays marked in forced colors** (1440 × 860)
+
+| Before | After |
+| --- | --- |
+| ![Outlines cover every result and obscure the document open at the right](2026-12-28-desktop-workflows/before-search-high-contrast.png) | ![A dashed outline identifies the previewed result while the close button has keyboard focus](2026-12-28-desktop-workflows/after-search-high-contrast.png) |
+| Outlines cover every result and obscure the document open at the right. | A dashed outline identifies the previewed result while the close button has keyboard focus. |
+
+**The current tab and Unread checkbox in dark forced colors, shown in detail** (494 × 176)
+
+| Before | After |
+| --- | --- |
+| ![The active filter and checked state are hard to distinguish](2026-12-28-desktop-workflows/before-inbox-high-contrast.png) | ![Mentions has an underline and the Unread checkbox shows a check](2026-12-28-desktop-workflows/after-inbox-high-contrast.png) |
+| The active filter and checked state are hard to distinguish. | Mentions has an underline and the Unread checkbox shows a check. |
+
+**Task checks and link markers in a dark high contrast editor, shown in detail** (916 × 352)
+
+| Before | After |
+| --- | --- |
+| ![The completed tasks look open and the Agenda arrow and link marker are missing](2026-12-28-desktop-workflows/before-editor-high-contrast.png) | ![Two completed tasks, the disclosure arrow and the external link marker are visible](2026-12-28-desktop-workflows/after-editor-high-contrast.png) |
+| The completed tasks look open and the Agenda arrow and link marker are missing. | Two completed tasks, the disclosure arrow and the external link marker are visible. |
 
 **The bookmarked relationship in a 1220px desktop window, shown in detail** (476 × 170)
 
