@@ -18,12 +18,12 @@
 | **Drafts and revisions** | Account-backed autosave, local recovery on failure, immutable revision history, comparison and restore, and stale-editor conflict checks |
 | **Import and sync** | Import a Markdown folder through Preview → Apply; select the folder again to review later changes; exclude paths, inspect source health, and rename a source |
 | **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in the Hub |
-| **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette; saved searches |
+| **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette. Save a search with its filters, rename it or use **Undo** after deleting it |
 | **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs; picking one of two same-title pages links the page you picked |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
 | **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
-| **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
+| **Agent context** | Copy for Agent includes discussions. On a narrow screen, **View selected** jumps to the documents you chose, even when a filter hides them. Workspace-scoped read/context APIs follow the application's access rules |
 
 ### Private and shared addresses
 

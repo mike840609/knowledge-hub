@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Inbox shows the filter in a bookmarked link from the first render. Inbox, Shares and Agents keep their tabs in view on small phones.
+- An empty page of search results offers a return to page one with your filters intact. Saved searches can retry a failed load, keep rename controls in reach on short screens and offer **Undo** after deletion.
+- In Copy for Agent, **View selected** jumps to your selection on narrow screens.
 - Renaming a document offers to update the `[[links]]` to it in your other documents. Each one gets a version named "Links updated"; locked and synced documents are listed and left as they are.
 - "Untitled" is a placeholder in the title field, and a title you typed is kept when the text opens with a heading.
 - New documents go into the folder they were asked for in any Hub source, and Notes can be renamed. This needs migration `040`; replace running servers when you migrate.
