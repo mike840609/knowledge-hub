@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { importRuntimeConfig } from "@/server/import-config";
@@ -8,7 +9,6 @@ import { Suspense } from "react";
 import { SourceHealth } from "@/components/sources/source-health";
 import { getSourceHealth } from "@/server/source-health";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
-import { StatusMessage } from "@/components/ui/status-message";
 
 export default async function WorkspaceSourceDetailPage({
   params,
@@ -21,16 +21,7 @@ export default async function WorkspaceSourceDetailPage({
   const { import: importParam, after: afterParam } = await searchParams;
   const after = firstSearchParam(afterParam) || undefined;
   const model = await getSourceDetailModel(workspaceId, sourceId);
-  if (!model) {
-    return (
-      <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col justify-center">
-        <StatusMessage
-          title="Not found or no access"
-          description="This content does not exist or you do not have access to it."
-        />
-      </div>
-    );
-  }
+  if (!model) notFound();
   const limits = importRuntimeConfig().limits;
   return (
     <div className="kh-page pb-6">

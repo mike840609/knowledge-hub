@@ -21,3 +21,7 @@ export type SyncRunChange = SyncRunChangeDraft & {
   ordinal: number;
 };
 export type RunCursor = { completedAt: string; runId: string };
+/** A file its run left as it was. It is recorded only for its warnings, and listed apart from what changed. */
+export function isUnchanged(labels: readonly ImportPreviewLabel[]): boolean {
+  return labels.length === 1 && labels[0] === "UNCHANGED";
+}

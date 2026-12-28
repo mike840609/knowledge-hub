@@ -1,8 +1,8 @@
 import type { ShareCommentEvent } from "../domain/share-comment-event";
 /** Read-time state for the owner's link, independent of the event's creation date. */
 export type OwnerCommentEvent = ShareCommentEvent & { includeArchived?: boolean };
-/** One row per document link's document, or per folder link (`shareLinkId` set; `documentId` is then the newest unread comment's document). */
-export type ShareDocumentUnreadCount = { documentId: string; shareLinkId: string | null; unreadCount: number; latestThreadId: string; includeArchived?: boolean };
+/** One row per share link comments came through; `documentId` is the newest unread comment's document. */
+export type ShareDocumentUnreadCount = { documentId: string; shareLinkId: string; unreadCount: number; latestThreadId: string; includeArchived?: boolean };
 /** One discussion (thread) on an owner's shared document, for the Inbox index. */
 export type InboxOwnerSummary = {
   threadId: string; documentId: string; sourceId: string; documentTitle: string; includeArchived?: boolean;

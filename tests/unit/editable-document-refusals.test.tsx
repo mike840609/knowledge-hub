@@ -118,6 +118,50 @@ describe("a sign-in that expired while writing", () => {
   });
 });
 
+describe("a save that is being tried again (2026-12-28-ui-review-third-round-design.md, part 5)", () => {
+  const down = { status: 503, code: "REQUEST_FAILED", message: "Unable to complete the request. Please try again." };
+  const online = (value: boolean) => vi.spyOn(navigator, "onLine", "get").mockReturnValue(value);
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is one message that does not ask for what it is doing", async () => {
+    await refusedSave(down);
+    expect(alert()).toBe("Couldn't save just now. Your text is kept here. Trying again automatically.");
+    expect(host.textContent).not.toContain("Please try again");
+    expect(host.textContent).not.toContain(".kh-recovery.md");
+    for (const name of ["Retry save", "Load latest version", "Download my changes"]) expect(button(name)).toBeDefined();
+  });
+
+  it("stays while an attempt is under way, and goes once it is saved", async () => {
+    await refusedSave(down);
+    let answer!: () => void;
+    held = new Promise(resolve => { answer = resolve; });
+    await act(async () => { button("Retry save")!.click(); });
+    expect(alert()).toContain("Trying again automatically.");
+    await act(async () => { answer(); });
+    await settle();
+    expect(alert()).toBeNull();
+    expect(button("Download my changes")).toBeUndefined();
+  });
+
+  it("says offline once, with only the download beside it", async () => {
+    online(false);
+    await refusedSave(down);
+    expect(alert()).toBeNull();
+    expect(host.textContent).toContain("You're offline. Your text is kept here and will save when you reconnect.");
+    expect(host.textContent).not.toContain("Trying again automatically");
+    expect(button("Download my changes")).toBeDefined();
+    for (const name of ["Retry save", "Load latest version"]) expect(button(name)).toBeUndefined();
+  });
+
+  it("does not promise a save the server refused", async () => {
+    online(false);
+    await refusedSave({ status: 401, code: "AUTH_REQUIRED", message: "Sign in required." });
+    expect(host.textContent).toContain("You're offline.");
+    expect(host.textContent).not.toContain("will save when you reconnect");
+    expect(alert()).toContain("Your sign-in has expired.");
+  });
+});
+
 describe("coming back to the window while still signed out", () => {
   it("leaves the message and its link in place while the save is tried", async () => {
     await refusedSave({ status: 401, code: "AUTH_REQUIRED", message: "Sign in required." });

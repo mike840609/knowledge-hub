@@ -43,8 +43,8 @@ for (const sample of SAMPLES) {
     // Preview: seven documents, and exactly one warning, the title conflict.
     await expect(page).toHaveURL(/\/sources\/imports\//, ROUND_TRIP);
     await expect(page.getByRole("heading", { name: "Summary" })).toBeVisible();
-    await expect(page.getByText(/^7 added · \d+ updated/).first()).toBeVisible();
-    await expect(page.getByText("1 warnings · 0 blockers")).toBeVisible();
+    await expect(page.getByText(/^7 added( · |$)/).first()).toBeVisible();
+    await expect(page.getByText("1 warning", { exact: true })).toBeVisible();
     const warnings = page.getByRole("region", { name: /^Warnings \(1\)/ });
     await expect(warnings.getByRole("listitem")).toHaveCount(1);
     await expect(warnings).toContainText("handbook/title-mismatch.md");

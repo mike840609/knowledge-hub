@@ -4,6 +4,7 @@ export async function getSyncRunDetail(
   sourceId: string,
   runId: string,
   afterOrdinal = 0,
+  unchanged = false,
 ) {
   const s = applicationServices();
   const { caller } = await s.establishTrustedCaller();
@@ -14,6 +15,7 @@ export async function getSyncRunDetail(
       sourceId,
       runId,
       afterOrdinal,
+      unchanged,
     );
   } catch {
     return null;

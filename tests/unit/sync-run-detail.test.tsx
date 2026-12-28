@@ -12,8 +12,25 @@ it("shows the persisted document summary before the reading actions",()=>{
 });
 it("names each recorded change in words, never as its stored label codes",()=>{
  const change={id:"c1",labels:["MOVED","ADDED"],title:"Leave policy",href:"/w/w/knowledge/s/d",previousPath:"old/leave.md",sourcePath:"hr/leave.md",diagnostics:[],diff:null,revisionUnavailable:false};
- const detail={source:{id:"s",workspaceId:"w",name:"Folder"},run:{id:"r",status:"APPLIED",resultVersion:2,basedOnVersion:1,summary:{documents:{added:1},warnings:0},startedAt:new Date("2026-10-03"),completedAt:new Date("2026-10-03")},workspaceType:"PERSONAL",hasRecordedChanges:true,changes:[change],nextOrdinal:null} as unknown as SyncRunDetail;
+ const detail={source:{id:"s",workspaceId:"w",name:"Folder"},run:{id:"r",status:"APPLIED",resultVersion:2,basedOnVersion:1,summary:{documents:{added:1},warnings:0},startedAt:new Date("2026-10-03"),completedAt:new Date("2026-10-03")},workspaceType:"PERSONAL",hasRecordedChanges:true,changes:[change],nextOrdinal:null,unchangedWithWarnings:0,unchanged:false} as unknown as SyncRunDetail;
  const html=renderToStaticMarkup(<SyncRunDetailView detail={detail}/>);
  expect(html).toContain("Added + Moved");
  for (const code of ["ADDED","MOVED"]) expect(html).not.toContain(code);
+});
+
+const applied={source:{id:"s",workspaceId:"w",name:"Folder"},run:{id:"r",status:"APPLIED",resultVersion:2,basedOnVersion:1,summary:{documents:{added:0},warnings:45},startedAt:new Date("2026-10-03"),completedAt:new Date("2026-10-03")},workspaceType:"PERSONAL",hasRecordedChanges:true,changes:[],nextOrdinal:null,unchangedWithWarnings:45,unchanged:false};
+const draw=(more:object)=>renderToStaticMarkup(<SyncRunDetailView detail={{...applied,...more} as unknown as SyncRunDetail}/>);
+it("counts the unchanged files with warnings in one line, and lists them when asked",()=>{
+ const html=draw({});
+ expect(html).toContain("No files changed.");
+ expect(html).toContain("45 unchanged files have warnings.");
+ expect(html).toContain("/runs/r?unchanged=1");
+ expect(draw({unchangedWithWarnings:1})).toContain("1 unchanged file has warnings.");
+ expect(draw({unchangedWithWarnings:0})).not.toContain("unchanged file");
+});
+it("offers no comparison on an unchanged file, and pages through them as unchanged",()=>{
+ const change={id:"c1",labels:["UNCHANGED"],title:"Leave policy",href:"/d/x",previousPath:null,sourcePath:"leave.md",diagnostics:[{message:"A link has no target."}],diff:{titleChanges:null,metadataChanges:[],lines:[{kind:"context",text:"Same"}],truncated:false},revisionUnavailable:false};
+ const html=draw({unchanged:true,changes:[change],nextOrdinal:50});
+ expect(html).toContain("A link has no target.");expect(html).not.toContain("View changes");
+ expect(html).toContain("?unchanged=1&amp;after=50");expect(html).toContain("Show changed files");
 });

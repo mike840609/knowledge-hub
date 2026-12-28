@@ -318,6 +318,8 @@ folder icon; opening one goes to `/s/:token`.
   "N new" badge counts unread comment events by `origin_share_link_id` —
   comments made through that link — since today's per-`document_id` grouping
   (`share-comment-events.ts`) has no row to put them on.
+  *(2026-12-28)* Document links are counted by their link too
+  (`2026-12-28-ui-review-second-round-design.md` §4).
 - **Reminders** (agreed, §Agreed): (a) the owner's My Space tree marks a
   folder that has at least one open folder link with a share icon (tokens
   only, with an accessible label such as "Shared"); (b) the document Share

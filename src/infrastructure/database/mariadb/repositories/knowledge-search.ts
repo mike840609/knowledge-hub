@@ -35,6 +35,7 @@ function mapRow(row: DbRow): KnowledgeSearchRow {
     snippet: rawSnippet.replace(/<!--[\s\S]*?-->/g, " "),
     status: String(row.status) as "ACTIVE" | "ARCHIVED",
     updatedAt: asDate(row.updated_at),
+    ...(row.total === undefined ? {} : { total: Number(row.total) }),
   };
 }
 
@@ -117,12 +118,12 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
              CASE WHEN ${place} > 0
                   THEN SUBSTRING(body_r.markdown, GREATEST(${place} - ?, 1), ?)
                   ELSE SUBSTRING(body_r.markdown, 1, ?) END AS snippet,
-             matched.title_hits AS title_hits
+             matched.title_hits AS title_hits${criteria.countTotal ? ", matched.total AS total" : ""}
       FROM (
         SELECT d.id AS document_id, d.source_id AS source_id, d.current_revision_id AS current_revision_id,
                s.workspace_id AS workspace_id, r.title AS title, d.page_icon AS page_icon, s.name AS source_name,
                w.name AS workspace_name, d.status AS status, r.created_at AS updated_at,
-               (${titleHits}) AS title_hits
+               (${titleHits}) AS title_hits${criteria.countTotal ? ", COUNT(*) OVER () AS total" : ""}
         FROM knowledge_documents d
         JOIN knowledge_revisions r ON r.id = d.current_revision_id
         JOIN knowledge_tree_nodes n ON n.document_id = d.id

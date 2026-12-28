@@ -103,6 +103,54 @@ it("tracks immutable revision reads and excludes move-only updates", async () =>
   ).toHaveLength(2);
 });
 
+it("does not count a folder's first import as unread, and clears the rest at once", async () => {
+  const file = (name: string, text: string) => ({ path: `${name}.md`, text: `---\nknowledge_id: mark-${name}\n---\n# ${name}\n${text}` });
+  const first = await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, null, [file("one", "1"), file("two", "1")]));
+  if (first.kind !== "APPLIED") throw Error("fixture");
+  const sourceId = first.sourceId;
+  const list = (unreadOnly = false) => s.folderUpdates.list(fixtureCaller(), workspaceId, { sourceId, limit: 20, unreadOnly });
+  const unread = async () => (await s.personalProfile.documents(fixtureCaller(), workspaceId, { filter: "unread", days: 7 })).items.filter((item) => item.sourceId === sourceId).length;
+  let page = await list();
+  expect(page.runs[0]).toMatchObject({ firstImport: true, added: 2 });
+  expect(page.runs[0].changes.map((c) => c.unread)).toEqual([false, false]);
+  expect((await list(true)).runs).toHaveLength(0);
+  expect(await unread()).toBe(0);
+
+  await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, sourceId, [file("one", "2"), file("two", "1")]));
+  page = await list();
+  expect(page.runs.map((run) => [run.firstImport, run.changes.filter((c) => c.unread).length])).toEqual([[false, 1], [true, 0]]);
+  expect(await unread()).toBe(1);
+
+  const activity = async () => Number((await pool.query("SELECT (SELECT COUNT(*) FROM document_read_activity) + (SELECT COUNT(*) FROM document_read_progress) AS n"))[0].n);
+  const read = await activity();
+  const seen = page.runs[0].run.completedAt!;
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, sourceId, [file("one", "2"), file("two", "2")]));
+  await s.updatesRead.markAllRead(fixtureCaller(), workspaceId, seen.toISOString());
+  // What arrived after the page was drawn stays unread; it was not reading, so no reading is recorded.
+  expect((await list(true)).runs.flatMap((run) => run.changes.map((c) => c.title))).toEqual(["two"]);
+  expect(await unread()).toBe(1);
+  expect(await activity()).toBe(read);
+
+  await s.updatesRead.markAllRead(fixtureCaller(), workspaceId, new Date().toISOString());
+  expect((await list(true)).runs).toHaveLength(0);
+  expect(await unread()).toBe(0);
+  // Everything older is cleared too, so there is no older page to offer.
+  const clearedPage = (unreadOnly: boolean) => s.folderUpdates.list(fixtureCaller(), workspaceId, { sourceId, limit: 1, unreadOnly });
+  expect((await clearedPage(true)).nextCursor).toBeNull();
+  expect((await clearedPage(false)).nextCursor).not.toBeNull();
+  // An older page never brings back what a newer one cleared.
+  await s.updatesRead.markAllRead(fixtureCaller(), workspaceId, seen.toISOString());
+  expect((await list(true)).runs).toHaveLength(0);
+  await expect(s.updatesRead.markAllRead(fixtureCaller(), workspaceId, "yesterday")).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+  // Nor can one from the future clear what has not come yet.
+  await s.updatesRead.markAllRead(fixtureCaller(), workspaceId, "2999-01-01T00:00:00.000Z");
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, sourceId, [file("one", "3"), file("two", "2")]));
+  expect((await list(true)).runs).toHaveLength(1);
+  await expect(s.updatesRead.markAllRead(fixtureCaller(), "0199f000-0000-7000-8000-000000009999", seen.toISOString())).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+});
+
 it("bounds full-feed and Home documents and omits archived unread articles", async () => {
   const files = Array.from({ length: 52 }, (_, i) => ({
     path: `d${i}.md`,

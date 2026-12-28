@@ -35,7 +35,7 @@ export default async function WorkspaceSourceImportPreviewPage({
     <div className="kh-page min-h-screen supports-[min-height:100dvh]:min-h-dvh pb-6">
       <PageHeader location="Sources" locationHref={workspacePath(workspaceId, "/sources")} title="Import preview" />
       <p className="mt-1 text-body text-kh-text-muted">
-        Review changes before applying. Resolve blockers to continue.
+        Review changes before applying.{preview.hasBlockers ? " Resolve blockers to continue." : ""}
       </p>
       <details className="mt-2 text-body"><summary className="kh-focus-ring w-fit cursor-pointer rounded-md text-kh-text-muted">Preview help</summary><Link className="kh-focus-ring rounded-md text-kh-link hover:underline" href="/help#sync">How to review and apply changes</Link></details>
       <div className="mt-4">

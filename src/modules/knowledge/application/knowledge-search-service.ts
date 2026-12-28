@@ -21,6 +21,8 @@ export type KnowledgeSearchInput = SearchFilterInput & {
   page?: number;
   /** A fixed first page with no pagination or lookahead. */
   palette?: boolean;
+  /** Also count every match, for a page that says how many there are. */
+  countTotal?: boolean;
 };
 
 export type KnowledgeSearchResult = {
@@ -29,6 +31,8 @@ export type KnowledgeSearchResult = {
   page: number;
   hasNext: boolean;
   tooLong: boolean;
+  /** Every match, under the same authorization; only with `countTotal`, and not on a page past the last. */
+  total?: number;
 };
 
 /**
@@ -72,10 +76,13 @@ export class KnowledgeSearchService {
         includeArchived,
         limit: input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE + 1,
         offset: (page - 1) * SEARCH_PAGE_SIZE,
+        ...(input.countTotal ? { countTotal: true } : {}),
       });
+      const total = rows[0]?.total;
       return {
         terms: parsed.terms,
         filters,
+        ...(total === undefined ? {} : { total }),
         hits: rows.slice(0, input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE),
         page,
         hasNext: !input.palette && rows.length > SEARCH_PAGE_SIZE,

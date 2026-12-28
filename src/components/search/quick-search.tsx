@@ -449,10 +449,10 @@ export function QuickSearch({
           {split ? (
             <>
               <span className="block truncate text-caption text-kh-text-muted">{location(hit)}</span>
-              {hit.snippet ? <span className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted"><HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped)} terms={terms} /></span> : null}
+              {hit.snippet ? <span className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted"><HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></span> : null}
             </>
           ) : (
-            <span className="block truncate text-caption text-kh-text-muted">{location(hit)}{hit.snippet ? <> · <HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped)} terms={terms} /></> : null}</span>
+            <span className="block truncate text-caption text-kh-text-muted">{location(hit)}{hit.snippet ? <> · <HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></> : null}</span>
           )}
         </span>
       </span>
@@ -624,7 +624,7 @@ export function QuickSearch({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-body font-medium text-kh-text">{hit.title}</span>
                           <span className="block truncate text-caption text-kh-text-muted">{location(hit)}</span>
-                          {split && hit.snippet ? <span data-stale-snippet className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted">{plainSearchSnippet(hit.snippet, hit.snippetClipped)}</span> : null}
+                          {split && hit.snippet ? <span data-stale-snippet className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted">{plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)}</span> : null}
                         </span>
                       </li>
                     ))}

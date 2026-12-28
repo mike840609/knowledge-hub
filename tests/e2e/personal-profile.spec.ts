@@ -28,10 +28,10 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
   return {articles,folders,browsed};
  };
  const baseline={...await overview(),unread:await detailCount("unread")};
- let source:string="";
+ let source:string="",workWiki:string="";
  for(const name of ["Work Wiki","Engineering notes","Reading notes","Product docs"]){
   const snapshot=await stageReadingFolder(request,{workspaceId:ws,sourceName:name,fixture:"reading-flow-v1"});
-  const applied=await request.post(`/api/source-imports/${snapshot}/apply`,{data:{}});expect(applied.ok()).toBe(true);source=(await applied.json()).sourceId;
+  const applied=await request.post(`/api/source-imports/${snapshot}/apply`,{data:{}});expect(applied.ok()).toBe(true);source=(await applied.json()).sourceId;workWiki||=source;
  }
  const noteResponse=await request.post(`/api/workspaces/${ws}/documents`,{data:{title:"Dashboard favorite",markdown:"A personal note for the overview."}});expect(noteResponse.status()).toBe(201);const note=await noteResponse.json();
  expect((await request.put(`/api/workspaces/${ws}/personal`,{data:{key:`favorite:${note.documentId}`,value:{favorite:true},version:0}})).ok()).toBe(true);
@@ -41,12 +41,16 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  // Favorites is Home's list; the address Insights used to have for it leads there.
  await page.goto(`/w/${ws}/profile/articles?filter=favorites`);
  await expect(main.getByRole("region",{name:"Favorites",exact:true}).getByRole("link",{name:/Dashboard favorite/}).first()).toBeVisible();
- expect(await detailCount("unread")).toBe(baseline.unread+8);
+ // A first import is not news; what a later sync changes is.
+ expect(await detailCount("unread")).toBe(baseline.unread);
+ const resync=await stageReadingFolder(request,{workspaceId:ws,sourceId:workWiki,sourceName:"Work Wiki",fixture:"reading-flow-v2"});
+ expect((await request.post(`/api/source-imports/${resync}/apply`,{data:{}})).ok()).toBe(true);
+ expect(await detailCount("unread")).toBe(baseline.unread+1);
  await expect(page.getByRole("heading",{name:"Unread updates",exact:true,level:1})).toBeVisible();
  const marked=page.waitForResponse(r=>r.url().endsWith("/read")&&r.request().method()==="POST");
- await main.getByRole("link",{name:/Team guide.*Work Wiki/}).click();expect((await marked).status()).toBe(204);
+ await main.getByRole("link",{name:/Updated team guide.*Work Wiki/}).click();expect((await marked).status()).toBe(204);
  const articleHref=page.url();
- expect(await detailCount("unread")).toBe(baseline.unread+7);
+ expect(await detailCount("unread")).toBe(baseline.unread);
  expect((await overview()).browsed).toBe(baseline.browsed+1);
  // Reopening one article must not inflate the cumulative total.
  const reopened=page.waitForResponse(r=>r.url().endsWith("/read")&&r.request().method()==="POST");
@@ -77,7 +81,7 @@ test("personal profile counts, detail links, themes and mobile layout",async({pa
  await page.goto(`/w/${ws}/home`);
  await expect(page.getByRole("region",{name:"Personal statistics"})).toHaveCount(0);
  await expect(page.locator("[data-browsed-count]").filter({visible:true})).toHaveCount(0);
- await expect(page.getByRole("region",{name:"Recent",exact:true}).getByRole("link",{name:/Team guide/})).toBeVisible();
+ await expect(page.getByRole("region",{name:"Recent",exact:true}).getByRole("link",{name:/Updated team guide/})).toBeVisible();
  await page.screenshot({path:path.join(output,"home-light.png"),fullPage:true,animations:"disabled"});
  await page.getByRole("button",{name:/^Account:/}).click();
  await page.getByRole("menuitem",{name:"Insights",exact:true}).click();

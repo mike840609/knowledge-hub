@@ -56,7 +56,7 @@ export function SearchForm({
           {/* Icon-clearance padding is geometry, not rhythm: left-3 + w-4 icon
               + a gap-2 gutter. The named geometry class keeps icon clearance separate from the
               spacing rhythm. */}
-          <Input id="search-q" name="q" size="lg" type="search" defaultValue={q} autoComplete="off" placeholder="Search documents…" className="kh-search-field w-full" />
+          <Input id="search-q" name="q" autoFocus={!q && active.length === 0} size="lg" type="search" defaultValue={q} autoComplete="off" placeholder="Search documents…" className="kh-search-field w-full" />
         </div>
         <LiveSearchSubmit applied={applied} />
       </div>

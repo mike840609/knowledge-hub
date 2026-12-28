@@ -1614,7 +1614,8 @@ form is keyed by its query, so a client navigation that changes the filters
 (Show all updates) resets fields the reader had changed. Its rows are written in text colour,
 not link colour, like every other list of documents; an unread change has a
 `primary` dot in the row's gutter and says "Unread" to assistive technology,
-and a read change says nothing.
+and a read change says nothing. Each sync is a native `<details>`, open unless it is a
+folder's first import (2026-12-28).
 
 **A filter that needs fields is a button with a panel.** `FilterPanel`
 (`components/ui/filter-panel.tsx`) holds a date range or a path in a GET form

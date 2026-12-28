@@ -5,6 +5,8 @@ import type {
   SyncRunChange,
 } from "@/modules/sources/domain/sync-run-change";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
+import type { PersonalStore } from "@/modules/personal/ports/personal-store";
+import { UPDATES_READ_KEY, updatesReadThrough } from "@/modules/personal/domain/updates-read";
 import { DomainError } from "@/shared/domain/errors";
 export type FolderUpdatesPage = {
   runs: {
@@ -14,11 +16,13 @@ export type FolderUpdatesPage = {
     totalChanges: number;
     added: number;
     updated: number;
+    /** The run that created the folder here: its documents are not news. */
+    firstImport: boolean;
   }[];
   nextCursor: RunCursor | null;
 };
 export class ListFolderUpdatesService {
-  constructor(private readonly uow: SourceUnitOfWork) {}
+  constructor(private readonly uow: SourceUnitOfWork, private readonly store: Pick<PersonalStore, "get">) {}
   async list(
     caller: CallerContext,
     workspaceId: string,
@@ -30,6 +34,10 @@ export class ListFolderUpdatesService {
       documentsPerRun?: number;
     },
   ): Promise<FolderUpdatesPage> {
+    // The caller's own item, read before the transaction so that a request never holds two connections.
+    const cleared = updatesReadThrough((await this.store.get(caller.identity.id, workspaceId, UPDATES_READ_KEY))?.value);
+    const isFirstImport = (run: SyncRun) => run.basedOnVersion === 0;
+    const isNews = (run: SyncRun) => !isFirstImport(run) && (!cleared || !run.completedAt || run.completedAt > cleared);
     return this.uow.run(async (r) => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId);
@@ -54,7 +62,8 @@ export class ListFolderUpdatesService {
       const readable = selected.filter((run) => {
         const source = sources.get(run.sourceId);
         return (
-          source?.workspaceId === workspaceId && source.status === "ACTIVE"
+          source?.workspaceId === workspaceId && source.status === "ACTIVE" &&
+          (!input.unreadOnly || isNews(run))
         );
       });
       const changesPerRun = await Promise.all(
@@ -84,7 +93,7 @@ export class ListFolderUpdatesService {
         const result = changesPerRun[index];
         const marked = result.changes.map((c) => ({
           ...c,
-          unread: c.afterRevisionNo! > (read.get(c.documentId!) ?? 0),
+          unread: isNews(run) && c.afterRevisionNo! > (read.get(c.documentId!) ?? 0),
         }));
         if (marked.length)
           groups.push({
@@ -93,14 +102,17 @@ export class ListFolderUpdatesService {
             totalChanges: result.total,
             added: result.added,
             updated: result.updated,
+            firstImport: isFirstImport(run),
             changes: marked,
           });
       });
       const last = selected[selected.length - 1];
+      // Runs are in order of time: once one is cleared, so is everything older.
+      const restCleared = input.unreadOnly && cleared && last?.completedAt && last.completedAt <= cleared;
       return {
         runs: groups,
         nextCursor:
-          runs.length > limit && last?.completedAt
+          runs.length > limit && last?.completedAt && !restCleared
             ? { completedAt: last.completedAt.toISOString(), runId: last.id }
             : null,
       };

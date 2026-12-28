@@ -2,11 +2,11 @@ import { expect, test } from "./fixtures/test";
 import { phase3Origin } from "./fixtures/phase3-identities";
 import { createReviewDocument, openReviewDiscussions } from "./fixtures/document-review";
 
-test("My shares shows one document-level unread badge across multiple share links", async ({ page, request }) => {
+test("My shares shows the unread badge on the link the comments came through", async ({ page, request }) => {
   const doc = await createReviewDocument(request);
   const owner = phase3Origin("reviewOwner");
   const viewer = phase3Origin("viewer");
-  const token = doc.links[0].path.split("/").pop();
+  const token = doc.links[1].path.split("/").pop();
   const query = await (await request.post(`${viewer}/api/share-review/threads/query`, {
     headers: { Origin: viewer }, data: { token },
   })).json();
@@ -33,6 +33,7 @@ test("My shares shows one document-level unread badge across multiple share link
   const badge = rows.getByRole("link", { name: /2 unread comments/ });
   await expect(badge).toHaveCount(1);
   await expect(badge).toContainText("2 new");
+  await expect(rows.filter({ has: page.getByRole("link", { name: /2 unread comments/ }) })).toContainText(" · B");
 
   // Merely visiting Shares does not mark anything as read.
   const unread = await (await request.get(`${owner}/api/review-notifications/unread`)).json();

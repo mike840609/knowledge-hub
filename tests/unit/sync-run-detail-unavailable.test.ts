@@ -91,6 +91,7 @@ function fakeUnitOfWork() {
       })),
     },
     syncRunChanges: {
+      countUnchanged: vi.fn(async () => 0),
       listByRun: vi.fn(async (_runId: string, _after: number, limit: number) =>
         limit === 1 ? [] : [change],
       ),
