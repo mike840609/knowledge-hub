@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { PEEK_REQUEST_EVENT, type PeekRequest } from "./peek-request";
@@ -50,6 +50,30 @@ export function PeekHost({ children }: { children: ReactNode }) {
   }, [close]);
 
   const contentRef = useRef<HTMLDivElement>(null);
+
+  // Splitting the page can wrap every result above the opener onto another
+  // line, moving the very row being read out of view. Only undo our own scroll.
+  useLayoutEffect(() => {
+    if (!isWide) return;
+    const row = request?.opener?.closest<HTMLElement>("[data-peek-row]");
+    const main = row?.closest("main");
+    if (!row || !main) return;
+    row.dataset.peekOrigin = "";
+    const before = main.scrollTop;
+    let adjusted = before;
+    // The metadata can wrap a frame later, even with reduced motion.
+    const size = new ResizeObserver(() => {
+      if (main.scrollTop !== adjusted) return;
+      row.scrollIntoView({ block: "nearest" });
+      adjusted = main.scrollTop;
+    });
+    size.observe(row);
+    return () => {
+      size.disconnect();
+      delete row.dataset.peekOrigin;
+      if (main.scrollTop === adjusted && adjusted !== before) main.scrollTop = before;
+    };
+  }, [request, isWide]);
   useEffect(() => {
     if (!expanding?.grown) return;
     if (expanding.to === expanding.from) return close();

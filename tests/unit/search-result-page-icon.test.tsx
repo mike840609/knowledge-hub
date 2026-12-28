@@ -30,3 +30,17 @@ it("shows the document's page icon when it has one", () => {
 it("keeps the file glyph when the document has no page icon", () => {
   expect(render(hit(null))).toContain("<svg");
 });
+
+it("offers a separate preview for an active hit and a full page for archived content", () => {
+  const active = hit(null);
+  const html = render(active);
+  expect(html).toContain("Open in side peek: A document");
+  expect(html.indexOf("</a>")).toBeLessThan(html.indexOf("<button"));
+  for (const archivedSource of [true, false]) {
+    const row = archivedSource ? active : { ...active, status: "ARCHIVED" as const };
+    const archived = renderToStaticMarkup(<SearchResultRow hit={row} terms={[]} includeArchived archivedSource={archivedSource} />);
+    expect(archived).toContain('data-status-kind="archived"');
+    expect(archived).toContain("includeArchived=true");
+    expect(archived).not.toContain("Open in side peek");
+  }
+});

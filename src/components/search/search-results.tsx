@@ -64,6 +64,7 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
       />
     );
   }
+  const archivedSources = new Set(model.sources.filter(source => source.status === "ARCHIVED").map(source => source.id));
   const hasNextPage = result.hasNext && result.page < SEARCH_MAX_PAGE;
   const start = (result.page - 1) * SEARCH_PAGE_SIZE + 1;
   const end = start + result.hits.length - 1;
@@ -83,6 +84,7 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
             hit={hit}
             terms={result.terms}
             includeArchived={model.includeArchived}
+            archivedSource={archivedSources.has(hit.sourceId)}
           />
         ))}
       </SearchResultList>

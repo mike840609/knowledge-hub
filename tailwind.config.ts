@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 /**
  * Design tokens. The scales below are *replaced*, not extended, so the only
@@ -155,7 +156,14 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  // List pages share the work area with a resizable sidebar and a side peek.
+  // Measure the space inside their gutters, independently of the viewport.
+  plugins: [plugin(({ addVariant }) => {
+    addVariant("pane-compact", "@container kh-list (width < 28rem)");
+    addVariant("pane-sm", "@container kh-list (min-width: 28rem)");
+    addVariant("pane-md", "@container kh-list (min-width: 40rem)");
+    addVariant("pane-lg", "@container kh-list (min-width: 47rem)");
+  })],
 };
 
 export default config;

@@ -16,6 +16,7 @@ import { useActionRunner } from "@/components/actions/action-menu";
 import { isSignInExpired, SignInAgain } from "@/components/workspaces/governance-error";
 import { ActionIcon } from "@/components/actions/action-icon";
 import {
+  ROW_PEEK_SHORTCUT,
   actionGroupLabels,
   actionsFor,
   matchActions,
@@ -429,7 +430,7 @@ export function QuickSearch({
     if (event.metaKey || event.ctrlKey || event.altKey) {
       if (activeRow?.kind !== "hit" || loading) return;
       if (matchesShortcut(event.nativeEvent, "Meta+Enter Control+Enter")) openDocument(activeRow.hit, "tab");
-      if (matchesShortcut(event.nativeEvent, "Alt+Enter")) openDocument(activeRow.hit, "peek");
+      if (matchesShortcut(event.nativeEvent, ROW_PEEK_SHORTCUT)) openDocument(activeRow.hit, "peek");
     } else if (activeRow) choose(activeRow);
     else openAll();
   }

@@ -36,7 +36,7 @@ export default async function WorkspaceSearchPage({
     page: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1,
   });
   return (
-    <div className="kh-page pb-6">
+    <div className="kh-page kh-list-page pb-6">
       <PageHeader location={model.workspaceName} locationHref={workspaceLandingHref({ id: workspaceId, type: "PERSONAL" })} title="Search"
         actions={model.isPersonal ? <SavedSearches workspaceId={model.workspaceId} /> : null} />
       <div className="mt-6">

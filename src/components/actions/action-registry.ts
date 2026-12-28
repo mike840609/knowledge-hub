@@ -266,6 +266,22 @@ export type ActionContext = {
   source?: SourceTarget;
 };
 
+/** The same key opens a document from the palette and from page lists. */
+export const ROW_PEEK_SHORTCUT = "Alt+Enter";
+
+export function sidePeekAction({ documentId, sourceId }: Pick<ActionTarget, "documentId" | "sourceId">): Action {
+  return {
+    id: "document.open-side-peek",
+    label: "Open in side peek",
+    group: "document",
+    icon: "side-peek",
+    keywords: ["peek", "preview", "side"],
+    section: "open-in",
+    surfaces: ["row"],
+    effect: { kind: "side-peek", documentId, sourceId },
+  };
+}
+
 /**
  * Availability has three axes, and conflating them is the mistake this
  * codebase is most exposed to:
@@ -407,16 +423,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
     // which offers these two. Replacing that menu took them away, so the
     // replacement has to give them back — a context menu that is poorer than
     // the one it displaced is a regression, however much it adds.
-    actions.push({
-      id: "document.open-side-peek",
-      label: "Open in side peek",
-      group: "document",
-      icon: "side-peek",
-      keywords: ["peek", "preview", "side"],
-      section: "open-in",
-      surfaces: ["row"],
-      effect: { kind: "side-peek", documentId: target.documentId, sourceId: target.sourceId },
-    });
+    actions.push(sidePeekAction(target));
     actions.push({
       id: "document.open-new-tab",
       label: "Open in new tab",
