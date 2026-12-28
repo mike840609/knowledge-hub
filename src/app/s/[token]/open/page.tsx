@@ -1,4 +1,3 @@
-import { workspacePath } from "@/lib/hub-paths";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isSharedReturn } from "@/lib/auth-paths";
@@ -20,7 +19,9 @@ type OpenSharedProps = { params: Promise<{ token: string }>; searchParams?: Prom
  * A LINK is judged before sign-in, as before. A NAMED link refuses a caller-less judgement, so the
  * route then signs the reader in and judges again with them (named-recipient share spec); a dead
  * link therefore asks a signed-out reader to sign in before its 404. A NAMED share opens in the Hub's
- * own reader, never as a Hub document: the recipient has no Workspace access to it.
+ * own reader, never as a Hub document: the recipient has no Workspace access to it. A LINK opens the
+ * document itself for whoever may read it there, and that same reader for everyone else, who would
+ * otherwise lose what they were reading (`2026-12-27-ui-review-fixes-design.md` §5).
  */
 export default async function OpenSharedDocument({ params, searchParams }: OpenSharedProps) {
   const token = shareTokenParam((await params).token);
@@ -42,12 +43,10 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
   const { caller, personalWorkspace } = await services.establishTrustedCaller();
   target ??= await sharedOpenTarget(token, requested, caller.identity.id);
   if (!target) notFound();
-  if (target.audience === "NAMED") {
-    const selected = target.kind === "DOCUMENT" ? undefined : target.documentId ?? undefined;
-    redirect(sharedSignInTarget(hubSharePath(personalWorkspace.id, token), selected, thread));
-  }
-  // An empty folder has nothing to open in the Hub; the reader lands in their own home.
-  if (!target.documentId) redirect(workspacePath(personalWorkspace.id, "/home"));
+  // The discussion belongs to the document it was read on; the landing document that stands in for one no longer reachable has it not.
   const discussion = requested && requested !== target.documentId ? undefined : thread;
-  redirect(await sharePlatformDestination(caller, target.documentId, personalWorkspace.id, services.queries, discussion));
+  // The link's address in the Hub judges the link again and grants nothing more; an empty folder says there that it is empty.
+  const reader = sharedSignInTarget(hubSharePath(personalWorkspace.id, token), target.kind === "DOCUMENT" ? undefined : target.documentId ?? undefined, discussion);
+  if (target.audience === "NAMED" || !target.documentId) redirect(reader);
+  redirect(await sharePlatformDestination(caller, target.documentId, reader, services.queries, discussion));
 }

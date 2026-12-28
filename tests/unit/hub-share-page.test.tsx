@@ -124,6 +124,18 @@ describe("/w/:ws/shares/:token", () => {
     expect(elements(page).some((element) => element.type === SaveShareButton)).toBe(false);
   });
 
+  it("offers Save on a link anyone may open, which its reader has nowhere else in the Hub", async () => {
+    fixture.read.mockResolvedValue({ ...documentView, audience: "LINK", linkId: undefined });
+    const save = elements(await HubSharePage(props())).filter((element) => element.type === SaveShareButton);
+    expect(save.map((element) => element.props)).toEqual([{ token: "tok", signInHref: "/w/mine/shares/tok" }]);
+    for (const document of [folderView.document, null]) {
+      const page = SharedFolderPage({ token: "tok", shared: { ...folderView, document, audience: "LINK" } as never, platformEntry: null, signInHref: "/back" });
+      expect(elements(page).filter((element) => element.type === SaveShareButton).map((element) => element.props)).toEqual([{ token: "tok", signInHref: "/back" }]);
+      // Already in the Hub: nothing opens it there again.
+      expect(elements(page).some((element) => element.type === "a")).toBe(false);
+    }
+  });
+
   it("offers no Download Markdown on an empty folder", () => {
     const page = SharedFolderPage({ token: "tok", shared: { ...folderView, document: null } as never, platformEntry: null, signInHref: "/" });
     expect(elements(page).some((element) => element.type === SharedDownloadButton)).toBe(false);

@@ -105,10 +105,12 @@ test("reveals archived documents only with the archived toggle", async ({ page }
   );
   await expect(page.getByRole("heading", { name: RETIRED_TITLE })).toBeVisible();
 
+  // Its own address opens it too, among archived ones, and it says there that it is archived.
   const plainUrl = page.url().replace("?includeArchived=true", "");
   await page.goto(plainUrl);
-  await expect(page.getByRole("heading", { name: "Not found or no access" })).toBeVisible();
-  await expect(page.getByText(RETIRED_TITLE, { exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(`${plainUrl}?includeArchived=true`);
+  await expect(page.getByRole("heading", { name: RETIRED_TITLE })).toBeVisible();
+  await expect(page.locator("main [data-archived-line]")).toContainText("This document is archived.");
 });
 
 test("shows not-found for a missing document URL", async ({ page }) => {

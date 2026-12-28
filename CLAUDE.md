@@ -123,7 +123,8 @@ pass.
   `/d/<code>` takes the workspace from the trusted caller and must prove the
   document is in it, above `loading.tsx`, so a hidden document answers a real 404.
   An old `/w/<ws>/…` address redirects only after its workspace and source match the
-  document. Build links with `src/lib/hub-paths.ts` and `src/lib/share-paths.ts`,
+  document. An address of an archived document leads whoever may read it to the same page with
+  `includeArchived=true`; everyone else gets the 404 they always got. Build links with `src/lib/hub-paths.ts` and `src/lib/share-paths.ts`,
   never by hand: `KM_COMPACT_URLS_ENABLED` (`true`, `shares`, `false`) chooses which
   form is written, and every form stays readable
   (`docs/superpowers/specs/2026-12-26-compact-urls-design.md`).
@@ -177,7 +178,10 @@ pass.
   opens only for a signed-in recipient its owner listed, or for the owner. A NAMED
   link never expires, is never read caller-less (`/s/:token` answers it as a dead
   link does), and is read in the Hub at `/shares/:token` (`/w/<ws>/shares/:token` in the
-  scoped form), reached through `/s/:token/open`. It grants nothing beyond what a link grants. A mention
+  scoped form), reached through `/s/:token/open`. It grants nothing beyond what a link grants. The same
+  page reads a `LINK` for a signed-in reader who opened it in the Hub and may not open the document itself:
+  it judges the link as `/s/:token` does, and grants nothing more
+  (`docs/superpowers/specs/2026-12-27-ui-review-fixes-design.md` §5). A mention
   through it reaches its recipients; a mention of anyone else is a proposal that
   grants nothing and tells that person only the proposer's name and the title,
   until the owner adds them; the owner's own mention through it adds the person

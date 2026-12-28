@@ -105,10 +105,9 @@ test("shared comments follow passage order and the selected card stays beside it
   await expect(laterCard).toBeFocused();
 
   await page.setViewportSize({ width: 390, height: 844 });
-  // An open desktop rail becomes a drawer; close it before testing passage entry on mobile.
-  await expect(page.getByRole("dialog")).toHaveCSS("opacity", "1");
-  await page.getByRole("button", { name: "Close comments", exact: true }).click();
-  await expect(page.getByRole("dialog")).toBeHidden();
+  // An open desktop rail steps aside; it does not become a drawer over the article by itself.
+  await expect(page.getByRole("button", { name: /^Comments\b/, expanded: false })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await later.scrollIntoViewIfNeeded();
   const mobilePoint = await later.evaluate(element => {
     window.getSelection()?.removeAllRanges();
@@ -291,6 +290,7 @@ test("keyboard expansion keeps a stable focus target and Escape preserves reply 
 
   // The same form key must not invoke the modal drawer's Escape dismissal.
   await page.setViewportSize({ width: 390, height: 844 });
+  await openReviewDiscussions(page);
   const drawer = page.getByRole("dialog");
   await expect(drawer).toHaveCSS("opacity", "1");
   // The drawer's copy of the card opens on the reply the rail's held: the draft is kept, not the form.

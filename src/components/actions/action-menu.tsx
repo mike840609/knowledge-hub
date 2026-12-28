@@ -231,16 +231,20 @@ export function RowActionsTrigger({
   onRun,
   label,
   className = "",
+  tabIndex,
 }: {
   actions: readonly Action[];
   onRun: (action: Action) => void;
   label: string;
   className?: string;
+  /** For a list whose rows share one Tab stop. */
+  tabIndex?: number;
 }) {
   if (actions.length === 0) return null;
   return (
     <MenuRoot>
       <MenuTrigger
+        tabIndex={tabIndex}
         aria-label={`Actions for ${label}`}
         className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className })}
       >

@@ -3,7 +3,7 @@ import { personalDocumentParams } from "@/server/personal-routes";
 
 export default async function PersonalDocumentPage({ params, searchParams }: {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ includeArchived?: string; revision?: string; graph?: string }>;
+  searchParams: Promise<{ includeArchived?: string; revision?: string; graph?: string; thread?: string | string[] }>;
 }) {
   const [{ code }, query] = await Promise.all([params, searchParams]);
   const scope = await personalDocumentParams(code, query.includeArchived === "true");

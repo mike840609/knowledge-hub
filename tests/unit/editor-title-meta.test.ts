@@ -17,7 +17,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const context = { meta: { status: "ACTIVE" as const, updatedAt: new Date("2026-10-01T00:00:00.000Z"), readOnly: false, syncHref: null }, outline: { entries: [], activeSlug: null } };
+const context = { meta: { updatedAt: new Date("2026-10-01T00:00:00.000Z"), readOnly: false, syncHref: null }, outline: { entries: [], activeSlug: null } };
 
 async function open(markdown: string, value: typeof context | null = context) {
   const container = document.createElement("div");

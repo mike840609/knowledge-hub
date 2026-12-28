@@ -367,7 +367,10 @@ test("inline: phone viewport keeps the editor and actions usable", async ({ page
   const editor = await surface(page, url);
   await editor.fill("Written on a phone-sized screen.");
   await saved(page);
-  await expect(page.getByRole("button", { name: "Details", exact: true }).first()).toBeVisible();
+  // Below 640px Details is in the document's menu (2026-12-27-ui-review-fixes-design.md §11).
+  await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
   // The owner's way into the discussions is present before the thread request settles.
   await expect(page.getByRole("button", { name: /comments/i })).toBeVisible();
   // The page's name is the title below; the phone's crumb keeps the source's name whole.

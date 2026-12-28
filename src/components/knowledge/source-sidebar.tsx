@@ -4,7 +4,7 @@ import { UntitledHint } from "./untitled-hint";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { DESKTOP_NOTE_MEDIA, listenForNoteIntent } from "./note-prefetch";
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -13,6 +13,7 @@ import { Bot, ChevronRight, Clock3, FileText, LockKeyhole, PenLine, MoreHorizont
 import { ActionIcon } from "@/components/actions/action-icon";
 import { rememberDocument, toggleFavoriteDocument } from "@/lib/document-shortcuts";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
+import { DocumentTopbarContext } from "@/components/shell/document-topbar-context";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { MenuCheckboxItem, MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import type { TreeLoadState } from "./source-tree-cache";
@@ -66,6 +67,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const reading = useContext(DocumentTopbarContext)?.document;
   const { access, confirmed } = useWorkspaceAuthorization();
   // In the drawer a tap has no preceding hover. Keep Next's viewport
   // prefetch there so its loading boundary is ready when the drawer closes.
@@ -222,6 +224,12 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   ) : null;
 
   function toggleArchived(checked: boolean) {
+    // An archived document opens only among archived ones, so hiding them goes on to what stands beside it, as
+    // archiving it does; an archived source has nothing left to stand beside.
+    if (!checked && reading?.pathname === pathname && reading.target.status === "ARCHIVED") {
+      router.push(workspacePath(workspaceId, reading.target.sourceStatus === "ARCHIVED" ? "/home" : `/knowledge/${reading.target.sourceId}?near=${reading.target.documentId}`));
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     if (checked) params.set("includeArchived", "true");
     else params.delete("includeArchived");

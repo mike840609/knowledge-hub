@@ -22,7 +22,7 @@ test("account stays at the sidebar bottom in expanded, collapsed and mobile navi
   if(output)await page.screenshot({path:`${output}/desktop-collapsed.png`,animations:"disabled"});
   await page.getByRole("button",{name:"Expand navigation",exact:true}).click();
   await page.setViewportSize({width:390,height:844});await expect(account()).toBeHidden();
-  await page.getByRole("button",{name:"Open menu",exact:true}).click();
+  await page.getByRole("button",{name:/^Open menu/}).click();
   await expect(account()).toBeVisible();const mobile=await account().boundingBox();expect(mobile!.y).toBeGreaterThan(700);
   await account().click();await expect(page.getByRole("menuitem",{name:"Help & guides",exact:true})).toBeVisible();
   if(output)await page.screenshot({path:`${output}/mobile-menu.png`,animations:"disabled"});

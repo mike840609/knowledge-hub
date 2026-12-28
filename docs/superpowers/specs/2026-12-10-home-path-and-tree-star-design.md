@@ -24,6 +24,9 @@
    whether the document is a favourite. Its accessible name ("Remove from favorites: …") is unchanged, and so are
    the click and the row menu's Add/Remove from favorites. On a coarse pointer, where there is no hover, every
    row action is already shown at rest, the star included.
+   *Amended 2026-12-27 (`2026-12-27-ui-review-fixes-design.md` §3): the star kept 28px of every row free for itself,
+   seen or not. It now floats over the end of the name beside the preview and the menu. On a coarse pointer the menu
+   stands there alone, and the star is in it.*
 
 ## Unchanged
 

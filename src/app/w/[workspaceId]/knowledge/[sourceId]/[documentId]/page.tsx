@@ -6,8 +6,10 @@ import { OwnerReviewPanel } from "@/components/knowledge/owner-review-panel";
 import { ReadRevisionMarker } from "@/components/knowledge/read-revision-marker";
 import { RevisionRestore } from "@/components/knowledge/revision-restore";
 import { getKnowledgeDocumentModel, getKnowledgeExplorerModel, getWorkspaceShellModel } from "@/server/knowledge-read";
+import { redirectToArchived } from "@/server/archived-address";
 import { documentLocation } from "@/server/document-location";
 import { getDocumentLinkModel } from "@/server/link-graph-read";
+import { getReviewArrival } from "@/server/review-arrival";
 import { DocumentDetailClient } from "@/components/knowledge/document-inspector";
 import { documentInspectorData } from "@/server/document-inspector-data";
 import { DocumentPosition } from "@/components/knowledge/document-position";
@@ -24,7 +26,7 @@ export default async function KnowledgeDocumentPage({
   searchParams,
 }: {
   params: Promise<{ workspaceId: string; sourceId: string; documentId: string }>;
-  searchParams?: Promise<{ includeArchived?: string; revision?: string; graph?: string }>;
+  searchParams?: Promise<{ includeArchived?: string; revision?: string; graph?: string; thread?: string | string[] }>;
 }) {
   const { workspaceId, sourceId, documentId } = await params;
   const query = await searchParams;
@@ -56,13 +58,15 @@ export default async function KnowledgeDocumentPage({
   // screen. Absent, the page still renders: links are then just their text.
   const graphDepth: 1 | 2 = query?.graph === "2" ? 2 : 1;
   // Independent reads, each authorized on its own, so none waits for another.
-  const [model, linkView, explorer, shell] = await Promise.all([
+  const [model, linkView, explorer, shell, reviewArrival] = await Promise.all([
     getKnowledgeDocumentModel(workspaceId, sourceId, documentId, { includeArchived, revisionNo }),
     getDocumentLinkModel(workspaceId, documentId, { includeArchived, revisionNo, localGraphDepth: graphDepth }),
     getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived: true }),
     getWorkspaceShellModel(workspaceId),
+    getReviewArrival(documentId, typeof query?.thread === "string" ? query.thread : undefined),
   ]);
   if (!model) {
+    if (!includeArchived) await redirectToArchived(documentId, (found) => found.workspaceId === workspaceId && found.sourceId === sourceId);
     return (
       <StatusMessage
         title="Not found or no access"
@@ -136,12 +140,18 @@ export default async function KnowledgeDocumentPage({
   if (canEdit && shell && explorer) {
     const { outline, standIn } = await editorOpening(selectedRevision.markdown);
     return <EditableDocument key={documentId} markdown={selectedRevision.markdown} metadata={selectedRevision.metadata}
-      revisionId={selectedRevision.id} userId={shell.identityId} personal={shell.workspace.type === "PERSONAL"}
+      revisionId={selectedRevision.id} userId={shell.identityId} personal={shell.workspace.type === "PERSONAL"} reviewArrival={reviewArrival}
       standIn={viewer({ ...selectedRevision, markdown: standIn })} partialStandIn={standIn !== selectedRevision.markdown} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
       detail={{ initialNow, breadcrumb, title: selectedRevision.title, status: view.status, pageIcon: view.pageIcon, updatedAt: selectedRevision.createdAt,
         revisionBanner: null, inspectorData, sourceStatus: explorer.source.status, readOnly: false,
         syncHref: null, ownership: explorer.source.ownership, contentOwnsTitle, outline }} />;
   }
+  // An archived document says so above its title, which is the reason; this is for the others.
+  const archived = view.status === "ARCHIVED" || explorer?.source.status === "ARCHIVED";
+  const readOnlyReason = sourceManaged || canEdit ? undefined
+    : revisionNo !== undefined ? <span>Read only · revision snapshot</span>
+    : archived ? undefined
+    : <span>Read only{shell?.access.workspace.lifecycleState === "ARCHIVED" ? " · archived" : " · no edit permission"}</span>;
   return (
     <DocumentDetailClient
       breadcrumb={breadcrumb}
@@ -158,7 +168,7 @@ export default async function KnowledgeDocumentPage({
           : null
       }
       inspectorData={inspectorData}
-      readOnlyReason={!sourceManaged && !canEdit ? <span>Read only{revisionNo !== undefined ? " · revision snapshot" : view.status === "ARCHIVED" || explorer?.source.status === "ARCHIVED" || shell?.access.workspace.lifecycleState === "ARCHIVED" ? " · archived" : " · no edit permission"}</span> : undefined}
+      readOnlyReason={readOnlyReason}
       sourceStatus={explorer?.source.status ?? "ARCHIVED"}
       readOnly={sourceManaged}
       syncHref={explorer?.source.sourceType === "FOLDER_SYNC" && explorer.source.status === "ACTIVE" ? workspacePath(workspaceId, `/sources/${sourceId}/update`) : null}
@@ -175,7 +185,7 @@ export default async function KnowledgeDocumentPage({
         {shell?.workspace.type === "PERSONAL" ? <ReadRevisionMarker workspaceId={workspaceId} documentId={documentId} revisionId={selectedRevision.id} opened={selectedRevision.markdown.trim() ? selectedRevision.id : null}/> : null}
         {/* The owner's discussions go beside the article they are about, so the panel holds it. */}
         {shell?.workspace.type === "PERSONAL" && !isHistorical
-          ? <OwnerReviewPanel key={documentId} readOnly={view.status !== "ACTIVE" || explorer?.source.status !== "ACTIVE"} documentId={documentId} revisionId={view.currentRevision.id} markdown={view.currentRevision.markdown}>{viewer()}</OwnerReviewPanel>
+          ? <OwnerReviewPanel key={documentId} arrival={reviewArrival} readOnly={view.status !== "ACTIVE" || explorer?.source.status !== "ACTIVE"} documentId={documentId} revisionId={view.currentRevision.id} markdown={view.currentRevision.markdown}>{viewer()}</OwnerReviewPanel>
           : viewer()}
         {linkView ? <BacklinksFooter view={linkView} /> : null}
       </div>

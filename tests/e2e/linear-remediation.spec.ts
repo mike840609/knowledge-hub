@@ -118,7 +118,7 @@ test('mobile menu contains contextual navigation and closes after selecting a do
   await page.setViewportSize({ width: 390, height: 844 });
   const doc = await note(page, longMarkdown);
   await page.goto(doc.href);
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Open menu/ }).click();
   const menu = page.getByRole('dialog', { name: 'Menu', exact: true });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
@@ -128,7 +128,7 @@ test('mobile menu contains contextual navigation and closes after selecting a do
   await page.locator('header').getByRole('button', { name: 'Quick search', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Search and actions' })).toBeVisible();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Open menu/ }).click();
   await menu.locator('a').filter({ hasText: /Remediation/ }).last().click();
   await expect(menu).not.toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -200,18 +200,21 @@ test('touch tree controls stay visible, usable and separated in both themes', as
   try {
     const mobile = await context.newPage();
     await mobile.goto(doc.href);
-    await mobile.getByRole('button', { name: 'Open menu', exact: true }).click();
+    await mobile.getByRole('button', { name: /^Open menu/ }).click();
     const menu = mobile.getByRole('dialog', { name: 'Menu', exact: true });
     const row = menu.getByRole('treeitem').filter({ has: mobile.locator(`a[href="${doc.href}"]`) });
-    const star = row.getByRole('button', { name: /favorites:/ });
     const actions = row.getByRole('button', { name: /Actions for/ });
     await expect(menu).toHaveCSS('opacity', '1');
-    await expect(star).toBeVisible();
     await expect(actions).toBeVisible();
-    const starBox = (await star.boundingBox())!, actionsBox = (await actions.boundingBox())!;
-    expect(starBox.height).toBeGreaterThanOrEqual(39.99);
-    expect(starBox.width).toBeGreaterThanOrEqual(39.99);
-    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(starBox.x);
+    // The star is in the row's menu here, and the name has its room (2026-12-27-ui-review-fixes-design.md §3).
+    await expect(row.getByRole('button')).toHaveCount(1);
+    const actionsBox = (await actions.boundingBox())!, rowBox = (await row.boundingBox())!;
+    expect(actionsBox.height).toBeGreaterThanOrEqual(39.99);
+    expect(actionsBox.width).toBeGreaterThanOrEqual(39.99);
+    expect(actionsBox.x + actionsBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
+    await actions.click();
+    await expect(mobile.getByRole('menuitem', { name: 'Add to favorites', exact: true })).toBeVisible();
+    await mobile.keyboard.press('Escape');
     // No space is held at the left for a control the row does not have: the glyph sits at the link's own padding.
     const link = row.getByRole('link');
     const linkBox = (await link.boundingBox())!, glyphBox = (await link.locator('svg, [aria-hidden="true"]').first().boundingBox())!;
@@ -243,7 +246,7 @@ test('mobile explorer menus retain focus inside the navigation drawer', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   const doc = await note(page, '# Mobile operations\n\nBody');
   await page.goto(doc.href);
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Open menu/ }).click();
   const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
   const display = drawer.getByRole('button', { name: 'Document options', exact: true });
   await display.press('ArrowDown');
@@ -266,7 +269,7 @@ test('mobile explorer row actions and folder dialog remain operable', async ({ p
   await page.setViewportSize({ width: 390, height: 844 });
   const doc = await note(page, '# Mobile dialog operations\n\nBody');
   await page.goto(doc.href);
-  await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await page.getByRole('button', { name: /^Open menu/ }).click();
   const drawer = page.getByRole('dialog', { name: 'Menu', exact: true });
   const row = drawer.getByRole('treeitem').filter({ has: page.locator(`a[href="${doc.href}"]`) });
   await row.getByRole('button', { name: /Actions for/ }).click();

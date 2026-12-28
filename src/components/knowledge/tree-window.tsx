@@ -1,14 +1,14 @@
-import { useLayoutEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useState, type ReactNode, type RefObject } from "react";
 import type { KnowledgeTreeNode } from "@/lib/knowledge-navigation";
 
 type Entry = { index: number; size: number };
-type Layout = { rows: Map<string, Entry>; order: string[]; selected?: string };
+export type TreeLayout = { rows: Map<string, Entry>; order: string[]; selected?: string };
 const BUFFER = 6;
 
 // Keep the nested lists (including folder drop targets) intact. Count a whole
 // collapsed branch as one row, and the empty-folder message as a second row.
-export function treeLayout(roots: KnowledgeTreeNode[], collapsed: ReadonlySet<string>, selected?: string): Layout {
-  const layout: Layout = { rows: new Map(), order: [] };
+export function treeLayout(roots: KnowledgeTreeNode[], collapsed: ReadonlySet<string>, selected?: string): TreeLayout {
+  const layout: TreeLayout = { rows: new Map(), order: [] };
   let index = 0;
   function visit({ item, children }: KnowledgeTreeNode) {
     const start = index++;
@@ -24,14 +24,17 @@ export function treeLayout(roots: KnowledgeTreeNode[], collapsed: ReadonlySet<st
   return layout;
 }
 
-export type TreeWindow = { layout: Layout; start: number; end: number; pins: number[] };
+/** The one row Tab stops at: the row last in focus while it is shown, else the open document's, else the first. */
+export function tabStop({ rows, order, selected }: TreeLayout, active: string | null): string | undefined {
+  return active && rows.has(active) ? active : selected ?? order[0];
+}
 
+export type TreeWindow = { layout: TreeLayout; start: number; end: number; pins: number[] };
+
+/** `layout` is undefined for a tree short enough to be drawn whole. */
 export function useTreeWindow(
-  ref: RefObject<HTMLUListElement | null>, roots: KnowledgeTreeNode[], collapsed: ReadonlySet<string>,
-  enabled: boolean, selected: string | undefined, active: string | null, dragging: string | null,
+  ref: RefObject<HTMLUListElement | null>, layout: TreeLayout | undefined, active: string | undefined, dragging: string | null,
 ): TreeWindow | undefined {
-  const layout = useMemo(() => enabled && roots.length ? treeLayout(roots, collapsed, selected) : undefined,
-    [enabled, roots, collapsed, selected]);
   const [range, setRange] = useState({ start: 0, end: 34 });
   useLayoutEffect(() => {
     const tree = ref.current;

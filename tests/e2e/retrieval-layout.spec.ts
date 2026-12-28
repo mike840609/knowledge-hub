@@ -31,7 +31,7 @@ test("Knowledge stays in the desktop sidebar at 1024px and moves to Menu below i
 
   await page.setViewportSize({ width: 1023, height: 800 });
   await expect(explorer).toBeHidden();
-  await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  await page.getByRole("button", { name: /^Open menu/ }).click();
   const menu = page.getByRole("dialog", { name: "Menu", exact: true });
   await expect(menu.getByRole("navigation", { name: "Primary", exact: true })).toBeVisible();
   const noteLink = await revealAppendedNote(menu, title);
@@ -41,7 +41,7 @@ test("Knowledge stays in the desktop sidebar at 1024px and moves to Menu below i
 
   await page.setViewportSize({ width: 1024, height: 800 });
   await expect(sidebar.getByRole("complementary", { name: "Knowledge explorer" })).toBeVisible(ROUND_TRIP);
-  await expect(page.getByRole("button", { name: "Open menu", exact: true })).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Open menu/ })).toBeHidden();
 });
 
 test("Favorites and Recent open independently from adjacent toolbar buttons", async ({ page }) => {
@@ -92,7 +92,7 @@ for (const width of [1100, 390]) {
     await expect(page.getByRole("navigation", { name: "Document tree", exact: true })).toBeHidden();
     await recordedAsRecent(page, first.documentId);
     await page.goto(second.href);
-    await page.getByRole("button", { name: mobile ? "Open menu" : "Expand navigation", exact: true }).click();
+    await page.getByRole("button", { name: mobile ? /^Open menu/ : "Expand navigation", exact: true }).click();
     await page.getByRole("button", { name: "Recent documents", exact: true }).click();
     const item = page.getByRole("menuitem").filter({ hasText: firstTitle });
     await expect(item).toBeVisible(ROUND_TRIP);
@@ -109,7 +109,7 @@ test("Recent menu is closed on drawer reopening and page reload", async ({ page 
   await page.goto(read.href);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toBeVisible(ROUND_TRIP);
   await page.goto(`/w/${workspaceId}/inbox`);
-  const trigger = page.getByRole("button", { name: "Open menu", exact: true });
+  const trigger = page.getByRole("button", { name: /^Open menu/ });
   const menu = page.getByRole("dialog", { name: "Menu", exact: true });
   const recent = menu.getByRole("button", { name: "Recent documents", exact: true });
 
@@ -146,7 +146,7 @@ test("the drawer closes when the page changes from outside it", async ({ page })
   await page.goto(first.href);
   await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(firstTitle, ROUND_TRIP);
 
-  const trigger = page.getByRole("button", { name: "Open menu", exact: true });
+  const trigger = page.getByRole("button", { name: /^Open menu/ });
   const menu = page.getByRole("dialog", { name: "Menu", exact: true });
   // Reach the second document from the drawer, so both history entries are client-side.
   await trigger.click();

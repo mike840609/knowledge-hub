@@ -22,17 +22,21 @@ import { buttonClasses } from "@/components/ui/button";
  * ordinary access decides what opens.
  *
  * The Hub's own share reader (`/shares/<code>` for a personal deployment) draws the same page inside the
- * app shell: `platformEntry` is null there, so it has no brand, Save, Open or footer, and `pagePath`
- * points the tree and the in-folder links at that reader instead of `/s/<token>`.
+ * app shell: `platformEntry` is null there, so it has no brand, Open or footer, and `pagePath`
+ * points the tree and the in-folder links at that reader instead of `/s/<token>`. Save stays for a link
+ * anyone may open; a NAMED one is already among its recipient's shares.
  */
 export function SharedFolderPage({ token, shared, platformEntry, signInHref, pagePath }: { token: string; shared: SharedTreeView & { audience?: "LINK" | "NAMED" }; platformEntry: string | null; signInHref: string; pagePath?: string }) {
   const { document } = shared;
-  // In the shell the page is its scroll pane's content, not a window: layout containment holds the
-  // tree's fixed rail inside it rather than over the shell's own navigation.
-  const Root = platformEntry === null ? "div" : "main";
-  const rootClass = `kh-share-page kh-share-folder bg-kh-bg ${platformEntry === null ? "min-h-full [contain:layout]" : "min-h-screen supports-[min-height:100dvh]:min-h-dvh"}`;
+  // In the shell the page is its scroll pane's content, not a window: layout containment holds what is
+  // fixed inside it rather than over the shell's own navigation, and the tree, which would go with the
+  // text there, is pinned to the pane by the box around it (globals.css).
+  const inShell = platformEntry === null;
+  const Root = inShell ? "div" : "main";
+  const rootClass = `kh-share-page kh-share-folder bg-kh-bg ${inShell ? "min-h-full [contain:layout]" : "min-h-screen supports-[min-height:100dvh]:min-h-dvh"}`;
   const crumbs = document ? [shared.rootName, ...document.path.map((ancestor) => ancestor.name), document.title] : [shared.rootName];
-  const tree = <SharedFolderTree token={token} nodes={shared.tree} currentDocumentId={document?.documentId ?? null} rootName={shared.rootName} rootKind={shared.kind} pagePath={pagePath} />;
+  const list = <SharedFolderTree token={token} nodes={shared.tree} currentDocumentId={document?.documentId ?? null} rootName={shared.rootName} rootKind={shared.kind} pagePath={pagePath} />;
+  const tree = inShell ? <div className="kh-shared-folder-pin">{list}</div> : list;
   const lead = (
     <>
       <SharedFolderTreeButton />
@@ -53,9 +57,10 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
       </nav>
     </>
   );
-  const enter = platformEntry === null ? null : (
+  const save = shared.audience === "NAMED" ? null : <SaveShareButton token={token} signInHref={signInHref} />;
+  const enter = platformEntry === null ? save : (
     <>
-      <SaveShareButton token={token} signInHref={signInHref} />
+      {save}
       <span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" />
       <a href={platformEntry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a>
     </>
@@ -67,12 +72,12 @@ export function SharedFolderPage({ token, shared, platformEntry, signInHref, pag
       <Root className={rootClass}>
         <SharedSkipLink />
         <SharedFolderTreeScope rootKind={shared.kind}>
+          {tree}
           <div className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-kh-border bg-kh-bg px-4">
             {lead}
             {/* -me-3 takes back the last button's padding, so its label ends on the bar's edge. */}
             <div className="-me-3 ml-auto flex shrink-0 items-center gap-1">{enter}</div>
           </div>
-          {tree}
         </SharedFolderTreeScope>
         <div className="kh-share-folder-body">
           <div className="kh-reading-column py-6">

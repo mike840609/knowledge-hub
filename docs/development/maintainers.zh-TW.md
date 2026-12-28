@@ -91,6 +91,7 @@ make test-mermaid-assumptions
 | 新文件的標題與位置 | [規格](../../docs/superpowers/specs/2026-12-27-new-document-titles-and-places-design.md) | — | 「Untitled」只作提示、標題優先順序、文件建立的位置，以及如何收回誤建的文件。 |
 | 改名時更新連結 | [規格](../../docs/superpowers/specs/2026-12-27-rename-updates-links-design.md) | [計畫](../../docs/superpowers/plans/2026-12-27-rename-updates-links.md) | 改名弄斷了哪些 `[[標題]]` 連結、如何把新標題寫進那些頁面，以及哪些無法更新。 |
 | Updates、Copy for Agent、Knowledge 與分享的歸屬 | [規格](../../docs/superpowers/specs/2026-12-27-page-homes-design.md) | — | Updates 歸 Sources、Copy for Agent 歸 Agents、`/knowledge` 導向 Home，指名分享與儲存的分享並列。 |
+| 介面檢查修正 | [規格](../../docs/superpowers/specs/2026-12-27-ui-review-fixes-design.md) | — | 逐頁檢查後的十一項修正：換頁較慢時的提示、留言旁的版面不再跳動、側欄寬度與單一 Tab 停留點、分享頁的 Open 去處、封存文件的網址、表格、過寬的圖表與手機版面。 |
 | 資料夾分享 | [規格](../../docs/superpowers/specs/2026-10-29-folder-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-10-29-folder-share-link.md) | 以單一可到期、可撤銷的連結分享個人空間資料夾的即時內容：閱讀頁旁有目錄樹，資料夾內的連結可跟隨，其餘顯示為文字；評論、儲存與擁有者收件匣的行為與文件連結相同。 |
 | 來源分享 | [規格](../../docs/superpowers/specs/2026-11-05-source-share-link-design.md) | [計畫](../../docs/superpowers/plans/2026-11-05-source-share-link.md) | 分享個人空間中單一來源的即時文件樹，不公開來源設定、歷史或資產。 |
 | 指定人員分享 | [規格](../../docs/superpowers/specs/2026-11-03-named-recipient-share-design.md) | — | 具名對象的分享連結：只有擁有者列出的已登入人員能開啟，在 Hub 內閱讀而非 `/s/:token`，永不過期，授權範圍不超過一般連結。 |

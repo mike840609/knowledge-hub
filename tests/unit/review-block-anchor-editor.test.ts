@@ -4,7 +4,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { editorReviewPathsPlugin, updateEditorReviewPaths } from "@/components/knowledge/editor/review-paths";
-import { reviewBlockAnchor, selectionAnchorInBlock } from "@/components/knowledge/review-selection";
+import { readReviewSelection, reviewAnchorRange, reviewBlockAnchor, selectionAnchorInBlock } from "@/components/knowledge/review-selection";
 
 const opened: MarkdownEditor[] = [];
 afterEach(async () => {
@@ -169,4 +169,39 @@ test("the real editor draws nothing for an empty link after a hard break, and fa
   expect(updateEditorReviewPaths(view, markdown)).toBe(false);
   expect(view.dom.querySelector("[data-review-path]")).toBeNull();
   expect([...view.dom.querySelectorAll<HTMLElement>("p")].map(p => reviewBlockAnchor(p, markdown))).toEqual([null, null, null]);
+});
+
+/** `2026-12-27-ui-review-fixes-design.md` §6: the editor keeps the marker in the paragraph and hides it; the page does not show it, so it is no part of what a comment is about. */
+test.each([
+  ["on the next line", "> [!WARNING]\n> Heads **up** there\n\nSame\n\nSame\n", "[!WARNING] "],
+  ["written back by the editor", "> \\[!WARNING]\n> Heads **up** there\n\nSame\n\nSame\n", "[!WARNING] "],
+  ["after a hard break", "> [!WARNING]\\\n> Heads **up** there\n\nSame\n\nSame\n", "[!WARNING] "],
+])("the real editor: a callout's opening paragraph (%s) takes a comment on its words, the marker left out", async (_name, markdown, prefix) => {
+  const view = await rendered(markdown);
+  expect(view.dom.querySelector("blockquote .kh-callout-marker")!.textContent).toBe("[!WARNING]");
+  expect(updateEditorReviewPaths(view, markdown)).toBe(true);
+  expect(stamps(view)).toEqual(["0.0", "1", "2"]);
+  const paragraph = view.dom.querySelector<HTMLElement>("blockquote p")!;
+  expect(reviewBlockAnchor(paragraph, markdown)).toMatchObject({ blockPath: [0, 0], startUtf16: 11, endUtf16: 25, exact: "Heads up there", prefix });
+  // What is selected in it, and what others chose in it found again, by the same count.
+  const range = document.createRange();
+  range.setStart(paragraph.querySelector("strong")!.firstChild!, 0);
+  range.setEnd(paragraph.lastChild!, " there".length);
+  const selection = window.getSelection()!;
+  selection.removeAllRanges(); selection.addRange(range);
+  const anchor = readReviewSelection(view.dom, markdown, selection).anchor!;
+  expect(anchor).toMatchObject({ blockPath: [0, 0], startUtf16: 17, endUtf16: 25, exact: "up there", prefix: `${prefix}Heads ` });
+  expect(reviewAnchorRange(view.dom, markdown, anchor)!.toString()).toBe("up there");
+});
+
+test("the real editor: a marker in a paragraph of its own has nothing to comment on, and the paragraphs after it keep their paths", async () => {
+  const markdown = "> [!NOTE]\n>\n> Same\n\nSame\n";
+  const view = await rendered(markdown);
+  expect(updateEditorReviewPaths(view, markdown)).toBe(true);
+  expect(stamps(view)).toEqual(["0.0", "0.1", "1"]);
+  const [marker, body, after] = view.dom.querySelectorAll<HTMLElement>("p");
+  expect(marker.matches(".kh-callout-marker")).toBe(true);
+  expect(reviewBlockAnchor(marker, markdown)).toBeNull();
+  expect(reviewBlockAnchor(body, markdown)).toMatchObject({ blockPath: [0, 1], exact: "Same" });
+  expect(reviewBlockAnchor(after, markdown)).toMatchObject({ blockPath: [1], exact: "Same" });
 });

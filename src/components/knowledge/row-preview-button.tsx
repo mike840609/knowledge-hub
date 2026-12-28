@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { requestPeek } from "./peek-request";
 
-export function RowPreviewButton({ actions, label, className }: { actions: readonly Action[]; label: string; className: string }) {
+export function RowPreviewButton({ actions, label, className, tabIndex }: { actions: readonly Action[]; label: string; className: string; /** For a list whose rows share one Tab stop. */ tabIndex?: number }) {
   const action = actions.find(({ id }) => id === "document.open-side-peek");
   if (action?.effect.kind !== "side-peek") return null;
   const { documentId, sourceId } = action.effect;
@@ -17,6 +17,7 @@ export function RowPreviewButton({ actions, label, className }: { actions: reado
           variant="ghost"
           size="sm"
           icon
+          tabIndex={tabIndex}
           aria-label={`${action.label}: ${label}`}
           onClick={(event) => requestPeek({ documentId, sourceId, opener: event.currentTarget })}
         >

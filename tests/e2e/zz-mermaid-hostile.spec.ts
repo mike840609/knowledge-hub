@@ -145,6 +145,8 @@ test("no diagram puts an element, a script, a request or a style of its own onto
     const allowed = (figure: Element) => Array.from(figure.children).every((child) =>
       (child.tagName === "DIV" && child.children.length === 1 && child.firstElementChild!.tagName === "IMG" && child.firstElementChild!.attributes.length <= 6) ||
       child.tagName === "DETAILS" ||
+      // The way to enlarge a drawing wider than the column: a button of this page's, with no word of the author's.
+      (child.tagName === "BUTTON" && child.classList.contains("kh-diagram-expand") && child.textContent === "Expand diagram") ||
       (child.tagName === "P" && child.hasAttribute("data-diagram-reason") && child.children.length === 0));
     const first = document.querySelector("article p")!;
     return {

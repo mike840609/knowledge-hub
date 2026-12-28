@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { OwnerReviewThreadView, ReviewAnchor, ReviewThreadView } from "@/modules/knowledge/domain/document-review";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -12,6 +12,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { compareReviewPassages, useReviewRailLayout, type RailCard } from "./review-rail-layout";
+import { ReviewEdits } from "./review-panel-shell";
 import { revealReviewCard } from "./review-rail-mode";
 import { matchesShortcut } from "@/lib/shortcut-keys";
 import { linkify } from "@/lib/linkify";
@@ -82,16 +83,18 @@ export function reviewSendFailure(label: string, failure: unknown): string {
 /** Whether a failure is an expired sign-in, for which the form offers the way to sign in again. */
 const signInExpired = (failure: unknown) => failure instanceof ReviewRequestError && (failure.status === 401 || failure.code === "REDIRECTED");
 
-export function ReviewReplyForm({ onSubmit, label = "Reply", openRequest = 0, initial = "", submitLabel = label, onCancel, submitDisabled = false, cancelOnEscape = false, draftKey, mentionScope, signInHref }: { /** Where a reader whose sign-in expired signs in again, where the page has such a place. */ signInHref?: string; /** `mentions`: who the sent text names, picked from the `@` list; `mentionLinkId`: the owner's link they are reached through. */ onSubmit: (body: string, key: string, mentions: string[], mentionLinkId?: string) => Promise<void>; label?: string; /** Changes when the card's own Reply was pressed: open the form. */ openRequest?: number; /** An edit starts from what the comment says. */ initial?: string; submitLabel?: string; onCancel?: () => void; submitDisabled?: boolean; cancelOnEscape?: boolean; /** Keeps the unsent text (`reviewDraftKey`). */ draftKey?: string; /** Offers the `@` list; absent for an edit, which never adds a mention. */ mentionScope?: MentionScope }) {
-  const [body, setBody] = useState(() => (draftKey && readStored("session", draftKey)) || initial);
+export function ReviewReplyForm({ onSubmit, label = "Reply", openRequest = 0, initial = "", written, onWrite, submitLabel = label, onCancel, submitDisabled = false, cancelOnEscape = false, draftKey, mentionScope, signInHref }: { /** Where a reader whose sign-in expired signs in again, where the page has such a place. */ signInHref?: string; /** `mentions`: who the sent text names, picked from the `@` list; `mentionLinkId`: the owner's link they are reached through. */ onSubmit: (body: string, key: string, mentions: string[], mentionLinkId?: string) => Promise<void>; label?: string; /** Changes when the card's own Reply was pressed: open the form. */ openRequest?: number; /** An edit starts from what the comment says. */ initial?: string; /** What was written so far, where the caller keeps it, and how it hears of more. */ written?: string; onWrite?: (value: string) => void; submitLabel?: string; onCancel?: () => void; submitDisabled?: boolean; cancelOnEscape?: boolean; /** Keeps the unsent text (`reviewDraftKey`). */ draftKey?: string; /** Offers the `@` list; absent for an edit, which never adds a mention. */ mentionScope?: MentionScope }) {
+  const [body, setBody] = useState(() => (draftKey && readStored("session", draftKey)) || (written ?? initial));
   // A reply someone had started is open again, as they left it.
   const [expanded, setExpanded] = useState(() => label !== "Reply" || !!(draftKey && readStored("session", draftKey)));
   const keep = (value: string) => {
     setBody(value);
+    onWrite?.(value);
     if (!draftKey) return;
     if (value.trim() && value !== initial) writeStored("session", draftKey, value); else removeStored("session", draftKey);
   };
-  const discard = () => { if (draftKey) removeStored("session", draftKey); };
+  // Only what was written here: by the time a send has returned, the next comment may be kept under this key.
+  const discard = () => { if (draftKey && readStored("session", draftKey) === body) removeStored("session", draftKey); };
   const mention = useMentionAutocomplete(mentionScope, body, keep, draftKey);
   useEffect(() => { if (openRequest > 0) setExpanded(true); }, [openRequest]);
   const [busy, setBusy] = useState(false);
@@ -236,7 +239,10 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
   const reportClamped = useCallback((threadId: string, value: boolean) => setClamped(previous => previous[threadId] === value ? previous : { ...previous, [threadId]: value }), []);
   const [pendingHide, setPendingHide] = useState<{ threadId: string; commentId?: string }>();
   const [pendingDelete, setPendingDelete] = useState<{ threadId: string; commentId: string }>();
-  const [editing, setEditing] = useState<string>();
+  // An edit under way is open again where the panel draws this list anew.
+  const edits = useContext(ReviewEdits);
+  const [editing, setEditing] = useState(() => threads.flatMap(thread => thread.comments).find(comment => edits?.has(comment.id))?.id);
+  const endEdit = (commentId: string) => { edits?.delete(commentId); setEditing(undefined); };
   // A copied link says so on its card for a moment; where the clipboard refuses, the card shows the link to copy by hand.
   const [copied, setCopied] = useState<{ threadId: string; manual?: string }>();
   useEffect(() => { if (!copied || copied.manual) return; const timer = window.setTimeout(() => setCopied(undefined), 3000); return () => window.clearTimeout(timer); }, [copied]);
@@ -359,7 +365,7 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
           {comment.deleted
             ? <p className="text-kh-text-muted">Comment deleted by author</p>
             : editing === comment.id && canEdit && !compact
-              ? <ReviewReplyForm label="Edit comment" submitLabel="Save" signInHref={reauthHref} initial={comment.body} onCancel={() => setEditing(undefined)} onSubmit={async body => { await author!.edit(thread.id, comment.id, body); setEditing(undefined); }} />
+              ? <ReviewReplyForm label="Edit comment" submitLabel="Save" signInHref={reauthHref} initial={comment.body} written={edits?.get(comment.id)} onWrite={value => edits?.set(comment.id, value)} onCancel={() => endEdit(comment.id)} onSubmit={async body => { await author!.edit(thread.id, comment.id, body); endEdit(comment.id); }} />
               : <CommentBody body={comment.body} compact={compact} mentions={comment.mentions} clampKey={thread.id} onClamped={index === 0 ? reportClamped : undefined} />}
           </div>
         </li>; })}</ol>

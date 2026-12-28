@@ -531,7 +531,7 @@ export function QuickSearch({
                 aria-controls="quick-search-results"
                 aria-activedescendant={activeRow ? `quick-row-${activeIndex}` : undefined}
                 placeholder="Search documents, or run an action…"
-                className="h-12 min-w-0 flex-1 bg-transparent text-body text-kh-text outline-none placeholder:text-kh-text-muted [&::-webkit-search-cancel-button]:hidden"
+                className="kh-field h-12 min-w-0 flex-1 bg-transparent text-body text-kh-text outline-none placeholder:text-kh-text-muted [&::-webkit-search-cancel-button]:hidden"
               />
               <Dialog.Close aria-label="Close search" className={buttonClasses({ variant: "ghost", icon: true, size: "sm" })}>
                 <X className="h-4 w-4" aria-hidden="true" />

@@ -82,7 +82,7 @@ test("a page icon follows the document to Home, the palette, the explorer and se
   // The same menu remains reachable from Inbox in the phone Menu.
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto(`/w/${workspaceId}/inbox`);
-  await page.getByRole("button", { name: "Open menu", exact: true }).click();
+  await page.getByRole("button", { name: /^Open menu/ }).click();
   const drawer = page.getByRole("dialog", { name: "Menu", exact: true });
   const drawerExplorer = drawer.getByRole("complementary", { name: "Knowledge explorer", exact: true });
   const drawerClock = drawerExplorer.getByRole("button", { name: "Recent documents", exact: true });

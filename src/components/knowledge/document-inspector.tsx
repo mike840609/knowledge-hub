@@ -21,6 +21,7 @@ import { DocumentTopbarContext } from "@/components/shell/document-topbar-contex
 import { InspectorContext } from "./inspector-context";
 import { ReviewEntryProvider } from "./review-entry";
 import { useScrollRestoration } from "./use-scroll-restoration";
+import { useTreeMutations } from "./use-tree-mutations";
 import { useActiveHeading } from "./use-active-heading";
 import type { HeadingAlias } from "@/shared/markdown/heading-aliases";
 import { useScrollToHash } from "./use-scroll-to-hash";
@@ -36,7 +37,7 @@ import { Check, Copy, X } from "lucide-react";
 import type { RevisionSummary } from "@/server/knowledge-read";
 import { Drawer } from "@/components/ui/drawer";
 import { TabsList, TabsPanel, TabsRoot, TabsTab } from "@/components/ui/tabs";
-import { DocumentHeader } from "./document-header";
+import { DocumentHeader, type MarkdownSource } from "./document-header";
 import { PageIconPicker } from "./page-icon-picker";
 import { DocumentPane } from "./document-pane";
 import type { DocumentBreadcrumbSegment } from "./document-breadcrumb";
@@ -349,6 +350,7 @@ export function DocumentDetailClient({
   outline,
   titleControl,
   editorActions,
+  markdownSource,
   editHint,
   wordCount,
   readOnlyReason,
@@ -359,6 +361,7 @@ export function DocumentDetailClient({
 }: {
   titleControl?: ReactNode;
   editorActions?: ReactNode;
+  markdownSource?: MarkdownSource;
   editHint?: ReactNode;
   wordCount?: number;
   readOnlyReason?: ReactNode;
@@ -484,10 +487,11 @@ export function DocumentDetailClient({
     [updateShortcuts, favoriteKey],
   );
   const runAction = useActionRunner({ workspaceId: inspectorData.workspaceId, onToggleFavorite: () => toggleFavorite() });
-  // Share, Details and the row-only openings already have their own doors in
-  // this header; the overflow is for what would otherwise be buried in the tree.
+  const { restoreDocument } = useTreeMutations(inspectorData.workspaceId);
+  // Share, Details, Restore (on the line that says the page is archived) and the row-only openings already have
+  // their own doors in this header; the overflow is for what would otherwise be buried in the tree.
   const headerHidden = useMemo<ReadonlySet<ActionId>>(
-    () => new Set<ActionId>(["document.share", "document.open-side-peek", "document.open-new-tab"]),
+    () => new Set<ActionId>(["document.share", "document.restore", "document.open-side-peek", "document.open-new-tab"]),
     [],
   );
   const available = actionsFor("row", {
@@ -499,6 +503,7 @@ export function DocumentDetailClient({
   });
   const canShare = available.some((action) => action.id === "document.share");
   const canUnlock = available.some((action) => action.id === "document.unlock");
+  const canRestore = available.some((action) => action.id === "document.restore");
   // A locked page says so first on the meta line, in place of the generic read-only reason it would otherwise get.
   const shownReason = lock ? <PageLockChip lock={lock} documentId={inspectorData.documentId} title={title} canUnlock={canUnlock} /> : readOnlyReason;
   const headerActions = available.filter((action) => !headerHidden.has(action.id));
@@ -534,7 +539,7 @@ export function DocumentDetailClient({
   const linkSummary = summariseLinks(inspectorData.links);
   // The one answer to "does the article draw the meta line": the header, the disclosure and the slot all follow it.
   const metaDrawnInArticle = metaInArticle ?? contentOwnsTitle;
-  const metaContext = !metaDrawnInArticle ? null : { meta: { status, updatedAt, initialNow, readOnly, syncHref, readOnlyReason: shownReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
+  const metaContext = !metaDrawnInArticle ? null : { meta: { updatedAt, initialNow, readOnly, syncHref, readOnlyReason: shownReason, wordCount, editHint, linkSummary, onLinksClick: openLinks }, outline: { entries: outline, activeSlug } };
   return (
     <ReviewEntryProvider>
       <DocumentPane
@@ -557,6 +562,7 @@ export function DocumentDetailClient({
           <DocumentHeader
             titleControl={titleControl}
             editorActions={editorActions}
+            markdownSource={markdownSource}
             focusMode={focus}
             writingTools={canEditPage}
             editHint={editHint}
@@ -567,6 +573,9 @@ export function DocumentDetailClient({
             breadcrumb={breadcrumb}
             title={title}
             status={status}
+            sourceStatus={sourceStatus}
+            sourceHref={access.actions.canInspectSources ? workspacePath(inspectorData.workspaceId, `/sources/${inspectorData.sourceId}`) : undefined}
+            onRestore={canRestore ? () => restoreDocument({ documentId: inspectorData.documentId, sourceId: inspectorData.sourceId, title }) : undefined}
             initialNow={initialNow}
             updatedAt={updatedAt}
             revisionBanner={revisionBanner}

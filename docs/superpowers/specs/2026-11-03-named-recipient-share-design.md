@@ -143,6 +143,11 @@ Identity reaches only protected routes (`/s/<token>/open`, `/w/*`,
   judge; recipient or owner → redirect to the in-Hub reader; anyone else → 404.
   LINK keeps today's order (judge, then sign-in). Recorded deviation from the
   2026-10-29 folder-share spec, which gets an "Amended by" line pointing here.
+  *Amended 2026-12-27 (`2026-12-27-ui-review-fixes-design.md` §5): the in-Hub reader is where a LINK
+  leads too, for a signed-in reader who may not open the document itself. They used to
+  land on their own Home and lost what they were reading. It judges a LINK as
+  `/s/<token>` does and grants nothing more; it offers Save, which a NAMED share has no
+  need of, being listed already.*
 - **In-Hub reader: `/w/<callerPersonalWorkspaceId>/shares/<token>`** (protected,
   inside the app shell; `?d=` for folders as today). It renders the same shared
   reading + review panel components as `/s/<token>`, fed by

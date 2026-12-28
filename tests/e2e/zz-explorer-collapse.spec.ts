@@ -72,7 +72,7 @@ function testDestinations() {
       const drawer = page.getByRole("dialog", { name: "Menu", exact: true });
       // A tap that lands before the shell hydrates opens nothing; tap again until the drawer is up.
       await expect(async () => {
-        if (!await drawer.isVisible()) await page.getByRole("button", { name: "Open menu", exact: true }).tap();
+        if (!await drawer.isVisible()) await page.getByRole("button", { name: /^Open menu/ }).tap();
         await expect(drawer).toBeVisible({ timeout: 2_000 });
       }).toPass(ROUND_TRIP);
       const graph = drawer.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Graph", exact: true });
@@ -241,7 +241,7 @@ test("the phone uses one Menu for primary navigation and Knowledge", async ({ pa
   await page.setViewportSize({ width: 390, height: 844 });
   const home = `/w/${sidebarNote.workspaceId}/home`;
   await page.goto(home);
-  const trigger = page.getByRole("button", { name: "Open menu", exact: true });
+  const trigger = page.getByRole("button", { name: /^Open menu/ });
   const primary = page.getByRole("navigation", { name: "Primary", exact: true });
   const tree = page.getByRole("navigation", { name: "Document tree", exact: true });
   await expect(primary).toBeHidden();

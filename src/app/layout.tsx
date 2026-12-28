@@ -5,6 +5,7 @@ import { NONCE_HEADER } from "@/lib/content-security-policy";
 import "./globals.css";
 import "./editor-format.css";
 import { inter } from "./fonts";
+import { NavigationProgress } from "@/components/shell/navigation-progress";
 import { THEME_PRE_PAINT_SCRIPT } from "./theme-script";
 
 export const metadata: Metadata = {
@@ -25,10 +26,15 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             element React hydrates has `nonce=""` where the server wrote the value. That is the
             platform working; without this it is reported as a mismatch on every page. */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: THEME_PRE_PAINT_SCRIPT }} />
+        {/* Discussions that open with their document (`note`) open before it is painted, so it never moves for them. The page
+            streams in, so `arrival` waits for the panel to be shown, which may be a moment after the load event: only a page
+            without one ends it there. The stylesheet says whether there is room for a rail (OwnerReviewPanel, review-rail-mode.ts). */}
         <script nonce={nonce} suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `
           try {
             const parts = location.pathname.split("/").filter(Boolean);
             const root = document.documentElement.dataset;
+            const navWidth = Number(localStorage.getItem("kh:nav-width"));
+            if (navWidth >= 240 && navWidth <= 480) document.documentElement.style.setProperty("--kh-nav-width", navWidth + "px");
             const knowledge = parts[0] === "w" && parts[2] === "knowledge";
             let note = knowledge && parts.length === 5 ? parts[4] : undefined;
             if (parts[0] === "d" && parts.length === 2 && /^[A-Za-z0-9_-]{21}[AQgw]$/.test(parts[1])) {
@@ -46,6 +52,24 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
                 }
               } catch {}
             }
+            if (note) {
+              const address = location.pathname;
+              const arrival = new MutationObserver(() => {
+                if (location.pathname !== address) return arrival.disconnect();
+                const reviewed = Array.from(document.querySelectorAll("[data-review-awaiting]")).find(element => element.getClientRects().length > 0);
+                if (!reviewed) return;
+                arrival.disconnect();
+                if (getComputedStyle(reviewed).getPropertyValue("--review-rail").trim() !== "inline") return;
+                let closed = [];
+                try { closed = JSON.parse(localStorage.getItem("kh:review-dismissed:" + note) || "[]"); } catch {}
+                if (!Array.isArray(closed)) closed = [];
+                if (!reviewed.dataset.reviewAwaiting.split(" ").some(id => id && !closed.includes(id))) return;
+                reviewed.dataset.reviewInline = "";
+                reviewed.dataset.reviewOpen = "";
+              });
+              arrival.observe(document, { childList: true, subtree: true });
+              addEventListener("load", () => { if (!document.querySelector("[data-review-awaiting]")) arrival.disconnect(); });
+            }
             if (note && localStorage.getItem("kh.focus.note." + note) === "true") {
               const focus = [localStorage.getItem("kh.focus.narrow") === "true" ? "narrow" : "normal"];
               if (localStorage.getItem("kh.focus.relaxed") === "true") focus.push("relaxed");
@@ -61,7 +85,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           } catch {}
         ` }} />
       </head>
-      <body className="antialiased">{children}</body>
+      <body className="antialiased">
+        {children}
+        <NavigationProgress />
+      </body>
     </html>
   );
 }

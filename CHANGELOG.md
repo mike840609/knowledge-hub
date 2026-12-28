@@ -8,6 +8,14 @@
 - Archive an empty document from its page. Home lists every empty document, and untitled ones show their first words.
 - Updates is a tab of Sources, and Copy for Agent a tab of Agents. `/knowledge` opens Home. Shares → Shared with me lists shares that name you beside the links you saved, under one search.
 - API writes that a browser sends for another site are refused with `403 CROSS_SITE_REQUEST`. Behind a proxy that does not pass the original host on, set `KM_PUBLIC_ORIGIN`.
+- A page that takes long to open shows a line along the top of the window.
+- A document with comments stands still while it opens, and an open comments panel steps aside for a side peek instead of covering it.
+- Drag the edge of the sidebar to make it wider. Document names use its whole width, and Tab stops at one row of the document tree instead of every row.
+- **Open in Knowledge Hub** keeps you on the shared document when you have no access to the original.
+- An archived document opens at its own address, with **Restore** above its title.
+- The first paragraph of a callout takes comments in the editor.
+- Tables keep words whole, and a diagram wider than the page can be enlarged and scrolled with the keyboard.
+- On a phone, fields no longer make the page zoom, a document's name has more room, and the Menu button shows when the Inbox has something unread.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 

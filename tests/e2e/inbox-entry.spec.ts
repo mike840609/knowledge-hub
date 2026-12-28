@@ -79,7 +79,7 @@ test("opening Inbox from its filtered view closes Menu and returns focus", async
   const inbox = `${phase3Origin("reviewOwner")}/w/${doc.workspaceId}/inbox`;
   await page.setViewportSize({ width: 390, height: 900 });
   await page.goto(`${inbox}?kind=mention`);
-  const trigger = page.getByRole("button", { name: "Open menu", exact: true });
+  const trigger = page.getByRole("button", { name: /^Open menu/ });
   await trigger.click();
   const menu = page.getByRole("dialog", { name: "Menu" });
   await menu.getByRole("link", { name: /^Inbox/ }).press("Enter");

@@ -66,6 +66,26 @@ test("j and k move the focus like the arrows, and Alt+j does not", async ({ page
   await expect(row(page, a)).toBeFocused();
 });
 
+test("Tab enters the tree at the row last in focus and goes on from it out of the tree", async ({ page }) => {
+  const { a } = await setUp(page);
+  await armTree(page, row(page, a));
+  const at = () => page.evaluate(() => {
+    const focused = document.activeElement;
+    return { inTree: !!focused?.closest('[role="tree"]'), row: focused?.closest('[role="treeitem"]')?.getAttribute("aria-label") ?? null };
+  });
+  // The row itself, its link, its preview, its menu and its star; no other row on the way.
+  let steps = 0;
+  for (; steps < 12; steps++) {
+    await page.keyboard.press("Tab");
+    const now = await at();
+    if (!now.inTree || now.row !== a) break;
+  }
+  expect(steps).toBeLessThanOrEqual(4);
+  expect((await at()).row).not.toBe(a);
+  await page.keyboard.press("Shift+Tab");
+  expect((await at()).row).toBe(a);
+});
+
 test("E leaves the focused row and current document unchanged", async ({ page }) => {
   const { a } = await setUp(page);
   const reading = page.url();

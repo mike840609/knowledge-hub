@@ -16,7 +16,9 @@ appears; an archived document disappears; nothing is snapshotted. One Source,
 not the whole My Space.
 
 The reader experience is the folder page's: a tree rail, the document being
-read, comments, Save and Open in Knowledge Hub. The owner experience is the
+read, comments, Save and Open in Knowledge Hub (which since 2026-12-27 keeps a reader
+without access on the same share, in the Hub's own reader:
+`2026-12-27-ui-review-fixes-design.md` §5). The owner experience is the
 folder dialog's: link or named audience, expiry, label, copy, revoke.
 
 ## Agreed with the user (2026-11-05)

@@ -103,6 +103,10 @@ Both failed the whole-text proof, for opposite reasons.
   `hidden`. **The server refuses an anchor that starts inside it**, and relocation
   does not look there: the reader is never shown the marker, so no one can have
   selected it.
+  *Amended 2026-12-27 (`2026-12-27-ui-review-fixes-design.md` §6): in the owner's editor the
+  marker is in the page, hidden, so the page's words there are not only "the text after
+  `hidden`". The proof leaves a hidden marker out as it leaves out everything else that is not
+  shown; without that, the paragraph had no path in the editor and took no comment.*
 - **A task.** The Markdown parser already takes `[ ]` out of the paragraph's text;
   the page then puts a box and a space before it. A block's text never starts
   with a space (code aside), so the page drops one leading gap when reading any

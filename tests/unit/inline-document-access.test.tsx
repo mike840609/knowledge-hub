@@ -1,7 +1,11 @@
-import { beforeEach, expect, it, vi } from "vitest";
-const mocks = vi.hoisted(() => ({ model: vi.fn(), explorer: vi.fn(), shell: vi.fn() }));
-vi.mock("@/server/knowledge-read", () => ({ getKnowledgeDocumentModel: mocks.model, getKnowledgeExplorerModel: mocks.explorer, getWorkspaceShellModel: mocks.shell }));
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+const mocks = vi.hoisted(() => ({ model: vi.fn(), explorer: vi.fn(), shell: vi.fn(), route: vi.fn(), path: "" }));
+vi.mock("@/server/knowledge-read", () => ({ getKnowledgeDocumentModel: mocks.model, getKnowledgeExplorerModel: mocks.explorer, getWorkspaceShellModel: mocks.shell, findRouteDocument: mocks.route }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-hub-path": mocks.path }) }));
+vi.mock("next/navigation", async (original) => ({ ...await original<typeof import("next/navigation")>(), redirect: (href: string) => { throw new Error("redirect:" + href); } }));
 vi.mock("@/server/link-graph-read", () => ({ getDocumentLinkModel: async () => null }));
+vi.mock("@/server/review-arrival", () => ({ getReviewArrival: async () => null }));
 vi.mock("@/server/document-location", () => ({ documentLocation: () => [] }));
 vi.mock("@/server/document-inspector-data", () => ({ documentInspectorData: () => ({}) }));
 vi.mock("@/components/knowledge/editable-document", () => ({ EditableDocument: () => null }));
@@ -11,6 +15,7 @@ vi.mock("@/components/knowledge/owner-review-panel", () => ({ OwnerReviewPanel: 
 vi.mock("@/components/knowledge/read-revision-marker", () => ({ ReadRevisionMarker: () => null }));
 vi.mock("@/components/knowledge/revision-restore", () => ({ RevisionRestore: () => null }));
 import Page from "@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/page";
+import { StatusMessage } from "@/components/ui/status-message";
 import { EditableDocument } from "@/components/knowledge/editable-document";
 import { DocumentDetailClient } from "@/components/knowledge/document-inspector";
 const revision = { id: "r1", title: "Title", markdown: "Text", metadata: {}, revisionNo: 1, createdAt: new Date() };
@@ -41,4 +46,55 @@ it.each(["source", "document", "workspace", "permission", "ownership", "revision
   if (restriction === "permission") shell.access.actions.canWrite = false;
   if (restriction === "ownership") source.ownership = "SOURCE_MANAGED";
   expect((await open(restriction === "revision" ? "1" : undefined)).type).toBe(DocumentDetailClient);
+});
+
+describe("a document this address does not find", () => {
+  const params = Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
+  beforeEach(() => {
+    mocks.model.mockResolvedValue(null);
+    mocks.route.mockReset();
+    mocks.path = "/w/ws/knowledge/src/doc?graph=2&_rsc=1a2b";
+  });
+
+  it("is opened among archived ones when that is where it is, the rest of the address kept", async () => {
+    mocks.route.mockImplementation(async (_id: string, includeArchived: boolean) => includeArchived ? { workspaceId: "ws", sourceId: "src", documentId: "doc" } : null);
+    await expect(Page({ params, searchParams: Promise.resolve({ graph: "2" }) })).rejects.toThrow(/^redirect:\/w\/ws\/knowledge\/src\/doc\?graph=2&includeArchived=true$/);
+  });
+
+  it("is not sent on when it is there and only lacks the revision that was asked for", async () => {
+    mocks.route.mockResolvedValue({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
+    expect((await Page({ params, searchParams: Promise.resolve({ revision: "99" }) })).type).toBe(StatusMessage);
+  });
+
+  it.each([
+    ["another source", () => mocks.route.mockImplementation(async (_id: string, includeArchived: boolean) => includeArchived ? { workspaceId: "ws", sourceId: "elsewhere", documentId: "doc" } : null)],
+    ["another workspace", () => mocks.route.mockImplementation(async (_id: string, includeArchived: boolean) => includeArchived ? { workspaceId: "elsewhere", sourceId: "src", documentId: "doc" } : null)],
+    ["nowhere this reader may look", () => mocks.route.mockResolvedValue(null)],
+  ])("is not found when it is in %s", async (_where, arrange) => {
+    arrange();
+    expect((await Page({ params, searchParams: Promise.resolve({}) })).type).toBe(StatusMessage);
+  });
+
+  it("is not looked for again among archived ones by an address that already did", async () => {
+    expect((await Page({ params, searchParams: Promise.resolve({ includeArchived: "true" }) })).type).toBe(StatusMessage);
+    expect(mocks.route).not.toHaveBeenCalled();
+  });
+});
+
+describe("an archived document's page", () => {
+  const props = async (revision?: string) => (await open(revision)).props;
+  it("says so above the title, not again as a reason it cannot be edited", async () => {
+    view.status = "ARCHIVED";
+    expect(await props()).toMatchObject({ status: "ARCHIVED", sourceStatus: "ACTIVE" });
+    expect((await props()).readOnlyReason).toBeUndefined();
+    view.status = "ACTIVE"; source.status = "ARCHIVED";
+    expect((await props()).readOnlyReason).toBeUndefined();
+  });
+  it("still gives the reasons that are not the document's own archiving", async () => {
+    expect(renderToStaticMarkup((await props("1")).readOnlyReason)).toContain("revision snapshot");
+    view.status = "ARCHIVED";
+    expect(renderToStaticMarkup((await props("1")).readOnlyReason)).toContain("revision snapshot");
+    view.status = "ACTIVE"; shell.access.workspace.lifecycleState = "ARCHIVED";
+    expect(renderToStaticMarkup((await props()).readOnlyReason)).toContain("archived");
+  });
 });

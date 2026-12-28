@@ -1,0 +1,138 @@
+import { expect, test, type Page } from "./fixtures/test";
+import { mySpacePaths, personalWorkspaceId as mySpace } from "./fixtures/my-space";
+
+// Fixes from the interface review, §11 (2026-12-27). Safari on an iPhone zooms the page when a field with text under
+// 16px is focused, and leaves it so; a field stood 32px high beside a button of 40; the document's five buttons left
+// its name no room; and nothing outside the closed Menu said that the Inbox had something unread.
+test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+const ROUND_TRIP = { timeout: 15_000 };
+
+async function note(page: Page, markdown = "Agenda for the week.") {
+  const workspaceId = await mySpace(page);
+  const title = `On a phone ${crypto.randomUUID().slice(0, 8)}`;
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
+  expect(created.ok()).toBe(true);
+  const { sourceId, documentId } = await created.json() as { sourceId: string; documentId: string };
+  return { workspaceId, title, url: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}` };
+}
+
+/** Every field on show that is under 16px or under a finger's height, by its name. */
+const small = (page: Page) => page.locator("input, textarea, select, [role=combobox]").evaluateAll((fields) => fields.flatMap((field) => {
+  const box = field.getBoundingClientRect();
+  const type = field.getAttribute("type") ?? "";
+  if (box.width < 2 || getComputedStyle(field).visibility === "hidden" || field.closest("[aria-hidden=true], [inert]") || ["checkbox", "radio", "file", "hidden"].includes(type)) return [];
+  const size = parseFloat(getComputedStyle(field).fontSize);
+  // A page's own title and body are text on the page, not a box beside a button.
+  const inline = getComputedStyle(field).borderTopWidth === "0px" && field.tagName === "TEXTAREA";
+  return size < 16 || (!inline && box.height < 40) ? [`${field.getAttribute("aria-label") ?? field.id ?? field.tagName}: ${size}px, ${Math.round(box.height)}px high`] : [];
+}));
+
+test("every field has 16px text and is as high as the buttons beside it", async ({ page }) => {
+  const doc = await note(page, "One line.\n\n```ts\nconst a = 1;\n```\n");
+  const { base, home } = mySpacePaths(doc.workspaceId);
+  const found: Record<string, string[]> = {};
+  for (const path of ["/search?q=agenda", "/shares", "/shares?tab=saved", "/shares?tab=discussions", "/updates", "/sources/import", "/agent-context", "/graph", "/tasks", "/inbox", "/profile"]) {
+    const answer = await page.goto(`${base}${path}`);
+    if (!answer?.ok()) continue;
+    await page.locator("main").first().waitFor();
+    // What stands folded away on a phone is a field as well.
+    for (const summary of await page.locator("main details:not([open]) > summary").all()) if (await summary.isVisible()) await summary.click();
+    found[path] = await small(page);
+  }
+
+  await page.goto(home);
+  await page.getByRole("button", { name: /^Open menu/ }).click();
+  await page.getByRole("button", { name: "Filter documents" }).click();
+  await expect(page.locator("#tree-filter")).toBeVisible();
+  found["the explorer's filter"] = await small(page);
+  await page.goto(home);
+  await page.getByRole("button", { name: "Quick search" }).filter({ visible: true }).click();
+  await expect(page.getByRole("combobox", { name: "Search documents and actions" })).toBeVisible();
+  found["the palette"] = await small(page);
+
+  await page.goto(doc.url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  await expect(page.getByRole("combobox", { name: "Language" })).toBeVisible(ROUND_TRIP);
+  found["a document"] = await small(page);
+  await page.keyboard.press("ControlOrMeta+/");
+  const markdown = page.getByLabel("Markdown", { exact: true });
+  await expect(markdown).toBeVisible();
+  found["its Markdown"] = await small(page);
+  // A field of several lines keeps the height it had.
+  expect((await markdown.boundingBox())!.height).toBeGreaterThanOrEqual(192);
+  expect(Object.fromEntries(Object.entries(found).filter(([, fields]) => fields.length))).toEqual({});
+  expect(Object.keys(found).length).toBeGreaterThan(8);
+});
+
+test("a document's header keeps Share, Comments and its menu, which holds the rest", async ({ page }) => {
+  const doc = await note(page);
+  await page.goto(doc.url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  const header = page.locator("main .kh-document-toolbar");
+  const buttons = header.getByRole("button").filter({ visible: true });
+  await expect(header.getByRole("button", { name: /Show comments/ })).toBeVisible();
+  const names = await buttons.evaluateAll((elements) => elements.map((element) => element.getAttribute("aria-label") ?? element.textContent));
+  expect(names.filter((name) => !/more level/.test(name ?? ""))).toEqual(["Share link…", expect.stringMatching(/^Show comments/), "Document actions"]);
+  // Room for the document's own name.
+  const name = header.locator("[aria-current=page]");
+  expect(await name.evaluate((element) => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+
+  const actions = header.getByRole("button", { name: "Document actions", exact: true });
+  await actions.click();
+  const source = page.getByRole("menuitemcheckbox", { name: "Markdown source", exact: true });
+  await expect(source).toHaveAttribute("aria-checked", "false");
+  await source.click();
+  await expect(page.getByLabel("Markdown", { exact: true })).toHaveValue("Agenda for the week.");
+  await actions.click();
+  await expect(source).toHaveAttribute("aria-checked", "true");
+  await source.click();
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeVisible(ROUND_TRIP);
+
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Details", exact: true }).click();
+  const details = page.getByRole("dialog", { name: "Document details" });
+  await expect(details).toBeVisible();
+  await expect.poll(() => details.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+  await details.getByRole("button", { name: "Close panel" }).click();
+  await expect(details).toHaveCount(0);
+  await expect(actions).toBeFocused();
+
+  // From sm up they are buttons again, and not in the menu twice.
+  await page.setViewportSize({ width: 800, height: 844 });
+  await expect(header.getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Details", exact: true })).toBeVisible();
+  await actions.click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "Focus mode" })).toBeVisible();
+  await expect(source).toBeHidden();
+  await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeHidden();
+});
+
+test("in focus mode, which has no menu, both stay in the header", async ({ page }) => {
+  await page.goto((await note(page)).url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
+  await expect(page.locator("main").getByRole("button", { name: "Exit focus mode" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: "Details", exact: true })).toBeVisible();
+});
+
+test("the Menu button says when the Inbox has something unread", async ({ page }) => {
+  let unread = 3;
+  await page.route("**/api/review-notifications/unread-count", (route) => route.fulfill({ json: { count: unread } }));
+  const { home } = mySpacePaths(await mySpace(page));
+  await page.goto(home);
+  const menu = page.getByRole("button", { name: "Open menu, 3 unread in Inbox", exact: true });
+  await expect(menu).toBeVisible();
+  const dot = menu.locator("[data-unread-dot]");
+  const [mark, button] = [(await dot.boundingBox())!, (await menu.boundingBox())!];
+  expect(mark.width).toBeGreaterThanOrEqual(8);
+  // On the button's corner, inside it.
+  expect(mark.x + mark.width).toBeLessThanOrEqual(button.x + button.width);
+  expect(mark.x).toBeGreaterThan(button.x + button.width / 2);
+  expect(mark.y).toBeGreaterThanOrEqual(button.y);
+  unread = 0;
+  await page.goto(home);
+  await expect(page.getByRole("button", { name: "Open menu", exact: true })).toBeVisible();
+  await expect(page.locator("[data-unread-dot]")).toHaveCount(0);
+});

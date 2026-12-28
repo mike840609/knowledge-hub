@@ -88,14 +88,14 @@ function activeIndex(count: number, atBottom: boolean, reached: (index: number) 
  * A workspace pane is a scroll container of its own rather than the window, so
  * this listens to it (passively, once per frame). A shared page scrolls the
  * window instead; it passes `"window"`, and distances are then measured from
- * the top of the viewport.
+ * the top of the viewport. Read in the Hub, it scrolls the shell's pane.
  */
 export function useActiveHeading(slugs: readonly string[], rootRef: RefObject<HTMLElement | null> | "window"): string | null {
   const [active, setActive] = useState<string | null>(slugs[0] ?? null);
   const key = slugs.join("\n");
 
   useEffect(() => {
-    const root = rootRef === "window" ? null : rootRef.current;
+    const root = rootRef === "window" ? document.getElementById("kh-workspace-main") : rootRef.current;
     if ((rootRef !== "window" && !root) || slugs.length === 0) {
       setActive(null);
       return;

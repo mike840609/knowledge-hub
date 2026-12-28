@@ -64,7 +64,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("reading","閱讀、搜尋與整理",[
         "用 Search 找文章；同名時對照來源與原始路徑。Graph 可探索文章連結。",
         "在文件列的 ⋯ 選單選 Add to favorites 收藏（Home 列表也可點星號）；回 Home 的 Drafts 繼續寫作、Recent 繼續閱讀。",
-        "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本。",
+        "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本；封存的文件仍可用原本的網址開啟，標題上方有 Restore。",
       ],[{title:"接續工作與快捷操作",items:[
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
@@ -75,6 +75,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "在表格儲存格貼上試算表範圍會自動擴充列與欄。窄螢幕手機點 ⋯（More formatting）可切換工具，也可用 Pin shortcut 將常用按鈕移到最前面。",
         "移動文件時可選 New folder… 建立目的地。最近用過的資料夾會排在前面。",
         "輸入 [[ 可連到其他文件。文件改名後，若有文件仍以舊標題連到它，文章上方會列出數量；選 Update links 會把那些連結改成新標題，選 Leave as they are 則保留。未回應就離開時，下一頁會再提示一次。已鎖定或由資料夾同步的文件不會更動；每篇更新過的文件都會留下名為 Links updated 的版本。",
+        "文件名稱太長時，拖曳側欄右緣可加寬，連按兩下恢復原本的寬度；這個瀏覽器會記住寬度。",
       ]},{title:"未讀、裝置紀錄與草稿的差別",items:[
         "開啟目前版本會更新閱讀紀錄，不代表已讀完；文章再次同步更新後可能重新出現未讀。",
         "收藏、草稿與編輯紀錄保存到帳號；Recent 裡的最近開啟保存在裝置，換瀏覽器可能不同。",
@@ -105,6 +106,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"Inbox 與 Shares 的分工",items:[
           "Inbox 是討論索引與通知；Shares 管理你自己建立的連結、期限與撤銷、已儲存分享，以及你追蹤的討論。",
           "儲存分享保存的是連結，不是副本；移除它不會撤銷對方的連結。",
+          "在分享頁選 Open in Knowledge Hub，會在 Hub 裡開啟同一篇文件；你沒有權限的文件仍只能透過該連結閱讀。",
         ]},
       ],[{target:"inbox",label:"開啟 Inbox"}]),
       section("insights","Insights 的數字",[
@@ -222,7 +224,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("reading","Read, search and organize",[
         "Find articles with Search; use source and original path to distinguish identical titles. Explore links in Graph.",
         "Save a favorite with Add to favorites in a document row's ⋯ menu (on Home, the star does the same); Drafts holds unfinished writing and Recent picks up where you left off.",
-        "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history.",
+        "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history. An archived article still opens at its own address, with Restore above its title.",
       ],[{title:"Resume work and use shortcuts",items:[
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
@@ -233,6 +235,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Paste a spreadsheet range into a table cell to extend the table. On narrow phones, tap ⋯ (More formatting) to switch tools. Pin shortcut moves a favorite tool to the front.",
         "Choose New folder… while moving a document to create a destination. Recently used folders appear first.",
         "Type [[ to link to another document. After you rename a document, the page says above the text how many documents still link to it by the old title: choose Update links to write the new title there, or Leave as they are. Leave the page without answering and the next page asks once more. Locked documents and those synced from a folder are not changed, and each updated document gets a version named Links updated.",
+        "Drag the sidebar's right edge to make room for long names, and double-click it for the usual width. This browser remembers the width.",
       ]},{title:"Unread updates, device history and drafts",items:[
         "Opening the current revision updates its read record, not whether you finished reading. A later synced revision may become unread again.",
         "Favorites, drafts and edits follow your account. Recently opened articles in Recent are stored on this device and may differ in another browser.",
@@ -263,6 +266,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"Inbox and Shares",items:[
           "Inbox is the discussion index and notices; Shares manages your own links, expiry and revocation, saved shares and the discussions you follow.",
           "Saving a share keeps the link, not a copy. Removing it does not revoke the sender's link.",
+          "On a shared page, Open in Knowledge Hub shows the same article inside the Hub. One you have no access to stays readable through that link alone.",
         ]},
       ],[{target:"inbox",label:"Open Inbox"}]),
       section("insights","Understand Insights",[

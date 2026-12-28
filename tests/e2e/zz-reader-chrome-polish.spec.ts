@@ -1,10 +1,10 @@
-import { expect, test, type Page } from "./fixtures/test";
+import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 
 /**
  * Reader chrome (docs/superpowers/specs/2026-11-25-reader-chrome-polish-design.md): the title before its meta line,
  * Read only as a badge with a popover, the breadcrumb that keeps the page's name, an icon-only Share, and a table that
- * scrolls sideways only where its column is narrow. It writes into the E2E user's My Space, so it sorts last.
+ * scrolls sideways only where its words do not fit. It writes into the E2E user's My Space, so it sorts last.
  */
 
 const ROUND_TRIP = { timeout: 15_000 };
@@ -16,18 +16,27 @@ const TABLE = [
   "| --- | --- | --- |",
   "| attendance | headcount_daily_rollup | someone.with.a.long.name@example.com |",
 ].join("\n");
-const MARKDOWN = (title: string) => `# ${title}\n\nA paragraph that opens the page.\n\n## Numbers\n\n${TABLE}\n\nAfter the table.\n`;
+/** One long column beside short ones, and more than one word in every short one's way. */
+const WORDY = [
+  "| Table | Refresh | Owner | Consumers | Retention | Notes |",
+  "| --- | --- | --- | --- | --- | --- |",
+  "| headcount | Hourly | Platform | Recruiting | Seven years | Counts everyone employed on the day at midnight, contractors left out, and is rebuilt from the attendance feed whenever a correction reaches it after the fact. |",
+  "| attendance | Daily | Operations | Compensation | Eighteen months | One line for each person and day, taken from the badge readers and the shift plan, with the reason when the two disagree and someone has settled which of them is right. |",
+].join("\n");
+const ADDRESS = "https://example.com/handbook/peopleoperations/attendance/howthedailyheadcountiscounted/2026/therulebookofeverysinglecount";
+const ADDRESSES = ["| Subject | Where |", "| --- | --- |", `| Headcount | ${ADDRESS} |`, `| Attendance | [attendance_daily_rollup](${ADDRESS}) |`].join("\n");
+const MARKDOWN = (title: string, table = TABLE) => `# ${title}\n\nA paragraph that opens the page.\n\n## Numbers\n\n${table}\n\nAfter the table.\n`;
 
 function unique(label: string) {
   return `${label} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 }
 
 /** A synced folder source with `handbook/leave.md`, which is read only; returns where to open it. */
-async function syncedPage(page: Page) {
+async function syncedPage(page: Page, table = TABLE) {
   const workspaceId = await mySpace(page);
   const request = page.request;
   const title = "Leave policy";
-  const files = [{ path: "handbook/leave.md", bytes: Buffer.from(MARKDOWN(title), "utf8") }];
+  const files = [{ path: "handbook/leave.md", bytes: Buffer.from(MARKDOWN(title, table), "utf8") }];
   const staged = await request.post(`/api/workspaces/${workspaceId}/source-imports`, {
     data: { sourceName: unique("Sample wiki"), rootName: "Knowledge folder", manifest: files.map((f, i) => ({ uploadKey: `m${i}`, relativePath: f.path, kind: "MARKDOWN", size: f.bytes.length })) },
   });
@@ -45,16 +54,32 @@ async function syncedPage(page: Page) {
   return { workspaceId, sourceId, documentId, title, url: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}` };
 }
 
-async function writersNote(page: Page) {
+async function writersNote(page: Page, table = TABLE) {
   const workspaceId = await mySpace(page);
   const title = unique("Writer note");
-  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown: MARKDOWN(title) } });
+  const created = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown: MARKDOWN(title, table) } });
   expect(created.ok()).toBe(true);
   const { sourceId, documentId } = (await created.json()) as { sourceId: string; documentId: string };
   return { title, url: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}` };
 }
 
 const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+const scrolls = (region: Locator) => region.evaluate((element) => element.scrollWidth > element.clientWidth);
+
+/** The words of a table that are drawn over more than one line. */
+const splitWords = (region: Locator) => region.evaluate((element) => {
+  const split: string[] = [];
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    for (const word of node.data.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((rect) => Math.round(rect.top))).size > 1) split.push(word[0]);
+    }
+  }
+  return split;
+});
 
 test.describe("a read-only synced page", () => {
   test("phone: the title comes first, the badge explains itself from the keyboard, the table keeps its words whole", async ({ page }) => {
@@ -129,9 +154,46 @@ test.describe("a read-only synced page", () => {
     const facts = await region.evaluate((element) => ({ scrolls: element.scrollWidth > element.clientWidth, tabIndex: element.getAttribute("tabindex") }));
     expect(facts).toEqual({ scrolls: false, tabIndex: null });
   });
+
+  // Fixes from the interface review, §9 (2026-12-27): a wide table cut "Refresh" in two beside a column with room to spare.
+  test("desktop: a word is cut nowhere in a table, a written address is, and paper cuts nothing off", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await page.goto((await syncedPage(page, WORDY)).url);
+    const region = page.getByRole("region", { name: "Table", exact: true });
+    await expect(region).toContainText("Compensation", ROUND_TRIP);
+    expect(await splitWords(region)).toEqual([]);
+    expect(await scrolls(region)).toBe(false);
+    // No room for its words: it scrolls, and can be scrolled from the keyboard.
+    await page.setViewportSize(PHONE);
+    await expect.poll(() => scrolls(region)).toBe(true);
+    expect(await splitWords(region)).toEqual([]);
+    await expect(region).toHaveAttribute("tabindex", "0");
+    await page.emulateMedia({ media: "print" });
+    expect(await scrolls(region)).toBe(false);
+    await page.emulateMedia({ media: "screen" });
+
+    await page.setViewportSize(DESKTOP);
+    await page.goto((await syncedPage(page, ADDRESSES)).url);
+    await expect(region).toContainText(ADDRESS, ROUND_TRIP);
+    expect(await splitWords(region)).toEqual([ADDRESS]);
+    expect(await scrolls(region)).toBe(false);
+  });
 });
 
 test.describe("a writer's own note", () => {
+  test("desktop: the editor's table keeps its words whole too, and lets a written address break", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    const region = page.locator("main .kh-editor .kh-markdown-table").first();
+    await page.goto((await writersNote(page, WORDY)).url);
+    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    expect(await splitWords(region)).toEqual([]);
+    expect(await scrolls(region)).toBe(false);
+    await page.goto((await writersNote(page, ADDRESSES)).url);
+    await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+    expect(await splitWords(region)).toEqual([ADDRESS]);
+    expect(await scrolls(region)).toBe(false);
+  });
+
   test("desktop: the title is above its meta line, and Share is the icon alone", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     const note = await writersNote(page);

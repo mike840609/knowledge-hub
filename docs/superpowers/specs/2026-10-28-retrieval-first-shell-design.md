@@ -1,5 +1,8 @@
 # Retrieval-first shell design
 
+> **Amended 2026-12-27** (`2026-12-27-ui-review-fixes-design.md` §3): the one sidebar that later took the place of these
+> two rails has no fixed width any more. Its reader drags its edge, from 240 to 480px.
+
 ## Intent
 
 The product is used mainly to **find and organize existing knowledge**, not to author long documents. That makes Linear the model for the shell and the work surfaces, and Notion the model only for the page itself.

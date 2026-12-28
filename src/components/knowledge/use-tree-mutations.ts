@@ -102,7 +102,7 @@ export function useTreeMutations(workspace?: string): TreeMutations {
       try {
         const guard = input.expectedRevisionId ? "?expectedRevisionId=" + encodeURIComponent(input.expectedRevisionId) : "";
         const result = await governanceRequest<{ backlinks: number | null } | null>(`/api/documents/${input.documentId}/${action}${guard}`, "POST");
-        // Archiving the document that is open leaves the reader on a page that no longer exists for them.
+        // Archiving the document that is open takes its reader on to what stands beside it: they are done with it.
         const viewing = action === "archive" && isOpen(href, input.documentId);
         const undo = {
           label: UNDO_LABEL,

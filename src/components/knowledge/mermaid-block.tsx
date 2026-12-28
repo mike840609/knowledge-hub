@@ -18,6 +18,9 @@ const heights = new Map<string, number>();
  *
  * The diagram is an `<img>`. The SVG is never put into the page as markup: as an image it runs
  * no script, loads nothing, and its styles reach nothing outside it.
+ *
+ * `large` is what takes long to lay out (`heavyLayout`): it is given a window of a fixed height. Such a
+ * diagram, and any that is wider than the column, can be enlarged.
  */
 export function MermaidBlock({ children, hint, large }: { children?: ReactNode; large?: boolean; hint?: { id: string; height: number } }) {
   const figure = useRef<HTMLElement>(null);
@@ -25,6 +28,10 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
   const asked = useRef<{ theme: string; index: number; text: string } | null>(null);
   const request = useRef(0);
   const [outcome, setOutcome] = useState<DiagramOutcome | null>(null);
+  // Whether the picture's frame has something to scroll to, and whether it ever had. Expand is not taken back when the
+  // column widens: its dialog may be open, or a hand on it.
+  const [scrolls, setScrolls] = useState(false);
+  const [wide, setWide] = useState(false);
   const theme = useSyncExternalStore(subscribeTheme, readTheme, () => "");
 
   useLayoutEffect(() => {
@@ -56,7 +63,7 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
         } catch { /* Storage is optional. */ }
       }
     }
-  }, [outcome, hint?.id]);
+  }, [outcome, hint?.id, wide]);
 
   // Runs when the theme changes, and when the server sends this place a code block again while the block stays
   // mounted (every `router.refresh()` does: `children` is a new element then, and not for the block's own
@@ -94,6 +101,20 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
 
   const drawn = outcome && "drawn" in outcome ? outcome.drawn : null;
   const preview = useRef<HTMLDivElement>(null);
+  // Before the first paint with the picture in it, so that Expand comes with it and moves nothing.
+  useLayoutEffect(() => {
+    const box = preview.current;
+    if (!drawn || !box) return;
+    const measure = () => {
+      const more = box.scrollWidth > box.clientWidth + 1 || box.scrollHeight > box.clientHeight + 1;
+      setScrolls(more);
+      if (more) setWide(true);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [drawn]);
   useLayoutEffect(() => {
     // A two-dimensional graph can have an empty top-left corner. Keep the
     // start of a single row or column, and center graphs that overflow both.
@@ -111,6 +132,7 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
     <figure ref={figure} data-mermaid
       data-diagram-window={large && (!outcome || drawn) ? (drawn ? "drawn" : "pending") : undefined}
       className={outcome ? "flow-root" : "flow-root min-h-60"}
+      data-diagram-wide={drawn && wide && !large ? "" : undefined}
       data-diagram-pending={outcome ? undefined : ""}
       style={!outcome && hint ? {
         minHeight: `var(--kh-diagram-${hint.id}, ${hint.height}px)`,
@@ -118,7 +140,7 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
         overflow: "auto",
       } : undefined}>
       {drawn && (
-        <div ref={preview} className="my-4 w-full overflow-x-auto">
+        <div ref={preview} {...(scrolls ? { role: "region", "aria-label": "Diagram", tabIndex: 0 } : {})} className="kh-focus-ring my-4 w-full overflow-x-auto rounded-md">
           {/* eslint-disable-next-line @next/next/no-img-element -- a blob: URL this page made; next/image has nothing to optimise. */}
           <img data-diagram src={drawn.url} width={drawn.width} height={drawn.height} alt={`Diagram (${drawn.type}). Its source follows.`} className="max-w-none" />
         </div>
@@ -129,7 +151,7 @@ export function MermaidBlock({ children, hint, large }: { children?: ReactNode; 
         <summary className={drawn ? "kh-focus-ring rounded-md text-body-sm font-medium text-kh-text-muted print:hidden" : "hidden"}>Source</summary>
         {children}
       </details>
-      {drawn && large && <ExpandDiagram drawing={drawn} />}
+      {drawn && (large || wide) && <ExpandDiagram drawing={drawn} />}
       {outcome && "reason" in outcome && (
         <p data-diagram-reason className="-mt-2 mb-4 text-caption text-kh-text-muted">
           {outcome.reason}

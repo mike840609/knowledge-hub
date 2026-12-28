@@ -90,3 +90,9 @@ open; below it the column slides over the outline's room and the outline folds i
 disclosure as before (`globals.css`, `@media (max-width: 87.99rem)`). A reviewer comparing a
 comment with another section keeps the outline where it was. The workspace is unchanged: its
 pane is not the window, and it keeps its own rule.
+
+## 7. Amendment (2026-12-27): a share read in the Hub
+
+At `/shares/<token>` the page is a pane beside the Hub's sidebar. The measures of §2 and §6, and those of a folder's
+page, are that pane's width there (`@container kh-share`), and the outline follows the pane's scroll
+(`2026-12-27-ui-review-fixes-design.md` §5).

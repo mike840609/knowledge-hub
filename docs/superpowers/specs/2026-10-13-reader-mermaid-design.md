@@ -302,7 +302,10 @@ Drawn, a block is a `<figure>`:
 
 - **The image**, at the size Mermaid gave it, in a box that scrolls sideways
   when it is wider than the column. Tables and code already do that; shrinking
-  a wide diagram to fit makes it unreadable.
+  a wide diagram to fit makes it unreadable. *Amended 2026-12-27
+  (`2026-12-27-ui-review-fixes-design.md` §10): while it scrolls, the box is a region
+  named "Diagram" and a Tab stop, and **Expand diagram** is offered on the
+  `Source` row, as it is for a diagram that was heavy to lay out.*
 - **`Source`**, a native `<details>`, closed, holding the code block as it was,
   copy button included. It carries the chevron every `summary` has
   (`globals.css`); it is not `MarkdownDetails`.

@@ -227,6 +227,9 @@ rows.
   id to `sharePlatformDestination`, which already grants nothing and decides
   what the signed-in user may open. There is no folder page in the owner app
   to land on, and this cut adds none.
+  *Amended 2026-12-27 (`2026-12-27-ui-review-fixes-design.md` §5): there is one since, the Hub's
+  reader of a link (`/shares/<token>`), and whoever may not open the document itself
+  goes there, on the document being read. The tree stays in view there as it does here.*
 
 Page (see the agreed mockup in the brainstorming session): the existing
 pinned bar (brand, breadcrumb of the folder path from the shared folder down,
@@ -382,6 +385,7 @@ Requirement-driven; each bullet is at least one case.
 - *Builder's call (Task 4):* `/s/:token/open` on a folder with no documents
   has no landing document to open, so it lands the reader on their own
   personal home (`/w/<personal>/home`) rather than refusing the link.
+  *Amended 2026-12-27: it opens in the Hub's reader, which says that it is empty.*
 - *Builder's call, flagged:* no cap on folder size in this cut. Ceiling: the
   whole subtree is returned on every page load; if a shared folder reaches
   thousands of nodes, page the tree or load subfolders on expand.
