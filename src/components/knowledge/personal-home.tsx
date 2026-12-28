@@ -262,8 +262,8 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           before the badge is real: axe joins visible text nodes without one, and the name has to
           appear inside that run. A whitespace-only text node is not a flex item, so the field's
           layout is unchanged. */}
-      <div className="flex items-center gap-3">
-        <button type="button" data-home-search onClick={requestQuickSearch} aria-label="Search articles and notes ⌘K" aria-keyshortcuts="Meta+K Control+K" className="kh-control kh-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-kh-border px-2 py-1 pane-sm:gap-3 pane-sm:px-3 text-body text-kh-text-muted hover:bg-kh-bg-subtle">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" data-home-search onClick={requestQuickSearch} aria-label="Search articles and notes ⌘K" aria-keyshortcuts="Meta+K Control+K" className="kh-control kh-focus-ring flex min-h-8 max-w-full grow shrink-0 items-center gap-1.5 rounded-md border border-kh-border px-2 py-1 pane-sm:gap-3 pane-sm:px-3 text-body text-kh-text-muted hover:bg-kh-bg-subtle">
           <Search size={16} aria-hidden="true" />
           <span className="flex-1 text-left pane-sm:hidden">Search</span>
           <span className="hidden flex-1 truncate text-left pane-sm:block">Search articles and notes</span>{" "}

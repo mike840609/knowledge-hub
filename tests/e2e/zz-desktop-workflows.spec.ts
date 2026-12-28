@@ -158,3 +158,27 @@ test("a wide Inbox recovers from a failed filter without showing the old list as
   await expect(select).toBeVisible();
   await expect(filters.getByRole("button", { name: "All", exact: true })).toBeFocused();
 });
+
+test("the widest sidebar leaves room for Home actions and the active Agents tab beside a preview", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const { home, base } = mySpacePaths(workspace);
+  const title = unique("Checklist");
+  await save(page, workspace, title);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  for (const path of [home, base + "/agent-context"]) {
+    await page.goto(path);
+    const edge = page.getByRole("separator", { name: "Sidebar width" });
+    await edge.press("End");
+    await expect(edge).toHaveAttribute("aria-valuenow", "480");
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).first().click();
+    await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+    const control = path === home
+      ? main.getByRole("button", { name: /Search articles and notes/ })
+      : main.getByRole("navigation", { name: "Agents", exact: true });
+    await expect(control).toBeInViewport({ ratio: 1 });
+    await expect.poll(() => control.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    if (path === home) await expect(main.getByRole("link", { name: "Create document", exact: true })).toBeInViewport({ ratio: 1 });
+    else await expect(control.getByRole("link", { name: "Copy for Agent" })).toBeInViewport({ ratio: 1 });
+  }
+});

@@ -6,6 +6,8 @@ At a 1280px window with the usual 272px sidebar, opening a side peek leaves Home
 
 Use the content width of the existing page container. Give Home two columns when it has at least 47rem, Search aligned metadata and Copy for Agent its adjacent selection at 40rem. At smaller sizes put the second group below the first. At 28rem the Home search label and keyboard hint fit and the search filters can share a row. Leave the reader's measure and the 50/50 split unchanged. When the sidebar is dragged down to 240px, allow enough space for the full name of the current destination, including Sources.
 
+At 1024px with the sidebar at 480px beside a preview, the list can have just 224px inside its gutters. Let Create document move below Search when necessary. Below 16rem, route tabs can wrap their text to a second line within a single row.
+
 ## 2. Read a search hit alongside the results
 
 Offer the row preview control already used on Home. The control appears on hover or keyboard focus on desktop. Alt+Enter on an active document in Home, Search or Copy for Agent opens the same preview as in quick search. Escape returns to the same control. A plain link, including its modified clicks and the search arrival highlight, still opens the page. Previewing does not navigate or queue a highlight on a later page. Keep the native GET form and document links usable without JavaScript.

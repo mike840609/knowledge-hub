@@ -1703,7 +1703,9 @@ arrow-key movement between panels that a set of links does not have.
 The tab row sets its own container width. At 21rem and below its tabs use
 `px-2`, and at 19rem and below `px-1`, so the labels fit even in a narrow
 pane. A tab keeps at least 24px of width and the shared 40px touch height.
-The row still scrolls horizontally for enlarged text and long counts.
+Below 16rem, route links can wrap at word boundaries and their underlines
+stay aligned. The row still scrolls horizontally for enlarged text and long
+counts.
 
 The current route is matched exactly, not by prefix. A section's index tab
 lives at the section root, so a prefix match leaves it lit on every page in
