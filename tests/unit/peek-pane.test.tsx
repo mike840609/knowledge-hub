@@ -319,10 +319,16 @@ it("calls onClose from the Close button", async () => {
   }
 });
 
-it("closes on Escape, unless focus is inside a dialog", async () => {
+it("leaves Escape to the input method or a dialog and closes on ordinary Escape", async () => {
   stubPeeks({ d1: peekD1 });
   const { root, onClose } = await renderPane();
   try {
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...composing }));
+      });
+      expect(onClose).not.toHaveBeenCalled();
+    }
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });

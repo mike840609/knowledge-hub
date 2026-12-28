@@ -14,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { documentPath } from "@/lib/hub-paths";
 import { navigateListRows } from "@/lib/list-row-navigation";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { Illustration } from "./illustration";
 import { handleRowPreviewKey, RowPreviewButton } from "./row-preview-button";
 import { WorkspaceContentActions } from "./workspace-content-actions";
@@ -121,8 +122,8 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
   }
 
   function navigate(event: KeyboardEvent<HTMLElement>) {
-    if (event.target === field.current && event.key === "Escape" && query && !event.nativeEvent.isComposing
-      && event.nativeEvent.keyCode !== 229 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+    if (event.target === field.current && event.key === "Escape" && query && !isCompositionKey(event.nativeEvent)
+      && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       event.preventDefault();
       setQuery("");
       return;

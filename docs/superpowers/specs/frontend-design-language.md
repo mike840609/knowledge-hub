@@ -818,6 +818,11 @@ listbox; not a key repeat; and no Shift, except for `/`, which some layouts
 only type with it. Keys are compared by `event.key`, what the reader sees on
 the keycap, not by position.
 
+Escape can cancel a candidate in an input method. While composing, let the
+input method handle it. Leave the current filter, comment form and adjacent
+preview in place. Use `isCompositionKey` on the native event to include the
+last key of a composition when only the key code identifies it.
+
 Single keys act on the page, not on a row: `C` opens a new note on Home, `D`
 toggles the document's discussions, and `/` opens search. The tree
 (`knowledge-tree.tsx`) binds arrows, `j`/`k`, Home/End and Enter; row actions

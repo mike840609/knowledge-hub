@@ -14,6 +14,8 @@ Offer the row preview control already used on Home. The control appears on hover
 
 A normal peek reads an active document in an active source. Label archived hits and hits in archived sources, retaining the full-page link with its archive setting. Do not offer a preview that will fail or change what the server allows.
 
+Escape during input method composition belongs to the input method. Cancelling a candidate must leave the preview, sidebar filter and comment form in place. Check both the composition flag and the final key reported as 229. An ordinary Escape should still close one control at a time.
+
 When a search has no matches, removing the source, path or date restrictions should keep the keyword, display order and any archived matches. When only the current page is empty, return to page one with all filters intact.
 
 ## 3. Select, check and copy

@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from "react";
+import { isCompositionKey } from "./shortcut-keys";
 
 /**
  * Arrow keys move between primary row targets. A query above a checklist can
@@ -6,7 +7,7 @@ import type { KeyboardEvent } from "react";
  */
 export function navigateListRows(event: KeyboardEvent<HTMLElement>, query?: HTMLInputElement | null) {
   if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-    || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+    || isCompositionKey(event.nativeEvent)) return;
   if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
   const target = event.target as HTMLElement;
   const entering = target === query;

@@ -3,12 +3,13 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 import { handleRowPreviewKey } from "@/components/knowledge/row-preview-button";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { requestMatch } from "./search-arrival";
 
 const ROW = "a[data-search-result]";
 
 function plainKey(event: globalThis.KeyboardEvent) {
-  return !event.defaultPrevented && !event.isComposing && event.keyCode !== 229
+  return !event.defaultPrevented && !isCompositionKey(event)
     && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
 }
 

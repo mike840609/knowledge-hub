@@ -23,12 +23,18 @@ export type KeyEventLike = {
   target: EventTarget | { closest?: (selector: string) => unknown } | null;
 };
 
+// Escape can dismiss a candidate. Some browsers only report 229 for
+// the key ending composition, after the composition flag has cleared.
+export function isCompositionKey(event: Pick<KeyEventLike, "isComposing" | "keyCode">): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const OWNS_ITS_KEYS = '[role="dialog"], [role="menu"], [role="listbox"]';
 
 export function isSingleKeyShortcut(event: KeyEventLike): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
-  if (event.isComposing || event.keyCode === 229) return false;
+  if (isCompositionKey(event)) return false;
   if (event.repeat) return false;
   // `/` needs Shift on some layouts (Shift+7 in German); a letter never does.
   if (event.shiftKey && event.key !== "/") return false;
@@ -52,7 +58,7 @@ export type ShortcutEventLike = Pick<KeyEventLike, "key" | "metaKey" | "ctrlKey"
  * it was pressed — not mid-composition in an input method, and not as a held-down repeat.
  */
 export function matchesShortcut(event: ShortcutEventLike, shortcut: string): boolean {
-  if (event.isComposing || event.keyCode === 229 || event.repeat) return false;
+  if (isCompositionKey(event) || event.repeat) return false;
   return shortcut.split(" ").some((alternative) => {
     const parts = alternative.split("+");
     const key = parts.pop();

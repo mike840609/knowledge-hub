@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { navigateListRows } from "@/lib/list-row-navigation";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { workspacePath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
@@ -405,7 +406,7 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   const step = (event: KeyboardEvent<HTMLUListElement>) => {
     if (!split) return navigateListRows(event);
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
-      || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+      || isCompositionKey(event.nativeEvent)) return;
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     const focused = (event.target as HTMLElement).closest<HTMLElement>("[data-inbox-entry]");
     if (!focused && event.target !== event.currentTarget) return;

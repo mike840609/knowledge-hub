@@ -26,6 +26,7 @@ import { requestShare } from "@/components/actions/action-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { extractOutline } from "@/shared/markdown/outline";
 import { contentOwnsTitle } from "@/lib/authored-title";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { DocumentViewer } from "./document-viewer";
 import { OutlineRail } from "./document-outline";
 import { BacklinksFooter } from "./backlinks-footer";
@@ -167,7 +168,7 @@ export function PeekPane({
   // a dialog, so it only answers when no dialog does.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isCompositionKey(event)) return;
       const target = event.target as Element | null;
       if (target && typeof target.closest === "function" && target.closest('[role="dialog"]')) return;
       onClose();

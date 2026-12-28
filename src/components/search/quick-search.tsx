@@ -35,7 +35,7 @@ import { documentIdInPath, prioritizePaletteHits, recentDocumentIds, toggleFavor
 import { buttonClasses } from "@/components/ui/button";
 import { Kbd } from "@/components/ui/kbd";
 import { Tooltip } from "@/components/ui/tooltip";
-import { matchesShortcut, shortcutLabel } from "@/lib/shortcut-keys";
+import { isCompositionKey, matchesShortcut, shortcutLabel } from "@/lib/shortcut-keys";
 import { isBuffering } from "@/components/knowledge/typing-ahead";
 import { OPEN_SEARCH_EVENT } from "./search-nav-item";
 import { dialogBackdropClasses, dialogSurfaceClasses } from "@/components/ui/dialog";
@@ -507,7 +507,7 @@ export function QuickSearch({
                 onCompositionStart={() => setComposing(true)}
                 onCompositionEnd={() => setComposing(false)}
                 onKeyDown={(event) => {
-                  if (composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                  if (composing || isCompositionKey(event.nativeEvent)) return;
                   if (event.key === "ArrowDown" && unasked) {
                     event.preventDefault();
                     moveTo(0);
@@ -640,7 +640,7 @@ export function QuickSearch({
             </div>
             {split ? (
               <div ref={previewPane} className="min-w-0 flex-1" onKeyDown={event => {
-                if (event.target !== previewPane.current?.firstElementChild || composing || event.nativeEvent.isComposing || event.keyCode === 229) return;
+                if (event.target !== previewPane.current?.firstElementChild || composing || isCompositionKey(event.nativeEvent)) return;
                 if (event.key === "Tab" && event.shiftKey) {
                   event.preventDefault();
                   field.current?.focus();
