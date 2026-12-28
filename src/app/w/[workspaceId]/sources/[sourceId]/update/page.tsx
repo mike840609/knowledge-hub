@@ -1,10 +1,10 @@
+import { notFound } from "next/navigation";
 import { workspacePath } from "@/lib/hub-paths";
 import { TabTitle } from "@/components/shell/tab-title";
 import { PageHeader } from "@/components/shell/page-header";
 import { FolderImportForm } from "@/components/imports/folder-import-form";
 import { isFolderSyncable } from "@/modules/knowledge/domain/source-policy";
 import { getSourceDetailModel } from "@/server/source-read";
-import { StatusMessage } from "@/components/ui/status-message";
 import { importRuntimeConfig } from "@/server/import-config";
 
 export default async function WorkspaceSourceUpdatePage({
@@ -15,16 +15,7 @@ export default async function WorkspaceSourceUpdatePage({
   const { workspaceId, sourceId } = await params;
   const model = await getSourceDetailModel(workspaceId, sourceId);
   const importLimits = importRuntimeConfig().limits;
-  if (!model || !isFolderSyncable(model.source)) {
-    return (
-      <div className="flex min-h-screen supports-[min-height:100dvh]:min-h-dvh flex-col justify-center">
-        <StatusMessage
-          title="Not found or no access"
-          description="This content does not exist or you do not have access to it."
-        />
-      </div>
-    );
-  }
+  if (!model || !isFolderSyncable(model.source)) notFound();
   return (
     <div className="kh-page pb-6">
       <TabTitle name={`Update from folder: ${model.source.name}`} />

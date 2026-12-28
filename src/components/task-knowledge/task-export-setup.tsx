@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, MoreHorizontal } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 import { CopyCodeButton } from "@/components/knowledge/copy-code-button";
@@ -126,6 +126,19 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
   const [revoking, setRevoking] = useState<BindingView | null>(null);
   const [rotating, setRotating] = useState<BindingView | null>(null);
   const [adding, setAdding] = useState(false);
+  // The button and the form stand in for each other, so the focus follows: to the field (`autoFocus`), and back.
+  const addButton = useRef<HTMLButtonElement>(null);
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (wasAdding.current && !adding) addButton.current?.focus({ preventScroll: true });
+    wasAdding.current = adding;
+  }, [adding]);
+  function cancelAdding() {
+    if (busy) return;
+    setAdding(false);
+    setLabel("");
+    setError(null);
+  }
   // The first binding's setup line stays in its step until the reader leaves; later ones show above the list.
   const stepped = bindings.length === 0 || (issued !== null && bindings.length === 1);
 
@@ -146,6 +159,12 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
   const form = (
     <form
       className="space-y-3"
+      onKeyDown={adding ? (event) => {
+        // An input method takes Escape for itself; Safari reports that press as 229 after the composition has ended.
+        if (event.key !== "Escape" || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        event.preventDefault();
+        cancelAdding();
+      } : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         void act(async () => {
@@ -158,10 +177,13 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
     >
       <div className="space-y-1">
         <Label htmlFor="task-export-label">Label</Label>
-        <Input id="task-export-label" value={label} maxLength={200} required placeholder="work laptop" aria-describedby="task-export-label-hint" onChange={(event) => setLabel(event.target.value)} />
+        <Input id="task-export-label" autoFocus={adding} value={label} maxLength={200} required placeholder="work laptop" aria-describedby="task-export-label-hint" onChange={(event) => setLabel(event.target.value)} />
         <p id="task-export-label-hint" className="text-caption text-kh-text-muted">One binding per machine. For another machine, create another binding; rotating a token stops the machine that uses it.</p>
       </div>
-      <Button type="submit" disabled={busy}>Create binding</Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={busy}>Create binding</Button>
+        {adding ? <Button variant="ghost" disabled={busy} onClick={cancelAdding}>Cancel</Button> : null}
+      </div>
     </form>
   );
 
@@ -170,7 +192,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
     <section className="space-y-2">
       <div className={sectionHead}>
         <h2 className="text-title font-medium text-kh-text">Bindings</h2>
-        {!adding ? <Button variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a machine</Button> : null}
+        {!adding ? <Button ref={addButton} variant="secondary" size="sm" onClick={() => setAdding(true)}>Add a machine</Button> : null}
       </div>
       {adding ? <div className="rounded-md border border-kh-border p-4">{form}</div> : null}
       <ul aria-label="Bindings" className="divide-y divide-kh-border border-y border-kh-border">

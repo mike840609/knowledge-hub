@@ -52,10 +52,8 @@ function watchEditors(key: string, notify: (shared: boolean) => void) {
   };
 }
 
-export function EditingNotice({ userId, documentId }: { userId: string; documentId: string }) {
-  const [shared, setShared] = useState(false);
+export function useOffline(): boolean {
   const [offline, setOffline] = useState(false);
-  useEffect(() => watchEditors(JSON.stringify(["kh:editing", userId, documentId]), setShared), [userId, documentId]);
   useEffect(() => {
     const update = () => setOffline(!navigator.onLine);
     update();
@@ -68,8 +66,15 @@ export function EditingNotice({ userId, documentId }: { userId: string; document
       window.removeEventListener("pageshow", update);
     };
   }, []);
+  return offline;
+}
+
+/** `willSave`: nothing but the connection stands in the way of the save, so it can be promised. */
+export function EditingNotice({ userId, documentId, offline, willSave }: { userId: string; documentId: string; offline: boolean; willSave: boolean }) {
+  const [shared, setShared] = useState(false);
+  useEffect(() => watchEditors(JSON.stringify(["kh:editing", userId, documentId]), setShared), [userId, documentId]);
   return <div role="status" className="mb-3 rounded-md border border-kh-warning px-3 py-2 text-body-sm empty:hidden">
-    {offline && <p>You&apos;re offline. Keep this tab open. Autosave will retry when you reconnect.</p>}
+    {offline && <p>You&apos;re offline.{willSave ? " Your text is kept here and will save when you reconnect." : ""}</p>}
     {shared && <p>This document is open in another tab. Edit in one tab at a time to avoid conflicting changes.</p>}
   </div>;
 }

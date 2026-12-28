@@ -21,6 +21,11 @@
 - **Mark all read** on Updates clears every folder at once. A folder's first import no longer counts as unread, on Updates or Insights, and each sync can be folded.
 - In Shares, "new" stands on the link the comments came through.
 - Search results say how many there are and which page you are on, their excerpts leave out callout markers, tags and diagram source, and the Search page opens with the cursor in its field.
+- When the Hub is down, a shared page says it is temporarily unavailable instead of calling the link expired.
+- The import preview lists only the counts there are, and mentions blockers only when there are some.
+- A page that is not found offers Home and Search, and an unknown source answers 404.
+- **Add a machine** puts the cursor in its field, and has **Cancel**; Escape closes it too.
+- While a save waits for the connection, the editor shows one message and the download of your text.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16
 

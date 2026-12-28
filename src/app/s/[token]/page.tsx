@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import type { SharedView } from "@/modules/knowledge/application/document-share-service";
 import { notFound } from "next/navigation";
 import { sharedDocumentParam, sharedPagePath, sharedSignInTarget, shareTokenParam } from "@/lib/share-paths";
-import { getShared } from "@/server/share-read";
+import { getShared, SharedUnavailableError } from "@/server/share-read";
 import { publicOrigin } from "@/server/config";
 import { ExternalLink } from "lucide-react";
 import { SharedFolderPage } from "./shared-folder-page";
@@ -34,9 +34,13 @@ async function readPage({ params, searchParams }: SharedPageProps): Promise<{ to
  * so a chat preview gets the title and nothing of the body (§14).
  */
 export async function generateMetadata(props: SharedPageProps): Promise<Metadata> {
-  const { shared } = await readPage(props);
+  // The page throws the same failure, which the error page shows; the tab still gets a name.
+  const shared = await readPage(props).then(read => read.shared, (error: unknown) => {
+    if (error instanceof SharedUnavailableError) return "UNAVAILABLE" as const;
+    throw error;
+  });
   return {
-    title: shared ? sharedTitle(shared) : "Link not available",
+    title: shared === "UNAVAILABLE" ? "Temporarily unavailable" : shared ? sharedTitle(shared) : "Link not available",
     description: null,
     robots: { index: false, follow: false },
   };

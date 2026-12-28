@@ -15,7 +15,7 @@ vi.mock("@/components/knowledge/owner-review-panel", () => ({ OwnerReviewPanel: 
 vi.mock("@/components/knowledge/read-revision-marker", () => ({ ReadRevisionMarker: () => null }));
 vi.mock("@/components/knowledge/revision-restore", () => ({ RevisionRestore: () => null }));
 import Page from "@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/page";
-import { StatusMessage } from "@/components/ui/status-message";
+import { NotFoundMessage } from "@/components/shell/not-found-message";
 import { EditableDocument } from "@/components/knowledge/editable-document";
 import { DocumentDetailClient } from "@/components/knowledge/document-inspector";
 const revision = { id: "r1", title: "Title", markdown: "Text", metadata: {}, revisionNo: 1, createdAt: new Date() };
@@ -63,7 +63,7 @@ describe("a document this address does not find", () => {
 
   it("is not sent on when it is there and only lacks the revision that was asked for", async () => {
     mocks.route.mockResolvedValue({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
-    expect((await Page({ params, searchParams: Promise.resolve({ revision: "99" }) })).type).toBe(StatusMessage);
+    expect((await Page({ params, searchParams: Promise.resolve({ revision: "99" }) })).type).toBe(NotFoundMessage);
   });
 
   it.each([
@@ -72,11 +72,11 @@ describe("a document this address does not find", () => {
     ["nowhere this reader may look", () => mocks.route.mockResolvedValue(null)],
   ])("is not found when it is in %s", async (_where, arrange) => {
     arrange();
-    expect((await Page({ params, searchParams: Promise.resolve({}) })).type).toBe(StatusMessage);
+    expect((await Page({ params, searchParams: Promise.resolve({}) })).type).toBe(NotFoundMessage);
   });
 
   it("is not looked for again among archived ones by an address that already did", async () => {
-    expect((await Page({ params, searchParams: Promise.resolve({ includeArchived: "true" }) })).type).toBe(StatusMessage);
+    expect((await Page({ params, searchParams: Promise.resolve({ includeArchived: "true" }) })).type).toBe(NotFoundMessage);
     expect(mocks.route).not.toHaveBeenCalled();
   });
 });
