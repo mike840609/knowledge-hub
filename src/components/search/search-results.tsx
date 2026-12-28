@@ -51,6 +51,8 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
     // Including archived documents and changing the sort order cannot narrow the search.
     const filtered = Boolean(model.sourceId || model.path || model.from || model.to);
     const params = new URLSearchParams({ q: model.q });
+    if (model.includeArchived) params.set("archived", "1");
+    if (model.sort && model.sort !== "relevance") params.set("sort", model.sort);
     return (
       <EmptyState
         icon={Search}

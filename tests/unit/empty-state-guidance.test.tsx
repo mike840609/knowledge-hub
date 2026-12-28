@@ -52,6 +52,12 @@ describe("contextual empty-state recovery", () => {
     expect(html.replaceAll("&amp;", "&")).toContain('href="/w/ws/search?q=needle&source=notes&path=team+docs&from=2026-01-01&to=2026-10-31&offset=480&sort=oldest&archived=1"');
     expect(html).not.toContain("Search without filters");
   });
+  it("keeps archived matches and the chosen order when dropping narrowing filters", () => {
+    const html = renderToStaticMarkup(<SearchResults model={{
+      ...base, sourceId: "notes", path: "docs", from: "2026-01-01", offset: "480", includeArchived: true, sort: "newest",
+    }} />);
+    expect(html.replaceAll("&amp;", "&")).toContain('href="/w/ws/search?q=needle&archived=1&sort=newest"');
+  });
   it("only suggests broadening the search when a filter actually narrows it", () => {
     const archived = renderToStaticMarkup(<SearchResults model={{ ...base, includeArchived: true }} />);
     expect(archived).not.toContain("Search without filters");

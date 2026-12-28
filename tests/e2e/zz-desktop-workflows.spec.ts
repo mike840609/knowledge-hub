@@ -43,6 +43,20 @@ test("the last hit stays in view while reading, then returns to its previous pos
   await expect(results.locator("[data-peek-origin]")).toHaveCount(0);
 });
 
+test("broadening a search keeps archived matches and the display order", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const title = unique("Retired");
+  const archived = await save(page, workspace, title);
+  expect((await page.request.post(`/api/documents/${archived}/archive`)).ok()).toBe(true);
+  await page.goto(`${mySpacePaths(workspace).base}/search?q=${encodeURIComponent(title)}&path=missing&archived=1&sort=newest`);
+  await page.getByRole("link", { name: "Search without filters" }).click();
+  await expect(page.getByRole("list", { name: "Search results" })).toContainText(title, ROUND_TRIP);
+  const params = new URL(page.url()).searchParams;
+  expect(params.has("path")).toBe(false);
+  expect(params.get("archived")).toBe("1");
+  expect(params.get("sort")).toBe("newest");
+});
+
 test("Home stacks Recent and Discussions only when the preview leaves too little room", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 768 });
   const workspace = await personalWorkspaceId(page);

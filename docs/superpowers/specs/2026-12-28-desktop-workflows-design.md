@@ -14,6 +14,8 @@ Offer the row preview control already used on Home. The control appears on hover
 
 A normal peek reads an active document in an active source. Label archived hits and hits in archived sources, retaining the full-page link with its archive setting. Do not offer a preview that will fail or change what the server allows.
 
+When a search has no matches, removing the source, path or date restrictions should keep the keyword, display order and any archived matches. When only the current page is empty, return to page one with all filters intact.
+
 ## 3. Select, check and copy
 
 From Find documents, Down reaches the first available checkbox. Up from the first goes back to Find documents. Down, Up, Home and End move within a column of checkboxes or Read links. Space toggles the focused checkbox. Keep these keys out of text editing and IME composition. Distinguish checked rows by both their native check and the selected surface. Filtering or clearing the search keeps the selection. A direct path to the selection avoids tabbing through up to 100 matches.
