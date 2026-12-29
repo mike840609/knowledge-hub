@@ -102,10 +102,10 @@ function serviceRepos(markdown: string, targets: string[]) {
     workspaceAccess: { requireWorkspaceRead: read, requireMembership: read },
     workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: A, lifecycleState: "ACTIVE" })) },
     documents: { findByIds: vi.fn(async () => [{ id: A, sourceId: A, status: "ACTIVE" }]) },
-    sourcePolicy: { findById: vi.fn(async () => ({ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" })) },
+    sourcePolicy: { listByWorkspaceId: vi.fn(async () => [{ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" }]) },
     tree: { listDocumentChains: vi.fn(async () => new Map([[A, [{ id: A, sourceId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]]])) },
     revisions: { loadContextDocuments: vi.fn(async () => [document(markdown)]) },
-    reviewThreads: { listByDocument: vi.fn(async () => []) },
+    reviewThreads: { listVisibleReferences: vi.fn(async () => []) },
     reviewComments: { listByThreads: vi.fn(async () => []) },
     links: {
       loadCatalog: vi.fn(async () => [{ documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() }]),

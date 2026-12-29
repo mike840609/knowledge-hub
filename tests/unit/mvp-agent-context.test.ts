@@ -21,7 +21,7 @@ function selection(workspaceId = id) {
     workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
     workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" })) },
     documents: { findByIds: vi.fn(async () => [{ id, sourceId: id, status: "ACTIVE" }]) },
-    sourcePolicy: { findById: vi.fn(async () => ({ id, workspaceId, status: "ACTIVE", name: "Wiki" })) },
+    sourcePolicy: { listByWorkspaceId: vi.fn(async () => [{ id, workspaceId, status: "ACTIVE", name: "Wiki" }]) },
     tree: { listDocumentChains: vi.fn() },
     revisions: { loadContextDocuments: vi.fn() },
     links: { loadCatalog: vi.fn(), loadValidEdges: vi.fn() },

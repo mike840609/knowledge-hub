@@ -23,7 +23,7 @@ function service(threads: ReviewThread[], comments: ReviewComment[], markdown = 
     workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
     workspaces: { findById: async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" }) },
     documents: { findByIds: async (ids: string[]) => ids.map(documentId => ({ id: documentId, sourceId: id, status: "ACTIVE" })) },
-    sourcePolicy: { findById: async () => ({ id, workspaceId: id, status: "ACTIVE", name: "Wiki" }) },
+    sourcePolicy: { listByWorkspaceId: async () => [{ id, workspaceId: id, status: "ACTIVE", name: "Wiki" }] },
     tree: { listDocumentChains: async () => new Map([id, otherId].map(key => [key, [{ id: key, sourceId: id, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]])) },
     revisions: { loadContextDocuments: async (_ws: string, ids: string[]) => ids.map(documentId => ({
       documentId, revisionId: documentId, sourceId: id, sourceName: "Wiki", sourcePath: null,
@@ -31,12 +31,12 @@ function service(threads: ReviewThread[], comments: ReviewComment[], markdown = 
     })) },
     links: { loadCatalog: async () => [], loadValidEdges: async () => [] },
     reviewThreads: {
-      visibleDocumentIds: async () => new Set(threads.filter(t => t.visibility === "VISIBLE").map(t => t.documentId)),
-      listByDocument: async (documentId: string) => threads.filter(t => t.documentId === documentId),
+      listVisibleReferences: async (ids: string[]) => threads.filter(t => ids.includes(t.documentId) && t.visibility === "VISIBLE"),
+      findByIds: async (ids: string[]) => threads.filter(t => ids.includes(t.id)).reverse(),
     },
     reviewComments: { listByThreads },
   } as unknown as KnowledgeRepositories;
-  return Object.assign(new AgentContextService({ run: work => work(r), read: work => work(r) }), { listByThreads, findByIds });
+  return Object.assign(new AgentContextService({ run: work => work(r), read: work => work(r) }), { listByThreads, findByIds, r });
 }
 it("exports open and resolved discussions under their document with ordered replies and attribution", async () => {
   const svc = service([thread("open"), thread("resolved", { documentId: otherId, status: "RESOLVED" })], [
@@ -44,7 +44,7 @@ it("exports open and resolved discussions under their document with ordered repl
     comment("first", "open", "Initial question"), comment("decision", "resolved", "Agreed decision"),
   ]);
   const out = await svc.build(caller, id, [id, otherId]);
-  expect(svc.listByThreads).toHaveBeenCalledTimes(2);
+  expect(svc.listByThreads.mock.calls).toEqual([[["open", "resolved"]]]);
   expect(out).toMatchObject({ documentCount: 2, threadCount: 2, commentCount: 3 });
   expect(out.markdown).toContain("OPEN"); expect(out.markdown).toContain("RESOLVED");
   expect(out.markdown).toContain("Alice"); expect(out.markdown).toContain("2026-10-21T02:00:00.000Z");
@@ -164,4 +164,23 @@ it("loads each visible author once across documents and keeps unknown attributio
   expect(svc.findByIds.mock.calls).toEqual([[[id, otherId, "unknown"]]]);
   expect(out.markdown).toContain('"author":"Bob"');
   expect(out.markdown).toContain('"author":"Unknown author"');
+});
+
+it("rechecks visibility and placement before loading a discussion batch", async () => {
+  const svc = service([thread("gone"), thread("moved"), thread("live")], [comment("one", "live", "Allowed")]);
+  svc.r.reviewThreads.findByIds = async () => [
+    thread("gone", { visibility: "HIDDEN" }), thread("moved", { documentId: otherId }), thread("live"),
+  ];
+  const out = await svc.build(caller, id, [id]);
+  expect(svc.listByThreads.mock.calls).toEqual([[["live"]]]);
+  expect(out.threadCount).toBe(1);
+});
+
+it("spans document boundaries without changing comment order or fetching later batches early", async () => {
+  const threads = Array.from({ length: 105 }, (_, i) => thread(`t${String(i).padStart(3, "0")}`, { documentId: i < 15 ? id : otherId }));
+  const svc = service(threads, threads.map(t => comment(`c-${t.id}`, t.id, `Reply ${t.id}`)));
+  const out = await svc.build(caller, id, [otherId, id]);
+  expect(svc.listByThreads.mock.calls.map(([ids]) => ids.length)).toEqual([100, 5]);
+  const actual = Array.from(out.markdown.matchAll(/Reply (t\d{3})/g), match => match[1]);
+  expect(actual).toEqual([...threads.slice(15), ...threads.slice(0, 15)].map(t => t.id));
 });

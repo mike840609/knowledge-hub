@@ -86,7 +86,7 @@ describe("AgentContextService bounded selection", () => {
       workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
       workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: workspaceId, lifecycleState: "ACTIVE" })) },
       documents: { findByIds: vi.fn(async (ids: string[]) => ids.map(id => ({ id, sourceId, status: "ACTIVE" }))) },
-      sourcePolicy: { findById: vi.fn(async () => ({ id: sourceId, workspaceId, status: "ACTIVE", name: "Wiki" })) },
+      sourcePolicy: { listByWorkspaceId: vi.fn(async () => [{ id: sourceId, workspaceId, status: "ACTIVE", name: "Wiki" }]) },
       tree: { listDocumentChains: vi.fn(async () => new Map([firstId, secondId].map(id => [id, [
         { id, sourceId, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" },
       ]]))) },
@@ -94,7 +94,7 @@ describe("AgentContextService bounded selection", () => {
         documentId: id, sourceId, sourceName: "Wiki", sourcePath: null, revisionId: id, revisionNo: 1, title: id, markdown, updatedAt: createdAt,
       }))) },
       links: { loadCatalog: vi.fn(async () => []), loadValidEdges: vi.fn(async () => []) },
-      reviewThreads: { visibleDocumentIds: vi.fn(async () => new Set()), listByDocument: vi.fn(async () => []) },
+      reviewThreads: { listVisibleReferences: vi.fn(async () => []), findByIds: vi.fn(async () => []) },
       reviewComments: { listByThreads: vi.fn(async () => []) },
     } as unknown as KnowledgeRepositories;
     const service = new AgentContextService({ run: work => work(r), read: work => work(r) });
@@ -108,19 +108,20 @@ describe("AgentContextService bounded selection", () => {
     expect(out.documentCount).toBe(2);
     expect(out.markdown.indexOf(firstId)).toBeLessThan(out.markdown.indexOf(secondId));
     expect(r.users.upsertIdentity).toHaveBeenCalledTimes(1);
-    expect(r.sourcePolicy.findById).toHaveBeenCalledTimes(1);
+    expect(r.sourcePolicy.listByWorkspaceId).toHaveBeenCalledTimes(1);
+    expect(r.sourcePolicy.listByWorkspaceId).toHaveBeenCalledWith(workspaceId, { sourceIds: [sourceId] });
     expect(r.tree.listDocumentChains).toHaveBeenCalledTimes(1);
     expect(r.tree.listDocumentChains).toHaveBeenCalledWith(ids.map(documentId => ({ sourceId, documentId })));
     expect(r.revisions.loadContextDocuments).toHaveBeenCalledWith(workspaceId, ids, 256 * 1024);
-    expect(r.reviewThreads.visibleDocumentIds).not.toHaveBeenCalled();
-    expect(r.reviewThreads.listByDocument).not.toHaveBeenCalled();
+    expect(r.reviewThreads.listVisibleReferences).not.toHaveBeenCalled();
+    expect(r.reviewThreads.findByIds).not.toHaveBeenCalled();
   });
 
   it("looks for discussions once for a quiet selection", async () => {
     const { r, service } = selection();
     await service.build(caller, workspaceId, [firstId, secondId]);
-    expect(r.reviewThreads.visibleDocumentIds).toHaveBeenCalledTimes(1);
-    expect(r.reviewThreads.listByDocument).not.toHaveBeenCalled();
+    expect(r.reviewThreads.listVisibleReferences).toHaveBeenCalledTimes(1);
+    expect(r.reviewThreads.findByIds).not.toHaveBeenCalled();
   });
 
   it("reuses the checked documents when a size overflow retries without the map", async () => {
