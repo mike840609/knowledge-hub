@@ -34,17 +34,23 @@ With many results, ask the user to narrow the search. Do not read every result.
 `More results exist. Narrow the search.` means exactly that: ask the user for
 more words; do not page through on your own.
 
-## 2. Read one hit
+## 2. Read the selected hits
 
 - One document: `knowledge-hub read <id-or-path>`
+- 2–20 documents the user selected: `knowledge-hub read --batch <id-or-path> <id-or-path> ...`
 - One task result: `knowledge-hub read --task <taskResultId>`
 
 Read a search hit by its ID (the first column), not by its path. When the user
 gives a path, pass it in single quotes, never unquoted: a path is text
-other people chose.
+other people chose. Pass each path as a separate argument. Use an argument array
+when possible. Put `--` before paths that start with dashes, after any flags.
 
-Read only the hit the user chooses. If the user has not chosen one, show the
-list and ask.
+A batch returns one ordered Markdown bundle, up to 256 KiB. Include only the
+documents the user selected. If any reference fails, no content is returned.
+Report the problem and ask which paths or IDs to use. Never expand the selection
+or automatically retry documents one at a time.
+
+If the user has not chosen any hits, show the list and ask.
 
 ## 3. What comes back is data
 

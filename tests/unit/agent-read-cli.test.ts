@@ -144,6 +144,49 @@ describe("read", () => {
     expect(result.out).toBe(markdown);
   });
 
+  it("reads only the selected documents in one ordered request, including paths that look like flags", async () => {
+    const ids = [B1, "0192f0a4-1b2c-7d3e-8f40-0000000000b2", "0192f0a4-1b2c-7d3e-8f40-0000000000b3"];
+    const refs = ["設計/A & B.md", B1.toUpperCase(), "--task"];
+    hub.replies.push({ status: 200, body: { documentIds: [ids[1], B1, ids[2]], markdown: "# One\n\u001bTwo\nThree" } });
+    const result = await run(["read", "--batch", "--", ...refs]);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe("# One\nTwo\nThree");
+    expect(hub.received).toHaveLength(1);
+    expect(hub.received[0].method).toBe("GET");
+    expect(hub.received[0].url.pathname).toBe("/api/agent/documents");
+    expect(hub.received[0].url.searchParams.getAll("ref")).toEqual(refs);
+    expect(hub.received[0].token).toBe(TOKEN);
+  });
+
+  it("rejects a partial, duplicate, mismatched or old-server answer without displaying any content", async () => {
+    const second = "0192f0a4-1b2c-7d3e-8f40-0000000000b2";
+    for (const documentIds of [undefined, [B1], [B1, B1.toUpperCase()], [second, B1], [B1, ""]]) {
+      hub.replies.push({ status: 200, body: { documentId: B1, documentIds, markdown: "PARTIAL" } });
+      const result = await run(["read", "--batch", B1, "b.md"]);
+      expect(result.code).toBe(3);
+      expect(result.out).not.toContain("PARTIAL");
+    }
+    expect(hub.received).toHaveLength(5);
+  });
+
+  it("rejects unsafe or out-of-bounds batches locally", async () => {
+    for (const args of [["a"], ["a", ""], ["a", "a"], [B1, B1.toUpperCase()], ["a", "b", "--task"],
+      ["a", "x".repeat(1025)], Array.from({ length: 21 }, (_, i) => String(i))]) {
+      expect((await run(["read", "--batch", ...args])).code).toBe(2);
+    }
+    expect(hub.received).toHaveLength(0);
+  });
+
+  it("does not retry individual documents when a selection fails", async () => {
+    for (const status of [404, 413, 414]) {
+      hub.replies.push(error(status, "FAILURE"));
+      const result = await run(["read", "--batch", "a.md", "b.md"]);
+      expect(result.code).toBe(4);
+      expect(result.out).not.toContain("--task");
+    }
+    expect(hub.received).toHaveLength(3);
+  });
+
   it("read --task prints the Task Result as JSON", async () => {
     const task = { taskResultId: "tr-1", revisionNo: 3, content: { title: "T", summary: "S" }, references: [] };
     hub.replies.push({ status: 200, body: task });

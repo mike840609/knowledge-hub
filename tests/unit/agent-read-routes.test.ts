@@ -44,7 +44,7 @@ const scope = {
   },
   workspaceId: WORKSPACE,
   bindingId: "b1",
-  documentId: null,
+  documentIds: [],
 };
 
 const bundle = { markdown: "# Bundle", bytes: 8, documentCount: 1, threadCount: 0, commentCount: 0, linkCount: 0 };
@@ -174,16 +174,28 @@ describe("GET /api/agent/search", () => {
 
 describe("GET /api/agent/documents", () => {
   it("asks for a bundle of one document without discussions", async () => {
-    injected.access.authorize.mockResolvedValue({ ...scope, documentId: DOC });
+    injected.access.authorize.mockResolvedValue({ ...scope, documentIds: [DOC] });
     const response = await documentsRoute.GET(get(`/api/agent/documents?ref=${DOC}`));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ documentId: DOC, markdown: "# Bundle" });
-    expect(injected.access.authorize).toHaveBeenCalledWith(TOKEN, DOC);
+    expect(injected.access.authorize).toHaveBeenCalledWith(TOKEN, [DOC]);
     expect(injected.context.build).toHaveBeenCalledWith(scope.caller, WORKSPACE, [DOC], BASE, { includeDiscussions: false });
     await expectPrivate(response);
   });
 
+  it("authorizes all references once and builds one ordered discussion-free bundle", async () => {
+    injected.access.authorize.mockResolvedValue({ ...scope, documentIds: [OTHER, DOC] });
+    const response = await documentsRoute.GET(get(`/api/agent/documents?ref=two.md&ref=${DOC}&workspaceId=${OTHER}`));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ documentIds: [OTHER, DOC], markdown: "# Bundle" });
+    expect(injected.access.authorize).toHaveBeenCalledExactlyOnceWith(TOKEN, ["two.md", DOC]);
+    expect(injected.context.build).toHaveBeenCalledExactlyOnceWith(scope.caller, WORKSPACE, [OTHER, DOC], BASE, { includeDiscussions: false });
+    await expectPrivate(response);
+  });
+
   it.each([
+    ["too many references", `/api/agent/documents?${Array.from({ length: 21 }, (_, i) => "ref=" + i).join("&")}`],
+    ["an empty second ref", "/api/agent/documents?ref=a&ref="],
     ["an empty ref", "/api/agent/documents?ref="],
     ["a missing ref", "/api/agent/documents"],
     ["a ref over 1,024 characters", `/api/agent/documents?ref=${"x".repeat(1025)}`],
@@ -195,7 +207,7 @@ describe("GET /api/agent/documents", () => {
   });
 
   it("answers 413 when the bundle is too large", async () => {
-    injected.access.authorize.mockResolvedValue({ ...scope, documentId: DOC });
+    injected.access.authorize.mockResolvedValue({ ...scope, documentIds: [DOC] });
     injected.context.build.mockRejectedValue(new ContextTooLargeError("Too large."));
     const response = await documentsRoute.GET(get(`/api/agent/documents?ref=${DOC}`));
     expect(response.status).toBe(413);

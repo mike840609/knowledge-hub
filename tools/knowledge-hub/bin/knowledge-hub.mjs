@@ -8,7 +8,7 @@ import { runDocAttach, runDocList, runDocNew, runDocPull, runDocUpdate } from ".
 
 const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "codex", "force"]);
 // `--task` is a value flag on export and a boolean on read.
-const BOOLEAN_BY_COMMAND = { search: new Set(["tasks"]), read: new Set(["task"]),
+const BOOLEAN_BY_COMMAND = { search: new Set(["tasks"]), read: new Set(["task", "batch"]),
   feedback: new Set(["all"]), doc: new Set(["new-document", "replace"]) };
 
 /** `--name value` and `--flag`; positional words only where a command takes them. */
@@ -16,6 +16,10 @@ function parse(args, command, positionals) {
   const flags = {};
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index];
+    if (arg === "--" && positionals) {
+      positionals.push(...args.slice(index + 1));
+      break;
+    }
     if (!arg.startsWith("--")) {
       if (!positionals) throw new UsageError(`Unexpected argument: ${arg.length > 40 ? `${arg.slice(0, 8)}…` : arg}`);
       positionals.push(arg);
@@ -41,6 +45,7 @@ const HELP = `knowledge-hub <command>
   export --new | --retry <taskId> | --task <taskId> | --discard <taskId>  [--profile <name> | --profile-b64 <encoded>]
   search <words> [--tasks] [--profile <name>]
   read <path | documentId | taskResultId> [--task] [--profile <name>]
+  read --batch <path-or-id> <path-or-id> ... [--profile <name>]
   doc new --file <path> [--title <title>] [--agent <name>] [--new-document] [--profile <name>]
   doc update --file <path> [--base <revisionId>] [--title <title>] [--agent <name>] [--profile <name>]
   doc attach --doc <documentId> --base <revisionId> --file <path> [--replace] [--profile <name>]
@@ -64,8 +69,17 @@ async function main() {
     if (command === "read") {
       const refs = [];
       const flags = parse(rest, command, refs);
-      if (refs.length !== 1) throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--profile <name>]");
-      return await runRead(flags, refs[0]);
+      for (const name of Object.keys(flags)) {
+        if (!["task", "batch", "profile", "profile-b64"].includes(name)) throw new UsageError(`read does not take --${name}.`);
+      }
+      if (flags.batch) {
+        if (flags.task || refs.length < 2 || refs.length > 20) {
+          throw new UsageError("Use: knowledge-hub read --batch <path-or-id> <path-or-id> ... (2–20 documents)");
+        }
+      } else if (refs.length !== 1) {
+        throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--profile <name>]");
+      }
+      return await runRead(flags, refs);
     }
     if (command === "doc") {
       const [sub, ...flags] = rest;

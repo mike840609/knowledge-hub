@@ -21,9 +21,9 @@ it("prints its commands with --help and exits 0", () => {
 });
 
 it.each(shown)("`knowledge-hub %s` is a command and flags the CLI has", (entry) => {
-  const line = helpLines.find((candidate) => candidate === words(entry) || candidate.startsWith(`${words(entry)} `));
-  expect(line, `no help line starts with "${words(entry)}"`).toBeDefined();
-  for (const flag of entry.match(/--[a-z-]+/g) ?? []) expect(line).toContain(flag);
+  const flags = entry.match(/--[a-z-]+/g) ?? [];
+  const lines = helpLines.filter((candidate) => candidate === words(entry) || candidate.startsWith(`${words(entry)} `));
+  expect(lines.some(line => flags.every(flag => line.includes(flag))), `no help line covers "${entry}"`).toBe(true);
 });
 
 it("leaves off the page only the commands the setup line covers", () => {

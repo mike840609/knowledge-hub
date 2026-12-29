@@ -11,7 +11,6 @@ import type {
   TaskDocumentLookup,
   TaskDocumentState,
   TaskEntryLookup,
-  TaskEntryMatch,
   TaskSourceLookup,
   TaskSourceState,
   TaskUserLookup,
@@ -416,23 +415,36 @@ class MariaDbTaskSourceLookup implements TaskSourceLookup {
 class MariaDbTaskEntryLookup implements TaskEntryLookup {
   constructor(private readonly connection: QueryConnection) {}
 
-  async findActiveEntriesByPath(workspaceId: string, rawPath: string): Promise<TaskEntryMatch> {
-    let sourcePath: string;
-    try {
-      ({ sourcePath } = normalizeImportPath(rawPath));
-    } catch (error) {
-      // Folder Sync would never have stored this path, so nothing can match it.
-      if (error instanceof DomainError) return { kind: "INVALID_PATH" };
-      throw error;
+  async findActiveDocumentsByPaths(workspaceId: string, rawPaths: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
+    // Aliases share the same result list. Resolve all paths with one scan of
+    // this workspace's entries, including the document lifecycle check.
+    const byPath = new Map<string, string[]>();
+    const matches = new Map<string, string[]>();
+    for (const raw of rawPaths) {
+      try {
+        const { sourcePath } = normalizeImportPath(raw);
+        const ids = byPath.get(sourcePath) ?? [];
+        byPath.set(sourcePath, ids);
+        matches.set(raw, ids);
+      } catch (error) {
+        // Folder Sync could never have stored an invalid path.
+        if (!(error instanceof DomainError)) throw error;
+      }
     }
+    if (!byPath.size) return matches;
+    const paths = [...byPath.keys()];
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT e.document_id FROM source_entries e JOIN knowledge_sources s ON s.id = e.source_id
+      `SELECT e.source_path, e.document_id FROM source_entries e
+        JOIN knowledge_sources s ON s.id = e.source_id
+        JOIN knowledge_documents d ON d.id = e.document_id AND d.source_id = e.source_id
         WHERE s.workspace_id = ? AND s.source_type = 'FOLDER_SYNC' AND s.status = 'ACTIVE'
-          AND BINARY e.source_path = BINARY ? AND e.status = 'ACTIVE' AND e.entry_type = 'DOCUMENT'
+          AND BINARY e.source_path IN (${paths.map(() => "BINARY ?").join(", ")})
+          AND e.status = 'ACTIVE' AND e.entry_type = 'DOCUMENT' AND d.status = 'ACTIVE'
         ORDER BY e.document_id`,
-      [workspaceId, sourcePath],
+      [workspaceId, ...paths],
     );
-    return { kind: "FOUND", candidates: rows.map((row) => ({ documentId: asId(row.document_id) })) };
+    for (const row of rows) byPath.get(String(row.source_path))?.push(asId(row.document_id));
+    return matches;
   }
 }
 

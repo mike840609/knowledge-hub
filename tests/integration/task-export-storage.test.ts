@@ -207,17 +207,17 @@ describe("task knowledge lookups", () => {
   it("finds a synced entry by the path Folder Sync would have normalized, byte-exactly", async () => {
     const { owner, workspaceId, sourceId } = await seedMySpaceWithFolderSource(pool);
     const documentId = await insertSyncedDocument(pool, sourceId, owner.id, "architecture/auth.md");
-    for (const raw of ["architecture/auth.md", "architecture\\auth.md", "./architecture/auth.md", "architecture//auth.md"]) {
-      expect(await run((r) => r.entries.findActiveEntriesByPath(workspaceId, raw))).toEqual({ kind: "FOUND", candidates: [{ documentId }] });
-    }
-    expect(await run((r) => r.entries.findActiveEntriesByPath(workspaceId, "Architecture/auth.md"))).toEqual({ kind: "FOUND", candidates: [] });
+    const aliases = ["architecture/auth.md", "architecture\\auth.md", "./architecture/auth.md", "architecture//auth.md"];
+    const found = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, [...aliases, "Architecture/auth.md", "architecture/auth.md "]));
+    for (const raw of aliases) expect(found.get(raw)).toEqual([documentId]);
+    expect(found.get("Architecture/auth.md")).toEqual([]);
+    expect(found.get("architecture/auth.md ")).toEqual([]);
   });
 
-  it("answers INVALID_PATH for a path normalizeImportPath rejects", async () => {
+  it("omits paths normalizeImportPath rejects", async () => {
     const { workspaceId } = await seedMySpaceWithFolderSource(pool);
-    for (const raw of [".", "./", "../x.md"]) {
-      expect(await run((r) => r.entries.findActiveEntriesByPath(workspaceId, raw))).toEqual({ kind: "INVALID_PATH" });
-    }
+    const matches = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, [".", "./", "../x.md"]));
+    expect(matches.size).toBe(0);
   });
 
   it("ignores archived entries, archived Sources and other Workspaces", async () => {
@@ -227,9 +227,9 @@ describe("task knowledge lookups", () => {
     await insertSyncedDocument(pool, archivedSource, owner.id, "shelved.md");
     const other = await seedMySpaceWithFolderSource(pool);
     await insertSyncedDocument(pool, other.sourceId, other.owner.id, "theirs.md");
-    for (const raw of ["old.md", "shelved.md", "theirs.md"]) {
-      expect(await run((r) => r.entries.findActiveEntriesByPath(workspaceId, raw))).toEqual({ kind: "FOUND", candidates: [] });
-    }
+    const paths = ["old.md", "shelved.md", "theirs.md"];
+    const matches = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, paths));
+    for (const raw of paths) expect(matches.get(raw)).toEqual([]);
   });
 
   it("returns the same path from every synced folder of the Workspace", async () => {
@@ -237,8 +237,8 @@ describe("task knowledge lookups", () => {
     const second = await insertFolderSource(pool, workspaceId, owner.id);
     const a = await insertSyncedDocument(pool, sourceId, owner.id, "README.md");
     const b = await insertSyncedDocument(pool, second, owner.id, "README.md");
-    const found = await run((r) => r.entries.findActiveEntriesByPath(workspaceId, "README.md"));
-    expect(found.kind === "FOUND" ? found.candidates.map((c) => c.documentId).sort() : found).toEqual([a, b].sort());
+    const found = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, ["README.md"]));
+    expect([...found.get("README.md")!].sort()).toEqual([a, b].sort());
   });
 
   it("reads workspace, source and document state through the local ports", async () => {

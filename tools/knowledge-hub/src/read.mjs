@@ -132,11 +132,27 @@ export async function runSearch(flags, words) {
   }
 }
 
-export async function runRead(flags, ref) {
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const refKey = (ref) => UUID.test(ref) ? ref.toLowerCase() : ref;
+
+// A pre-batch Hub will silently return just the first ref. Fail closed on
+// that response and on any partial, repeated or out-of-order document IDs.
+function batchAnswer(body, refs) {
+  const ids = body.documentIds;
+  return Array.isArray(ids) && ids.length === refs.length
+    && ids.every((id, i) => isString(id) && UUID.test(id) && (!UUID.test(refs[i]) || refKey(id) === refKey(refs[i])))
+    && new Set(ids.map(refKey)).size === refs.length;
+}
+
+export async function runRead(flags, refs) {
   try {
     flags = decodeExportProfile(flags);
+    if (flags.batch && (refs.some(ref => !ref || ref.length > 1024) || new Set(refs.map(refKey)).size !== refs.length)) {
+      throw new Refusal("Select each document once using paths or IDs of 1–1024 characters.");
+    }
     const project = context(flags);
-    const query = new URLSearchParams(flags.task ? { id: ref } : { ref });
+    const query = new URLSearchParams();
+    for (const ref of refs) query.append(flags.task ? "id" : "ref", ref);
     const path = flags.task ? `/api/agent/tasks?${query}` : `/api/agent/documents?${query}`;
     const { status, body } = await get(project, path);
     if (status === 200) {
@@ -144,12 +160,16 @@ export async function runRead(flags, ref) {
         if (!taskAnswer(body)) return untrusted();
         console.log(JSON.stringify(body, null, 2));
       } else {
-        if (!documentAnswer(body)) return untrusted();
+        if (!documentAnswer(body) || (flags.batch && !batchAnswer(body, refs))) return untrusted();
         process.stdout.write(body.markdown.replace(CONTROL_CHARACTERS, ""));
       }
       return EXIT.OK;
     }
-    if (status === 404) {
+    if (flags.batch && status === 414) {
+      console.error("The request URL is too long. Select fewer documents or use document IDs.");
+      return EXIT.ACTION;
+    }
+    if (!flags.batch && status === 404) {
       console.error(flags.task ? "Not found. If this is a document ID, drop --task." : "Not found. If this is a Task Result ID, add --task.");
       return EXIT.ACTION;
     }

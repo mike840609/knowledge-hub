@@ -142,7 +142,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
           "Task Results 只會出現在自己的 My Space。",
         ]},
         {title:"讓代理搜尋、讀取 My Space 並寫文件",items:[
-          "同一把 token 也能讀你自己的 My Space：/hub-search 搜尋使用中的文件或 Task Result，/hub-read 讀取單一文件的目前 Markdown 或單一 Task Result。只在你要求時執行。",
+          "同一把 token 也能讀你自己的 My Space：/hub-search 搜尋使用中的文件或 Task Result，/hub-read 一次讀取最多 20 份你指定的文件或一筆 Task Result。只在你要求時執行。",
           "它只能在 My Space 的 Agent Documents 中建立與更新文件（/hub-push），其他文件一律不能修改，也讀不到 分享連結或舊版本。",
           "文件的協作流程：/hub-push 上傳本機 Markdown，你在 Hub 建立指定對象的分享，審閱者留言討論，你再用 /hub-feedback 查看留言，或用 /hub-revise 依留言修訂本機檔案。確認差異後再用 /hub-push 更新。收件者討論，只有你能編輯。",
           "審閱者留言需要 Hub 開啟審閱寫入（KM_REVIEW_WRITES_ENABLED）；未開啟時，流程是唯讀的，上傳與更新仍可使用。",
@@ -303,7 +303,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
           "Task Results are visible only in your own My Space.",
         ]},
         {title:"Let the agent search, read and write documents in My Space",items:[
-          "The same token also reads your own My Space: /hub-search searches active documents or Task Results, and /hub-read reads one document's current Markdown or one Task Result. Each runs only when you ask.",
+          "The same token also reads your own My Space: /hub-search searches active documents or Task Results, and /hub-read reads up to 20 documents you select or one Task Result. Each runs only when you ask.",
           "It can create and update documents in Agent Documents (/hub-push) and changes no other document, and it cannot reach a share link or an earlier revision.",
           "The document loop: /hub-push uploads a local Markdown file, you share it with named people in the Hub, they discuss passages, and you read their comments with /hub-feedback or apply them locally with /hub-revise. Review the diff before requesting /hub-push. Recipients discuss, owner edits.",
           "Reviewer comments need the Hub's review writes turned on (KM_REVIEW_WRITES_ENABLED); without them the loop is read-only, though uploads and updates still work.",

@@ -79,7 +79,8 @@ Agent 寫出的內容長這樣，完成時間由指令補上：
 ## 4. 搜尋與讀取 My Space
 
 同一把 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。當你要求時，
-Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，不會改變文件。寫入文件見下一節。
+Agent 會用 `/hub-search` 與 `/hub-read`（Codex 用 `$hub-search` 與 `$hub-read`）。
+這兩個指令只能讀取。寫入文件見下一節。
 
 以下每個指令也可以不經過 Agent，由你自己在終端機執行。Agents 頁的 Skills 清單切到 **Terminal**
 會列出每個 skill 對應的指令，`knowledge-hub --help` 則列出全部指令與旗標。
@@ -89,6 +90,10 @@ Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，
   是正常結果，結束碼仍是 0。
 - `knowledge-hub read <path-or-id>` 以來源路徑或文件 ID 印出一篇文件目前的 Markdown。
   `knowledge-hub read --task <task-result-id>` 則以 JSON 印出一筆任務結果。
+- `knowledge-hub read --batch <path-or-id> <path-or-id> ...` 只發送一次請求，
+  按指定順序讀取 2 至 20 份不同的文件。可混用路徑和 ID，輸出的 Markdown 不含討論。
+  只要有文件找不到、路徑有多個符合項目、重複指定同一份文件，或整批超過 256 KiB，
+  就不會輸出任何內容。路徑過長時可改用 ID。路徑以連字號開頭時，在所有旗標後加上 `--`。
 - `knowledge-hub status` 只讀取這台機器的本機設定。它不連線、不印出密鑰；結束碼 0
   表示 binding 與它的 token 都存在。
 
@@ -97,6 +102,7 @@ Agent 會用這些指令（`/hub-search` 與 `/hub-read`）。它們只讀取，
 ```bash
 knowledge-hub search "login redirect"
 knowledge-hub read architecture/auth.md
+knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status
 ```
 

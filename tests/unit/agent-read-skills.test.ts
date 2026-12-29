@@ -19,6 +19,7 @@ const COMMANDS = [
   "knowledge-hub search <words>",
   "knowledge-hub search --tasks <words>",
   "knowledge-hub read <id-or-path>",
+  "knowledge-hub read --batch <id-or-path> <id-or-path> ...",
   "knowledge-hub read --task <taskResultId>",
   "knowledge-hub status",
 ];
@@ -36,7 +37,7 @@ const SKILLS = [
   },
   {
     name: "hub-read",
-    description: "Read one document or task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.",
+    description: "Read selected documents or one task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.",
   },
 ];
 

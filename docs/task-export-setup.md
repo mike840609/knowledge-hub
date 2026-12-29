@@ -103,8 +103,8 @@ The content the Agent writes looks like this; the command adds the completion ti
 ## 4. Search and read My Space
 
 The same token also reads your My Space: every active document and task result
-in it. The Agent uses these commands when you ask it to (`/hub-search` and
-`/hub-read`). They only read; they never change a document. Writing documents is the next section.
+in it. Ask for `/hub-search` or `/hub-read` (in Codex, `$hub-search` or
+`$hub-read`). Both are read-only. The next section covers writing documents.
 
 You can also run every command below yourself, without an agent. The Agents page lists each skill's command
 (switch its Skills list to **Terminal**), and `knowledge-hub --help` lists every command and flag.
@@ -116,6 +116,11 @@ You can also run every command below yourself, without an agent. The Agents page
 - `knowledge-hub read <path-or-id>` prints one document's current Markdown,
   by source path or document ID. `knowledge-hub read --task <task-result-id>`
   prints one task result as JSON.
+- `knowledge-hub read --batch <path-or-id> <path-or-id> ...` fetches 2–20
+  distinct documents in one request. You can mix paths and IDs. The Markdown
+  follows your order and excludes discussions. A missing, ambiguous or repeated
+  document or a bundle over 256 KiB yields no content. Use IDs for long paths.
+  Put `--` after the flags if a path starts with dashes.
 - `knowledge-hub status` reads this machine's local configuration only. It
   contacts nothing and prints no secret; exit 0 means a binding and its token are
   present.
@@ -125,6 +130,7 @@ Examples:
 ```bash
 knowledge-hub search "login redirect"
 knowledge-hub read architecture/auth.md
+knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status
 ```
 
