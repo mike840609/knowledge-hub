@@ -84,6 +84,23 @@ describe("Phase 4 search repository", () => {
     expect(await search({ terms: ["Runbook", "absent"], workspaceIds: [workspaceId] })).toHaveLength(0);
   });
 
+  it("keeps case, accent, width and wildcard semantics for additional body terms", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    for (const [title, markdown] of [
+      ["Guide A", "開發者 API cafe 100%_!"],
+      ["Guide B", "開發者 ＡＰＩ Café 100%_!"],
+      ["Guide C", "開發者 api CAFE 100XX!"],
+      ["Unrelated", "開發者 API cafe 100%_!"],
+    ]) {
+      await hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    }
+    const terms = ["Guide", "API", "cafe", "100%_!", "開發者"];
+    const hits = await search({ terms, workspaceIds: [workspaceId], countTotal: true });
+    expect(hits.map(row => row.title).sort()).toEqual(["Guide A", "Guide B"]);
+    expect(hits[0].total).toBe(2);
+  });
+
   it("finds a phrase over the line breaks and indents its words are wrapped at, and shows where", async () => {
     const { workspaceId, sourceId } = await createScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));

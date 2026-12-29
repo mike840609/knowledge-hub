@@ -93,16 +93,22 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
     parameters.push(...criteria.workspaceIds);
     parameters.push(criteria.includeArchived ? 1 : 0);
     parameters.push(criteria.sourceId === null ? 1 : 0, criteria.sourceId);
-    const termClauses = criteria.terms.map((term) => {
+    const termClauses = criteria.terms.map((term, index) => {
       const pattern = toLikePattern(term);
-      parameters.push(pattern, pattern);
-      const plain = "r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'";
-      if (!term.includes(" ")) return `(${plain})`;
-      // A phrase may be wrapped over lines, or indented, where the page shows one space. One pattern, asked of the body as
-      // it is: rewriting each body to compare it took 92 seconds over 5000 pages of 22 KB, this 0.7 beside the 1.6 of LIKE.
-      const wrapped = toPhrasePattern(term);
-      parameters.push(wrapped, wrapped);
-      return `(${plain} OR r.title COLLATE utf8mb4_unicode_ci REGEXP ? OR r.markdown COLLATE utf8mb4_unicode_ci REGEXP ?)`;
+      const matches = ["r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'"];
+      // After the first term narrows the set, a byte match can skip another
+      // Unicode scan of a long body. A miss still needs case, width and accent
+      // folding. Avoid paying for both scans on single terms and initial misses.
+      if (index > 0) matches.push("r.markdown LIKE BINARY ? ESCAPE '!'");
+      matches.push("r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'");
+      parameters.push(...matches.map(() => pattern));
+      if (term.includes(" ")) {
+        // Match a wrapped or indented phrase without rewriting every body.
+        const wrapped = toPhrasePattern(term);
+        matches.push("r.title COLLATE utf8mb4_unicode_ci REGEXP ?", "r.markdown COLLATE utf8mb4_unicode_ci REGEXP ?");
+        parameters.push(wrapped, wrapped);
+      }
+      return `(${matches.join(" OR ")})`;
     });
     const filterClauses: string[] = [];
     if (criteria.filters?.path) {

@@ -93,6 +93,21 @@ describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 
+  it("tries bound byte matches only for additional body terms and preserves the Unicode fallback", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: ["API", "100%_!", "Café"],
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql.match(/r\.markdown LIKE BINARY \? ESCAPE '!'/g)).toHaveLength(2);
+    expect(sql.match(/r\.markdown COLLATE utf8mb4_unicode_ci LIKE \? ESCAPE '!'/g)).toHaveLength(3);
+    expect(sql).not.toContain("100%");
+    expect(params.slice(-11, -3)).toEqual([
+      "%API%", "%API%", "%100!%!_!!%", "%100!%!_!!%", "%100!%!_!!%", "%Café%", "%Café%", "%Café%",
+    ]);
+    expect((await sqlFor())[0]).not.toContain("LIKE BINARY");
+  });
+
   it("skips the anchor lookup for a filter without search terms", async () => {
     const query = vi.fn(async () => []);
     await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
