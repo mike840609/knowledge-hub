@@ -26,7 +26,7 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const [{ freshness, enrolment, progress }, items, summaries, folderModel, notices, tasks] = await Promise.all([
     getHomePreferences(s.personalPreferences, caller, workspaceId),
     s.personal.list(caller, workspaceId),
-    s.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true }),
+    s.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true, includeSourcePaths: true }),
     getSourceListModel(workspaceId),
     unreadHomeNotices(s.reviews, caller),
     latestHomeTasks(s.taskResults, caller, workspaceId),
@@ -48,10 +48,7 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   // Only a potentially empty workspace needs the additional preview / archive check.
   const hasContent = allDocuments.length > 0 || items.some(item => !item.key.startsWith("prefs:"))
     || (folderModel?.items.length ?? 0) > 0 || progress.read || progress.search || progress.context;
-  const [profile, locations] = await Promise.all([
-    hasContent ? null : s.personalProfile.get(caller, workspaceId),
-    s.unitOfWork.read(r => r.entries.findByDocumentIds(activeDocuments.map(d => d.documentId))),
-  ]);
+  const profile = hasContent ? null : await s.personalProfile.get(caller, workspaceId);
   const onboarding = await getHomeOnboardingState(s.personalPreferences, caller, workspaceId,
     hasContent || Boolean(profile && (profile.counts.archived > 0 || profile.sync.pending > 0)), enrolment);
   const guidance = (
@@ -64,14 +61,13 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
       firstDocumentHref={firstReadableDocument ? documentPath(workspaceId, firstReadableDocument.sourceId, firstReadableDocument.documentId) : undefined}
     />
   );
-  const paths = new Map(locations.map(entry => [entry.documentId, entry.sourcePath]));
   const sourceNames = new Map(folderModel?.items.map(item => [item.source.id, item.source.name]) ?? []);
   return (
     <PersonalHome
       guidanceDismissed={onboarding.value.dismissed}
       slots={{ guidance }}
       workspaceId={workspaceId}
-      documents={homeDocuments.map(doc => ({ ...doc, sourceName: sourceNames.get(doc.sourceId), sourcePath: paths.get(doc.documentId) }))}
+      documents={homeDocuments.map(doc => ({ ...doc, sourceName: sourceNames.get(doc.sourceId) }))}
       drafts={drafts}
       reminders={knowledgeFreshness(folderModel?.items ?? [], freshnessThreshold(freshness.value), new Date())}
       notices={notices}

@@ -12,7 +12,7 @@ import type { KnowledgeRevision, KnowledgeRevisionSummary } from "../domain/revi
 import type { SourcePolicy, SourceRole } from "../domain/source-policy";
 import { collectAncestors } from "../domain/tree-rules";
 import { requireSourcePolicy, requireVisibleDocument } from "./internal/require-visible-document";
-import type { DocumentSummary, TreeViewNode } from "../ports/tree-repository";
+import type { DocumentSummary, DocumentSummaryOptions, TreeViewNode } from "../ports/tree-repository";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
 export type SourceView = {
@@ -69,7 +69,7 @@ export type DocumentLockView = { lockedBy: string; lockedByName: string | null; 
 
 export interface KnowledgeQueryService {
   hasDocumentsIncludingArchived(caller: CallerContext, workspaceId: string): Promise<boolean>;
-  listDocumentSummaries(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean; excludeArchivedAncestors?: boolean }): Promise<DocumentSummary[]>;
+  listDocumentSummaries(caller: CallerContext, workspaceId: string, input?: DocumentSummaryOptions): Promise<DocumentSummary[]>;
   listDocumentSummariesByIds(caller: CallerContext, workspaceId: string, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<DocumentSummary[]>;
   listSources(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean }): Promise<SourceView[]>;
   getSource(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean }): Promise<SourceView>;
@@ -161,13 +161,11 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
     });
   }
 
-  async listDocumentSummaries(caller: CallerContext, workspaceId: string, input: { includeArchived?: boolean; excludeArchivedAncestors?: boolean } = {}): Promise<DocumentSummary[]> {
+  async listDocumentSummaries(caller: CallerContext, workspaceId: string, input: DocumentSummaryOptions = {}): Promise<DocumentSummary[]> {
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       await repositories.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
-      return input.excludeArchivedAncestors
-        ? repositories.tree.listDocumentsByWorkspace(workspaceId, input.includeArchived ?? false, true)
-        : repositories.tree.listDocumentsByWorkspace(workspaceId, input.includeArchived ?? false);
+      return repositories.tree.listDocumentsByWorkspace(workspaceId, input);
     });
   }
 

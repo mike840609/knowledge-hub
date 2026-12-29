@@ -5,7 +5,15 @@ import type { KnowledgeTreeNode } from "../domain/tree-node";
 /** `untitled` here and below: only for a document titled "Untitled", what tells it from the next one. */
 export type TreeViewNode = KnowledgeTreeNode & { title: string | null; untitled?: UntitledDocument; pageIcon?: string | null; documentStatus: "ACTIVE" | "ARCHIVED" | null; currentRevisionId: string | null };
 
+export type DocumentSummaryOptions = {
+  includeArchived?: boolean;
+  excludeArchivedAncestors?: boolean;
+  /** Only Home and Copy for Agent display the path of an active document. */
+  includeSourcePaths?: boolean;
+};
+
 export type DocumentSummary = {
+  sourcePath?: string;
   /** The current revision of a Hub document with no text, icon or properties, whatever its title and history. */
   emptyRevisionId?: string;
   untitled?: UntitledDocument;
@@ -22,7 +30,7 @@ export interface TreeRepository {
   /** Whether the workspace inventory contains a document, archived items included. */
   hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */
-  listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors?: boolean): Promise<DocumentSummary[]>;
+  listDocumentsByWorkspace(workspaceId: string, options: DocumentSummaryOptions): Promise<DocumentSummary[]>;
   /** The named documents in the workspace, with `getDocument()`'s visibility. Missing IDs are simply absent. */
   listDocumentsByIds(workspaceId: string, documentIds: readonly string[], includeArchived: boolean): Promise<DocumentSummary[]>;
   insert(node: KnowledgeTreeNode): Promise<void>;

@@ -1,7 +1,7 @@
 import type { TreeChainNode } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
-import type { CurrentRevisionSummary, DocumentSummary, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { CurrentRevisionSummary, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
 import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
@@ -18,6 +18,7 @@ function mapNode(row: DbRow): KnowledgeTreeNode {
 function mapDocumentSummary(row: DbRow): DocumentSummary {
   return {
     documentId: String(row.document_id), sourceId: String(row.source_id),
+    ...(row.source_path == null ? {} : { sourcePath: String(row.source_path) }),
     ...(row.empty_revision_id ? { emptyRevisionId: String(row.empty_revision_id) } : {}),
     ...untitledOf(row),
     title: asRequiredString(row.title, "document summary title"), updatedAt: asDate(row.updated_at),
@@ -72,7 +73,8 @@ export class MariaDbTreeRepository implements TreeRepository {
     return rows.length > 0;
   }
 
-  async listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors = false): Promise<DocumentSummary[]> {
+  async listDocumentsByWorkspace(workspaceId: string, options: DocumentSummaryOptions): Promise<DocumentSummary[]> {
+    const { includeArchived, excludeArchivedAncestors, includeSourcePaths } = options;
     // Sidebar shortcuts must follow the same archived-ancestor rule as the document tree.
     // Keep this opt-in so existing workspace summary projections retain their contract.
     const filterAncestors = excludeArchivedAncestors && !includeArchived;
@@ -84,15 +86,20 @@ export class MariaDbTreeRepository implements TreeRepository {
       SELECT child.id, child.source_id FROM knowledge_tree_nodes child
       JOIN hidden_nodes parent ON child.parent_id = parent.id AND child.source_id = parent.source_id
     )` : "";
+    // uq_entries_source_document gives at most one path per row. Archived
+    // documents kept for an existing draft must not gain a source path.
+    const locations = includeSourcePaths ? `LEFT JOIN source_entries e ON e.source_id = s.id AND e.document_id = d.id
+        AND s.status = 'ACTIVE' AND d.status = 'ACTIVE'` : "";
     const rows = await this.connection.query<DbRow[]>(
       `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon, ${UNTITLED_COLUMNS},
               CASE WHEN s.ownership = 'HUB_MANAGED' AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0
                 AND JSON_LENGTH(JSON_REMOVE(r.metadata, '$.khHeadingAliasesV1')) = 0 THEN r.id END AS empty_revision_id,
-              s.ownership, s.status AS source_status, d.status
+              s.ownership, s.status AS source_status, d.status${includeSourcePaths ? ", e.source_path" : ""}
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id
        JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
        JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       ${locations}
        WHERE s.workspace_id = ? AND (? = 1 OR (s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND n.status = 'ACTIVE'))
        ${filterAncestors ? "AND NOT EXISTS (SELECT 1 FROM hidden_nodes hidden WHERE hidden.id = n.id)" : ""}
        ORDER BY r.created_at DESC, d.id ASC`, [...(filterAncestors ? [workspaceId] : []), workspaceId, includeArchived ? 1 : 0],
