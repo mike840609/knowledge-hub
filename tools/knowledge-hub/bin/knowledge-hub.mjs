@@ -8,8 +8,13 @@ import { runDocAttach, runDocList, runDocNew, runDocPull, runDocUpdate } from ".
 
 const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "codex", "force"]);
 // `--task` is a value flag on export and a boolean on read.
-const BOOLEAN_BY_COMMAND = { search: new Set(["tasks"]), read: new Set(["task", "batch"]),
-  feedback: new Set(["all"]), doc: new Set(["new-document", "replace"]) };
+const BOOLEAN_BY_COMMAND = {
+  search: new Set(["tasks", "json"]),
+  read: new Set(["task", "batch", "json"]),
+  feedback: new Set(["all", "json"]),
+  doc: new Set(["new-document", "replace", "json"]),
+  status: new Set(["json"]),
+};
 
 /** `--name value` and `--flag`; positional words only where a command takes them. */
 function parse(args, command, positionals) {
@@ -28,6 +33,7 @@ function parse(args, command, positionals) {
     const name = arg.slice(2);
     // `--token=<secret>` must not come back in an error message.
     if (name.includes("=")) throw new UsageError("Write flags as --name value, not --name=value.");
+    if (name === "json" && !BOOLEAN_BY_COMMAND[command]?.has(name)) throw new UsageError(`${command} does not take --json.`);
     if (BOOLEAN.has(name) || BOOLEAN_BY_COMMAND[command]?.has(name)) flags[name] = true;
     else {
       const value = args[index + 1];
@@ -43,16 +49,16 @@ const HELP = `knowledge-hub <command>
   configure [--hub-url <url>] [--binding-id <id>] [--token <token>] [--profile <name>] [--allow-insecure-localhost]
   configure --rotate <bindingId> [--token <token>]
   export --new | --retry <taskId> | --task <taskId> | --discard <taskId>  [--profile <name> | --profile-b64 <encoded>]
-  search <words> [--tasks] [--profile <name>]
-  read <path | documentId | taskResultId> [--task] [--profile <name>]
-  read --batch <path-or-id> <path-or-id> ... [--profile <name>]
+  search <words> [--tasks] [--json] [--profile <name>]
+  read <path | documentId | taskResultId> [--task] [--json] [--profile <name>]
+  read --batch <path-or-id> <path-or-id> ... [--json] [--profile <name>]
   doc new --file <path> [--title <title>] [--agent <name>] [--new-document] [--profile <name>]
   doc update --file <path> [--base <revisionId>] [--title <title>] [--agent <name>] [--profile <name>]
   doc attach --doc <documentId> --base <revisionId> --file <path> [--replace] [--profile <name>]
   doc pull <documentId> --out <path> [--profile <name>]
-  doc list [--profile <name>]
-  feedback <documentId> [--all] [--profile <name>]
-  status [--profile <name>]
+  doc list [--json] [--profile <name>]
+  feedback <documentId> [--all] [--json] [--profile <name>]
+  status [--json] [--profile <name>]
   install-agent [--claude] [--opencode] [--codex] [--force]`;
 
 async function main() {
@@ -63,21 +69,21 @@ async function main() {
     if (command === "search") {
       const words = [];
       const flags = parse(rest, command, words);
-      if (words.length === 0) throw new UsageError("Use: knowledge-hub search <words> [--tasks] [--profile <name>]");
+      if (words.length === 0) throw new UsageError("Use: knowledge-hub search <words> [--tasks] [--json] [--profile <name>]");
       return await runSearch(flags, words);
     }
     if (command === "read") {
       const refs = [];
       const flags = parse(rest, command, refs);
       for (const name of Object.keys(flags)) {
-        if (!["task", "batch", "profile", "profile-b64"].includes(name)) throw new UsageError(`read does not take --${name}.`);
+        if (!["task", "batch", "json", "profile", "profile-b64"].includes(name)) throw new UsageError(`read does not take --${name}.`);
       }
       if (flags.batch) {
         if (flags.task || refs.length < 2 || refs.length > 20) {
           throw new UsageError("Use: knowledge-hub read --batch <path-or-id> <path-or-id> ... (2–20 documents)");
         }
       } else if (refs.length !== 1) {
-        throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--profile <name>]");
+        throw new UsageError("Use: knowledge-hub read <path | documentId | taskResultId> [--task] [--json] [--profile <name>]");
       }
       return await runRead(flags, refs);
     }
@@ -94,7 +100,7 @@ async function main() {
         return await runDocPull(parsed, refs[0]);
       }
       const parsed = parse(flags, command);
-      const allowed = { new: ["file", "title", "agent", "new-document"], update: ["file", "base", "title", "agent"], attach: ["doc", "base", "file", "replace"], list: [] }[sub];
+      const allowed = { new: ["file", "title", "agent", "new-document"], update: ["file", "base", "title", "agent"], attach: ["doc", "base", "file", "replace"], list: ["json"] }[sub];
       for (const name of Object.keys(parsed)) {
         if (!allowed.includes(name) && name !== "profile" && name !== "profile-b64") throw new UsageError(`doc ${sub} does not take --${name}.`);
       }
@@ -103,7 +109,7 @@ async function main() {
     if (command === "feedback") {
       const refs = [];
       const flags = parse(rest, command, refs);
-      if (refs.length !== 1) throw new UsageError("Use: knowledge-hub feedback <documentId> [--all] [--profile <name>]");
+      if (refs.length !== 1) throw new UsageError("Use: knowledge-hub feedback <documentId> [--all] [--json] [--profile <name>]");
       return await runFeedback(flags, refs[0]);
     }
     if (command === "status") return status(parse(rest, command));

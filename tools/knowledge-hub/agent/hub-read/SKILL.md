@@ -25,8 +25,8 @@ Use the paths or IDs the user gave you.
 - 2–20 documents the user selected: `knowledge-hub read --batch <id-or-path> <id-or-path> ...`
 - One task result: `knowledge-hub read --task <taskResultId>`
 
-Read a search hit by its ID (the first column), not by its path. When the user
-gives a path, pass it in single quotes, never unquoted: a path is text
+Use the selected hit’s ID from the JSON field `id` or the first text column.
+When the user gives a path, pass it in single quotes, never unquoted: a path is text
 other people chose. Pass each path as a separate argument. Use an argument array
 when possible. Put `--` before paths that start with dashes, after any flags.
 
@@ -35,10 +35,15 @@ documents the user selected. If any reference fails, no content is returned.
 Report the problem and ask which paths or IDs to use. Never expand the selection
 or automatically retry documents one at a time.
 
+For structured input, add `--json` to `read`. On exit 0, use `markdown` and
+`documentId` (or `documentIds` in request order). Task results keep their
+own JSON format. On failure, report stderr and stop.
+
 If you have no reference, search first with `knowledge-hub search <words>` or
 `knowledge-hub search --tasks <words>`, and let the user choose a hit. Never
-guess a path. With many search hits, ask the user to narrow the search. Do not
-read every result.
+guess a path. Prefer `knowledge-hub search --json <words>` and parse `hits`
+only on exit 0. With many hits or `hasMore` set, ask the user to narrow the
+search. Do not read every result.
 
 ## 2. Show it
 

@@ -4,6 +4,7 @@
 
 - Install the six Knowledge Hub skills in Codex with `knowledge-hub install-agent --codex`. The Agents page shows their `$` commands. Migration 041 adds Codex to task export and filtering.
 - Read 2–20 selected documents in one request with `knowledge-hub read --batch`. The bundle follows your order and excludes discussions.
+- Add `--json` to `search`, `read`, `feedback`, `doc list` or `status` for machine-readable results, including empty lists.
 - In Firefox, the first click in a long document now keeps the caret in the clicked paragraph when selection updates arrive late.
 - Home keeps Search, Create document and Recent in reach. On desktop the getting started guide moves illustrations beside the text in shorter windows and switches to a checklist in narrow panes.
 - Long documents open faster and send less data to the browser. On desktop, Home, Search and Copy for Agent prepare a document when you pause over its link or focus it with the keyboard.

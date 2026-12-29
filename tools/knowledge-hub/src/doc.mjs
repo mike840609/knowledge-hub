@@ -1,3 +1,4 @@
+import { printJson } from "./output.mjs";
 import { accessSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { decodeExportProfile, EXIT, printable, profileOption, Refusal } from "./export.mjs";
@@ -306,6 +307,12 @@ export const runDocList = (flags) => guarded(flags, async (flags, project) => {
   const { status, body } = await request(project, "GET", "/api/agent/agent-documents?list=1");
   if (status !== 200) return docFailure(project, status, body, { profile: flags.profile, command: "list" });
   if (!isObject(body) || !Array.isArray(body.documents) || typeof body.hasMore !== "boolean") return untrusted();
-  console.log(body.documents.length === 0 ? "No documents." : JSON.stringify(body, null, 2));
+  if (flags.json) {
+    if (!body.documents.every(doc => isObject(doc) && isString(doc.documentId) && isString(doc.title)
+      && isString(doc.revisionId) && Number.isInteger(doc.revisionNo) && isString(doc.updatedAt))) return untrusted();
+    const documents = body.documents.map(({ documentId, title, revisionId, revisionNo, updatedAt }) =>
+      ({ documentId, title, revisionId, revisionNo, updatedAt }));
+    printJson({ documents, hasMore: body.hasMore });
+  } else console.log(body.documents.length === 0 ? "No documents." : JSON.stringify(body, null, 2));
   return EXIT.OK;
 });

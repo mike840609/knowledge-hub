@@ -19,19 +19,20 @@ let home: string;
 let project: string;
 let outputs: string[];
 
-function run(args: string[], options: { stdin?: string } = {}): Promise<{ code: number; out: string }> {
+function run(args: string[], options: { stdin?: string } = {}): Promise<{ code: number; out: string; stdout: string; stderr: string }> {
   return new Promise((resolve) => {
     const child: ChildProcessWithoutNullStreams = spawn(process.execPath, [CLI, ...args], {
       cwd: project,
       env: { NODE_ENV: "test", HOME: home, USERPROFILE: home, PATH: process.env.PATH ?? "", KNOWLEDGE_HUB_TIMEOUT_MS: "1500" },
     });
-    let out = "";
-    child.stdout.on("data", (data) => { out += data; });
-    child.stderr.on("data", (data) => { out += data; });
+    let stdout = "", stderr = "";
+    child.stdout.setEncoding("utf8").on("data", (data) => { stdout += data; });
+    child.stderr.setEncoding("utf8").on("data", (data) => { stderr += data; });
     child.stdin.end(options.stdin ?? "");
     child.on("close", (code) => {
+      const out = stdout + stderr;
       outputs.push(out);
-      resolve({ code: code ?? -1, out });
+      resolve({ code: code ?? -1, out, stdout, stderr });
     });
   });
 }
@@ -224,6 +225,103 @@ describe("read", () => {
     expect(result.code).toBe(4);
     expect(result.out).toContain("knowledge-hub read doc-a --profile team");
     expect(result.out).toContain("knowledge-hub read doc-b --profile team");
+  });
+});
+
+describe("machine-readable CLI", () => {
+  beforeEach(async () => { await configure(); });
+
+  it("search --json emits only the documented fields, preserving escaped data and hasMore", async () => {
+    const row = hit("doc-1", "中文\n\u001btitle", "a\tfile.md", "line\n2\u009b\u2028");
+    hub.replies.push(hits([{ ...row, extra: TOKEN }], true));
+    const result = await run(["search", "--json", "登入", "流程"]);
+    expect(result.code).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(result.stdout.trimEnd()).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/);
+    expect(JSON.parse(result.stdout)).toEqual({ kind: "documents", hits: [row], hasMore: true });
+    expect(hub.received[0].url.searchParams.get("q")).toBe("登入 流程");
+    expect(hub.received[0].url.searchParams.has("json")).toBe(false);
+  });
+
+  it("returns an empty hits array for --tasks with no matches and preserves the profile", async () => {
+    await configure(["--profile", "team"]);
+    const answer = { kind: "tasks", hits: [], hasMore: false };
+    hub.replies.push({ status: 200, body: answer });
+    const result = await run(["search", "--tasks", "auth", "--profile", "team", "--json"]);
+    expect(result.code).toBe(0);
+    expect(result.out).toBe(`${JSON.stringify(answer)}\n`);
+    expect(hub.received[0].url.searchParams.get("kind")).toBe("tasks");
+  });
+
+  it("read --json supports one document, an ordered batch and one task result", async () => {
+    const markdown = "a\n\tb\u001b[31m";
+    const second = "0192f0a4-1b2c-7d3e-8f40-0000000000b2";
+    const task = { taskResultId: B1, revisionNo: 1, content: { title: "result" }, references: [] };
+    const cases: [string[], Record<string, unknown>][] = [
+      [[B1], { documentId: B1, markdown }],
+      [["--batch", B1, "b.md"], { documentIds: [B1, second], markdown }],
+      [["--task", B1], task],
+    ];
+    for (const [args, answer] of cases) {
+      hub.replies.push({ status: 200, body: { ...answer, extra: TOKEN } });
+      const result = await run(["read", "--json", ...args]);
+      expect(result.code).toBe(0);
+      expect(result.out).toBe(`${JSON.stringify(answer)}\n`);
+    }
+  });
+
+  it("keeps stdout empty on failure, including untrusted, mismatched and incomplete answers", async () => {
+    for (const [args, body] of [
+      [["search", "missing"], { hits: [], hasMore: false }],
+      [["search", "--tasks", "wrong"], { kind: "documents", hits: [], hasMore: false }],
+      [["search", "invalid"], { kind: "documents", hits: [{ id: "fake" }], hasMore: false }],
+      [["read", B1], { markdown: "PRIVATE" }],
+      [["read", B1], { documentId: "other", markdown: "PRIVATE" }],
+    ] as const) {
+      hub.replies.push({ status: 200, body });
+      const result = await run([...args, "--json"]);
+      expect(result.code).toBe(3);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).not.toContain("PRIVATE");
+    }
+    hub.replies.push(error(401, "CREDENTIAL_INVALID"));
+    const result = await run(["search", "fail", "--json"]);
+    expect(result.code).toBe(4);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("configure --rotate");
+  });
+
+  it("supports local status and empty document lists and feedback with no prose or secrets", async () => {
+    const status = await run(["status", "--json"]);
+    expect(status.code).toBe(0);
+    expect(JSON.parse(status.out)).toEqual({ configured: true, bindingId: B1, hubUrl: hub.url });
+    expect(hub.received).toHaveLength(0);
+    const documents = { documents: [], hasMore: false };
+    const feedback = { documentId: B1, revisionId: "rev", threads: [] };
+    hub.replies.push({ status: 200, body: { ...documents, extra: TOKEN } }, { status: 200, body: { ...feedback, extra: TOKEN } });
+    expect(JSON.parse((await run(["doc", "list", "--json"])).out)).toEqual(documents);
+    expect(JSON.parse((await run(["feedback", "--all", B1, "--json"])).out)).toEqual(feedback);
+  });
+
+  it("returns typed nonempty document summaries and refuses malformed entries", async () => {
+    const document = { documentId: B1, title: "Guide", revisionId: "rev", revisionNo: 2, updatedAt: "2026-10-14T15:00:00.000Z" };
+    hub.replies.push({ status: 200, body: { documents: [{ ...document, extra: TOKEN }], hasMore: true } });
+    const result = await run(["doc", "list", "--json"]);
+    expect(JSON.parse(result.out)).toEqual({ documents: [document], hasMore: true });
+    hub.replies.push({ status: 200, body: { documents: [null], hasMore: false } });
+    const malformed = await run(["doc", "list", "--json"]);
+    expect(malformed.code).toBe(3);
+    expect(malformed.stdout).toBe("");
+  });
+
+  it("refuses --json on writes before they run and treats arguments after -- as text", async () => {
+    for (const args of [["install-agent", "--json", "ignored"], ["doc", "new", "--json"], ["export", "--json", "ignored"]]) {
+      expect((await run(args)).code).toBe(2);
+    }
+    expect(hub.received).toHaveLength(0);
+    hub.replies.push(hits([]));
+    expect((await run(["search", "--", "--json"])).out).toBe("No results.\n");
+    expect(hub.received[0].url.searchParams.get("q")).toBe("--json");
   });
 });
 

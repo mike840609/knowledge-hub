@@ -1,3 +1,4 @@
+import { printJson } from "./output.mjs";
 import { decodeExportProfile, EXIT, printable, profileOption, Refusal, timeoutMs } from "./export.mjs";
 import { checkHubUrl, configKey, readConfig, readCredential } from "./project-config.mjs";
 
@@ -45,13 +46,11 @@ function searchAnswer(body) {
     && typeof body.hasMore === "boolean";
 }
 
-const documentAnswer = (body) => isObject(body) && isString(body.markdown);
-
 /** The fields the route promises on a Task Result; the whole answer is printed as JSON. */
 function taskAnswer(body) {
   return isObject(body)
     && isString(body.taskResultId)
-    && typeof body.revisionNo === "number"
+    && Number.isSafeInteger(body.revisionNo) && body.revisionNo > 0
     && isObject(body.content)
     && Array.isArray(body.references);
 }
@@ -112,10 +111,16 @@ export async function runSearch(flags, words) {
   try {
     flags = decodeExportProfile(flags);
     const project = context(flags);
-    const query = new URLSearchParams({ q: words.join(" "), kind: flags.tasks ? "tasks" : "documents" });
+    const kind = flags.tasks ? "tasks" : "documents";
+    const query = new URLSearchParams({ q: words.join(" "), kind });
     const { status, body } = await get(project, `/api/agent/search?${query}`);
     if (status !== 200) return failure(project, status, body, flags.profile);
-    if (!searchAnswer(body)) return untrusted();
+    if (!searchAnswer(body) || body.kind !== kind) return untrusted();
+    if (flags.json) {
+      const hits = body.hits.map(({ id, path, title, snippet }) => ({ id, path, title, snippet }));
+      printJson({ kind, hits, hasMore: body.hasMore });
+      return EXIT.OK;
+    }
     if (body.hits.length === 0) console.log("No results.");
     for (const hit of body.hits) {
       console.log(`${printable(hit.id)}\t${hit.path === null ? "-" : printable(hit.path)}\t${printable(hit.title)}`);
@@ -134,6 +139,13 @@ export async function runSearch(flags, words) {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const refKey = (ref) => UUID.test(ref) ? ref.toLowerCase() : ref;
+
+function documentAnswer(body, refs) {
+  if (!isObject(body) || !isString(body.markdown)) return false;
+  if (refs.length > 1) return batchAnswer(body, refs);
+  return isString(body.documentId) && body.documentId.length > 0
+    && (!UUID.test(refs[0]) || refKey(body.documentId) === refKey(refs[0]));
+}
 
 // A pre-batch Hub will silently return just the first ref. Fail closed on
 // that response and on any partial, repeated or out-of-order document IDs.
@@ -157,11 +169,17 @@ export async function runRead(flags, refs) {
     const { status, body } = await get(project, path);
     if (status === 200) {
       if (flags.task) {
-        if (!taskAnswer(body)) return untrusted();
-        console.log(JSON.stringify(body, null, 2));
+        if (!taskAnswer(body) || refKey(body.taskResultId) !== refKey(refs[0])) return untrusted();
+        if (flags.json) {
+          const { taskResultId, revisionNo, content, references } = body;
+          printJson({ taskResultId, revisionNo, content, references });
+        } else console.log(JSON.stringify(body, null, 2));
       } else {
-        if (!documentAnswer(body) || (flags.batch && !batchAnswer(body, refs))) return untrusted();
-        process.stdout.write(body.markdown.replace(CONTROL_CHARACTERS, ""));
+        if (!documentAnswer(body, refs)) return untrusted();
+        if (flags.json) {
+          const { documentId, documentIds, markdown } = body;
+          printJson(flags.batch ? { documentIds, markdown } : { documentId, markdown });
+        } else process.stdout.write(body.markdown.replace(CONTROL_CHARACTERS, ""));
       }
       return EXIT.OK;
     }

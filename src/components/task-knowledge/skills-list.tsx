@@ -84,7 +84,7 @@ const commandName = (line: string) => line.split(/ (?=<|--)/)[0];
 
 /** Every Terminal row starts with `kh`; this says it is the short name, so a person who finds `knowledge-hub` elsewhere knows it is the same command. */
 function TerminalLead() {
-  return <p className="text-body-sm text-kh-text-secondary">Each command starts with <code className={`${commandPill} bg-kh-bg-subtle font-semibold`}>kh</code>, short for <code className="font-mono">knowledge-hub</code>. Either name works.</p>;
+  return <p className="text-body-sm text-kh-text-secondary">Each command starts with <code className={`${commandPill} bg-kh-bg-subtle font-semibold`}>kh</code>, short for <code className="font-mono">knowledge-hub</code>. Use <code className="font-mono">--json</code> with search, read, feedback, doc list or status.</p>;
 }
 
 /** What the Terminal list leaves out: the commands no skill wraps, and where the rest are written down. */

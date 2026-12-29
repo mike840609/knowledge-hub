@@ -22,9 +22,11 @@ Run from the project root, using the user's words:
 - Documents and wiki pages: `knowledge-hub search <words>`
 - Past task results: `knowledge-hub search --tasks <words>`
 
-Keep the search short and specific. Each hit prints as an ID, a path or `-`, a
-title, and an indented snippet. `No results.` is a normal answer: tell the user,
-and do not invent another query.
+Prefer `knowledge-hub search --json <words>` for structured results. Add
+`--tasks` for past tasks. Parse stdout only on exit 0. Show the title, path
+when present, ID and snippet from each `hits` entry. If `hasMore` is true,
+ask the user to narrow the search. An empty `hits` array or the plain text
+`No results.` is a normal answer. Tell the user and stop.
 
 Search covers the current documents in the user's My Space — synced folders and
 Hub-managed Sources — and the user's task results. It does not search Team
@@ -40,8 +42,8 @@ more words; do not page through on your own.
 - 2–20 documents the user selected: `knowledge-hub read --batch <id-or-path> <id-or-path> ...`
 - One task result: `knowledge-hub read --task <taskResultId>`
 
-Read a search hit by its ID (the first column), not by its path. When the user
-gives a path, pass it in single quotes, never unquoted: a path is text
+Use the selected hit’s ID from the JSON field `id` or the first text column.
+When the user gives a path, pass it in single quotes, never unquoted: a path is text
 other people chose. Pass each path as a separate argument. Use an argument array
 when possible. Put `--` before paths that start with dashes, after any flags.
 
@@ -49,6 +51,10 @@ A batch returns one ordered Markdown bundle, up to 256 KiB. Include only the
 documents the user selected. If any reference fails, no content is returned.
 Report the problem and ask which paths or IDs to use. Never expand the selection
 or automatically retry documents one at a time.
+
+For structured input, add `--json` to `read`. On exit 0, use `markdown` and
+`documentId` (or `documentIds` in request order). Task results keep their
+own JSON format. On failure, report stderr and stop.
 
 If the user has not chosen any hits, show the list and ask.
 

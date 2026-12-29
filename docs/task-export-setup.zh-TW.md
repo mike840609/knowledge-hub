@@ -97,10 +97,20 @@ Agent 會用 `/hub-search` 與 `/hub-read`（Codex 用 `$hub-search` 與 `$hub-r
 - `knowledge-hub status` 只讀取這台機器的本機設定。它不連線、不印出密鑰；結束碼 0
   表示 binding 與它的 token 都存在。
 
-範例：
+若要讓程式解析，可在 `search`、`read`、`feedback`、`doc list` 或 `status` 加上 `--json`。
+結束碼為 0 時，標準輸出只有一個 JSON 物件。失敗時標準輸出為空，錯誤訊息會寫到 stderr。
+請先確認結束碼再解析。
+
+- 搜尋回傳 `kind`（`documents` 或 `tasks`）、`hits` 與 `hasMore`。
+  每筆結果有 `id`、`path`（可為 null）、`title` 與 `snippet`。`hits` 是空陣列也算成功。
+  若 `hasMore` 為 true，請縮小搜尋範圍。
+- 讀取文件回傳 `markdown` 與 `documentId`，批次時則用依序排列的 `documentIds` 陣列。
+  任務結果保留 `taskResultId`、`revisionNo`、`content` 與 `references`。
+- 討論及文件清單即使沒有結果，仍會回傳 `threads` 與 `documents` 陣列。
+  本機狀態回傳 `configured`、`bindingId` 與 `hubUrl`。
 
 ```bash
-knowledge-hub search "login redirect"
+knowledge-hub search "login redirect" --json
 knowledge-hub read architecture/auth.md
 knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status

@@ -23,6 +23,8 @@ describe("user guide: agent read access", () => {
       const text = JSON.stringify(tasks?.body);
       expect(text).toContain("knowledge-hub --help");
       expect(text).toContain("knowledge-hub search <words>");
+      expect(text).toContain("read --batch");
+      expect(text).toContain("--json");
       expect(JSON.stringify(tasks?.details)).not.toContain("knowledge-hub --help");
     });
   }

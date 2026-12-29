@@ -125,10 +125,20 @@ You can also run every command below yourself, without an agent. The Agents page
   contacts nothing and prints no secret; exit 0 means a binding and its token are
   present.
 
-Examples:
+For scripts, add `--json` to `search`, `read`, `feedback`, `doc list` or `status`.
+On exit 0, stdout contains a single JSON object. On failure, stdout stays
+empty and diagnostics go to stderr. Check the exit code before parsing.
+
+- Search returns `kind` (`documents` or `tasks`), `hits` and `hasMore`. Each
+  hit has `id`, `path` (possibly null), `title` and `snippet`. An empty `hits`
+  array is a successful search. If `hasMore` is true, narrow the query.
+- Document reads return `markdown` and `documentId` or an ordered `documentIds`
+  array. Task reads keep `taskResultId`, `revisionNo`, `content` and `references`.
+- Feedback and lists include `threads` and `documents` even when empty.
+  Local status returns `configured`, `bindingId` and `hubUrl`.
 
 ```bash
-knowledge-hub search "login redirect"
+knowledge-hub search "login redirect" --json
 knowledge-hub read architecture/auth.md
 knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status

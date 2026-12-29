@@ -5,7 +5,7 @@
  * it. `tests/unit/agent-skills-cli.test.ts` checks each line against `knowledge-hub --help`.
  */
 export const AGENT_SKILLS = [
-  { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space.", cli: ["search <words> [--tasks]"] },
+  { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space.", cli: ["search <words> [--tasks] [--json]"] },
   { name: "hub-read", access: "Read", summary: "Reads up to 20 selected documents together or one task result.", cli: ["read <path-or-id>", "read --batch <ref> <ref> ...", "read --task <taskResultId>"] },
   { name: "hub-feedback", access: "Read", summary: "Reads the visible discussions on one document.", cli: ["feedback <documentId> [--all]"] },
   { name: "hub-revise", access: "Local edit", summary: "Revises a local Markdown file from open discussions and shows the diff.", cli: [] },
