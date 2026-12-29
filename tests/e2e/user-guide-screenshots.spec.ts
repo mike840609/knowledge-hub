@@ -111,7 +111,7 @@ test("capture user guide screenshots",async({page,request})=>{
     expect(binding.token).toBeTruthy();
     const ingest=(body:unknown)=>request.post("/api/task-results/ingest",{headers:{"x-knowledge-hub-export-token":binding.token},data:body});
     const artifact={
-      schemaVersion:1,taskId:crypto.randomUUID(),artifactRevision:1,agent:"claude-code",status:"completed",
+      schemaVersion:1,taskId:crypto.randomUUID(),artifactRevision:1,agent:"codex",status:"completed",
       title:"Harden the task export endpoint",
       summary:"Rejected oversized artifacts and unconfirmed revisions, then verified the retry path.",
       completedAt:"2026-11-09T14:05:00Z",
@@ -147,13 +147,19 @@ test("capture user guide screenshots",async({page,request})=>{
       detailSection("Revisions"),
     ],{maxHeight:900,markSide:"right"});
 
-    await page.goto(`/w/${ws}/tasks/setup`);
+    await page.setViewportSize({width:1280,height:1080});
+    await page.goto(`/w/${ws}/agents`);
     // The one-time line carries the token and must never reach a committed image.
     await expect(page.getByText("Copy the setup line now.")).toHaveCount(0);
+    const codex=page.getByRole("tab",{name:"Codex",exact:true});
+    await codex.click();
+    await expect(page.getByRole("tabpanel").getByText("$hub-read",{exact:true})).toBeVisible();
+    await expect(content).not.toContainText("khx_");
     await capture(page,"tasks-setup",content,[
       page.getByRole("list",{name:"Bindings"}),
-      page.getByRole("heading",{name:"Skills",exact:true}),
-    ],{markSide:"right"});
+      page.getByRole("tablist",{name:"How to run a skill"}),
+    ],{maxHeight:1020,markSide:"right"});
+    await page.setViewportSize({width:1280,height:800});
 
     if(wanted("inbox")) {
       const note=await (await request.post(`/api/workspaces/${ws}/documents`,{data:{
