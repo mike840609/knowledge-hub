@@ -51,8 +51,10 @@ function fakeServices() {
   const repositories = { syncRuns: { listLatestBySourceIds, listLatestAppliedBySourceIds, listBySourceId }, importSnapshots: { findLatestReadyIdsBySourceForCreator, findLatestReadyIdBySourceForCreator } };
   const services = {
     establishTrustedCaller: vi.fn(async () => ({ caller: { identity: { id: CALLER_ID } } })),
-    workspaces: { listWorkspaces: vi.fn(async () => [{ id: WORKSPACE_ID }]) },
-    workspaceAccess: { workspaceState: vi.fn(async () => ({ actions: { canInspectSources: true } })) },
+    workspaceAccess: {
+      navigation: vi.fn(async () => ({ items: [{ id: WORKSPACE_ID }] })),
+      workspaceState: vi.fn(async () => ({ actions: { canInspectSources: true } })),
+    },
     queries: {
       listSources: vi.fn(async () => [
         { id: FOLDER_SOURCE_ID, workspaceId: WORKSPACE_ID, name: "Folder", sourceType: "FOLDER_SYNC", status: "ACTIVE", ownership: "SOURCE_MANAGED", syncVersion: 3 },

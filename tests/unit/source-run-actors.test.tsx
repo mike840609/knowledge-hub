@@ -37,8 +37,10 @@ describe("who started a sync run", () => {
     const listSources = vi.fn(() => { throw new Error("getSourceDetailModel must not re-list sources"); });
     injected.services = {
       establishTrustedCaller: async () => ({ caller: { identity: { id: CALLER, emp_id: "c", name: "Caller", org_code: "TEST" } } }),
-      workspaces: { listWorkspaces: async () => [{ id: "w" }] },
-      workspaceAccess: { workspaceState: async () => ({ actions: { canInspectSources: true } }) },
+      workspaceAccess: {
+        navigation: async () => ({ items: [{ id: "w" }] }),
+        workspaceState: async () => ({ actions: { canInspectSources: true } }),
+      },
       queries: { getSource: async () => ({ id: "s", workspaceId: "w" }), listSources },
       unitOfWork: {
         run: async (work: (repositories: unknown) => unknown) => work({

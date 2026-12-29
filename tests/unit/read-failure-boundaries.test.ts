@@ -34,8 +34,10 @@ type ExplorerReads = {
 function services(overrides: ExplorerReads = {}): Services {
   return {
     establishTrustedCaller: vi.fn(async () => ({ caller: { identity: { id: "user" } } })),
-    workspaces: { listWorkspaces: vi.fn(overrides.listWorkspaces ?? (async () => [{ id: WORKSPACE_ID }])) },
-    workspaceAccess: { workspaceState: vi.fn(async () => ({ actions: { canInspectSources: true } })) },
+    workspaceAccess: {
+      navigation: vi.fn(async () => ({ items: overrides.listWorkspaces ? await overrides.listWorkspaces() : [{ id: WORKSPACE_ID }] })),
+      workspaceState: vi.fn(async () => ({ actions: { canInspectSources: true } })),
+    },
     queries: {
       getSource: vi.fn(overrides.getSource ?? (async () => source)),
       listSources: vi.fn(overrides.listSources ?? (async () => [source])),

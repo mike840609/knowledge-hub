@@ -1,6 +1,6 @@
 import { recordOnboardingStep } from "@/server/onboarding-progress";
 import { notFound } from "next/navigation";
-import { sortSourcesByName } from "@/lib/knowledge-navigation";
+import { loadWorkspaceNavigation, loadWorkspaceSourceHeaders, loadWorkspaceState } from "./knowledge-read";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { KnowledgeSearchResult } from "@/modules/knowledge/application/knowledge-search-service";
 import { parseSearchFilters, hasSearchFilters, type SearchFilterInput } from "@/modules/knowledge/domain/search-filters";
@@ -39,11 +39,11 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   const { caller } = await services.establishTrustedCaller();
   let workspace: { name: string; type?: string };
   try {
-    const navigation = await services.workspaceAccess.navigation(caller);
+    const navigation = await loadWorkspaceNavigation(caller);
     const found = navigation.items.find((item) => item.id === workspaceId);
     if (!found) notFound();
     workspace = found;
-    const { actions } = await services.workspaceAccess.workspaceState(caller, workspaceId);
+    const { actions } = await loadWorkspaceState(caller, workspaceId);
     if (!actions.canSearch) notFound();
   } catch (error) {
     if (error instanceof DomainError && AUTHORIZATION_NOT_FOUND_CODES.includes(error.code)) notFound();
@@ -52,9 +52,8 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
 
   // The palette never displays filter choices or personal onboarding empty
   // states. Keep both workspace gates above, including personal ownership.
-  const sources = mode === "palette" ? [] : sortSourcesByName(
-    await services.queries.listSources(caller, workspaceId, { includeArchived: input.includeArchived }),
-  );
+  const headers = mode === "palette" ? [] : await loadWorkspaceSourceHeaders(workspaceId, true);
+  const sources = input.includeArchived ? headers : headers.filter(source => source.status === "ACTIVE");
   const base = { ...input, workspaceId, workspaceName: workspace.name, isPersonal: workspace.type === "PERSONAL", sources };
   // Content presence matters only for an empty personal search, not every live query.
   const emptyState = async () => mode === "page" && workspace.type === "PERSONAL"

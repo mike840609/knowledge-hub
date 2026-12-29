@@ -1,4 +1,4 @@
-import { loadWorkspaceSourceHeaders } from "./knowledge-read";
+import { loadWorkspaceNavigation, loadWorkspaceSourceHeaders, loadWorkspaceState } from "./knowledge-read";
 import { UNKNOWN_RUN_ACTOR } from "@/lib/sync-wording";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
@@ -41,10 +41,10 @@ export type SourceDetailModel = {
 export async function getSourceListModel(workspaceId: string): Promise<SourceListModel | null> {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
-  const workspaces = await services.workspaces.listWorkspaces(caller);
+  const { items: workspaces } = await loadWorkspaceNavigation(caller);
   const workspace = workspaces.find((candidate) => candidate.id === workspaceId);
   if (!workspace) return null;
-  const { actions } = await services.workspaceAccess.workspaceState(caller, workspaceId);
+  const { actions } = await loadWorkspaceState(caller, workspaceId);
   if (!actions.canInspectSources) return null;
   let sources: SourceView[];
   try {
@@ -100,10 +100,10 @@ export async function getSourceDetailModel(
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
   try {
-    const workspaces = await services.workspaces.listWorkspaces(caller);
+    const { items: workspaces } = await loadWorkspaceNavigation(caller);
     const workspace = workspaces.find((candidate) => candidate.id === workspaceId);
     if (!workspace) return null;
-    const { actions } = await services.workspaceAccess.workspaceState(caller, workspaceId);
+    const { actions } = await loadWorkspaceState(caller, workspaceId);
     if (!actions.canInspectSources) return null;
     const source = await services.queries.getSource(caller, sourceId, { includeArchived: true });
     if (source.workspaceId !== workspaceId) return null;
