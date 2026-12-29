@@ -22,7 +22,7 @@ function SkillCommand({ name, view }: { name: SkillName; view: View }) {
   if (view !== "terminal") return invocation;
   const { cli } = pick(name);
   if (cli.length === 0) return <span className="flex flex-wrap items-center gap-2">{invocation}<span className="text-caption text-kh-text-muted">Agent only</span></span>;
-  return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full break-words ${commandPill}`}>kh {line}</code>)}</span>;
+  return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full text-balance break-words ${commandPill}`}>kh {line}</code>)}</span>;
 }
 
 /** One line a skill once it is familiar: command and access, the summary a disclosure away (native, so keys and screen readers work). */
