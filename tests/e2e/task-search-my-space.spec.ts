@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures/test";
+import { mySpacePaths } from "./fixtures/my-space";
 
 const port = Number(process.env.KM_E2E_PORT ?? "3101") + 19;
 const searchOrigin = "http://127.0.0.1:" + port;
@@ -49,6 +50,8 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   const nav = await (await request.get("/api/workspaces")).json();
   const ws = nav.items.find((w: { type: string }) => w.type === "PERSONAL").id;
   const base = "/w/" + ws + "/tasks";
+  // Open the old bookmark, then check links and redirects in the configured URL mode.
+  const tasksPath = mySpacePaths(ws).base + "/tasks";
   await page.goto(base + "/setup");
   // With a binding already there the form sits behind "Add a machine".
   await expect(page.getByLabel("Label").or(page.getByRole("button", { name: "Add a machine" }))).toBeVisible();
@@ -94,7 +97,7 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await expect(page.getByText(/security authorization evidence/i)).toBeVisible();
   await page.getByRole("checkbox", { name: "Archived" }).check();
   await expect(page).toHaveURL(/archived=1/);
-  await expect(page.getByRole("link", { name: "Clear all" })).toHaveAttribute("href", base + "?archived=1");
+  await expect(page.getByRole("link", { name: "Clear all" })).toHaveAttribute("href", tasksPath + "?archived=1");
   await page.getByRole("checkbox", { name: "Archived" }).uncheck();
   await expect(page).not.toHaveURL(/archived=1/);
 
@@ -113,7 +116,7 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await expect(box).toHaveValue("x".repeat(201));
   await expect(page.getByText("No matching tasks")).toHaveCount(0);
   await page.goto(searchOrigin + base + "?cursor=malformed");
-  await expect(page).toHaveURL(searchOrigin + base);
+  await expect(page).toHaveURL(searchOrigin + tasksPath);
 
   // Opening the date disclosure must not widen the page at tablet widths.
   await page.setViewportSize({ width: 700, height: 900 });
