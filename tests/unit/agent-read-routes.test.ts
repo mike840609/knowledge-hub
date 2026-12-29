@@ -99,7 +99,7 @@ describe("GET /api/agent/search", () => {
       hasMore: false,
     });
     expect(injected.search.search).toHaveBeenCalledWith(scope.caller, {
-      q: "x", scope: { kind: "workspace", workspaceId: WORKSPACE }, includeArchived: false, page: 1,
+      q: "x", scope: { kind: "workspace", workspaceId: WORKSPACE }, includeArchived: false, page: 1, locations: "source",
     });
     await expectPrivate(response);
   });

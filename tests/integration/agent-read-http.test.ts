@@ -24,7 +24,6 @@ import { ManageExportBindingService } from "@/modules/task-knowledge/application
 import { TaskLifecycleService } from "@/modules/task-knowledge/application/manage-task-lifecycle";
 import { TaskResultReadService } from "@/modules/task-knowledge/application/read-task-results";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
-import { withSourcePaths } from "@/server/agent-search";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { insertSyncedDocument, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";
 
@@ -49,7 +48,7 @@ function buildAgentServices() {
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(pool);
   return {
     access: new AgentReadAccessService(taskUnitOfWork),
-    search: withSourcePaths(new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)), unitOfWork),
+    search: new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)),
     context: new AgentContextService(unitOfWork),
     tasks: new TaskResultReadService(taskUnitOfWork),
   };

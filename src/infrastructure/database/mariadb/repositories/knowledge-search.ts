@@ -4,7 +4,7 @@ import { toLikePattern, toPhrasePattern } from "@/modules/knowledge/domain/searc
 import type {
   KnowledgeSearchCriteria,
   KnowledgeSearchRepository,
-  KnowledgeSearchRow,
+  KnowledgeSearchMatch,
 } from "@/modules/knowledge/ports/knowledge-search-repository";
 import type { DbRow, QueryConnection } from "./shared";
 import { asDate, asRequiredString } from "./shared";
@@ -15,7 +15,7 @@ const SEARCH_TIMEOUT_SECONDS = 5;
 const SNIPPET_LENGTH = 160;
 const SNIPPET_LEAD = 60;
 
-function mapRow(row: DbRow): KnowledgeSearchRow {
+function mapRow(row: DbRow): KnowledgeSearchMatch {
   // Mirrors the SQL window: SUBSTRING counts characters, so compare in code points, not UTF-16 units.
   const anchorAt = Number(row.anchor_at ?? 0);
   const start = anchorAt > 0 ? Math.max(anchorAt - SNIPPET_LEAD, 1) : 1;
@@ -30,6 +30,7 @@ function mapRow(row: DbRow): KnowledgeSearchRow {
     titleRank: Number(row.title_hits ?? 0),
     pageIcon: row.page_icon === null || row.page_icon === undefined ? null : String(row.page_icon),
     sourceName: asRequiredString(row.source_name, "search source name"),
+    ...(row.source_path != null ? { sourcePath: String(row.source_path) } : Number(row.has_parent) === 1 ? { needsFolderPath: true } : {}),
     workspaceName: asRequiredString(row.workspace_name, "search workspace name"),
     // A block link's target is an HTML comment; no result copy or API consumer should show it.
     snippet: rawSnippet.replace(/<!--[\s\S]*?-->/g, " "),
@@ -73,7 +74,7 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
    * Tree's default visibility (uq_tree_one_document keeps it row-preserving),
    * and the snippet is computed in the same pass so no second query is needed.
    */
-  async search(criteria: KnowledgeSearchCriteria): Promise<KnowledgeSearchRow[]> {
+  async search(criteria: KnowledgeSearchCriteria): Promise<KnowledgeSearchMatch[]> {
     if (criteria.workspaceIds.length === 0 || (criteria.terms.length === 0 && !criteria.sourceId && !(criteria.filters && hasSearchFilters(criteria.filters)))) return [];
     const anchor = criteria.terms[0] ?? "";
     const body = "body_r.markdown COLLATE utf8mb4_unicode_ci";
@@ -105,14 +106,16 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
     if (criteria.filters?.updatedFrom) { filterClauses.push("r.created_at >= ?"); parameters.push(criteria.filters.updatedFrom); }
     if (criteria.filters?.updatedBefore) { filterClauses.push("r.created_at < ?"); parameters.push(criteria.filters.updatedBefore); }
     const order = criteria.filters?.sort === "newest" ? "r.created_at DESC, d.id ASC" : criteria.filters?.sort === "oldest" ? "r.created_at ASC, d.id ASC" : "title_hits DESC, r.created_at DESC, d.id ASC";
-    // The derived query ranks and pages over metadata only; the outer join
-    // reads the LONGTEXT body once per returned row so it is never substringed
-    // for candidates that LIMIT discards.
+    // The window count materializes every match. Keep the three potentially
+    // wide names and any TEXT path out of that temporary table. The current
+    // revision supplies the title when we read the bounded page of snippets.
     const outerOrder = criteria.filters?.sort === "newest" ? "matched.updated_at DESC, matched.document_id ASC" : criteria.filters?.sort === "oldest" ? "matched.updated_at ASC, matched.document_id ASC" : "matched.title_hits DESC, matched.updated_at DESC, matched.document_id ASC";
     parameters.push(criteria.limit, criteria.offset);
     const sql = `SET STATEMENT max_statement_time=${SEARCH_TIMEOUT_SECONDS} FOR
-      SELECT matched.document_id, matched.source_id, matched.workspace_id, matched.title, matched.page_icon,
-             matched.source_name, matched.workspace_name, matched.status, matched.updated_at,
+      SELECT matched.document_id, matched.source_id, matched.workspace_id, body_r.title, matched.page_icon,
+             page_s.name AS source_name, w.name AS workspace_name, matched.status, matched.updated_at,
+             ${criteria.locations === "full" ? "matched.has_parent," : ""}
+             ${criteria.locations ? "e.source_path," : ""}
              ${place} AS anchor_at,
              CHAR_LENGTH(body_r.markdown) AS markdown_length,
              CASE WHEN ${place} > 0
@@ -121,14 +124,13 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
              matched.title_hits AS title_hits${criteria.countTotal ? ", matched.total AS total" : ""}
       FROM (
         SELECT d.id AS document_id, d.source_id AS source_id, d.current_revision_id AS current_revision_id,
-               s.workspace_id AS workspace_id, r.title AS title, d.page_icon AS page_icon, s.name AS source_name,
-               w.name AS workspace_name, d.status AS status, r.created_at AS updated_at,
+               s.workspace_id AS workspace_id, d.page_icon AS page_icon, d.status AS status, r.created_at AS updated_at,
+               ${criteria.locations === "full" ? "n.parent_id IS NOT NULL AS has_parent," : ""}
                (${titleHits}) AS title_hits${criteria.countTotal ? ", COUNT(*) OVER () AS total" : ""}
         FROM knowledge_documents d
         JOIN knowledge_revisions r ON r.id = d.current_revision_id
         JOIN knowledge_tree_nodes n ON n.document_id = d.id
         JOIN knowledge_sources s ON s.id = d.source_id
-        JOIN workspaces w ON w.id = s.workspace_id
         WHERE s.workspace_id IN (${criteria.workspaceIds.map(() => "?").join(", ")})
           AND (? = 1 OR (d.status = 'ACTIVE' AND s.status = 'ACTIVE' AND n.status = 'ACTIVE'))
           AND (? = 1 OR d.source_id = ?)
@@ -137,6 +139,9 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
         LIMIT ? OFFSET ?
       ) matched
       JOIN knowledge_revisions body_r ON body_r.id = matched.current_revision_id
+      JOIN knowledge_sources page_s ON page_s.id = matched.source_id
+      JOIN workspaces w ON w.id = matched.workspace_id
+      ${criteria.locations ? "LEFT JOIN source_entries e ON e.source_id = matched.source_id AND e.document_id = matched.document_id" : ""}
       ORDER BY ${outerOrder}`;
     try {
       const rows = await this.connection.query<DbRow[]>(sql, parameters);

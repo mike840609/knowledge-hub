@@ -58,7 +58,6 @@ import { IngestTaskResultService } from "@/modules/task-knowledge/application/in
 import { importRuntimeConfig } from "@/server/import-config";
 import { createIdentityProvider } from "@/server/identity-provider-factory";
 import { closeDatabasePool, getDatabasePool } from "./database-pool";
-import { withSourcePaths } from "./agent-search";
 import { readerLinks } from "./reader-markdown";
 
 let services: ReturnType<typeof buildApplicationServices> | undefined;
@@ -204,9 +203,7 @@ export function agentReadServices(): {
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(getDatabasePool());
   return {
     access: new AgentReadAccessService(taskUnitOfWork),
-    // A document hit must name its synced folder path where it has one; the
-    // search projection does not carry it (agent read access design §4).
-    search: withSourcePaths(new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)), unitOfWork),
+    search: new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)),
     context: new AgentContextService(unitOfWork),
     tasks: new TaskResultReadService(taskUnitOfWork),
   };

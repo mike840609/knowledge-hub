@@ -26,6 +26,8 @@ export type DocumentSummary = {
 /** A document's current revision, without its body or metadata. */
 export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
 
+export type DocumentLocation = { documentId: string; sourceId: string };
+
 export interface TreeRepository {
   /** Whether the workspace inventory contains a document, archived items included. */
   hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
@@ -58,6 +60,8 @@ export interface TreeRepository {
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */
   listChain(nodeId: string): Promise<TreeChainNode[]>;
+  /** Batch a page of authorized documents across sources. Each chain stays in its own source. */
+  listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>>;
   /** Each named document's chain (its node, then parents upward), for many documents in few statements. */
   listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>>;
 }

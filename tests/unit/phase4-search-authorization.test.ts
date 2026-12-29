@@ -95,3 +95,35 @@ it("limits a palette lookup in SQL without changing full search pagination", asy
   await service.search(caller, input);
   expect(search).toHaveBeenLastCalledWith(expect.objectContaining({ limit: 21, offset: 20 }));
 });
+
+it("loads only displayed folder breadcrumbs in one batch, without the lookahead or imported files", async () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({
+    documentId: String(i), sourceId: i % 2 ? "design" : "notes",
+    ...(i === 0 ? { sourcePath: "intro.md" } : i > 17 ? { needsFolderPath: true } : {}),
+  }));
+  const listDocumentChains = vi.fn(async () => new Map(["18", "19"].map(id => [id, [
+    { nodeType: "DOCUMENT", status: "ACTIVE" },
+    { nodeType: "FOLDER", name: "Design", status: "ACTIVE" },
+    { nodeType: "FOLDER", name: "Archive", status: "ARCHIVED" },
+    { nodeType: "FOLDER", name: "Handbook", status: "ACTIVE" },
+  ]])));
+  const repositories = {
+    users: { upsertIdentity: vi.fn() }, workspaceAccess: { requireWorkspaceRead: vi.fn() },
+    search: { search: async () => rows }, tree: { listDocumentChains },
+  } as unknown as KnowledgeRepositories;
+  const service = new KnowledgeSearchService(
+    { run: work => work(repositories), read: work => work(repositories) }, new WorkspaceQueryService(fakeWorkspaceUnitOfWork()),
+  );
+  const input = { q: "guide", scope: { kind: "workspace" as const, workspaceId: READABLE_WORKSPACE_ID }, locations: "full" as const };
+  const result = await service.search(caller, input);
+  expect(result.hasNext).toBe(true);
+  expect(result.hits[0].sourcePath).toBe("intro.md");
+  expect(listDocumentChains).toHaveBeenCalledExactlyOnceWith([rows[18], rows[19]]);
+  expect(result.hits[18].folderPath).toBe("Handbook › Design");
+  expect(result.hits[19]).not.toHaveProperty("needsFolderPath");
+  const archived = await service.search(caller, { ...input, includeArchived: true });
+  expect(archived.hits[19].folderPath).toBe("Handbook › Archive › Design");
+  listDocumentChains.mockClear();
+  await service.search(caller, { ...input, palette: true });
+  expect(listDocumentChains).not.toHaveBeenCalled();
+});
