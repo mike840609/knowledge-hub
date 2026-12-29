@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
+import { idFromUrlCode } from "../fixtures/url";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 import { openPalette } from "./fixtures/palette";
 import { showMarkdown } from "./composer-helpers";
 
@@ -7,17 +9,17 @@ const FOREIGN_DOCUMENT = "0199f110-0000-7000-8000-000000000201";
 const ROUND_TRIP = { timeout: 15_000 };
 
 async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {
-  await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/home/);
-  const workspaceId = new URL(page.url()).pathname.split("/")[2];
-  await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
+  const workspaceId = await personalWorkspaceId(page);
+  const { base, newDocument } = mySpacePaths(workspaceId);
+  await page.goto(`${newDocument}?compose`);
   const form = page.locator("main");
   await form.getByLabel("Title", { exact: true }).fill(title);
   await (await showMarkdown(form)).fill(body);
   await expect(page.getByRole("button", { name: "Create document", exact: true })).toBeEnabled(ROUND_TRIP);
   await page.getByRole("button", { name: "Create document", exact: true }).click();
   await expect(page.locator("article").first()).toBeVisible(ROUND_TRIP);
-  return { workspaceId, url: page.url(), documentId: new URL(page.url()).pathname.split("/").at(-1)! };
+  const code = new URL(page.url()).pathname.split("/").at(-1)!;
+  return { workspaceId, url: page.url(), documentId: base ? code : idFromUrlCode(code) };
 }
 
 async function openLinksTab(page: Page) {
@@ -59,16 +61,14 @@ test.describe("Copy for Agent from a document's neighbourhood", () => {
     expect(lines.some(line => line.toId === docD.documentId)).toBe(false);
 
     // `around` wins over `document`.
-    await page.goto(`/w/${docA.workspaceId}/agent-context?around=${docA.documentId}&document=${docD.documentId}`);
+    await page.goto(`${mySpacePaths(docA.workspaceId).base}/agent-context?around=${docA.documentId}&document=${docD.documentId}`);
     await expect(box(page, a)).toBeChecked();
     await expect(box(page, d)).not.toBeChecked();
   });
 
   test("a foreign document preselects nothing in My Space", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForURL(/\/w\/[^/]+\/home/);
-    const personal = new URL(page.url()).pathname.split("/")[2];
-    await page.goto(`/w/${personal}/agent-context?around=${FOREIGN_DOCUMENT}&depth=2`);
+    const { base } = mySpacePaths(await personalWorkspaceId(page));
+    await page.goto(`${base}/agent-context?around=${FOREIGN_DOCUMENT}&depth=2`);
     await expect(page.getByRole("heading", { name: /Selected documents/ })).toContainText("0 / 20");
     await expect(page.getByText(/nearby documents\./)).toHaveCount(0);
   });
@@ -78,10 +78,11 @@ test.describe("Copy for Agent from a document's neighbourhood", () => {
     const stamp = Date.now();
     await createMySpaceDocument(page, `Focus T ${stamp}`, "Target.");
     const focus = await createMySpaceDocument(page, `Focus F ${stamp}`, `To [[Focus T ${stamp}]].`);
-    await page.goto(`/w/${focus.workspaceId}/graph?focus=${focus.documentId}&unresolved=1`);
+    const { base } = mySpacePaths(focus.workspaceId);
+    await page.goto(`${base}/graph?focus=${focus.documentId}&unresolved=1`);
     const entry = page.getByRole("link", { name: "Copy for Agent with nearby documents" });
-    await expect(entry).toHaveAttribute("href", `/w/${focus.workspaceId}/agent-context?around=${focus.documentId}&depth=1`);
-    await page.goto(`/w/${focus.workspaceId}/graph`);
+    await expect(entry).toHaveAttribute("href", `${base}/agent-context?around=${focus.documentId}&depth=1`);
+    await page.goto(`${base}/graph`);
     await expect(page.getByRole("link", { name: "Copy for Agent" })).toHaveCount(0);
   });
 });

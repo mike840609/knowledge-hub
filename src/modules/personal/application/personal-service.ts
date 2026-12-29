@@ -11,9 +11,8 @@ export class PersonalService {
   constructor(private readonly store: PersonalStore, private readonly queries: KnowledgeQueryService, private readonly uow: WorkspaceUnitOfWork) {}
   private async authorize(caller: CallerContext, workspaceId: string, key?: string) {
     await this.uow.read(async r => {
+      // The capability check requires both personal ownership and the current system owner grant.
       requireWorkspaceRead(await evaluateWorkspaceCapabilities(r, caller, workspaceId));
-      const workspace = await r.workspaces.findById(workspaceId);
-      if (workspace?.personalOwnerUserId !== caller.identity.id) throw new DomainError("WORKSPACE_NOT_FOUND", "Personal workspace unavailable.");
     });
     if (key !== undefined && key !== "draft:new") {
       const [kind, id, extra] = key.split(":");

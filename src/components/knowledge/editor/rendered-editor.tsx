@@ -445,7 +445,9 @@ export function RenderedEditor(props: RenderedEditorProps) {
     if (defer || large || background) {
       preparePaths.current = refresh;
       owner.addEventListener("selectionchange", onSelection, true);
-      onSelection();
+      // Reading the native selection can force layout of the just-revealed
+      // article. An unfocused editor with a caret has no range to decorate.
+      if (!view.state.selection.empty || view.dom.contains(owner.activeElement)) onSelection();
     } else refresh();
     return () => {
       controller.abort();

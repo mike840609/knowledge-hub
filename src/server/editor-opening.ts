@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { headers } from "next/headers";
-import { collectHeadings, extractOutline, outlineFromHeadings, type OutlineEntry } from "@/shared/markdown/outline";
-import { parseMarkdown } from "@/shared/markdown/parse";
+import { collectHeadings, outlineFromHeadings, type OutlineEntry } from "@/shared/markdown/outline";
+import { readerOutline, readerTree } from "./reader-markdown";
 
 type Opening = { outline: OutlineEntry[]; end: number };
 const recent = new Map<string, Opening>();
@@ -13,7 +13,7 @@ function openingFor(markdown: string): Opening {
   const cached = recent.get(digest);
   if (cached) return cached;
 
-  const tree = parseMarkdown(markdown);
+  const tree = readerTree(markdown);
   const outline = outlineFromHeadings(collectHeadings(tree));
   const opening = tree.children.slice(0, 64);
   const end = opening.at(-1)?.position?.end.offset ?? markdown.length;
@@ -40,5 +40,5 @@ export async function editorOpening(markdown: string) {
     const { outline, end } = openingFor(markdown);
     return { outline, standIn: markdown.slice(0, end) };
   }
-  return { outline: extractOutline(markdown), standIn: markdown };
+  return { outline: readerOutline(markdown), standIn: markdown };
 }

@@ -77,3 +77,16 @@ it("keeps headings, review paths and late link definitions across a long reader"
   expect(renderedHeadingIds(markdown)).toEqual(extractOutline(markdown).map(entry => entry.slug));
   expect(html).toContain('<p data-review-path="258">Last <strong>paragraph</strong></p>');
 });
+
+it("keeps the exact text, separators and attributes across batches of plain paragraphs", () => {
+  const lines = Array.from({ length: 260 }, (_, i) => "段落 " + i + " with a &amp; b and &lt;img&gt;.");
+  const html = renderToStaticMarkup(<MarkdownRenderer markdown={lines.join("\n\n")} />);
+  expect(html).toContain(lines.map((line, i) => `<p data-review-path="${i}">${line}</p>`).join("\n"));
+  const marker = "kh-block-f81d4fae-7dec-11d0-a765-00a0c91e6bf2";
+  lines[129] = blockLinkMarker(marker) + "\n\n" + lines[129];
+  lines[158] = "Keep [links](/help).";
+  const mixed = renderToStaticMarkup(<MarkdownRenderer markdown={lines.join("\n\n")} />);
+  expect(mixed).toContain(`id="${marker}"`);
+  expect(mixed).toContain('href="/help"');
+  expect(mixed).toContain('<p data-review-path="259">');
+});

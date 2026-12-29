@@ -38,7 +38,7 @@ export default async function SharesPage({ params, searchParams }: { params: Pro
       return <SavedSharesView key={JSON.stringify(model.query)} workspaceId={workspaceId} model={model} discussionsUnread={discussionsUnread} sharedWithYou={sharedWithYou}/>;
     }
     const model=await s.shares.listManagement(caller,workspaceId,input);
-    const hasDocuments=model.items.length>0||(await s.queries.listDocumentSummaries(caller,workspaceId,{includeArchived:true})).length>0;
+    const hasDocuments = model.items.length > 0 || await s.queries.hasDocumentsIncludingArchived(caller, workspaceId);
     return <ShareManagementView hasDocuments={hasDocuments} key={JSON.stringify(model.query)} workspaceId={workspaceId} model={model} discussionsUnread={discussionsUnread}/>;
   } catch(error) {
     if(error instanceof ValidationError) return tab==="discussions"?<FollowedDiscussionsView workspaceId={workspaceId} items={[]} filter="all" unread={discussionsUnread} filterError={error.message}/>:tab==="saved"?<SavedSharesView workspaceId={workspaceId} filterError={error.message} model={{query:{q:input.q??"",status:"all",page:1},items:[],hasNext:false}} discussionsUnread={discussionsUnread}/>:<ShareManagementView workspaceId={workspaceId} filterError={error.message} model={{query:{q:input.q??"",status:"all",page:1},items:[],hasNext:false}} discussionsUnread={discussionsUnread}/>;

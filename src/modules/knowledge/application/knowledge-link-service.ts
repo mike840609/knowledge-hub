@@ -2,12 +2,12 @@ import type { UntitledDocument } from "@/lib/untitled-hint";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { IntegrityViolationError, RevisionNotFoundError } from "../domain/errors";
-import { extractDocumentLinks, type LinkKind } from "../domain/document-links";
+import { extractDocumentLinks, type ExtractedLink, type LinkKind } from "../domain/document-links";
 import { linkContext } from "../domain/link-context";
 import {
   GRAPH_NODE_LIMIT,
   backlinksTo,
-  buildLocalGraph,
+  buildDocumentGraph,
   buildWorkspaceGraph,
   linkLookupKey,
   resolveEdges,
@@ -15,11 +15,11 @@ import {
   type LinkGraph,
   type WorkspaceGraph,
 } from "../domain/link-graph";
-import { buildLinkResolver, sharedTitleKeys } from "../domain/link-resolution";
+import { buildLinkResolver, sharedTitleKeys, type CatalogDocument, type LinkResolver } from "../domain/link-resolution";
 import type { LinkIndexState } from "../ports/document-link-repository";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { requireVisibleDocument } from "./internal/require-visible-document";
-import { originOf } from "./internal/link-origin";
+import { linkOrigin } from "./internal/link-origin";
 
 /** A backlink list longer than this is cut; the total is still reported. */
 export const BACKLINK_LIMIT = 200;
@@ -60,10 +60,13 @@ export type BacklinkView = {
   context: string | null;
 };
 
-export type DocumentLinkView = {
+export type DocumentOutgoingView = {
   documentId: string;
   workspaceId: string;
   outgoing: OutgoingLinkView[];
+};
+
+export type DocumentLinkView = DocumentOutgoingView & {
   unresolved: OutgoingLinkView[];
   backlinks: BacklinkView[];
   backlinkTotal: number;
@@ -110,6 +113,8 @@ export type LinkTargetsView = {
 };
 
 export interface KnowledgeLinkService {
+  /** Only the clickable links in the current text, for readers that show no backlinks. */
+  getDocumentOutgoing(caller: CallerContext, documentId: string): Promise<DocumentOutgoingView>;
   /**
    * What a document links to and what links to it. `revisionNo` selects the
    * revision whose links are shown (the one on screen when a historical
@@ -130,6 +135,39 @@ export interface KnowledgeLinkService {
   getLocalGraph(caller: CallerContext, documentId: string, input?: { depth?: 1 | 2 }): Promise<LocalGraphView>;
 }
 
+function resolveOutgoing(
+  document: { id: string; sourceId: string },
+  links: readonly ExtractedLink[],
+  byId: ReadonlyMap<string, CatalogDocument>,
+  resolver: LinkResolver,
+): OutgoingLinkView[] {
+  const origin = linkOrigin(document, byId.get(document.id));
+
+  const outgoing = new Map<string, OutgoingLinkView>();
+  for (const link of links) {
+    const lookupKey = linkLookupKey(link.kind, link.target);
+    const existing = outgoing.get(lookupKey);
+    if (existing) {
+      existing.count += 1;
+      continue;
+    }
+    const resolution = resolver.resolve(link, origin);
+    const target = resolution.status === "RESOLVED" ? byId.get(resolution.documentId) : undefined;
+    outgoing.set(lookupKey, {
+      kind: link.kind,
+      target: link.target,
+      fragment: link.fragment,
+      display: link.display,
+      lookupKey,
+      count: 1,
+      resolution: resolution.status === "RESOLVED" && target
+        ? { status: "RESOLVED", documentId: target.documentId, sourceId: target.sourceId, title: target.title, ambiguousWith: resolution.ambiguousWith }
+        : { status: "UNRESOLVED" },
+    });
+  }
+  return [...outgoing.values()];
+}
+
 /**
  * Backlinks, outgoing links and the graph, read from the link index (graph
  * spec §8). The index holds what was written; this decides what it points at,
@@ -144,8 +182,22 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
   /** `linkTargetLimit` is the product's `LINK_TARGET_LIMIT`; a test that asks what happens past it does not need five thousand documents. */
   constructor(
     private readonly unitOfWork: KnowledgeUnitOfWork,
-    private readonly options: { linkTargetLimit?: number } = {},
+    private readonly options: { linkTargetLimit?: number; linksOf?: typeof extractDocumentLinks } = {},
   ) {}
+
+  async getDocumentOutgoing(caller: CallerContext, documentId: string): Promise<DocumentOutgoingView> {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
+      const { document, policy } = await requireVisibleDocument(repositories, caller, documentId, false);
+      const { workspaceId } = policy;
+      const revision = await repositories.revisions.findCurrent(document.id);
+      if (!revision) throw new IntegrityViolationError("Document current revision is missing.");
+      const links = (this.options.linksOf ?? extractDocumentLinks)(revision.markdown);
+      if (!links.length) return { documentId, workspaceId, outgoing: [] };
+      const catalog = await repositories.links.loadCatalog(workspaceId);
+      const byId = new Map(catalog.map(entry => [entry.documentId, entry]));
+      return { documentId, workspaceId, outgoing: resolveOutgoing(document, links, byId, buildLinkResolver(catalog)) };
+    });
+  }
 
   async getDocumentLinks(
     caller: CallerContext,
@@ -166,37 +218,14 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const catalog = await repositories.links.loadCatalog(workspaceId);
       const resolver = buildLinkResolver(catalog);
       const byId = new Map(catalog.map((entry) => [entry.documentId, entry]));
-      const origin = originOf(catalog, document);
-
-      const outgoing = new Map<string, OutgoingLinkView>();
-      for (const link of extractDocumentLinks(revision.markdown)) {
-        const lookupKey = linkLookupKey(link.kind, link.target);
-        const existing = outgoing.get(lookupKey);
-        if (existing) {
-          existing.count += 1;
-          continue;
-        }
-        const resolution = resolver.resolve(link, origin);
-        const target = resolution.status === "RESOLVED" ? byId.get(resolution.documentId) : undefined;
-        outgoing.set(lookupKey, {
-          kind: link.kind,
-          target: link.target,
-          fragment: link.fragment,
-          display: link.display,
-          lookupKey,
-          count: 1,
-          resolution: resolution.status === "RESOLVED" && target
-            ? { status: "RESOLVED", documentId: target.documentId, sourceId: target.sourceId, title: target.title, ambiguousWith: resolution.ambiguousWith }
-            : { status: "UNRESOLVED" },
-        });
-      }
-      const outgoingViews = [...outgoing.values()];
-
-      const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
+      const links = (this.options.linksOf ?? extractDocumentLinks)(revision.markdown);
+      const outgoingViews = resolveOutgoing(document, links, byId, resolver);
+      const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId), resolver);
       const backlinks = backlinksTo(document.id, catalog, edges);
       const shown = backlinks.slice(0, BACKLINK_LIMIT);
-      const sourceNames = new Map((await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {})).map((source) => [source.id, source.name]));
-      const markdown = await repositories.links.loadCurrentMarkdown(workspaceId, shown.slice(0, BACKLINK_CONTEXT_LIMIT).map((backlink) => backlink.documentId));
+      const sources = shown.length ? await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {}) : [];
+      const sourceNames = new Map(sources.map((source) => [source.id, source.name]));
+      const lines = await repositories.links.loadBacklinkLines(workspaceId, shown.slice(0, BACKLINK_CONTEXT_LIMIT));
 
       return {
         documentId: document.id,
@@ -206,14 +235,14 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
         backlinks: shown.flatMap((backlink) => {
           const entry = byId.get(backlink.documentId);
           if (!entry) return [];
-          const body = markdown.get(backlink.documentId);
+          const line = lines.get(backlink.documentId);
           return [{
             documentId: entry.documentId,
             sourceId: entry.sourceId,
             sourceName: sourceNames.get(entry.sourceId) ?? "",
             title: entry.title,
             count: backlink.count,
-            context: body === undefined ? null : linkContext(body, backlink.firstLine),
+            context: line === undefined ? null : linkContext(line, 1),
           }];
         }),
         backlinkTotal: backlinks.length,
@@ -222,11 +251,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
         // asking for the neighbourhood costs no second read of the Workspace.
         localGraph: input.localGraphDepth === undefined
           ? null
-          : buildLocalGraph(
-              buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, includeOrphans: true, limit: Number.MAX_SAFE_INTEGER }),
-              document.id,
-              input.localGraphDepth,
-            ),
+          : buildDocumentGraph(catalog, edges, document.id, input.localGraphDepth),
       };
     });
   }
@@ -276,8 +301,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const workspaceId = policy.workspaceId;
       const catalog = await repositories.links.loadCatalog(workspaceId);
       const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
-      const whole = buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, includeOrphans: true, limit: Number.MAX_SAFE_INTEGER });
-      const local = buildLocalGraph(whole, document.id, input.depth === 2 ? 2 : 1);
+      const local = buildDocumentGraph(catalog, edges, document.id, input.depth === 2 ? 2 : 1);
       return { ...local, workspaceId, focusId: document.id, index: await repositories.links.countIndexState(workspaceId) };
     });
   }

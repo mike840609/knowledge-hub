@@ -11,6 +11,7 @@ import { NAV_TOGGLE_SHORTCUT } from "@/components/actions/action-registry";
 import { PeekHost } from "@/components/knowledge/peek-host";
 import { PEEK_REQUEST_EVENT } from "@/components/knowledge/peek-request";
 import { plainClick } from "@/components/knowledge/typing-ahead";
+import { NotePrefetchProvider } from "@/components/knowledge/document-row-link";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { WorkspaceKnowledgeNavigation } from "@/components/knowledge/workspace-knowledge-navigation";
 import { SearchNavItem } from "@/components/search/search-nav-item";
@@ -80,7 +81,7 @@ export function AppShell(props: ShellProps) {
   const { workspace, identityEmpId } = props.model;
   return (
     <NotificationReadsProvider key={JSON.stringify([workspace.id, identityEmpId])}>
-      <ShellContent {...props} />
+      <NotePrefetchProvider><ShellContent {...props} /></NotePrefetchProvider>
     </NotificationReadsProvider>
   );
 }

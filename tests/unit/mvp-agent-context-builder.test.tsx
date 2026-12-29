@@ -83,3 +83,31 @@ it("navigates selectable boxes from the query and skips disabled rows at the lim
     host.remove();
   }
 });
+
+it("updates the selection without rebuilding unrelated rows and keeps the 20 document limit", async () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const title = vi.fn(() => "Unrelated");
+  const documents = Array.from({ length: 21 }, (_, i) => ({
+    documentId: String(i), sourceId: "s", sourceName: "Wiki", sourcePath: null,
+    get title() { return i === 20 ? title() : `Meeting ${i}`; },
+  }));
+  try {
+    await act(async () => root.render(<AgentContextBuilder workspaceId="ws" documents={documents}
+      initialDocumentIds={documents.slice(0, 18).map(doc => doc.documentId)} />));
+    const boxes = host.querySelectorAll<HTMLInputElement>("input[type=checkbox]");
+    expect(title).toHaveBeenCalled();
+    title.mockClear();
+    await act(async () => boxes[18].click());
+    expect(boxes[18].checked).toBe(true);
+    expect(boxes[20].disabled).toBe(false);
+    expect(title).not.toHaveBeenCalled();
+    await act(async () => boxes[19].click());
+    expect(boxes[20].disabled).toBe(true);
+    await act(async () => boxes[18].click());
+    expect(boxes[20].disabled).toBe(false);
+    expect(boxes[19].checked).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});

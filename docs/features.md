@@ -12,7 +12,7 @@
 
 | Feature | What it provides |
 | --- | --- |
-| **Personal workspace** | My Space, Home, Inbox, personal notes, drafts, favorites, and recently read documents; reading history stays on the device |
+| **Personal workspace** | My Space, Home, Inbox, personal notes, drafts, favorites, and recently read documents. Reading history stays on the device. On desktop the getting started guide places illustrations beside the steps in short windows and uses a checklist when the sidebar or a preview narrows Home. |
 | **Inbox** | Follow unread activity and open a filtered bookmark. Use ↑ and ↓ to move between discussions. When there is room beside the list, moving to a discussion opens it and marks it read. You can reply, resolve or hide it there |
 | **Markdown editing** | Rendered editing and Markdown source modes, slash insertions, tables, toggles, callouts, code blocks, an outline, and keyboard shortcuts |
 | **Drafts and revisions** | Account-backed autosave, local recovery on failure, immutable revision history, comparison and restore, and stale-editor conflict checks |

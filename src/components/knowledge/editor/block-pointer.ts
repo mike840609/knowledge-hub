@@ -4,6 +4,7 @@ import { $prose } from "@milkdown/kit/utils";
 import { selectedBlockPos } from "./block-actions";
 import { blockRangeOf, chooseRange, extendRangeTo, restoreRange } from "./block-range";
 import { sequenceOf } from "./block-sequence";
+import { preserveEditorSelection } from "./review-paths";
 
 /**
  * Choosing a range with the mouse (docs/superpowers/specs/2026-11-26-mouse-block-range-design.md): Shift-click on a block's
@@ -56,6 +57,20 @@ function scroller(view: EditorView): HTMLElement | null {
     if ((overflow === "auto" || overflow === "scroll") && node.scrollHeight > node.clientHeight) return node;
   }
   return null;
+}
+
+// In long documents Firefox may delay selectionchange past ProseMirror's
+// focus check, which then restores the old caret. Run after the browser's
+// mousedown default action, ahead of the check scheduled on focus.
+function keepClickCaret(view: EditorView, target: Node, down: MouseEvent) {
+  const doc = view.state.doc;
+  setTimeout(() => {
+    if (down.defaultPrevented || view.isDestroyed || !view.editable || view.composing || view.state.doc !== doc) return;
+    const selection = view.dom.ownerDocument.getSelection();
+    if (!selection?.isCollapsed || !target.contains(selection.anchorNode)) return;
+    const tr = preserveEditorSelection(view, view.state.tr);
+    if (tr.selectionSet) view.dispatch(tr.setMeta("pointer", true));
+  }, 0);
 }
 
 export const blockPointer = $prose(() => {
@@ -185,8 +200,11 @@ export const blockPointer = $prose(() => {
             view.focus();
             return true;
           }
-          // Only a press on the editor's own surface, not on a block in it: the gutter, between blocks, below the last.
-          if (target !== view.dom) return false;
+          if (target !== view.dom) {
+            if (target && !view.hasFocus()) keepClickCaret(view, target, event);
+            return false;
+          }
+          // Only a press on the editor's own surface starts a marquee.
           event.preventDefault();
           stop?.();
           startMarquee(view, event);

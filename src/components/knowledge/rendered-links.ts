@@ -1,5 +1,5 @@
 import { documentPath } from "@/lib/hub-paths";
-import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
+import type { DocumentOutgoingView } from "@/modules/knowledge/application/knowledge-link-service";
 
 /**
  * What a renderer needs to know about the links a document writes: for each,
@@ -25,7 +25,7 @@ export type RenderedLinks = Record<string, RenderedLinkTarget>;
 
 export { documentPath };
 
-export function renderedLinksFrom(view: DocumentLinkView, createLinks: Readonly<Record<string, string>> = {}): RenderedLinks {
+export function renderedLinksFrom(view: DocumentOutgoingView, createLinks: Readonly<Record<string, string>> = {}): RenderedLinks {
   const links: RenderedLinks = {};
   for (const link of view.outgoing) {
     links[link.lookupKey] =

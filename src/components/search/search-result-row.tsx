@@ -1,5 +1,5 @@
 import { documentPath } from "@/lib/hub-paths";
-import Link from "next/link";
+import { DocumentRowLink } from "@/components/knowledge/document-row-link";
 import { FileText } from "lucide-react";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { plainSearchSnippet } from "@/lib/search-snippet";
@@ -34,7 +34,7 @@ export function SearchResultRow({
           narrow-viewport reader would lose the source and date entirely.
           In a split pane it wraps under the title. With room it becomes aligned
           right-hand columns a reader can scan straight down. */}
-      <Link
+      <DocumentRowLink
         href={href}
         data-search-result
         data-document={hit.documentId}
@@ -64,7 +64,7 @@ export function SearchResultRow({
             <Timestamp value={updatedAt} variant="date" className="pane-md:w-[7.5rem] pane-md:text-right" />
           </span>
         </span>
-      </Link>
+      </DocumentRowLink>
       <span className="mr-2 mt-1.5 hidden w-6 shrink-0 lg:block">
         {!archived && <RowPreviewButton
           withShortcut

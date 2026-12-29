@@ -1,11 +1,12 @@
 "use client";
 
 import { documentPath, draftPath, workspacePath } from "@/lib/hub-paths";
+import { DocumentRowLink } from "./document-row-link";
 import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
 import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attention";
@@ -75,8 +76,9 @@ function EventTime({ timestamp, eventLabel }: { timestamp?: string; eventLabel?:
 /** The folder that holds a synced file: its path without the file (home path and tree star spec, 2026-12-10). */
 const folderOf = (path: string | null | undefined) => path?.split("/").slice(0, -1).join("/");
 
-function Row({ href, icon, title, timestamp, eventLabel, provenance, stackProvenance = false, trailing, actions = [], onRun = () => {} }: {
+function Row({ href, note, icon, title, timestamp, eventLabel, provenance, stackProvenance = false, trailing, actions = [], onRun = () => {} }: {
   href: string;
+  note?: boolean;
   icon: React.ReactNode;
   title: string;
   timestamp?: string;
@@ -89,10 +91,11 @@ function Row({ href, icon, title, timestamp, eventLabel, provenance, stackProven
   actions?: readonly Action[];
   onRun?: (action: Action) => void;
 }) {
+  const Destination = note ? DocumentRowLink : Link;
   const preview = actions.find(action => action.id === "document.open-side-peek")?.effect;
   return (
     <RowContextMenu data-peek-row="" actions={actions} onRun={onRun} className="kh-interactive-row group flex min-h-8 items-center pr-1">
-      <Link
+      <Destination
         data-list-row
         href={href}
         aria-keyshortcuts={preview?.kind === "side-peek" ? ROW_PEEK_SHORTCUT : undefined}
@@ -117,7 +120,7 @@ function Row({ href, icon, title, timestamp, eventLabel, provenance, stackProven
           </span>
         )}
         {!stackProvenance && (timestamp || eventLabel) ? <span className="hidden shrink-0 text-caption text-kh-text-muted pane-sm:block"><EventTime timestamp={timestamp} eventLabel={eventLabel} /></span> : null}
-      </Link>
+      </Destination>
       {trailing}
       <RowPreviewButton withShortcut actions={actions} label={title} className="kh-row-action hidden lg:flex" />
       <RowActionsTrigger actions={actions} onRun={onRun} label={title} className="kh-row-action mr-1" />
@@ -157,16 +160,21 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const { access, confirmed } = useWorkspaceAuthorization();
   const runAction = useActionRunner({ workspaceId, onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
   const keyOf = (doc: Doc) => documentShortcutKey(doc.sourceId, doc.documentId);
-  const lists = homeLists({ documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt });
-  const draftIds = new Set(drafts.map(draft => draft.key));
-  const emptyNotes = documents.filter(doc => doc.emptyRevisionId && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE"
-    && !draftIds.has("draft:" + doc.documentId));
-  const activeDocumentCount = documents.filter(doc => doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE").length;
+  const lists = useMemo(() => homeLists({
+    documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt,
+  }), [documents, drafts, shortcuts.recent, shortcuts.openedAt]);
+  const active = useMemo(() => new Map(documents
+    .filter(doc => doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE")
+    .map(doc => [documentShortcutKey(doc.sourceId, doc.documentId), doc])), [documents]);
+  const emptyNotes = useMemo(() => {
+    const draftIds = new Set(drafts.map(draft => draft.key));
+    return Array.from(active.values()).filter(doc => doc.emptyRevisionId && !draftIds.has("draft:" + doc.documentId));
+  }, [active, drafts]);
+  const activeDocumentCount = active.size;
   const [showAllRecent, setShowAllRecent] = useState(false);
   const hiddenRecent = lists.recent.length - RECENT_SHOWN;
-  const favorites = shortcuts.favorites
-    .map(key => documents.find(doc => keyOf(doc) === key))
-    .filter((doc): doc is Doc => !!doc && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE");
+  const favoriteKeys = useMemo(() => new Set(shortcuts.favorites), [shortcuts.favorites]);
+  const favorites = shortcuts.favorites.map(key => active.get(key)).filter((doc): doc is Doc => !!doc);
   // ponytail: every favourite is listed; add the rail's "show all" cut-off if lists grow past a screen.
   const recentShown = showAllRecent ? lists.recent : lists.recent.slice(0, RECENT_SHOWN);
   // A source name every visible row shares tells the reader nothing; name it only when the rows differ,
@@ -177,13 +185,14 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
 
   function documentRow(doc: Doc, { timestamp, eventLabel, showSource, stackProvenance = false }: { timestamp?: string; eventLabel?: string; showSource: boolean; stackProvenance?: boolean }) {
     const key = keyOf(doc);
-    const favorite = shortcuts.favorites.includes(key);
+    const favorite = favoriteKeys.has(key);
     const actions = actionsFor("row", { workspaceId, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed,
       target: { ...doc, label: doc.title, favorite, revision: "CURRENT" },
     }).filter(action => action.id !== "document.move");
     const label = `${favorite ? "Remove favorite" : "Favorite"}: ${doc.title}`;
     return (
       <Row
+        note
         key={key}
         href={documentPath(workspaceId, doc.sourceId, doc.documentId)}
         icon={doc.pageIcon ? <span className="text-body leading-none" aria-hidden="true">{doc.pageIcon}</span> : <FileText size={14} aria-hidden="true" />}
@@ -287,9 +296,9 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               <p className="py-2 text-caption text-kh-text-muted">Documents with no text. Open one to write in it, or archive it here.</p>
               <ul onKeyDown={navigateListRows} className="max-h-64 overflow-y-auto">
                 {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
-                  <Link data-list-row className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
+                  <DocumentRowLink data-list-row className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
                     {doc.sourceName} · {doc.title} · <Timestamp value={doc.updatedAt} />
-                  </Link>
+                  </DocumentRowLink>
                   <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} title={doc.title} />
                 </li>)}
               </ul>

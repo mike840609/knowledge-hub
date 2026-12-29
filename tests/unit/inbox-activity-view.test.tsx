@@ -100,7 +100,7 @@ beforeEach(() => {
     if (/^\/api\/share-review\/threads\/[^/]+\/replies$/.test(url)) return json({ ok: true });
     if (/^\/api\/documents\/[^/]+\/review-threads\/[^/]+\/(replies|resolution|visibility)$/.test(url)) return json({ ok: true });
     if (url.startsWith("/api/review-mentions/candidates")) return json({ candidates: [] });
-    const peek = url.match(/^\/api\/documents\/([^/]+)\/peek\?brief$/);
+    const peek = url.match(/^\/api\/documents\/([^/]+)\/peek\?brief&links=outgoing$/);
     if (peek) return json({ title: `Doc ${peek[1]}`, markdown: `Passage of ${peek[1]}.`, revisionId: "r", status: "ACTIVE", sourceStatus: "ACTIVE", linkView: null });
     const owner = url.match(/^\/api\/documents\/([^/]+)\/review-threads$/);
     if (owner) return json({ threads: threads[owner[1]] ?? [], writesEnabled: true, revisionId: "r", callerUserId: "me" });

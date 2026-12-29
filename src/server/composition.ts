@@ -59,6 +59,7 @@ import { importRuntimeConfig } from "@/server/import-config";
 import { createIdentityProvider } from "@/server/identity-provider-factory";
 import { closeDatabasePool, getDatabasePool } from "./database-pool";
 import { withSourcePaths } from "./agent-search";
+import { readerLinks } from "./reader-markdown";
 
 let services: ReturnType<typeof buildApplicationServices> | undefined;
 let companySessionReader: CompanySsoSessionReader | undefined;
@@ -88,7 +89,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
   const sessionReaderConfigured = options.companySessionReader !== undefined;
   const hub = new HubKnowledgeCommandServiceImpl(unitOfWork);
   const queries = new KnowledgeQueryServiceImpl(unitOfWork);
-  const links = new KnowledgeLinkServiceImpl(unitOfWork);
+  const links = new KnowledgeLinkServiceImpl(unitOfWork, { linksOf: readerLinks });
   const titleLinks = new TitleLinkService(unitOfWork, hub);
   const documentReadProgress = new DocumentReadProgressService(unitOfWork, queries);
   const personalStore = new MariaDbPersonalStore(databasePool);

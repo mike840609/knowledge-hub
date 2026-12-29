@@ -9,8 +9,17 @@ export class MariaDbPersonalStore implements PersonalStore {
     const rows = await this.pool.query("SELECT * FROM personal_items WHERE user_id=? AND workspace_id=? AND item_key=?", [userId, workspaceId, key]);
     return rows[0] ? item(rows[0]) : null;
   }
+  async getMany(userId: string, workspaceId: string, keys: readonly string[]) {
+    if (!keys.length) return [];
+    const rows = await this.pool.query<Record<string, unknown>[]>(
+      `SELECT item_key, payload, version, updated_at FROM personal_items
+       WHERE user_id=? AND workspace_id=? AND item_key IN (${keys.map(() => "?").join(",")})`,
+      [userId, workspaceId, ...keys],
+    );
+    return rows.map(item);
+  }
   async list(userId: string, workspaceId: string) {
-    const rows = await this.pool.query("SELECT * FROM personal_items WHERE user_id=? AND workspace_id=? AND payload IS NOT NULL ORDER BY updated_at DESC", [userId, workspaceId]);
+    const rows = await this.pool.query("SELECT * FROM personal_items WHERE user_id=? AND workspace_id=? AND item_key NOT LIKE 'prefs:%' AND payload IS NOT NULL ORDER BY updated_at DESC", [userId, workspaceId]);
     return (rows as Record<string, unknown>[]).map(item);
   }
   async listFavorites(userId: string, workspaceId: string) {

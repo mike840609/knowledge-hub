@@ -91,6 +91,12 @@ test("Copy for Agent checks and previews documents by keyboard without losing th
   const list = page.getByRole("list", { name: "Documents for Agent" });
   const boxes = list.getByRole("checkbox");
   const selection = page.getByRole("complementary", { name: "Selected documents" });
+  // ArrowDown can arrive before the previous result set has been replaced.
+  await find.fill(`${key} A`);
+  await find.press("ArrowDown");
+  await expect(list.getByRole("checkbox", { name: `Select ${key} A` })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(find).toBeFocused();
   await find.fill(key);
   await expect(boxes).toHaveCount(2);
   await find.press("ArrowDown");
@@ -173,6 +179,50 @@ test("a wide Inbox recovers from a failed filter without showing the old list as
   await expect(filters.getByRole("button", { name: "All", exact: true })).toBeFocused();
 });
 
+test("Home guidance stays usable in the column beside a desktop preview", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const title = unique("Release");
+  await save(page, workspace, title);
+  await page.setViewportSize({ width: 1024, height: 720 });
+  await page.goto(mySpacePaths(workspace).home);
+  const main = page.getByRole("main");
+  const guide = main.getByRole("region", { name: "Get started", exact: true });
+  const actions = main.getByRole("button", { name: "Home actions" });
+  await expect(actions).toBeVisible();
+  const restoreHidden = !await guide.isVisible();
+  if (restoreHidden) {
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Show getting started guide" }).click();
+  }
+  const drawing = guide.locator("[data-illustration]").first();
+  await expect(drawing).toBeVisible();
+  const preview = main.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).first();
+  // Make the first recent document reachable without scrolling the Home actions away.
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await preview.press("Enter");
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect(main.getByRole("button", { name: /Search articles and notes/ })).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("link", { name: "Create document", exact: true })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(drawing).toBeVisible();
+  await preview.click();
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect(drawing).toBeHidden();
+  await expect(guide.getByRole("listitem")).toHaveCount(4);
+  await expect(guide.getByRole("link", { name: "Search My Space" })).toBeVisible();
+  await expect.poll(() => guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(drawing).toBeVisible();
+
+  if (restoreHidden) {
+    await guide.getByRole("button", { name: "Hide guidance" }).click();
+    await expect(guide).toBeHidden();
+  }
+});
+
 test("the widest sidebar leaves room for Home actions and the active Agents tab beside a preview", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   const { home, base } = mySpacePaths(workspace);
@@ -232,4 +282,29 @@ test("forced colors distinguish checked documents, the preview origin and the cu
   await unread.check();
   await expect(unread).toBeChecked();
   await expect(unread).toHaveCSS("opacity", "1");
+});
+
+test("a desktop document list prefetches the focused row without warming the entire viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspace = await personalWorkspaceId(page);
+  const query = unique("Intent");
+  for (let i = 0; i < 3; i++) await save(page, workspace, query + " " + i);
+  const warmed = new Set<string>();
+  page.on("request", request => {
+    if (request.headers()["next-router-prefetch"]) warmed.add(new URL(request.url()).pathname);
+  });
+  await page.goto(`${mySpacePaths(workspace).base}/search?q=${encodeURIComponent(query)}`);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  const hits = page.locator("a[data-search-result]");
+  await expect(hits).toHaveCount(3);
+  const paths = await hits.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
+  await page.locator("#search-q").press("ArrowDown");
+  await expect(hits.first()).toBeFocused();
+  await expect.poll(() => warmed.has(paths[0]), ROUND_TRIP).toBe(true);
+  expect(paths.filter(path => warmed.has(path))).toEqual([paths[0]]);
+  await hits.last().hover();
+  await expect.poll(() => warmed.has(paths[2]), ROUND_TRIP).toBe(true);
+  expect(warmed.has(paths[1])).toBe(false);
+  await hits.last().click();
+  await expect(page.locator("main [contenteditable=true]").first()).toContainText("Decisions for " + query, ROUND_TRIP);
 });

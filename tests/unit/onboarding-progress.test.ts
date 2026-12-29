@@ -1,16 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { DomainError } from "@/shared/domain/errors";
-import { getOnboardingProgress, recordOnboardingStep } from "@/server/onboarding-progress";
+import { getHomePreferences, recordOnboardingStep } from "@/server/onboarding-progress";
 const caller = { identity: { id: "owner" } } as CallerContext;
 function preferences() {
-  return { get: vi.fn().mockResolvedValue({ value: null, version: 0 }), put: vi.fn().mockResolvedValue({ version: 1 }) };
+  return { getMany: vi.fn(), get: vi.fn().mockResolvedValue({ value: null, version: 0 }), put: vi.fn().mockResolvedValue({ version: 1 }) };
 }
 describe("server-owned onboarding progress", () => {
   it("keeps missing steps pending and reads persisted completion independently", async () => {
     const p = preferences();
-    p.get.mockImplementation(async (_c, _w, key) => ({ value: key === "prefs:onboarding-search" ? { completed: true } : null, version: 1 }));
-    expect(await getOnboardingProgress(p, caller, "personal")).toEqual({ read: false, search: true, context: false });
+    p.getMany.mockImplementation(async (_c, _w, keys: string[]) => keys.map(key =>
+      ({ value: key === "prefs:onboarding-search" ? { completed: true } : null, version: 1 })));
+    expect((await getHomePreferences(p, caller, "personal")).progress).toEqual({ read: false, search: true, context: false });
+    expect(p.getMany).toHaveBeenCalledExactlyOnceWith(caller, "personal", [
+      "prefs:freshness", "prefs:onboarding", "prefs:onboarding-read", "prefs:onboarding-search", "prefs:onboarding-context",
+    ]);
+    expect(p.get).not.toHaveBeenCalled();
   });
   it("records an idempotent step without changing dismissal or other steps", async () => {
     const p = preferences();
@@ -32,7 +37,8 @@ describe("server-owned onboarding progress", () => {
     p.get.mockRejectedValue(new DomainError("WORKSPACE_NOT_FOUND", "unavailable"));
     await recordOnboardingStep(p, caller, "team", "search");
     expect(p.put).not.toHaveBeenCalled();
-    await expect(getOnboardingProgress(p, caller, "team")).rejects.toThrow("unavailable");
+    p.getMany.mockRejectedValue(new DomainError("WORKSPACE_NOT_FOUND", "unavailable"));
+    await expect(getHomePreferences(p, caller, "team")).rejects.toThrow("unavailable");
   });
   it("does not fail a successful action when auxiliary storage is unavailable", async () => {
     const p = preferences(), warning = vi.spyOn(console, "warn").mockImplementation(() => {});

@@ -3,6 +3,7 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
+import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
 import {
   CrossSourceMoveError,
@@ -106,6 +107,31 @@ async function countRows(table: string, column: string, value: string): Promise<
 }
 
 describe("source entry mapping primitives", () => {
+  it("includes paths only for active, authorized documents on lists that ask for them", async () => {
+    const scope = await setupMappingScope();
+    const caller = callerFromIdentity(owner);
+    const uow = new MariaDbUnitOfWork(pool);
+    const queries = new KnowledgeQueryServiceImpl(uow);
+    const source = { id: scope.managedSourceId, workspaceId: scope.workspaceId };
+    const sourcePath = "docs/會議.md";
+    const { documentId } = await uow.run(repositories => bindSourceProjection(repositories, source).projectDocument(caller, {
+      sourceId: source.id, parentId: scope.managedFolderId, title: "Minutes", markdown: "body", metadata: {},
+      mapping: { sourceEntryId: uuidv7(), externalId: null, sourcePath },
+    }));
+    const options = { includeArchived: true, includeSourcePaths: true };
+    const before = await queries.listDocumentSummaries(caller, scope.workspaceId);
+    expect(before).toHaveLength(1);
+    expect(before[0]).not.toHaveProperty("sourcePath");
+    await expect(queries.listDocumentSummaries(caller, scope.workspaceId, options))
+      .resolves.toEqual([{ ...before[0], sourcePath }]);
+    await expect(queries.listDocumentSummaries(callerFromIdentity(outsider), scope.workspaceId, options))
+      .rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+    await uow.run(repositories => bindSourceProjection(repositories, source).archiveProjectedDocument(caller, documentId));
+    const archived = await queries.listDocumentSummaries(caller, scope.workspaceId, options);
+    expect(archived[0]).toMatchObject({ documentId, status: "ARCHIVED" });
+    expect(archived[0]).not.toHaveProperty("sourcePath");
+  });
+
   it("keeps stable folder/document mappings across locator path changes", async () => {
     const scope = await setupMappingScope();
     const caller = callerFromIdentity(owner);

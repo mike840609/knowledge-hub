@@ -99,7 +99,7 @@ type Candidate = {
   depth: number;
 };
 
-function rank(left: Candidate, right: Candidate, originSourceId: string, written: string): number {
+function rank(left: Candidate, right: Candidate, originSourceId: string, written: string, key: string): number {
   const sameSource = Number(right.document.sourceId === originSourceId) - Number(left.document.sourceId === originSourceId);
   if (sameSource !== 0) return sameSource;
   // The title is stored case-sensitively, so a link that spells it exactly is
@@ -107,12 +107,21 @@ function rank(left: Candidate, right: Candidate, originSourceId: string, written
   const exact = (candidate: Candidate) => Number(candidate.document.title === written || candidate.stem === written);
   const exactMatch = exact(right) - exact(left);
   if (exactMatch !== 0) return exactMatch;
-  const titleFirst = Number(right.titleKey === normalizeLinkKey(written)) - Number(left.titleKey === normalizeLinkKey(written));
+  const titleFirst = Number(right.titleKey === key) - Number(left.titleKey === key);
   if (titleFirst !== 0) return titleFirst;
   if (left.depth !== right.depth) return left.depth - right.depth;
   const older = left.document.createdAt.getTime() - right.document.createdAt.getTime();
   if (older !== 0) return older;
   return left.document.documentId < right.document.documentId ? -1 : left.document.documentId > right.document.documentId ? 1 : 0;
+}
+
+/** Only the winner is needed. Keep the first on ties, as in a stable sort. */
+function bestMatch(candidates: Candidate[], sourceId: string, written: string, key: string): Candidate {
+  let best = candidates[0];
+  for (let i = 1; i < candidates.length; i++) {
+    if (rank(candidates[i], best, sourceId, written, key) < 0) best = candidates[i];
+  }
+  return best;
 }
 
 /**
@@ -132,7 +141,7 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
   const index = (key: string, candidate: Candidate) => {
     const bucket = byName.get(key);
     if (!bucket) byName.set(key, [candidate]);
-    else if (!bucket.includes(candidate)) bucket.push(candidate);
+    else bucket.push(candidate);
   };
 
   for (const document of catalog) {
@@ -149,7 +158,7 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
     };
     index(candidate.titleKey, candidate);
     if (path !== null) {
-      index(candidate.stemKey, candidate);
+      if (candidate.stemKey !== candidate.titleKey) index(candidate.stemKey, candidate);
       byExactPath.set(`${document.sourceId}\0${path}`, candidate);
       const folded = `${document.sourceId}\0${normalizeLinkKey(path)}`;
       const bucket = byFoldedPath.get(folded);
@@ -158,6 +167,9 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
     }
   }
 
+  // Ranking a repeated, ambiguous name depends on its exact spelling and
+  // source, never the origin's directory. Keep only ids in this resolver.
+  const winners = new Map<string, string>();
   const resolveWiki = (target: string, origin: LinkOrigin): LinkResolution => {
     const written = stripMarkdownExtension(target.trim());
     const explicit = DOCUMENT_WIKI_TARGET.exec(written);
@@ -183,8 +195,14 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
       candidates = byName.get(key) ?? [];
     }
     if (candidates.length === 0) return { status: "UNRESOLVED" };
-    const best = [...candidates].sort((left, right) => rank(left, right, origin.sourceId, written))[0];
-    return { status: "RESOLVED", documentId: best.document.documentId, ambiguousWith: candidates.length - 1 };
+    if (candidates.length === 1) return { status: "RESOLVED", documentId: candidates[0].document.documentId, ambiguousWith: 0 };
+    const lookup = `${origin.sourceId}\0${written}`;
+    let documentId = winners.get(lookup);
+    if (documentId === undefined) {
+      documentId = bestMatch(candidates, origin.sourceId, written, key).document.documentId;
+      winners.set(lookup, documentId);
+    }
+    return { status: "RESOLVED", documentId, ambiguousWith: candidates.length - 1 };
   };
 
   const resolvePath = (target: string, origin: LinkOrigin): LinkResolution => {
@@ -195,9 +213,10 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
     if (path === null) return { status: "UNRESOLVED" };
     const exact = byExactPath.get(`${origin.sourceId}\0${path}`);
     if (exact) return { status: "RESOLVED", documentId: exact.document.documentId, ambiguousWith: 0 };
-    const folded = byFoldedPath.get(`${origin.sourceId}\0${normalizeLinkKey(path)}`);
+    const key = normalizeLinkKey(path);
+    const folded = byFoldedPath.get(`${origin.sourceId}\0${key}`);
     if (!folded || folded.length === 0) return { status: "UNRESOLVED" };
-    const best = [...folded].sort((left, right) => rank(left, right, origin.sourceId, path))[0];
+    const best = bestMatch(folded, origin.sourceId, path, key);
     return { status: "RESOLVED", documentId: best.document.documentId, ambiguousWith: folded.length - 1 };
   };
 

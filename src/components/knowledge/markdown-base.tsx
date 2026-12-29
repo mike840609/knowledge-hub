@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { AnchorHTMLAttributes, ComponentProps, ComponentType, DetailedHTMLProps, ImgHTMLAttributes, ReactNode } from "react";
+import { ReaderParagraphs, type ParagraphRun } from "./reader-paragraphs";
 import { MarkdownTable } from "./markdown-table";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -34,16 +35,48 @@ const ReaderTable = ({ children, id }: { children?: ReactNode; id?: string }) =>
 // and editor don't compete with thousands of DOM insertions on a direct visit.
 // The group is a keyed fragment. It adds no element to the page.
 const GROUP = "kh-reader-group";
-const groupComponents = { [GROUP]: ({ children }: { children?: ReactNode }) => <>{children}</> };
+type Group = Element & { data?: { paragraphs?: ParagraphRun } };
+function ReaderGroup({ children, node }: { children?: ReactNode; node?: Group }) {
+  const paragraphs = node?.data?.paragraphs;
+  return paragraphs ? <ReaderParagraphs {...paragraphs} /> : children;
+}
+const groupComponents = { [GROUP]: ReaderGroup };
+
+// Inspect the final, transformed tree. Keep the ordinary elements for any
+// link, block ID, rich text, HTML, non-sequential review path or odd separator.
+function paragraphRun(nodes: Root["children"], start: number): ParagraphRun | undefined {
+  let first = 0;
+  const lines: string[] = [];
+  for (let i = start; i < nodes.length && lines.length < 128; i += 2) {
+    const p = nodes[i];
+    const separator = nodes[i + 1];
+    if (p.type !== "element" || p.tagName !== "p" || Object.keys(p.properties).length !== 1 ||
+      p.children.length !== 1 || p.children[0].type !== "text" ||
+      (separator && (separator.type !== "text" || separator.value !== "\n"))) break;
+    const path = p.properties["data-review-path"];
+    if (!lines.length) first = Number(path);
+    if (!Number.isSafeInteger(first) || path !== String(first + lines.length)) break;
+    lines.push(p.children[0].value);
+  }
+  if (lines.length < 16) return;
+  return { first, lines, trailing: start + 2 * lines.length <= nodes.length };
+}
 
 function rehypeReaderGroups() {
   return (root: Root) => {
     const nodes = root.children;
     if (nodes.length < 256 || !nodes.every(node => node.type !== "doctype")) return;
-    const groups: Element[] = [];
-    // Usually 16 blocks and the newlines between them.
-    for (let start = 0; start < nodes.length; start += 32) {
-      groups.push({ type: "element", tagName: GROUP, properties: {}, children: nodes.slice(start, start + 32) });
+    const groups: Group[] = [];
+    for (let start = 0; start < nodes.length;) {
+      const paragraphs = paragraphRun(nodes, start);
+      if (paragraphs) {
+        groups.push({ type: "element", tagName: GROUP, properties: {}, children: [], data: { paragraphs } });
+        start += paragraphs.lines.length * 2;
+      } else {
+        // Usually 16 blocks and the newlines between them.
+        groups.push({ type: "element", tagName: GROUP, properties: {}, children: nodes.slice(start, start + 32) });
+        start += 32;
+      }
     }
     root.children = groups;
   };
@@ -60,8 +93,10 @@ function isExternalHref(href: string): boolean {
  * the English default.
  */
 function contentLanguage(markdown: string): string | undefined {
-  const cjk = (markdown.match(/[\u3400-\u9fff]/g) ?? []).length;
-  return cjk >= 20 ? "zh" : undefined;
+  let count = 0;
+  const cjk = /[\u3400-\u9fff]/g;
+  while (cjk.test(markdown)) if (++count === 20) return "zh";
+  return undefined;
 }
 
 type AnchorProps = DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorElement>, HTMLAnchorElement> & {

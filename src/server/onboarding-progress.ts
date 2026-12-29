@@ -1,5 +1,7 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { PersonalPreferencesService } from "@/modules/personal/application/personal-preferences-service";
+import { FRESHNESS_KEY } from "@/modules/personal/application/knowledge-freshness";
+import { ONBOARDING_KEY } from "@/modules/personal/domain/onboarding";
 import { DomainError } from "@/shared/domain/errors";
 
 export const onboardingSteps = ["read", "search", "context"] as const;
@@ -8,9 +10,21 @@ export type OnboardingProgress = Record<OnboardingStep, boolean>;
 type Preferences = Pick<PersonalPreferencesService, "get" | "put">;
 const key = (step: OnboardingStep) => `prefs:onboarding-${step}`;
 
-export async function getOnboardingProgress(preferences: Preferences, caller: CallerContext, workspaceId: string): Promise<OnboardingProgress> {
-  const values = await Promise.all(onboardingSteps.map(step => preferences.get(caller, workspaceId, key(step))));
-  return { read: values[0].value?.completed === true, search: values[1].value?.completed === true, context: values[2].value?.completed === true };
+/** Home needs these five owner settings together. Each still has its own version for writes. */
+export async function getHomePreferences(
+  preferences: Pick<PersonalPreferencesService, "getMany">,
+  caller: CallerContext,
+  workspaceId: string,
+) {
+  const [freshness, enrolment, read, search, context] = await preferences.getMany(caller, workspaceId, [
+    FRESHNESS_KEY, ONBOARDING_KEY, key("read"), key("search"), key("context"),
+  ]);
+  const progress: OnboardingProgress = {
+    read: read.value?.completed === true,
+    search: search.value?.completed === true,
+    context: context.value?.completed === true,
+  };
+  return { freshness, enrolment, progress };
 }
 
 /** Called only after a successful trusted operation. Each step has its own CAS key. */

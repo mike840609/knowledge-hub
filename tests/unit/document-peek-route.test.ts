@@ -6,6 +6,7 @@ const injected = vi.hoisted(() => ({
   getDocument: vi.fn(),
   getSource: vi.fn(),
   getDocumentLinks: vi.fn(),
+  getDocumentOutgoing: vi.fn(),
   listLinkTargets: vi.fn(),
   getKnowledgeExplorerModel: vi.fn(),
   getWorkspaceShellModel: vi.fn(),
@@ -14,7 +15,7 @@ vi.mock("@/server/composition", () => ({
   applicationServices: () => ({
     establishTrustedCaller: async () => ({ caller: injected.caller }),
     queries: { getDocument: injected.getDocument, getSource: injected.getSource },
-    links: { getDocumentLinks: injected.getDocumentLinks, listLinkTargets: injected.listLinkTargets },
+    links: { getDocumentLinks: injected.getDocumentLinks, getDocumentOutgoing: injected.getDocumentOutgoing, listLinkTargets: injected.listLinkTargets },
   }),
 }));
 vi.mock("@/server/knowledge-read", () => ({
@@ -32,6 +33,7 @@ beforeEach(() => {
   injected.getDocument.mockReset();
   injected.getSource.mockReset();
   injected.getDocumentLinks.mockReset();
+  injected.getDocumentOutgoing.mockReset();
   injected.listLinkTargets.mockReset();
   injected.getKnowledgeExplorerModel.mockReset();
   injected.getWorkspaceShellModel.mockReset();
@@ -402,6 +404,7 @@ it("builds the breadcrumb through folders to the document title", async () => {
   });
   injected.getWorkspaceShellModel.mockResolvedValue(personalWriterShell());
   const body = await (await request("d3")).json();
+  expect(injected.getKnowledgeExplorerModel).toHaveBeenCalledWith("w1", "s1", { includeArchived: true, pathToDocumentId: "d3" });
   expect(body.breadcrumb).toEqual([
     { label: "Notes", href: "/w/w1/knowledge/s1" },
     { label: "Projects" },
@@ -467,6 +470,23 @@ it("falls back to closed header facts when explorer and shell are unavailable", 
   expect(body.syncHref).toBeNull();
   expect(body.canShare).toBe(false);
   expect(body.status).toBe("ACTIVE");
+});
+
+it("reads only outgoing links for Inbox and discards a different workspace's links", async () => {
+  injected.getDocument.mockResolvedValue({
+    documentId: "d1", sourceId: "s1", workspaceId: "w1", status: "ACTIVE",
+    currentRevision: { id: "r1", title: "Guide", markdown: "Read [[Intro]].", createdAt: CREATED_AT },
+  });
+  injected.getSource.mockResolvedValue({ id: "s1", status: "ACTIVE", ownership: "HUB_MANAGED" });
+  const links = { documentId: "d1", workspaceId: "w1", outgoing: [{ target: "Intro" }] };
+  const read = async () => (await GET(new Request("http://hub.test/api/documents/d1/peek?brief&links=outgoing"),
+    { params: Promise.resolve({ documentId: "d1" }) })).json();
+  injected.getDocumentOutgoing.mockResolvedValueOnce(links).mockResolvedValueOnce({ ...links, workspaceId: "other" });
+  expect((await read()).linkView).toEqual(links);
+  expect((await read()).linkView).toBeNull();
+  expect(injected.getDocumentOutgoing).toHaveBeenCalledWith(injected.caller, "d1");
+  expect(injected.getDocumentLinks).not.toHaveBeenCalled();
+  expect(injected.getKnowledgeExplorerModel).not.toHaveBeenCalled();
 });
 
 it("?brief reads the document, archived too, without the header's facts", async () => {
