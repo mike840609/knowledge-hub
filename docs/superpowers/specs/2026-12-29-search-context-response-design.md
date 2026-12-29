@@ -1,0 +1,17 @@
+# Search and Copy for Agent response time
+
+Baseline: `6af297f4` (PR #603). The earlier desktop measurements showed variable response times on both populated lists. Measure each request through the end of the body, including server rendering. Report the median and p95 from alternating warm requests against the same personal workspace. Check fresh processes, reverse the ports and include simultaneous requests. Use SQL and CPU traces in separate runs.
+
+## Search
+
+Keep the trusted caller, visible workspace, search capability and service read checks. Rank narrow rows and count all eligible matches before pagination. Resolve captions and excerpts only on the bounded page. A file has its imported path, a root document needs no folder lookup, and a nested document has its path only through folders in its source. Preserve the five-second statement limit, literal and phrase matching, title ranking, filters, sort order, totals, clipping and archive rules. The palette needs eight rows without totals.
+
+## Copy for Agent
+
+Opening the chooser should read the active titles, sources and paths it actually offers. Avoid sorting long text in a temporary table on disk. Preserve current revision order including ties and the selection-first rule. Keep all choices available for immediate local filtering with the first 100 rows shown. The desktop keyboard, tooltip, preview and copy flows must stay usable.
+
+When assembling a bundle, verify each selected document in the requested active personal workspace and check its active ancestry before reading content. Only selected documents can contribute outgoing links. Resolve those against the entire eligible catalog so that an existing but unselected target cannot become a missing link. The neighbourhood picker still needs incoming links and uses the full local graph. Preserve saved revision references, discussions and visibility, link counts, selection order, and the 256 KiB UTF-8 bound with the existing map fallback. No data or authorization result should be cached across requests.
+
+## Checks
+
+Compare the HTML and hydrated desktop lists including the results of a search, a selection beyond the first 100 documents, the associated preview, and a neighbourhood. Compare generated Markdown and quick search responses against the baseline. Include permission, cross-workspace, archive, missing-link, ordering, overflow and discussion cases in the test run.
