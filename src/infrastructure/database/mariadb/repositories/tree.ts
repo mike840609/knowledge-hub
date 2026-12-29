@@ -36,6 +36,23 @@ function placeholders(count: number): string {
   return Array(count).fill("?").join(", ");
 }
 
+// Anchor and walk inside the same source. Both the share check and the
+// breadcrumb need the same bounded chain through potentially archived folders.
+function documentChains(documentIds: readonly string[], sourceId: string) {
+  return {
+    sql: `WITH RECURSIVE chains (root, id, parent_id, source_id, node_type, status, name, depth) AS (
+      SELECT n.document_id, n.id, n.parent_id, n.source_id, n.node_type, n.status, n.name, 0
+      FROM knowledge_tree_nodes n
+      WHERE n.document_id IN (${placeholders(documentIds.length)}) AND n.source_id = ?
+      UNION ALL
+      SELECT chains.root, parent.id, parent.parent_id, parent.source_id, parent.node_type, parent.status, parent.name, chains.depth + 1
+      FROM knowledge_tree_nodes parent JOIN chains ON parent.id = chains.parent_id
+      WHERE parent.source_id = ? AND chains.depth < ?
+    )`,
+    params: [...documentIds, sourceId, sourceId, MAX_TREE_CHAIN_LENGTH - 1],
+  };
+}
+
 export class MariaDbTreeRepository implements TreeRepository {
   constructor(private readonly connection: QueryConnection) {}
 
@@ -152,21 +169,17 @@ export class MariaDbTreeRepository implements TreeRepository {
    * `id` differently, so revisit the tie-break before either changes.
    */
   async listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]> {
-    let ids: string[] = [];
-    if (pathToDocumentId !== undefined) {
-      const chains = await this.listChainsByDocumentIds([pathToDocumentId], sourceId);
-      ids = (chains.get(pathToDocumentId) ?? []).map(node => node.id);
-      if (!ids.length) return [];
-    }
+    const path = pathToDocumentId === undefined ? null : documentChains([pathToDocumentId], sourceId);
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
+      `${path?.sql ?? ""}
+       SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
        FROM knowledge_tree_nodes n
        LEFT JOIN knowledge_documents d ON d.id = n.document_id AND d.source_id = n.source_id
        LEFT JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
 
-       WHERE n.source_id = ? ${ids.length ? `AND n.id IN (${placeholders(ids.length)})` : ""}
+       WHERE n.source_id = ?${path ? " AND n.id IN (SELECT id FROM chains)" : ""}
        ORDER BY n.parent_id, n.position, n.id`,
-      [sourceId, ...ids],
+      [...(path?.params ?? []), sourceId],
     );
     return rows.map((row) => ({ ...mapNode(row), ...untitledOf(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
   }
@@ -267,19 +280,11 @@ export class MariaDbTreeRepository implements TreeRepository {
   async listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>> {
     const chains = new Map<string, TreeChainNode[]>();
     for (let start = 0; start < documentIds.length; start += DOCUMENT_ID_CHUNK) {
-      const batch = documentIds.slice(start, start + DOCUMENT_ID_CHUNK);
+      const query = documentChains(documentIds.slice(start, start + DOCUMENT_ID_CHUNK), sourceId);
       const rows = await this.connection.query<DbRow[]>(
-        `WITH RECURSIVE chains (root, id, parent_id, source_id, node_type, status, name, depth) AS (
-           SELECT n.document_id, n.id, n.parent_id, n.source_id, n.node_type, n.status, n.name, 0
-           FROM knowledge_tree_nodes n
-           WHERE n.document_id IN (${placeholders(batch.length)}) AND n.source_id = ?
-           UNION ALL
-           SELECT chains.root, parent.id, parent.parent_id, parent.source_id, parent.node_type, parent.status, parent.name, chains.depth + 1
-           FROM knowledge_tree_nodes parent JOIN chains ON parent.id = chains.parent_id
-           WHERE parent.source_id = ? AND chains.depth < ?
-         )
+        `${query.sql}
          SELECT root, id, parent_id, source_id, node_type, status, name FROM chains ORDER BY root, depth`,
-        [...batch, sourceId, sourceId, MAX_TREE_CHAIN_LENGTH - 1],
+        query.params,
       );
       for (const row of rows) {
         const root = String(row.root);
