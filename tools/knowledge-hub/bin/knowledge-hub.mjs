@@ -6,9 +6,21 @@ import { installAgent } from "../src/install-agent.mjs";
 import { runRead, runSearch } from "../src/read.mjs";
 import { runDocAttach, runDocList, runDocNew, runDocPull, runDocUpdate } from "../src/doc.mjs";
 
-const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "codex", "force"]);
+// Check names before consuming a value. A typo must never select the
+// default profile or turn a client-specific install into a full install.
+const PROFILE = ["profile", "profile-b64"];
+const VALUES_BY_COMMAND = {
+  configure: ["hub-url", "binding-id", "rotate", "token", "from", "profile"],
+  export: ["task", "retry", "discard", ...PROFILE],
+  doc: ["file", "title", "agent", "base", "doc", "out", ...PROFILE],
+  "install-agent": [],
+};
+
 // `--task` is a value flag on export and a boolean on read.
 const BOOLEAN_BY_COMMAND = {
+  configure: new Set(["allow-insecure-localhost"]),
+  export: new Set(["new"]),
+  "install-agent": new Set(["claude", "opencode", "codex", "force"]),
   search: new Set(["tasks", "json"]),
   read: new Set(["task", "batch", "json"]),
   feedback: new Set(["all", "json"]),
@@ -33,9 +45,9 @@ function parse(args, command, positionals) {
     const name = arg.slice(2);
     // `--token=<secret>` must not come back in an error message.
     if (name.includes("=")) throw new UsageError("Write flags as --name value, not --name=value.");
-    if (name === "json" && !BOOLEAN_BY_COMMAND[command]?.has(name)) throw new UsageError(`${command} does not take --json.`);
-    if (BOOLEAN.has(name) || BOOLEAN_BY_COMMAND[command]?.has(name)) flags[name] = true;
+    if (BOOLEAN_BY_COMMAND[command].has(name)) flags[name] = true;
     else {
+      if (!(VALUES_BY_COMMAND[command] ?? PROFILE).includes(name)) throw new UsageError(`${command} does not take --${name}.`);
       const value = args[index + 1];
       if (value === undefined || value.startsWith("--")) throw new UsageError(`--${name} needs a value.`);
       flags[name] = value;
@@ -75,9 +87,6 @@ async function main() {
     if (command === "read") {
       const refs = [];
       const flags = parse(rest, command, refs);
-      for (const name of Object.keys(flags)) {
-        if (!["task", "batch", "json", "profile", "profile-b64"].includes(name)) throw new UsageError(`read does not take --${name}.`);
-      }
       if (flags.batch) {
         if (flags.task || refs.length < 2 || refs.length > 20) {
           throw new UsageError("Use: knowledge-hub read --batch <path-or-id> <path-or-id> ... (2–20 documents)");

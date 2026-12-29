@@ -1,11 +1,10 @@
 # Task export setup
 
-Save a task you finished with Claude Code, OpenCode or Codex as a task result in your
-Knowledge Hub My Space. The export goes through one restricted binding: it can
-add task results to, read the active documents and task results of, and create
-and update documents in the `Agent Documents` Source of, only your own My Space; it cannot
-change any other document. Nothing is sent unless you ask for it (`/hub-export`,
-`/hub-push`).
+To save a finished task in Knowledge Hub, type `$hub-export` in Codex or
+`/hub-export` in Claude Code or OpenCode. Each machine uses a binding to your
+own My Space. It lets the agent save task results and read active documents
+and task results there. It can create and update documents only in the
+**Agent Documents** source. Run a skill explicitly to start each action.
 
 [English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Knowledge Hub](../README.md)
 
@@ -19,7 +18,9 @@ For existing bindings, reinstall the CLI from your upgraded Hub, then run `knowl
 
 To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
-From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
+The original read-access notice still applies. Batch reads use the same permissions.
+
+> From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
 
 ## 1. Create a binding
 
@@ -115,7 +116,7 @@ You can also run every command below yourself, without an agent. The Agents page
 
 - `knowledge-hub search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
-  title, and an indented snippet; `No results.` is a normal answer and still
+  title, and an indented snippet. `No results.` is a normal answer and still
   exits 0. Document and task searches rank titles before taking the first 20
   hits. For example, `API` favors `Public API` over `Capital budget`. The
   Tasks page keeps its completion-time order.
@@ -128,8 +129,8 @@ You can also run every command below yourself, without an agent. The Agents page
   document or a bundle over 256 KiB yields no content. Use IDs for long paths.
   Put `--` after the flags if a path starts with dashes.
 - `knowledge-hub status` reads this machine's local configuration only. It
-  contacts nothing and prints no secret; exit 0 means a binding and its token are
-  present.
+  makes no requests and prints no secret. Exit 0 means a binding and its token
+  are present.
 
 For scripts, add `--json` to `search`, `read`, `feedback`, `doc list` or `status`.
 On exit 0, stdout contains a single JSON object. On failure, stdout stays
@@ -150,7 +151,9 @@ knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status
 ```
 
-Add `--profile <name>` to any of them for a second binding on this machine.
+Add `--profile <name>` to use another binding on this machine. An unknown
+flag stops the command with exit 2. To search for a literal flag, put it
+after `--`, as in `knowledge-hub search --json -- --retry`.
 
 A search or read that does not go through exits with the same code meanings as
 an export:

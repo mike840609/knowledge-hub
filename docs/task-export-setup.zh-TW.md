@@ -1,7 +1,8 @@
 # 任務匯出設定
 
-把用 Claude Code、OpenCode 或 Codex 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
-匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Documents」來源中建立與更新文件，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-push`）才會送出。
+在 Codex 輸入 `$hub-export`，或在 Claude Code、OpenCode 輸入 `/hub-export`，就能將已完成的任務存到 Knowledge Hub。
+每台機器透過一個 binding 連到你自己的 My Space，讓代理儲存任務結果、讀取使用中的文件與任務結果。
+代理只能在「Agent Documents」來源建立與更新文件。每次操作都由你主動呼叫技能。
 
 [English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [文件](README.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md)
 
@@ -15,7 +16,9 @@
 
 要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
-從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。若要完全停止某把 token 的讀取，請到 Agents 頁撤銷它；撤銷也會一併停止匯出。
+批次讀取沿用原有權限。首次開放讀取時的升級說明仍然適用。
+
+> 從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。若要完全停止某把 token 的讀取，請到 Agents 頁撤銷它；撤銷也會一併停止匯出。
 
 ## 1. 建立 binding
 
@@ -99,8 +102,8 @@ Agent 會用 `/hub-search` 與 `/hub-read`（Codex 用 `$hub-search` 與 `$hub-r
   按指定順序讀取 2 至 20 份不同的文件。可混用路徑和 ID，輸出的 Markdown 不含討論。
   只要有文件找不到、路徑有多個符合項目、重複指定同一份文件，或整批超過 256 KiB，
   就不會輸出任何內容。路徑過長時可改用 ID。路徑以連字號開頭時，在所有旗標後加上 `--`。
-- `knowledge-hub status` 只讀取這台機器的本機設定。它不連線、不印出密鑰；結束碼 0
-  表示 binding 與它的 token 都存在。
+- `knowledge-hub status` 只檢查本機設定，過程中不會連線或印出密鑰。
+  結束碼 0 表示 binding 與它的 token 都存在。
 
 若要讓程式解析，可在 `search`、`read`、`feedback`、`doc list` 或 `status` 加上 `--json`。
 結束碼為 0 時，標準輸出只有一個 JSON 物件。失敗時標準輸出為空，錯誤訊息會寫到 stderr。
@@ -121,7 +124,8 @@ knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status
 ```
 
-同一台機器上的第二個 binding，請在任一指令加上 `--profile <name>`。
+要使用這台機器上的另一個 binding，請加上 `--profile <name>`。遇到無法辨識的旗標時，指令會以結束碼 2 停止。
+若搜尋內容本身是旗標，請放在 `--` 後面，例如 `knowledge-hub search --json -- --retry`。
 
 搜尋或讀取沒有成功時，結束碼的意義和匯出相同：
 

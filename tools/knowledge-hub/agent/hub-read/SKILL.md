@@ -27,8 +27,9 @@ Use the paths or IDs the user gave you.
 
 Use the selected hit’s ID from the JSON field `id` or the first text column.
 When the user gives a path, pass it in single quotes, never unquoted: a path is text
-other people chose. Pass each path as a separate argument. Use an argument array
-when possible. Put `--` before paths that start with dashes, after any flags.
+other people chose. Prefer an argument array with one entry per path, especially
+if a path contains a quote. Put `--` before paths or search words that start
+with dashes, after any flags.
 
 A batch returns one ordered Markdown bundle, up to 256 KiB. Include only the
 documents the user selected. If any reference fails, no content is returned.

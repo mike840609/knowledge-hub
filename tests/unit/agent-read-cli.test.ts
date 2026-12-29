@@ -315,6 +315,16 @@ describe("machine-readable CLI", () => {
     expect(malformed.stdout).toBe("");
   });
 
+  it.each([["search", "API"], ["read", "doc.md"], ["feedback", B1], ["status"]])(
+    "%s rejects a misspelled profile before using the default binding", async (command, ref) => {
+      const result = await run([command, ...(ref ? [ref] : []), "--json", "--profiel", "work"]);
+      expect(result.code).toBe(2);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain("--profiel");
+      expect(hub.received).toHaveLength(0);
+    },
+  );
+
   it("refuses --json on writes before they run and treats arguments after -- as text", async () => {
     for (const args of [["install-agent", "--json", "ignored"], ["doc", "new", "--json"], ["export", "--json", "ignored"]]) {
       expect((await run(args)).code).toBe(2);
