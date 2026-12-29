@@ -1,4 +1,4 @@
-import type { ExtractedLink, LinkKind } from "./document-links";
+import type { LinkKind } from "./document-links";
 import {
   buildLinkResolver,
   normalizeLinkKey,
@@ -6,7 +6,7 @@ import {
   type LinkResolution,
   type LinkResolver,
 } from "./link-resolution";
-import type { IndexedDocumentLinks } from "../ports/document-link-repository";
+import type { IndexedDocumentLinks, IndexedLink } from "../ports/document-link-repository";
 
 /** Bounds of a graph a browser can draw and a person can read (spec §10). */
 export const GRAPH_NODE_LIMIT = 1000;
@@ -24,7 +24,7 @@ export function linkLookupKey(kind: LinkKind, target: string): string {
 
 export type ResolvedEdge = {
   from: string;
-  link: ExtractedLink;
+  link: IndexedLink;
   resolution: LinkResolution;
 };
 

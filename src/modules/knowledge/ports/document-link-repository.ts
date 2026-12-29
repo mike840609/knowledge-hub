@@ -2,10 +2,13 @@ import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { ExtractedLink } from "../domain/document-links";
 import type { CatalogDocument } from "../domain/link-resolution";
 
-/** The valid outgoing edges of one document. */
+/** A graph or a title lookup has no use for a link's display text or fragment. */
+export type IndexedLink = Pick<ExtractedLink, "kind" | "target" | "line" | "ordinal">;
+
+/** The valid outgoing edges of one document, in order of appearance. */
 export type IndexedDocumentLinks = {
   documentId: string;
-  links: ExtractedLink[];
+  links: IndexedLink[];
 };
 
 /**

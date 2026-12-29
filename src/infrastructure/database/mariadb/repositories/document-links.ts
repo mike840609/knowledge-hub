@@ -7,6 +7,7 @@ import type { CatalogDocument } from "@/modules/knowledge/domain/link-resolution
 import type {
   DocumentLinkRepository,
   IndexedDocumentLinks,
+  IndexedLink,
   LinkIndexState,
   LinkTargetRow,
 } from "@/modules/knowledge/ports/document-link-repository";
@@ -183,25 +184,20 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
 
   async loadValidEdges(workspaceId: string): Promise<IndexedDocumentLinks[]> {
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT l.document_id AS document_id, l.ordinal AS ordinal, l.link_kind AS link_kind, l.target_text AS target_text,
-              l.target_fragment AS target_fragment, l.display_text AS display_text, l.line_no AS line_no
+      `SELECT l.document_id, l.ordinal, l.link_kind, l.target_text, l.line_no
        FROM knowledge_document_links l
        JOIN knowledge_link_index i ON i.document_id = l.document_id
        JOIN knowledge_documents d ON d.id = l.document_id AND d.current_revision_id = i.revision_id
        JOIN knowledge_sources s ON s.id = d.source_id
-       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND i.extractor_version = ?
-       ORDER BY l.document_id, l.ordinal`,
+       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND i.extractor_version = ?`,
       [workspaceId, LINK_EXTRACTOR_VERSION],
     );
-    const byDocument = new Map<string, ExtractedLink[]>();
+    const byDocument = new Map<string, IndexedLink[]>();
     for (const row of rows) {
       const documentId = String(row.document_id);
-      const link: ExtractedLink = {
+      const link: IndexedLink = {
         kind: String(row.link_kind) as LinkKind,
         target: asRequiredString(row.target_text, "link target"),
-        fragment:
-          row.target_fragment === null ? null : String(row.target_fragment),
-        display: row.display_text === null ? null : String(row.display_text),
         line: asNumber(row.line_no, "link line"),
         ordinal: asNumber(row.ordinal, "link ordinal"),
       };
@@ -209,9 +205,12 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
       if (bucket) bucket.push(link);
       else byDocument.set(documentId, [link]);
     }
-    return [...byDocument].map(([documentId, links]) => ({
+    // A global ORDER BY on this join materializes a temporary table and
+    // sorts every edge. Keep the same UUIDv7 and ordinal order within the
+    // smaller groups. It controls which spelling of an unresolved name wins.
+    return [...byDocument.keys()].sort().map(documentId => ({
       documentId,
-      links,
+      links: byDocument.get(documentId)!.sort((a, b) => a.ordinal - b.ordinal),
     }));
   }
 
