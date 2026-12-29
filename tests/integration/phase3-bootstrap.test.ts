@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -289,6 +289,43 @@ async function personalCountForOwner(ownerId: string): Promise<number> {
 }
 
 describe("Phase 3 trusted caller bootstrap (Task 7)", () => {
+  it("keeps returning callers read-only and commits changes before handing out a synced identity", async () => {
+    await runMigrations(db(), migrations);
+    const unitOfWork = new MariaDbUnitOfWork(db());
+    const write = vi.spyOn(unitOfWork, "run");
+    const identity = { id: uuidv7(), emp_id: "BOOT-1", name: "Reader", org_code: "RD" };
+    const enter = () => establishTrustedCaller({
+      provider: {
+        getCurrentIdentity: async () => ({ ...identity }),
+        getCurrentClaims: async () => ({
+          externalIdentity: { ...identity, provider: "local", subject: identity.id, account: null, name_en: null },
+          refreshedAt: new Date(),
+        }),
+      },
+      resolver: new HubIdentityResolver(unitOfWork),
+      personalWorkspaces: new PersonalWorkspaceService(unitOfWork),
+      unitOfWork,
+      usesDirectIdentity: true,
+    });
+
+    const first = await enter();
+    write.mockClear();
+    const again = await enter();
+    expect(again.personalWorkspace.id).toBe(first.personalWorkspace.id);
+    expect(again.caller.identitySynced).toBe(true);
+    expect(write).not.toHaveBeenCalled();
+
+    identity.name = "Updated name";
+    identity.org_code = "OPS";
+    await enter();
+    expect(write).toHaveBeenCalledOnce();
+    const saved = () => unitOfWork.read(r => r.users.findById(identity.id));
+    expect(await saved()).toEqual(identity);
+    identity.emp_id = "BOOT-2";
+    await expect(enter()).rejects.toThrow(/employee id/i);
+    expect((await saved())?.emp_id).toBe("BOOT-1");
+  });
+
   it("10. claims resolve to a new UUIDv7 Hub user, persist only the resolver output, and provision My Space", async () => {
     // Canonical provisioning records membership provenance (009 columns),
     // so this 008-provisioned database advances to the full manifest first

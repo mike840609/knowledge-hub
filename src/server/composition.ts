@@ -115,9 +115,8 @@ export function buildApplicationServices(databasePool: Pool, options: {
       rolloutHubUserIds,
     });
   let readiness: Promise<ProductionReadinessSummary> | undefined;
-  // One identity per server render: the layouts and the page each ask, and
-  // every ask is two transactions. This remembers who is asking, never what
-  // they may do — each service call still checks policy. Outside a render
+  // The layouts and the page share one identity per server render. Each
+  // service call still checks policy independently. Outside a render
   // (route handlers, scripts, tests) React calls straight through.
   const establishTrustedCaller = cache(async () => {
     // Company traffic cannot bypass the startup gate. Cache success for this

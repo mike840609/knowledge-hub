@@ -12,6 +12,7 @@ export type TrustedCallerRepositories = {
 };
 
 export interface TrustedCallerUnitOfWork {
+  read<T>(work: (repositories: TrustedCallerRepositories) => Promise<T>): Promise<T>;
   run<T>(work: (repositories: TrustedCallerRepositories) => Promise<T>): Promise<T>;
 }
 
@@ -50,12 +51,19 @@ export async function establishTrustedCaller(dependencies: TrustedCallerDependen
   const identity = dependencies.usesDirectIdentity
     ? await dependencies.provider.getCurrentIdentity()
     : await dependencies.resolver.resolve(claims.externalIdentity);
-  await dependencies.unitOfWork.run((repositories) => repositories.users.upsertIdentity(identity));
+  // Check the resolved Hub row on every request. Both id and emp_id are
+  // unique. An exact match already satisfies the upsert, without a second
+  // index lookup or a transaction. Keep all conflict checks on any change.
+  const stored = await dependencies.unitOfWork.read(r => r.users.findById(identity.id));
+  if (!stored || stored.id !== identity.id || stored.emp_id !== identity.emp_id ||
+      stored.name !== identity.name || stored.org_code !== identity.org_code) {
+    await dependencies.unitOfWork.run(r => r.users.upsertIdentity(identity));
+  }
   const { workspace: personalWorkspace } = await dependencies.personalWorkspaces.ensurePersonalWorkspace(identity.id);
   const principal: AuthenticatedPrincipal = {
     identity,
     refreshedAt: claims.refreshedAt,
   };
-  // The upsert above has committed, and users are never deleted: services asked by this caller skip theirs.
+  // We read an exact match or committed the upsert. Services can skip their own identity sync.
   return { caller: { ...callerFromPrincipal(principal), identitySynced: true }, principal, identity, personalWorkspace };
 }
