@@ -1,6 +1,5 @@
 import type { Link, Nodes, Parents, Root, RootContent } from "mdast";
 import type {} from "mdast-util-to-hast";
-import { visit } from "unist-util-visit";
 import { STYLE_ATTRIBUTE, styleFromHtml } from "./inline-style";
 import { INLINE_HTML_TAG } from "./remark-known-html";
 import { decodeSummaryText, summaryHrefAllowed, summaryInner, summarySegments, type SummarySegment } from "./summary-html";
@@ -239,6 +238,15 @@ function pair(parent: Parents, read: (children: readonly RootContent[], index: n
   }
 }
 
+// Pair first, then walk the new children (including a details body).
+// These passes need no child indexes. Looking one up with indexOf at every
+// visit makes processing a long sequence of paragraphs quadratic.
+function walkParents(node: Nodes, apply: (parent: Parents) => void) {
+  if (!("children" in node)) return;
+  apply(node);
+  for (const child of node.children) walkParents(child, apply);
+}
+
 /**
  * The HTML the reader shows as what it means, beyond `<br>` and comments (`remark-known-html.ts`):
  * `<u>`, `<sub>`, `<sup>`, `<kbd>` and `<mark>` around the content of one paragraph, and
@@ -258,8 +266,7 @@ function pair(parent: Parents, read: (children: readonly RootContent[], index: n
  */
 export function remarkHtmlSubset() {
   return (tree: Root) => {
-    visit(tree, (node) => {
-      if (!("children" in node)) return;
+    walkParents(tree, (node) => {
       // A `<details>` holds blocks and sits among blocks; the inline tags hold a line's content and sit in one.
       pair(node, FLOW.has(node.type) || node.data?.hName === "div" ? detailsTag : inlineTag);
     });
@@ -269,13 +276,12 @@ export function remarkHtmlSubset() {
 /** The editor uses the same strict disclosure recognizer, without converting inline HTML. */
 export function remarkDetailsSubset() {
   return (tree: Root) => {
-    visit(tree, (node) => {
-      if (!("children" in node)) return;
+    walkParents(tree, (node) => {
       if (FLOW.has(node.type) || node.data?.hName === "div") pair(node, (children, index) => detailsTag(children, index, true));
       else pair(node, (children, index) => formatTag(children, index, true));
     });
-    visit(tree, node => {
-      if ("children" in node && node.data?.hName === "div") {
+    walkParents(tree, node => {
+      if (node.data?.hName === "div") {
         node.children = node.children.map(child => child.type === "html" ? { type: "paragraph", children: [child] } : child) as typeof node.children;
       }
     });
