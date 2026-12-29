@@ -22,7 +22,7 @@ export class PersonalWorkspaceService {
     if (typeof hubUserId !== "string" || hubUserId.length === 0) {
       throw new IdentityError("Personal workspace provisioning requires a Hub user id.");
     }
-    const existing = await this.unitOfWork.run((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
+    const existing = await this.unitOfWork.read((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
     if (existing) {
       assertProvisionedShape(existing);
       return { workspace: existing, created: false };
@@ -51,7 +51,7 @@ export class PersonalWorkspaceService {
     } catch (error) {
       if (error instanceof PersonalProvisioningUnavailableError) throw error;
       if (error instanceof IntegrityError) {
-        const winner = await this.unitOfWork.run((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
+        const winner = await this.unitOfWork.read((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
         if (winner) {
           assertProvisionedShape(winner);
           return { workspace: winner, created: false };
@@ -59,7 +59,7 @@ export class PersonalWorkspaceService {
       }
       throw error;
     }
-    const created = await this.unitOfWork.run((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
+    const created = await this.unitOfWork.read((repositories) => repositories.workspaces.findPersonalByOwnerUserId(hubUserId));
     if (!created) {
       throw new IntegrityError("Personal workspace provisioning committed but the workspace cannot be re-read.");
     }

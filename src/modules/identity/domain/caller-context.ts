@@ -4,7 +4,7 @@ import type { UserIdentity } from "./user-identity";
 export type CallerContext = {
   identity: UserIdentity;
   /**
-   * Set by the request bootstrap after it has committed this identity's upsert,
+   * Set by the request bootstrap after verifying or syncing the Hub user,
    * and by `AgentReadAccessService.authorize`, whose caller is built from the
    * users row itself. Says the Hub user row is in step with `identity`, so
    * services need not upsert it again; it says nothing about what the caller

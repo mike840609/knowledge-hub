@@ -116,3 +116,17 @@ describe("getSearchPageModel authorization (§7.1, §8)", () => {
     expect(model.timedOut).toBe(true);
   });
 });
+
+it("starts the authorized query without waiting on filter options", async () => {
+  const services = fakeServices({ search: vi.fn(async () => ({ hits: [], terms: [], page: 1, hasNext: false, tooLong: false })) });
+  vi.mocked(applicationServices).mockReturnValue(services);
+  let release!: (sources: []) => void;
+  vi.mocked(services.queries.listSources).mockReturnValue(new Promise<[]>(resolve => { release = resolve; }));
+  const page = getSearchPageModel(WORKSPACE_ID, baseInput);
+  try {
+    await vi.waitFor(() => expect(services.search.search).toHaveBeenCalledOnce());
+  } finally {
+    release([]);
+  }
+  expect((await page).sources).toEqual([]);
+});

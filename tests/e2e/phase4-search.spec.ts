@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures/test";
-import { personalWorkspaceId } from "./fixtures/my-space";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURES / BROWSER_FIXTURE_IDS.
 const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
@@ -182,7 +182,7 @@ test("without JavaScript the search form submits as a GET on Enter", async ({ br
 
 test("quick search opens a matching document by keyboard and labels copies by folder", async ({ page }) => {
   const workspaceId = await personalWorkspaceId(page);
-  const base = `/w/${workspaceId}`;
+  const { base, document } = mySpacePaths(workspaceId);
   const api = `/api/workspaces/${workspaceId}`;
   const stamp = Date.now();
   const title = `Roadmap ${stamp}`;
@@ -197,7 +197,7 @@ test("quick search opens a matching document by keyboard and labels copies by fo
     });
     expect(response.ok()).toBe(true);
     const { sourceId, documentId } = await response.json();
-    notes.push(`${base}/knowledge/${sourceId}/${documentId}`);
+    notes.push(document({ sourceId, documentId }));
   }
 
   await page.goto(notes[0]);

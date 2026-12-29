@@ -1,3 +1,4 @@
+import type { TreeChainNode } from "../domain/document-share-link";
 import { IntegrityError, InvalidParentError, TreeCycleError, TreeNodeNotFoundError } from "../domain/errors";
 import type { KnowledgeRepositories } from "../ports/unit-of-work";
 import type { TreeViewNode } from "../ports/tree-repository";
@@ -6,7 +7,7 @@ export async function assertActiveFolderAncestry(
   repositories: KnowledgeRepositories,
   sourceId: string,
   folderId: string,
-  preloadedNodes?: readonly TreeViewNode[],
+  preloadedNodes?: readonly TreeChainNode[],
 ): Promise<void> {
   const nodes = preloadedNodes ?? (await repositories.tree.listBySource(sourceId));
   const byId = new Map(nodes.map((node) => [node.id, node]));

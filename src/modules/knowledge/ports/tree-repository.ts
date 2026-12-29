@@ -1,3 +1,4 @@
+import type { CatalogDocument } from "../domain/link-resolution";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { TreeChainNode } from "../domain/document-share-link";
 import type { KnowledgeTreeNode } from "../domain/tree-node";
@@ -8,7 +9,7 @@ export type TreeViewNode = KnowledgeTreeNode & { title: string | null; untitled?
 export type DocumentSummaryOptions = {
   includeArchived?: boolean;
   excludeArchivedAncestors?: boolean;
-  /** Only Home and Copy for Agent display the path of an active document. */
+  /** Home displays the path of an active document. */
   includeSourcePaths?: boolean;
 };
 
@@ -26,7 +27,17 @@ export type DocumentSummary = {
 /** A document's current revision, without its body or metadata. */
 export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
 
+export type DocumentLocation = { documentId: string; sourceId: string };
+
+/** Only the fields shown or searched in the Copy for Agent picker. */
+export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
+
+/** Link resolution also needs creation time when the picker opens around a document. */
+export type ContextInventory = { choices: ContextChoice[]; catalog?: CatalogDocument[] };
+
 export interface TreeRepository {
+  /** Active, placed documents, by current revision time then document id. */
+  loadContextInventory(workspaceId: string, includeCatalog: boolean): Promise<ContextInventory>;
   /** Whether the workspace inventory contains a document, archived items included. */
   hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */
@@ -58,6 +69,8 @@ export interface TreeRepository {
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */
   listChain(nodeId: string): Promise<TreeChainNode[]>;
+  /** Batch a page of authorized documents across sources. Each chain stays in its own source. */
+  listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>>;
   /** Each named document's chain (its node, then parents upward), for many documents in few statements. */
   listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>>;
 }

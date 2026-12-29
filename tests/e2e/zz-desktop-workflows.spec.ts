@@ -308,3 +308,29 @@ test("a desktop document list prefetches the focused row without warming the ent
   await hits.last().click();
   await expect(page.locator("main [contenteditable=true]").first()).toContainText("Decisions for " + query, ROUND_TRIP);
 });
+
+test("the preview hint follows focus across rows and leaves with a filtered document", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspace = await personalWorkspaceId(page);
+  const key = unique("Hints");
+  for (const title of [`${key} A`, `${key} B`]) await save(page, workspace, title);
+  await page.goto(mySpacePaths(workspace).base + "/agent-context");
+  const find = page.getByLabel("Find documents");
+  await find.fill(key);
+  const list = page.getByRole("list", { name: "Documents for Agent" });
+  const buttons = list.getByRole("button", { name: /Open in side peek/ });
+  const hint = page.getByText("Open in side peek", { exact: true });
+  await expect(buttons).toHaveCount(2);
+  await find.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await expect(buttons.first()).toBeFocused();
+  await expect(hint).toBeVisible();
+  await expect(buttons.first()).toHaveAttribute("data-popup-open", "");
+  await buttons.last().focus();
+  await expect(buttons.last()).toHaveAttribute("data-popup-open", "");
+  await expect(buttons.first()).not.toHaveAttribute("data-popup-open");
+  await expect(hint).toHaveCount(1);
+  await find.fill(key + " missing");
+  await expect(buttons).toHaveCount(0);
+  await expect(hint).toHaveCount(0);
+});

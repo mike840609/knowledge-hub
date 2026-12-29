@@ -1,9 +1,53 @@
 "use client";
 
 import { Tooltip as BaseTooltip } from "@base-ui-components/react/tooltip";
-import type { ReactElement, ReactNode } from "react";
+import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 import { shortcutLabel } from "@/lib/shortcut-keys";
 import { Kbd } from "./kbd";
+
+type TooltipContent = {
+  label: ReactNode;
+  /** A registry `shortcut` ("Meta+I Control+I", "E"); shown as its first alternative. */
+  shortcut?: string;
+  /** A key as it reads on the keycap, for one that is not a registry shortcut (the graph's `+`, `−`, `0`). */
+  keys?: string;
+  side?: "top" | "right" | "bottom" | "left";
+};
+
+const Grouped = createContext(false);
+
+/** Only one hint can be open at a time. A long list can share the Root,
+ * positioning and dismiss handlers, with an independent trigger per row. */
+export function TooltipGroup({ children }: { children: ReactNode }) {
+  return (
+    <Grouped.Provider value={true}>
+      <BaseTooltip.Root<TooltipContent>>
+        {({ payload }) => <>{children}{payload && <TooltipPopup {...payload} />}</>}
+      </BaseTooltip.Root>
+    </Grouped.Provider>
+  );
+}
+
+function TooltipPopup({ label, shortcut, keys, side = "bottom" }: TooltipContent) {
+  return (
+    <BaseTooltip.Portal>
+      <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[80]">
+        <BaseTooltip.Popup
+          className={
+            "pointer-events-none flex items-center gap-2 rounded-lg border border-kh-border bg-kh-bg-raised px-2 py-1 " +
+            "text-caption text-kh-text shadow-popover " +
+            "transition-[opacity,transform] duration-120 ease-out " +
+            "data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 " +
+            "data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0"
+          }
+        >
+          <span>{label}</span>
+          {shortcut || keys ? <Kbd>{shortcut ? shortcutLabel(shortcut) : keys}</Kbd> : null}
+        </BaseTooltip.Popup>
+      </BaseTooltip.Positioner>
+    </BaseTooltip.Portal>
+  );
+}
 
 /**
  * A name, and the key that does the same thing, for a control that has no
@@ -24,41 +68,15 @@ import { Kbd } from "./kbd";
  * (§5, §6). Only controls that are not themselves a menu trigger use it — a
  * tooltip over a button whose menu is open would sit on the menu.
  */
-export function Tooltip({
-  label,
-  shortcut,
-  keys,
-  side = "bottom",
-  children,
-}: {
-  label: ReactNode;
-  /** A registry `shortcut` ("Meta+I Control+I", "E"); shown as its first alternative. */
-  shortcut?: string;
-  /** A key as it reads on the keycap, for one that is not a registry shortcut (the graph's `+`, `−`, `0`). */
-  keys?: string;
-  side?: "top" | "right" | "bottom" | "left";
+export function Tooltip({ children, ...content }: TooltipContent & {
   /** The control itself: one element that takes a ref and props. */
   children: ReactElement<Record<string, unknown>>;
 }) {
+  if (useContext(Grouped)) return <BaseTooltip.Trigger render={children} payload={content} />;
   return (
     <BaseTooltip.Root>
       <BaseTooltip.Trigger render={children} />
-      <BaseTooltip.Portal>
-        <BaseTooltip.Positioner side={side} sideOffset={6} className="z-[80]">
-          <BaseTooltip.Popup
-            className={
-              "pointer-events-none flex items-center gap-2 rounded-lg border border-kh-border bg-kh-bg-raised px-2 py-1 " +
-              "text-caption text-kh-text shadow-popover " +
-              "transition-[opacity,transform] duration-120 ease-out " +
-              "data-[starting-style]:scale-[0.98] data-[starting-style]:opacity-0 " +
-              "data-[ending-style]:scale-[0.98] data-[ending-style]:opacity-0"
-            }
-          >
-            <span>{label}</span>
-            {shortcut || keys ? <Kbd>{shortcut ? shortcutLabel(shortcut) : keys}</Kbd> : null}
-          </BaseTooltip.Popup>
-        </BaseTooltip.Positioner>
-      </BaseTooltip.Portal>
+      <TooltipPopup {...content} />
     </BaseTooltip.Root>
   );
 }

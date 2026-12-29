@@ -1,7 +1,7 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { WorkspaceUnitOfWork } from "@/modules/workspaces/ports/unit-of-work";
 import type { PersonalStore } from "@/modules/personal/ports/personal-store";
-import { evaluatePersonalCapabilities, requireWorkspaceRead } from "@/modules/workspaces/application/workspace-authorization";
+import { readWorkspaceAccess, requireWorkspaceRead } from "@/modules/workspaces/application/workspace-authorization";
 import { DomainError } from "@/shared/domain/errors";
 
 /** Owner-only preferences. Feature services validate their own payload schemas. */
@@ -10,10 +10,10 @@ export class PersonalPreferencesService {
   private async authorize(caller: CallerContext, workspaceId: string, keys: readonly string[]) {
     if (!keys.every(key => /^prefs:[a-z-]{1,40}$/.test(key))) throw new DomainError("INVALID_REQUEST", "Invalid preference key.");
     await this.uow.read(async (r) => {
-      const workspace = await r.workspaces.findById(workspaceId);
-      if (workspace?.workspaceType !== "PERSONAL" || workspace.lifecycleState !== "ACTIVE" || workspace.personalOwnerUserId !== caller.identity.id)
+      const { workspace, capabilities } = await readWorkspaceAccess(r.workspaces, caller, { workspaceId });
+      if (workspace?.lifecycleState !== "ACTIVE")
         throw new DomainError("WORKSPACE_NOT_FOUND", "Personal workspace unavailable.");
-      requireWorkspaceRead(await evaluatePersonalCapabilities(r.workspaceMemberships, caller, workspace));
+      requireWorkspaceRead(capabilities);
     });
   }
   async get(caller: CallerContext, workspaceId: string, key: string) {

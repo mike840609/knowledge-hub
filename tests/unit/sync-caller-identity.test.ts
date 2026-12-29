@@ -7,13 +7,15 @@ import { callerFromIdentity, callerFromPrincipal, type CallerContext } from "@/m
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
-import { establishTrustedCaller, type TrustedCallerDependencies } from "@/server/trusted-caller";
+import { establishTrustedCaller, type TrustedCallerDependencies, type TrustedCallerRepositories } from "@/server/trusted-caller";
 
 const identity: UserIdentity = { id: "0199f400-0000-7000-8000-0000000006a1", emp_id: "SYNC-1", name: "Reader", org_code: "HRSD" };
 const WORKSPACE_ID = "0199f400-0000-7000-8000-0000000006a2";
 
-function bootstrap(upsertIdentity: () => Promise<void>): { dependencies: TrustedCallerDependencies; order: string[] } {
+function bootstrap(upsertIdentity: () => Promise<void>, stored: UserIdentity | null = null) {
   const order: string[] = [];
+  const findById = vi.fn(async () => stored);
+  const users = { findById, upsertIdentity } as unknown as TrustedCallerRepositories["users"];
   const dependencies = {
     provider: {
       getCurrentClaims: async () => ({
@@ -25,14 +27,17 @@ function bootstrap(upsertIdentity: () => Promise<void>): { dependencies: Trusted
     },
     resolver: { resolve: async () => identity },
     personalWorkspaces: { ensurePersonalWorkspace: async () => { order.push("my-space"); return { workspace: { id: WORKSPACE_ID }, created: false }; } },
-    unitOfWork: { run: async (work: (repositories: { users: { upsertIdentity: () => Promise<void> } }) => Promise<unknown>) => {
-      const result = await work({ users: { upsertIdentity } });
-      order.push("committed");
-      return result;
-    } },
+    unitOfWork: {
+      read: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => work({ users }),
+      run: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => {
+        const result = await work({ users });
+        order.push("committed");
+        return result;
+      },
+    },
     usesDirectIdentity: true,
   } as unknown as TrustedCallerDependencies;
-  return { dependencies, order };
+  return { dependencies, order, findById };
 }
 
 function queryService(upsertIdentity: () => Promise<void>): KnowledgeQueryServiceImpl {
@@ -84,6 +89,34 @@ describe("who may mark a caller as synced", () => {
     expect(order).toEqual(["committed", "my-space"]);
     expect(caller.identitySynced).toBe(true);
     expect(caller.identity).toEqual(identity);
+  });
+
+  it("reads a matching identity afresh without opening a write transaction", async () => {
+    const upsert = vi.fn(async () => undefined);
+    const { dependencies, order, findById } = bootstrap(upsert, { ...identity });
+    for (let i = 0; i < 2; i++) {
+      const { caller } = await establishTrustedCaller(dependencies);
+      expect(caller.identitySynced).toBe(true);
+      expect(caller.identity).toEqual(identity);
+    }
+    expect(findById).toHaveBeenCalledTimes(2);
+    expect(findById).toHaveBeenCalledWith(identity.id);
+    expect(upsert).not.toHaveBeenCalled();
+    expect(order).toEqual(["my-space", "my-space"]);
+  });
+
+  it.each(["id", "emp_id", "name", "org_code"])("runs the existing upsert when %s differs", async field => {
+    const upsert = vi.fn(async () => undefined);
+    const { dependencies, order } = bootstrap(upsert, { ...identity, [field]: "changed" });
+    await establishTrustedCaller(dependencies);
+    expect(upsert).toHaveBeenCalledWith(identity);
+    expect(order).toEqual(["committed", "my-space"]);
+  });
+
+  it("never accepts a changed employee id when the upsert rejects it", async () => {
+    const { dependencies, order } = bootstrap(async () => { throw new Error("identity conflict"); }, { ...identity, emp_id: "OLD" });
+    await expect(establishTrustedCaller(dependencies)).rejects.toThrow("identity conflict");
+    expect(order).toEqual([]);
   });
 
   it("yields no caller at all when the bootstrap's upsert fails", async () => {

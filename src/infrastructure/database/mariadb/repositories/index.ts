@@ -41,7 +41,7 @@ export function createRepositories(connection: DatabaseConnection): SourceReposi
   const tree = new MariaDbTreeRepository(connection);
   const workspaces = new MariaDbWorkspaceRepository(connection);
   const workspaceMemberships = new MariaDbWorkspaceMembershipRepository(connection);
-  const workspaceAccess = new WorkspaceMembershipPolicy(workspaceMemberships, workspaces);
+  const workspaceAccess = new WorkspaceMembershipPolicy(workspaces);
   return {
     reviewThreads: new MariaDbDocumentReviewThreadsRepository(connection),
     reviewComments: new MariaDbDocumentReviewCommentsRepository(connection),

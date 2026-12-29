@@ -1,6 +1,6 @@
 import type { ReviewThread, ReviewVisibility, ReviewStatus } from "@/modules/knowledge/domain/document-review";
 import { asDate, asNullableDate, asNumber, type DbRow, type QueryConnection } from "./shared";
-import type { DocumentReviewThreadRepository } from "@/modules/knowledge/ports/document-review-thread-repository";
+import type { ContextThreadRef, DocumentReviewThreadRepository } from "@/modules/knowledge/ports/document-review-thread-repository";
 function map(row:DbRow):ReviewThread { return {
  id: String(row.id),
  documentId: String(row.document_id),
@@ -40,6 +40,15 @@ export class MariaDbDocumentReviewThreadsRepository implements DocumentReviewThr
  }
  async lockById(id:string){return this.find("SELECT * FROM document_review_threads WHERE id=? FOR UPDATE",[id]);}
  async findByCreationKey(documentId:string,authorId:string,key:string){return this.find("SELECT * FROM document_review_threads WHERE document_id=? AND created_by=? AND creation_idempotency_key=?",[documentId,authorId,key]);}
+ async listVisibleReferences(documentIds: readonly string[]): Promise<ContextThreadRef[]> {
+   if (!documentIds.length) return [];
+   const rows = await this.connection.query<DbRow[]>(
+     `SELECT id, document_id, created_at FROM document_review_threads
+      WHERE document_id IN (${documentIds.map(() => "?").join(", ")}) AND visibility = 'VISIBLE'${LIVE}`,
+     [...documentIds],
+   );
+   return rows.map(row => ({ id: String(row.id), documentId: String(row.document_id), createdAt: asDate(row.created_at) }));
+ }
  async listByDocument(documentId:string){const rows=await this.connection.query<DbRow[]>("SELECT * FROM document_review_threads WHERE document_id=? ORDER BY created_at,id",[documentId]);return rows.map(map);}
  async countVisibleByDocument(documentId:string){const rows=await this.connection.query<DbRow[]>("SELECT COUNT(*) AS n FROM document_review_threads WHERE document_id=? AND visibility='VISIBLE'"+LIVE,[documentId]);return asNumber(rows[0].n,"thread count");}
  async countVisibleOpenByCreator(documentId:string,creatorId:string){const rows=await this.connection.query<DbRow[]>("SELECT COUNT(*) AS n FROM document_review_threads WHERE document_id=? AND created_by=? AND visibility='VISIBLE' AND status='OPEN'"+LIVE,[documentId,creatorId]);return asNumber(rows[0].n,"creator thread count");}

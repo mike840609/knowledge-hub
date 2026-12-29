@@ -7,7 +7,7 @@ import { WorkspaceContentActions } from "@/components/knowledge/workspace-conten
 import Link from "next/link";
 import type { SearchPageModel } from "@/server/search-read";
 import { SEARCH_MAX_PAGE, SEARCH_PAGE_SIZE } from "@/modules/knowledge/application/knowledge-search-service";
-import { SearchResultRow } from "@/components/search/search-result-row";
+import { plainSearchSnippet } from "@/lib/search-snippet";
 import { SearchResultList } from "@/components/search/search-result-list";
 
 function pageHref(model: SearchPageModel, page: number): string {
@@ -79,17 +79,19 @@ export function SearchResults({ model }: { model: SearchPageModel }) {
   return (
     <>
       <p role="status" className="mb-2 text-caption text-kh-text-muted">{countLabel}</p>
-      <SearchResultList label="Search results">
-        {result.hits.map((hit) => (
-          <SearchResultRow
-            key={hit.documentId}
-            hit={hit}
-            terms={result.terms}
-            includeArchived={model.includeArchived}
-            archivedSource={archivedSources.has(hit.sourceId)}
-          />
-        ))}
-      </SearchResultList>
+      {/* Keep the rows in the initial HTML. The list hydrates from its data
+          instead of a second copy of the markup and controls for every hit. */}
+      <SearchResultList
+        terms={result.terms}
+        includeArchived={model.includeArchived}
+        hits={result.hits.map(hit => ({
+          documentId: hit.documentId, sourceId: hit.sourceId, workspaceId: hit.workspaceId,
+          title: hit.title, pageIcon: hit.pageIcon, sourceName: hit.sourceName,
+          sourcePath: hit.sourcePath, folderPath: hit.folderPath, status: hit.status,
+          updatedAt: hit.updatedAt, archivedSource: archivedSources.has(hit.sourceId),
+          snippet: plainSearchSnippet(hit.snippet, hit.snippetClipped, result.terms),
+        }))}
+      />
       {(result.page > 1 || hasNextPage) && (
         <nav aria-label="Search pages" className="mt-4 flex gap-3 text-body">
           {result.page > 1 && <Link className={buttonClasses({ variant: "secondary" })} href={pageHref(model, result.page - 1)}>Previous</Link>}

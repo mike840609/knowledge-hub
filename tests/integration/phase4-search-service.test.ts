@@ -4,6 +4,7 @@ import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
+import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
 import { KnowledgeSearchService } from "@/modules/knowledge/application/knowledge-search-service";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
@@ -57,6 +58,30 @@ describe("Phase 4 search authorization", () => {
     const result = await service().search(callerFromIdentity(member), { q: needle, scope: { kind: "workspace", workspaceId } });
     expect(result.hits).toHaveLength(1);
     expect(result.hits[0].workspaceId).toBe(workspaceId);
+  });
+
+  it("rechecks the grant on every search, picker and bundle read for the same caller", async () => {
+    const needle = "access-change";
+    const workspaceId = await createWorkspaceWithDocument({ owner: member, needle });
+    const uow = new MariaDbUnitOfWork(pool);
+    const search = service();
+    const context = new AgentContextService(uow);
+    const navigation = new WorkspaceQueryService(uow);
+    const caller = { ...callerFromIdentity(member), personalWorkspaceOnly: workspaceId, identitySynced: true as const };
+    const query = () => search.search(caller, { q: needle, scope: { kind: "workspace", workspaceId } });
+    const { documentId } = (await query()).hits[0];
+    expect((await context.loadPicker(caller, workspaceId)).choices).toHaveLength(1);
+    expect((await context.build(caller, workspaceId, [documentId])).documentCount).toBe(1);
+    expect(await navigation.listWorkspaces(caller)).toHaveLength(1);
+
+    await pool.query("UPDATE workspace_memberships SET membership_source = 'DIRECT' WHERE workspace_id = ? AND user_id = ?", [workspaceId, member.id]);
+    await expect(query()).rejects.toBeInstanceOf(WorkspaceNotFoundError);
+    await expect(context.loadPicker(caller, workspaceId)).rejects.toBeInstanceOf(WorkspaceNotFoundError);
+    await expect(context.build(caller, workspaceId, [documentId])).rejects.toBeInstanceOf(WorkspaceNotFoundError);
+    expect(await navigation.listWorkspaces(caller)).toEqual([]);
+
+    await pool.query("UPDATE workspace_memberships SET membership_source = 'SYSTEM_PERSONAL' WHERE workspace_id = ? AND user_id = ?", [workspaceId, member.id]);
+    expect((await query()).hits.map(hit => hit.documentId)).toEqual([documentId]);
   });
 
   it("puts the page a quoted title names first, as it does without the marks", async () => {

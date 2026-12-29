@@ -23,6 +23,8 @@ export type KnowledgeSearchInput = SearchFilterInput & {
   palette?: boolean;
   /** Also count every match, for a page that says how many there are. */
   countTotal?: boolean;
+  /** The agent API needs imported paths. Web results also show Hub folders. */
+  locations?: "source" | "full";
 };
 
 export type KnowledgeSearchResult = {
@@ -77,13 +79,26 @@ export class KnowledgeSearchService {
         limit: input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE + 1,
         offset: (page - 1) * SEARCH_PAGE_SIZE,
         ...(input.countTotal ? { countTotal: true } : {}),
+        ...(input.locations ? { locations: input.locations } : {}),
       });
       const total = rows[0]?.total;
+      const pageRows = rows.slice(0, input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE);
+      // The extra hit only answers hasNext. File paths and root documents
+      // need no ancestry read. All remaining paths share this connection.
+      const nested = pageRows.filter(hit => hit.needsFolderPath);
+      const chains = nested.length ? await repositories.tree.listDocumentChains(nested) : null;
+      const hits = pageRows.map(({ needsFolderPath, ...row }) => {
+        if (!needsFolderPath) return row;
+        const path = chains?.get(row.documentId)
+          ?.filter(node => node.nodeType === "FOLDER" && (includeArchived || node.status === "ACTIVE"))
+          .reverse().map(node => node.name).filter(Boolean).join(" › ");
+        return path ? { ...row, folderPath: path } : row;
+      });
       return {
         terms: parsed.terms,
         filters,
         ...(total === undefined ? {} : { total }),
-        hits: rows.slice(0, input.palette ? PALETTE_SIZE : SEARCH_PAGE_SIZE),
+        hits,
         page,
         hasNext: !input.palette && rows.length > SEARCH_PAGE_SIZE,
         tooLong: false,

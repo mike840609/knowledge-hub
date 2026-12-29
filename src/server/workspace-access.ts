@@ -3,7 +3,7 @@ import type { Workspace } from "@/modules/workspaces/domain/workspace";
 import type { WorkspaceCapability } from "@/modules/workspaces/domain/workspace-capability";
 import type { WorkspaceUnitOfWork } from "@/modules/workspaces/ports/unit-of-work";
 import { type WorkspaceView, WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
-import { evaluatePersonalCapabilities } from "@/modules/workspaces/application/workspace-authorization";
+import { readWorkspaceAccess } from "@/modules/workspaces/application/workspace-authorization";
 import { WorkspaceNotFoundError } from "@/modules/workspaces/domain/errors";
 
 export type WorkspaceActions = {
@@ -41,8 +41,7 @@ export class WorkspaceAccessService {
 
   async workspaceState(caller: CallerContext, workspaceId: string): Promise<WorkspaceAccessView> {
     return this.unitOfWork.read(async repositories => {
-      const workspace = await repositories.workspaces.findById(workspaceId);
-      const capabilities = await evaluatePersonalCapabilities(repositories.workspaceMemberships, caller, workspace);
+      const { workspace, capabilities } = await readWorkspaceAccess(repositories.workspaces, caller, { workspaceId });
       if (!workspace || !capabilities.has("workspace.discover")) throw new WorkspaceNotFoundError();
       return {
         workspace: { id: workspace.id, name: workspace.name, type: "PERSONAL", lifecycleState: workspace.lifecycleState ?? "ACTIVE" },

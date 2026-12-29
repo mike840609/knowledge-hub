@@ -58,7 +58,6 @@ import { IngestTaskResultService } from "@/modules/task-knowledge/application/in
 import { importRuntimeConfig } from "@/server/import-config";
 import { createIdentityProvider } from "@/server/identity-provider-factory";
 import { closeDatabasePool, getDatabasePool } from "./database-pool";
-import { withSourcePaths } from "./agent-search";
 import { readerLinks } from "./reader-markdown";
 
 let services: ReturnType<typeof buildApplicationServices> | undefined;
@@ -116,9 +115,8 @@ export function buildApplicationServices(databasePool: Pool, options: {
       rolloutHubUserIds,
     });
   let readiness: Promise<ProductionReadinessSummary> | undefined;
-  // One identity per server render: the layouts and the page each ask, and
-  // every ask is two transactions. This remembers who is asking, never what
-  // they may do — each service call still checks policy. Outside a render
+  // The layouts and the page share one identity per server render. Each
+  // service call still checks policy independently. Outside a render
   // (route handlers, scripts, tests) React calls straight through.
   const establishTrustedCaller = cache(async () => {
     // Company traffic cannot bypass the startup gate. Cache success for this
@@ -204,9 +202,7 @@ export function agentReadServices(): {
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(getDatabasePool());
   return {
     access: new AgentReadAccessService(taskUnitOfWork),
-    // A document hit must name its synced folder path where it has one; the
-    // search projection does not carry it (agent read access design §4).
-    search: withSourcePaths(new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)), unitOfWork),
+    search: new KnowledgeSearchService(unitOfWork, new WorkspaceQueryService(unitOfWork)),
     context: new AgentContextService(unitOfWork),
     tasks: new TaskResultReadService(taskUnitOfWork),
   };

@@ -4,13 +4,13 @@ import type { WorkspaceMembershipRepository } from "@/modules/workspaces/ports/w
 import type { QueryConnection, DbRow } from "./shared";
 import { asDate } from "./shared";
 
-function asRole(value: unknown): WorkspaceRole | null {
+export function asRole(value: unknown): WorkspaceRole | null {
   if (value === null || typeof value === "undefined") return null;
   if (value === "OWNER" || value === "ADMIN" || value === "EDITOR" || value === "VIEWER") return value;
   throw new IntegrityViolationError("Database returned an invalid membership role.");
 }
 
-function asMembershipSource(value: unknown): WorkspaceMembershipSource | null {
+export function asMembershipSource(value: unknown): WorkspaceMembershipSource | null {
   if (value === null || typeof value === "undefined") return null;
   if (value === "DIRECT" || value === "SYSTEM_PERSONAL") return value;
   throw new IntegrityViolationError("Database returned an invalid membership_source.");

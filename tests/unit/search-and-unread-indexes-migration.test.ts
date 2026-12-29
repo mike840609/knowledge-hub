@@ -35,15 +35,17 @@ async function sqlFor(sort?: "newest" | "oldest" | "relevance") {
 }
 
 describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
-  it("applies LIMIT in a derived query before joining the revision body once", async () => {
+  it("locates the anchor once on the bounded page and reads a one-character lookahead", async () => {
     const [sql] = await sqlFor();
 
     expect(sql).toContain("SET STATEMENT max_statement_time=5 FOR");
     // The LONGTEXT work runs only for rows already chosen by the inner ORDER BY ... LIMIT.
     expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions body_r ON body_r.id = matched.current_revision_id"));
-    expect(sql).toContain("LOCATE(?, body_r.markdown COLLATE utf8mb4_unicode_ci) AS anchor_at");
-    expect(sql).toContain("CHAR_LENGTH(body_r.markdown) AS markdown_length");
-    expect(sql).toContain("SUBSTRING(body_r.markdown");
+    expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions anchor_r"));
+    expect(sql.match(/LOCATE\(/g)).toHaveLength(1);
+    expect(sql).toContain("LOCATE(?, anchor_r.markdown COLLATE utf8mb4_unicode_ci) AS anchor_at");
+    expect(sql).not.toContain("CHAR_LENGTH(body_r.markdown)");
+    expect(sql).toContain("SUBSTRING(body_r.markdown, GREATEST(matched.anchor_at - ?, 1), ?)");
     // No LONGTEXT expression survives in the inner candidate query.
     expect(sql).not.toContain("CHAR_LENGTH(r.markdown)");
     expect(sql).not.toContain("SUBSTRING(r.markdown");
@@ -59,70 +61,79 @@ describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
 
   it("keeps the literal parameter order the outer projection expects", async () => {
     const [, parameters] = await sqlFor();
-    expect(parameters.slice(0, 6)).toEqual(["needle", "needle", "needle", 60, 160, 160]);
-    expect(parameters.at(-2)).toBe(21);
-    expect(parameters.at(-1)).toBe(0);
+    expect(parameters.slice(0, 3)).toEqual([60, 161, "needle"]);
+    expect(parameters.slice(-3)).toEqual([21, 0, 21]);
+  });
+
+  it("skips the anchor lookup for a filter without search terms", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: [], sourceId: "notes",
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).not.toMatch(/LOCATE|REGEXP_INSTR|anchor_r|CHAR_LENGTH/);
+    expect(params[0]).toBe(161);
+    expect(params.slice(-2)).toEqual([21, 0]);
   });
 });
 
-describe("AgentContextService source-tree cache", () => {
-  it("loads a source's tree once for multiple selected documents from that source", async () => {
-    const caller = callerFromIdentity({ id: workspaceId, emp_id: "1", name: "Mike", org_code: "A" });
-    const listBySource = vi.fn(async () => [firstId, secondId].map((documentId) => ({
-      id: documentId, sourceId, documentId, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE",
-    })));
+describe("AgentContextService bounded selection", () => {
+  const caller = callerFromIdentity({ id: workspaceId, emp_id: "1", name: "Mike", org_code: "A" });
+  function selection(markdown = "Body") {
+    const createdAt = new Date("2026-11-01T00:00:00Z");
     const r = {
       users: { upsertIdentity: vi.fn(), findById: vi.fn() },
       workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
       workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: workspaceId, lifecycleState: "ACTIVE" })) },
-      documents: { findById: vi.fn(async (documentId: string) => ({ id: documentId, sourceId, status: "ACTIVE" })) },
-      sourcePolicy: { findById: vi.fn(async () => ({ id: sourceId, workspaceId, status: "ACTIVE", name: "Wiki" })) },
-      tree: { listBySource },
-      revisions: { findCurrent: vi.fn(async (documentId: string) => ({ id: documentId, revisionNo: 1, title: documentId, markdown: "Body", createdAt: new Date("2026-11-01T00:00:00Z") })) },
-      linkedEntries: { findByDocumentId: vi.fn(async () => null) },
+      documents: { findByIds: vi.fn(async (ids: string[]) => ids.map(id => ({ id, sourceId, status: "ACTIVE" }))) },
+      sourcePolicy: { listByWorkspaceId: vi.fn(async () => [{ id: sourceId, workspaceId, status: "ACTIVE", name: "Wiki" }]) },
+      tree: { listDocumentChains: vi.fn(async () => new Map([firstId, secondId].map(id => [id, [
+        { id, sourceId, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" },
+      ]]))) },
+      revisions: { loadContextDocuments: vi.fn(async (_ws: string, ids: string[]) => [...ids].reverse().map(id => ({
+        documentId: id, sourceId, sourceName: "Wiki", sourcePath: null, revisionId: id, revisionNo: 1, title: id, markdown, updatedAt: createdAt,
+      }))) },
       links: { loadCatalog: vi.fn(async () => []), loadValidEdges: vi.fn(async () => []) },
-      reviewThreads: { listByDocument: vi.fn(async () => []) },
+      reviewThreads: { listVisibleReferences: vi.fn(async () => []), findByIds: vi.fn(async () => []) },
       reviewComments: { listByThreads: vi.fn(async () => []) },
     } as unknown as KnowledgeRepositories;
+    const service = new AgentContextService({ run: work => work(r), read: work => work(r) });
+    return { r, service };
+  }
 
-    const out = await new AgentContextService({ run: (work) => work(r), read: (work) => work(r) })
-      .build(caller, workspaceId, [firstId, secondId], "", { includeDiscussions: false });
-
+  it("validates the source once, reads only selected chains and keeps caller order", async () => {
+    const { r, service } = selection();
+    const ids = [firstId, secondId];
+    const out = await service.build(caller, workspaceId, ids, "", { includeDiscussions: false });
     expect(out.documentCount).toBe(2);
-    expect(listBySource).toHaveBeenCalledTimes(1);
-    expect(listBySource).toHaveBeenCalledWith(sourceId);
+    expect(out.markdown.indexOf(firstId)).toBeLessThan(out.markdown.indexOf(secondId));
+    expect(r.users.upsertIdentity).toHaveBeenCalledTimes(1);
+    expect(r.sourcePolicy.listByWorkspaceId).toHaveBeenCalledTimes(1);
+    expect(r.sourcePolicy.listByWorkspaceId).toHaveBeenCalledWith(workspaceId, { sourceIds: [sourceId] });
+    expect(r.tree.listDocumentChains).toHaveBeenCalledTimes(1);
+    expect(r.tree.listDocumentChains).toHaveBeenCalledWith(ids.map(documentId => ({ sourceId, documentId })));
+    expect(r.revisions.loadContextDocuments).toHaveBeenCalledWith(workspaceId, ids, 256 * 1024);
+    expect(r.reviewThreads.listVisibleReferences).not.toHaveBeenCalled();
+    expect(r.reviewThreads.findByIds).not.toHaveBeenCalled();
   });
 
-  it("reuses the loaded source tree when ContextTooLargeError retries without the link map", async () => {
-    const caller = callerFromIdentity({ id: workspaceId, emp_id: "1", name: "Mike", org_code: "A" });
-    const listBySource = vi.fn(async () => [{ id: "node-1", sourceId, documentId: firstId, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]);
-    // The document alone fits under the 256 KiB cap; only the link map pushes the first assembly over it.
-    const markdown = "x".repeat(260_000);
-    const unresolvedTarget = "a".repeat(10_000);
-    const r = {
-      users: { upsertIdentity: vi.fn(), findById: vi.fn() },
-      workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
-      workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: workspaceId, lifecycleState: "ACTIVE" })) },
-      documents: { findById: vi.fn(async (documentId: string) => ({ id: documentId, sourceId, status: "ACTIVE" })) },
-      sourcePolicy: { findById: vi.fn(async () => ({ id: sourceId, workspaceId, status: "ACTIVE", name: "Wiki" })) },
-      tree: { listBySource },
-      revisions: { findCurrent: vi.fn(async (documentId: string) => ({ id: documentId, revisionNo: 1, title: documentId, markdown, createdAt: new Date("2026-11-01T00:00:00Z") })) },
-      linkedEntries: { findByDocumentId: vi.fn(async () => null) },
-      links: {
-        loadCatalog: vi.fn(async () => [{ documentId: firstId, sourceId, title: "Doc", sourcePath: null, createdAt: new Date("2026-11-01T00:00:00Z") }]),
-        loadValidEdges: vi.fn(async () => [{ documentId: firstId, links: [{ kind: "WIKI", target: unresolvedTarget, fragment: null, display: null, line: 1, ordinal: 0 }] }]),
-      },
-      reviewThreads: { listByDocument: vi.fn(async () => []) },
-      reviewComments: { listByThreads: vi.fn(async () => []) },
-    } as unknown as KnowledgeRepositories;
+  it("looks for discussions once for a quiet selection", async () => {
+    const { r, service } = selection();
+    await service.build(caller, workspaceId, [firstId, secondId]);
+    expect(r.reviewThreads.listVisibleReferences).toHaveBeenCalledTimes(1);
+    expect(r.reviewThreads.findByIds).not.toHaveBeenCalled();
+  });
 
-    const out = await new AgentContextService({ run: (work) => work(r), read: (work) => work(r) })
-      .build(caller, workspaceId, [firstId], "", { includeDiscussions: false });
-
-    // The retry dropped the map, not the already-read source tree.
+  it("reuses the checked documents when a size overflow retries without the map", async () => {
+    const { r, service } = selection("x".repeat(260_000));
+    vi.mocked(r.links.loadCatalog).mockResolvedValue([{ documentId: firstId, sourceId, title: "Doc", sourcePath: null, createdAt: new Date() }]);
+    vi.mocked(r.links.loadValidEdges).mockResolvedValue([{ documentId: firstId, links: [
+      { kind: "WIKI", target: "a".repeat(10_000), line: 1, ordinal: 0 },
+    ] }]);
+    const out = await service.build(caller, workspaceId, [firstId], "", { includeDiscussions: false });
     expect(out.linkCount).toBe(0);
     expect(out.documentCount).toBe(1);
-    expect(listBySource).toHaveBeenCalledTimes(1);
-    expect(listBySource).toHaveBeenCalledWith(sourceId);
+    expect(r.tree.listDocumentChains).toHaveBeenCalledTimes(1);
+    expect(r.revisions.loadContextDocuments).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,7 +12,7 @@ export function validateContextSelection(raw: unknown): string[] {
   return ids;
 }
 /** A local graph's documents that may be offered, in the graph's order (focus first), capped at the selection limit. */
-export function neighbourhoodSelection(nodes: readonly GraphNode[], eligible: ReadonlySet<string>, limit = CONTEXT_MAX_DOCUMENTS): { ids: string[]; total: number } {
+export function neighbourhoodSelection(nodes: readonly Pick<GraphNode, "id" | "kind">[], eligible: ReadonlySet<string>, limit = CONTEXT_MAX_DOCUMENTS): { ids: string[]; total: number } {
   const ids = nodes.filter(node => node.kind === "DOCUMENT" && eligible.has(node.id)).map(node => node.id);
   return { ids: ids.slice(0, limit), total: ids.length };
 }
@@ -50,7 +50,11 @@ export function linkMapFor(graph: LinkGraph, selectedIds: readonly string[], wri
 }
 /** Incremental assembly keeps encoding and size checks linear in exported bytes. */
 /** The bundle would exceed CONTEXT_MAX_BYTES. */
-export class ContextTooLargeError extends ValidationError {}
+export class ContextTooLargeError extends ValidationError {
+  constructor(message = "Selected content exceeds 256 KiB. Select fewer documents; no content was truncated.") {
+    super(message);
+  }
+}
 export class AgentContextFormatter {
   private readonly chunks: string[] = [];
   private readonly encoder = new TextEncoder();
@@ -69,7 +73,7 @@ export class AgentContextFormatter {
 
   private append(chunk: string) {
     const bytes = this.encoder.encode(chunk).byteLength;
-    if (this.bytes + bytes > CONTEXT_MAX_BYTES) throw new ContextTooLargeError("Selected content exceeds 256 KiB. Select fewer documents; no content was truncated.");
+    if (this.bytes + bytes > CONTEXT_MAX_BYTES) throw new ContextTooLargeError();
     this.bytes += bytes;
     this.chunks.push(chunk);
   }

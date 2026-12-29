@@ -7,8 +7,10 @@ const caller = callerFromIdentity({ id: "owner", emp_id: "EMP", name: "Owner", o
 function fixture(overrides: Record<string, unknown> = {}, membership: string | null = "OWNER") {
   const store = { get: vi.fn().mockResolvedValue(null), getMany: vi.fn().mockResolvedValue([]), list: vi.fn(), listFavorites: vi.fn(), put: vi.fn().mockResolvedValue(true) };
   const repositories = {
-    workspaces: { findById: vi.fn().mockResolvedValue({ id: "mine", workspaceType: "PERSONAL", lifecycleState: "ACTIVE", personalOwnerUserId: "owner", ...overrides }) },
-    workspaceMemberships: { find: vi.fn().mockResolvedValue(membership ? { role: membership, membershipSource: "SYSTEM_PERSONAL" } : null) },
+    workspaces: { findForAccess: vi.fn().mockResolvedValue({
+      workspace: { id: "mine", workspaceType: "PERSONAL", lifecycleState: "ACTIVE", personalOwnerUserId: "owner", ...overrides },
+      role: membership, membershipSource: membership ? "SYSTEM_PERSONAL" : null,
+    }) },
   } as unknown as WorkspaceRepositories;
   const uow: WorkspaceUnitOfWork = { run: async (work) => work(repositories), read: async (work) => work(repositories) };
   return { repositories, store, service: new PersonalPreferencesService(store as PersonalStore, uow) };
@@ -24,8 +26,7 @@ describe("personal preference persistence boundary", () => {
       saved, { key: keys[1], value: null, version: 0, updatedAt: "" }, deleted,
     ]);
     expect(store.getMany).toHaveBeenCalledExactlyOnceWith("owner", "mine", keys);
-    expect(repositories.workspaces.findById).toHaveBeenCalledExactlyOnceWith("mine");
-    expect(repositories.workspaceMemberships.find).toHaveBeenCalledExactlyOnceWith("mine", "owner");
+    expect(repositories.workspaces.findForAccess).toHaveBeenCalledExactlyOnceWith("owner", { workspaceId: "mine" });
     expect(store.get).not.toHaveBeenCalled();
   });
   it("rejects a batch with any unrelated key or a missing grant before storage", async () => {

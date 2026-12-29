@@ -2,12 +2,17 @@ import { documentPath } from "@/lib/hub-paths";
 import { DocumentRowLink } from "@/components/knowledge/document-row-link";
 import { FileText } from "lucide-react";
 import { HighlightedSearchText } from "./highlighted-search-text";
-import { plainSearchSnippet } from "@/lib/search-snippet";
 import type { KnowledgeSearchRow } from "@/modules/knowledge/ports/knowledge-search-repository";
 import { ROW_PEEK_SHORTCUT, sidePeekAction } from "@/components/actions/action-registry";
 import { RowPreviewButton } from "@/components/knowledge/row-preview-button";
 import { Status } from "@/components/ui/status";
 import { Timestamp } from "@/components/ui/timestamp";
+
+/** Ready-to-display text from the server. The row never needs raw Markdown. */
+export type SearchResultHit = Pick<KnowledgeSearchRow,
+  "documentId" | "sourceId" | "workspaceId" | "title" | "pageIcon" | "sourceName" |
+  "sourcePath" | "folderPath" | "snippet" | "status" | "updatedAt"
+>;
 
 function asDate(value: Date): Date {
   return value instanceof Date ? value : new Date(value);
@@ -16,13 +21,13 @@ function asDate(value: Date): Date {
 export function SearchResultRow({
   hit, terms, includeArchived, archivedSource = false,
 }: {
-  hit: KnowledgeSearchRow;
+  hit: SearchResultHit;
   terms: readonly string[];
   includeArchived: boolean;
   archivedSource?: boolean;
 }) {
   const href = `${documentPath(hit.workspaceId, hit.sourceId, hit.documentId)}${includeArchived ? "?includeArchived=true" : ""}`;
-  const snippet = plainSearchSnippet(hit.snippet, hit.snippetClipped, terms);
+  const { snippet } = hit;
   const updatedAt = asDate(hit.updatedAt);
   // The full page accepts includeArchived. The preview endpoint reads only active documents and sources.
   const archived = hit.status === "ARCHIVED" || archivedSource;

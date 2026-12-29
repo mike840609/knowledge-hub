@@ -1,3 +1,4 @@
+import type { AgentContextDocument } from "@/modules/knowledge/domain/agent-context";
 import type { KnowledgeRevision, KnowledgeRevisionSummary } from "@/modules/knowledge/domain/revision";
 import type { RevisionRepository } from "@/modules/knowledge/ports/revision-repository";
 import type { QueryConnection, DbRow } from "./shared";
@@ -89,6 +90,39 @@ export class MariaDbRevisionRepository implements RevisionRepository {
       revisions.push(...rows.map(mapRevision));
     }
     return revisions;
+  }
+
+  async loadContextDocuments(workspaceId: string, documentIds: readonly string[], maxMarkdownBytes: number): Promise<AgentContextDocument[] | null> {
+    if (!documentIds.length) return [];
+    // READ COMMITTED: measure and read the same saved revisions in one
+    // statement. Only keys and lengths pass through the window. Even a
+    // selection of 20 large files never sends their bodies past the limit.
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT selected.document_id, selected.source_id, s.name AS source_name, e.source_path,
+              r.id, r.revision_no, r.title, r.created_at,
+              CASE WHEN selected.body_bytes <= ? THEN r.markdown END AS markdown
+       FROM (
+         SELECT d.id AS document_id, d.source_id, r.id AS revision_id,
+                SUM(OCTET_LENGTH(r.markdown)) OVER () AS body_bytes
+         FROM knowledge_documents d
+         JOIN knowledge_sources s ON s.id = d.source_id
+         JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
+         JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+         WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND n.status = 'ACTIVE'
+           AND d.id IN (${placeholders(documentIds.length)})
+       ) selected
+       JOIN knowledge_revisions r ON r.id = selected.revision_id
+       JOIN knowledge_sources s ON s.id = selected.source_id
+       LEFT JOIN source_entries e ON e.source_id = selected.source_id AND e.document_id = selected.document_id`,
+      [maxMarkdownBytes, workspaceId, ...documentIds],
+    );
+    if (rows.some(row => row.markdown === null)) return null;
+    return rows.map(row => ({
+      documentId: String(row.document_id), sourceId: String(row.source_id), sourceName: String(row.source_name),
+      sourcePath: row.source_path === null ? null : String(row.source_path),
+      revisionId: String(row.id), revisionNo: asNumber(row.revision_no, "revision number"),
+      title: String(row.title), markdown: String(row.markdown), updatedAt: asDate(row.created_at),
+    }));
   }
 
   async findCurrent(documentId: string): Promise<KnowledgeRevision | null> {

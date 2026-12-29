@@ -182,15 +182,17 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
     }));
   }
 
-  async loadValidEdges(workspaceId: string): Promise<IndexedDocumentLinks[]> {
+  async loadValidEdges(workspaceId: string, documentIds?: readonly string[]): Promise<IndexedDocumentLinks[]> {
+    if (documentIds?.length === 0) return [];
     const rows = await this.connection.query<DbRow[]>(
       `SELECT l.document_id, l.ordinal, l.link_kind, l.target_text, l.line_no
        FROM knowledge_document_links l
        JOIN knowledge_link_index i ON i.document_id = l.document_id
        JOIN knowledge_documents d ON d.id = l.document_id AND d.current_revision_id = i.revision_id
        JOIN knowledge_sources s ON s.id = d.source_id
-       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND i.extractor_version = ?`,
-      [workspaceId, LINK_EXTRACTOR_VERSION],
+       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND i.extractor_version = ?
+         ${documentIds ? `AND l.document_id IN (${placeholders(documentIds.length)})` : ""}`,
+      [workspaceId, LINK_EXTRACTOR_VERSION, ...(documentIds ?? [])],
     );
     const byDocument = new Map<string, IndexedLink[]>();
     for (const row of rows) {

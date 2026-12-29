@@ -25,7 +25,7 @@ export async function GET(request: Request): Promise<Response> {
     const { caller, space } = await agentScope(services, token);
 
     if (kind === "documents") {
-      const result = await services.search.search(caller, { q, scope: spaceScope(space), includeArchived: false, page: 1 });
+      const result = await services.search.search(caller, { q, scope: spaceScope(space), includeArchived: false, page: 1, locations: "source" });
       return {
         kind,
         hits: result.hits.slice(0, HITS).map((hit) => ({ id: hit.documentId, title: hit.title, path: hit.sourcePath ?? null, snippet: hit.snippet })),
