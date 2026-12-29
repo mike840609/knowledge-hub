@@ -144,7 +144,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
   /** `linkTargetLimit` is the product's `LINK_TARGET_LIMIT`; a test that asks what happens past it does not need five thousand documents. */
   constructor(
     private readonly unitOfWork: KnowledgeUnitOfWork,
-    private readonly options: { linkTargetLimit?: number } = {},
+    private readonly options: { linkTargetLimit?: number; linksOf?: typeof extractDocumentLinks } = {},
   ) {}
 
   async getDocumentLinks(
@@ -169,7 +169,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const origin = originOf(catalog, document);
 
       const outgoing = new Map<string, OutgoingLinkView>();
-      for (const link of extractDocumentLinks(revision.markdown)) {
+      for (const link of (this.options.linksOf ?? extractDocumentLinks)(revision.markdown)) {
         const lookupKey = linkLookupKey(link.kind, link.target);
         const existing = outgoing.get(lookupKey);
         if (existing) {

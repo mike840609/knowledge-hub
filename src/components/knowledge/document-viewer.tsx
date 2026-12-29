@@ -1,3 +1,4 @@
+import type { Plugin } from "unified";
 import type { KnowledgeQueryService } from "@/modules/knowledge/application/knowledge-query-service";
 import { MARKDOWN_ARTICLE } from "./markdown-article";
 import { MarkdownRenderer } from "./markdown-renderer";
@@ -11,17 +12,19 @@ export function DocumentViewer({
   selectedRevision,
   links,
   metaAfterTitle = false,
+  readerParser,
 }: {
   view: DocumentDetails;
   selectedRevision?: DocumentDetails["currentRevision"];
   links?: RenderedLinks;
   /** The page's meta line goes right under the `#` title this document opens with (the document page; a peek draws its own header). */
   metaAfterTitle?: boolean;
+  readerParser?: Plugin;
 }) {
   const displayed = selectedRevision ?? view.currentRevision;
   return (
     <article tabIndex={-1} data-review-document className={MARKDOWN_ARTICLE}>
-      <MarkdownRenderer markdown={displayed.markdown} links={links} afterTitle={metaAfterTitle ? <DocumentMetaSlot /> : undefined} />
+      <MarkdownRenderer readerParser={readerParser} markdown={displayed.markdown} links={links} afterTitle={metaAfterTitle ? <DocumentMetaSlot /> : undefined} />
     </article>
   );
 }

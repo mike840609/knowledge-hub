@@ -1,4 +1,5 @@
 import { Children, isValidElement, type ReactNode } from "react";
+import type { Plugin } from "unified";
 import { remarkCallouts } from "@/shared/markdown/remark-callouts";
 import { remarkHtmlSubset } from "@/shared/markdown/remark-html-subset";
 import { codeHighlightPlugins, rehypeCodeHighlight } from "./code-highlight";
@@ -46,18 +47,19 @@ const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];
  * `MarkdownBase`. `links` and `unresolvedAsText` are as there — a document link's shared page
  * passes no links, a folder page only those that land inside the folder.
  */
-export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText, quickPreview = false }: {
+export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText, quickPreview = false, readerParser }: {
   markdown: string;
   links?: RenderedLinks;
   afterTitle?: ReactNode;
   unresolvedAsText?: boolean;
   quickPreview?: boolean;
+  readerParser?: Plugin;
 }) {
   return <MarkdownBase
     markdown={markdown}
     links={links}
     unresolvedAsText={unresolvedAsText}
-    remarkPlugins={readerRemarkPlugins}
+    remarkPlugins={readerParser ? [readerParser, ...readerRemarkPlugins] : readerRemarkPlugins}
     rehypePlugins={quickPreview ? [[rehypeCodeHighlight, { maxBlockChars: 1800, maxDocumentChars: 3600 }]] : codeHighlightPlugins}
     pre={quickPreview ? PreviewPre : ReadingPre}
     afterTitle={afterTitle}

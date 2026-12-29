@@ -1,4 +1,4 @@
-import { collectHeadings, type HeadingRecord } from "./outline";
+import { collectHeadings, mayHaveHeadings, type HeadingRecord } from "./outline";
 import { parseMarkdown } from "./parse";
 
 export type HeadingAlias = [previous: string, current: string];
@@ -35,7 +35,7 @@ export function carryHeadingAliases(
 export type AliasHeading = Pick<HeadingRecord, "slug" | "text" | "depth">;
 
 export function parseAliasHeadings(markdown: string): AliasHeading[] {
-  return collectHeadings(parseMarkdown(markdown));
+  return mayHaveHeadings(markdown) ? collectHeadings(parseMarkdown(markdown)) : [];
 }
 
 /**
@@ -50,7 +50,7 @@ export function updateHeadingAliases(
   headings = parseAliasHeadings,
 ): HeadingAlias[] {
   if (before === after || !before) return aliases;
-  if (!aliases.length && !/[#=-]/.test(before)) return [];
+  if (!aliases.length && !mayHaveHeadings(before)) return [];
   const old = headings(before);
   if (!old.length) return [];
   const next = headings(after);

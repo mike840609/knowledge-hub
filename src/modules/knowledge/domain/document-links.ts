@@ -171,11 +171,14 @@ export type WikiLinkMatch = {
  * consulted to tell the two apart.
  */
 export function findWikiLinks(node: Pick<Text, "value" | "position">, markdown: string): WikiLinkMatch[] {
+  // Most text nodes have no link. The escape mask otherwise allocates a
+  // character and a boolean for every code unit of every paragraph.
+  if (!node.value.includes("[[")) return [];
   const start = node.position?.start;
   const end = node.position?.end;
   const raw = start?.offset !== undefined && end?.offset !== undefined ? markdown.slice(start.offset, end.offset) : null;
   let escaped: boolean[] | null = null;
-  if (raw !== null) {
+  if (raw !== null && raw !== node.value) {
     const mask = unescapeWithMask(raw);
     if (mask.text === node.value) escaped = mask.escaped;
     // The span does not read back as the node's text (an entity, a stripped
@@ -271,14 +274,19 @@ function collect(markdown: string, tree: Root): Found[] {
  * parses with the configuration the renderer uses, so what is indexed is what
  * a reader sees as a link.
  */
-export function extractDocumentLinks(markdown: string): ExtractedLink[] {
+export function extractDocumentLinks(markdown: string, readTree?: typeof parseMarkdown): ExtractedLink[] {
   if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
   // The reader's own recognizers, in the reader's order, so exactly the summaries the page draws
   // exist here as `khElement` nodes — including the pairing rules and the HTML a comment removes.
-  const tree = parseMarkdown(markdown);
-  remarkBlockLinks()(tree);
-  remarkKnownHtml()(tree);
-  remarkHtmlSubset()(tree);
+  let tree = (readTree ?? parseMarkdown)(markdown);
+  if (markdown.includes("<")) {
+    // Only these HTML recognizers mutate the tree. A server render may
+    // still need the original for its outline and review paths.
+    if (readTree) tree = structuredClone(tree);
+    remarkBlockLinks()(tree);
+    remarkKnownHtml()(tree);
+    remarkHtmlSubset()(tree);
+  }
   const found = collect(markdown, tree);
   found.sort((left, right) => left.offset - right.offset);
   return found.slice(0, MAX_LINKS_PER_DOCUMENT).map(({ link }, ordinal) => ({ ...link, ordinal }));
