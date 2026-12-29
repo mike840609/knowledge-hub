@@ -703,6 +703,22 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     }
   }
 
+  /* On a short laptop there is room beside the steps for the drawings.
+     Stacking them pushes even the first recent document below the fold. */
+  @media (min-width: 64rem) and (height < 50rem) {
+    @container kh-list (width >= 40rem) {
+      .kh-home-guide li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        grid-template-rows: auto 1fr;
+        column-gap: 0.875rem;
+      }
+      .kh-home-guide .kh-step-art { grid-row: 1 / 3; min-height: 0; padding: 0.125rem; }
+      .kh-home-guide .kh-step-art svg { height: auto; stroke-width: 2; }
+      .kh-home-guide .kh-step-art + div { margin-top: 0; }
+    }
+  }
+
   .kh-page-wide {
     @apply mx-auto w-full max-w-wide px-6;
   }

@@ -183,7 +183,7 @@ test("Home guidance stays usable in the column beside a desktop preview", async 
   const workspace = await personalWorkspaceId(page);
   const title = unique("Release");
   await save(page, workspace, title);
-  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.setViewportSize({ width: 1024, height: 720 });
   await page.goto(mySpacePaths(workspace).home);
   const main = page.getByRole("main");
   const guide = main.getByRole("region", { name: "Get started", exact: true });
@@ -196,7 +196,19 @@ test("Home guidance stays usable in the column beside a desktop preview", async 
   }
   const drawing = guide.locator("[data-illustration]").first();
   await expect(drawing).toBeVisible();
-  await main.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).first().click();
+  const preview = main.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).first();
+  // Make the first recent document reachable without scrolling the Home actions away.
+  await expect(preview).toBeInViewport({ ratio: 1 });
+  await preview.press("Enter");
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect(main.getByRole("button", { name: /Search articles and notes/ })).toBeInViewport({ ratio: 1 });
+  await expect(main.getByRole("link", { name: "Create document", exact: true })).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Escape");
+  await expect(preview).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(drawing).toBeVisible();
+  await preview.click();
   await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
   await expect(drawing).toBeHidden();
   await expect(guide.getByRole("listitem")).toHaveCount(4);
@@ -204,6 +216,7 @@ test("Home guidance stays usable in the column beside a desktop preview", async 
   await expect.poll(() => guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await page.keyboard.press("Escape");
   await expect(drawing).toBeVisible();
+
   if (restoreHidden) {
     await guide.getByRole("button", { name: "Hide guidance" }).click();
     await expect(guide).toBeHidden();
