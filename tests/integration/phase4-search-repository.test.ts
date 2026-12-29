@@ -245,6 +245,21 @@ describe("Phase 4 search repository", () => {
     expect(hits.map(hit => hit.title)).toEqual(titles);
   });
 
+  it("keeps the 160th code point intact and distinguishes exact and clipped boundaries", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const excerpt = "前".repeat(60) + "findme" + "後".repeat(93) + "🙂";
+    for (const [title, markdown] of [["Exact", excerpt], ["Clipped", "頭" + excerpt + "尾"]]) {
+      await hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    }
+    const rows = await search({ terms: ["findme"], workspaceIds: [workspaceId] });
+    expect(rows.find(row => row.title === "Exact")).toMatchObject({ snippet: excerpt, snippetClipped: { start: false, end: false } });
+    expect(rows.find(row => row.title === "Clipped")).toMatchObject({ snippet: excerpt, snippetClipped: { start: true, end: true } });
+    const filtered = await search({ terms: [], sourceId, workspaceIds: [workspaceId] });
+    expect(filtered.find(row => row.title === "Exact")).toMatchObject({ snippet: excerpt, snippetClipped: { start: false, end: false } });
+    expect(filtered.find(row => row.title === "Clipped")?.snippetClipped).toEqual({ start: false, end: true });
+  });
+
   it("reports a snippet cut from the middle of a long body at both ends, counting characters", async () => {
     const { workspaceId, sourceId } = await createScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));

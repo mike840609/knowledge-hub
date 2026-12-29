@@ -35,15 +35,17 @@ async function sqlFor(sort?: "newest" | "oldest" | "relevance") {
 }
 
 describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
-  it("applies LIMIT in a derived query before joining the revision body once", async () => {
+  it("locates the anchor once on the bounded page and reads a one-character lookahead", async () => {
     const [sql] = await sqlFor();
 
     expect(sql).toContain("SET STATEMENT max_statement_time=5 FOR");
     // The LONGTEXT work runs only for rows already chosen by the inner ORDER BY ... LIMIT.
     expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions body_r ON body_r.id = matched.current_revision_id"));
-    expect(sql).toContain("LOCATE(?, body_r.markdown COLLATE utf8mb4_unicode_ci) AS anchor_at");
-    expect(sql).toContain("CHAR_LENGTH(body_r.markdown) AS markdown_length");
-    expect(sql).toContain("SUBSTRING(body_r.markdown");
+    expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions anchor_r"));
+    expect(sql.match(/LOCATE\(/g)).toHaveLength(1);
+    expect(sql).toContain("LOCATE(?, anchor_r.markdown COLLATE utf8mb4_unicode_ci) AS anchor_at");
+    expect(sql).not.toContain("CHAR_LENGTH(body_r.markdown)");
+    expect(sql).toContain("SUBSTRING(body_r.markdown, GREATEST(matched.anchor_at - ?, 1), ?)");
     // No LONGTEXT expression survives in the inner candidate query.
     expect(sql).not.toContain("CHAR_LENGTH(r.markdown)");
     expect(sql).not.toContain("SUBSTRING(r.markdown");
@@ -59,9 +61,19 @@ describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
 
   it("keeps the literal parameter order the outer projection expects", async () => {
     const [, parameters] = await sqlFor();
-    expect(parameters.slice(0, 6)).toEqual(["needle", "needle", "needle", 60, 160, 160]);
-    expect(parameters.at(-2)).toBe(21);
-    expect(parameters.at(-1)).toBe(0);
+    expect(parameters.slice(0, 3)).toEqual([60, 161, "needle"]);
+    expect(parameters.slice(-3)).toEqual([21, 0, 21]);
+  });
+
+  it("skips the anchor lookup for a filter without search terms", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: [], sourceId: "notes",
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).not.toMatch(/LOCATE|REGEXP_INSTR|anchor_r|CHAR_LENGTH/);
+    expect(params[0]).toBe(161);
+    expect(params.slice(-2)).toEqual([21, 0]);
   });
 });
 

@@ -16,13 +16,12 @@ const SNIPPET_LENGTH = 160;
 const SNIPPET_LEAD = 60;
 
 function mapRow(row: DbRow): KnowledgeSearchMatch {
-  // Mirrors the SQL window: SUBSTRING counts characters, so compare in code points, not UTF-16 units.
-  const anchorAt = Number(row.anchor_at ?? 0);
-  const start = anchorAt > 0 ? Math.max(anchorAt - SNIPPET_LEAD, 1) : 1;
-  const rawSnippet = row.snippet === null || row.snippet === undefined ? "" : String(row.snippet);
-  const snippetLength = [...rawSnippet].length;
+  // MariaDB counts Unicode characters. One lookahead character tells us
+  // whether the window ends early, without reading the length of a LONGTEXT.
+  const window = [...String(row.snippet ?? "")];
+  const rawSnippet = window.slice(0, SNIPPET_LENGTH).join("");
   return {
-    snippetClipped: { start: start > 1, end: start - 1 + snippetLength < Number(row.markdown_length ?? 0) },
+    snippetClipped: { start: Number(row.anchor_at) > SNIPPET_LEAD + 1, end: window.length > SNIPPET_LENGTH },
     documentId: String(row.document_id),
     sourceId: String(row.source_id),
     workspaceId: String(row.workspace_id),
@@ -77,11 +76,11 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
   async search(criteria: KnowledgeSearchCriteria): Promise<KnowledgeSearchMatch[]> {
     if (criteria.workspaceIds.length === 0 || (criteria.terms.length === 0 && !criteria.sourceId && !(criteria.filters && hasSearchFilters(criteria.filters)))) return [];
     const anchor = criteria.terms[0] ?? "";
-    const body = "body_r.markdown COLLATE utf8mb4_unicode_ci";
+    const body = "anchor_r.markdown COLLATE utf8mb4_unicode_ci";
     const phrase = anchor.includes(" ");
     const place = phrase ? `REGEXP_INSTR(${body}, ?)` : `LOCATE(?, ${body})`;
     const sought = phrase ? toPhrasePattern(anchor) : anchor;
-    const parameters: unknown[] = [sought, sought, sought, SNIPPET_LEAD, SNIPPET_LENGTH, SNIPPET_LENGTH];
+    const parameters: unknown[] = anchor ? [SNIPPET_LEAD, SNIPPET_LENGTH + 1, sought] : [SNIPPET_LENGTH + 1];
     const titleHits = titleRank(criteria, parameters);
     parameters.push(...criteria.workspaceIds);
     parameters.push(criteria.includeArchived ? 1 : 0);
@@ -111,19 +110,7 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
     // revision supplies the title when we read the bounded page of snippets.
     const outerOrder = criteria.filters?.sort === "newest" ? "matched.updated_at DESC, matched.document_id ASC" : criteria.filters?.sort === "oldest" ? "matched.updated_at ASC, matched.document_id ASC" : "matched.title_hits DESC, matched.updated_at DESC, matched.document_id ASC";
     parameters.push(criteria.limit, criteria.offset);
-    const sql = `SET STATEMENT max_statement_time=${SEARCH_TIMEOUT_SECONDS} FOR
-      SELECT matched.document_id, matched.source_id, matched.workspace_id, body_r.title, matched.page_icon,
-             page_s.name AS source_name, w.name AS workspace_name, matched.status, matched.updated_at,
-             ${criteria.locations === "full" ? "matched.has_parent," : ""}
-             ${criteria.locations ? "e.source_path," : ""}
-             ${place} AS anchor_at,
-             CHAR_LENGTH(body_r.markdown) AS markdown_length,
-             CASE WHEN ${place} > 0
-                  THEN SUBSTRING(body_r.markdown, GREATEST(${place} - ?, 1), ?)
-                  ELSE SUBSTRING(body_r.markdown, 1, ?) END AS snippet,
-             matched.title_hits AS title_hits${criteria.countTotal ? ", matched.total AS total" : ""}
-      FROM (
-        SELECT d.id AS document_id, d.source_id AS source_id, d.current_revision_id AS current_revision_id,
+    const page = `SELECT d.id AS document_id, d.source_id AS source_id, d.current_revision_id AS current_revision_id,
                s.workspace_id AS workspace_id, d.page_icon AS page_icon, d.status AS status, r.created_at AS updated_at,
                ${criteria.locations === "full" ? "n.parent_id IS NOT NULL AS has_parent," : ""}
                (${titleHits}) AS title_hits${criteria.countTotal ? ", COUNT(*) OVER () AS total" : ""}
@@ -136,8 +123,25 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
           AND (? = 1 OR d.source_id = ?)
           ${[...termClauses, ...filterClauses].map(clause => `AND ${clause}`).join("\n          ")}
         ORDER BY ${order}
-        LIMIT ? OFFSET ?
-      ) matched
+        LIMIT ? OFFSET ?`;
+    // The second LIMIT keeps MariaDB from merging the derived table into
+    // the projection and evaluating LOCATE or REGEXP_INSTR again. It holds
+    // only the bounded page and its offsets. Filter-only searches skip it.
+    const located = anchor ? `
+        SELECT results.*, ${place} AS anchor_at
+        FROM (${page}) results
+        JOIN knowledge_revisions anchor_r ON anchor_r.id = results.current_revision_id
+        LIMIT ?` : page;
+    if (anchor) parameters.push(criteria.limit);
+    const sql = `SET STATEMENT max_statement_time=${SEARCH_TIMEOUT_SECONDS} FOR
+      SELECT matched.document_id, matched.source_id, matched.workspace_id, body_r.title, matched.page_icon,
+             page_s.name AS source_name, w.name AS workspace_name, matched.status, matched.updated_at,
+             ${criteria.locations === "full" ? "matched.has_parent," : ""}
+             ${criteria.locations ? "e.source_path," : ""}
+             ${anchor ? "matched.anchor_at" : "0 AS anchor_at"},
+             SUBSTRING(body_r.markdown, ${anchor ? "GREATEST(matched.anchor_at - ?, 1)" : "1"}, ?) AS snippet,
+             matched.title_hits AS title_hits${criteria.countTotal ? ", matched.total AS total" : ""}
+      FROM (${located}) matched
       JOIN knowledge_revisions body_r ON body_r.id = matched.current_revision_id
       JOIN knowledge_sources page_s ON page_s.id = matched.source_id
       JOIN workspaces w ON w.id = matched.workspace_id
