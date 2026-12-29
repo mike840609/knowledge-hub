@@ -2,7 +2,7 @@
 import { editorViewCtx } from "@milkdown/kit/core";
 import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { marqueeRange } from "@/components/knowledge/editor/block-pointer";
 import { extendRangeTo } from "@/components/knowledge/editor/block-range";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
@@ -56,6 +56,51 @@ function mouse(target: Element | Document, type: string, init: MouseEventInit = 
   return event;
 }
 const shiftClick = (view: EditorView, text: string) => mouse(view.nodeDOM(posOf(view, text)) as Element, "mousedown", { shiftKey: true });
+
+it("retains a first click in the middle of a document when selectionchange lags behind focus", async () => {
+  const { view } = await open("first\n\nsecond\n\nthird\n");
+  const second = view.nodeDOM(posOf(view, "second")) as Element;
+  const native = document.getSelection()!;
+  view.dom.blur();
+  const delay = (event: Event) => event.stopImmediatePropagation();
+  document.addEventListener("selectionchange", delay, true);
+  vi.useFakeTimers();
+  try {
+    // Firefox can put the native caret in the clicked paragraph before
+    // ProseMirror's focus check runs, but deliver selectionchange later.
+    mouse(second, "mousedown");
+    view.dom.focus();
+    native.collapse(second.firstChild!, 3);
+    expect(view.state.selection.from).toBe(1);
+    vi.advanceTimersByTime(30);
+    expect(native.anchorNode).toBe(second.firstChild);
+    expect(native.anchorOffset).toBe(3);
+    expect(view.state.selection.from).toBe(posOf(view, "second") + 4);
+    expect(view.state.doc.textContent).toBe("firstsecondthird");
+  } finally {
+    document.removeEventListener("selectionchange", delay, true);
+    vi.useRealTimers();
+  }
+});
+
+it("leaves a native text drag alone while the editor is taking focus", async () => {
+  const { view } = await open("first\n\nsecond\n");
+  const text = view.dom.lastElementChild!.firstChild!;
+  const native = document.getSelection()!;
+  view.dom.blur();
+  vi.useFakeTimers();
+  try {
+    mouse(text.parentElement!, "mousedown");
+    view.dom.focus();
+    native.setBaseAndExtent(text, 5, text, 1);
+    vi.advanceTimersByTime(0);
+    expect(native.toString()).toBe("econ");
+    expect(native.anchorOffset).toBe(5);
+    expect(native.focusOffset).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 it("Shift-click on another block extends a block chosen with Escape, and Delete acts on all of them", async () => {
   const { editor, view } = await open("one\n\ntwo\n\nthree\n\nfour\n");

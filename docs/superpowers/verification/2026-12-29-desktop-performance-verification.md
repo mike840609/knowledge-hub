@@ -189,6 +189,18 @@ Only desktop windows of at least 64 rem with a Home content area narrower than 4
 | --- | --- |
 | ![Home with the default sidebar and a document preview, 1280 × 800 before the change](2026-12-29-desktop-performance/before-guide-split.png) | ![Home with the default sidebar and a document preview, 1280 × 800 after the change](2026-12-29-desktop-performance/after-guide-split.png) |
 
+### First click in a long note
+
+In Firefox, open the 10,000-paragraph note, scroll until `Paragraph 4999` is at the center, then click in the paragraph before the editor has focus and press End. The browser sometimes delivered `selectionchange` after ProseMirror’s focus check. In those runs the editor replaced the new caret with its old one. The first subsequent edit could end up in the wrong paragraph.
+
+For the screenshots, hold the selection notification for 120 ms on both builds to reproduce the same event order. The click and keystroke are real browser input. The baseline selection ended in `Paragraph 0`, with the scroll position at 197 px. After the change it ended in `Paragraph 4999` and the scroll position stayed at 169,723 px. The unit test in `tests/unit/editor-mouse-range.test.ts` also controls notification order, without depending on machine speed.
+
+**First click in a long document, Firefox at 1440 × 900**
+
+| Before | After |
+| --- | --- |
+| ![The first click returns to the beginning of the note](2026-12-29-desktop-performance/before-caret.png) | ![The editor stays at paragraph 4999 after the same click](2026-12-29-desktop-performance/after-caret.png) |
+
 ### Other desktop views
 
 Both sides of each pair use the same data and viewport in Chromium at 1440 × 900, except for the discussion pane at 1600 × 900. With the sidebar expanded, a 1200 px content area is required for the split. The screenshot clock is fixed in the browser. The original PNGs match pixel for pixel in 12 of 13 pairs. In the mixed Markdown editor, six pixels in the lower left corner of a code block differ by at most two levels on a 0–255 scale.

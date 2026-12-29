@@ -24,6 +24,8 @@ In Copy for Agent a selection should update only rows whose checked or disabled 
 
 A first-use Home with a 480 px sidebar in a 1024 px window exposes a layout problem when a preview opens. The four illustrated steps still use two columns in 224 px of remaining content. Use a checklist in narrow desktop panes. At the default sidebar width, the first document can still land below the fold in a short laptop window. Place the illustrations beside the steps when the pane is wide enough and the window is short. Preserve the full-height illustrations on roomy desktops and the existing layout on phones. Test opening and closing a preview with both keyboard and pointer while guidance is enabled.
 
+A first click halfway down a long document in Firefox can place the caret at the top when the browser delivers `selectionchange` after the editor’s focus check. On a mouse press that brings focus into the editor, preserve the browser’s caret in the clicked text. Leave composition, text drags and clicks in an already focused editor to their usual handlers.
+
 ## Evidence
 
 Use identical data and viewport sizes before and after. Record server response sizes and medians separately from browser readiness, SQL counts and typing latency. Cover mixed syntax, historical reads, missing indexes, untrusted HTML, separate workspaces, edit and save, and navigation. Use correctness and operation counts in deterministic tests. Keep timing comparisons out of the default test gate. Keep any measurements with the verification evidence.

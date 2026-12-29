@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- In Firefox, the first click in a long document now keeps the caret in the clicked paragraph when selection updates arrive late.
 - Home keeps Search, Create document and Recent in reach. On desktop the getting started guide moves illustrations beside the text in shorter windows and switches to a checklist in narrow panes.
 - Long documents open faster and send less data to the browser. On desktop, Home, Search and Copy for Agent prepare a document when you pause over its link or focus it with the keyboard.
 - Home and Copy for Agent load document paths with the list. Empty Search and Shares pages check for one document. Inbox discussions open without loading the workspace’s backlinks.
