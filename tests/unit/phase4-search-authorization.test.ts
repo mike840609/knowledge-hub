@@ -32,10 +32,8 @@ function fakeWorkspaceUnitOfWork(id = READABLE_WORKSPACE_ID): WorkspaceUnitOfWor
   const repositories = {
     users: { upsertIdentity: vi.fn(async () => {}) },
     workspaces: {
-      findPersonalByOwnerUserId: vi.fn(async () => fakeWorkspace(id)),
-      findById: vi.fn(async () => null),
+      findForAccess: vi.fn(async () => ({ workspace: fakeWorkspace(id), role: "OWNER", membershipSource: "SYSTEM_PERSONAL" })),
     },
-    workspaceMemberships: { find: vi.fn(async () => ({ role: "OWNER", membershipSource: "SYSTEM_PERSONAL" })) },
     auditEvents: {},
     identityLinks: {},
   } as unknown as WorkspaceRepositories;
