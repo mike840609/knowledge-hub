@@ -1,7 +1,11 @@
 "use client";
 
 import { useContext } from "react";
+import { usePathname } from "next/navigation";
+import { buttonClasses } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusMessage } from "@/components/ui/status-message";
+import { documentIdInPath } from "@/lib/document-shortcuts";
 import { DocumentPane } from "./document-pane";
 import { InspectorContext } from "./inspector-context";
 
@@ -22,6 +26,32 @@ function LoadingStatus({ children }: { children: string }) {
 }
 
 export function DocumentSkeleton() {
+  const pathname = usePathname();
+  // In a draft URL the first UUID after "drafts" identifies the source.
+  const documentId = pathname && !pathname.includes("/knowledge/drafts/") && documentIdInPath(pathname);
+  return (
+    <>
+      {/* Without scripts the streamed article stays hidden. Export checks access
+          itself and serves the latest revision even on a historical address. */}
+      <noscript>
+        <section aria-label="Document content">
+          <StatusMessage
+            title="JavaScript is off"
+            description="Enable JavaScript and reload to open this page."
+            action={documentId && (
+              <a download className={buttonClasses({ variant: "secondary", size: "lg" })} href={`/api/documents/${documentId}/export`}>
+                Download latest Markdown
+              </a>
+            )}
+          />
+        </section>
+      </noscript>
+      <LoadingDocument />
+    </>
+  );
+}
+
+function LoadingDocument() {
   const inspector = useContext(InspectorContext);
   return (
     <DocumentPane

@@ -55,7 +55,7 @@ test("source exclusions, filter-only search and reviewed Agent context", async (
     await page.getByRole("button", { name: "Prepare context" }).click();
     await expect(preview).toHaveValue(/OPEN discussion retained/);
     await expect(preview).toHaveValue(/RESOLVED reply retained/);
-    await expect(page.getByText(/1 documents · 2 discussions · 4 comments/)).toBeVisible();
+    await expect(page.getByText(/1 document · 2 discussions · 4 comments/)).toBeVisible();
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.getByRole("button", { name: "Copy for Agent", exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await preview.inputValue());

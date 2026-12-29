@@ -3,6 +3,7 @@ import type { AnchorHTMLAttributes, ComponentProps, ComponentType, DetailedHTMLP
 import { MarkdownTable } from "./markdown-table";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { Element, Root } from "hast";
 import type { PluggableList } from "unified";
 import { ExternalLink } from "lucide-react";
 import { parseDocumentHref } from "@/modules/knowledge/domain/document-links";
@@ -27,6 +28,26 @@ import { isWrittenAddress, WRITTEN_ADDRESS_CLASS } from "./written-address";
 /** At module scope, so a client re-render keeps each table (its sideways scroll, its focus); and without react-markdown's
  * `node`, so the hast subtree is not serialised into the RSC payload. */
 const ReaderTable = ({ children, id }: { children?: ReactNode; id?: string }) => <MarkdownTable id={id}>{children}</MarkdownTable>;
+
+// React can stream a long list of siblings as one insertion script per block.
+// Group the finished tree (including its inter-block whitespace) so the reader
+// and editor don't compete with thousands of DOM insertions on a direct visit.
+// The group is a keyed fragment. It adds no element to the page.
+const GROUP = "kh-reader-group";
+const groupComponents = { [GROUP]: ({ children }: { children?: ReactNode }) => <>{children}</> };
+
+function rehypeReaderGroups() {
+  return (root: Root) => {
+    const nodes = root.children;
+    if (nodes.length < 256 || !nodes.every(node => node.type !== "doctype")) return;
+    const groups: Element[] = [];
+    // Usually 16 blocks and the newlines between them.
+    for (let start = 0; start < nodes.length; start += 32) {
+      groups.push({ type: "element", tagName: GROUP, properties: {}, children: nodes.slice(start, start + 32) });
+    }
+    root.children = groups;
+  };
+}
 
 function isExternalHref(href: string): boolean {
   return href.startsWith("http://") || href.startsWith("https://") || href.startsWith("//");
@@ -253,8 +274,9 @@ export function MarkdownBase({
       <ReactMarkdown
         // Record review paths after removing block metadata, as the server does in projectReviewBlocks.
         remarkPlugins={[remarkGfm, remarkBlockLinks, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
-        rehypePlugins={rehypePlugins}
+        rehypePlugins={[...(rehypePlugins ?? []), rehypeReaderGroups]}
         components={{
+          ...groupComponents,
           a: (props: AnchorProps) => {
             // remarkKnowledgeLinks marks wiki targets with "#". Only the local resolver supplies their destination.
             if (fragmentLinksOnly && !props.href?.startsWith("#")) return <span>{props.children}</span>;

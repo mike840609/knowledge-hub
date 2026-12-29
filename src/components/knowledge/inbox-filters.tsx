@@ -46,6 +46,7 @@ export function InboxFilters({
       {RELATIONSHIPS.map(relationship => <button
         key={relationship.value}
         type="button"
+        data-inbox-kind={relationship.value}
         aria-pressed={kind === relationship.value}
         className={tabClasses(kind === relationship.value)}
         onClick={() => onKindChange(relationship.value)}

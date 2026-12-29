@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import { ChevronRight, Database, FileText, Folder, FolderTree } from "lucide-react";
 import type { SharedTreeNode } from "@/modules/knowledge/application/document-share-service";
 import { sharedFolderHref } from "@/lib/share-paths";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { buttonClasses } from "@/components/ui/button";
 
 type Children = ReadonlyMap<string | null, readonly SharedTreeNode[]>;
@@ -97,7 +98,7 @@ export function SharedFolderTree({ token, nodes, currentDocumentId, rootName, ro
       if (!navRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpen(false);
     };
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (event.key !== "Escape" || event.defaultPrevented || isCompositionKey(event)) return;
       setOpen(false);
       buttonRef.current?.focus();
     };

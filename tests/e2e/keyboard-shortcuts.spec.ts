@@ -52,6 +52,13 @@ test("a letter typed into a field stays in the field", async ({ page }) => {
   await expect(filter).toHaveAttribute("aria-keyshortcuts", "Escape");
   await page.keyboard.press("c");
   await expect(filter).toHaveValue("c");
+  for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+    await filter.dispatchEvent("keydown", { key: "Escape", ...composing });
+    await expect(filter).toBeFocused();
+    await expect(filter).toHaveValue("c");
+  }
+  await filter.press("Escape");
+  await expect(filter).toHaveCount(0);
   expect(page.url()).toBe(before);
 });
 

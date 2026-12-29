@@ -254,6 +254,14 @@ kh-reading-column  860px  the document column — the document, its editor,
                           and every message state
 ```
 
+Home, Search and Copy for Agent add `kh-list-page` to the existing page
+container. Size the list to its content box after the sidebar and any preview
+take their space. At `pane-sm` (28rem) the search controls fit together.
+Below that, `pane-compact` gives the filter panel the whole row. At `pane-md`
+(40rem) metadata can align in columns and Copy for Agent can show its
+selection beside the list. At `pane-lg` (47rem) Recent and Discussions fit
+beside each other on Home.
+
 Inside that column running text — paragraphs, lists, quotes and callouts,
 headings — is held to `max-w-measure` (40rem: about 80 Latin or 42 CJK
 characters a line, measured), while tables, code and diagrams keep the whole
@@ -268,6 +276,12 @@ headings, so its box ends where the text does.
 text fills it as tables and code do, and the outline disclosure above it, which is held to the text's width, widens
 with it. With it off, below `sm` (where the setting is not offered), or while the discussions rail is open, the
 measure stands (`2026-11-20-page-chrome-design.md` §2).
+
+The reading column sets `--kh-prose-measure` when Full width applies. Both
+the text and the outline disclosure inherit it through `max-w-measure`.
+Keep the check for an open discussions rail on the column. Applying a
+`:has()` check to every prose block caused Chromium to recalculate the
+style of every paragraph when unrelated controls changed visibility.
 
 The outline rail stays quiet beside the article (2026-10-28): a `border`
 track line with the current entry's `primary` mark on it; up to two lines per
@@ -738,6 +752,14 @@ left out `outline-none`, so the browser drew its own black outline on top of
 the themed ring; that one is a visible defect in both themes and neither
 review nor the type checker had any way to see it.
 
+In forced colors, transparent outlines can turn opaque, and a check drawn
+with a background mask can disappear into its box. Keep the solid system
+outline for visible keyboard focus and a dashed outline for the document open
+beside a list. Let the browser draw native checks, including the ones normally
+hidden under filter labels. Only the current tab gets a contrasting underline.
+Use system text colors for masked glyphs such as the editor's task check,
+a disclosure chevron or an external link marker.
+
 A rule stated absolutely and enforced by nothing is a rule that decays at the
 rate people forget it.
 
@@ -795,6 +817,11 @@ Chinese is text, not a command); not inside a field, a dialog, a menu or a
 listbox; not a key repeat; and no Shift, except for `/`, which some layouts
 only type with it. Keys are compared by `event.key`, what the reader sees on
 the keycap, not by position.
+
+Escape can cancel a candidate in an input method. While composing, let the
+input method handle it. Leave the current filter, comment form and adjacent
+preview in place. Use `isCompositionKey` on the native event to include the
+last key of a composition when only the key code identifies it.
 
 Single keys act on the page, not on a row: `C` opens a new note on Home, `D`
 toggles the document's discussions, and `/` opens search. The tree
@@ -942,9 +969,13 @@ peek lives at the right: it slides in from there and *Close preview* (»,
 pointing the way it goes) or Escape slides it back out, both 160ms on the one
 curve and by transform only, so the page beside it takes its width at once,
 under the pane, and its text rewraps once rather than through the motion.
-On the inline explorer and desktop Home, a separate row button appears on hover
-and keyboard focus. Opening it focuses Close preview. Closing returns focus to
-the preview button or the originating menu row with the scroll position intact.
+On the inline explorer and desktop Home, Search and Copy for Agent, a separate
+preview button appears on hover and keyboard focus. In the three page lists
+and in quick search, Alt+Enter also opens the preview. Archived search hits
+keep their full-page links and carry a status instead of a preview button.
+Opening a preview focuses Close preview. Keep the originating row marked and
+in view as the list narrows. On close, return focus to the initiating control
+and restore the previous scroll position if the reader has left it alone.
 If the origin is gone, focus goes to the document beside the preview. Remove is last and alone,
 because Archive and Restore are what looks hardest to take back and a menu keeps
 those where a stray click is least likely to land. The sections follow a
@@ -957,7 +988,7 @@ the row is a link, so a click or Enter already opens it, and it was the only ite
 that duplicated a gesture rather than adding one. *Open in new tab* and *Copy
 link* stay, for the reason above.
 
-That trigger is floated over the row's own background rather than given a
+In the explorer the trigger is floated over the row's own background rather than given a
 column of its own. A second reserved control slot re-truncates every label in
 the tree to buy a button that is invisible most of the time; a float costs
 nothing when hidden. It follows that a row holding a floated control must have
@@ -1688,6 +1719,13 @@ a tab changes both. A route tab bar is `NavTabs`: links carrying
 `aria-current="page"`, not `role="tab"` — claiming the tab role would promise
 arrow-key movement between panels that a set of links does not have.
 
+The tab row sets its own container width. At 21rem and below its tabs use
+`px-2`, and at 19rem and below `px-1`, so the labels fit even in a narrow
+pane. A tab keeps at least 24px of width and the shared 40px touch height.
+Below 16rem, route links can wrap at word boundaries and their underlines
+stay aligned. The row still scrolls horizontally for enlarged text and long
+counts.
+
 The current route is matched exactly, not by prefix. A section's index tab
 lives at the section root, so a prefix match leaves it lit on every page in
 the section.
@@ -1812,6 +1850,10 @@ paired with a screen-reader-only `role="status"` line, because a skeleton is
 per area rather than beside a caller: the document skeleton had two callers,
 was copied into both, and the two drifted to different paddings, so the page
 shifted as the route boundary handed over to the `Suspense` fallback.
+
+When scripting is disabled the streamed document cannot replace its skeleton.
+Show a `StatusMessage` in the reading column explaining how to open the page.
+For a document address, offer the latest Markdown download there.
 
 **A list that is being re-asked keeps its last answer.** The palette's
 document results, between one keystroke's answer and the next, stay on screen

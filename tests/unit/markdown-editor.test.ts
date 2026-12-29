@@ -647,6 +647,29 @@ it("keeps whole-document transforms and nested blocks across opening batches", a
   expect(prepared.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
 });
 
+it("lets navigation cancel a long opening at a browser yield without publishing a partial document", async () => {
+  const { parseMarkdown } = await import("@/shared/markdown/parse");
+  const markdown = Array.from({ length: 200 }, (_, i) => "Paragraph " + i + " with some text. ".repeat(5)).join("\n\n");
+  const tree = parseMarkdown(markdown);
+  const navigation = new AbortController();
+  const nextTask = vi.fn(async () => navigation.abort());
+  vi.stubGlobal("scheduler", { yield: nextTask });
+  // Cross the work budget deterministically, even on a fast test runner.
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => elapsed += 16);
+  try {
+    await expect(open(markdown, {
+      onMarkdown: undefined, initialDocumentKey: "cancelled-opening", openingSignal: navigation.signal,
+      takeOpening: () => ({ markdown, pending: Promise.resolve(tree) }),
+    })).rejects.toMatchObject({ name: "AbortError" });
+    expect(nextTask).toHaveBeenCalled();
+    expect(document.querySelector(".kh-editor")).toBeNull();
+  } finally {
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("incremental autosave snapshots", () => {
   const prose = Array.from({ length: 125 }, (_, i) => i % 9
     ? "Review **version " + i + "** and [details](https://example.org) with `code`."

@@ -248,7 +248,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
               {issued ? <Commands key={issued.token} {...issued} /> : (
                 <>
                   <p className="text-caption text-kh-text-muted">Once per machine. It appears here, once, when you create the binding. It installs the knowledge-hub command and the skills, and saves the token on that machine. Then type a skill in any project.</p>
-                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-faint">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure …</div>
+                  <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-muted">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure …</div>
                 </>
               )}
             </Step>

@@ -14,7 +14,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { compareReviewPassages, useReviewRailLayout, type RailCard } from "./review-rail-layout";
 import { ReviewEdits } from "./review-panel-shell";
 import { revealReviewCard } from "./review-rail-mode";
-import { matchesShortcut } from "@/lib/shortcut-keys";
+import { isCompositionKey, matchesShortcut } from "@/lib/shortcut-keys";
 import { linkify } from "@/lib/linkify";
 import { Popover } from "@base-ui-components/react/popover";
 import { splitMentions, type MentionedPerson } from "@/modules/knowledge/domain/mention-text";
@@ -110,8 +110,10 @@ export function ReviewReplyForm({ onSubmit, label = "Reply", openRequest = 0, in
     // Through the form's own button, so the key does nothing the button would not.
     if (matchesShortcut(event.nativeEvent, SUBMIT_SHORTCUT)) { event.preventDefault(); event.currentTarget.querySelector<HTMLButtonElement>('button[type="submit"]:not(:disabled)')?.click(); return; }
     if (event.key !== "Escape") return;
-    // Esc never closes the rail from here, and never discards: it leaves only an edit nothing was changed in.
-    event.preventDefault(); event.stopPropagation();
+    // Keep Escape inside the form, leaving the input method free to cancel a candidate.
+    event.stopPropagation();
+    if (isCompositionKey(event.nativeEvent)) return;
+    event.preventDefault();
     if (onCancel && !busy && (cancelOnEscape || body === initial)) requestCancel();
   }} onSubmit={async event => {
     event.preventDefault(); if (busy || submitDisabled || !body.trim()) return;

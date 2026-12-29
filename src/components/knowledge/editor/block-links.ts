@@ -1,5 +1,6 @@
 import { blockquoteSchema, codeBlockSchema, paragraphSchema } from "@milkdown/kit/preset/commonmark";
 import { extendListItemSchemaForTask } from "@milkdown/kit/preset/gfm";
+import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { Plugin } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
@@ -101,34 +102,50 @@ export const linkedListItem = extendListItemSchemaForTask.extendSchema(previous 
   };
 });
 
+// The transaction and the view both need these positions. A ProseMirror
+// document is immutable, so a selection change can reuse the same walk.
+type BlockTarget = { id: string; from: number; to: number };
+const targets = new WeakMap<ProseNode, BlockTarget[]>();
+
+function blockTargets(doc: ProseNode) {
+  const cached = targets.get(doc);
+  if (cached) return cached;
+  const result: BlockTarget[] = [];
+  doc.descendants((node, from) => {
+    const id = node.attrs.blockId;
+    if (isBlockId(id)) result.push({ id, from, to: from + node.nodeSize });
+    return !node.isTextblock;
+  });
+  targets.set(doc, result);
+  return result;
+}
+
 export const blockLinkPlugin = $prose(() => new Plugin({
   props: {
     decorations(state) {
-      const ids: Decoration[] = [];
-      state.doc.descendants((node, pos) => {
-        if (isBlockId(node.attrs.blockId)) ids.push(Decoration.node(pos, pos + node.nodeSize, { id: node.attrs.blockId }));
-      });
-      return ids.length ? DecorationSet.create(state.doc, ids) : null;
+      const blocks = blockTargets(state.doc);
+      if (!blocks.length) return null;
+      return DecorationSet.create(state.doc, blocks.map(({ id, from, to }) => Decoration.node(from, to, { id })));
     },
   },
   // ProseMirror can carry attrs to both sides of a split. Keep the existing target, using the
   // previous node start to distinguish it from any newly generated fragment.
   appendTransaction(transactions, previous, state) {
     if (!transactions.some(tr => tr.docChanged)) return null;
+    const blocks = blockTargets(state.doc);
+    if (blocks.length < 2) return null;
     const links = new Map<string, number[]>();
-    state.doc.descendants((node, pos) => {
-      if (isBlockId(node.attrs.blockId)) {
-        const positions = links.get(node.attrs.blockId) ?? [];
-        positions.push(pos);
-        links.set(node.attrs.blockId, positions);
-      }
-    });
+    for (const { id, from } of blocks) {
+      const positions = links.get(id) ?? [];
+      positions.push(from);
+      links.set(id, positions);
+    }
     const duplicates = [...links].filter(([, positions]) => positions.length > 1);
     if (!duplicates.length) return null;
     const originals = new Map<string, number>();
-    previous.doc.descendants((node, pos) => {
-      if (isBlockId(node.attrs.blockId)) originals.set(node.attrs.blockId, transactions.reduce((at, tr) => tr.mapping.map(at), pos));
-    });
+    for (const { id, from } of blockTargets(previous.doc)) {
+      originals.set(id, transactions.reduce((at, tr) => tr.mapping.map(at), from));
+    }
     const tr = state.tr;
     for (const [id, positions] of duplicates) {
       const original = originals.get(id);

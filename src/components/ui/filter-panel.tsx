@@ -12,7 +12,7 @@ import { buttonClasses } from "./button";
  * also closes the way every other popover does. Panels that share a `group` open one at a time.
  *
  * `state` says in words that something in here is in force, and gives the button the selected look.
- * Below `sm` the panel spans the nearest positioned ancestor — the row — so no button's place in it can
+ * In a compact pane the panel spans the nearest positioned ancestor — the row — so no button's place in it can
  * push the panel off the screen.
  */
 export function FilterPanel({ label, group, state, display = false, children }: {
@@ -51,12 +51,19 @@ export function FilterPanel({ label, group, state, display = false, children }: 
     };
     // Enter in a field submits: the panel has done its work, and is in the way of what was found.
     const form = details.closest("form");
+    // Opening a side peek or resizing the sidebar can change this row without
+    // a window resize. Recalculate any offset while the panel is still open.
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      if (details.open) place();
+    });
+    if (form) size?.observe(form);
     form?.addEventListener("submit", close);
     document.addEventListener("pointerdown", outside);
     document.addEventListener("focusin", outside);
     details.addEventListener("keydown", keys);
     details.addEventListener("toggle", place);
     return () => {
+      size?.disconnect();
       form?.removeEventListener("submit", close);
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("focusin", outside);
@@ -65,13 +72,13 @@ export function FilterPanel({ label, group, state, display = false, children }: 
     };
   }, []);
   return (
-    <details ref={ref} name={group} className={`sm:relative ${display ? "ml-auto" : ""}`}>
-      <summary className={buttonClasses({ variant: state ? "soft" : "quiet", className: "select-none before:hidden" })}>
+    <details ref={ref} name={group} className={`pane-sm:relative ${display ? "ml-auto" : ""}`}>
+      <summary className={buttonClasses({ variant: state ? "soft" : "quiet", className: "select-none before:hidden pane-compact:gap-1 pane-compact:px-2" })}>
         {display ? <SlidersHorizontal size={14} aria-hidden="true" /> : null}
         <span>{label}{state ? <span className="sr-only">, {state}</span> : null}</span>
         {display ? null : <ChevronDown size={14} className="text-kh-text-muted" aria-hidden="true" />}
       </summary>
-      <div className={`absolute inset-x-0 top-full z-20 mt-1.5 space-y-3 rounded-lg border border-kh-border bg-kh-bg p-3 shadow-popover sm:w-72 ${display ? "sm:left-auto" : "sm:right-auto"}`}>
+      <div className={`absolute inset-x-0 top-full z-20 mt-1.5 space-y-3 rounded-lg border border-kh-border bg-kh-bg p-3 shadow-popover pane-sm:w-72 ${display ? "pane-sm:left-auto" : "pane-sm:right-auto"}`}>
         {children}
       </div>
     </details>

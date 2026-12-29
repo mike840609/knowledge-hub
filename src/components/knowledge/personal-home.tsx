@@ -23,13 +23,13 @@ import { Button, buttonClasses } from "@/components/ui/button";
 import { PageHeader } from "@/components/shell/page-header";
 import { Timestamp } from "@/components/ui/timestamp";
 import { Tooltip } from "@/components/ui/tooltip";
-import { actionsFor, type Action } from "@/components/actions/action-registry";
+import { actionsFor, ROW_PEEK_SHORTCUT, type Action } from "@/components/actions/action-registry";
 import { RowActionsTrigger, RowContextMenu, useActionRunner } from "@/components/actions/action-menu";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { useHydrated } from "@/components/shell/use-hydrated";
 import { agentName } from "@/components/task-knowledge/agent-name";
-import { RowPreviewButton } from "./row-preview-button";
+import { handleRowPreviewKey, RowPreviewButton } from "./row-preview-button";
 
 type Doc = ContinueDoc;
 /** A task result an agent saved, as Home lists the latest ones. */
@@ -89,34 +89,37 @@ function Row({ href, icon, title, timestamp, eventLabel, provenance, stackProven
   actions?: readonly Action[];
   onRun?: (action: Action) => void;
 }) {
+  const preview = actions.find(action => action.id === "document.open-side-peek")?.effect;
   return (
-    <RowContextMenu actions={actions} onRun={onRun} className="kh-interactive-row group flex min-h-8 items-center pr-1">
+    <RowContextMenu data-peek-row="" actions={actions} onRun={onRun} className="kh-interactive-row group flex min-h-8 items-center pr-1">
       <Link
         data-list-row
         href={href}
-        className="kh-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-3 rounded-md px-3"
+        aria-keyshortcuts={preview?.kind === "side-peek" ? ROW_PEEK_SHORTCUT : undefined}
+        onKeyDown={preview?.kind === "side-peek" ? event => handleRowPreviewKey(event, preview) : undefined}
+        className="kh-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-md pl-3 pr-1 pane-lg:gap-3 pane-lg:pr-3"
       >
         <span className="shrink-0 text-kh-text-muted">{icon}</span>
         {stackProvenance ? (
           <span className="min-w-0 flex-1 py-1">
-            <span className="block min-w-0 truncate text-body font-medium text-kh-text">{title}</span>
+            <span title={title} className="block min-w-0 truncate text-body font-medium text-kh-text">{title}</span>
             {provenance || timestamp || eventLabel ? <span className="mt-0.5 block truncate text-caption text-kh-text-muted">
               {provenance}{provenance && (timestamp || eventLabel) ? " · " : null}<EventTime timestamp={timestamp} eventLabel={eventLabel} />
             </span> : null}
           </span>
         ) : (
-          <span className="min-w-0 flex-1 py-1 sm:flex sm:items-baseline sm:gap-2">
-            <span className="block min-w-0 truncate text-body font-medium text-kh-text">{title}</span>
-            {provenance ? <span className="hidden min-w-0 truncate text-caption text-kh-text-muted sm:block">{provenance}</span> : null}
-            {provenance || timestamp || eventLabel ? <span className="block truncate text-caption text-kh-text-muted sm:hidden">
+          <span className="min-w-0 flex-1 py-1 pane-sm:flex pane-sm:items-baseline pane-sm:gap-2">
+            <span title={title} className="block min-w-0 truncate text-body font-medium text-kh-text">{title}</span>
+            {provenance ? <span title={provenance} className="hidden min-w-0 truncate text-caption text-kh-text-muted pane-sm:block">{provenance}</span> : null}
+            {provenance || timestamp || eventLabel ? <span className="block truncate text-caption text-kh-text-muted pane-sm:hidden">
               {provenance}{provenance && (timestamp || eventLabel) ? " · " : null}<EventTime timestamp={timestamp} eventLabel={eventLabel} />
             </span> : null}
           </span>
         )}
-        {!stackProvenance && (timestamp || eventLabel) ? <span className="hidden shrink-0 text-caption text-kh-text-muted sm:block"><EventTime timestamp={timestamp} eventLabel={eventLabel} /></span> : null}
+        {!stackProvenance && (timestamp || eventLabel) ? <span className="hidden shrink-0 text-caption text-kh-text-muted pane-sm:block"><EventTime timestamp={timestamp} eventLabel={eventLabel} /></span> : null}
       </Link>
       {trailing}
-      <RowPreviewButton actions={actions} label={title} className="kh-row-action hidden lg:flex" />
+      <RowPreviewButton withShortcut actions={actions} label={title} className="kh-row-action hidden lg:flex" />
       <RowActionsTrigger actions={actions} onRun={onRun} label={title} className="kh-row-action mr-1" />
     </RowContextMenu>
   );
@@ -236,7 +239,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
 
   return (
     <GuidanceVisibilityContext.Provider value={{ dismissed, setDismissed }}>
-    <div className="kh-page space-y-6 pb-6">
+    <div className="kh-page kh-list-page space-y-6 pb-6">
       <PageHeader
         location="My Space"
         locationHref={workspacePath(workspaceId, "/home")}
@@ -259,11 +262,12 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           before the badge is real: axe joins visible text nodes without one, and the name has to
           appear inside that run. A whitespace-only text node is not a flex item, so the field's
           layout is unchanged. */}
-      <div className="flex items-center gap-3">
-        <button type="button" data-home-search onClick={requestQuickSearch} aria-label="Search articles and notes ⌘K" aria-keyshortcuts="Meta+K Control+K" className="kh-focus-ring flex min-h-8 min-w-0 flex-1 items-center gap-3 rounded-md border border-kh-border px-3 py-1 text-body text-kh-text-muted hover:bg-kh-bg-subtle">
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" data-home-search onClick={requestQuickSearch} aria-label="Search articles and notes ⌘K" aria-keyshortcuts="Meta+K Control+K" className="kh-control kh-focus-ring flex min-h-8 max-w-full grow shrink-0 items-center gap-1.5 rounded-md border border-kh-border px-2 py-1 pane-sm:gap-3 pane-sm:px-3 text-body text-kh-text-muted hover:bg-kh-bg-subtle">
           <Search size={16} aria-hidden="true" />
-          <span className="flex-1 truncate text-left">Search articles and notes</span>{" "}
-          <Kbd size="md" className="hidden shrink-0 sm:inline-flex">⌘K</Kbd>
+          <span className="flex-1 text-left pane-sm:hidden">Search</span>
+          <span className="hidden flex-1 truncate text-left pane-sm:block">Search articles and notes</span>{" "}
+          <Kbd size="md" className="hidden shrink-0 pane-sm:inline-flex">⌘K</Kbd>
         </button>
         <Tooltip label="Create document" shortcut="C">
           <Link className={buttonClasses({ variant: "secondary" })} href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-keyshortcuts="C"><Plus size={16} aria-hidden="true" />Create document</Link>
@@ -272,7 +276,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
       {slots?.guidance}
       <AttentionList workspaceId={workspaceId} reminders={reminders} />
       {/* Wide screens set Discussions and Favorites beside the work lists, so the whole page fits without scrolling. */}
-      <div className="-mx-3 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="-mx-3 grid grid-cols-1 gap-6 pane-lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           {lists.drafts.length ? <Section title="Drafts" count={lists.drafts.length}>
             <ul onKeyDown={navigateListRows} className="space-y-0.5">{lists.drafts.map(draftRow)}</ul>
@@ -281,9 +285,9 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
             <details className="px-3 text-body-sm">
               <summary className="kh-focus-ring cursor-pointer text-kh-text-secondary">Empty documents ({emptyNotes.length})</summary>
               <p className="py-2 text-caption text-kh-text-muted">Documents with no text. Open one to write in it, or archive it here.</p>
-              <ul className="max-h-64 overflow-y-auto">
+              <ul onKeyDown={navigateListRows} className="max-h-64 overflow-y-auto">
                 {emptyNotes.map(doc => <li key={doc.documentId} className="flex items-center justify-between gap-2">
-                  <Link className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
+                  <Link data-list-row className="kh-focus-ring truncate py-2" href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>
                     {doc.sourceName} · {doc.title} · <Timestamp value={doc.updatedAt} />
                   </Link>
                   <ArchiveEmptyNote workspaceId={workspaceId} sourceId={doc.sourceId} documentId={doc.documentId} revisionId={doc.emptyRevisionId!} title={doc.title} />

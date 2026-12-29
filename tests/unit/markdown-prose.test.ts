@@ -99,14 +99,12 @@ it("uses only margin and padding steps the replaced scales define", () => {
   for (const [name, kind, step] of spacing) expect(Object.keys(kind === "m" ? theme.margin : theme.padding), name).toContain(step);
 });
 
-// Full width lifts the measure with a rule in globals.css that names the same elements (page-chrome spec §2, amended
-// 2026-12-10); a tag added to one list and not the other would stay at 640px under Full width.
-it("lifts the measure under Full width from the same elements it is set on", () => {
-  const list = (source: string, pattern: RegExp) => pattern.exec(source)?.[1].replace(/\s+/g, "");
-  const css = readFileSync("src/app/globals.css", "utf8");
-  const measured = list(MARKDOWN_PROSE, /\[&_:is\(([^)]*)\)\]:max-w-measure/);
-  expect(measured).toBeDefined();
-  expect(list(css, /\[data-full-width\][^{]*\.kh-reading-column :is\(([^)]*)\)/)).toBe(measured);
+// Chromium can invalidate every paragraph on an unrelated [hidden] change
+// when the :has() check for the discussions rail targets individual blocks.
+it("applies Full width once on the column for every element using the prose measure", () => {
+  const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+  expect(css).toMatch(/\[data-full-width\][^{]*:not\(:has\([^{]*data-review-open[^{]*\.kh-reading-column\s*\{[^}]*--kh-prose-measure:\s*none/);
+  expect(css).not.toMatch(/:has\([^{]*\.kh-reading-column :is\(p,/);
 });
 
 // A toggle heading's summary takes its heading's size, so the chevron's 1lh is the heading's line; the two lists

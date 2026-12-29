@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures/test";
+import { mySpacePaths } from "./fixtures/my-space";
 import { mySpace, openKnowledge, row, unique } from "./fixtures/organize";
 
 /** Room for a document's name in the sidebar (`docs/superpowers/specs/2026-12-27-ui-review-fixes-design.md` §3). */
@@ -119,4 +120,14 @@ test.describe("by touch", () => {
     await menu.click();
     await expect(page.getByRole("menuitem", { name: "Add to favorites", exact: true })).toBeVisible();
   });
+});
+
+test("the smallest sidebar still spells out Sources", async ({ page }) => {
+  const { base } = mySpacePaths(await mySpace(page));
+  await page.goto(base + "/sources");
+  await edge(page).press("Home");
+  await expect(sidebar(page)).toHaveCSS("width", "240px");
+  const label = sidebar(page).getByRole("link", { name: "Sources", exact: true }).locator("span.truncate");
+  await expect(label).toBeVisible();
+  await expect.poll(() => label.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 });

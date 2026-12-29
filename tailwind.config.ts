@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 
 /**
  * Design tokens. The scales below are *replaced*, not extended, so the only
@@ -80,7 +81,7 @@ const config: Config = {
       full: "100%",
       panel: "36rem", // a form panel sitting inside a page
       reading: "860px", // the document column — see §7
-      measure: "40rem", // running text inside it: ~80 Latin or ~42 CJK characters a line
+      measure: "var(--kh-prose-measure, 40rem)", // running text inside it: ~80 Latin or ~42 CJK characters a line
       page: "56rem", // the standard page container
       wide: "64rem", // a page whose content is a table
     },
@@ -155,7 +156,14 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  // List pages share the work area with a resizable sidebar and a side peek.
+  // Measure the space inside their gutters, independently of the viewport.
+  plugins: [plugin(({ addVariant }) => {
+    addVariant("pane-compact", "@container kh-list (width < 28rem)");
+    addVariant("pane-sm", "@container kh-list (min-width: 28rem)");
+    addVariant("pane-md", "@container kh-list (min-width: 40rem)");
+    addVariant("pane-lg", "@container kh-list (min-width: 47rem)");
+  })],
 };
 
 export default config;

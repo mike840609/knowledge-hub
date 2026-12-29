@@ -2,9 +2,16 @@
 
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
+import { handleRowPreviewKey } from "@/components/knowledge/row-preview-button";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { requestMatch } from "./search-arrival";
 
 const ROW = "a[data-search-result]";
+
+function plainKey(event: globalThis.KeyboardEvent) {
+  return !event.defaultPrevented && !isCompositionKey(event)
+    && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+}
 
 /**
  * Arrow-key navigation over the results, matching the idiom the knowledge tree
@@ -22,7 +29,7 @@ export function SearchResultList({ label, children }: { label: string; children:
   // reachable without tabbing past the scope and source selects.
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229 || event.key !== "ArrowDown") return;
+      if (event.key !== "ArrowDown" || !plainKey(event)) return;
       if ((event.target as HTMLElement | null)?.id !== "search-q") return;
       const first = rows()[0];
       if (!first) return;
@@ -34,10 +41,15 @@ export function SearchResultList({ label, children }: { label: string; children:
   }, []);
 
   function handleKeyDown(event: KeyboardEvent<HTMLUListElement>) {
+    // A row's preview button and its link share a position in the arrow-key order.
+    const opener = event.target as HTMLElement;
+    const current = opener.closest("li")?.querySelector<HTMLAnchorElement>(ROW);
+    if (!current || event.defaultPrevented) return;
+    const { document: documentId, peekSource: sourceId } = current.dataset;
+    if (sourceId && documentId && handleRowPreviewKey(event, { documentId, sourceId })) return;
+    if (!plainKey(event.nativeEvent)) return;
     const items = rows();
-    if (items.length === 0) return;
-    const current = (event.target as HTMLElement).closest?.(ROW) as HTMLAnchorElement | null;
-    const index = current ? items.indexOf(current) : -1;
+    const index = items.indexOf(current);
     const focusAt = (next: number) => {
       const target = items[next];
       if (target) {
@@ -77,9 +89,10 @@ export function SearchResultList({ label, children }: { label: string; children:
     <ul ref={listRef} aria-label={label} onKeyDown={handleKeyDown} onClickCapture={event => {
       if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
       const data = (event.target as Element).closest<HTMLElement>(ROW)?.dataset;
+      if (!data) return;
       const query = new URLSearchParams(window.location.search).get("q");
       if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
-      if (data?.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
+      if (data.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
     }} className="-mx-3 flex flex-col gap-0.5">
       {children}
     </ul>

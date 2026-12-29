@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { ListFilter, X } from "lucide-react";
 import { Tooltip } from "@/components/ui/tooltip";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 
 export function TreeFilter({ value, onChange, onClose }: { value: string; onChange: (value: string) => void; onClose: () => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -10,7 +11,7 @@ export function TreeFilter({ value, onChange, onClose }: { value: string; onChan
 
   return (
     <div onKeyDown={(event) => {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && !isCompositionKey(event.nativeEvent)) {
         event.preventDefault();
         event.stopPropagation();
         onClose();

@@ -1,5 +1,5 @@
 import { snapshotCache } from "./snapshot";
-import { openingDocument, prepareMarkdown } from "./prepare-markdown";
+import { openingDocument, prepareMarkdown, yieldToInput } from "./prepare-markdown";
 import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCtx, serializerCtx, editorViewOptionsCtx, remarkCtx, remarkPluginsCtx, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/kit/core";
 import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
@@ -324,7 +324,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         if (options.openingSignal?.aborted) ctx.set(defaultValueCtx, "");
         // For other failures Milkdown still has the original Markdown.
       }
-      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      if (!options.openingSignal?.aborted) await yieldToInput();
       ctx.done(ready);
     };
   };
@@ -455,7 +455,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       // The document page keeps this editor hidden until validation completes.
       // Let pending input run between mounting the long note and its first read.
       if (key && options.markdown.length >= 12000 && options.root.closest("[hidden]")) {
-        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        await yieldToInput();
         options.openingSignal?.throwIfAborted();
       }
       const initial = editor.action(read);

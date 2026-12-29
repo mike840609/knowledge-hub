@@ -13,17 +13,19 @@
 | Feature | What it provides |
 | --- | --- |
 | **Personal workspace** | My Space, Home, Inbox, personal notes, drafts, favorites, and recently read documents; reading history stays on the device |
-| **Inbox** | Unread updates and activity; at wide widths the selected discussion opens beside the list for reply, resolve and hide |
+| **Inbox** | Follow unread activity and open a filtered bookmark. Use ↑ and ↓ to move between discussions. When there is room beside the list, moving to a discussion opens it and marks it read. You can reply, resolve or hide it there |
 | **Markdown editing** | Rendered editing and Markdown source modes, slash insertions, tables, toggles, callouts, code blocks, an outline, and keyboard shortcuts |
 | **Drafts and revisions** | Account-backed autosave, local recovery on failure, immutable revision history, comparison and restore, and stale-editor conflict checks |
 | **Import and sync** | Import a Markdown folder through Preview → Apply; select the folder again to review later changes; exclude paths, inspect source health, and rename a source |
 | **Organization** | Document and folder trees, move, rename, archive, and restore; source-managed content is read-only in the Hub |
-| **Search and retrieval** | Workspace search with source, path and date filters; quick search and recent documents in the `⌘K` / `Ctrl+K` palette; saved searches |
+| **Search and retrieval** | Filter by source, path and date. Use `⌘K` / `Ctrl+K` for quick search and recent documents. On desktop, press `Alt+Enter` on an active result or Home document to read it beside the list, then `Esc` to return. Cancelling a candidate with `Esc` while typing keeps the preview and sidebar filter open. Save a search with its filters, rename it or use **Undo** after deleting it |
 | **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs; picking one of two same-title pages links the page you picked |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
-| **Export** | Individual Markdown downloads and a My Space ZIP with directory structure and a stable ID/path manifest |
-| **Agent context** | Copy for Agent and workspace-scoped read/context APIs that follow the application's access rules, including discussions |
+| **Export** | Download a document as Markdown or export My Space as a ZIP with the directory structure and a stable ID/path manifest. With JavaScript off, a document address offers the latest Markdown, even on a revision link. |
+| **Agent context** | Copy for Agent includes discussions. From **Find documents**, use ↓ to reach the list, Space to select a document and `Alt+Enter` to preview it. **View selected** skips to your choices even when filtered out. Review the Markdown before copying it. Workspace-scoped read/context APIs follow the application's access rules |
+
+With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
 
 ### Private and shared addresses
 

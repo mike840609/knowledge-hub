@@ -171,14 +171,19 @@ test("Inbox keeps the desktop sidebar collapsed", async ({ page, request }) => {
   await expect(sidebar).toHaveCSS("width", "48px");
   const inbox = sidebar.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: /^Inbox/ });
 
+  // Other specs may have already posted to this owner's Inbox.
+  await page.route("**/api/review-notifications/inbox", route =>
+    route.fulfill({ json: { discussions: [], shared: [], nextCursor: null } }));
   await inbox.click();
   await expect(page).toHaveURL(new RegExp(`/w/${doc.workspaceId}/inbox$`));
   await expect(sidebar).toHaveCSS("width", "48px");
   await expect(inbox).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("dialog", { name: "Menu", exact: true })).toHaveCount(0);
   // The collapsed rail leaves 1392px, so Inbox returns to its split layout.
-  await expect(page.locator("#kh-workspace-main div.grid.h-dvh")).toBeVisible();
-  await expect(page.getByText("Select a discussion", { exact: true })).toBeVisible();
+  const split = page.locator("#kh-workspace-main div.grid.h-dvh");
+  await expect(split).toBeVisible();
+  await expect(split.getByRole("heading", { name: "No discussions yet." })).toBeVisible();
+  await expect(split.getByText("Select a discussion", { exact: true })).toHaveCount(0);
 
   await sidebar.getByRole("button", { name: "Expand navigation", exact: true }).click();
   await expect(sidebar).toHaveCSS("width", "272px");

@@ -67,3 +67,13 @@ it("renders persistent paragraph, list and code targets without shifting review 
   expect(html).not.toContain("&lt;!--");
   expect(projectReviewBlocks(markdown)).toEqual(projectReviewBlocks(plain));
 });
+
+it("keeps headings, review paths and late link definitions across a long reader", () => {
+  const rows = Array.from({ length: 255 }, (_, index) => `Note ${index}`);
+  const markdown = ["## Notes", "[Read on][manual]", ...rows, "## Notes", "Last **paragraph**", "[manual]: /help"].join("\n\n");
+  const html = renderToStaticMarkup(<MarkdownRenderer markdown={markdown} />);
+  expect(html).not.toContain("kh-reader-group");
+  expect(html).toContain('href="/help"');
+  expect(renderedHeadingIds(markdown)).toEqual(extractOutline(markdown).map(entry => entry.slug));
+  expect(html).toContain('<p data-review-path="258">Last <strong>paragraph</strong></p>');
+});

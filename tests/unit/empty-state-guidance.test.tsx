@@ -38,9 +38,33 @@ describe("contextual empty-state recovery", () => {
   it("distinguishes a workspace without content from a query with no matches", () => {
     const empty = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: false }} />);
     expect(empty).toContain("No saved documents yet"); expect(empty).toContain("Import your first knowledge source");
-    const filtered = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: true, path: "docs", page: 3 }} />);
+    const filtered = renderToStaticMarkup(<SearchResults model={{ ...base, hasDocuments: true, path: "docs" }} />);
     expect(filtered).toContain("No results for this query."); expect(filtered).toContain("Search without filters");
     expect(filtered).toContain('href="/w/ws/search?q=needle"'); expect(filtered).not.toContain("sources/import");
+  });
+  it("keeps the whole search when a bookmarked page no longer has results", () => {
+    const html = renderToStaticMarkup(<SearchResults model={{
+      ...base, page: 3, result: { ...base.result!, page: 3 }, sourceId: "notes", path: "team docs",
+      from: "2026-01-01", to: "2026-10-31", offset: "480", includeArchived: true, sort: "oldest",
+    }} />);
+    expect(html).toContain("No results on this page");
+    expect(html).toContain("Go to first page");
+    expect(html.replaceAll("&amp;", "&")).toContain('href="/w/ws/search?q=needle&source=notes&path=team+docs&from=2026-01-01&to=2026-10-31&offset=480&sort=oldest&archived=1"');
+    expect(html).not.toContain("Search without filters");
+  });
+  it("keeps archived matches and the chosen order when dropping narrowing filters", () => {
+    const html = renderToStaticMarkup(<SearchResults model={{
+      ...base, sourceId: "notes", path: "docs", from: "2026-01-01", offset: "480", includeArchived: true, sort: "newest",
+    }} />);
+    expect(html.replaceAll("&amp;", "&")).toContain('href="/w/ws/search?q=needle&archived=1&sort=newest"');
+  });
+  it("only suggests broadening the search when a filter actually narrows it", () => {
+    const archived = renderToStaticMarkup(<SearchResults model={{ ...base, includeArchived: true }} />);
+    expect(archived).not.toContain("Search without filters");
+    expect(archived).toContain("Try a shorter keyword");
+    const pathOnly = renderToStaticMarkup(<SearchResults model={{ ...base, q: "", path: "docs" }} />);
+    expect(pathOnly).toContain("Clear the filters");
+    expect(pathOnly).not.toContain("Keep your keyword");
   });
   it("does not conceal failures behind a first-use message", () => {
     for (const model of [{ ...base, hasDocuments: false, timedOut: true }, { ...base, hasDocuments: false, filterError: "Invalid path" }, { ...base, hasDocuments: false, result: { ...base.result!, tooLong: true } }]) {

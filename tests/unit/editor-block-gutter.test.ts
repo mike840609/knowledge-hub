@@ -332,6 +332,21 @@ it("moves the list item up among its siblings", async () => {
   expect(editor.getMarkdown().trim()).toBe("- First\n- Third\n- Second");
 });
 
+it("keeps a nested block link on its paragraph through typing, selection changes and undo", async () => {
+  const id = "kh-block-01234567-1234-1234-1234-012345678901";
+  const { view } = await openWith(`First\n\n> <!-- ${id} -->\n>\n> Linked\n\nLast`, false);
+  const check = () => {
+    expect(view.dom.querySelectorAll(`#${id}`)).toHaveLength(1);
+    expect(view.dom.querySelector(`blockquote p#${id}`)?.textContent).toBe("Linked");
+  };
+  check();
+  view.dispatch(view.state.tr.insertText("Before ", 1));
+  caretAfter(view, "Last");
+  check();
+  expect(undo(view.state, view.dispatch)).toBe(true);
+  check();
+});
+
 it.each([
   ["First\n\nSecond", "First", "p"],
   ["- First\n- Second", "First", "li"],
