@@ -404,6 +404,7 @@ it("builds the breadcrumb through folders to the document title", async () => {
   });
   injected.getWorkspaceShellModel.mockResolvedValue(personalWriterShell());
   const body = await (await request("d3")).json();
+  expect(injected.getKnowledgeExplorerModel).toHaveBeenCalledWith("w1", "s1", { includeArchived: true, pathToDocumentId: "d3" });
   expect(body.breadcrumb).toEqual([
     { label: "Notes", href: "/w/w1/knowledge/s1" },
     { label: "Projects" },

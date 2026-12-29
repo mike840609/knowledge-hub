@@ -180,6 +180,7 @@ const loadKnowledgeExplorerModel = cache(async (
   workspaceId: string,
   sourceId: string,
   includeArchived: boolean,
+  pathToDocumentId?: string,
 ): Promise<KnowledgeExplorerModel | null> => {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
@@ -190,7 +191,7 @@ const loadKnowledgeExplorerModel = cache(async (
       loadWorkspaceNavigation(caller),
       services.queries.getSource(caller, sourceId, { includeArchived }),
       loadWorkspaceSourceHeaders(workspaceId, includeArchived),
-      services.queries.listTree(caller, sourceId, { includeArchived }),
+      services.queries.listTree(caller, sourceId, { includeArchived, pathToDocumentId }),
     ]);
     if (!navigation.items.some((workspace) => workspace.id === workspaceId)) return null;
     if (source.workspaceId !== workspaceId) return null;
@@ -207,9 +208,9 @@ const loadKnowledgeExplorerModel = cache(async (
 export function getKnowledgeExplorerModel(
   workspaceId: string,
   sourceId: string,
-  input: { includeArchived?: boolean; includeCollections?: boolean } = {},
+  input: { includeArchived?: boolean; includeCollections?: boolean; pathToDocumentId?: string } = {},
 ): Promise<KnowledgeExplorerModel | null> {
-  return loadKnowledgeExplorerModel(workspaceId, sourceId, input.includeArchived ?? false);
+  return loadKnowledgeExplorerModel(workspaceId, sourceId, input.includeArchived ?? false, input.pathToDocumentId);
 }
 
 /**

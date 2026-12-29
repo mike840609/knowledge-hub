@@ -124,6 +124,21 @@ describe("knowledge query workspace access", () => {
     await expect(queries.listSources(outsider, scope.workspaceX)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
   });
 
+  it("reads only a preview's own path after checking visibility of the source", async () => {
+    const scope = await setupQueryScope();
+    const { queries, hub } = queryServices();
+    const member = callerFromIdentity(hrMember);
+    await hub.createDocument(member, {
+      sourceId: scope.sourceX, parentId: scope.childFolderId, title: "Unrelated", markdown: "body", metadata: {},
+    });
+    const input = { pathToDocumentId: scope.documentId, includeArchived: true };
+    const path = await queries.listTree(member, scope.sourceX, input);
+    expect(path.map(item => item.id).sort()).toEqual([scope.folderX, scope.childFolderId, scope.documentNodeId].sort());
+    expect(await queries.listTree(member, scope.sourceX, { pathToDocumentId: uuidv7() })).toEqual([]);
+    expect(await queries.listTree(member, scope.sourceX)).toHaveLength(4);
+    await expect(queries.listTree(callerFromIdentity(rdMember), scope.sourceX, input)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+  });
+
   it("ignores stale direct access to another personal space", async () => {
     const scope = await setupQueryScope();
     const { queries, workspaces } = queryServices();

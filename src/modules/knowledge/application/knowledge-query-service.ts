@@ -73,7 +73,7 @@ export interface KnowledgeQueryService {
   listDocumentSummariesByIds(caller: CallerContext, workspaceId: string, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<DocumentSummary[]>;
   listSources(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean }): Promise<SourceView[]>;
   getSource(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean }): Promise<SourceView>;
-  listTree(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeTreeItem[]>;
+  listTree(caller: CallerContext, sourceId: string, input?: { includeArchived?: boolean; pathToDocumentId?: string }): Promise<KnowledgeTreeItem[]>;
   /** Stream a Source's tree and current revisions in bounded batches inside one unit of work. */
   visitSourceCurrentRevisions(
     caller: CallerContext,
@@ -203,14 +203,14 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
     });
   }
 
-  async listTree(caller: CallerContext, sourceId: string, input: { includeArchived?: boolean } = {}): Promise<KnowledgeTreeItem[]> {
+  async listTree(caller: CallerContext, sourceId: string, input: { includeArchived?: boolean; pathToDocumentId?: string } = {}): Promise<KnowledgeTreeItem[]> {
     const includeArchived = input.includeArchived ?? false;
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const policy = await requireSourcePolicy(repositories, sourceId);
       await repositories.workspaceAccess.requireMembership(caller, policy.workspaceId);
       if (!includeArchived && policy.status !== "ACTIVE") return [];
-      const nodes = await repositories.tree.listBySource(sourceId);
+      const nodes = await repositories.tree.listBySource(sourceId, input.pathToDocumentId);
       return nodes.flatMap((node) => {
         const item = toTreeItem(node, includeArchived);
         return item ? [item] : [];

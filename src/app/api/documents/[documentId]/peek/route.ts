@@ -44,23 +44,25 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     // What this document links to and what links to it, for the side-peek
     // pane's clickable wikilinks. Like the full page's getDocumentLinkModel
     // null path, any failure becomes null and the pane renders plain text.
-    let linkView: DocumentOutgoingView | null = null;
-    try {
-      // The Inbox draws the text without a backlinks footer. Other consumers
-      // of ?brief and the ordinary side peek still receive the full view.
-      const resolved = brief && query.get("links") === "outgoing"
-        ? await services.links.getDocumentOutgoing(caller, documentId)
-        : await services.links.getDocumentLinks(caller, documentId);
-      linkView = resolved.workspaceId === view.workspaceId ? resolved : null;
-    } catch {
-      linkView = null;
-    }
-    if (brief) return { title: view.currentRevision.title, ...metadataTitle(view.currentRevision.metadata), markdown: view.currentRevision.markdown, revisionId: view.currentRevision.id, status: view.status, sourceStatus: source.status, linkView };
+    const links = async (): Promise<DocumentOutgoingView | null> => {
+      try {
+        // Only the Inbox omits the backlinks footer. Existing ?brief clients
+        // and the ordinary side peek still receive the full link view.
+        const resolved = brief && query.get("links") === "outgoing"
+          ? await services.links.getDocumentOutgoing(caller, documentId)
+          : await services.links.getDocumentLinks(caller, documentId);
+        return resolved.workspaceId === view.workspaceId ? resolved : null;
+      } catch {
+        return null;
+      }
+    };
+    if (brief) return { title: view.currentRevision.title, ...metadataTitle(view.currentRevision.metadata), markdown: view.currentRevision.markdown, revisionId: view.currentRevision.id, status: view.status, sourceStatus: source.status, linkView: await links() };
     // Header facts under the same conditions as the full page (page.tsx): the
     // explorer and the shell are authorized reads of their own, so either one
     // failing closes the facts it feeds instead of failing the peek.
-    const [explorer, shell] = await Promise.all([
-      getKnowledgeExplorerModel(view.workspaceId, view.sourceId, { includeArchived: true }).catch(() => null),
+    const [linkView, explorer, shell] = await Promise.all([
+      links(),
+      getKnowledgeExplorerModel(view.workspaceId, view.sourceId, { includeArchived: true, pathToDocumentId: view.documentId }).catch(() => null),
       getWorkspaceShellModel(view.workspaceId).catch(() => null),
     ]);
     const title = view.currentRevision.title;

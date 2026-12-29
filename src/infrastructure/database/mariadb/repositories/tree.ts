@@ -151,15 +151,22 @@ export class MariaDbTreeRepository implements TreeRepository {
    * ordering (10.11.5+). A different id format or an older server could sort
    * `id` differently, so revisit the tie-break before either changes.
    */
-  async listBySource(sourceId: string): Promise<TreeViewNode[]> {
+  async listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]> {
+    let ids: string[] = [];
+    if (pathToDocumentId !== undefined) {
+      const chains = await this.listChainsByDocumentIds([pathToDocumentId], sourceId);
+      ids = (chains.get(pathToDocumentId) ?? []).map(node => node.id);
+      if (!ids.length) return [];
+    }
     const rows = await this.connection.query<DbRow[]>(
       `SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
        FROM knowledge_tree_nodes n
        LEFT JOIN knowledge_documents d ON d.id = n.document_id AND d.source_id = n.source_id
        LEFT JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
 
-       WHERE n.source_id = ? ORDER BY n.parent_id, n.position, n.id`,
-      [sourceId],
+       WHERE n.source_id = ? ${ids.length ? `AND n.id IN (${placeholders(ids.length)})` : ""}
+       ORDER BY n.parent_id, n.position, n.id`,
+      [sourceId, ...ids],
     );
     return rows.map((row) => ({ ...mapNode(row), ...untitledOf(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
   }

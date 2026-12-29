@@ -31,7 +31,8 @@ export interface TreeRepository {
   /** The one node that places a document (`uq_tree_one_document`), or null. */
   findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null>;
   lockById(id: string): Promise<KnowledgeTreeNode | null>;
-  listBySource(sourceId: string): Promise<TreeViewNode[]>;
+  /** For a breadcrumb, return only the nodes on one document's path in this source. */
+  listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]>;
   /**
    * The ACTIVE documents placed by ACTIVE nodes of one Source, newest current revision first
    * (ties by document id), at most `limit`. One query; never loads a body or metadata.
