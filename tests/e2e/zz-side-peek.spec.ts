@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures/test";
+import { mySpacePaths } from "./fixtures/my-space";
 import { ROUND_TRIP, mySpace, openKnowledge, revealAppendedNote, row, unique } from "./fixtures/organize";
 
 /**
@@ -31,7 +32,7 @@ async function setUp(page: Page, mainParagraphs = 0) {
   await row(page, mainTitle).click();
   const mainContent = page.getByRole("region", { name: "Document content" }).first();
   await expect(mainContent).toContainText(mainTitle, ROUND_TRIP);
-  expect(page.url()).toContain(main.documentId);
+  await expect(page).toHaveURL(mySpacePaths(workspaceId).document(main), ROUND_TRIP);
   return { workspaceId, mainTitle, peekTitle, thirdTitle, reading: page.url() };
 }
 
@@ -129,10 +130,10 @@ async function homeWithDocument(page: Page) {
   const workspaceId = await mySpace(page);
   const title = unique("Peek Home");
   const created = await apiDocument(page, workspaceId, title, `Body of ${title}.`);
-  await page.goto(`/w/${workspaceId}/home`);
+  await page.goto(mySpacePaths(workspaceId).home);
   const homeRow = page.locator("#kh-workspace-main").getByRole("link", { name: title }).first();
   await expect(homeRow).toBeVisible(ROUND_TRIP);
-  return { title, created, homeRow, home: page.url() };
+  return { title, path: mySpacePaths(workspaceId).document(created), homeRow, home: page.url() };
 }
 
 test("Home's Open in side peek opens the split beside Home", async ({ page }) => {
@@ -150,7 +151,7 @@ test("the workspace tree opens a side peek beside Sources", async ({ page }) => 
   const workspaceId = await mySpace(page);
   const title = unique("Peek from Sources");
   await apiDocument(page, workspaceId, title, `Body of ${title}.`);
-  const sources = `/w/${workspaceId}/sources`;
+  const sources = `${mySpacePaths(workspaceId).base}/sources`;
   await page.goto(sources);
 
   const tree = page.getByRole("navigation", { name: "Document tree", exact: true });
@@ -167,14 +168,14 @@ test("the workspace tree opens a side peek beside Sources", async ({ page }) => 
 
 test("a narrow Home peeks in the drawer, and Open as full page leaves it", async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  const { title, created, homeRow } = await homeWithDocument(page);
+  const { title, path, homeRow } = await homeWithDocument(page);
   await homeRow.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Open in side peek" }).click();
 
   const drawer = page.getByRole("dialog");
   await expect(drawer).toContainText(`Body of ${title}.`, ROUND_TRIP);
   await drawer.getByRole("link", { name: "Open as full page" }).click();
-  await expect(page).toHaveURL(new RegExp(created.documentId), ROUND_TRIP);
+  await expect(page).toHaveURL(path, ROUND_TRIP);
   await expect(page.getByRole("dialog")).toHaveCount(0, ROUND_TRIP);
 });
 

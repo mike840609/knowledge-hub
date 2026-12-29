@@ -1,9 +1,16 @@
 import { expect, type Page } from "@playwright/test";
+import { urlCode } from "../../fixtures/url";
 
 /** Paths for the harness's default server, which can run with compact or scoped paths. */
 export function mySpacePaths(workspaceId: string) {
   const base = process.env.KM_COMPACT_URLS_ENABLED === "true" ? "" : `/w/${workspaceId}`;
-  return { base, home: base ? `${base}/home` : "/" };
+  return {
+    base,
+    home: base ? `${base}/home` : "/",
+    newDocument: base ? `${base}/knowledge/new` : "/new",
+    document: ({ sourceId, documentId }: { sourceId: string; documentId: string }) =>
+      base ? `${base}/knowledge/${sourceId}/${documentId}` : `/d/${urlCode(documentId)}`,
+  };
 }
 
 /** Resolve fixture setup's workspace without visiting the landing page. */
