@@ -116,6 +116,26 @@ function serviceRepos(markdown: string, targets: string[]) {
 }
 
 describe("AgentContextService links", () => {
+  it("resolves against unselected documents without adding them or reporting them missing", async () => {
+    const r = serviceRepos("[[Present]] [[Absent]]", ["Present", "Absent"]);
+    vi.mocked(r.links.loadCatalog).mockResolvedValue([
+      { documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() },
+      { documentId: B, sourceId: A, title: "Present", sourcePath: null, createdAt: new Date() },
+    ]);
+    const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
+    expect(r.links.loadValidEdges).toHaveBeenCalledWith(A, [A]);
+    expect(result.linkCount).toBe(1);
+    expect(result.markdown.split("\n").filter(line => line.startsWith("Link: "))[0]).toContain('"to":"Absent"');
+  });
+
+  it("skips the catalog if none of the selected documents has valid links", async () => {
+    const r = serviceRepos("No links", []);
+    vi.mocked(r.links.loadValidEdges).mockResolvedValue([]);
+    const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
+    expect(r.links.loadCatalog).not.toHaveBeenCalled();
+    expect(result.linkCount).toBe(0);
+  });
+
   it("still copies a document that fits alone, saying the map was omitted", async () => {
     const r = serviceRepos("x".repeat(256 * 1024 - 2000), Array.from({ length: 40 }, (_, i) => `Missing ${i}`));
     const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);

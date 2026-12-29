@@ -1,6 +1,6 @@
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
-import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
+import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { DocumentNotFoundError, IntegrityViolationError } from "../domain/errors";
 import { DomainError } from "@/shared/domain/errors";
 import { AgentContextFormatter, ContextTooLargeError, linkMapFor, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
@@ -11,6 +11,21 @@ import { byCreation, projectAgentDiscussion } from "../domain/agent-context-disc
 import { createReviewAnchorRelocator } from "../domain/review-anchor";
 import { isRetractedThread, type ReviewComment } from "../domain/document-review";
 const COMMENT_BATCH_THREADS = 100;
+
+async function contextLinks(r: KnowledgeRepositories, workspaceId: string, ids: readonly string[]) {
+  const indexed = await r.links.loadValidEdges(workspaceId, ids);
+  if (!indexed.length) return [];
+  // Resolve against the complete catalog first. A real unselected target
+  // must be omitted from the bundle, never described as missing.
+  const catalog = await r.links.loadCatalog(workspaceId);
+  const edges = resolveEdges(catalog, indexed);
+  const selected = new Set(ids);
+  const graph = buildWorkspaceGraph(catalog.filter(doc => selected.has(doc.documentId)), edges, {
+    includeUnresolved: true, limit: Number.MAX_SAFE_INTEGER,
+  });
+  return linkMapFor(graph, ids, edges);
+}
+
 export class AgentContextService {
   constructor(private readonly uow: KnowledgeUnitOfWork) {}
 
@@ -32,11 +47,7 @@ export class AgentContextService {
       const authors = new Map<string, string>();
       // Source trees are reused across the `assemble(null)` retry: the retry drops the link map, not the source read.
       const treesBySource = new Map<string, Awaited<ReturnType<typeof r.tree.listBySource>>>();
-      const catalog = await r.links.loadCatalog(workspaceId);
-      const edges = resolveEdges(catalog, await r.links.loadValidEdges(workspaceId));
-      const graph = buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, includeOrphans: true, limit: Number.MAX_SAFE_INTEGER });
-      // Only returned once every selected id passes the checks below, so the map discloses nothing a failed build would not.
-      const links = linkMapFor(graph, ids, edges);
+      const links = await contextLinks(r, workspaceId, ids);
       const assemble = async (map: readonly AgentContextLink[] | null) => {
         const formatter = new AgentContextFormatter(workspaceId, origin, includeDiscussions);
         if (map) formatter.addLinks(map); else formatter.addLinkMapOmitted();

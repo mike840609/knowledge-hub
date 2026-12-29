@@ -69,8 +69,8 @@ export interface DocumentLinkRepository {
    */
   loadLinkTargets(workspaceId: string, limit: number): Promise<LinkTargetRow[]>;
 
-  /** Edges of the Workspace's ACTIVE documents whose index row is still valid. */
-  loadValidEdges(workspaceId: string): Promise<IndexedDocumentLinks[]>;
+  /** Valid edges of ACTIVE documents in this Workspace, optionally restricted to the specified origins. */
+  loadValidEdges(workspaceId: string, documentIds?: readonly string[]): Promise<IndexedDocumentLinks[]>;
 
   countIndexState(workspaceId: string): Promise<LinkIndexState>;
 

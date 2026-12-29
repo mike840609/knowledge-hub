@@ -214,6 +214,22 @@ describe("DocumentLinkRepository", () => {
     expect(loaded[0].links.map((link) => link.target)).toEqual(["A"]);
   });
 
+  it("restricts valid outgoing links to selected origins within the workspace", async () => {
+    const scope = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    const selected = await hubDocument(pool, scope, "Selected", "[[B]] [[A]] [[A]]");
+    const stale = await hubDocument(pool, scope, "Stale", "[[Old]]");
+    await hubDocument(pool, scope, "Omitted", "[[Private]]");
+    const foreign = await hubDocument(pool, other, "Foreign", "[[Other]]");
+    await pool.query("UPDATE knowledge_link_index SET extractor_version=0 WHERE document_id=?", [stale.documentId]);
+
+    const load = (ids: string[]) => uow().run(r => r.links.loadValidEdges(scope.workspaceId, ids));
+    expect(await load([])).toEqual([]);
+    const rows = await load([foreign.documentId, selected.documentId, stale.documentId]);
+    expect(rows.map(row => row.documentId)).toEqual([selected.documentId]);
+    expect(rows[0].links.map(link => link.target)).toEqual(["B", "A", "A"]);
+  });
+
   it("reads only the requested backlink line of current documents in the given Workspace", async () => {
     const scope = await setupLinkScope(pool);
     const other = await setupLinkScope(pool, { foreign: true });
