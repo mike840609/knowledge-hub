@@ -24,6 +24,13 @@ describe("code-review fixes: invalid search scope", () => {
 });
 
 describe("code-review fixes: meaningful excerpts",()=>{
+  it("prefers a complete phrase over an isolated word in the summary", () => {
+    const summary = "Redis notes. " + "General background. ".repeat(30);
+    const body = summary + "\nRedis failover procedure.";
+    const preview = buildTaskSearchPreview(summary, body, ["redis", "failover"]);
+    expect(preview).toContain("Redis failover procedure");
+    expect(preview.length).toBeLessThanOrEqual(200);
+  });
   it("extracts the exact matching context from findings after long summary",()=>{
     const summary="Boring prefix ".repeat(30);
     const body=summary+"\n"+ "Decision: expose the bounded security audit record to the owner";

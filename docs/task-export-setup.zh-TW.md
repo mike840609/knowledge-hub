@@ -9,6 +9,10 @@
 
 自架站台請先備份資料庫並套用遷移 041，再使用 Codex 匯出任務。遷移會讓任務搜尋接受 `codex`，原有任務與綁定都會保留。
 
+已有綁定時，從升級後的 Hub 重新安裝 CLI。執行 `knowledge-hub install-agent --codex` 更新 Codex，或用 `knowledge-hub install-agent` 更新全部用戶端，再開啟新的工作階段。原有綁定與 token 可以繼續使用。舊版伺服器只會回傳一份文件，CLI 會捨棄這種不完整的批次回應。
+
+### 先前版本的文件權限變更
+
 要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
 從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。若要完全停止某把 token 的讀取，請到 Agents 頁撤銷它；撤銷也會一併停止匯出。
@@ -87,7 +91,8 @@ Agent 會用 `/hub-search` 與 `/hub-read`（Codex 用 `$hub-search` 與 `$hub-r
 
 - `knowledge-hub search <words>` 搜尋使用中的文件。加上 `--tasks` 則改為搜尋你的任務結果。
   每筆結果會印出 ID、路徑（沒有路徑時為 `-`）、標題，以及縮排的摘要；`No results.`
-  是正常結果，結束碼仍是 0。
+  是正常結果，結束碼仍是 0。文件和任務都會先依標題的相關性排序，再取前 20 筆。
+  例如搜尋 `API` 時，`Public API` 會排在 `Capital budget` 前面。Tasks 頁仍依完成時間排序。
 - `knowledge-hub read <path-or-id>` 以來源路徑或文件 ID 印出一篇文件目前的 Markdown。
   `knowledge-hub read --task <task-result-id>` 則以 JSON 印出一筆任務結果。
 - `knowledge-hub read --batch <path-or-id> <path-or-id> ...` 只發送一次請求，

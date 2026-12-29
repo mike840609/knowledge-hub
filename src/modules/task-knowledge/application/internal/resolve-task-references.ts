@@ -15,7 +15,7 @@ export async function resolveTaskReferences(
   references: readonly TaskReferenceInput[],
 ): Promise<StoredTaskReference[]> {
   const paths = references.flatMap(ref => ref.type === "WIKI" && "path" in ref ? [ref.path] : []);
-  const matches = await r.entries.findActiveDocumentsByPaths(workspaceId, paths);
+  const matches = paths.length ? await r.entries.findActiveDocumentsByPaths(workspaceId, paths) : null;
   const resolved: StoredTaskReference[] = [];
   for (const [ordinal, reference] of references.entries()) {
     if (reference.type !== "WIKI") {
@@ -23,7 +23,7 @@ export async function resolveTaskReferences(
       continue;
     }
     const documentIds = "path" in reference
-      ? matches.get(reference.path) ?? []
+      ? matches?.get(reference.path) ?? []
       : await activeDocumentById(r, workspaceId, reference.documentId);
     const resolution: ReferenceResolution = documentIds.length === 1 ? "RESOLVED" : documentIds.length > 1 ? "AMBIGUOUS" : "UNRESOLVED";
     resolved.push({ ordinal, reference, resolution, resolvedDocumentId: resolution === "RESOLVED" ? documentIds[0] : null });

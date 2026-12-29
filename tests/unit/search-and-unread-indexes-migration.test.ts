@@ -65,6 +65,21 @@ describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
     expect(parameters.slice(-3)).toEqual([21, 0, 21]);
   });
 
+  it("keeps multi-term phrase and fallback excerpt work on the bounded page", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: ["Redis", "failover steps"], countTotal: true,
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions anchor_r"));
+    expect(sql).toContain("NULLIF(LOCATE(?, anchor_r.markdown");
+    expect(sql).toContain("REGEXP_INSTR(anchor_r.markdown");
+    expect(sql).not.toMatch(/(?:LOCATE|REGEXP_INSTR)\([^)]*\br\.markdown/);
+    expect(params.slice(0, 3)).toEqual([60, 161, "Redis failover steps"]);
+    expect(params).toHaveLength(sql.split("?").length - 1);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
   it("skips the anchor lookup for a filter without search terms", async () => {
     const query = vi.fn(async () => []);
     await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({

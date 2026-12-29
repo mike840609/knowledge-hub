@@ -16,7 +16,7 @@ const injected = vi.hoisted(() => ({
   access: { authorize: vi.fn() },
   search: { search: vi.fn() },
   context: { build: vi.fn() },
-  tasks: { list: vi.fn(), get: vi.fn() },
+  tasks: { searchForAgent: vi.fn(), get: vi.fn() },
 }));
 vi.mock("@/server/composition", () => ({
   agentReadServices: () => injected,
@@ -68,7 +68,7 @@ beforeEach(() => {
   injected.access.authorize.mockReset().mockResolvedValue(scope);
   injected.search.search.mockReset().mockResolvedValue({ terms: ["x"], hits: [], page: 1, hasNext: false, tooLong: false });
   injected.context.build.mockReset().mockResolvedValue(bundle);
-  injected.tasks.list.mockReset().mockResolvedValue({ items: [], nextCursor: null });
+  injected.tasks.searchForAgent.mockReset().mockResolvedValue([]);
   injected.tasks.get.mockReset().mockResolvedValue(detail);
   logged = [];
   for (const method of ["log", "warn", "error", "info"] as const) {
@@ -112,14 +112,12 @@ describe("GET /api/agent/search", () => {
     );
     vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
     await searchFor(`/api/agent/search?q=x&kind=tasks&workspaceId=${OTHER}&workspace=${OTHER}`);
-    expect(injected.tasks.list).toHaveBeenCalledWith(scope.caller, scope.workspaceId, expect.objectContaining({ lifecycle: "ACTIVE" }));
+    expect(injected.tasks.searchForAgent).toHaveBeenCalledWith(scope.caller, scope.workspaceId, "x", 21);
   });
 
   it("answers task hits, mapping summary to the snippet and path to null", async () => {
     vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
-    injected.tasks.list.mockResolvedValue({
-      items: [{ taskResultId: TASK, title: "A task", summary: "what it found" }], nextCursor: null,
-    });
+    injected.tasks.searchForAgent.mockResolvedValue([{ taskResultId: TASK, title: "A task", summary: "what it found" }]);
     const response = await searchFor("/api/agent/search?q=x&kind=tasks");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
@@ -127,10 +125,7 @@ describe("GET /api/agent/search", () => {
       hits: [{ id: TASK, title: "A task", path: null, snippet: "what it found" }],
       hasMore: false,
     });
-    expect(injected.tasks.list).toHaveBeenCalledWith(scope.caller, scope.workspaceId, {
-      lifecycle: "ACTIVE",
-      search: expect.objectContaining({ q: "x", terms: ["x"] }),
-    });
+    expect(injected.tasks.searchForAgent).toHaveBeenCalledWith(scope.caller, scope.workspaceId, "x", 21);
   });
 
   it("caps hits at 20 and reports hasMore", async () => {
@@ -143,9 +138,9 @@ describe("GET /api/agent/search", () => {
     expect(documents.hasMore).toBe(true);
 
     vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
-    injected.tasks.list.mockResolvedValue({
-      items: Array.from({ length: 25 }, (_, index) => ({ taskResultId: TASK, title: `T${index}`, summary: "" })), nextCursor: null,
-    });
+    injected.tasks.searchForAgent.mockResolvedValue(
+      Array.from({ length: 25 }, (_, index) => ({ taskResultId: TASK, title: `T${index}`, summary: "" })),
+    );
     const tasks = await (await searchFor("/api/agent/search?q=x&kind=tasks")).json();
     expect(tasks.hits).toHaveLength(20);
     expect(tasks.hasMore).toBe(true);
@@ -285,7 +280,7 @@ describe("every route's credential and errors", () => {
     expect(injected.access.authorize).not.toHaveBeenCalled();
     expect(injected.search.search).not.toHaveBeenCalled();
     expect(injected.context.build).not.toHaveBeenCalled();
-    expect(injected.tasks.list).not.toHaveBeenCalled();
+    expect(injected.tasks.searchForAgent).not.toHaveBeenCalled();
     expect(injected.tasks.get).not.toHaveBeenCalled();
   });
 
@@ -318,14 +313,13 @@ describe("every route's credential and errors", () => {
   });
 
   it("answers 503 and no rows for kind=tasks while the flag is off", async () => {
-    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "false");
+    injected.tasks.searchForAgent.mockRejectedValue(new TaskSearchUnavailableError("Task search is not enabled on this Hub."));
     const response = await searchFor("/api/agent/search?q=x&kind=tasks");
     expect(response.status).toBe(503);
     const body = await response.json();
     expect(body.error.code).toBe("TASK_SEARCH_UNAVAILABLE");
     expect(body.error.message).toBe("Task search is not enabled on this Hub.");
     expect(body.hits).toBeUndefined();
-    expect(injected.tasks.list).not.toHaveBeenCalled();
     await expectPrivate(response);
   });
 

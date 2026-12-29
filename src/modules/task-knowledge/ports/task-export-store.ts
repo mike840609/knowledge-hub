@@ -66,7 +66,7 @@ export type TaskListRow = {
   task: TaskResultRow; bindingLabel: string; bindingStatus: ExportBindingStatus; artifactJson: string; completedAtEpochMs: number;
 };
 
-/** One indexed latest-revision result, ordered by UTC milliseconds and Task ID. */
+/** One indexed latest-revision result. UTC milliseconds and Task ID break ties. */
 export type TaskSearchRow = {
   taskResultId: string;
   lifecycle: TaskLifecycle;
@@ -117,8 +117,11 @@ export interface TaskExportStore {
    * Task ID, both descending; only those after `cursor` in that order when given.
    */
   listTasks(workspaceId: string, query: { lifecycle: TaskLifecycle; cursor: TaskSearchCursor | null; limit: number }): Promise<TaskListRow[]>;
-  /** Always scoped to the authenticated My Space owner, including the SQL predicate. */
-  searchTasks(workspaceId: string, ownerUserId: string, query: TaskSearchQuery, cursor: TaskSearchCursor | null, limit: number): Promise<TaskSearchRow[]>;
+  /** Scoped to the authenticated My Space owner. Only completion order supports a cursor. */
+  searchTasks(
+    workspaceId: string, ownerUserId: string, query: TaskSearchQuery,
+    cursor: TaskSearchCursor | null, limit: number, order?: "completed" | "relevance",
+  ): Promise<TaskSearchRow[]>;
   /** Lifecycle-only owner-scoped existence, never a global unscoped result count. */
   hasTasksInLifecycle(workspaceId: string, ownerUserId: string, lifecycle: TaskLifecycle): Promise<boolean>;
   getTaskScope(taskResultId: string): Promise<TaskScope | null>;

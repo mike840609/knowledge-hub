@@ -13,6 +13,10 @@ change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 
 On self-hosted installations, back up the database and apply migration 041 before exporting a Codex task. It accepts `codex` in the task search table and keeps existing tasks and bindings.
 
+For existing bindings, reinstall the CLI from your upgraded Hub, then run `knowledge-hub install-agent --codex` or use `knowledge-hub install-agent` to update all clients. Start a new session. Your binding and token stay the same. Older servers can answer only single reads. The CLI discards that partial response to a batch.
+
+### Earlier changes to document access
+
 To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
 From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
@@ -112,7 +116,9 @@ You can also run every command below yourself, without an agent. The Agents page
 - `knowledge-hub search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
   title, and an indented snippet; `No results.` is a normal answer and still
-  exits 0.
+  exits 0. Document and task searches rank titles before taking the first 20
+  hits. For example, `API` favors `Public API` over `Capital budget`. The
+  Tasks page keeps its completion-time order.
 - `knowledge-hub read <path-or-id>` prints one document's current Markdown,
   by source path or document ID. `knowledge-hub read --task <task-result-id>`
   prints one task result as JSON.

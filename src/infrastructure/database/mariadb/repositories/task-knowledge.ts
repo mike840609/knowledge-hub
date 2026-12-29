@@ -295,9 +295,9 @@ export class MariaDbTaskExportStore implements TaskExportStore {
 
   async searchTasks(
     workspaceId: string, ownerUserId: string, query: TaskSearchQuery,
-    cursor: TaskSearchCursor | null, limit: number,
+    cursor: TaskSearchCursor | null, limit: number, order?: "completed" | "relevance",
   ): Promise<TaskSearchRow[]> {
-    const { sql, params } = buildTaskSearchSql(workspaceId, ownerUserId, query, cursor, limit);
+    const { sql, params } = buildTaskSearchSql(workspaceId, ownerUserId, query, cursor, limit, order);
     let rows: DbRow[];
     try {
       rows = await this.connection.query<DbRow[]>(sql, params);
@@ -438,7 +438,7 @@ class MariaDbTaskEntryLookup implements TaskEntryLookup {
         JOIN knowledge_sources s ON s.id = e.source_id
         JOIN knowledge_documents d ON d.id = e.document_id AND d.source_id = e.source_id
         WHERE s.workspace_id = ? AND s.source_type = 'FOLDER_SYNC' AND s.status = 'ACTIVE'
-          AND BINARY e.source_path IN (${paths.map(() => "BINARY ?").join(", ")})
+          AND e.source_path IN (${paths.map(() => "BINARY ?").join(", ")})
           AND e.status = 'ACTIVE' AND e.entry_type = 'DOCUMENT' AND d.status = 'ACTIVE'
         ORDER BY e.document_id`,
       [workspaceId, ...paths],

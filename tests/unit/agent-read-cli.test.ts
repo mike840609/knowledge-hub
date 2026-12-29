@@ -166,6 +166,7 @@ describe("read", () => {
       const result = await run(["read", "--batch", B1, "b.md"]);
       expect(result.code).toBe(3);
       expect(result.out).not.toContain("PARTIAL");
+      if (!documentIds) expect(result.stderr).toContain("--batch");
     }
     expect(hub.received).toHaveLength(5);
   });

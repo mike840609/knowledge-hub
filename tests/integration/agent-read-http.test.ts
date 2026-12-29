@@ -22,6 +22,7 @@ import { AgentReadAccessService } from "@/modules/task-knowledge/application/age
 import { IngestTaskResultService } from "@/modules/task-knowledge/application/ingest-task-result";
 import { ManageExportBindingService } from "@/modules/task-knowledge/application/manage-export-binding";
 import { TaskLifecycleService } from "@/modules/task-knowledge/application/manage-task-lifecycle";
+import { parseTaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { TaskResultReadService } from "@/modules/task-knowledge/application/read-task-results";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
@@ -158,7 +159,10 @@ describe("agent read over HTTP", () => {
       const body = await response.json();
       expect(Object.keys(body)).toEqual(["error"]);
       expect(JSON.stringify(body)).not.toContain("-BODY");
-      if (status === 409) expect(body.error.candidateDocumentIds).toEqual(expect.arrayContaining([a.documentId, b.documentId]));
+      if (status === 409) {
+        expect(body.error.message).toContain("Reference 2");
+        expect(body.error.candidateDocumentIds).toEqual(expect.arrayContaining([a.documentId, b.documentId]));
+      }
       if (status === 404) expect(body.error).toEqual({ code: "NOT_FOUND", message: "Not found." });
     }
   });
@@ -281,6 +285,43 @@ describe("agent read over HTTP", () => {
     const body = await response.json();
     expect(body).toEqual({ error: { code: "TASK_SEARCH_UNAVAILABLE", message: expect.any(String) } });
     expect(JSON.stringify(body)).not.toContain("Hidden task");
+  });
+
+  it("ranks an older exact task title before the 20-hit cutoff while the Tasks page keeps completion order", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
+    const box = await exporter();
+    const exact = await box.ingest({
+      taskId: randomUUID(), artifactRevision: 1, agent: "codex", title: "API gateway", completedAt: "2025-01-01T01:02:03.000Z",
+    });
+    for (let i = 0; i < 21; i++) {
+      await box.ingest({
+        taskId: randomUUID(), artifactRevision: 1, title: `Rollout ${i}`, summary: "API gateway notes",
+        completedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+      });
+    }
+    const response = await searchAgent(get("/api/agent/search?q=api+gateway&kind=tasks", box.token));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.hasMore).toBe(true);
+    expect(body.hits).toHaveLength(20);
+    expect(body.hits[0].id).toBe(exact.taskResultId);
+    expect(body.hits[1].title).toBe("Rollout 20");
+    const ui = await new TaskResultReadService(new MariaDbTaskKnowledgeUnitOfWork(pool)).list(box.caller, box.workspaceId, {
+      search: parseTaskSearchQuery({ q: "api gateway" }), limit: 2,
+    });
+    expect(ui.items.map(item => item.title)).toEqual(["Rollout 20", "Rollout 19"]);
+    expect(ui.nextCursor).toBeTruthy();
+  });
+
+  it("matches a desktop title token and shows the relevant passage through the agent API", async () => {
+    const box = await exporter();
+    const doc = await syncedDocument(box, "design/api.md", "Public API", "API basics. " + "Introduction. ".repeat(35) + "API gateway setup");
+    await syncedDocument(box, "finance.md", "Capital project", "Gateway costs");
+    const response = await searchAgent(get("/api/agent/search?q=API", box.token));
+    expect((await response.json()).hits[0].id).toBe(doc.documentId);
+    const detail = await searchAgent(get("/api/agent/search?q=API+gateway", box.token));
+    const answer = await detail.json();
+    expect(answer.hits.find((hit: { id: string }) => hit.id === doc.documentId).snippet).toContain("API gateway setup");
   });
 
   it("searches the token's own ACTIVE Task Results when task search is enabled", async () => {

@@ -175,6 +175,10 @@ export async function runRead(flags, refs) {
           printJson({ taskResultId, revisionNo, content, references });
         } else console.log(JSON.stringify(body, null, 2));
       } else {
+        if (flags.batch && isString(body?.documentId) && !body.documentIds) {
+          console.error("The Hub returned only one document. Check that the server supports read --batch.");
+          return EXIT.RETRYABLE;
+        }
         if (!documentAnswer(body, refs)) return untrusted();
         if (flags.json) {
           const { documentId, documentIds, markdown } = body;

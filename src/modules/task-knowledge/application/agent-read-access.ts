@@ -33,11 +33,11 @@ export class AgentReadAccessService {
         identity, identitySynced: true, personalWorkspaceOnly: workspace.workspaceId,
       };
       const paths = refs.filter(ref => !UUID.test(ref));
-      const matches = await r.entries.findActiveDocumentsByPaths(workspace.workspaceId, paths);
-      const documentIds = refs.map(ref => {
+      const matches = paths.length ? await r.entries.findActiveDocumentsByPaths(workspace.workspaceId, paths) : null;
+      const documentIds = refs.map((ref, index) => {
         if (UUID.test(ref)) return ref.toLowerCase();
-        const ids = matches.get(ref) ?? [];
-        if (ids.length > 1) throw new AgentDocumentAmbiguousError(ids);
+        const ids = matches?.get(ref) ?? [];
+        if (ids.length > 1) throw new AgentDocumentAmbiguousError(ids, refs.length > 1 ? index + 1 : undefined);
         if (ids.length === 0) throw new AgentDocumentNotFoundError();
         return ids[0];
       });

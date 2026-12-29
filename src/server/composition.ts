@@ -196,7 +196,7 @@ export function agentReadServices(): {
   access: Pick<AgentReadAccessService, "authorize">;
   search: Pick<KnowledgeSearchService, "search">;
   context: Pick<AgentContextService, "build">;
-  tasks: Pick<TaskResultReadService, "list" | "get">;
+  tasks: Pick<TaskResultReadService, "searchForAgent" | "get">;
 } {
   const unitOfWork = new MariaDbUnitOfWork(getDatabasePool());
   const taskUnitOfWork = new MariaDbTaskKnowledgeUnitOfWork(getDatabasePool());

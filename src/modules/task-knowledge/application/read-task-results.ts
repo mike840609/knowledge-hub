@@ -3,6 +3,7 @@ import { DomainError } from "@/shared/domain/errors";
 import { isUuid } from "@/shared/ids/uuid";
 import { decodeTaskSearchCursor, encodeTaskSearchCursor, taskSearchCriteriaDigest } from "../domain/task-search-cursor";
 import { parseTaskSearchQuery, type TaskSearchQuery } from "../domain/task-search-query";
+import { TaskSearchUnavailableError } from "../domain/task-errors";
 import { buildTaskSearchPreview } from "../domain/task-search-preview";
 import { parseTaskContent, type TaskContentV1 } from "../domain/task-artifact";
 import type { TaskReferenceInput } from "../domain/task-references";
@@ -68,6 +69,20 @@ export class TaskResultReadService {
     if (!isUuid(workspaceId)) throw new DomainError("WORKSPACE_NOT_FOUND", "Workspace not found.");
     await this.unitOfWork.run(async (r) => {
       assertOwnedPersonal(caller, await r.workspaces.lockSharedById(workspaceId));
+    });
+  }
+
+  /** First page only. Rank the owner's active results before taking the agent's bounded slice. */
+  async searchForAgent(caller: CallerContext, workspaceId: string, q: string, limit: number) {
+    if (!isUuid(workspaceId)) throw new DomainError("WORKSPACE_NOT_FOUND", "Workspace not found.");
+    if (process.env.TASK_SEARCH_READ_ENABLED !== "true") throw new TaskSearchUnavailableError("Task search is not enabled on this Hub.");
+    const search = parseTaskSearchQuery({ q });
+    return this.unitOfWork.run(async (r) => {
+      assertOwnedPersonal(caller, await r.workspaces.lockSharedById(workspaceId));
+      const records = await r.taskExports.searchTasks(workspaceId, caller.identity.id, search, null, limit, "relevance");
+      return records.map(row => ({
+        taskResultId: row.taskResultId, title: row.title, summary: buildTaskSearchPreview(row.summary, row.searchBody, search.terms),
+      }));
     });
   }
 
