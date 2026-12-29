@@ -19,6 +19,8 @@ export type DocumentSummary = {
 export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
 
 export interface TreeRepository {
+  /** Whether the workspace inventory contains a document, archived items included. */
+  hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */
   listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors?: boolean): Promise<DocumentSummary[]>;
   /** The named documents in the workspace, with `getDocument()`'s visibility. Missing IDs are simply absent. */

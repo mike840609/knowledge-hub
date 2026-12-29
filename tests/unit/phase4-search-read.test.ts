@@ -26,7 +26,7 @@ function fakeServices(overrides: {
       navigation: vi.fn(async () => ({ items: [navigationItem] })),
       workspaceState: overrides.workspaceState ?? vi.fn(async () => ({ workspace: navigationItem, effectiveCapabilities: [], actions: { canSearch: true } })),
     },
-    queries: { listSources: vi.fn(async () => []), listDocumentSummaries: vi.fn(async () => []) },
+    queries: { listSources: vi.fn(async () => []), hasDocumentsIncludingArchived: vi.fn(async () => false) },
     personalPreferences: { get: vi.fn(async () => ({ value: { completed: true } })) },
     search: { search: overrides.search ?? vi.fn(async () => { throw new Error("not configured"); }) },
   } as unknown as Services;

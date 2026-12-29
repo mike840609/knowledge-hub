@@ -4,17 +4,17 @@ import type { applicationServices as ApplicationServices } from "@/server/compos
 vi.mock("@/server/composition", () => ({ applicationServices: vi.fn() }));
 import { applicationServices } from "@/server/composition";
 import { getSearchPageModel } from "@/server/search-read";
-const listDocuments = vi.fn(), search = vi.fn(), listChains = vi.fn();
+const presence = vi.fn(), search = vi.fn(), listChains = vi.fn();
 const input = { q: "needle", sourceId: null, includeArchived: false, page: 1 };
 const emptyResult = { terms: ["needle"], hits: [], page: 1, hasNext: false, tooLong: false };
 beforeEach(() => {
-  vi.clearAllMocks(); listDocuments.mockResolvedValue([]); search.mockResolvedValue(emptyResult);
+  vi.clearAllMocks(); presence.mockResolvedValue(false); search.mockResolvedValue(emptyResult);
   listChains.mockResolvedValue(new Map());
   const workspace = { id: "ws", name: "My Space", type: "PERSONAL" };
   vi.mocked(applicationServices).mockReturnValue({
     establishTrustedCaller: async () => ({ caller: { identity: { id: "owner" } } }),
     workspaceAccess: { navigation: async () => ({ items: [workspace] }), workspaceState: async () => ({ actions: { canSearch: true } }) },
-    queries: { listSources: async () => [], listDocumentSummaries: listDocuments },
+    queries: { listSources: async () => [], hasDocumentsIncludingArchived: presence },
     search: { search }, personalPreferences: { get: async () => ({ value: { completed: true } }) },
     unitOfWork: {
       run: async (work: (repositories: unknown) => unknown) => work({ entries: { findByDocumentIds: async () => [] } }),
@@ -26,10 +26,10 @@ beforeEach(() => {
 });
 it("detects an empty workspace before the first query without executing search", async () => {
   expect(await getSearchPageModel("ws", { ...input, q: "" })).toMatchObject({ hasDocuments: false, result: null });
-  expect(search).not.toHaveBeenCalled(); expect(listDocuments).toHaveBeenCalledOnce();
+  expect(search).not.toHaveBeenCalled(); expect(presence).toHaveBeenCalledExactlyOnceWith(expect.anything(), "ws");
 });
 it("uses document presence to distinguish a no-hit query from missing content", async () => {
-  listDocuments.mockResolvedValue([{ documentId: "doc" }]);
+  presence.mockResolvedValue(true);
   expect(await getSearchPageModel("ws", input)).toMatchObject({ hasDocuments: true });
 });
 it("avoids an extra document-list query for successful live search results", async () => {
@@ -42,12 +42,12 @@ it("avoids an extra document-list query for successful live search results", asy
   const model = await getSearchPageModel("ws", input);
   expect(model.result?.hits[0]?.folderPath).toBe("Handbook › Design");
   expect(listChains).toHaveBeenCalledWith(["doc"], "notes");
-  expect(listDocuments).not.toHaveBeenCalled();
+  expect(presence).not.toHaveBeenCalled();
 });
 it("does not inspect local content on search errors", async () => {
   search.mockRejectedValueOnce(new SearchTimeoutError());
   expect(await getSearchPageModel("ws", input)).toMatchObject({ timedOut: true });
-  expect(listDocuments).not.toHaveBeenCalled();
+  expect(presence).not.toHaveBeenCalled();
 });
 
 it("skips the source menu and the document inventory on a palette miss", async () => {
@@ -57,6 +57,6 @@ it("skips the source menu and the document inventory on a palette miss", async (
     scope: { kind: "workspace", workspaceId: "ws" }, palette: true, includeArchived: false,
   }));
   expect(sources).not.toHaveBeenCalled();
-  expect(listDocuments).not.toHaveBeenCalled();
+  expect(presence).not.toHaveBeenCalled();
   expect(model.result?.hits).toEqual([]);
 });

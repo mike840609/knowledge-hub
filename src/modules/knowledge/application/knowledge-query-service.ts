@@ -68,6 +68,7 @@ export type KnowledgeRevisionView = {
 export type DocumentLockView = { lockedBy: string; lockedByName: string | null; lockedAt: Date };
 
 export interface KnowledgeQueryService {
+  hasDocumentsIncludingArchived(caller: CallerContext, workspaceId: string): Promise<boolean>;
   listDocumentSummaries(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean; excludeArchivedAncestors?: boolean }): Promise<DocumentSummary[]>;
   listDocumentSummariesByIds(caller: CallerContext, workspaceId: string, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<DocumentSummary[]>;
   listSources(caller: CallerContext, workspaceId: string, input?: { includeArchived?: boolean }): Promise<SourceView[]>;
@@ -150,6 +151,14 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
 
   constructor(unitOfWork: KnowledgeUnitOfWork) {
     this.unitOfWork = unitOfWork;
+  }
+
+  async hasDocumentsIncludingArchived(caller: CallerContext, workspaceId: string): Promise<boolean> {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
+      await syncCallerIdentity(repositories.users, caller);
+      await repositories.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
+      return repositories.tree.hasDocumentsIncludingArchived(workspaceId);
+    });
   }
 
   async listDocumentSummaries(caller: CallerContext, workspaceId: string, input: { includeArchived?: boolean; excludeArchivedAncestors?: boolean } = {}): Promise<DocumentSummary[]> {

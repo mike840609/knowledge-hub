@@ -352,6 +352,10 @@ describe("Home metadata summaries", () => {
     const scope = await setupQueryScope();
     const { queries, hub, sources } = queryServices();
     const member = callerFromIdentity(hrMember);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
+    await expect(queries.hasDocumentsIncludingArchived(callerFromIdentity(rdMember), scope.workspaceY)).resolves.toBe(false);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceY)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+    await expect(queries.hasDocumentsIncludingArchived(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     const summaries = await queries.listDocumentSummaries(member, scope.workspaceX);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({ documentId: scope.documentId, sourceId: scope.sourceX, title: "Secret Title", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE" });
@@ -361,9 +365,11 @@ describe("Home metadata summaries", () => {
     await expect(queries.listDocumentSummaries(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await hub.archiveDocument(member, scope.documentId);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
     expect((await queries.listDocumentSummaries(member, scope.workspaceX, { includeArchived: true }))[0].status).toBe("ARCHIVED");
     await sources.archiveSource(member, scope.sourceX);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
     expect((await queries.listDocumentSummaries(member, scope.workspaceX, { includeArchived: true }))[0].sourceStatus).toBe("ARCHIVED");
   });
 });

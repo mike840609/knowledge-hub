@@ -39,6 +39,22 @@ function placeholders(count: number): string {
 export class MariaDbTreeRepository implements TreeRepository {
   constructor(private readonly connection: QueryConnection) {}
 
+  // Same joins as the archived-inclusive inventory. Empty-state prompts
+  // need just one match, with no snippets, metadata or ordering.
+  async hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean> {
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT 1
+       FROM knowledge_documents d
+       JOIN knowledge_sources s ON s.id = d.source_id
+       JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       WHERE s.workspace_id = ?
+       LIMIT 1`,
+      [workspaceId],
+    );
+    return rows.length > 0;
+  }
+
   async listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors = false): Promise<DocumentSummary[]> {
     // Sidebar shortcuts must follow the same archived-ancestor rule as the document tree.
     // Keep this opt-in so existing workspace summary projections retain their contract.

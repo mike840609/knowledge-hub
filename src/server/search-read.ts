@@ -58,7 +58,7 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   const base = { ...input, workspaceId, workspaceName: workspace.name, isPersonal: workspace.type === "PERSONAL", sources };
   // Content presence matters only for an empty personal search, not every live query.
   const emptyState = async () => mode === "page" && workspace.type === "PERSONAL"
-    ? { hasDocuments: (await services.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true })).length > 0 }
+    ? { hasDocuments: await services.queries.hasDocumentsIncludingArchived(caller, workspaceId) }
     : {};
   try {
     const filters = parseSearchFilters(input);
