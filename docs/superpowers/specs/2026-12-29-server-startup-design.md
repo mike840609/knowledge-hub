@@ -1,0 +1,7 @@
+# Serving the first request on a self-hosted server
+
+Compare the production server from `6af297f4` with a build using the same Next.js 15.5.31 release and loading route entries on first use. The full server currently reports readiness and preloads all page and API entries on the main thread. A request sent at readiness can wait seconds before the server even picks it up. Check this separately from database and rendering work on subsequent requests.
+
+Measure time to readiness, complete HTTP responses starting at readiness, total time for a short desktop session and memory after the same routes have been visited. Include Search, Copy for Agent, both API requests, Home, a document and the container health check. Compare different first requests, later first visits and repeated visits. Check for extra work when the server has been running for a while already. Compare the same builds with a warm database and check both local production server entry points. No route should need a priming request to work. Check permissions, search results, prepared content, desktop behaviour and health responses on first access.
+
+Only the Next.js server entry loading policy may change. Keep application data, database lifetime, authentication, authorization, caching and URL formats unchanged. Minimal mode in this Next.js version already skips startup preloading. Recheck the policy when upgrading Next.js.

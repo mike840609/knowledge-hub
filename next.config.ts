@@ -2,6 +2,10 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The full Next.js server can block the first request after reporting
+  // readiness while it loads every page and API route. Load each on first
+  // use instead. Next.js 15.5 minimal mode already skips this preload.
+  experimental: { preloadEntriesOnStart: false },
   webpack(config, { isServer }) {
     // Webpack shares Markdown chunks across the page and the analysis worker.
     // The browser export creates a DOM element at module scope. Use the same
