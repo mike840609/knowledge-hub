@@ -22,7 +22,23 @@ function SkillCommand({ name, view }: { name: SkillName; view: View }) {
   if (view !== "terminal") return invocation;
   const { cli } = pick(name);
   if (cli.length === 0) return <span className="flex flex-wrap items-center gap-2">{invocation}<span className="text-caption text-kh-text-muted">Agent only</span></span>;
-  return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full text-balance break-words ${commandPill}`}>kh {line}</code>)}</span>;
+  return (
+    <span className="flex min-w-0 flex-col items-start gap-1">
+      {cli.map(line => (
+        <code key={line} className={`max-w-full text-balance break-words ${commandPill}`}>
+          kh {commandParts(line)}
+        </code>
+      ))}
+    </span>
+  );
+}
+
+// Keep a flag and its optional brackets together. Use plain spaces and
+// hyphens so selecting the command still copies valid shell syntax.
+function commandParts(line: string) {
+  return line.split(/(\[?--[a-z-]+\]?)/).map((part, i) =>
+    part.includes("--") ? <span key={i} className="whitespace-nowrap">{part}</span> : part,
+  );
 }
 
 /** One line a skill once it is familiar: command and access, the summary a disclosure away (native, so keys and screen readers work). */
@@ -84,7 +100,7 @@ const commandName = (line: string) => line.split(/ (?=<|--)/)[0];
 
 /** Every Terminal row starts with `kh`; this says it is the short name, so a person who finds `knowledge-hub` elsewhere knows it is the same command. */
 function TerminalLead() {
-  return <p className="text-body-sm text-kh-text-secondary">Each command starts with <code className={`${commandPill} bg-kh-bg-subtle font-semibold`}>kh</code>, short for <code className="font-mono">knowledge-hub</code>. Use <code className="font-mono">--json</code> with search, read, feedback, doc list or status.</p>;
+  return <p className="text-body-sm text-kh-text-secondary">Each command starts with <code className={`${commandPill} bg-kh-bg-subtle font-semibold`}>kh</code>, short for <code className="font-mono">knowledge-hub</code>. Use <code className="whitespace-nowrap font-mono">--json</code> with search, read, feedback, doc list or status.</p>;
 }
 
 /** What the Terminal list leaves out: the commands no skill wraps, and where the rest are written down. */
@@ -92,7 +108,7 @@ function TerminalMore() {
   return (
     <p className="text-caption text-kh-text-muted">
       Also in a terminal: {TERMINAL_ONLY.map((line, index) => <span key={line}>{index > 0 ? ", " : ""}<code className="font-mono">{commandName(line)}</code></span>)}.
-      {" "}<code className="font-mono">kh --help</code> lists every command and flag.{" "}
+      {" "}<code className="whitespace-nowrap font-mono">kh --help</code> lists every command and flag.{" "}
       <Link href="/help#tasks" className="kh-focus-ring rounded-md text-kh-link hover:underline">Terminal guide</Link>
     </p>
   );

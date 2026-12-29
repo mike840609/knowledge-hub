@@ -50,6 +50,9 @@ for (const compact of [false, true]) {
       return cli.length ? cli.map((line) => `kh ${line}`) : [`/${name}`];
     });
     expect(text.slice(0, expected.length)).toEqual(expected);
+    // A terminal flag is a unit even when a long command wraps onto a second line.
+    const flags = [...panel().querySelectorAll("ul code .whitespace-nowrap")].map(el => el.textContent);
+    expect(flags).toEqual(expected.flatMap(command => command.split(" ").filter(word => word.includes("--"))));
     expect(panel().textContent).toContain("Each command starts with kh, short for knowledge-hub.");
     expect(panel().textContent).toContain("Agent only");
     for (const line of TERMINAL_ONLY) expect(panel().textContent).toContain(line.split(" <")[0].split(" --")[0]);

@@ -183,6 +183,15 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   await expect(cycle.getByRole("listitem")).toHaveCount(0);
   await expect(cycle).toContainText("share it in the Hub");
   await expect(page.getByText("Repeat /hub-push to save the revision.")).toBeVisible();
+  // In a narrow desktop column the search command may wrap, but not between the two hyphens.
+  await page.getByRole("tab", { name: "Terminal", exact: true }).click();
+  const command = skillCommands.first();
+  await expect(command).toHaveText("kh search <words> [--tasks] [--json]");
+  for (const flag of ["[--tasks]", "[--json]"]) {
+    const option = command.getByText(flag, { exact: true });
+    await expect(option).toBeVisible();
+    expect(await option.evaluate(el => el.getClientRects().length)).toBe(1);
+  }
   // Its own section lists the agent's documents and links to the Source they live in.
   const agentDocs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Agent documents", exact: true }) });
   await expect(agentDocs.getByRole("link", { name: "View all agent documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));
