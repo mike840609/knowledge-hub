@@ -214,6 +214,18 @@ describe("task knowledge lookups", () => {
     expect(found.get("architecture/auth.md ")).toEqual([]);
   });
 
+  it("compares the whole path beyond the 255-character index prefix in a mixed batch", async () => {
+    const { owner, workspaceId, sourceId } = await seedMySpaceWithFolderSource(pool);
+    const folder = "handbook/".repeat(30) + "手冊/";
+    const paths = [folder + "Plan.md", folder + "plan.md", "團隊/What's new (100%_).md"];
+    const ids = [];
+    for (const path of paths) ids.push(await insertSyncedDocument(pool, sourceId, owner.id, path));
+    const missing = [folder + "PLAN.md", folder + "Plan.md ", "團隊/What's new (100%_).MD"];
+    const found = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, [...paths, ...missing]));
+    for (const [index, path] of paths.entries()) expect(found.get(path)).toEqual([ids[index]]);
+    for (const path of missing) expect(found.get(path)).toEqual([]);
+  });
+
   it("omits paths normalizeImportPath rejects", async () => {
     const { workspaceId } = await seedMySpaceWithFolderSource(pool);
     const matches = await run((r) => r.entries.findActiveDocumentsByPaths(workspaceId, [".", "./", "../x.md"]));

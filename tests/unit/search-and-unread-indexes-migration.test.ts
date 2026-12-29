@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { migrations } from "@/infrastructure/database/mariadb/migrations";
 import { MariaDbKnowledgeSearchRepository } from "@/infrastructure/database/mariadb/repositories/knowledge-search";
+import { createTaskKnowledgeRepositories } from "@/infrastructure/database/mariadb/repositories/task-knowledge";
 import type { QueryConnection } from "@/infrastructure/database/mariadb/repositories/shared";
 import type { KnowledgeSearchCriteria } from "@/modules/knowledge/ports/knowledge-search-repository";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
@@ -20,6 +21,18 @@ describe("migration 036 search and unread indexes", () => {
     expect(statements).toContain("CREATE INDEX idx_entries_source_path ON source_entries (source_id, source_path(255))");
     expect(statements).toContain("CREATE INDEX idx_task_bindings_workspace_owner ON task_export_bindings (workspace_id, owner_user_id)");
     expect(statements).toContain("CREATE INDEX idx_recipient_user_unread ON document_share_link_recipients (user_id, read_at, added_at, share_link_id)");
+  });
+
+  it("probes the source and path index for each distinct bound path in one query", async () => {
+    const query = vi.fn(async () => []);
+    const { entries } = createTaskKnowledgeRepositories({ query } as unknown as QueryConnection);
+    await entries.findActiveDocumentsByPaths(workspaceId, ["手冊/設計.md", "./手冊/設計.md", "O'Brien.md"]);
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("STRAIGHT_JOIN source_entries e FORCE INDEX (idx_entries_source_path)");
+    expect(sql).toContain("e.source_id = s.id AND e.source_path = requested.path");
+    expect(sql).not.toContain("O'Brien");
+    expect(params).toEqual(["手冊/設計.md", "O'Brien.md", workspaceId]);
   });
 });
 

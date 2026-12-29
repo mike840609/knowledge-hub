@@ -416,8 +416,7 @@ class MariaDbTaskEntryLookup implements TaskEntryLookup {
   constructor(private readonly connection: QueryConnection) {}
 
   async findActiveDocumentsByPaths(workspaceId: string, rawPaths: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>> {
-    // Aliases share the same result list. Resolve all paths with one scan of
-    // this workspace's entries, including the document lifecycle check.
+    // Aliases share the same result list, including when multiple sources match.
     const byPath = new Map<string, string[]>();
     const matches = new Map<string, string[]>();
     for (const raw of rawPaths) {
@@ -433,15 +432,20 @@ class MariaDbTaskEntryLookup implements TaskEntryLookup {
     }
     if (!byPath.size) return matches;
     const paths = [...byPath.keys()];
+    // Probe the (source_id, source_path(255)) index once per source and path.
+    // With IN, MariaDB can pick the tree index and walk every entry instead.
+    // Binary equality still checks the whole path after the prefix lookup.
+    const requested = paths.map(() => "SELECT BINARY ? AS path").join(" UNION ALL ");
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT e.source_path, e.document_id FROM source_entries e
-        JOIN knowledge_sources s ON s.id = e.source_id
-        JOIN knowledge_documents d ON d.id = e.document_id AND d.source_id = e.source_id
+      `SELECT e.source_path, e.document_id FROM knowledge_sources s
+        CROSS JOIN (${requested}) requested
+        STRAIGHT_JOIN source_entries e FORCE INDEX (idx_entries_source_path)
+          ON e.source_id = s.id AND e.source_path = requested.path
+        STRAIGHT_JOIN knowledge_documents d ON d.id = e.document_id AND d.source_id = e.source_id
         WHERE s.workspace_id = ? AND s.source_type = 'FOLDER_SYNC' AND s.status = 'ACTIVE'
-          AND e.source_path IN (${paths.map(() => "BINARY ?").join(", ")})
           AND e.status = 'ACTIVE' AND e.entry_type = 'DOCUMENT' AND d.status = 'ACTIVE'
         ORDER BY e.document_id`,
-      [workspaceId, ...paths],
+      [...paths, workspaceId],
     );
     for (const row of rows) byPath.get(String(row.source_path))?.push(asId(row.document_id));
     return matches;
