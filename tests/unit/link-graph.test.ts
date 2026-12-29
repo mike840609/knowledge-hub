@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   backlinksTo,
+  buildDocumentGraph,
   buildLocalGraph,
   buildWorkspaceGraph,
   linkLookupKey,
@@ -129,6 +130,25 @@ describe("buildWorkspaceGraph", () => {
 
   it("is empty for an empty workspace", () => {
     expect(buildWorkspaceGraph([], [])).toEqual({ nodes: [], edges: [], total: { documents: 0, edges: 0 }, truncated: null });
+  });
+});
+
+describe("buildDocumentGraph", () => {
+  it("matches the unbounded graph for both depths, including unresolved links, repeated edges and the local cap", () => {
+    const names = Array.from({ length: 80 }, (_, i) => `note-${i}`);
+    const catalog = ["focus", "hub", "alone", ...names].map((id) => doc(id));
+    const edges = resolveEdges(catalog, [
+      indexed("focus", wiki("HUB"), wiki("missing"), wiki("FOCUS")),
+      indexed("hub", wiki("Focus"), wiki("MISSING")),
+      ...[...names].reverse().map((name, i) => indexed(name, wiki("hub"), wiki(names[i % 5]), wiki("Hub"))),
+    ]);
+    const graph = buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, limit: Number.MAX_SAFE_INTEGER });
+    for (const id of ["focus", "hub", "note-1", "alone", "absent"]) {
+      for (const depth of [1, 2] as const) {
+        expect(buildDocumentGraph(catalog, edges, id, depth)).toEqual(buildLocalGraph(graph, id, depth));
+      }
+    }
+    expect(buildDocumentGraph(catalog, edges, "focus", 2).nodes).toHaveLength(60);
   });
 });
 

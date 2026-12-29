@@ -7,7 +7,7 @@ import { linkContext } from "../domain/link-context";
 import {
   GRAPH_NODE_LIMIT,
   backlinksTo,
-  buildLocalGraph,
+  buildDocumentGraph,
   buildWorkspaceGraph,
   linkLookupKey,
   resolveEdges,
@@ -19,7 +19,7 @@ import { buildLinkResolver, sharedTitleKeys } from "../domain/link-resolution";
 import type { LinkIndexState } from "../ports/document-link-repository";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { requireVisibleDocument } from "./internal/require-visible-document";
-import { originOf } from "./internal/link-origin";
+import { linkOrigin } from "./internal/link-origin";
 
 /** A backlink list longer than this is cut; the total is still reported. */
 export const BACKLINK_LIMIT = 200;
@@ -166,7 +166,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const catalog = await repositories.links.loadCatalog(workspaceId);
       const resolver = buildLinkResolver(catalog);
       const byId = new Map(catalog.map((entry) => [entry.documentId, entry]));
-      const origin = originOf(catalog, document);
+      const origin = linkOrigin(document, byId.get(document.id));
 
       const outgoing = new Map<string, OutgoingLinkView>();
       for (const link of (this.options.linksOf ?? extractDocumentLinks)(revision.markdown)) {
@@ -192,10 +192,11 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       }
       const outgoingViews = [...outgoing.values()];
 
-      const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
+      const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId), resolver);
       const backlinks = backlinksTo(document.id, catalog, edges);
       const shown = backlinks.slice(0, BACKLINK_LIMIT);
-      const sourceNames = new Map((await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {})).map((source) => [source.id, source.name]));
+      const sources = shown.length ? await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {}) : [];
+      const sourceNames = new Map(sources.map((source) => [source.id, source.name]));
       const markdown = await repositories.links.loadCurrentMarkdown(workspaceId, shown.slice(0, BACKLINK_CONTEXT_LIMIT).map((backlink) => backlink.documentId));
 
       return {
@@ -222,11 +223,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
         // asking for the neighbourhood costs no second read of the Workspace.
         localGraph: input.localGraphDepth === undefined
           ? null
-          : buildLocalGraph(
-              buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, includeOrphans: true, limit: Number.MAX_SAFE_INTEGER }),
-              document.id,
-              input.localGraphDepth,
-            ),
+          : buildDocumentGraph(catalog, edges, document.id, input.localGraphDepth),
       };
     });
   }
@@ -276,8 +273,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const workspaceId = policy.workspaceId;
       const catalog = await repositories.links.loadCatalog(workspaceId);
       const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
-      const whole = buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, includeOrphans: true, limit: Number.MAX_SAFE_INTEGER });
-      const local = buildLocalGraph(whole, document.id, input.depth === 2 ? 2 : 1);
+      const local = buildDocumentGraph(catalog, edges, document.id, input.depth === 2 ? 2 : 1);
       return { ...local, workspaceId, focusId: document.id, index: await repositories.links.countIndexState(workspaceId) };
     });
   }

@@ -160,6 +160,22 @@ describe("wikilinks", () => {
       expect(backward).toEqual(forward);
     });
 
+    it("ranks each spelling within its source even when many files share the same name", () => {
+      const catalog = Array.from({ length: 300 }, (_, i) => doc({
+        documentId: String(i),
+        sourceId: i % 2 === 0 ? SOURCE_A : SOURCE_B,
+        title: i % 4 < 2 ? "Readme" : "README",
+        sourcePath: `folder-${i}/readme.md`,
+      }));
+      const resolver = buildLinkResolver(catalog.reverse());
+      for (const sourceId of [SOURCE_A, SOURCE_B, SOURCE_A]) {
+        const origin = from({ sourceId });
+        expect(resolver.resolve(wiki("Readme"), origin)).toEqual(resolved(sourceId === SOURCE_A ? "0" : "1", 299));
+        expect(resolver.resolve(wiki("README.md"), origin)).toEqual(resolved(sourceId === SOURCE_A ? "2" : "3", 299));
+        expect(resolver.resolve(wiki("folder-3/readme"), origin)).toEqual(resolved("3"));
+      }
+    });
+
     it("counts a document matching by both title and file name once", () => {
       const resolver = buildLinkResolver([doc({ documentId: "d1", title: "Roadmap", sourcePath: "Roadmap.md" })]);
       expect(resolver.resolve(wiki("roadmap"), from())).toEqual(resolved("d1", 0));
