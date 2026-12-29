@@ -6,7 +6,7 @@ import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
 import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attention";
@@ -160,16 +160,21 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const { access, confirmed } = useWorkspaceAuthorization();
   const runAction = useActionRunner({ workspaceId, onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
   const keyOf = (doc: Doc) => documentShortcutKey(doc.sourceId, doc.documentId);
-  const lists = homeLists({ documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt });
-  const draftIds = new Set(drafts.map(draft => draft.key));
-  const emptyNotes = documents.filter(doc => doc.emptyRevisionId && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE"
-    && !draftIds.has("draft:" + doc.documentId));
-  const activeDocumentCount = documents.filter(doc => doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE").length;
+  const lists = useMemo(() => homeLists({
+    documents, drafts, recent: shortcuts.recent, openedAt: shortcuts.openedAt,
+  }), [documents, drafts, shortcuts.recent, shortcuts.openedAt]);
+  const active = useMemo(() => new Map(documents
+    .filter(doc => doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE")
+    .map(doc => [documentShortcutKey(doc.sourceId, doc.documentId), doc])), [documents]);
+  const emptyNotes = useMemo(() => {
+    const draftIds = new Set(drafts.map(draft => draft.key));
+    return Array.from(active.values()).filter(doc => doc.emptyRevisionId && !draftIds.has("draft:" + doc.documentId));
+  }, [active, drafts]);
+  const activeDocumentCount = active.size;
   const [showAllRecent, setShowAllRecent] = useState(false);
   const hiddenRecent = lists.recent.length - RECENT_SHOWN;
-  const favorites = shortcuts.favorites
-    .map(key => documents.find(doc => keyOf(doc) === key))
-    .filter((doc): doc is Doc => !!doc && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE");
+  const favoriteKeys = useMemo(() => new Set(shortcuts.favorites), [shortcuts.favorites]);
+  const favorites = shortcuts.favorites.map(key => active.get(key)).filter((doc): doc is Doc => !!doc);
   // ponytail: every favourite is listed; add the rail's "show all" cut-off if lists grow past a screen.
   const recentShown = showAllRecent ? lists.recent : lists.recent.slice(0, RECENT_SHOWN);
   // A source name every visible row shares tells the reader nothing; name it only when the rows differ,
@@ -180,7 +185,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
 
   function documentRow(doc: Doc, { timestamp, eventLabel, showSource, stackProvenance = false }: { timestamp?: string; eventLabel?: string; showSource: boolean; stackProvenance?: boolean }) {
     const key = keyOf(doc);
-    const favorite = shortcuts.favorites.includes(key);
+    const favorite = favoriteKeys.has(key);
     const actions = actionsFor("row", { workspaceId, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed,
       target: { ...doc, label: doc.title, favorite, revision: "CURRENT" },
     }).filter(action => action.id !== "document.move");

@@ -1,4 +1,4 @@
-import { sortSourcesByName } from "@/lib/knowledge-navigation";
+import { loadWorkspaceSourceHeaders } from "./knowledge-read";
 import { UNKNOWN_RUN_ACTOR } from "@/lib/sync-wording";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
@@ -48,7 +48,7 @@ export async function getSourceListModel(workspaceId: string): Promise<SourceLis
   if (!actions.canInspectSources) return null;
   let sources: SourceView[];
   try {
-    sources = sortSourcesByName(await services.queries.listSources(caller, workspaceId, { includeArchived: true }));
+    sources = await loadWorkspaceSourceHeaders(workspaceId, true);
   } catch (error) {
     if (isHiddenReadFailure(error)) return null;
     throw error;

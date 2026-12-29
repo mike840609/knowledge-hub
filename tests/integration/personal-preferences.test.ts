@@ -1,5 +1,5 @@
 import { insertLegacySpace } from "../fixtures/legacy-workspaces";
-import { getOnboardingProgress, recordOnboardingStep } from "@/server/onboarding-progress";
+import { getHomePreferences, recordOnboardingStep } from "@/server/onboarding-progress";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { provisionIsolatedDatabase, disposeIsolatedDatabase } from "../../scripts/db/test-database";
@@ -48,7 +48,11 @@ it("persists concurrent onboarding steps across service restarts without changin
     recordOnboardingStep(services.personalPreferences, fixtureCaller(), workspaceId, "context"),
   ]);
   const restored = buildApplicationServices(pool);
-  expect(await getOnboardingProgress(restored.personalPreferences, fixtureCaller(), workspaceId)).toEqual({ read: true, search: true, context: true });
+  const batch = await getHomePreferences(restored.personalPreferences, fixtureCaller(), workspaceId);
+  expect(batch.progress).toEqual({ read: true, search: true, context: true });
+  expect(batch.enrolment).toMatchObject({ value: { dismissed: true }, version: 1 });
+  expect(batch.freshness).toMatchObject({ version: 2 });
+  await expect(getHomePreferences(restored.personalPreferences, fixtureCaller(secondFixtureIdentity), workspaceId)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
   expect(await restored.personalPreferences.get(fixtureCaller(), workspaceId, "prefs:onboarding")).toMatchObject({ value: { dismissed: true }, version: 1 });
   expect(await restored.personal.list(fixtureCaller(), workspaceId)).toEqual([]);
 });

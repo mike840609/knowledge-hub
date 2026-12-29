@@ -9,8 +9,8 @@ export async function getHomeOnboardingState(
   caller: CallerContext,
   workspaceId: string,
   hasContent: boolean,
+  current: { value: Record<string, unknown> | null; version: number },
 ) {
-  const current = await preferences.get(caller, workspaceId, ONBOARDING_KEY);
   if (current.value !== null) return { value: parseOnboardingPreference(current.value), version: current.version };
   const hidden = { value: { schemaVersion: 1 as const, dismissed: true }, version: current.version };
   if (hasContent) return hidden;

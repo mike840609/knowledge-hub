@@ -149,7 +149,7 @@ export const getWorkspaceShellModel = cache(async (
   };
 });
 
-const loadWorkspaceSourceHeaders = cache(async (workspaceId: string, includeArchived: boolean): Promise<SourceView[]> => {
+export const loadWorkspaceSourceHeaders = cache(async (workspaceId: string, includeArchived: boolean): Promise<SourceView[]> => {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
   return sortSourcesByName(await services.queries.listSources(caller, workspaceId, { includeArchived }));
