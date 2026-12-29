@@ -1,6 +1,6 @@
 # Task export setup
 
-Save a task you finished with Claude Code or OpenCode as a task result in your
+Save a task you finished with Claude Code, OpenCode or Codex as a task result in your
 Knowledge Hub My Space. The export goes through one restricted binding: it can
 add task results to, read the active documents and task results of, and create
 and update documents in the `Agent Documents` Source of, only your own My Space; it cannot
@@ -10,6 +10,8 @@ change any other document. Nothing is sent unless you ask for it (`/hub-export`,
 [English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Knowledge Hub](../README.md)
 
 ## Upgrade note
+
+On self-hosted installations, back up the database and apply migration 041 before exporting a Codex task. It accepts `codex` in the task search table and keeps existing tasks and bindings.
 
 To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
@@ -40,12 +42,9 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 
 - `npm install -g` installs the `knowledge-hub` command the Hub itself serves, so
   its version always matches the server.
-- `install-agent` installs a Claude Code Skill at
-  `~/.claude/skills/hub-export/SKILL.md` and an OpenCode command at
-  `~/.config/opencode/commands/hub-export.md` that points at the same Skill; it
-  installs `hub-search`, `hub-read`, `hub-push`, `hub-feedback` and `hub-revise` the same way. It
-  never overwrites a file you edited; `--force` replaces it. `--claude` installs
-  the Claude Code Skill only.
+- `install-agent` installs six skills for all three clients by default. Use `knowledge-hub install-agent --codex` for Codex alone. You can combine `--codex`, `--claude` and `--opencode`. The installer stops before overwriting edited files unless you choose `--force`.
+  - Codex reads skills such as `~/.agents/skills/hub-export/SKILL.md`. Each skill includes an `agents/openai.yaml` policy for explicit invocation only. Start a new session and type `$hub-search` or `$hub-read`. Use `$` in place of the slash for all six skills in this guide. Terminal commands are the same.
+  - Claude Code reads files such as `~/.claude/skills/hub-export/SKILL.md`. OpenCode commands such as `~/.config/opencode/commands/hub-export.md` read these same files, so `--opencode` also installs the shared skills.
 - `configure` stores the Hub URL, the binding and the secret in your user config
   directory, readable only by you. It never prints the secret and never writes it
   into a project. Without `--token` it asks for the secret at a hidden prompt instead.
@@ -79,7 +78,7 @@ synced folder in My Space has that path.
 
 ## 3. Export a task
 
-After finishing a task, type `/hub-export`. The Agent writes a short description
+After finishing a task, type `$hub-export` in Codex or `/hub-export` in Claude Code or OpenCode. The Agent writes a short description
 of the task, pipes it to `knowledge-hub export --new`, and reports the URL and the
 Task ID. To update that export later, ask the Agent to update it; it runs
 `knowledge-hub export --task <task-id>`.
@@ -178,7 +177,7 @@ Sessions expire after 8 hours of inactivity and return the user to `/login`.
 
 - `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` uploads
   a new document and prints its URL, document ID and revision ID. The Agent passes
-  `--agent` with its own name (`claude-code`, `opencode`, or another).
+  `--agent` with its own name (`claude-code`, `opencode`, `codex` or another).
 - `knowledge-hub doc update --file <path>` saves a new revision of a document you
   uploaded before. The command records the document and the revision it last saw,
   per file and per binding, and sends that revision as the base. If the Hub moved

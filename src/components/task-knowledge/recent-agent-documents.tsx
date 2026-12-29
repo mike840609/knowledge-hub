@@ -19,7 +19,7 @@ export function RecentAgentDocuments({ workspaceId, view }: { workspaceId: strin
       </div>
       {!view || view.documents.length === 0 ? (
         <p className="py-1 text-body text-kh-text-muted">
-          No agent documents yet. Type <code className="font-mono text-body-sm">/hub-push</code> in your agent to upload a local Markdown file.
+          Upload a local Markdown file with <code className="font-mono text-body-sm">$hub-push</code> in Codex or <code className="font-mono text-body-sm">/hub-push</code> in Claude Code or OpenCode.
         </p>
       ) : (
         // Home's row: one line (icon, title, revision and time), as Recent task results above it.

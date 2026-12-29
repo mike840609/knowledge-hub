@@ -152,12 +152,15 @@ test("an agent uploads a document, a named reviewer comments, the agent reads it
   const skillCommands = page.locator("section").filter({ has: page.getByRole("heading", { name: "Skills", exact: true }) }).getByRole("listitem").locator("code");
   await expect(skillCommands).toHaveText(["/hub-search", "/hub-read", "/hub-export", "/hub-push", "/hub-feedback", "/hub-revise"]);
   await expect(page.getByRole("list", { name: "Work on a document", exact: true }).locator("code")).toHaveText(["/hub-push", "/hub-feedback", "/hub-revise"]);
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await expect(skillCommands).toHaveText(["$hub-search", "$hub-read", "$hub-export", "$hub-push", "$hub-feedback", "$hub-revise"]);
+  await page.getByRole("tab", { name: "Claude Code / OpenCode" }).click();
   // The cycle section draws the order and lists no skill again: summaries and access live in Skills only.
   const cycle = page.getByRole("region", { name: "How to work on a document" });
   await expect(cycle.getByRole("img", { name: /^The document cycle: 1 \/hub-push/ })).toBeVisible();
   await expect(cycle.getByRole("listitem")).toHaveCount(0);
   await expect(cycle).toContainText("share it in the Hub");
-  await expect(page.getByText("Then /hub-push again to save the revision, and repeat.")).toBeVisible();
+  await expect(page.getByText("Repeat /hub-push to save the revision. In Codex, use $ instead of / for each skill.")).toBeVisible();
   // Its own section lists the agent's documents and links to the Source they live in.
   const agentDocs = page.locator("section").filter({ has: page.getByRole("heading", { name: "Agent documents", exact: true }) });
   await expect(agentDocs.getByRole("link", { name: "View all agent documents" })).toHaveAttribute("href", new RegExp(`/w/${ownerWorkspace}/sources/${first.sourceId}$`));

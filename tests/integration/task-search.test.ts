@@ -36,6 +36,21 @@ async function setup() {
 }
 
 describe("task search/backfill operational safety", () => {
+  it("ingests, rebuilds and filters Codex exports alongside earlier agents", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
+    const { caller, workspaceId, ingest, read } = await setup();
+    const codex = await ingest(randomUUID(), 1, "Codex release", { agent: "codex" });
+    await ingest(randomUUID(), 1, "Earlier release", { agent: "opencode" });
+    const search = parseTaskSearchQuery({ agent: "codex" });
+    const expected = [{ taskResultId: codex.taskResultId, agent: "codex" }];
+    expect((await read.list(caller, workspaceId, { search })).items).toMatchObject(expected);
+    await pool.query("DELETE FROM task_result_search WHERE task_result_id = ?", [codex.taskResultId]);
+    await backfillTaskSearch(pool, { batchSize: 2, workspaceId });
+    expect((await read.list(caller, workspaceId, { search })).items).toMatchObject(expected);
+    await expect(pool.query("UPDATE task_result_search SET agent = 'unsupported' WHERE task_result_id = ?", [codex.taskResultId]))
+      .rejects.toThrow(/ck_task_search_agent/i);
+  });
+
   it("recovers missing projections in bounded batches and can rerun safely", async () => {
     const { ingest, bindingId, workspaceId } = await setup();
     // Staging task rows without any accepted revision are invisible to the legacy Tasks reader.

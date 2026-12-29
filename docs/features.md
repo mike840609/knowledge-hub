@@ -5,7 +5,7 @@
 | Source | How it fits into a research project |
 | --- | --- |
 | [**Knowledge**](../public/sample-wiki/tour/editor.png) | Capture interview findings in **Notes** using the block editor or Markdown source. |
-| [**Agent**](../public/sample-wiki/tour/agent.png) | Run `/hub-push` in Claude Code or OpenCode to send a design proposal to **Agent Documents**. |
+| [**Agent**](../public/sample-wiki/tour/agent.png) | Run `$hub-push` in Codex or `/hub-push` in Claude Code or OpenCode to send a design proposal to **Agent Documents**. |
 | [**Sync Folder**](../public/sample-wiki/tour/folder.png) | Import a Markdown handbook into **Synced folders**. Edit the original files, then select the folder again to preview and apply updates. |
 
 ## Feature reference

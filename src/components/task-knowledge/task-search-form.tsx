@@ -10,6 +10,8 @@ import { Select } from "@/components/ui/select";
 import { TaskSearchDateZone } from "./task-search-date-zone";
 import { verificationLabel } from "./task-verification";
 import type { TaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
+import { TASK_AGENTS } from "@/modules/task-knowledge/domain/task-agents";
+import { agentName } from "./agent-name";
 import { taskSearchHref } from "./task-search-url";
 
 /** The fields as the address gives them: what was typed, before the search tidies or refuses it. */
@@ -21,7 +23,7 @@ export function TaskSearchForm({
   const base = workspacePath(workspaceId, "/tasks");
   const chips = [
     ...(query.q ? [{ key: "q" as const, label: `Search: ${query.q}` }] : []),
-    ...(query.agent ? [{ key: "agent" as const, label: `Agent: ${query.agent === "opencode" ? "OpenCode" : "Claude Code"}` }] : []),
+    ...(query.agent ? [{ key: "agent" as const, label: `Agent: ${agentName(query.agent)}` }] : []),
     ...(query.verification ? [{ key: "verification" as const, label: `Verification: ${verificationLabel(query.verification)}` }] : []),
     ...(query.from || query.to ? [{ key: "completed" as const, label: `Completed date: ${query.from || "Any"} – ${query.to || "Any"}` }] : []),
   ];
@@ -45,8 +47,7 @@ export function TaskSearchForm({
             <span>Agent</span>
             <Select id="task-search-agent" name="agent" defaultValue={fields.agent} className="min-w-32">
               <option value="">All agents</option>
-              <option value="claude-code">Claude Code</option>
-              <option value="opencode">OpenCode</option>
+              {TASK_AGENTS.map((agent) => <option key={agent} value={agent}>{agentName(agent)}</option>)}
             </Select>
           </label>
           <label htmlFor="task-search-verification" className="flex items-center gap-2 text-caption text-kh-text-muted">

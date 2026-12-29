@@ -8,6 +8,12 @@ import { TaskSearchResults } from "@/components/task-knowledge/task-search-resul
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/w/ws/tasks" }));
 
 describe("Tasks-only compact search UI", () => {
+  it("labels Codex in the agent filter and its active chip", () => {
+    const query = parseTaskSearchQuery({ agent: "codex" });
+    const html = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={query} />);
+    expect(html).toContain('value="codex" selected="">Codex</option>');
+    expect(html).toContain("Agent: Codex");
+  });
   it("keeps a native accessible GET form and selected filter chips", () => {
     const query = parseTaskSearchQuery({ q: "安全", agent: "opencode", verification: "passed", archived: "1" });
     const html = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={query} />);

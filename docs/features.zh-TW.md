@@ -5,7 +5,7 @@
 | 知識來源 | 如何加入同一個研究專案 |
 | --- | --- |
 | [**Knowledge**](../public/sample-wiki/tour/editor.png) | 在 **Notes** 記錄訪談發現，用區塊編輯器或 Markdown 原始碼整理筆記。 |
-| [**Agent**](../public/sample-wiki/tour/agent.png) | 從 Claude Code 或 OpenCode 執行 `/hub-push`，將設計提案送到 **Agent Documents**。 |
+| [**Agent**](../public/sample-wiki/tour/agent.png) | 在 Codex 輸入 `$hub-push`，或在 Claude Code 或 OpenCode 執行 `/hub-push`，將設計提案送到 **Agent Documents**。 |
 | [**Sync Folder**](../public/sample-wiki/tour/folder.png) | 匯入現有 Markdown 資料夾，訪談指南會出現在 **Synced folders**。在原始檔修改後，重新選取資料夾、預覽並套用更新。 |
 
 ## 功能一覽

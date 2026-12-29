@@ -1,11 +1,13 @@
 # 任務匯出設定
 
-把用 Claude Code 或 OpenCode 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
+把用 Claude Code、OpenCode 或 Codex 完成的任務，存成 Knowledge Hub My Space 裡的任務結果。
 匯出只走一個受限的 binding：它只能把任務結果加進、讀取使用中的文件與任務結果，並在「Agent Documents」來源中建立與更新文件，而且僅限你自己的 My Space；它不能改變其他任何文件。只有在你要求時（`/hub-export`、`/hub-push`）才會送出。
 
 [English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [文件](README.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md)
 
 ## 升級須知
+
+自架站台請先備份資料庫並套用遷移 041，再使用 Codex 匯出任務。遷移會讓任務搜尋接受 `codex`，原有任務與綁定都會保留。
 
 要取得文件指令，請分兩步升級：先重新安裝 CLI（用 Agents 頁顯示的 tarball 網址執行 `npm install -g`），再執行一次 `knowledge-hub install-agent`，安裝 `/hub-push`、`/hub-feedback` 與 `/hub-revise`。tarball 沒有複製 Skill 的 hook，少了第二步，指令在終端機可用，但這些 Skill 不會出現。既有的 token 已經具備這項有限的寫入權限，不需任何動作。
 
@@ -30,9 +32,9 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 ```
 
 - `npm install -g` 安裝 Hub 自己提供的 `knowledge-hub` 指令，版本一定和伺服器一致。
-- `install-agent` 在 `~/.claude/skills/hub-export/SKILL.md` 安裝 Claude Code Skill，並在
-  `~/.config/opencode/commands/hub-export.md` 安裝指向同一份 Skill 的 OpenCode 指令；`hub-search`、`hub-read`、`hub-push`、`hub-feedback`、`hub-revise` 也以同樣方式安裝。
-  它不會覆寫你改過的檔案；加 `--force` 才會取代。加 `--claude` 只裝 Claude Code。
+- `install-agent` 預設為三種工具安裝六個技能。只用 Codex 時，可以執行 `knowledge-hub install-agent --codex`。也可以指定 `--claude`、`--opencode` 或合併使用這些選項。更新時會保留你編輯過的檔案，確認要取代後才加 `--force`。
+  - Codex 從 `~/.agents/skills/hub-export/SKILL.md` 等目錄載入技能。安裝器會寫入 `agents/openai.yaml`，設定為只在明確呼叫時使用。開啟新的工作階段，輸入 `$hub-search` 或 `$hub-read`。本指南的六個 `/hub-…` 指令在 Codex 都改以 `$` 開頭，終端機指令相同。
+  - Claude Code 使用 `~/.claude/skills/hub-export/SKILL.md` 等檔案。OpenCode 的 `~/.config/opencode/commands/hub-export.md` 等指令會讀取這些檔案，所以只指定 `--opencode` 時仍會安裝共用的技能。
 - `configure` 把 Hub URL、binding 與密鑰存在你的使用者設定目錄，只有你能讀取。它不會印出密鑰，也不會把密鑰寫進專案。不加 `--token` 時，會改在隱藏輸入提示詢問密鑰。
 
 **請把這行指令當成密鑰。** 它帶著密鑰，所以會留在你的 shell history；執行期間，共用機器上的其他使用者也看得到它出現在行程清單。
@@ -53,7 +55,7 @@ Agent 用路徑寫的 Wiki 引用，只要 My Space 裡恰好有一個已同步�
 
 ## 3. 匯出任務
 
-完成任務後輸入 `/hub-export`。Agent 會寫一段任務的簡短描述，pipe 給
+完成任務後，在 Codex 輸入 `$hub-export`，在 Claude Code 或 OpenCode 輸入 `/hub-export`。Agent 會寫一段任務的簡短描述，pipe 給
 `knowledge-hub export --new`，並回報 URL 與 Task ID。之後要更新這筆匯出，請 Agent
 更新即可；它會執行 `knowledge-hub export --task <task-id>`。
 

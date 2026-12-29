@@ -6,7 +6,7 @@ import { installAgent } from "../src/install-agent.mjs";
 import { runRead, runSearch } from "../src/read.mjs";
 import { runDocAttach, runDocList, runDocNew, runDocPull, runDocUpdate } from "../src/doc.mjs";
 
-const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "force"]);
+const BOOLEAN = new Set(["new", "allow-insecure-localhost", "claude", "opencode", "codex", "force"]);
 // `--task` is a value flag on export and a boolean on read.
 const BOOLEAN_BY_COMMAND = { search: new Set(["tasks"]), read: new Set(["task"]),
   feedback: new Set(["all"]), doc: new Set(["new-document", "replace"]) };
@@ -48,7 +48,7 @@ const HELP = `knowledge-hub <command>
   doc list [--profile <name>]
   feedback <documentId> [--all] [--profile <name>]
   status [--profile <name>]
-  install-agent [--claude] [--opencode] [--force]`;
+  install-agent [--claude] [--opencode] [--codex] [--force]`;
 
 async function main() {
   const [command, ...rest] = process.argv.slice(2);

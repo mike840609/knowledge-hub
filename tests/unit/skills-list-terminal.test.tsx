@@ -32,9 +32,14 @@ it("keeps the commands out of a disclosure, so a double-click selects them", asy
 for (const compact of [false, true]) {
   it(`${compact ? "compact" : "full"}: Agent skills first, then the same rows as terminal commands`, async () => {
     await act(async () => root.render(<SkillsWithTerminal compact={compact} />));
-    expect(tab("Agent skills").getAttribute("aria-selected")).toBe("true");
+    expect(tab("Claude Code / OpenCode").getAttribute("aria-selected")).toBe("true");
     const order = SKILL_FLOWS.flatMap((flow) => flow.steps);
     expect(codes().slice(0, order.length)).toEqual(order.map((name) => `/${name}`));
+
+    await act(async () => tab("Codex").click());
+    expect(tab("Codex").getAttribute("aria-selected")).toBe("true");
+    expect(codes()).toEqual(order.map((name) => `$${name}`));
+    expect(panel().textContent).not.toMatch(/khx_|--token/);
 
     await act(async () => tab("Terminal").click());
     expect(tab("Terminal").getAttribute("aria-selected")).toBe("true");
@@ -55,8 +60,10 @@ for (const compact of [false, true]) {
 
 it("moves focus between the tabs with the arrow keys", async () => {
   await act(async () => root.render(<SkillsWithTerminal compact={false} />));
-  await act(async () => { tab("Agent skills").focus(); });
-  await act(async () => { tab("Agent skills").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+  await act(async () => { tab("Claude Code / OpenCode").focus(); });
+  await act(async () => { tab("Claude Code / OpenCode").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
+  expect(document.activeElement).toBe(tab("Codex"));
+  await act(async () => { tab("Codex").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); });
   // Base UI moves focus on an arrow and selects on Enter or Space, as the other tab lists in the app do.
   expect(document.activeElement).toBe(tab("Terminal"));
 });

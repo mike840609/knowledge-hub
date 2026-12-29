@@ -122,12 +122,13 @@ describe("the Task export setup page", () => {
     expect(container.textContent).toContain("The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.");
   });
 
-  it("says in the tooltip that any agent can write documents, and keeps task results to two agents", () => {
+  it("says in the tooltip that any agent can write documents, and names the agents that can export tasks", () => {
     tip.show = true;
     render([binding]);
     const tooltip = container.querySelector("[data-tooltip]")!.textContent!;
     expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the knowledge-hub command.");
-    expect(tooltip).toContain("saving task results is supported for those two");
+    expect(tooltip).toContain("Claude Code, OpenCode and Codex");
+    expect(tooltip).toContain("save task results");
   });
 
   it("draws Documents as writable in Agent Documents only, and says it in the caption", () => {

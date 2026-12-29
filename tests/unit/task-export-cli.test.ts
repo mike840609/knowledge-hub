@@ -462,6 +462,11 @@ describe("untrusted answers", () => {
 describe("export --new", () => {
   beforeEach(async () => { await configure(); });
 
+  it("attributes a Codex export to Codex", async () => {
+    expect((await exportNew(content({ agent: "codex" }))).code).toBe(0);
+    expect(hub.received[0].json.agent).toBe("codex");
+  });
+
   it("mints a UUIDv4 task, saves revision 1, and posts exactly the saved bytes", async () => {
     const result = await exportNew();
     expect(result.code).toBe(0);

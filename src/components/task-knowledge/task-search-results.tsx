@@ -53,7 +53,7 @@ export function TaskSearchResults({
       ) : items.length === 0 ? (
         !hasTasksInLifecycle ? (
           <EmptyState icon={ListChecks} title={archived ? "No archived tasks" : "No tasks yet"}
-            description={archived ? "Tasks you archive appear here and stay readable." : "Finish a task with Claude Code or OpenCode, then use /hub-export to save it."}
+            description={archived ? "Tasks you archive appear here and stay readable." : "Run $hub-export in Codex or /hub-export in Claude Code or OpenCode after finishing a task."}
             action={archived ? undefined : <Link className={buttonClasses({ variant: "primary" })} href={`${base}/setup`}>Set up task export</Link>} />
         ) : (
           <EmptyState icon={ListChecks} title="No matching tasks"

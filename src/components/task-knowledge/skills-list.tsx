@@ -2,7 +2,7 @@ import Link from "next/link";
 import { AGENT_SKILLS, SKILL_FLOWS, TERMINAL_ONLY, type SkillName } from "./agent-skills";
 import { SkillsTabs } from "./skills-tabs";
 
-export type View = "agent" | "terminal";
+export type View = "agent" | "codex" | "terminal";
 
 function SkillStep({ name, view }: { name: SkillName; view: View }) {
   const skill = pick(name);
@@ -16,12 +16,12 @@ function SkillStep({ name, view }: { name: SkillName; view: View }) {
 
 const commandPill = "rounded-md border border-kh-border px-2 font-mono text-body-sm text-kh-text";
 
-/** What to type for a skill: the slash command, or the shell commands it wraps (one that no command does says so). */
+/** Show the literal invocation accepted by each client, including the Codex prefix. */
 function SkillCommand({ name, view }: { name: SkillName; view: View }) {
-  const slash = <code className={commandPill}>/{name}</code>;
-  if (view === "agent") return slash;
+  const invocation = <code className={commandPill}>{view === "codex" ? "$" : "/"}{name}</code>;
+  if (view !== "terminal") return invocation;
   const { cli } = pick(name);
-  if (cli.length === 0) return <span className="flex flex-wrap items-center gap-2">{slash}<span className="text-caption text-kh-text-muted">Agent only</span></span>;
+  if (cli.length === 0) return <span className="flex flex-wrap items-center gap-2">{invocation}<span className="text-caption text-kh-text-muted">Agent only</span></span>;
   return <span className="flex min-w-0 flex-col items-start gap-1">{cli.map((line) => <code key={line} className={`max-w-full break-words ${commandPill}`}>kh {line}</code>)}</span>;
 }
 
@@ -102,6 +102,7 @@ export function SkillsWithTerminal({ compact }: { compact: boolean }) {
   return (
     <SkillsTabs
       agent={<Skills compact={compact} view="agent" />}
+      codex={<Skills compact={compact} view="codex" />}
       terminal={<div className="space-y-4"><TerminalLead /><Skills compact={compact} view="terminal" /><TerminalMore /></div>}
     />
   );

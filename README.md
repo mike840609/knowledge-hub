@@ -85,14 +85,14 @@ If any step fails, see [Troubleshooting](docs/troubleshooting.md).
 
 **Draft. Review. Refine. Repeat.**
 
-Draft a Markdown proposal with [Claude Code or OpenCode](docs/task-export-setup.md), invite reviewers in Knowledge Hub, then ask your agent to apply their feedback locally.
+Draft a Markdown proposal with [Claude Code, OpenCode or Codex](docs/task-export-setup.md), invite reviewers in Knowledge Hub, then ask your agent to apply their feedback locally.
 
 <picture>
   <source media="(max-width: 640px)" srcset="docs/images/agent-review-cycle-mobile.webp">
   <img src="docs/images/agent-review-cycle.webp" width="100%" alt="Push a draft with /hub-push and share it with reviewers in the Hub. Read comments with /hub-feedback, revise locally with /hub-revise, then check the diff before pushing again.">
 </picture>
 
-Check the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result.
+Check the local diff before pushing again. Use `/hub-search` and `/hub-read` for context or `/hub-export` to save a task result. In Codex, use the same skill names with a dollar sign, such as `$hub-export`.
 
 Bindings can read active documents and task results across My Space. Document writes are limited to **Agent Documents**. New comments require `KM_REVIEW_WRITES_ENABLED=true`.
 

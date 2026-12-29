@@ -120,7 +120,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "未讀數只計入有永久變更紀錄的目前同步版本；舊匯入缺少紀錄時會提示，不補造歷史。",
       ]}]),
       section("tasks","Tasks：代理完成的任務",[
-        "在 Claude Code 或 OpenCode 完成任務後執行 /hub-export，再到側欄的 Agents 開啟 Task results。",
+        "完成任務後，在 Codex 輸入 $hub-export，在 Claude Code 或 OpenCode 輸入 /hub-export。到側欄的 Agents 開啟 Task results 查看成果。Codex 的其他技能也以 $ 開頭。",
         "第一次使用：側欄的 Agents → 建立 binding → 複製一次性指令，在自己的機器執行。每台機器一個 binding；token 只顯示一次。",
         "同一把 token 也能在終端機直接使用，不經過代理：knowledge-hub search <words>、read <path-or-id>、feedback <documentId>、doc new|update --file <path>。Agents 頁的 Skills 清單切到 Terminal 會列出每個 skill 的指令；knowledge-hub --help 列出全部。",
         "清單分 Active／Archived。每列顯示 Agent 與完成時間，超過一個版本時才顯示 revision；點開詳情會標明是哪個 binding 匯出的。",
@@ -151,7 +151,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
         ...(taskSearch?[{title:"搜尋與篩選",items:[
           "搜尋標題、摘要與 findings，命中的片段會標示出來。",
-          "可依 Agent（Claude Code／OpenCode）、Verification（Passed／Failed／Not run／Not applicable）與 Completed date 縮小範圍。",
+          "可依 Agent（Claude Code／OpenCode／Codex）、Verification（Passed／Failed／Not run／Not applicable）與 Completed date 縮小範圍。",
           "套用的條件會變成可個別移除的 chip；Clear all 一次清空。條件會留在網址，可分享或加書籤。",
           "日期依瀏覽器的 UTC 偏移送出，換時區可能差一天。",
         ]}]:[]),
@@ -281,7 +281,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Unread counts require recorded changes on the current synced revision. Missing legacy history is explained rather than invented.",
       ]}]),
       section("tasks","Tasks: results from coding agents",[
-        "Finish a task in Claude Code or OpenCode, run /hub-export, then open Agents in the sidebar and choose Task results.",
+        "After a task, run $hub-export in Codex or /hub-export in Claude Code or OpenCode. Open Agents in the sidebar and choose Task results. All Codex skills use the $ prefix.",
         "First use: Agents in the sidebar → create a binding → copy the one-time line and run it on your own machine. One binding per machine; the token is shown once.",
         "The same token works from a terminal without an agent: knowledge-hub search <words>, read <path-or-id>, feedback <documentId>, doc new|update --file <path>. On the Agents page, switch the Skills list to Terminal to see each skill's command; knowledge-hub --help lists every command.",
         "The list has Active / Archived. Each row shows the agent and completion time, plus the revision when a task has more than one; it opens the detail that names the binding.",
@@ -312,7 +312,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
         ...(taskSearch?[{title:"Search and filters",items:[
           "Search title, summary and findings; matches are highlighted in the excerpt.",
-          "Narrow by Agent (Claude Code or OpenCode), Verification (Passed / Failed / Not run / Not applicable) and Completed date.",
+          "Narrow by Agent (Claude Code, OpenCode or Codex), Verification (Passed / Failed / Not run / Not applicable) and Completed date.",
           "Applied filters appear as chips you can remove one at a time; Clear all resets them. The URL keeps the criteria, so a filtered list can be shared or bookmarked.",
           "Dates follow your browser's UTC offset, so another time zone can shift a result by a day.",
         ]}]:[]),

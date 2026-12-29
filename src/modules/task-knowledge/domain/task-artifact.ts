@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { TASK_AGENTS } from "./task-agents";
 import { TaskArtifactError } from "./task-errors";
 import { parseTaskReference, type TaskReferenceInput } from "./task-references";
 
@@ -9,7 +10,7 @@ export const MAX_SUMMARY_LENGTH = 20_000;
 export const MAX_LIST_ITEMS = 50;
 export const MAX_LIST_ITEM_LENGTH = 4000;
 
-export const TASK_AGENTS = ["claude-code", "opencode"] as const;
+export { TASK_AGENTS };
 export const VERIFICATION_STATUSES = ["passed", "failed", "not_run", "not_applicable"] as const;
 
 export type TaskVerification = {

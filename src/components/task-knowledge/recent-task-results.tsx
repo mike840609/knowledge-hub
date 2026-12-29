@@ -21,7 +21,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
       </div>
       {items.length === 0 ? (
         <p className="py-1 text-body text-kh-text-muted">
-          No task results yet. Type <code className="font-mono text-body-sm">/hub-export</code> in your agent after it finishes a task.
+          After a task, type <code className="font-mono text-body-sm">$hub-export</code> in Codex or <code className="font-mono text-body-sm">/hub-export</code> in Claude Code or OpenCode.
         </p>
       ) : (
         // Home's row: one line on a wide column (icon, title, who, time), the who folded under the title on a phone.

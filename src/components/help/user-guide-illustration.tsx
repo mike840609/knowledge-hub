@@ -71,8 +71,8 @@ export function UserGuideIllustration({sectionId,locale}:{sectionId:string;local
     </Figure>;
     case "tasks": return <Figure id={sectionId} title={t("Diagram · From a finished task to My Space","示意圖 · 從完成的任務到 My Space")} note={t("Results stay in your My Space; Verification is agent-reported, not certified by Hub.","結果只留在你的 My Space；Verification 是代理回報，不是 Hub 認證。") }>
       <Flow steps={[
-        {title:t("Finish in the agent","在代理完成任務"),detail:t("Claude Code or OpenCode","Claude Code 或 OpenCode")},
-        {title:"/hub-export",detail:t("The agent writes the summary","代理整理結構化結果")},
+        {title:t("Finish in the agent","在代理完成任務"),detail:"Claude Code · OpenCode · Codex"},
+        {title:"/hub-export",detail:t("$hub-export in Codex","Codex 用 $hub-export")},
         {title:t("CLI uploads","CLI 上傳"),detail:t("One configured binding","用已設定的 binding")},
         {title:"Tasks detail",detail:t("Read, switch revision, archive","閱讀、切換版本、封存")},
       ]}/>
