@@ -8,7 +8,7 @@ export type TreeViewNode = KnowledgeTreeNode & { title: string | null; untitled?
 export type DocumentSummaryOptions = {
   includeArchived?: boolean;
   excludeArchivedAncestors?: boolean;
-  /** Only Home and Copy for Agent display the path of an active document. */
+  /** Home displays the path of an active document. */
   includeSourcePaths?: boolean;
 };
 
@@ -28,7 +28,12 @@ export type CurrentRevisionSummary = { documentId: string; title: string; revisi
 
 export type DocumentLocation = { documentId: string; sourceId: string };
 
+/** Only the fields shown or searched in the Copy for Agent picker. */
+export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
+
 export interface TreeRepository {
+  /** Active, placed documents, by current revision time then document id. */
+  listContextChoices(workspaceId: string): Promise<ContextChoice[]>;
   /** Whether the workspace inventory contains a document, archived items included. */
   hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */

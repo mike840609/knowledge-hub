@@ -1,4 +1,4 @@
-import { loadWorkspaceSourceHeaders, loadWorkspaceState } from "@/server/knowledge-read";
+import { loadWorkspaceState } from "@/server/knowledge-read";
 import { notFound } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
@@ -16,14 +16,10 @@ export default async function AgentContextPage({ params, searchParams }: { param
   const query = await searchParams;
   // `around` only picks what starts checked. The build re-verifies every id.
   const around = firstSearchParam(query?.around);
-  const [summaries, sources, local] = await Promise.all([
-    s.queries.listDocumentSummaries(caller, workspaceId, { includeSourcePaths: true }),
-    loadWorkspaceSourceHeaders(workspaceId, true),
+  const [choices, local] = await Promise.all([
+    s.agentContext.listChoices(caller, workspaceId),
     around ? getLocalGraphModel(workspaceId, around, parseNeighbourhoodDepth(firstSearchParam(query?.depth))) : null,
   ]);
-  const active = summaries.filter(d => d.status === "ACTIVE" && d.sourceStatus === "ACTIVE");
-  const names = new Map(sources.map(source => [source.id, source.name]));
-  const choices = active.map(d => ({ documentId: d.documentId, sourceId: d.sourceId, title: d.title, sourceName: names.get(d.sourceId) ?? "Source", sourcePath: d.sourcePath ?? null }));
   const neighbourhood = local ? neighbourhoodSelection(local.nodes, new Set(choices.map(d => d.documentId))) : null;
   const document = firstSearchParam(query?.document);
   const initialDocumentIds = around ? neighbourhood?.ids ?? [] : document ? [document] : [];

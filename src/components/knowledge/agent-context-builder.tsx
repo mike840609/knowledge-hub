@@ -1,5 +1,6 @@
 "use client";
 
+import type { ContextChoice } from "@/modules/knowledge/ports/tree-repository";
 import { DocumentRowLink } from "./document-row-link";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { FileText, Search } from "lucide-react";
@@ -23,7 +24,6 @@ function count(value: number, noun: string) {
   return `${value} ${noun}${value === 1 ? "" : "s"}`;
 }
 
-export type ContextChoice = { documentId: string; sourceId: string; title: string; sourceName: string; sourcePath: string | null };
 type ContextBundle = { markdown: string; bytes: number; documentCount: number; threadCount: number; commentCount: number; linkCount: number };
 const locationOf = (doc: ContextChoice) => [doc.sourceName, doc.sourcePath].filter(Boolean).join(" · ");
 

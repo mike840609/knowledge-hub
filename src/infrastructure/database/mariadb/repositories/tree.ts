@@ -1,7 +1,7 @@
 import type { TreeChainNode } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
-import type { CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { ContextChoice, CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
 import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
@@ -63,6 +63,34 @@ function documentChains(documents: readonly DocumentLocation[]) {
 
 export class MariaDbTreeRepository implements TreeRepository {
   constructor(private readonly connection: QueryConnection) {}
+
+  async listContextChoices(workspaceId: string): Promise<ContextChoice[]> {
+    // Sorting the joined TEXT paths in MariaDB creates a disk temporary table.
+    // The picker already needs every title for instant local filtering. Sort
+    // those rows here, keeping DATETIME(6) precision (Date loses microseconds)
+    // and the same UUIDv7 tie break as ORDER BY r.created_at DESC, d.id ASC.
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT d.id AS document_id, d.source_id, r.title, s.name AS source_name, e.source_path,
+              CAST(r.created_at AS CHAR) AS edited_at
+       FROM knowledge_documents d
+       JOIN knowledge_sources s ON s.id = d.source_id
+       JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       LEFT JOIN source_entries e ON e.source_id = s.id AND e.document_id = d.id
+       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND n.status = 'ACTIVE'`,
+      [workspaceId],
+    );
+    rows.sort((a, b) => {
+      if (a.edited_at !== b.edited_at) return String(a.edited_at) > String(b.edited_at) ? -1 : 1;
+      return String(a.document_id) < String(b.document_id) ? -1 : String(a.document_id) > String(b.document_id) ? 1 : 0;
+    });
+    return rows.map(row => ({
+      documentId: String(row.document_id), sourceId: String(row.source_id),
+      title: asRequiredString(row.title, "context title"),
+      sourceName: asRequiredString(row.source_name, "context source name"),
+      sourcePath: row.source_path == null ? null : String(row.source_path),
+    }));
+  }
 
   // Same joins as the archived-inclusive inventory. Empty-state prompts
   // need just one match, with no snippets, metadata or ordering.

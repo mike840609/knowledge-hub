@@ -1,3 +1,4 @@
+import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { DocumentNotFoundError, IntegrityViolationError } from "../domain/errors";
@@ -12,6 +13,15 @@ import { isRetractedThread, type ReviewComment } from "../domain/document-review
 const COMMENT_BATCH_THREADS = 100;
 export class AgentContextService {
   constructor(private readonly uow: KnowledgeUnitOfWork) {}
+
+  async listChoices(caller: CallerContext, workspaceId: string) {
+    return readAsCaller(this.uow, caller, async repositories => {
+      await syncCallerIdentity(repositories.users, caller);
+      await repositories.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
+      return repositories.tree.listContextChoices(workspaceId);
+    });
+  }
+
   async build(caller: CallerContext, workspaceId: string, rawIds: unknown, origin = "", options: { includeDiscussions?: boolean } = {}) {
     const includeDiscussions = options.includeDiscussions ?? true;
     const ids = validateContextSelection(rawIds);
