@@ -12,7 +12,7 @@ export function validateContextSelection(raw: unknown): string[] {
   return ids;
 }
 /** A local graph's documents that may be offered, in the graph's order (focus first), capped at the selection limit. */
-export function neighbourhoodSelection(nodes: readonly GraphNode[], eligible: ReadonlySet<string>, limit = CONTEXT_MAX_DOCUMENTS): { ids: string[]; total: number } {
+export function neighbourhoodSelection(nodes: readonly Pick<GraphNode, "id" | "kind">[], eligible: ReadonlySet<string>, limit = CONTEXT_MAX_DOCUMENTS): { ids: string[]; total: number } {
   const ids = nodes.filter(node => node.kind === "DOCUMENT" && eligible.has(node.id)).map(node => node.id);
   return { ids: ids.slice(0, limit), total: ids.length };
 }

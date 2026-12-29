@@ -72,8 +72,8 @@ export type GraphOptions = {
   limit?: number;
 };
 
-function unresolvedKey(edge: ResolvedEdge): string {
-  return `unresolved:${linkLookupKey(edge.link.kind, edge.link.target)}`;
+function unresolvedKey(link: IndexedLink): string {
+  return `unresolved:${linkLookupKey(link.kind, link.target)}`;
 }
 
 function compareNodes(left: GraphNode, right: GraphNode): number {
@@ -113,7 +113,7 @@ function collectGraph(catalog: readonly CatalogDocument[], edges: readonly Resol
       const to = edge.resolution.documentId;
       if (to !== edge.from && nodes.has(to)) bump(edge.from, to);
     } else if (options.includeUnresolved) {
-      const id = unresolvedKey(edge);
+      const id = unresolvedKey(edge.link);
       if (!nodes.has(id)) nodes.set(id, { id, kind: "UNRESOLVED", title: edge.link.target, sourceId: null, inDegree: 0, outDegree: 0 });
       bump(edge.from, id);
     }
@@ -199,22 +199,78 @@ export function buildLocalGraph(graph: LinkGraph, focusId: string, depth: 1 | 2 
   return neighbourhood(byId, graph.edges, focusId, depth, limit);
 }
 
-function neighbourhood(
-  byId: ReadonlyMap<string, GraphNode>, graphEdges: readonly GraphEdge[], focusId: string, depth: 1 | 2, limit: number,
-): LinkGraph {
-  const focus = byId.get(focusId);
-  if (!focus) return { nodes: [], edges: [] };
+/** The picker needs the order and the local cap, without drawing the graph.
+ * Count every link for ranking, including repeats. Only the frontier needs
+ * distinct neighbours. A missing target can bridge two notes at depth two. */
+export function selectNeighbourhood(
+  catalog: readonly CatalogDocument[], indexed: readonly IndexedDocumentLinks[], focusId: string, depth: 1 | 2,
+): Pick<GraphNode, "id" | "kind">[] {
+  type Node = GraphNode & { adjacent: string[]; origin: CatalogDocument | null };
+  const nodes = new Map<string, Node>();
+  for (const doc of catalog) {
+    nodes.set(doc.documentId, {
+      id: doc.documentId, kind: "DOCUMENT", title: doc.title, sourceId: doc.sourceId,
+      inDegree: 0, outDegree: 0, adjacent: [], origin: doc,
+    });
+  }
+  if (!nodes.has(focusId)) return [];
+  const resolver = buildLinkResolver(catalog);
+  const resolve = (link: IndexedLink, origin: CatalogDocument): Node => {
+    const result = resolver.resolve(link, origin);
+    if (result.status === "RESOLVED") return nodes.get(result.documentId)!;
+    const id = unresolvedKey(link);
+    let missing = nodes.get(id);
+    if (!missing) {
+      missing = { id, kind: "UNRESOLVED", title: link.target, sourceId: null, inDegree: 0, outDegree: 0, adjacent: [], origin: null };
+      nodes.set(id, missing);
+    }
+    return missing;
+  };
 
-  // At most two passes. Avoid building adjacency sets for every unrelated node.
+  // Only identical wiki spellings in the same source share a resolution.
+  // A relative path always depends on the file it was written in.
+  const wikiTargets = new Map<string, Map<string, Node>>();
+  for (const { documentId, links } of indexed) {
+    const from = nodes.get(documentId);
+    if (!from?.origin) continue;
+    const source = from.origin.sourceId;
+    let targets = wikiTargets.get(source);
+    if (!targets) {
+      targets = new Map();
+      wikiTargets.set(source, targets);
+    }
+    for (const link of links) {
+      let to = link.kind === "WIKI" ? targets.get(link.target) : undefined;
+      if (!to) {
+        to = resolve(link, from.origin);
+        if (link.kind === "WIKI") targets.set(link.target, to);
+      }
+      if (from === to) continue;
+      from.outDegree += 1;
+      to.inDegree += 1;
+      from.adjacent.push(to.id);
+      to.adjacent.push(from.id);
+    }
+  }
+  const selected = orderedNeighbourhood(nodes, focusId, depth, LOCAL_GRAPH_NODE_LIMIT, (layer, add) => {
+    for (const id of layer) for (const adjacent of nodes.get(id)!.adjacent) add(adjacent);
+  });
+  return selected.map(({ id, kind }) => ({ id, kind }));
+}
+
+function orderedNeighbourhood(
+  byId: ReadonlyMap<string, GraphNode>, focusId: string, depth: 1 | 2, limit: number,
+  expand: (layer: ReadonlySet<string>, add: (id: string) => void) => void,
+): GraphNode[] {
+  const focus = byId.get(focusId);
+  if (!focus) return [];
+
   const included = [focus];
   const seen = new Set([focusId]);
   let layer = new Set([focusId]);
   for (let distance = 1; distance <= depth && included.length < limit && layer.size > 0; distance += 1) {
     const next = new Set<string>();
-    for (const { from, to } of graphEdges) {
-      if (layer.has(from) && !seen.has(to)) next.add(to);
-      if (layer.has(to) && !seen.has(from)) next.add(from);
-    }
+    expand(layer, id => { if (!seen.has(id)) next.add(id); });
     const ordered = [...next].map((id) => byId.get(id)!).filter(Boolean).sort(compareNodes);
     layer = new Set();
     for (const node of ordered) {
@@ -225,6 +281,20 @@ function neighbourhood(
     }
   }
 
+  return included;
+}
+
+function neighbourhood(
+  byId: ReadonlyMap<string, GraphNode>, graphEdges: readonly GraphEdge[], focusId: string, depth: 1 | 2, limit: number,
+): LinkGraph {
+  const included = orderedNeighbourhood(byId, focusId, depth, limit, (layer, add) => {
+    for (const { from, to } of graphEdges) {
+      if (layer.has(from)) add(to);
+      if (layer.has(to)) add(from);
+    }
+  });
+  if (!included.length) return { nodes: [], edges: [] };
+  const seen = new Set(included.map(node => node.id));
   const edges = graphEdges.filter((edge) => seen.has(edge.from) && seen.has(edge.to));
   const local = included.map((node) => ({ ...node }));
   recount(new Map(local.map((node) => [node.id, node])), edges);

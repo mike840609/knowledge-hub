@@ -5,7 +5,7 @@ import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-o
 import { DocumentNotFoundError, IntegrityViolationError } from "../domain/errors";
 import { DomainError } from "@/shared/domain/errors";
 import { AgentContextFormatter, CONTEXT_MAX_BYTES, ContextTooLargeError, linkMapFor, neighbourhoodSelection, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
-import { buildDocumentGraph, buildWorkspaceGraph, resolveEdges } from "../domain/link-graph";
+import { buildWorkspaceGraph, resolveEdges, selectNeighbourhood } from "../domain/link-graph";
 import { assertActiveFolderAncestry } from "./tree-validation";
 import { byCreation, projectAgentDiscussion } from "../domain/agent-context-discussion";
 import { createReviewAnchorRelocator } from "../domain/review-anchor";
@@ -110,9 +110,9 @@ export class AgentContextService {
       // for resolution, including its creation-time tie break. Index health
       // and a second catalog are unnecessary for this optional selection.
       try {
-        const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
-        const graph = buildDocumentGraph(catalog, edges, focus, depth);
-        return { choices, neighbourhood: neighbourhoodSelection(graph.nodes, eligible) };
+        const indexed = await repositories.links.loadValidEdges(workspaceId);
+        const nodes = selectNeighbourhood(catalog, indexed, focus, depth);
+        return { choices, neighbourhood: neighbourhoodSelection(nodes, eligible) };
       } catch {
         // As with the local graph view, a failed suggestion leaves the picker usable.
         return plain;
