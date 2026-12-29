@@ -19,8 +19,8 @@ type RememberedMeta = NonNullable<ReturnType<typeof getRememberedFolderMeta>>;
 /**
  * Pairs the "Update from folder" link with the one-click Sync now button.
  * The link keeps its own WorkspaceImportLink permission gate; this wrapper
- * only demotes its emphasis (primary to ghost) once a remembered folder
- * makes Sync now available. Memory is read after mount so the server and
+ * only demotes it (from a named primary button to a ghost icon) once a
+ * remembered folder makes Sync now available, which then carries the words. Memory is read after mount so the server and
  * client first render stay identical. The "Last folder" caption lives in
  * the Overview section (RememberedFolderRow), not in this header row.
  */
@@ -50,6 +50,12 @@ export function SourceSyncActions({
   }, [sourceId]);
   const hasMemory = pickerSupported && meta !== null;
   const updateHref = workspacePath(workspaceId, `/sources/${sourceId}/update`);
+  if (!compact && !hasMemory) return (
+    <WorkspaceImportLink href={updateHref} className={buttonClasses({ variant: "primary" })}>
+      <FolderUp size={15} aria-hidden="true" />
+      Update from folder
+    </WorkspaceImportLink>
+  );
   return (
     <>
       <SyncNowButton workspaceId={workspaceId} sourceId={sourceId} sourceName={sourceName} limits={limits} compact={compact} />
@@ -58,7 +64,7 @@ export function SourceSyncActions({
           <WorkspaceImportLink
             href={updateHref}
             aria-label={sourceName ? `Update from folder: ${sourceName}` : "Update from folder"}
-            className={buttonClasses({ variant: compact ? "ghost" : hasMemory ? "ghost" : "primary", icon: true, className: compact ? "group hover:!bg-kh-bg-selected hover:!text-kh-selected-text focus-visible:!bg-kh-bg-selected focus-visible:!text-kh-selected-text" : undefined })}
+            className={buttonClasses({ variant: "ghost", icon: true, className: compact ? "group hover:!bg-kh-bg-selected hover:!text-kh-selected-text focus-visible:!bg-kh-bg-selected focus-visible:!text-kh-selected-text" : undefined })}
           >
             <FolderUp size={15} aria-hidden="true" className={compact ? "transition-transform duration-160 ease-out group-hover:-translate-y-1 group-hover:scale-125 group-focus-visible:-translate-y-1 group-focus-visible:scale-125 motion-reduce:transform-none motion-reduce:transition-none" : undefined} />
           </WorkspaceImportLink>

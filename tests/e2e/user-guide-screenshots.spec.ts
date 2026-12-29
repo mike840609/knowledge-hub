@@ -206,8 +206,7 @@ test("capture user guide screenshots",async({page,request})=>{
       await capture(page,"tasks-search",content,[
         page.getByRole("searchbox",{name:"Search tasks"}),
         page.locator("label").filter({has:page.getByRole("combobox",{name:"Agent"})}),
-        page.locator("#task-search-filter-form summary").first(),
-        page.getByRole("button",{name:"Apply filters"}),
+        page.getByRole("region",{name:"Task search and filters"}).locator("summary"),
       ],{markSide:"right"});
     } finally {
       server.kill("SIGTERM");

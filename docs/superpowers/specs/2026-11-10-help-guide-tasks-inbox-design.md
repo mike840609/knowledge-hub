@@ -180,7 +180,7 @@ in the guide to look.
 | --- | --- | --- | --- |
 | `inbox` | Inbox at 1600×1000 with one selected discussion | ① relationship filters ② discussion row ③ selected discussion pane | always |
 | `tasks-list` | Tasks list, legacy reader | ① task row ② Set up export | flag off |
-| `tasks-search` | Tasks list, search-enabled reader | ① search field ② Agent ③ Completed ④ Apply filters | flag on |
+| `tasks-search` | Tasks list, search-enabled reader | ① search field ② Agent ③ Completed date | flag on |
 | `tasks-detail` | Task detail | ① Verification ② References ③ Revisions | always |
 | `tasks-setup` | Task export setup with one existing binding | ① Label + Create binding ② a binding row's Rotate token / Revoke | always |
 

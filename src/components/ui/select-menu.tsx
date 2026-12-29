@@ -34,22 +34,29 @@ export function SelectMenu<Value extends string | number>({
   value,
   onValueChange,
   options,
+  placeholder,
   size = "md",
   className = "",
   disabled,
   id,
   name,
   "aria-label": ariaLabel,
+  "aria-invalid": ariaInvalid,
+  "aria-describedby": ariaDescribedBy,
 }: {
-  value: Value;
+  /** `null` when nothing is chosen yet: the field then shows `placeholder`. */
+  value: Value | null;
   onValueChange: (value: Value) => void;
   options: ReadonlyArray<SelectMenuOption<Value>>;
+  placeholder?: string;
   size?: ControlSize;
   className?: string;
   disabled?: boolean;
   id?: string;
   name?: string;
   "aria-label"?: string;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
 }) {
   return (
     <BaseSelect.Root
@@ -64,13 +71,17 @@ export function SelectMenu<Value extends string | number>({
       <BaseSelect.Trigger
         id={id}
         aria-label={ariaLabel}
-        data-value={value}
+        aria-invalid={ariaInvalid}
+        aria-describedby={ariaDescribedBy}
+        data-value={value ?? undefined}
         className={fieldClasses({
           size,
           className: `kh-control inline-flex min-w-0 cursor-default select-none items-center justify-between gap-2 text-left data-[popup-open]:border-kh-focus ${className}`,
         })}
       >
-        <BaseSelect.Value className="min-w-0 truncate" />
+        {value === null
+          ? <span className="min-w-0 truncate text-kh-text-muted">{placeholder}</span>
+          : <BaseSelect.Value className="min-w-0 truncate" />}
         <BaseSelect.Icon className="flex shrink-0 text-kh-text-muted">
           <ChevronDown className="h-4 w-4" aria-hidden="true" />
         </BaseSelect.Icon>

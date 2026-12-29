@@ -5,7 +5,7 @@ import { TaskSearchForm } from "@/components/task-knowledge/task-search-form";
 import { TaskSearchResults } from "@/components/task-knowledge/task-search-results";
 
 // The Archived filter navigates, so the results read the router (page-merges design §1).
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }), usePathname: () => "/w/ws/tasks" }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {}, replace: () => {} }), usePathname: () => "/w/ws/tasks" }));
 
 describe("Tasks-only compact search UI", () => {
   it("keeps a native accessible GET form and selected filter chips", () => {
@@ -25,17 +25,25 @@ describe("Tasks-only compact search UI", () => {
     expect(html).toContain("bg-kh-bg-selected"); // shared lavender chip
     expect(html).not.toContain("⌘K");
   });
-  it("expands Completed dates when either date filter is already active", () => {
-    for (const input of [{ from: "2026-11-01" }, { to: "2026-11-06" }]) {
-      const html = renderToStaticMarkup(
-        <TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery(input)} />,
-      );
-      expect(html).toMatch(/<details\s+open=""/);
-    }
-    const empty = renderToStaticMarkup(
-      <TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery({})} />,
-    );
-    expect(empty).not.toMatch(/<details\s+open/);
+  it("applies by itself, and marks a completed date in force without covering the results", () => {
+    const html = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery({ from: "2026-11-01", offset: "480" })} />);
+    expect(html).not.toContain("Apply filters");
+    expect(html).toContain("<noscript>");
+    expect(html).toContain('Completed date<span class="sr-only">, applied</span>');
+    expect(html).not.toMatch(/<details[^>]*\sopen/);
+    expect(html).toContain("UTC+08:00");
+    const none = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery({})} />);
+    expect(none).toContain("<span>Completed date</span>");
+  });
+
+  it("keeps what was typed in the fields, as typed", () => {
+    const typed = { q: "payroll ", agent: "", verification: "", from: "", to: "", offset: "" };
+    const html = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery({ q: "payroll " })} entered={typed} />);
+    expect(html).toContain('value="payroll "');
+    expect(html).toContain("Search: payroll<");
+    const refused = "x".repeat(201);
+    const error = renderToStaticMarkup(<TaskSearchForm workspaceId="ws" query={parseTaskSearchQuery({})} entered={{ ...typed, q: refused }} error="Too long" />);
+    expect(error).toContain(`value="${refused}"`);
   });
 
   it("safely ignores empty and whitespace terms when highlighting", () => {

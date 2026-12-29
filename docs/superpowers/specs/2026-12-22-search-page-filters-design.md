@@ -61,4 +61,4 @@ current search. Closing it abandons a rename that was not finished. The limit of
 
 ## Not in this change
 
-Agent Tasks' search form keeps its labels and its Apply filters button. The URL parameters are the same.
+Agent Tasks' search form keeps its labels and its Apply filters button (replaced: `2026-12-28-ui-review-fourth-round-design.md` §4). The URL parameters are the same.

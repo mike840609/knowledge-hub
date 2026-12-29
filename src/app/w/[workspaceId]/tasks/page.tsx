@@ -34,6 +34,11 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
       }
     }
   }
+  const typed = (name: string) => { const value = raw[name]; return typeof value === "string" ? value : ""; };
+  const entered = {
+    q: typed("q"), agent: typed("agent"), verification: typed("verification"),
+    from: typed("from"), to: typed("to"), offset: typed("offset"),
+  };
   const cursor = typeof raw.cursor === "string" ? raw.cursor : raw.cursor === undefined ? null : "";
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
@@ -82,7 +87,7 @@ export default async function TaskResultsPage({ params, searchParams }: Props) {
         {enabled ? (
           <>
             <TaskSearchOffsetHydrator hasDateFilter={Boolean(search.from || search.to)} explicitOffset={typeof raw.offset === "string" && raw.offset !== ""} />
-            {showSearchForm ? <TaskSearchForm workspaceId={workspaceId} query={search} error={validationError} /> : null}
+            {showSearchForm ? <TaskSearchForm workspaceId={workspaceId} query={search} entered={entered} error={validationError} /> : null}
             {!validationError && page ? (
               <TaskSearchResults workspaceId={workspaceId} query={search} items={page.items}
                 nextCursor={page.nextCursor} hasTasksInLifecycle={page.hasTasksInLifecycle} error={searchError} />

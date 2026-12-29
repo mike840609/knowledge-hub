@@ -38,6 +38,11 @@
 - A page that is not found offers Home and Search, and an unknown source answers 404.
 - **Add a machine** puts the cursor in its field, and has **Cancel**; Escape closes it too.
 - While a save waits for the connection, the editor shows one message and the download of your text.
+- A synced source's main button has words: **Update from folder**, or **Check for changes** once this browser remembers the folder.
+- In Copy for Agent, the copy button is the main one as soon as the context is ready.
+- **Report a problem** no longer starts at the category Sync, and says what is missing when you send.
+- The task filters apply by themselves, and their dates name your time zone from the start.
+- An empty source's page shows the source's name, and an empty Notes offers **Create document**.
 - A document you rename has its new title in the sidebar and on Home at once, also when you leave it before the save has ended.
 
 ## [0.1.1](https://github.com/mike840609/knowledge-hub/releases/tag/v0.1.1) — 2026-12-16

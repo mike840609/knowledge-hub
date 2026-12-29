@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext } from "@playwright/test";
 import { test, expect } from "./fixtures/test";
+import { mySpacePaths } from "./fixtures/my-space";
 
 const port = Number(process.env.KM_E2E_PORT ?? "3101") + 19;
 const searchOrigin = "http://127.0.0.1:" + port;
@@ -49,6 +50,8 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   const nav = await (await request.get("/api/workspaces")).json();
   const ws = nav.items.find((w: { type: string }) => w.type === "PERSONAL").id;
   const base = "/w/" + ws + "/tasks";
+  // Open the old bookmark, then check links and redirects in the configured URL mode.
+  const tasksPath = mySpacePaths(ws).base + "/tasks";
   await page.goto(base + "/setup");
   // With a binding already there the form sits behind "Add a machine".
   await expect(page.getByLabel("Label").or(page.getByRole("button", { name: "Add a machine" }))).toBeVisible();
@@ -87,7 +90,6 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await expect(page.getByText("Showing 1 task")).toBeVisible();
 
   await page.getByRole("combobox", { name: "Agent" }).selectOption("claude-code");
-  await page.getByRole("button", { name: "Apply filters" }).click();
   await expect(page).toHaveURL(/agent=claude-code/);
   await expect(page.getByText("No matching tasks")).toBeVisible();
   await page.getByRole("link", { name: /Remove Agent:/ }).click();
@@ -95,15 +97,26 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await expect(page.getByText(/security authorization evidence/i)).toBeVisible();
   await page.getByRole("checkbox", { name: "Archived" }).check();
   await expect(page).toHaveURL(/archived=1/);
-  await expect(page.getByRole("link", { name: "Clear all" })).toHaveAttribute("href", base + "?archived=1");
+  await expect(page.getByRole("link", { name: "Clear all" })).toHaveAttribute("href", tasksPath + "?archived=1");
   await page.getByRole("checkbox", { name: "Archived" }).uncheck();
   await expect(page).not.toHaveURL(/archived=1/);
 
+  // It searches as it is typed, and leaves the field alone: a trailing space stays under the cursor.
+  const box = page.getByRole("searchbox", { name: "Search tasks" });
+  await box.fill("");
+  await expect(page).not.toHaveURL(/q=/);
+  await box.pressSequentially("security ");
+  await expect(page).toHaveURL(/q=security\+/);
+  await expect(page.getByText("Showing 1 task")).toBeVisible();
+  await expect(box).toHaveValue("security ");
+  await expect(box).toBeFocused();
+
   await page.goto(searchOrigin + base + "?q=" + "x".repeat(201));
   await expect(page.getByRole("region", { name: "Task search and filters" }).getByRole("alert")).toContainText(/at most 200/i);
+  await expect(box).toHaveValue("x".repeat(201));
   await expect(page.getByText("No matching tasks")).toHaveCount(0);
   await page.goto(searchOrigin + base + "?cursor=malformed");
-  await expect(page).toHaveURL(searchOrigin + base);
+  await expect(page).toHaveURL(searchOrigin + tasksPath);
 
   // Opening the date disclosure must not widen the page at tablet widths.
   await page.setViewportSize({ width: 700, height: 900 });
@@ -142,7 +155,7 @@ test("flag-on Task Search GET form works without JavaScript", async ({ browser, 
     await page.goto(searchOrigin + "/w/" + ws + "/tasks");
     await expect(page.getByRole("searchbox", { name: "Search tasks" })).toBeVisible();
     await page.getByRole("searchbox", { name: "Search tasks" }).fill("absentsearchterm999");
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).last().click();
     await expect(page).toHaveURL(/q=absentsearchterm999/);
     await expect(page.getByText("No matching tasks")).toBeVisible();
     await page.getByRole("link", { name: "Show archived tasks" }).click();
@@ -166,24 +179,23 @@ test("missing date-offset deep link re-queries at browser fixed offset while exp
   const context = await browser.newContext({ timezoneId: "Asia/Taipei" });
   try {
     const page = await context.newPage();
-    // Selecting a date on a previously unfiltered page must submit the
-    // local offset in the FIRST GET instead of flashing UTC then replacing.
+    // Selecting a date on a previously unfiltered page must send the
+    // local offset in the FIRST search instead of flashing UTC then replacing.
     await page.goto(base);
     await expect(page.locator("details").first()).toHaveJSProperty("open", false);
     await page.locator("details").first().locator("summary").click();
+    await expect(page.locator("details").first()).toContainText("UTC+08:00");
     await page.locator('input[name="from"]').fill("2026-11-06");
-    await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page).toHaveURL(/from=2026-11-06/);
     await expect(page).toHaveURL(/offset=480/);
     // Clearing both dates from an explicitly dated page removes obsolete
     // hidden offsets rather than keeping a stale offset-only URL.
     await page.goto(base + "?from=2026-11-06&to=2026-11-06&offset=480");
-    // Active dates now auto-expand Completed. Clicking the summary would
-    // collapse the inputs, causing Playwright's fill() to time out.
-    await expect(page.locator("details").first()).toHaveJSProperty("open", true);
+    // Dates in force leave the panel closed: open, it covers the results.
+    await expect(page.locator("details").first()).toHaveJSProperty("open", false);
+    await page.locator("details").first().locator("summary").click();
     await page.locator('input[name="from"]').fill("");
     await page.locator('input[name="to"]').fill("");
-    await page.getByRole("button", { name: "Apply filters" }).click();
     await expect(page).not.toHaveURL(/(?:[?&])offset=/);
     // Native GET can serialize blank dates as from=&to=; both mean no filter.
     // The stale offset must actually be absent.

@@ -151,7 +151,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
         ...(taskSearch?[{title:"搜尋與篩選",items:[
           "搜尋標題、摘要與 findings，命中的片段會標示出來。",
-          "可依 Agent（Claude Code／OpenCode）、Verification（Passed／Failed／Not run／Not applicable）與 Completed 日期縮小範圍。",
+          "可依 Agent（Claude Code／OpenCode）、Verification（Passed／Failed／Not run／Not applicable）與 Completed date 縮小範圍。",
           "套用的條件會變成可個別移除的 chip；Clear all 一次清空。條件會留在網址，可分享或加書籤。",
           "日期依瀏覽器的 UTC 偏移送出，換時區可能差一天。",
         ]}]:[]),
@@ -312,7 +312,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         ]},
         ...(taskSearch?[{title:"Search and filters",items:[
           "Search title, summary and findings; matches are highlighted in the excerpt.",
-          "Narrow by Agent (Claude Code or OpenCode), Verification (Passed / Failed / Not run / Not applicable) and Completed dates.",
+          "Narrow by Agent (Claude Code or OpenCode), Verification (Passed / Failed / Not run / Not applicable) and Completed date.",
           "Applied filters appear as chips you can remove one at a time; Clear all resets them. The URL keeps the criteria, so a filtered list can be shared or bookmarked.",
           "Dates follow your browser's UTC offset, so another time zone can shift a result by a day.",
         ]}]:[]),
