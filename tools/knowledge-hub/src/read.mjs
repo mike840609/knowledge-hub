@@ -187,8 +187,9 @@ export async function runRead(flags, refs) {
       }
       return EXIT.OK;
     }
-    if (flags.batch && status === 414) {
-      console.error("The request URL is too long. Select fewer documents or use document IDs.");
+    // Node may report 431 for a long request target before the route runs.
+    if (flags.batch && (status === 414 || status === 431)) {
+      console.error("The request is too long. Use document IDs or select fewer documents.");
       return EXIT.ACTION;
     }
     if (!flags.batch && status === 404) {

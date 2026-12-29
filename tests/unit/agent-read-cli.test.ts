@@ -180,13 +180,15 @@ describe("read", () => {
   });
 
   it("does not retry individual documents when a selection fails", async () => {
-    for (const status of [404, 413, 414]) {
+    for (const status of [404, 413, 414, 431]) {
       hub.replies.push(error(status, "FAILURE"));
       const result = await run(["read", "--batch", "a.md", "b.md"]);
       expect(result.code).toBe(4);
-      expect(result.out).not.toContain("--task");
+      expect(result.stdout).toBe("");
+      expect(result.stderr).not.toContain("--task");
+      if (status === 414 || status === 431) expect(result.stderr).toContain("document IDs");
     }
-    expect(hub.received).toHaveLength(3);
+    expect(hub.received).toHaveLength(4);
   });
 
   it("read --task prints the Task Result as JSON", async () => {
