@@ -317,9 +317,9 @@ describe("machine-readable CLI", () => {
     expect(malformed.stdout).toBe("");
   });
 
-  it.each([["search", "API"], ["read", "doc.md"], ["feedback", B1], ["status"]])(
-    "%s rejects a misspelled profile before using the default binding", async (command, ref) => {
-      const result = await run([command, ...(ref ? [ref] : []), "--json", "--profiel", "work"]);
+  it.each([["search", "API"], ["read", "doc.md"], ["feedback", B1], ["doc", "list"], ["status"]])(
+    "%s rejects a misspelled profile before using the default binding", async (...args) => {
+      const result = await run([...args, "--json", "--profiel", "work"]);
       expect(result.code).toBe(2);
       expect(result.stdout).toBe("");
       expect(result.stderr).toContain("--profiel");
