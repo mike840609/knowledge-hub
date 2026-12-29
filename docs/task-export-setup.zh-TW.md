@@ -8,7 +8,7 @@
 
 ## 升級須知
 
-自架站台請先備份資料庫並套用遷移 041，再使用 Codex 匯出任務。遷移會讓任務搜尋接受 `codex`，原有任務與綁定都會保留。
+自架站台請先備份資料庫並套用[遷移 041](operations/task-search-rollout.zh-TW.md)，再使用 Codex 匯出任務。遷移會讓任務搜尋接受 `codex`，原有任務與綁定都會保留。
 
 已有綁定時，從升級後的 Hub 重新安裝 CLI。執行 `knowledge-hub install-agent --codex` 更新 Codex，或用 `knowledge-hub install-agent` 更新全部用戶端，再開啟新的工作階段。原有綁定與 token 可以繼續使用。舊版伺服器只會回傳一份文件，CLI 會捨棄這種不完整的批次回應。
 
@@ -138,6 +138,8 @@ knowledge-hub status
 
 ## 5. 文件
 
+在 Codex 請使用 `$hub-push`、`$hub-feedback` 和 `$hub-revise`。以下範例使用 Claude Code、OpenCode 的斜線指令。
+
 文件在這裡指你放在專案裡的一個 Markdown 檔，例如 RFC、提案、設計文件或 runbook。`/hub-push docs/rfc-login.md` 把它存成 My Space「Agent Documents」來源中的一篇文件（第一次使用時由 Hub 建立該來源），`/hub-feedback` 讀取審閱者對它的留言，再次 `/hub-push` 同一個檔案則儲存你的修改。兩者都只在你輸入時執行。token 只能在「Agent Documents」建立與更新文件，其他地方都不行；其他文件對它一律唯讀。
 
 輸入 `/hub-revise docs/rfc-login.md <documentId>`，讓 Agent 依未結案的留言修訂本機檔案。看過差異與待確認的討論後，再用 `/hub-push` 上傳。
@@ -166,7 +168,7 @@ Sessions expire after 8 hours of inactivity and return the user to `/login`.
 
 4. **推送前先檢視修改：** `/hub-revise` 只會修改本機檔案、回報每個討論串已套用或暫緩，並維持 Hub 上的討論串開啟。請先檢視前後差異（看 Agent 顯示的 diff 摘要或執行 `git diff docs/rfc-login.md`），確認無誤後再明確輸入 `/hub-push docs/rfc-login.md`，才會把新 revision 存回 Hub。
 
-- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode` 或其他）作為 `--agent`。
+- `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` 上傳新文件，並印出 URL、文件 ID 與 revision ID。Agent 會用自己的名稱（`claude-code`、`opencode`、`codex` 或其他）作為 `--agent`。
 - `knowledge-hub doc update --file <path>` 為先前上傳過的文件儲存新 revision。指令會依檔案與 binding 記下文件與最後看到的 revision，並以它作為 base。若 Hub 之後已有更新，這次更新會被拒絕（`REVISION_CONFLICT`，結束碼 4），而不是覆寫：用 `knowledge-hub doc pull <id> --out <拉取副本>` 取得最新 revision，把它整合進你的檔案，再以該次 pull 印出的 revisionId 作為 `--base` 重新執行 `doc update`。
 - **檔案沒有紀錄時**（換了新機器、紀錄遺失）：`doc update` 會說明並且不寫入任何東西。用 `knowledge-hub doc list` 依標題找到文件（超過 100 份時改從文件網址取得 ID），`doc pull` 成一份拉取副本，把 Hub 上的版本（包含標題與 frontmatter）整合進你的檔案，再執行 `knowledge-hub doc attach --doc <id> --base <revisionId> --file <你的檔案>`。拉取副本請放在 git 會忽略的暫存目錄（目錄裡放一個內容為 `*` 的 `.gitignore`），不要提交、上傳或 attach 它，用完就刪除。attach 不會寫入 Hub，只是記錄這個檔案。只有在檔案原本記到錯的文件時才加 `--replace`。base 絕不能取自 `doc list`、`feedback` 或 `read`。
 - **標題重複：** `doc new` 會拒絕「Agent Documents」已有的標題（`DUPLICATE_TITLE`，結束碼 4）並列出候選。若其中一篇就是這份文件，照上面的方式 attach；若是另一份文件，加 `--new-document` 重新執行。這項檢查只比對標題，所以在 Hub 改過名的文件不會被找到。若 `doc new` 沒有得到回應（結束碼 3），它可能已經存進去了：不加 `--new-document` 再執行一次，已存進去的會以 `DUPLICATE_TITLE` 回應並指出它。

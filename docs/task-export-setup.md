@@ -10,7 +10,7 @@ and task results there. It can create and update documents only in the
 
 ## Upgrade note
 
-On self-hosted installations, back up the database and apply migration 041 before exporting a Codex task. It accepts `codex` in the task search table and keeps existing tasks and bindings.
+On self-hosted installations, back up the database and apply [migration 041](operations/task-search-rollout.md) before exporting a Codex task. It accepts `codex` in the task search table and keeps existing tasks and bindings.
 
 For existing bindings, reinstall the CLI from your upgraded Hub, then run `knowledge-hub install-agent --codex` or use `knowledge-hub install-agent` to update all clients. Start a new session. Your binding and token stay the same. Older servers can answer only single reads. The CLI discards that partial response to a batch.
 
@@ -166,6 +166,8 @@ an export:
 | 4 | You must act (token refused, path matches several documents, content too large, not found) | Follow the printed next step |
 
 ## 5. Documents
+
+In Codex, use `$hub-push`, `$hub-feedback` and `$hub-revise` for the three skills below. The examples use the slash commands for Claude Code and OpenCode.
 
 A document here is a Markdown file you keep in a project: an RFC, a proposal, a design
 document or a runbook. `/hub-push docs/rfc-login.md` saves it as a document

@@ -34,6 +34,7 @@ describe("Task Search SQL performance (10k rows / owner)", () => {
     const variants = [
       { name:"no_filters", query:parseTaskSearchQuery({}) },
       { name:"one_keyword", query:parseTaskSearchQuery({q:"security"}) },
+      { name:"agent_relevance", query:parseTaskSearchQuery({q:"security authorization"}), ranked:true },
       { name:"combined", query:parseTaskSearchQuery({
         q:"security authorization", agent:"opencode", verification:"passed",
         from:"2026-11-06",to:"2026-11-06",offset:"480",
@@ -68,8 +69,8 @@ describe("Task Search SQL performance (10k rows / owner)", () => {
           );
           count += size;
         }
-        for (const {name,query} of variants) {
-          const built = buildTaskSearchSql(workspaceId,owner.id,query,null,51);
+        for (const {name,query,ranked} of variants) {
+          const built = buildTaskSearchSql(workspaceId,owner.id,query,null,ranked ? 21 : 51,ranked ? "relevance" : "completed");
           const explained = built.sql.replace(/^SET STATEMENT max_statement_time=5 FOR\s*/,"EXPLAIN ");
           const plan = await pool.query<Array<{table:string;type:string;key:string|null;rows:number;Extra?:string|null}>>(explained,built.params);
           const elapsed: number[] = [];
@@ -89,6 +90,7 @@ describe("Task Search SQL performance (10k rows / owner)", () => {
             })),
           });
           expect(selected).toBeGreaterThan(0);
+          if (ranked) expect(selected).toBe(21);
           expect(p95Ms).toBeLessThan(5000);
         }
       }
@@ -96,7 +98,7 @@ describe("Task Search SQL performance (10k rows / owner)", () => {
         server:"MariaDB 10.11 integration test",recordsAre:"synthetic",samplesPerShape:5,
         statementTimeoutSeconds:5,snapshots,
       }));
-      expect(snapshots).toHaveLength(9);
+      expect(snapshots).toHaveLength(12);
     } finally {
       await pool.query(
         "DELETE FROM task_result_search WHERE task_result_id IN (SELECT id FROM task_results WHERE binding_id = ?)",
