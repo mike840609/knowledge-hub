@@ -214,15 +214,26 @@ describe("DocumentLinkRepository", () => {
     expect(loaded[0].links.map((link) => link.target)).toEqual(["A"]);
   });
 
-  it("loads current Markdown only for documents of the given Workspace", async () => {
+  it("reads only the requested backlink line of current documents in the given Workspace", async () => {
     const scope = await setupLinkScope(pool);
     const other = await setupLinkScope(pool, { foreign: true });
     expect(scope.workspaceId).not.toBe(other.workspaceId);
-    const mine = await hubDocument(pool, scope, "Mine", "my body");
+    const mine = await hubDocument(pool, scope, "Mine", "Opening\r\n\r\n相關資料 [[筆記]] 🦆\r\nLast.");
+    const next = await hubDocument(pool, scope, "Next", "First\nLast [[Line]]");
+    const short = await hubDocument(pool, scope, "Short", "Do not return this last line.");
     const theirs = await hubDocument(pool, other, "Theirs", "their body");
-    const loaded = await uow().run((repositories) => repositories.links.loadCurrentMarkdown(scope.workspaceId, [mine.documentId, theirs.documentId]));
-    expect([...loaded]).toEqual([[mine.documentId, "my body"]]);
-    expect((await uow().run((repositories) => repositories.links.loadCurrentMarkdown(scope.workspaceId, []))).size).toBe(0);
+    const loaded = await uow().run((repositories) => repositories.links.loadBacklinkLines(scope.workspaceId, [
+      { documentId: mine.documentId, firstLine: 3 },
+      { documentId: next.documentId, firstLine: 2 },
+      { documentId: short.documentId, firstLine: 3 },
+      { documentId: theirs.documentId, firstLine: 1 },
+    ]));
+    expect(loaded).toEqual(new Map([
+      [mine.documentId, "相關資料 [[筆記]] 🦆"],
+      [next.documentId, "Last [[Line]]"],
+      [short.documentId, ""],
+    ]));
+    expect((await uow().run((repositories) => repositories.links.loadBacklinkLines(scope.workspaceId, []))).size).toBe(0);
   });
 });
 

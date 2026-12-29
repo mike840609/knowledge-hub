@@ -27,6 +27,8 @@ export function linkContext(markdown: string, line: number): string | null {
     .replace(/\s+/g, " ")
     .trim();
   if (text === "") return null;
-  const points = Array.from(text);
+  if (text.length <= LINK_CONTEXT_MAX_LENGTH) return text;
+  // At most two UTF-16 units per code point, plus one to detect overflow.
+  const points = Array.from(text.slice(0, 2 * LINK_CONTEXT_MAX_LENGTH + 1));
   return points.length <= LINK_CONTEXT_MAX_LENGTH ? text : `${points.slice(0, LINK_CONTEXT_MAX_LENGTH - 1).join("").trimEnd()}…`;
 }

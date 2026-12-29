@@ -230,23 +230,31 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
     };
   }
 
-  async loadCurrentMarkdown(
+  async loadBacklinkLines(
     workspaceId: string,
-    documentIds: readonly string[],
+    links: readonly { documentId: string; firstLine: number }[],
   ): Promise<Map<string, string>> {
-    const markdown = new Map<string, string>();
-    if (documentIds.length === 0) return markdown;
+    const lines = new Map<string, string>();
+    if (!links.length) return lines;
+
+    // Fetch the line, not up to 50 entire revisions. LF cannot be part of a
+    // multi-byte UTF-8 character. Append one so an out-of-range line yields
+    // an empty string, never an unrelated last line after a concurrent edit.
+    const requested = links.map(() => "WHEN ? THEN ?").join(" ");
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT d.id AS document_id, r.markdown AS markdown
+      `SELECT d.id AS document_id,
+              SUBSTRING_INDEX(SUBSTRING_INDEX(CONCAT(BINARY r.markdown, 0x0A),
+                0x0A, CASE d.id ${requested} END), 0x0A, -1) AS context_line
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id
        JOIN knowledge_revisions r ON r.id = d.current_revision_id
-       WHERE s.workspace_id = ? AND d.id IN (${placeholders(documentIds.length)})`,
-      [workspaceId, ...documentIds],
+       WHERE s.workspace_id = ? AND d.id IN (${placeholders(links.length)})`,
+      [...links.flatMap(link => [link.documentId, link.firstLine]), workspaceId, ...links.map(link => link.documentId)],
     );
-    for (const row of rows)
-      markdown.set(String(row.document_id), String(row.markdown));
-    return markdown;
+    for (const row of rows) {
+      if (row.context_line != null) lines.set(String(row.document_id), String(row.context_line).replace(/\r$/, ""));
+    }
+    return lines;
   }
 
   async listStaleDocumentIds(

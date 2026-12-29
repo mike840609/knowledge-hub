@@ -74,10 +74,10 @@ export interface DocumentLinkRepository {
 
   countIndexState(workspaceId: string): Promise<LinkIndexState>;
 
-  /** Current Markdown of documents in one Workspace, for showing where a link sits. */
-  loadCurrentMarkdown(
+  /** One 1-based line per current document in this Workspace, for the backlink list. */
+  loadBacklinkLines(
     workspaceId: string,
-    documentIds: readonly string[],
+    links: readonly { documentId: string; firstLine: number }[],
   ): Promise<Map<string, string>>;
 
   /**

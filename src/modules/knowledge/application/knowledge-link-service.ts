@@ -225,7 +225,7 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
       const shown = backlinks.slice(0, BACKLINK_LIMIT);
       const sources = shown.length ? await repositories.sourcePolicy.listByWorkspaceId(workspaceId, {}) : [];
       const sourceNames = new Map(sources.map((source) => [source.id, source.name]));
-      const markdown = await repositories.links.loadCurrentMarkdown(workspaceId, shown.slice(0, BACKLINK_CONTEXT_LIMIT).map((backlink) => backlink.documentId));
+      const lines = await repositories.links.loadBacklinkLines(workspaceId, shown.slice(0, BACKLINK_CONTEXT_LIMIT));
 
       return {
         documentId: document.id,
@@ -235,14 +235,14 @@ export class KnowledgeLinkServiceImpl implements KnowledgeLinkService {
         backlinks: shown.flatMap((backlink) => {
           const entry = byId.get(backlink.documentId);
           if (!entry) return [];
-          const body = markdown.get(backlink.documentId);
+          const line = lines.get(backlink.documentId);
           return [{
             documentId: entry.documentId,
             sourceId: entry.sourceId,
             sourceName: sourceNames.get(entry.sourceId) ?? "",
             title: entry.title,
             count: backlink.count,
-            context: body === undefined ? null : linkContext(body, backlink.firstLine),
+            context: line === undefined ? null : linkContext(line, 1),
           }];
         }),
         backlinkTotal: backlinks.length,
