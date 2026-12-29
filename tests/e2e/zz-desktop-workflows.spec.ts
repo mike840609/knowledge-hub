@@ -91,6 +91,12 @@ test("Copy for Agent checks and previews documents by keyboard without losing th
   const list = page.getByRole("list", { name: "Documents for Agent" });
   const boxes = list.getByRole("checkbox");
   const selection = page.getByRole("complementary", { name: "Selected documents" });
+  // ArrowDown can arrive before the previous result set has been replaced.
+  await find.fill(`${key} A`);
+  await find.press("ArrowDown");
+  await expect(list.getByRole("checkbox", { name: `Select ${key} A` })).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(find).toBeFocused();
   await find.fill(key);
   await expect(boxes).toHaveCount(2);
   await find.press("ArrowDown");

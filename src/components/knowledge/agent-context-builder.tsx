@@ -1,7 +1,7 @@
 "use client";
 
 import { DocumentRowLink } from "./document-row-link";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { FileText, Search } from "lucide-react";
 import { ROW_PEEK_SHORTCUT, sidePeekAction } from "@/components/actions/action-registry";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
@@ -149,21 +149,42 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
     }
   }
 
-  function navigate(event: KeyboardEvent<HTMLElement>) {
-    if (event.target === field.current && event.key === "Escape" && query && !isCompositionKey(event.nativeEvent)
-      && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      event.preventDefault();
-      setQuery("");
-      return;
-    }
-    navigateListRows(event, field.current);
-  }
-
   const normalized = query.trim().toLocaleLowerCase();
   const matches = useMemo(() => normalized
     ? documents.filter(d => [d.title, d.sourceName, d.sourcePath].some(value => value?.toLocaleLowerCase().includes(normalized)))
     : documents, [normalized, documents]);
-  const visible = matches.slice(0, 100);
+  const requested = useMemo(() => matches.slice(0, 100), [matches]);
+  // Replacing 100 rows can take several frames. Let the field paint first.
+  // Keep the list interactive if the same documents are still visible.
+  const visible = useDeferredValue(requested);
+  const filtering = visible.length !== requested.length || visible.some((doc, index) => doc !== requested[index]);
+  const list = useRef<HTMLUListElement>(null);
+  const enterResults = useRef(false);
+  useEffect(() => {
+    if (filtering || !enterResults.current) return;
+    enterResults.current = false;
+    if (document.activeElement === field.current) {
+      list.current?.querySelector<HTMLInputElement>("input[type=checkbox]:enabled")?.focus();
+    }
+  }, [filtering]);
+
+  function navigate(event: KeyboardEvent<HTMLElement>) {
+    if (event.target === field.current && !event.defaultPrevented && !isCompositionKey(event.nativeEvent)
+      && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      if (event.key === "Escape" && query) {
+        event.preventDefault();
+        enterResults.current = false;
+        setQuery("");
+        return;
+      }
+      if (event.key === "ArrowDown" && filtering) {
+        event.preventDefault();
+        enterResults.current = true;
+        return;
+      }
+    }
+    navigateListRows(event, field.current);
+  }
 
   if (!documents.length) return (
     <EmptyState icon={FileText} illustration={<Illustration kind="context" />}
@@ -178,7 +199,7 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
     <div className="grid grid-cols-1 items-start gap-6 pane-md:grid-cols-[minmax(0,1fr)_18rem]">
       <section aria-label="Available documents" className="min-w-0 space-y-3" onKeyDown={navigate}>
         <Label htmlFor="context-search">Find documents
-          <Input ref={field} id="context-search" type="search" value={query} onChange={e => setQuery(e.target.value)}
+          <Input ref={field} id="context-search" type="search" value={query} onChange={e => { enterResults.current = false; setQuery(e.target.value); }}
             placeholder="Title, source or path" className="mt-1 scroll-mt-10" />
         </Label>
         <div className="flex min-h-10 items-center justify-between gap-2 pane-md:min-h-6">
@@ -191,7 +212,7 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
             <Kbd>↑ ↓</Kbd> Move <Kbd>Space</Kbd> Select
           </span>
         </div>
-        <ul aria-label="Documents for Agent" className="max-h-[28rem] space-y-0.5 overflow-y-auto pane-md:max-h-[clamp(16rem,calc(100dvh-21rem),42rem)] pane-md:overscroll-contain">
+        <ul ref={list} aria-label="Documents for Agent" aria-busy={filtering || undefined} inert={filtering} className="max-h-[28rem] space-y-0.5 overflow-y-auto pane-md:max-h-[clamp(16rem,calc(100dvh-21rem),42rem)] pane-md:overscroll-contain">
           {visible.map(doc => {
             const checked = selected.includes(doc.documentId);
             return (
@@ -200,7 +221,7 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
             );
           })}
         </ul>
-        {!matches.length ? <EmptyState icon={Search} title="No matching documents."
+        {!matches.length && !filtering ? <EmptyState icon={Search} title="No matching documents."
           description="Try another title, source or path. Clearing this search keeps your selected documents."
           action={<Button variant="secondary" onClick={() => { setQuery(""); findDocuments(); }}>Clear search</Button>} /> : null}
       </section>
