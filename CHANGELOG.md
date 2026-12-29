@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- In Firefox, the first click in a long document now keeps the caret in the clicked paragraph when selection updates arrive late.
+- Home keeps Search, Create document and Recent in reach. On desktop the getting started guide moves illustrations beside the text in shorter windows and switches to a checklist in narrow panes.
+- Long documents open faster and send less data to the browser. On desktop, Home, Search and Copy for Agent prepare a document when you pause over its link or focus it with the keyboard.
+- Home and Copy for Agent load document paths with the list. Empty Search and Shares pages check for one document. Inbox discussions open without loading the workspace’s backlinks.
+- On desktop, use **Alt+Enter** on a document in Home, Search or Copy for Agent to read it beside the list. The list adapts to its remaining width. Escape closes the preview and returns to the document row.
+- Cancelling an input method candidate with Escape keeps the current preview, sidebar filter and comment open.
+- Inbox opens on the bookmarked filter. A failed filter change offers **Retry** without showing stale results. In a wide window, the empty pane explains what to do next. Inbox, Shares and Agents keep their tabs in view at small widths.
+- Search labels archived results and offers a return to page one with filters intact when a page no longer exists. Saved searches load on demand, support keyboard navigation and offer **Undo** after deletion.
+- In Copy for Agent, use the arrow keys and Space to select documents. **View selected** skips to the selection and **Prepare context** brings the Markdown preview and copy button into view.
+- High contrast mode distinguishes keyboard focus, the current tab and the document open beside a list. Checkmarks, disclosure arrows and external link icons stay visible in the editor.
+- Large notes are less likely to switch to Markdown while the rendered editor loads.
+- With JavaScript off, a document page explains how to open it and offers a download of the latest Markdown.
 - Renaming a document offers to update the `[[links]]` to it in your other documents. Each one gets a version named "Links updated"; locked and synced documents are listed and left as they are.
 - "Untitled" is a placeholder in the title field, and a title you typed is kept when the text opens with a heading.
 - New documents go into the folder they were asked for in any Hub source, and Notes can be renamed. This needs migration `040`; replace running servers when you migrate.

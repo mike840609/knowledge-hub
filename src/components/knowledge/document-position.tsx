@@ -27,7 +27,13 @@ export function DocumentPosition({ documentId, userId, ready = true, partial = f
     if (!pane) return;
     if (!ready && !partial && !window.location.hash && !hasMatch(documentId)) {
       const top = readPosition("kh:reading:" + userId + ":" + documentId);
-      if (top && !pane.scrollTop) pane.scrollTop = top;
+      // A fresh stand-in starts at zero. Measuring it now forces layout of
+      // every paragraph even when there is no saved offset to apply.
+      if (!top) {
+        startingOffset.current = 0;
+        return;
+      }
+      if (!pane.scrollTop) pane.scrollTop = top;
     }
     startingOffset.current = pane.scrollTop;
   }, [userId, documentId]);

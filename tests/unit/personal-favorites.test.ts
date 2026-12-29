@@ -5,8 +5,10 @@ const userId = "0199f500-0000-7000-8000-0000000005a2";
 const workspaceId = "0199f500-0000-7000-8000-0000000005a1";
 const caller = { identity: { id: userId }, validatedExternalGroupIds: [] } as never;
 const repositories = {
-  workspaceMemberships: { find: async () => ({ membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
-  workspaces: { findById: async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: userId }) },
+  workspaces: { findForAccess: async () => ({
+    workspace: { id: workspaceId, workspaceType: "PERSONAL", personalOwnerUserId: userId },
+    membershipSource: "SYSTEM_PERSONAL", role: "OWNER",
+  }) },
 };
 const uow = {
   run: async (work: (repositories: unknown) => unknown) => work(repositories),

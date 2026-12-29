@@ -59,24 +59,17 @@ function sameTitle(a: string, b: string): boolean {
  */
 function openingHeadingText(markdown: string): string {
   if (!markdownOpensWithHeading(markdown)) return "";
-  // An ATX heading is one line: parsing only it, not the rest of a
-  // potentially large document, keeps this cheap to run on every keystroke.
-  return headingIn(firstNonBlankLine(markdown));
+  // The opener test guarantees the first # follows only a BOM and blank
+  // lines. Stop at its line ending without splitting the body on every edit.
+  const start = markdown.indexOf("#");
+  const end = markdown.indexOf("\n", start);
+  return headingIn(end < 0 ? markdown.slice(start) : markdown.slice(start, markdown[end - 1] === "\r" ? end - 1 : end));
 }
 
 function headingIn(markdown: string): string {
   const first = fromMarkdown(markdown).children[0];
   if (first?.type !== "heading" || first.depth !== 1) return "";
   return headingLabel(first).trim();
-}
-
-/** Strips a leading BOM and blank lines, the way `markdownOpensWithHeading` does, then takes one line. */
-function firstNonBlankLine(markdown: string): string {
-  const withoutBom = markdown.startsWith("﻿") ? markdown.slice(1) : markdown;
-  for (const line of withoutBom.split(/\r?\n/)) {
-    if (line.trim() !== "") return line;
-  }
-  return "";
 }
 
 /**

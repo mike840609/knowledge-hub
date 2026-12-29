@@ -27,10 +27,16 @@ export class MariaDbSourceRepository implements SourceRepository {
     return rows[0] ? mapSource(rows[0]) : null;
   }
 
-  async findByWorkspaceId(workspaceId: string, options: { includeArchived?: boolean } = {}): Promise<KnowledgeSource[]> {
-    const rows = options.includeArchived
-      ? await this.connection.query<DbRow[]>("SELECT * FROM knowledge_sources WHERE workspace_id = ? ORDER BY name, id", [workspaceId])
-      : await this.connection.query<DbRow[]>("SELECT * FROM knowledge_sources WHERE workspace_id = ? AND status = 'ACTIVE' ORDER BY name, id", [workspaceId]);
+  async findByWorkspaceId(workspaceId: string, options: { includeArchived?: boolean; sourceIds?: readonly string[] } = {}): Promise<KnowledgeSource[]> {
+    const { sourceIds, includeArchived } = options;
+    if (sourceIds?.length === 0) return [];
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT * FROM knowledge_sources WHERE workspace_id = ?
+       ${includeArchived ? "" : "AND status = 'ACTIVE'"}
+       ${sourceIds ? `AND id IN (${sourceIds.map(() => "?").join(", ")})` : ""}
+       ORDER BY name, id`,
+      [workspaceId, ...(sourceIds ?? [])],
+    );
     return rows.map(mapSource);
   }
 

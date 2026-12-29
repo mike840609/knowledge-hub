@@ -28,6 +28,7 @@ describe("resolveAuthoredTitle", () => {
   });
 
   it("allows a BOM and blank lines before the opening H1", () => {
+    expect(resolve("\uFEFF \t\r\n\r\n# **First** #\r\n# Second")).toEqual({ title: "First", source: "H1" });
     expect(resolve("﻿\n\n# After blanks")).toEqual({ title: "After blanks", source: "H1" });
   });
 

@@ -66,6 +66,7 @@ test('the selection toolbar still opens above a selection with room above it', a
 test('an existing link can be edited without removing it, and removed explicitly', async ({ page }) => {
   const editor = await openDocument(page, 'See the [project guide](https://example.com/old) for details.');
   const link = editor.getByRole('link', { name: 'project guide' });
+  const toolbar = page.locator('.kh-selection-toolbar[data-show="true"]');
   const selectLink = async () => {
     await editor.focus();
     await link.evaluate(element => {
@@ -74,11 +75,14 @@ test('an existing link can be edited without removing it, and removed explicitly
       const selection = window.getSelection()!;
       selection.removeAllRanges();
       selection.addRange(range);
+      // Give ProseMirror the scripted range before its focus check can restore
+      // the saved caret while the browser's selectionchange is still queued.
+      document.dispatchEvent(new Event('selectionchange'));
     });
+    await expect(toolbar).toBeVisible();
+    expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('project guide');
   };
   await selectLink();
-  const toolbar = page.locator('.kh-selection-toolbar[data-show="true"]');
-  await expect(toolbar).toBeVisible();
   await toolbar.getByRole('button', { name: 'Link', exact: true }).click();
   const address = toolbar.getByRole('textbox', { name: 'Link address' });
   await expect(address).toHaveValue('https://example.com/old');
@@ -92,7 +96,6 @@ test('an existing link can be edited without removing it, and removed explicitly
   // A selection made before the editor re-hydrates is dropped, and the toolbar never opens.
   await expect(editor).toBeEditable({ timeout: 15_000 });
   await selectLink();
-  await expect(toolbar).toBeVisible();
   await toolbar.getByRole('button', { name: 'Link', exact: true }).click();
   await toolbar.getByRole('button', { name: 'Remove link' }).click();
   await expect(editor.getByText('project guide')).toBeVisible();

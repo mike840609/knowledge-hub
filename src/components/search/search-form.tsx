@@ -60,10 +60,10 @@ export function SearchForm({
         </div>
         <LiveSearchSubmit applied={applied} />
       </div>
-      {/* Positioned, so on a phone a panel opens under the whole row. */}
+      {/* A narrow pane anchors each filter panel to the whole row. */}
       <div className="relative flex flex-wrap items-center gap-2">
-        <div className="flex w-full min-w-0 gap-2 sm:w-auto">
-          <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0 flex-1 sm:max-w-[11rem] sm:flex-none">
+        <div className="flex w-full min-w-0 pane-sm:max-w-[11rem] pane-sm:flex-1">
+          <Select name="source" aria-label="Source" defaultValue={sourceId ?? ""} className="min-w-0">
             <option value="">All sources</option>
             {sources.map((source) => (
               <option key={source.id} value={source.id}>{source.name}</option>

@@ -37,6 +37,25 @@ it("restores a user's scroll after a remount and gives an explicit heading prior
   act(() => root.unmount());
 });
 
+it("does not measure a fresh stand-in and keeps a scroll before its editor arrives", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let frame = () => {};
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { frame = callback; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const pane = document.createElement("div");
+  pane.className = "kh-document-pane";
+  const root = createRoot(pane);
+  const measure = vi.spyOn(pane, "scrollTop", "get");
+  act(() => root.render(<DocumentPosition documentId="new" userId="u" ready={false} />));
+  expect(measure).not.toHaveBeenCalled();
+  pane.scrollTop = 250;
+  act(() => root.render(<DocumentPosition documentId="new" userId="u" ready />));
+  frame();
+  expect(pane.scrollTop).toBe(250);
+  act(() => root.unmount());
+  expect(readPosition("kh:reading:u:new")).toBe(250);
+});
+
 it("consumes search terms once, only in their destination", () => {
   requestMatch("note", ["測試"]);
   expect(takeMatch("other")).toBeUndefined();

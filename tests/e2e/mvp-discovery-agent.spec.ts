@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures/test";
+import { mySpacePaths } from "./fixtures/my-space";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -55,13 +56,14 @@ test("source exclusions, filter-only search and reviewed Agent context", async (
     await page.getByRole("button", { name: "Prepare context" }).click();
     await expect(preview).toHaveValue(/OPEN discussion retained/);
     await expect(preview).toHaveValue(/RESOLVED reply retained/);
-    await expect(page.getByText(/1 documents · 2 discussions · 4 comments/)).toBeVisible();
+    await expect(page.getByText(/1 document · 2 discussions · 4 comments/)).toBeVisible();
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
     await page.getByRole("button", { name: "Copy for Agent", exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await preview.inputValue());
     // Next.js may normalize the loopback request hostname to localhost.
     const port = new URL(page.url()).port;
-    await expect(preview).toHaveValue(new RegExp(`Original: http://(?:127\\.0\\.0\\.1|localhost):${port}/w/${ws}/knowledge/${source}/[a-f0-9-]+\\?revision=1`));
+    const original = mySpacePaths(ws).document({ sourceId: source, documentId: provenance.documentId });
+    await expect(preview).toHaveValue(new RegExp(`^Original: http://(?:127\\.0\\.0\\.1|localhost):${port}${original}\\?revision=1$`, "m"));
     await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => { throw new Error("denied"); } } }); });
     await page.getByRole("button", { name: "Copy for Agent", exact: true }).click();
     await expect(page.getByRole("alert").filter({ hasText: "copy it manually" })).toBeVisible();

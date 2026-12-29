@@ -18,7 +18,7 @@ function dependencies(providerKind: string, usesDirectIdentity = providerKind !=
   const resolve = vi.fn(async () => identity);
   const upsertIdentity = vi.fn(async () => {});
   const ensurePersonalWorkspace = vi.fn(async () => ({ workspace: { id: "ws-1" } }));
-  const users = { upsertIdentity } as unknown as TrustedCallerRepositories["users"];
+  const users = { upsertIdentity, findById: async () => null } as unknown as TrustedCallerRepositories["users"];
   return {
     provider: {
       getCurrentClaims: vi.fn(async () => claims(providerKind, "subject-1")),
@@ -27,6 +27,7 @@ function dependencies(providerKind: string, usesDirectIdentity = providerKind !=
     resolver: { resolve } as unknown as HubIdentityResolver,
     personalWorkspaces: { ensurePersonalWorkspace } as unknown as PersonalWorkspaceService,
     unitOfWork: {
+      read: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => work({ users }),
       run: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => work({ users }),
     },
     usesDirectIdentity,

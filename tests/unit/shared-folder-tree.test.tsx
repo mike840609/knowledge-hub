@@ -141,6 +141,19 @@ describe("on a phone, the tree is behind a button in the bar", () => {
     expect(document.activeElement).toBe(disclosure());
   });
 
+  it("does not take focus from an input method cancelling a candidate elsewhere", async () => {
+    await show("d-setup");
+    await act(async () => disclosure().click());
+    const field = document.createElement("input");
+    container.append(field);
+    field.focus();
+    for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+      await act(async () => { field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, ...composing })); });
+      expect(document.activeElement).toBe(field);
+      expect(disclosure().getAttribute("aria-expanded")).toBe("true");
+    }
+  });
+
   it("closes on Escape while focus is still on its button", async () => {
     await show("d-setup");
     disclosure().focus();

@@ -5,7 +5,6 @@ import groovy from "highlight.js/lib/languages/groovy";
 import protobuf from "highlight.js/lib/languages/protobuf";
 import { common, createLowlight } from "lowlight";
 import type { PluggableList } from "unified";
-import { SKIP, visit } from "unist-util-visit";
 
 /**
  * The languages a fenced block can be coloured as: lowlight's `common` set and three more the
@@ -86,6 +85,23 @@ function languageOf(node: Element): string | false | undefined {
   return undefined;
 }
 
+// Follow document order without finding the index of every element among
+// its siblings. Never descend into a fence's potentially deep coloured output.
+function visitCodeBlocks(parent: Root | Element, apply: (code: Element) => void) {
+  for (const child of parent.children) {
+    if (child.type !== "element") continue;
+    if (child.tagName === "code" && parent.type === "element" && parent.tagName === "pre") apply(child);
+    else visitCodeBlocks(child, apply);
+  }
+}
+
+// The grammars are the same for each page. Only the amount spent on
+// highlighting belongs to the document. Custom language sets stay isolated.
+let highlighter: ReturnType<typeof createLowlight> | undefined;
+function defaultHighlighter() {
+  return highlighter ??= createLowlight(HIGHLIGHT_LANGUAGES);
+}
+
 /**
  * Colours the fenced blocks that name a language it has, within the limits above. Everything it
  * declines — no language, a language it does not have, too big, too much already, nested too deep,
@@ -98,18 +114,18 @@ function languageOf(node: Element): string | false | undefined {
  */
 export function rehypeCodeHighlight(options: CodeHighlightOptions = {}) {
   const { languages = HIGHLIGHT_LANGUAGES, maxBlockChars = MAX_HIGHLIGHT_CHARS, maxDocumentChars = MAX_HIGHLIGHT_DOCUMENT_CHARS, maxDepth = MAX_HIGHLIGHT_DEPTH } = options;
-  const lowlight = createLowlight(languages);
+  let lowlight: ReturnType<typeof createLowlight> | undefined;
 
   return (tree: Root) => {
     let spent = 0;
-    visit(tree, "element", (node, _index, parent) => {
-      if (node.tagName !== "code" || parent?.type !== "element" || parent.tagName !== "pre") return;
-      // Whatever happens below, do not walk into the code's children afterwards: they may be far deeper than the tree was.
+    visitCodeBlocks(tree, node => {
       const language = languageOf(node);
-      if (!language || !lowlight.registered(language)) return SKIP;
+      if (!language) return;
+      lowlight ??= languages === HIGHLIGHT_LANGUAGES ? defaultHighlighter() : createLowlight(languages);
+      if (!lowlight.registered(language)) return;
 
       const text = textOf(node);
-      if (text.length > maxBlockChars || spent + text.length > maxDocumentChars) return SKIP;
+      if (text.length > maxBlockChars || spent + text.length > maxDocumentChars) return;
       // Spent when it is tried, not when it succeeds: a block that is then refused for its depth has cost what it cost.
       spent += text.length;
 
@@ -117,23 +133,20 @@ export function rehypeCodeHighlight(options: CodeHighlightOptions = {}) {
       try {
         coloured = lowlight.highlight(language, text);
       } catch {
-        return SKIP;
+        return;
       }
-      if (depthOf(coloured.children) > maxDepth) return SKIP;
+      if (depthOf(coloured.children) > maxDepth) return;
 
       const classes = Array.isArray(node.properties.className) ? node.properties.className : [];
       node.properties.className = ["hljs", ...classes];
       // Only elements and text: a doctype cannot come out of a highlighter, which the type does not know.
       node.children = coloured.children as ElementContent[];
-      return SKIP;
     });
   };
 }
 
 /** A run of a block's text and the classes of the highlighter's spans around it, outermost first: offsets into the text. */
 export type CodeRun = { from: number; to: number; classes: string[] };
-
-let editorLowlight: ReturnType<typeof createLowlight> | undefined;
 
 /**
  * What the reader spends of its document budget on a block as the editor holds it, or `null` where `rehypeCodeHighlight`
@@ -143,8 +156,7 @@ let editorLowlight: ReturnType<typeof createLowlight> | undefined;
 export function codeCost(text: string, language: string): number | null {
   const chars = text ? text.length + 1 : 0;
   if (!language || chars > MAX_HIGHLIGHT_CHARS) return null;
-  editorLowlight ??= createLowlight(HIGHLIGHT_LANGUAGES);
-  return editorLowlight.registered(language) ? chars : null;
+  return defaultHighlighter().registered(language) ? chars : null;
 }
 
 /**
@@ -157,7 +169,7 @@ export function codeRuns(text: string, language: string): CodeRun[] | null {
   if (codeCost(text, language) === null) return null;
   let tree: Root;
   try {
-    tree = editorLowlight!.highlight(language, text);
+    tree = defaultHighlighter().highlight(language, text);
   } catch {
     return null;
   }
@@ -196,14 +208,12 @@ export function lineCount(text: string): number {
  */
 export function rehypeCodeLines() {
   return (tree: Root) => {
-    visit(tree, "element", (node, _index, parent) => {
-      if (node.tagName !== "code" || parent?.type !== "element" || parent.tagName !== "pre") return;
+    visitCodeBlocks(tree, node => {
       const text = textOf(node);
       node.properties.dataLines = lineCount(text);
       // Mark large previews before the first paint, including the editor's
       // read-only rendering. Keep the source in its original code element.
       if (languageOf(node) === "mermaid" && heavyLayout(text.replace(/\n$/, ""))) node.properties.dataLargeDiagram = "true";
-      return SKIP;
     });
   };
 }

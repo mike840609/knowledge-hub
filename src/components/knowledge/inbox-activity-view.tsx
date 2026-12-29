@@ -1,5 +1,8 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
+import { navigateListRows } from "@/lib/list-row-navigation";
+import { isCompositionKey } from "@/lib/shortcut-keys";
 import { workspacePath } from "@/lib/hub-paths";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
@@ -18,7 +21,7 @@ import { InboxProposals } from "./inbox-proposals";
 import { InboxSharedWithYou } from "./inbox-shared-with-you";
 import { NotificationListSkeleton } from "./knowledge-skeletons";
 import { canDecideProposal } from "./notification-href";
-import { reviewRequest } from "./review-thread-list";
+import { reviewRequest, ReviewRequestError } from "./review-thread-list";
 
 type Filters = { kind: InboxKindFilter; status: InboxStatusFilter; unread: boolean };
 type Cursor = InboxPage["nextCursor"];
@@ -47,9 +50,7 @@ function writeLocation(filters: Filters, item: string | null) {
   window.history.replaceState(window.history.state, "", url);
 }
 
-function initialView(): { item: string | null; filters: Filters } {
-  if (typeof window === "undefined") return { item: null, filters: DEFAULT_FILTERS };
-  const query = new URLSearchParams(window.location.search);
+function initialView(query: Pick<URLSearchParams, "get">): { item: string | null; filters: Filters } {
   const kind = query.get("kind");
   const status = query.get("status");
   return {
@@ -105,7 +106,10 @@ function useSplit() {
 const failure = (cause: unknown, fallback: string) => cause instanceof Error ? cause.message : fallback;
 
 export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
-  const [initial] = useState(initialView);
+  // Render the bookmarked filters on the server too. React does not repair mismatched
+  // className and aria-pressed attributes when hydrating a different client selection.
+  const query = useSearchParams();
+  const [initial] = useState(() => initialView(query));
   const [kind, setKind] = useState<InboxKindFilter>(initial.filters.kind);
   const [status, setStatus] = useState<InboxStatusFilter>(initial.filters.status);
   const [unread, setUnread] = useState(initial.filters.unread);
@@ -121,6 +125,9 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   const [moreLoading, setMoreLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A failed first page does not describe the new filter. Keep this separate
+  // from errors on a row, which leave the loaded list usable.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const { ref, split } = useSplit();
   // The rail badge is the only number; the page asks it only to disable `Mark all read`.
@@ -191,6 +198,7 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
     let live = true;
     const current: Filters = { kind, status, unread };
     setLoading(true);
+    setLoadError(null);
     if (!preserveError.current) setError(null);
     preserveError.current = false;
     void (async () => {
@@ -204,7 +212,9 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
         setNext(result.nextCursor);
         await reconcile(first, current, () => live);
       } catch (cause) {
-        if (live) setError(failure(cause, "Could not load discussions."));
+        if (live) setLoadError(cause instanceof ReviewRequestError && cause.status === 503
+          ? "Discussions are temporarily unavailable."
+          : failure(cause, "Could not load discussions."));
       } finally {
         if (live) setLoading(false);
       }
@@ -391,15 +401,25 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
     }
   };
 
-  // ↑/↓ move inside the discussion list; shared rows have no pane to show and are not in it.
+  // A plain list moves only focus. In a split pane the same keys open a
+  // discussion, starting from the focused link even if Tab reached it first.
   const step = (event: KeyboardEvent<HTMLUListElement>) => {
-    if (!split || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-    event.preventDefault();
-    const at = discussions.findIndex(discussion => discussion.threadId === selectedId);
-    const target = discussions[at === -1 ? 0 : Math.min(discussions.length - 1, Math.max(0, at + (event.key === "ArrowDown" ? 1 : -1)))];
+    if (!split) return navigateListRows(event);
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+      || isCompositionKey(event.nativeEvent)) return;
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const focused = (event.target as HTMLElement).closest<HTMLElement>("[data-inbox-entry]");
+    if (!focused && event.target !== event.currentTarget) return;
+    const id = focused?.dataset.inboxEntry ?? selectedId;
+    const at = discussions.findIndex(discussion => discussion.threadId === id);
+    const last = discussions.length - 1;
+    const index = event.key === "End" ? last : event.key === "Home" || at < 0 ? 0
+      : event.key === "ArrowDown" ? Math.min(last, at + 1) : Math.max(0, at - 1);
+    const target = discussions[index];
     if (!target) return;
+    event.preventDefault();
     if (target.threadId !== selectedId) select(target);
-    event.currentTarget.querySelector<HTMLElement>(`[data-inbox-entry="${target.threadId}"]`)?.focus();
+    event.currentTarget.querySelectorAll<HTMLElement>("[data-inbox-entry]")[index]?.focus();
   };
 
   const selectedDiscussion = discussions.find(discussion => discussion.threadId === selectedId)
@@ -421,28 +441,41 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
       : { title: "No discussions yet.", detail: "Comments on your shared documents, replies in discussions you follow, and mentions will appear here." };
 
   const header = <PageHeader location="My Space" locationHref={workspacePath(workspaceId, "/home")} title="Inbox" actions={
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1 sm:gap-2">
       <Button variant="ghost" icon aria-label="Refresh discussions" onClick={refresh} disabled={loading || busy}><RefreshCw size={16} /></Button>
-      <Button variant="ghost" onClick={() => void markAll()} disabled={busy || badge === 0}><CheckCheck size={16} />Mark all read</Button>
+      <Button variant="ghost" className="max-sm:px-1.5" onClick={() => void markAll()} disabled={busy || badge === 0}><CheckCheck className="hidden sm:block" size={16} aria-hidden="true" />Mark all read</Button>
     </div>
   } />;
   const errorLine = error && <p role="alert" className="text-body-sm text-kh-danger">{error}</p>;
+  // An empty-state action disappears on use. Return keyboard focus to
+  // the filter whose results are about to replace it.
+  const focusKind = (value: InboxKindFilter) => {
+    ref.current?.querySelector<HTMLButtonElement>(`[data-inbox-kind="${value}"]`)?.focus();
+  };
+  const message = loadError ? (
+    <div className="kh-reading-column space-y-3 py-6">
+      <p role="alert" className="text-body text-kh-danger">{loadError}</p>
+      <Button variant="secondary" onClick={() => { focusKind(kind); refresh(); }}>Retry</Button>
+    </div>
+  ) : !loading && !discussions.length ? (
+    <EmptyState
+      icon={MessageSquareText}
+      illustration={filtered ? undefined : <Illustration kind="discussions" />}
+      title={empty.title}
+      description={empty.detail}
+      action={filtered && !unreadOnly ? <Button variant="secondary" onClick={() => { focusKind("all"); applyFilters(DEFAULT_FILTERS); }}>Clear filters</Button> : undefined}
+    />
+  ) : null;
+  // When there is nothing to select, use the empty pane for the one way forward.
+  const inPane = split && !selected && Boolean(message);
   const list = <>
     <InboxFilters kind={kind} status={status} unread={unread} sticky={split}
       onKindChange={value => applyFilters({ kind: value })}
       onStatusChange={value => applyFilters({ status: value })}
       onUnreadChange={value => applyFilters({ unread: value })} />
-    <InboxProposals proposals={proposals} busy={busy} onDecide={(entry, decision) => void decide(entry, decision)} onMarkRead={entry => void markProposal(entry)} />
-    {defaultView && <InboxSharedWithYou workspaceId={workspaceId} shared={shared} busy={busy} onMarkRead={entry => void markShared(entry)} />}
-    {loading ? <NotificationListSkeleton /> : discussions.length === 0 ? (
-      <EmptyState
-        icon={MessageSquareText}
-        illustration={filtered ? undefined : <Illustration kind="discussions" />}
-        title={empty.title}
-        description={empty.detail}
-        action={filtered && !unreadOnly ? <Button variant="secondary" onClick={() => applyFilters(DEFAULT_FILTERS)}>Clear filters</Button> : undefined}
-      />
-    ) : <ul aria-label="Inbox discussions" className="divide-y divide-kh-border" onKeyDown={step}>
+    {!loadError && <InboxProposals proposals={proposals} busy={busy} onDecide={(entry, decision) => void decide(entry, decision)} onMarkRead={entry => void markProposal(entry)} />}
+    {!loadError && defaultView && <InboxSharedWithYou workspaceId={workspaceId} shared={shared} busy={busy} onMarkRead={entry => void markShared(entry)} />}
+    {loading ? <NotificationListSkeleton /> : message ? (inPane ? null : message) : <ul aria-label="Inbox discussions" className="divide-y divide-kh-border" onKeyDown={step}>
       {discussions.map(discussion => <InboxDiscussionRow
         key={discussion.threadId}
         discussion={discussion}
@@ -453,7 +486,7 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
         onMarkRead={item => void markThread(item)}
       />)}
     </ul>}
-    {next && !loading && <div className="flex justify-center">
+    {next && !loading && !loadError && <div className="flex justify-center">
       <Button variant="secondary" disabled={moreLoading} onClick={() => void loadOlder()}>{moreLoading ? "Loading…" : "Load older discussions"}</Button>
     </div>}
   </>;
@@ -473,7 +506,8 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
     </div>
     <div className="min-h-0 min-w-0">
       {selected ? <InboxDiscussion key={selected.threadId} entry={selected} onChanged={refreshOne} />
-        : loading && selectedId ? <p role="status" className="px-6 py-4 text-body-sm text-kh-text-muted">Loading…</p>
+        : inPane ? <div className="flex h-full flex-col overflow-y-auto px-6"><div className="my-auto">{message}</div></div>
+        : loading ? <p role="status" className="px-6 py-4 text-body-sm text-kh-text-muted">Loading…</p>
         : <div className="flex h-full flex-col items-center justify-center px-6 text-center text-kh-text-muted">
           <MessageSquareText size={20} className="mb-2" aria-hidden="true" />
           <p className="text-body font-medium">Select a discussion</p>

@@ -124,6 +124,21 @@ describe("knowledge query workspace access", () => {
     await expect(queries.listSources(outsider, scope.workspaceX)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
   });
 
+  it("reads only a preview's own path after checking visibility of the source", async () => {
+    const scope = await setupQueryScope();
+    const { queries, hub } = queryServices();
+    const member = callerFromIdentity(hrMember);
+    await hub.createDocument(member, {
+      sourceId: scope.sourceX, parentId: scope.childFolderId, title: "Unrelated", markdown: "body", metadata: {},
+    });
+    const input = { pathToDocumentId: scope.documentId, includeArchived: true };
+    const path = await queries.listTree(member, scope.sourceX, input);
+    expect(path.map(item => item.id).sort()).toEqual([scope.folderX, scope.childFolderId, scope.documentNodeId].sort());
+    expect(await queries.listTree(member, scope.sourceX, { pathToDocumentId: uuidv7() })).toEqual([]);
+    expect(await queries.listTree(member, scope.sourceX)).toHaveLength(4);
+    await expect(queries.listTree(callerFromIdentity(rdMember), scope.sourceX, input)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+  });
+
   it("ignores stale direct access to another personal space", async () => {
     const scope = await setupQueryScope();
     const { queries, workspaces } = queryServices();
@@ -352,6 +367,10 @@ describe("Home metadata summaries", () => {
     const scope = await setupQueryScope();
     const { queries, hub, sources } = queryServices();
     const member = callerFromIdentity(hrMember);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
+    await expect(queries.hasDocumentsIncludingArchived(callerFromIdentity(rdMember), scope.workspaceY)).resolves.toBe(false);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceY)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+    await expect(queries.hasDocumentsIncludingArchived(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     const summaries = await queries.listDocumentSummaries(member, scope.workspaceX);
     expect(summaries).toHaveLength(1);
     expect(summaries[0]).toMatchObject({ documentId: scope.documentId, sourceId: scope.sourceX, title: "Secret Title", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE" });
@@ -361,9 +380,11 @@ describe("Home metadata summaries", () => {
     await expect(queries.listDocumentSummaries(callerFromIdentity(hrOutsider), scope.workspaceX)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
     await hub.archiveDocument(member, scope.documentId);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
     expect((await queries.listDocumentSummaries(member, scope.workspaceX, { includeArchived: true }))[0].status).toBe("ARCHIVED");
     await sources.archiveSource(member, scope.sourceX);
     await expect(queries.listDocumentSummaries(member, scope.workspaceX)).resolves.toEqual([]);
+    await expect(queries.hasDocumentsIncludingArchived(member, scope.workspaceX)).resolves.toBe(true);
     expect((await queries.listDocumentSummaries(member, scope.workspaceX, { includeArchived: true }))[0].sourceStatus).toBe("ARCHIVED");
   });
 });

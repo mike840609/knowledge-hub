@@ -266,3 +266,20 @@ for (const mode of ["normal", "full width", "focus", "custom focus", "phone", "p
     }
   });
 }
+
+test("forced colors keep completed tasks, disclosure arrows and external links visible in the editor", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active", colorScheme: "dark" });
+  const url = await createNote(page, [
+    "- [x] Done", "- [ ] Open", "", "<details>", "<summary>Agenda</summary>", "",
+    "Review the plan.", "", "</details>", "", "Read the [brief](https://example.org/brief).",
+  ].join("\n"));
+  await page.goto(url);
+  const editor = page.locator("main .kh-editor");
+  const done = editor.locator('li[data-checked="true"]');
+  await expect(done).toBeVisible(ROUND_TRIP);
+  const box = await done.evaluate(el => getComputedStyle(el, "::before").backgroundColor);
+  // Forced colors would otherwise replace each masked icon's ink with the canvas.
+  expect(await done.evaluate(el => getComputedStyle(el, "::after").backgroundColor)).not.toBe(box);
+  expect(await editor.locator("summary").evaluate(el => getComputedStyle(el, "::before").backgroundColor)).not.toBe(box);
+  expect(await editor.getByRole("link", { name: "brief" }).evaluate(el => getComputedStyle(el, "::after").backgroundColor)).not.toBe(box);
+});

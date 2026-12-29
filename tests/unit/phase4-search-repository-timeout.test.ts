@@ -40,7 +40,7 @@ describe("MariaDbKnowledgeSearchRepository timeout mapping", () => {
       document_id: "document-1", source_id: "source-1", workspace_id: "workspace-1",
       title: "Title", page_icon: null, source_name: "Notes", workspace_name: "Workspace",
       status: "ACTIVE", updated_at: new Date("2026-11-18T00:00:00Z"),
-      anchor_at: 0, markdown_length: [...snippet].length, snippet,
+      anchor_at: 0, snippet,
     }]);
     const repository = new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection);
 

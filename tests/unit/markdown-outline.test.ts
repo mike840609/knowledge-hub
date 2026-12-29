@@ -4,6 +4,13 @@ import { extractOutline } from "@/shared/markdown/outline";
 const doc = (...lines: string[]) => lines.join("\n");
 
 describe("extractOutline", () => {
+  it("recognizes Setext underlines with trailing blanks, in quotes and at the end of the file", () => {
+    for (const newline of ["\n", "\r\n", "\r"]) {
+      const text = ["> First", "> == \t", "", "Second", "-"].join(newline);
+      expect(extractOutline(text).map(h => h.text)).toEqual(["First", "Second"]);
+    }
+  });
+
   it("lists headings in reading order with relative levels", () => {
     const outline = extractOutline(doc("# Title", "", "## Setup", "", "### Install", "", "## Usage"));
     expect(outline.map(({ slug, text, depth, level }) => [slug, text, depth, level])).toEqual([

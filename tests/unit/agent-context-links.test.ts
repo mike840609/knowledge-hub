@@ -101,12 +101,11 @@ function serviceRepos(markdown: string, targets: string[]) {
     users: { upsertIdentity: vi.fn(), findById: vi.fn() },
     workspaceAccess: { requireWorkspaceRead: read, requireMembership: read },
     workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: A, lifecycleState: "ACTIVE" })) },
-    documents: { findById: vi.fn(async () => ({ id: A, sourceId: A, status: "ACTIVE" })) },
-    sourcePolicy: { findById: vi.fn(async () => ({ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" })) },
-    tree: { listBySource: vi.fn(async () => [{ id: A, sourceId: A, documentId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]) },
-    revisions: { findCurrent: vi.fn(async () => ({ id: A, revisionNo: 1, title: "A", markdown, createdAt: new Date() })) },
-    linkedEntries: { findByDocumentId: vi.fn(async () => null) },
-    reviewThreads: { listByDocument: vi.fn(async () => []) },
+    documents: { findByIds: vi.fn(async () => [{ id: A, sourceId: A, status: "ACTIVE" }]) },
+    sourcePolicy: { listByWorkspaceId: vi.fn(async () => [{ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" }]) },
+    tree: { listDocumentChains: vi.fn(async () => new Map([[A, [{ id: A, sourceId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]]])) },
+    revisions: { loadContextDocuments: vi.fn(async () => [document(markdown)]) },
+    reviewThreads: { listVisibleReferences: vi.fn(async () => []) },
     reviewComments: { listByThreads: vi.fn(async () => []) },
     links: {
       loadCatalog: vi.fn(async () => [{ documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() }]),
@@ -116,6 +115,26 @@ function serviceRepos(markdown: string, targets: string[]) {
 }
 
 describe("AgentContextService links", () => {
+  it("resolves against unselected documents without adding them or reporting them missing", async () => {
+    const r = serviceRepos("[[Present]] [[Absent]]", ["Present", "Absent"]);
+    vi.mocked(r.links.loadCatalog).mockResolvedValue([
+      { documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() },
+      { documentId: B, sourceId: A, title: "Present", sourcePath: null, createdAt: new Date() },
+    ]);
+    const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
+    expect(r.links.loadValidEdges).toHaveBeenCalledWith(A, [A]);
+    expect(result.linkCount).toBe(1);
+    expect(result.markdown.split("\n").filter(line => line.startsWith("Link: "))[0]).toContain('"to":"Absent"');
+  });
+
+  it("skips the catalog if none of the selected documents has valid links", async () => {
+    const r = serviceRepos("No links", []);
+    vi.mocked(r.links.loadValidEdges).mockResolvedValue([]);
+    const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
+    expect(r.links.loadCatalog).not.toHaveBeenCalled();
+    expect(result.linkCount).toBe(0);
+  });
+
   it("still copies a document that fits alone, saying the map was omitted", async () => {
     const r = serviceRepos("x".repeat(256 * 1024 - 2000), Array.from({ length: 40 }, (_, i) => `Missing ${i}`));
     const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
@@ -132,24 +151,7 @@ describe("AgentContextService links", () => {
   });
 
   it("emits the map for a single document with only broken links", async () => {
-    const caller = callerFromIdentity({ id: A, emp_id: "1", name: "Mike", org_code: "A" });
-    const read = vi.fn(async () => {});
-    const r = {
-      users: { upsertIdentity: vi.fn(), findById: vi.fn() },
-      workspaceAccess: { requireWorkspaceRead: read, requireMembership: read },
-      workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: A, lifecycleState: "ACTIVE" })) },
-      documents: { findById: vi.fn(async () => ({ id: A, sourceId: A, status: "ACTIVE" })) },
-      sourcePolicy: { findById: vi.fn(async () => ({ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" })) },
-      tree: { listBySource: vi.fn(async () => [{ id: A, sourceId: A, documentId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]) },
-      revisions: { findCurrent: vi.fn(async () => ({ id: A, revisionNo: 1, title: "A", markdown: "[[Missing]]", createdAt: new Date() })) },
-      linkedEntries: { findByDocumentId: vi.fn(async () => null) },
-      reviewThreads: { listByDocument: vi.fn(async () => []) },
-      reviewComments: { listByThreads: vi.fn(async () => []) },
-      links: {
-        loadCatalog: vi.fn(async () => [{ documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() }]),
-        loadValidEdges: vi.fn(async () => [{ documentId: A, links: [{ kind: "WIKI", target: "Missing", fragment: null, alias: null }] }]),
-      },
-    } as unknown as KnowledgeRepositories;
+    const r = serviceRepos("[[Missing]]", ["Missing"]);
     const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
     expect(result.markdown).toContain('"to":"Missing","toId":null,"missing":true');
     expect(result.linkCount).toBe(1);

@@ -19,7 +19,7 @@ import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
 import { NotFoundMessage } from "@/components/shell/not-found-message";
 import { contentOwnsTitle as ownsTitle } from "@/lib/authored-title";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
-import { extractOutline } from "@/shared/markdown/outline";
+import { readerOutline, remarkReaderParse } from "@/server/reader-markdown";
 
 export default async function KnowledgeDocumentPage({
   params,
@@ -121,7 +121,7 @@ export default async function KnowledgeDocumentPage({
 
   inspectorData.headingAliases = readHeadingAliases(selectedRevision.metadata.khHeadingAliasesV1);
   const initialNow = Date.now();
-  const viewer = (revision = selectedRevision) => <DocumentViewer metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={revision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
+  const viewer = (revision = selectedRevision) => <DocumentViewer readerParser={remarkReaderParse} metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={revision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
   if (canEdit && shell && explorer) {
     const { outline, standIn } = await editorOpening(selectedRevision.markdown);
     return <EditableDocument key={documentId} markdown={selectedRevision.markdown} metadata={selectedRevision.metadata}
@@ -161,7 +161,7 @@ export default async function KnowledgeDocumentPage({
       contentOwnsTitle={contentOwnsTitle}
       pageIcon={view.pageIcon}
       lock={view.lock}
-      outline={extractOutline(selectedRevision.markdown)}
+      outline={readerOutline(selectedRevision.markdown)}
     >
       <div className="kh-reading-column py-6">
         <TabTitle name={selectedRevision.title} />

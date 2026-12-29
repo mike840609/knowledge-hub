@@ -1,6 +1,16 @@
 import type { Workspace, WorkspaceInsert } from "../domain/workspace";
+import type { WorkspaceMembershipSource, WorkspaceRole } from "../domain/workspace-membership";
+
+export type WorkspaceLookup = { workspaceId: string } | { personal: true };
+export type WorkspaceAccessRow = {
+  workspace: Workspace;
+  role: WorkspaceRole | null;
+  membershipSource: WorkspaceMembershipSource | null;
+};
 
 export interface WorkspaceRepository {
+  /** A fresh workspace and this user's grant in the same read. */
+  findForAccess(userId: string, lookup: WorkspaceLookup): Promise<WorkspaceAccessRow | null>;
   findById(workspaceId: string): Promise<Workspace | null>;
   /** Exclusive lock for create-if-missing operations. */
   lockById(workspaceId: string): Promise<Workspace | null>;

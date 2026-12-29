@@ -23,7 +23,8 @@ vi.mock("@/components/knowledge/use-document-shortcuts", () => ({
   documentShortcutKey: (sourceId: string, documentId: string) => `${sourceId}:${documentId}`,
   useDocumentShortcuts: () => ({ shortcuts: { recent: [], favorites: [] }, update: () => {}, ready: true }),
 }));
-vi.mock("@/components/actions/action-registry", () => ({
+vi.mock("@/components/actions/action-registry", async importOriginal => ({
+  ...await importOriginal<typeof import("@/components/actions/action-registry")>(),
   actionsFor: () => [],
   matchActions: () => [],
   actionGroupLabels: {},

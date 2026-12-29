@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   backlinksTo,
+  buildDocumentGraph,
   buildLocalGraph,
   buildWorkspaceGraph,
   linkLookupKey,
   resolveEdges,
+  selectNeighbourhood,
 } from "@/modules/knowledge/domain/link-graph";
 import type { ExtractedLink } from "@/modules/knowledge/domain/document-links";
 import type { CatalogDocument } from "@/modules/knowledge/domain/link-resolution";
@@ -129,6 +131,58 @@ describe("buildWorkspaceGraph", () => {
 
   it("is empty for an empty workspace", () => {
     expect(buildWorkspaceGraph([], [])).toEqual({ nodes: [], edges: [], total: { documents: 0, edges: 0 }, truncated: null });
+  });
+});
+
+describe("buildDocumentGraph", () => {
+  it("matches the unbounded graph for both depths, including unresolved links, repeated edges and the local cap", () => {
+    const names = Array.from({ length: 80 }, (_, i) => `note-${i}`);
+    const catalog = ["focus", "hub", "alone", ...names].map((id) => doc(id));
+    const links = [
+      indexed("focus", wiki("HUB"), wiki("missing"), wiki("FOCUS")),
+      indexed("hub", wiki("Focus"), wiki("MISSING")),
+      ...[...names].reverse().map((name, i) => indexed(name, wiki("hub"), wiki(names[i % 5]), wiki("Hub"))),
+    ];
+    const edges = resolveEdges(catalog, links);
+    const graph = buildWorkspaceGraph(catalog, edges, { includeUnresolved: true, limit: Number.MAX_SAFE_INTEGER });
+    for (const id of ["focus", "hub", "note-1", "alone", "absent"]) {
+      for (const depth of [1, 2] as const) {
+        const expected = buildLocalGraph(graph, id, depth);
+        expect(buildDocumentGraph(catalog, edges, id, depth)).toEqual(expected);
+        expect(selectNeighbourhood(catalog, links, id, depth)).toEqual(expected.nodes.map(({ id, kind }) => ({ id, kind })));
+      }
+    }
+    expect(buildDocumentGraph(catalog, edges, "focus", 2).nodes).toHaveLength(60);
+  });
+
+  it("keeps same-spelling targets in their sources and resolves relative paths from each file", () => {
+    const catalog = [
+      doc("left", { sourcePath: "a/index.md" }), doc("right", { sourcePath: "b/index.md" }),
+      doc("one", { sourcePath: "a/view.md" }), doc("two", { sourcePath: "b/view.md" }),
+      doc("ours", { title: "Title" }), doc("theirs", { title: "Title", sourceId: "other" }),
+      doc("there", { sourceId: "other" }), doc("bridge"),
+    ];
+    const path: ExtractedLink = { ...wiki("view.md"), kind: "PATH" };
+    const links = [
+      indexed("left", wiki("Title"), path, wiki("Missing")),
+      indexed("right", wiki("Title"), path),
+      indexed("there", wiki("Title")),
+      indexed("bridge", wiki("missing.md")),
+      indexed("outside", wiki("left")),
+    ];
+    const edges = resolveEdges(catalog, links);
+    for (const origin of catalog) {
+      for (const depth of [1, 2] as const) {
+        const expected = buildDocumentGraph(catalog, edges, origin.documentId, depth);
+        expect(selectNeighbourhood(catalog, links, origin.documentId, depth)).toEqual(expected.nodes.map(({ id, kind }) => ({ id, kind })));
+      }
+    }
+    const ids = (focus: string, depth: 1 | 2) => selectNeighbourhood(catalog, links, focus, depth)
+      .filter(node => node.kind === "DOCUMENT").map(node => node.id);
+    expect(ids("there", 1)).toEqual(["there", "theirs"]);
+    expect(ids("right", 1)).toEqual(["right", "ours", "two"]);
+    expect(ids("left", 2)).toContain("bridge");
+    expect(ids("left", 2)).not.toContain("outside");
   });
 });
 

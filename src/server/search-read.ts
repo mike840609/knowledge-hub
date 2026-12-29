@@ -1,6 +1,6 @@
 import { recordOnboardingStep } from "@/server/onboarding-progress";
 import { notFound } from "next/navigation";
-import { sortSourcesByName } from "@/lib/knowledge-navigation";
+import { loadWorkspaceNavigation, loadWorkspaceSourceHeaders, loadWorkspaceState } from "./knowledge-read";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { KnowledgeSearchResult } from "@/modules/knowledge/application/knowledge-search-service";
 import { parseSearchFilters, hasSearchFilters, type SearchFilterInput } from "@/modules/knowledge/domain/search-filters";
@@ -39,11 +39,11 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   const { caller } = await services.establishTrustedCaller();
   let workspace: { name: string; type?: string };
   try {
-    const navigation = await services.workspaceAccess.navigation(caller);
+    const navigation = await loadWorkspaceNavigation(caller);
     const found = navigation.items.find((item) => item.id === workspaceId);
     if (!found) notFound();
     workspace = found;
-    const { actions } = await services.workspaceAccess.workspaceState(caller, workspaceId);
+    const { actions } = await loadWorkspaceState(caller, workspaceId);
     if (!actions.canSearch) notFound();
   } catch (error) {
     if (error instanceof DomainError && AUTHORIZATION_NOT_FOUND_CODES.includes(error.code)) notFound();
@@ -52,55 +52,41 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
 
   // The palette never displays filter choices or personal onboarding empty
   // states. Keep both workspace gates above, including personal ownership.
-  const sources = mode === "palette" ? [] : sortSourcesByName(
-    await services.queries.listSources(caller, workspaceId, { includeArchived: input.includeArchived }),
-  );
-  const base = { ...input, workspaceId, workspaceName: workspace.name, isPersonal: workspace.type === "PERSONAL", sources };
-  // Content presence matters only for an empty personal search, not every live query.
-  const emptyState = async () => mode === "page" && workspace.type === "PERSONAL"
-    ? { hasDocuments: (await services.queries.listDocumentSummaries(caller, workspaceId, { includeArchived: true })).length > 0 }
+  const isPersonal = workspace.type === "PERSONAL";
+  const emptyState = async () => mode === "page" && isPersonal
+    ? { hasDocuments: await services.queries.hasDocumentsIncludingArchived(caller, workspaceId) }
     : {};
-  try {
-    const filters = parseSearchFilters(input);
-    if (input.q.trim() === "" && !hasSearchFilters(filters) && !input.sourceId) return { ...base, ...await emptyState(), result: null, timedOut: false };
-    const result = await services.search.search(caller, {
-      ...input,
-      q: input.q,
-      scope: { kind: "workspace", workspaceId },
-      sourceId: input.sourceId,
-      includeArchived: input.includeArchived,
-      page: input.page,
-      ...(mode === "palette" ? { palette: true } : { countTotal: true }),
-    });
-    if (input.q.trim()) await recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search");
-    if (!result.hits.length) return { ...base, ...(!result.tooLong ? await emptyState() : {}), result, timedOut: false };
-    const grouped = new Map<string, string[]>();
-    for (const hit of result.hits) {
-      const ids = grouped.get(hit.sourceId) ?? [];
-      ids.push(hit.documentId);
-      grouped.set(hit.sourceId, ids);
-    }
-    const { locations, folders } = await services.unitOfWork.read(async ({ entries, tree }) => {
-      const locations = await entries.findByDocumentIds(result.hits.map(hit => hit.documentId));
-      const imported = new Set(locations.map(entry => entry.documentId));
-      const folders = new Map<string, string>();
-      for (const [sourceId, ids] of grouped) {
-        const chains = await tree.listChainsByDocumentIds(ids.filter(id => !imported.has(id)), sourceId);
-        for (const [id, chain] of chains) {
-          const path = chain.filter(node => node.nodeType === "FOLDER" && (input.includeArchived || node.status === "ACTIVE"))
-            .reverse().map(node => node.name).filter(Boolean).join(" › ");
-          if (path) folders.set(id, path);
-        }
+
+  async function loadResults() {
+    try {
+      const filters = parseSearchFilters(input);
+      if (input.q.trim() === "" && !hasSearchFilters(filters) && !input.sourceId) {
+        return { ...await emptyState(), result: null, timedOut: false };
       }
-      return { locations, folders };
-    });
-    const paths = new Map(locations.map(entry => [entry.documentId, entry.sourcePath]));
-    return { ...base, result: { ...result, hits: result.hits.map(hit => ({
-      ...hit, sourcePath: paths.get(hit.documentId), folderPath: folders.get(hit.documentId),
-    })) }, timedOut: false };
-  } catch (error) {
-    if (error instanceof ValidationError) return { ...base, result: null, timedOut: false, filterError: error.message };
-    if (error instanceof SearchTimeoutError) return { ...base, result: null, timedOut: true };
-    throw error;
+      const result = await services.search.search(caller, {
+        ...input,
+        scope: { kind: "workspace", workspaceId },
+        locations: "full",
+        ...(mode === "palette" ? { palette: true } : { countTotal: true }),
+      });
+      // A successful query can record progress while an empty page checks
+      // whether it should offer the first-document prompt.
+      const [presence] = await Promise.all([
+        !result.hits.length && !result.tooLong ? emptyState() : {},
+        input.q.trim() ? recordOnboardingStep(services.personalPreferences, caller, workspaceId, "search") : undefined,
+      ]);
+      return { ...presence, result, timedOut: false };
+    } catch (error) {
+      if (error instanceof ValidationError) return { result: null, timedOut: false, filterError: error.message };
+      if (error instanceof SearchTimeoutError) return { result: null, timedOut: true };
+      throw error;
+    }
   }
+
+  const [headers, results] = await Promise.all([
+    mode === "palette" ? [] : loadWorkspaceSourceHeaders(workspaceId, true),
+    loadResults(),
+  ]);
+  const sources = input.includeArchived ? headers : headers.filter(source => source.status === "ACTIVE");
+  return { ...input, workspaceId, workspaceName: workspace.name, isPersonal, sources, ...results };
 }

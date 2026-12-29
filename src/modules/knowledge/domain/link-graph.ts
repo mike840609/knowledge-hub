@@ -1,13 +1,12 @@
-import type { ExtractedLink, LinkKind } from "./document-links";
+import type { LinkKind } from "./document-links";
 import {
   buildLinkResolver,
   normalizeLinkKey,
   type CatalogDocument,
-  type LinkOrigin,
   type LinkResolution,
   type LinkResolver,
 } from "./link-resolution";
-import type { IndexedDocumentLinks } from "../ports/document-link-repository";
+import type { IndexedDocumentLinks, IndexedLink } from "../ports/document-link-repository";
 
 /** Bounds of a graph a browser can draw and a person can read (spec §10). */
 export const GRAPH_NODE_LIMIT = 1000;
@@ -25,16 +24,17 @@ export function linkLookupKey(kind: LinkKind, target: string): string {
 
 export type ResolvedEdge = {
   from: string;
-  link: ExtractedLink;
+  link: IndexedLink;
   resolution: LinkResolution;
 };
 
 /** Resolves every stored edge of the Workspace's documents. Edges of documents outside the catalog are dropped. */
-export function resolveEdges(catalog: readonly CatalogDocument[], indexed: readonly IndexedDocumentLinks[]): ResolvedEdge[] {
-  const resolver = buildLinkResolver(catalog);
-  const origins = new Map<string, LinkOrigin>(
-    catalog.map((document) => [document.documentId, { documentId: document.documentId, sourceId: document.sourceId, sourcePath: document.sourcePath }]),
-  );
+export function resolveEdges(
+  catalog: readonly CatalogDocument[],
+  indexed: readonly IndexedDocumentLinks[],
+  resolver: LinkResolver = buildLinkResolver(catalog),
+): ResolvedEdge[] {
+  const origins = new Map(catalog.map((document) => [document.documentId, document]));
   const edges: ResolvedEdge[] = [];
   for (const { documentId, links } of indexed) {
     const origin = origins.get(documentId);
@@ -72,8 +72,8 @@ export type GraphOptions = {
   limit?: number;
 };
 
-function unresolvedKey(edge: ResolvedEdge): string {
-  return `unresolved:${linkLookupKey(edge.link.kind, edge.link.target)}`;
+function unresolvedKey(link: IndexedLink): string {
+  return `unresolved:${linkLookupKey(link.kind, link.target)}`;
 }
 
 function compareNodes(left: GraphNode, right: GraphNode): number {
@@ -82,6 +82,56 @@ function compareNodes(left: GraphNode, right: GraphNode): number {
   const title = left.title.localeCompare(right.title);
   if (title !== 0) return title;
   return left.id < right.id ? -1 : left.id > right.id ? 1 : 0;
+}
+
+function compareEdges(left: GraphEdge, right: GraphEdge): number {
+  if (left.from !== right.from) return left.from < right.from ? -1 : 1;
+  return left.to < right.to ? -1 : left.to > right.to ? 1 : 0;
+}
+
+/** Keep degrees for ranking without computing totals or sorting the entire Workspace. */
+function collectGraph(catalog: readonly CatalogDocument[], edges: readonly ResolvedEdge[], options: GraphOptions) {
+  const nodes = new Map<string, GraphNode>();
+  for (const document of catalog) {
+    if (options.sourceId != null && document.sourceId !== options.sourceId) continue;
+    nodes.set(document.documentId, { id: document.documentId, kind: "DOCUMENT", title: document.title, sourceId: document.sourceId, inDegree: 0, outDegree: 0 });
+  }
+
+  const counts = new Map<string, GraphEdge>();
+  const bump = (from: string, to: string) => {
+    nodes.get(from)!.outDegree += 1;
+    nodes.get(to)!.inDegree += 1;
+    const key = `${from}\0${to}`;
+    const existing = counts.get(key);
+    if (existing) existing.count += 1;
+    else counts.set(key, { from, to, count: 1 });
+  };
+
+  for (const edge of edges) {
+    if (!nodes.has(edge.from)) continue;
+    if (edge.resolution.status === "RESOLVED") {
+      const to = edge.resolution.documentId;
+      if (to !== edge.from && nodes.has(to)) bump(edge.from, to);
+    } else if (options.includeUnresolved) {
+      const id = unresolvedKey(edge.link);
+      if (!nodes.has(id)) nodes.set(id, { id, kind: "UNRESOLVED", title: edge.link.target, sourceId: null, inDegree: 0, outDegree: 0 });
+      bump(edge.from, id);
+    }
+  }
+
+  return { nodes, graphEdges: [...counts.values()] };
+}
+
+/** Recount only the links that will actually be drawn after trimming a graph. */
+function recount(nodes: Map<string, GraphNode>, edges: readonly GraphEdge[]) {
+  for (const node of nodes.values()) {
+    node.inDegree = 0;
+    node.outDegree = 0;
+  }
+  for (const edge of edges) {
+    nodes.get(edge.from)!.outDegree += edge.count;
+    nodes.get(edge.to)!.inDegree += edge.count;
+  }
 }
 
 /**
@@ -96,7 +146,6 @@ export function buildWorkspaceGraph(
 ): WorkspaceGraph {
   const limit = options.limit ?? GRAPH_NODE_LIMIT;
   const includeOrphans = options.includeOrphans ?? true;
-  const includeUnresolved = options.includeUnresolved ?? false;
 
   // Whole-Workspace figures, before any filter.
   const wholePairs = new Set<string>();
@@ -105,49 +154,11 @@ export function buildWorkspaceGraph(
   }
   const total = { documents: catalog.length, edges: wholePairs.size };
 
-  const included = catalog.filter((document) => options.sourceId == null || document.sourceId === options.sourceId);
-  const nodes = new Map<string, GraphNode>();
-  for (const document of included) {
-    nodes.set(document.documentId, { id: document.documentId, kind: "DOCUMENT", title: document.title, sourceId: document.sourceId, inDegree: 0, outDegree: 0 });
-  }
-
-  const counts = new Map<string, GraphEdge>();
-  const bump = (from: string, to: string) => {
-    const key = `${from}\0${to}`;
-    const existing = counts.get(key);
-    if (existing) existing.count += 1;
-    else counts.set(key, { from, to, count: 1 });
-  };
-
-  for (const edge of edges) {
-    if (!nodes.has(edge.from)) continue;
-    if (edge.resolution.status === "RESOLVED") {
-      const to = edge.resolution.documentId;
-      if (to !== edge.from && nodes.has(to)) bump(edge.from, to);
-    } else if (includeUnresolved) {
-      const id = unresolvedKey(edge);
-      if (!nodes.has(id)) nodes.set(id, { id, kind: "UNRESOLVED", title: edge.link.target, sourceId: null, inDegree: 0, outDegree: 0 });
-      bump(edge.from, id);
-    }
-  }
-
-  let graphEdges = [...counts.values()];
-  const degrees = (list: readonly GraphEdge[]) => {
-    for (const node of nodes.values()) {
-      node.inDegree = 0;
-      node.outDegree = 0;
-    }
-    for (const edge of list) {
-      const from = nodes.get(edge.from);
-      const to = nodes.get(edge.to);
-      if (from) from.outDegree += edge.count;
-      if (to) to.inDegree += edge.count;
-    }
-  };
-  degrees(graphEdges);
-
+  const graph = collectGraph(catalog, edges, options);
+  const { nodes } = graph;
+  let { graphEdges } = graph;
   if (!includeOrphans) {
-    for (const [id, node] of [...nodes]) {
+    for (const [id, node] of nodes) {
       if (node.kind === "DOCUMENT" && node.inDegree + node.outDegree === 0) nodes.delete(id);
     }
   }
@@ -158,17 +169,24 @@ export function buildWorkspaceGraph(
     truncated = { shown: limit, total: kept.length };
     kept = kept.slice(0, limit);
     const keptIds = new Set(kept.map((node) => node.id));
-    for (const id of [...nodes.keys()]) if (!keptIds.has(id)) nodes.delete(id);
+    for (const id of nodes.keys()) if (!keptIds.has(id)) nodes.delete(id);
     graphEdges = graphEdges.filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to));
-    degrees(graphEdges);
+    recount(nodes, graphEdges);
     kept = [...nodes.values()].sort(compareNodes);
   }
 
-  const keptIds = new Set(kept.map((node) => node.id));
-  graphEdges = graphEdges
-    .filter((edge) => keptIds.has(edge.from) && keptIds.has(edge.to))
-    .sort((left, right) => (left.from === right.from ? (left.to < right.to ? -1 : 1) : left.from < right.from ? -1 : 1));
+  graphEdges.sort(compareEdges);
   return { nodes: kept, edges: graphEdges, total, truncated };
+}
+
+/** For a document view only the selected neighbourhood needs sorted edges. */
+export function buildDocumentGraph(
+  catalog: readonly CatalogDocument[], edges: readonly ResolvedEdge[], focusId: string, depth: 1 | 2,
+): LinkGraph {
+  const { nodes, graphEdges } = collectGraph(catalog, edges, { includeUnresolved: true });
+  const local = neighbourhood(nodes, graphEdges, focusId, depth, LOCAL_GRAPH_NODE_LIMIT);
+  local.edges.sort(compareEdges);
+  return local;
 }
 
 /**
@@ -178,43 +196,108 @@ export function buildWorkspaceGraph(
  */
 export function buildLocalGraph(graph: LinkGraph, focusId: string, depth: 1 | 2 = 1, limit = LOCAL_GRAPH_NODE_LIMIT): LinkGraph {
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const focus = byId.get(focusId);
-  if (!focus) return { nodes: [], edges: [] };
+  return neighbourhood(byId, graph.edges, focusId, depth, limit);
+}
 
-  const neighbours = new Map<string, Set<string>>();
-  const link = (from: string, to: string) => {
-    if (!neighbours.has(from)) neighbours.set(from, new Set());
-    neighbours.get(from)!.add(to);
-  };
-  for (const edge of graph.edges) {
-    link(edge.from, edge.to);
-    link(edge.to, edge.from);
+/** The picker needs the order and the local cap, without drawing the graph.
+ * Count every link for ranking, including repeats. Only the frontier needs
+ * distinct neighbours. A missing target can bridge two notes at depth two. */
+export function selectNeighbourhood(
+  catalog: readonly CatalogDocument[], indexed: readonly IndexedDocumentLinks[], focusId: string, depth: 1 | 2,
+): Pick<GraphNode, "id" | "kind">[] {
+  type Node = GraphNode & { adjacent: string[]; origin: CatalogDocument | null };
+  const nodes = new Map<string, Node>();
+  for (const doc of catalog) {
+    nodes.set(doc.documentId, {
+      id: doc.documentId, kind: "DOCUMENT", title: doc.title, sourceId: doc.sourceId,
+      inDegree: 0, outDegree: 0, adjacent: [], origin: doc,
+    });
   }
+  if (!nodes.has(focusId)) return [];
+  const resolver = buildLinkResolver(catalog);
+  const resolve = (link: IndexedLink, origin: CatalogDocument): Node => {
+    const result = resolver.resolve(link, origin);
+    if (result.status === "RESOLVED") return nodes.get(result.documentId)!;
+    const id = unresolvedKey(link);
+    let missing = nodes.get(id);
+    if (!missing) {
+      missing = { id, kind: "UNRESOLVED", title: link.target, sourceId: null, inDegree: 0, outDegree: 0, adjacent: [], origin: null };
+      nodes.set(id, missing);
+    }
+    return missing;
+  };
+
+  // Only identical wiki spellings in the same source share a resolution.
+  // A relative path always depends on the file it was written in.
+  const wikiTargets = new Map<string, Map<string, Node>>();
+  for (const { documentId, links } of indexed) {
+    const from = nodes.get(documentId);
+    if (!from?.origin) continue;
+    const source = from.origin.sourceId;
+    let targets = wikiTargets.get(source);
+    if (!targets) {
+      targets = new Map();
+      wikiTargets.set(source, targets);
+    }
+    for (const link of links) {
+      let to = link.kind === "WIKI" ? targets.get(link.target) : undefined;
+      if (!to) {
+        to = resolve(link, from.origin);
+        if (link.kind === "WIKI") targets.set(link.target, to);
+      }
+      if (from === to) continue;
+      from.outDegree += 1;
+      to.inDegree += 1;
+      from.adjacent.push(to.id);
+      to.adjacent.push(from.id);
+    }
+  }
+  const selected = orderedNeighbourhood(nodes, focusId, depth, LOCAL_GRAPH_NODE_LIMIT, (layer, add) => {
+    for (const id of layer) for (const adjacent of nodes.get(id)!.adjacent) add(adjacent);
+  });
+  return selected.map(({ id, kind }) => ({ id, kind }));
+}
+
+function orderedNeighbourhood(
+  byId: ReadonlyMap<string, GraphNode>, focusId: string, depth: 1 | 2, limit: number,
+  expand: (layer: ReadonlySet<string>, add: (id: string) => void) => void,
+): GraphNode[] {
+  const focus = byId.get(focusId);
+  if (!focus) return [];
 
   const included = [focus];
   const seen = new Set([focusId]);
-  let layer = [focusId];
-  for (let distance = 1; distance <= depth && included.length < limit; distance += 1) {
+  let layer = new Set([focusId]);
+  for (let distance = 1; distance <= depth && included.length < limit && layer.size > 0; distance += 1) {
     const next = new Set<string>();
-    for (const id of layer) for (const neighbour of neighbours.get(id) ?? []) if (!seen.has(neighbour)) next.add(neighbour);
+    expand(layer, id => { if (!seen.has(id)) next.add(id); });
     const ordered = [...next].map((id) => byId.get(id)!).filter(Boolean).sort(compareNodes);
+    layer = new Set();
     for (const node of ordered) {
       if (included.length >= limit) break;
       seen.add(node.id);
+      layer.add(node.id);
       included.push(node);
     }
-    layer = ordered.filter((node) => seen.has(node.id)).map((node) => node.id);
   }
 
-  const ids = new Set(included.map((node) => node.id));
-  const edges = graph.edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to));
-  // Degrees within the neighbourhood, so a node's size means "links shown here".
-  const local = included.map((node) => ({ ...node, inDegree: 0, outDegree: 0 }));
-  const localById = new Map(local.map((node) => [node.id, node]));
-  for (const edge of edges) {
-    localById.get(edge.from)!.outDegree += edge.count;
-    localById.get(edge.to)!.inDegree += edge.count;
-  }
+  return included;
+}
+
+function neighbourhood(
+  byId: ReadonlyMap<string, GraphNode>, graphEdges: readonly GraphEdge[], focusId: string, depth: 1 | 2, limit: number,
+): LinkGraph {
+  const included = orderedNeighbourhood(byId, focusId, depth, limit, (layer, add) => {
+    for (const { from, to } of graphEdges) {
+      if (layer.has(from)) add(to);
+      if (layer.has(to)) add(from);
+    }
+  });
+  if (!included.length) return { nodes: [], edges: [] };
+  const seen = new Set(included.map(node => node.id));
+  const edges = graphEdges.filter((edge) => seen.has(edge.from) && seen.has(edge.to));
+  const local = included.map((node) => ({ ...node }));
+  recount(new Map(local.map((node) => [node.id, node])), edges);
   return { nodes: local, edges };
 }
 

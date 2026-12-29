@@ -1,3 +1,6 @@
+import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
+import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
+import { neighbourhoodSelection } from "@/modules/knowledge/domain/agent-context";
 import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
@@ -5,7 +8,7 @@ import { LINK_EXTRACTOR_VERSION, extractDocumentLinks } from "@/modules/knowledg
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import {
   resetLinkOwner, hubDocument,
-  linkOwner,
+  linkCaller, linkOwner,
   managedDocument,
   provisionLinkDatabase,
   reviseHubDocument,
@@ -214,15 +217,83 @@ describe("DocumentLinkRepository", () => {
     expect(loaded[0].links.map((link) => link.target)).toEqual(["A"]);
   });
 
-  it("loads current Markdown only for documents of the given Workspace", async () => {
+  it("matches local graph selection including incoming links and two-hop paths", async () => {
+    const scope = await setupLinkScope(pool);
+    const focus = await hubDocument(pool, scope, "Focus", "[[Guide]] [[Missing]]");
+    const inbound = await hubDocument(pool, scope, "Read me", "[[Focus]]");
+    await managedDocument(pool, scope, "docs/guide.md", "Guide", "[Next](next.md)");
+    const next = await managedDocument(pool, scope, "docs/next.md", "Next", "Here");
+    const foreign = await hubDocument(pool, await setupLinkScope(pool, { foreign: true }), "Focus", "[[Guide]]");
+    const picker = new AgentContextService(uow());
+    const links = new KnowledgeLinkServiceImpl(uow());
+
+    for (const depth of [1, 2] as const) {
+      const view = await links.getLocalGraph(linkCaller, focus.documentId, { depth });
+      const { choices, neighbourhood } = await picker.loadPicker(linkCaller, scope.workspaceId, focus.documentId, depth);
+      expect(neighbourhood).toEqual(neighbourhoodSelection(view.nodes, new Set(choices.map(row => row.documentId))));
+      expect(neighbourhood?.ids).toContain(inbound.documentId);
+      expect(neighbourhood?.ids.includes(next.documentId)).toBe(depth === 2);
+    }
+    const other = await picker.loadPicker(linkCaller, scope.workspaceId, foreign.documentId, 2);
+    expect(other.neighbourhood).toBeNull();
+    expect(other.choices.map(choice => choice.documentId)).not.toContain(foreign.documentId);
+  });
+
+  it("checks only the requested sources and prepares a mixed selection in input order", async () => {
+    const scope = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    const a = await hubDocument(pool, scope, "A", "[[B]]");
+    const b = await managedDocument(pool, scope, "weekly/report.md", "B", "[[A]]");
+    const select = (sourceIds: string[]) => uow().read(r => r.sourcePolicy.listByWorkspaceId(scope.workspaceId, { sourceIds }));
+    expect(await select([])).toEqual([]);
+    expect((await select([scope.managedSourceId, other.hubSourceId])).map(p => p.id)).toEqual([scope.managedSourceId]);
+    const service = new AgentContextService(uow());
+    const ids = [b.documentId, a.documentId];
+    const out = await service.build(linkCaller, scope.workspaceId, ids);
+    expect(out.markdown).toContain("weekly/report.md");
+    expect(out.linkCount).toBe(2);
+    const provenance = out.markdown.split("\n").filter(s => s.startsWith("Provenance: "));
+    expect(provenance.map(line => JSON.parse(line.slice("Provenance: ".length)).documentId)).toEqual(ids);
+    await pool.query("UPDATE knowledge_sources SET status='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE id=?", [linkOwner.id, scope.managedSourceId]);
+    await expect(service.build(linkCaller, scope.workspaceId, ids)).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+  });
+
+  it("restricts valid outgoing links to selected origins within the workspace", async () => {
+    const scope = await setupLinkScope(pool);
+    const other = await setupLinkScope(pool, { foreign: true });
+    const selected = await hubDocument(pool, scope, "Selected", "[[B]] [[A]] [[A]]");
+    const stale = await hubDocument(pool, scope, "Stale", "[[Old]]");
+    await hubDocument(pool, scope, "Omitted", "[[Private]]");
+    const foreign = await hubDocument(pool, other, "Foreign", "[[Other]]");
+    await pool.query("UPDATE knowledge_link_index SET extractor_version=0 WHERE document_id=?", [stale.documentId]);
+
+    const load = (ids: string[]) => uow().run(r => r.links.loadValidEdges(scope.workspaceId, ids));
+    expect(await load([])).toEqual([]);
+    const rows = await load([foreign.documentId, selected.documentId, stale.documentId]);
+    expect(rows.map(row => row.documentId)).toEqual([selected.documentId]);
+    expect(rows[0].links.map(link => link.target)).toEqual(["B", "A", "A"]);
+  });
+
+  it("reads only the requested backlink line of current documents in the given Workspace", async () => {
     const scope = await setupLinkScope(pool);
     const other = await setupLinkScope(pool, { foreign: true });
     expect(scope.workspaceId).not.toBe(other.workspaceId);
-    const mine = await hubDocument(pool, scope, "Mine", "my body");
+    const mine = await hubDocument(pool, scope, "Mine", "Opening\r\n\r\n相關資料 [[筆記]] 🦆\r\nLast.");
+    const next = await hubDocument(pool, scope, "Next", "First\nLast [[Line]]");
+    const short = await hubDocument(pool, scope, "Short", "Do not return this last line.");
     const theirs = await hubDocument(pool, other, "Theirs", "their body");
-    const loaded = await uow().run((repositories) => repositories.links.loadCurrentMarkdown(scope.workspaceId, [mine.documentId, theirs.documentId]));
-    expect([...loaded]).toEqual([[mine.documentId, "my body"]]);
-    expect((await uow().run((repositories) => repositories.links.loadCurrentMarkdown(scope.workspaceId, []))).size).toBe(0);
+    const loaded = await uow().run((repositories) => repositories.links.loadBacklinkLines(scope.workspaceId, [
+      { documentId: mine.documentId, firstLine: 3 },
+      { documentId: next.documentId, firstLine: 2 },
+      { documentId: short.documentId, firstLine: 3 },
+      { documentId: theirs.documentId, firstLine: 1 },
+    ]));
+    expect(loaded).toEqual(new Map([
+      [mine.documentId, "相關資料 [[筆記]] 🦆"],
+      [next.documentId, "Last [[Line]]"],
+      [short.documentId, ""],
+    ]));
+    expect((await uow().run((repositories) => repositories.links.loadBacklinkLines(scope.workspaceId, []))).size).toBe(0);
   });
 });
 

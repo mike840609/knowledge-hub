@@ -5,15 +5,36 @@ import type { WorkspaceUnitOfWork, WorkspaceRepositories } from "@/modules/works
 import type { PersonalStore } from "@/modules/personal/ports/personal-store";
 const caller = callerFromIdentity({ id: "owner", emp_id: "EMP", name: "Owner", org_code: "ORG" });
 function fixture(overrides: Record<string, unknown> = {}, membership: string | null = "OWNER") {
-  const store = { get: vi.fn().mockResolvedValue(null), list: vi.fn(), listFavorites: vi.fn(), put: vi.fn().mockResolvedValue(true) };
+  const store = { get: vi.fn().mockResolvedValue(null), getMany: vi.fn().mockResolvedValue([]), list: vi.fn(), listFavorites: vi.fn(), put: vi.fn().mockResolvedValue(true) };
   const repositories = {
-    workspaces: { findById: vi.fn().mockResolvedValue({ workspaceType: "PERSONAL", lifecycleState: "ACTIVE", personalOwnerUserId: "owner", ...overrides }) },
-    workspaceMemberships: { find: vi.fn().mockResolvedValue(membership ? { role: membership, membershipSource: "SYSTEM_PERSONAL" } : null) },
+    workspaces: { findForAccess: vi.fn().mockResolvedValue({
+      workspace: { id: "mine", workspaceType: "PERSONAL", lifecycleState: "ACTIVE", personalOwnerUserId: "owner", ...overrides },
+      role: membership, membershipSource: membership ? "SYSTEM_PERSONAL" : null,
+    }) },
   } as unknown as WorkspaceRepositories;
   const uow: WorkspaceUnitOfWork = { run: async (work) => work(repositories), read: async (work) => work(repositories) };
-  return { store, service: new PersonalPreferencesService(store as PersonalStore, uow) };
+  return { repositories, store, service: new PersonalPreferencesService(store as PersonalStore, uow) };
 }
 describe("personal preference persistence boundary", () => {
+  it("authorizes a batch once and keeps requested key order, missing values and deletion versions", async () => {
+    const { repositories, store, service } = fixture();
+    const deleted = { key: "prefs:onboarding", value: null, version: 4, updatedAt: "today" };
+    const saved = { key: "prefs:freshness", value: { thresholdDays: 14 }, version: 2, updatedAt: "today" };
+    const keys = [saved.key, "prefs:onboarding-read", deleted.key];
+    store.getMany.mockResolvedValue([deleted, saved]);
+    expect(await service.getMany(caller, "mine", keys)).toEqual([
+      saved, { key: keys[1], value: null, version: 0, updatedAt: "" }, deleted,
+    ]);
+    expect(store.getMany).toHaveBeenCalledExactlyOnceWith("owner", "mine", keys);
+    expect(repositories.workspaces.findForAccess).toHaveBeenCalledExactlyOnceWith("owner", { workspaceId: "mine" });
+    expect(store.get).not.toHaveBeenCalled();
+  });
+  it("rejects a batch with any unrelated key or a missing grant before storage", async () => {
+    const { store, service } = fixture({}, null);
+    await expect(service.getMany(caller, "mine", ["prefs:freshness", "draft:new"])).rejects.toMatchObject({ code: "INVALID_REQUEST" });
+    await expect(service.getMany(caller, "mine", ["prefs:freshness"])).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+    expect(store.getMany).not.toHaveBeenCalled();
+  });
   it("returns the first-write version and scopes storage to the trusted owner", async () => {
     const { service, store } = fixture();
     expect(await service.get(caller, "mine", "prefs:onboarding")).toMatchObject({ value: null, version: 0 });

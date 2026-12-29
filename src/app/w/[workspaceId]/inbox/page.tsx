@@ -1,3 +1,4 @@
+import { loadWorkspaceState } from "@/server/knowledge-read";
 import { notFound } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { InboxActivityView } from "@/components/knowledge/inbox-activity-view";
@@ -10,7 +11,7 @@ export default async function InboxPage({ params }: { params: Promise<{ workspac
   const { workspaceId } = await params;
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
-  const state = await services.workspaceAccess.workspaceState(caller, workspaceId);
+  const state = await loadWorkspaceState(caller, workspaceId);
   if (state.workspace.type !== "PERSONAL") notFound();
   return <InboxActivityView workspaceId={workspaceId} />;
 }

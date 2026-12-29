@@ -1,5 +1,6 @@
 import { documentPath } from "@/lib/hub-paths";
 import { cache } from "react";
+import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { sortSourcesByName } from "@/lib/knowledge-navigation";
 import { isHiddenReadFailure } from "./read-errors";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
@@ -112,6 +113,15 @@ export type KnowledgeExplorerModel = {
   includeArchived: boolean;
 };
 
+// Share the layout's reads within one React render. Key both by the trusted
+// caller so a page can still check visibility before requesting capabilities.
+// The application services that read content authorize each query separately.
+export const loadWorkspaceNavigation = cache((caller: CallerContext) =>
+  applicationServices().workspaceAccess.navigation(caller));
+
+export const loadWorkspaceState = cache((caller: CallerContext, workspaceId: string) =>
+  applicationServices().workspaceAccess.workspaceState(caller, workspaceId));
+
 /**
  * Task 2 read models: Workspace-scoped resolvers. Trusted caller identity
  * comes from the provider; route IDs are navigation scope only. Inaccessible
@@ -127,9 +137,8 @@ export const getWorkspaceShellModel = cache(async (
   // Both reads authorize this caller themselves; the access read is discarded if
   // the navigation list shows no such workspace.
   const [navigation, accessResult] = await Promise.all([
-    services.workspaceAccess.navigation(caller),
-    services.workspaceAccess
-      .workspaceState(caller, workspaceId)
+    loadWorkspaceNavigation(caller),
+    loadWorkspaceState(caller, workspaceId)
       .then((access) => ({ access }))
       .catch((error: unknown) => ({ error })),
   ]);
@@ -149,7 +158,7 @@ export const getWorkspaceShellModel = cache(async (
   };
 });
 
-const loadWorkspaceSourceHeaders = cache(async (workspaceId: string, includeArchived: boolean): Promise<SourceView[]> => {
+export const loadWorkspaceSourceHeaders = cache(async (workspaceId: string, includeArchived: boolean): Promise<SourceView[]> => {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
   return sortSourcesByName(await services.queries.listSources(caller, workspaceId, { includeArchived }));
@@ -171,19 +180,20 @@ const loadKnowledgeExplorerModel = cache(async (
   workspaceId: string,
   sourceId: string,
   includeArchived: boolean,
+  pathToDocumentId?: string,
 ): Promise<KnowledgeExplorerModel | null> => {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
   try {
     // Each call authorizes the caller on its own and needs only the route ids, so
     // none waits for another; the checks below still run in their original order.
-    const [workspaces, source, sources, tree] = await Promise.all([
-      services.workspaces.listWorkspaces(caller),
+    const [navigation, source, sources, tree] = await Promise.all([
+      loadWorkspaceNavigation(caller),
       services.queries.getSource(caller, sourceId, { includeArchived }),
       loadWorkspaceSourceHeaders(workspaceId, includeArchived),
-      services.queries.listTree(caller, sourceId, { includeArchived }),
+      services.queries.listTree(caller, sourceId, { includeArchived, pathToDocumentId }),
     ]);
-    if (!workspaces.some((workspace) => workspace.id === workspaceId)) return null;
+    if (!navigation.items.some((workspace) => workspace.id === workspaceId)) return null;
     if (source.workspaceId !== workspaceId) return null;
     if (!sources.some((candidate) => candidate.id === sourceId)) return null;
     // Source headers are cheap; only the current source's tree enters the initial payload.
@@ -198,9 +208,9 @@ const loadKnowledgeExplorerModel = cache(async (
 export function getKnowledgeExplorerModel(
   workspaceId: string,
   sourceId: string,
-  input: { includeArchived?: boolean; includeCollections?: boolean } = {},
+  input: { includeArchived?: boolean; includeCollections?: boolean; pathToDocumentId?: string } = {},
 ): Promise<KnowledgeExplorerModel | null> {
-  return loadKnowledgeExplorerModel(workspaceId, sourceId, input.includeArchived ?? false);
+  return loadKnowledgeExplorerModel(workspaceId, sourceId, input.includeArchived ?? false, input.pathToDocumentId);
 }
 
 /**

@@ -150,6 +150,26 @@ function remount(onSubmit?: (body: string) => Promise<void>) {
   renderForm(onSubmit);
 }
 
+test("cancelling an input method candidate leaves the comment and its rail open", () => {
+  const onCancel = vi.fn();
+  const closeRail = vi.fn();
+  act(() => {
+    root = createRoot(host);
+    root.render(<aside onKeyDown={closeRail}><ReviewReplyForm label="Add comment" onSubmit={async () => {}} onCancel={onCancel} cancelOnEscape /></aside>);
+  });
+  const textarea = host.querySelector("textarea")!;
+  for (const composing of [{ isComposing: true }, { keyCode: 229 }]) {
+    const key = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...composing });
+    act(() => { textarea.dispatchEvent(key); });
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(closeRail).not.toHaveBeenCalled();
+    expect(key.defaultPrevented).toBe(false);
+  }
+  act(() => { textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); });
+  expect(onCancel).toHaveBeenCalledOnce();
+  expect(closeRail).not.toHaveBeenCalled();
+});
+
 test("an unsent reply survives the form going away and comes back open", () => {
   sessionStorage.clear();
   renderForm();

@@ -1,7 +1,7 @@
 import type { TreeChainNode } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
-import type { CurrentRevisionSummary, DocumentSummary, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { ContextInventory, CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
 import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
@@ -18,6 +18,7 @@ function mapNode(row: DbRow): KnowledgeTreeNode {
 function mapDocumentSummary(row: DbRow): DocumentSummary {
   return {
     documentId: String(row.document_id), sourceId: String(row.source_id),
+    ...(row.source_path == null ? {} : { sourcePath: String(row.source_path) }),
     ...(row.empty_revision_id ? { emptyRevisionId: String(row.empty_revision_id) } : {}),
     ...untitledOf(row),
     title: asRequiredString(row.title, "document summary title"), updatedAt: asDate(row.updated_at),
@@ -36,10 +37,82 @@ function placeholders(count: number): string {
   return Array(count).fill("?").join(", ");
 }
 
+// Anchor and walk inside the same source. Both the share check and the
+// breadcrumb need the same bounded chain through potentially archived folders.
+function documentChains(documents: readonly DocumentLocation[]) {
+  const grouped = new Map<string, string[]>();
+  for (const { sourceId, documentId } of documents) {
+    const ids = grouped.get(sourceId) ?? [];
+    ids.push(documentId);
+    grouped.set(sourceId, ids);
+  }
+  const sources = [...grouped];
+  return {
+    sql: `WITH RECURSIVE chains (root, id, parent_id, source_id, node_type, status, name, depth) AS (
+      SELECT n.document_id, n.id, n.parent_id, n.source_id, n.node_type, n.status, n.name, 0
+      FROM knowledge_tree_nodes n
+      WHERE ${sources.map(([, ids]) => `(n.document_id IN (${placeholders(ids.length)}) AND n.source_id = ?)`).join(" OR ")}
+      UNION ALL
+      SELECT chains.root, parent.id, parent.parent_id, parent.source_id, parent.node_type, parent.status, parent.name, chains.depth + 1
+      FROM knowledge_tree_nodes parent JOIN chains ON parent.id = chains.parent_id
+      WHERE parent.source_id = chains.source_id AND chains.depth < ?
+    )`,
+    params: [...sources.flatMap(([sourceId, ids]) => [...ids, sourceId]), MAX_TREE_CHAIN_LENGTH - 1],
+  };
+}
+
 export class MariaDbTreeRepository implements TreeRepository {
   constructor(private readonly connection: QueryConnection) {}
 
-  async listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors = false): Promise<DocumentSummary[]> {
+  async loadContextInventory(workspaceId: string, includeCatalog: boolean): Promise<ContextInventory> {
+    // Sorting the joined TEXT paths in MariaDB creates a disk temporary table.
+    // The picker already needs every title for instant local filtering. Sort
+    // those rows here, keeping DATETIME(6) precision (Date loses microseconds)
+    // and the same UUIDv7 tie break as ORDER BY r.created_at DESC, d.id ASC.
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT d.id AS document_id, d.source_id, r.title, s.name AS source_name, e.source_path,
+              ${includeCatalog ? "d.created_at," : ""}
+              CAST(r.created_at AS CHAR) AS edited_at
+       FROM knowledge_documents d
+       JOIN knowledge_sources s ON s.id = d.source_id
+       JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       LEFT JOIN source_entries e ON e.source_id = s.id AND e.document_id = d.id
+       WHERE s.workspace_id = ? AND s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND n.status = 'ACTIVE'`,
+      [workspaceId],
+    );
+    rows.sort((a, b) => {
+      if (a.edited_at !== b.edited_at) return String(a.edited_at) > String(b.edited_at) ? -1 : 1;
+      return String(a.document_id) < String(b.document_id) ? -1 : String(a.document_id) > String(b.document_id) ? 1 : 0;
+    });
+    const choices = rows.map(row => ({
+      documentId: String(row.document_id), sourceId: String(row.source_id),
+      title: asRequiredString(row.title, "context title"),
+      sourceName: asRequiredString(row.source_name, "context source name"),
+      sourcePath: row.source_path == null ? null : String(row.source_path),
+    }));
+    if (!includeCatalog) return { choices };
+    return { choices, catalog: choices.map((choice, i) => ({ ...choice, createdAt: asDate(rows[i].created_at) })) };
+  }
+
+  // Same joins as the archived-inclusive inventory. Empty-state prompts
+  // need just one match, with no snippets, metadata or ordering.
+  async hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean> {
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT 1
+       FROM knowledge_documents d
+       JOIN knowledge_sources s ON s.id = d.source_id
+       JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       WHERE s.workspace_id = ?
+       LIMIT 1`,
+      [workspaceId],
+    );
+    return rows.length > 0;
+  }
+
+  async listDocumentsByWorkspace(workspaceId: string, options: DocumentSummaryOptions): Promise<DocumentSummary[]> {
+    const { includeArchived, excludeArchivedAncestors, includeSourcePaths } = options;
     // Sidebar shortcuts must follow the same archived-ancestor rule as the document tree.
     // Keep this opt-in so existing workspace summary projections retain their contract.
     const filterAncestors = excludeArchivedAncestors && !includeArchived;
@@ -51,15 +124,20 @@ export class MariaDbTreeRepository implements TreeRepository {
       SELECT child.id, child.source_id FROM knowledge_tree_nodes child
       JOIN hidden_nodes parent ON child.parent_id = parent.id AND child.source_id = parent.source_id
     )` : "";
+    // uq_entries_source_document gives at most one path per row. Archived
+    // documents kept for an existing draft must not gain a source path.
+    const locations = includeSourcePaths ? `LEFT JOIN source_entries e ON e.source_id = s.id AND e.document_id = d.id
+        AND s.status = 'ACTIVE' AND d.status = 'ACTIVE'` : "";
     const rows = await this.connection.query<DbRow[]>(
       `${hidden} SELECT d.id AS document_id, d.source_id, r.title, r.created_at AS updated_at, d.page_icon, ${UNTITLED_COLUMNS},
               CASE WHEN s.ownership = 'HUB_MANAGED' AND d.page_icon IS NULL AND OCTET_LENGTH(r.markdown) = 0
                 AND JSON_LENGTH(JSON_REMOVE(r.metadata, '$.khHeadingAliasesV1')) = 0 THEN r.id END AS empty_revision_id,
-              s.ownership, s.status AS source_status, d.status
+              s.ownership, s.status AS source_status, d.status${includeSourcePaths ? ", e.source_path" : ""}
        FROM knowledge_documents d
        JOIN knowledge_sources s ON s.id = d.source_id
        JOIN knowledge_tree_nodes n ON n.document_id = d.id AND n.source_id = s.id
        JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       ${locations}
        WHERE s.workspace_id = ? AND (? = 1 OR (s.status = 'ACTIVE' AND d.status = 'ACTIVE' AND n.status = 'ACTIVE'))
        ${filterAncestors ? "AND NOT EXISTS (SELECT 1 FROM hidden_nodes hidden WHERE hidden.id = n.id)" : ""}
        ORDER BY r.created_at DESC, d.id ASC`, [...(filterAncestors ? [workspaceId] : []), workspaceId, includeArchived ? 1 : 0],
@@ -135,15 +213,18 @@ export class MariaDbTreeRepository implements TreeRepository {
    * ordering (10.11.5+). A different id format or an older server could sort
    * `id` differently, so revisit the tie-break before either changes.
    */
-  async listBySource(sourceId: string): Promise<TreeViewNode[]> {
+  async listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]> {
+    const path = pathToDocumentId === undefined ? null : documentChains([{ documentId: pathToDocumentId, sourceId }]);
     const rows = await this.connection.query<DbRow[]>(
-      `SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
+      `${path?.sql ?? ""}
+       SELECT n.*, r.title AS title, ${UNTITLED_COLUMNS}, d.page_icon AS document_page_icon, d.status AS document_status, d.current_revision_id AS document_current_revision_id
        FROM knowledge_tree_nodes n
        LEFT JOIN knowledge_documents d ON d.id = n.document_id AND d.source_id = n.source_id
        LEFT JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
 
-       WHERE n.source_id = ? ORDER BY n.parent_id, n.position, n.id`,
-      [sourceId],
+       WHERE n.source_id = ?${path ? " AND n.id IN (SELECT id FROM chains)" : ""}
+       ORDER BY n.parent_id, n.position, n.id`,
+      [...(path?.params ?? []), sourceId],
     );
     return rows.map((row) => ({ ...mapNode(row), ...untitledOf(row), title: row.title === null ? null : String(row.title), pageIcon: row.document_page_icon === null || row.document_page_icon === undefined ? null : String(row.document_page_icon), documentStatus: row.document_status === null ? null : String(row.document_status) as "ACTIVE" | "ARCHIVED", currentRevisionId: row.document_current_revision_id === null || row.document_current_revision_id === undefined ? null : String(row.document_current_revision_id) }));
   }
@@ -242,21 +323,17 @@ export class MariaDbTreeRepository implements TreeRepository {
   }
 
   async listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>> {
+    return this.listDocumentChains(documentIds.map(documentId => ({ documentId, sourceId })));
+  }
+
+  async listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>> {
     const chains = new Map<string, TreeChainNode[]>();
-    for (let start = 0; start < documentIds.length; start += DOCUMENT_ID_CHUNK) {
-      const batch = documentIds.slice(start, start + DOCUMENT_ID_CHUNK);
+    for (let start = 0; start < documents.length; start += DOCUMENT_ID_CHUNK) {
+      const query = documentChains(documents.slice(start, start + DOCUMENT_ID_CHUNK));
       const rows = await this.connection.query<DbRow[]>(
-        `WITH RECURSIVE chains (root, id, parent_id, source_id, node_type, status, name, depth) AS (
-           SELECT n.document_id, n.id, n.parent_id, n.source_id, n.node_type, n.status, n.name, 0
-           FROM knowledge_tree_nodes n
-           WHERE n.document_id IN (${placeholders(batch.length)}) AND n.source_id = ?
-           UNION ALL
-           SELECT chains.root, parent.id, parent.parent_id, parent.source_id, parent.node_type, parent.status, parent.name, chains.depth + 1
-           FROM knowledge_tree_nodes parent JOIN chains ON parent.id = chains.parent_id
-           WHERE parent.source_id = ? AND chains.depth < ?
-         )
+        `${query.sql}
          SELECT root, id, parent_id, source_id, node_type, status, name FROM chains ORDER BY root, depth`,
-        [...batch, sourceId, sourceId, MAX_TREE_CHAIN_LENGTH - 1],
+        query.params,
       );
       for (const row of rows) {
         const root = String(row.root);

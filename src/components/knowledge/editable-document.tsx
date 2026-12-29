@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { documentViewPath } from "@/lib/hub-paths";
 import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
@@ -61,6 +61,16 @@ type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" 
 
 let editorLoaded = false;
 
+function hasTitle(value: unknown): value is string {
+  return typeof value === "string" && !!value.trim();
+}
+
+function resolveEditorTitle(value: DocumentContent, metadataTitle: unknown) {
+  return hasTitle(metadataTitle)
+    ? { title: value.title.trim(), source: "METADATA" as const }
+    : resolveAuthoredTitle({ metadataTitle, markdown: value.markdown, typedTitle: value.title });
+}
+
 type EditableDocumentProps = {
   detail: DetailProps;
   markdown: string;
@@ -95,9 +105,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const { confirmed, access } = useWorkspaceAuthorization();
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
-  const hasMetadataTitle = () => typeof currentMetadata.current.title === "string" && !!currentMetadata.current.title.trim();
+  const hasMetadataTitle = () => hasTitle(currentMetadata.current.title);
   // The field's text, not the stored title: empty while the page is named by its H1, or by nobody (`titleFieldValue`).
-  const initialTitle = titleFieldValue({ title: hasMetadataTitle() ? String(metadataTitle) : detail.title, markdown, metadataTitle });
+  const initialTitle = useMemo(() => titleFieldValue({
+    title: hasTitle(metadataTitle) ? metadataTitle : detail.title, markdown, metadataTitle,
+  }), [detail.title, markdown, metadataTitle]);
   const [content, setContent] = useState<DocumentContent>({ title: initialTitle, markdown });
   /** The title a deleted H1 left in the field, until somebody types there (`moveTitle`). */
   const carriedTitle = useRef<string | null>(null);
@@ -198,12 +210,9 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   authorization.current = confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED";
   const draftKey: DraftKey = { kind: "edit", userId, documentId: detail.inspectorData.documentId };
   const keyRef = useRef(draftKey);
-  const resolve = (value: DocumentContent) => hasMetadataTitle()
-    ? { title: value.title.trim(), source: "METADATA" as const }
-    : resolveAuthoredTitle({ metadataTitle: currentMetadata.current.title, markdown: value.markdown, typedTitle: value.title });
-  const resolved = resolve(content);
+  const resolved = useMemo(() => resolveEditorTitle(content, metadataTitle), [content, metadataTitle]);
   /** What a version of this page is, or would be, stored as. */
-  const storedTitle = (value: DocumentContent) => resolve(value).title || UNTITLED;
+  const storedTitle = (value: DocumentContent) => resolveEditorTitle(value, currentMetadata.current.title).title || UNTITLED;
   /** The same page with new text: its title follows the opening H1 only while nobody typed one. */
   function withMarkdown(previous: DocumentContent, next: string): DocumentContent {
     if (hasMetadataTitle()) return { title: previous.title, markdown: next };

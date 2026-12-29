@@ -56,12 +56,16 @@ export function snapshotCache() {
   function read(doc: ProseNode, serialize: Serialize) {
     const fresh = missing(doc);
     if (!fresh) return serialize(doc);
-    if (fresh.length === doc.childCount) {
+    // Milkdown copies its growing child list as it serializes. Reuse the
+    // independent-block batches on a cold long note and on bulk replacement.
+    if (fresh.length === doc.childCount && fresh.length < 1000) {
       const markdown = serialize(doc);
       remember(fresh, markdown);
       return markdown;
     }
-    if (fresh.length && !cacheBatch(doc, fresh, serialize)) return serialize(doc);
+    for (let i = 0; i < fresh.length; i += batchSize) {
+      if (!cacheBatch(doc, fresh.slice(i, i + batchSize), serialize)) return serialize(doc);
+    }
     const parts: string[] = [];
     doc.forEach(node => parts.push(lines.get(node)!));
     return parts.join("\n\n") + "\n";

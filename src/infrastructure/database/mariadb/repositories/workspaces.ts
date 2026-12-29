@@ -1,9 +1,10 @@
 import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { Workspace, WorkspaceInsert, WorkspaceLifecycleState, WorkspaceType } from "@/modules/workspaces/domain/workspace";
 import { PersonalProvisioningUnavailableError } from "@/modules/workspaces/domain/errors";
-import type { WorkspaceRepository } from "@/modules/workspaces/ports/workspace-repository";
+import type { WorkspaceAccessRow, WorkspaceLookup, WorkspaceRepository } from "@/modules/workspaces/ports/workspace-repository";
 import type { QueryConnection, DbRow } from "./shared";
 import { asDate, asNullableDate } from "./shared";
+import { asMembershipSource, asRole } from "./workspace-memberships";
 
 function asWorkspaceType(value: unknown): WorkspaceType | null {
   if (value === null || typeof value === "undefined") return null;
@@ -47,6 +48,32 @@ export const EXCLUSIVE_LOCK_WAIT_SECONDS = 5;
 
 export class MariaDbWorkspaceRepository implements WorkspaceRepository {
   constructor(private readonly connection: QueryConnection) {}
+
+  async findForAccess(userId: string, lookup: WorkspaceLookup): Promise<WorkspaceAccessRow | null> {
+    // Each lookup uses a unique workspace key and the membership primary
+    // key. Preserve the workspace even when the caller has no grant.
+    const personal = "personal" in lookup;
+    let rows: DbRow[];
+    try {
+      rows = await this.connection.query<DbRow[]>(
+        `SELECT w.*, m.role AS member_role, m.membership_source AS member_source
+         FROM workspaces w
+         LEFT JOIN workspace_memberships m ON m.workspace_id = w.id AND m.user_id = ?
+         WHERE ${personal ? "w.personal_owner_user_id" : "w.id"} = ?`,
+        [userId, personal ? userId : lookup.workspaceId],
+      );
+    } catch (error) {
+      if (isUnknownColumnError(error)) throw new PersonalProvisioningUnavailableError();
+      throw error;
+    }
+    const row = rows[0];
+    if (!row) return null;
+    const workspace = mapWorkspace(row);
+    if (personal && workspace.workspaceType !== "PERSONAL") {
+      throw new IntegrityViolationError("Database returned a non-PERSONAL workspace for a personal owner lookup.");
+    }
+    return { workspace, role: asRole(row.member_role), membershipSource: asMembershipSource(row.member_source) };
+  }
 
   async findById(workspaceId: string): Promise<Workspace | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM workspaces WHERE id = ?", [workspaceId]);

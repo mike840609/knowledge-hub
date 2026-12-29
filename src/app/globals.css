@@ -254,6 +254,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover;
   }
 
+  /* Keep the origin identifiable while keyboard focus is in the adjacent document. */
+  .kh-list-page [data-peek-origin] {
+    @apply bg-kh-bg-selected;
+  }
+  .kh-list-page [data-peek-origin] .kh-peek-trigger { opacity: 1; }
+
   /* A disclosure is the native <details>: it opens without script and the browser owns its keys and its
      state. Only the marker is ours — the platform's triangle is swapped for the icon set's chevron, which
      turns as it opens. Drawn as a mask, like the search field's clear button, so it takes its colour from
@@ -678,6 +684,41 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     @apply mx-auto w-full max-w-page px-6;
   }
 
+  /* The pane-* variants use the content box of this page, also in a side peek. */
+  .kh-list-page { container: kh-list / inline-size; }
+
+  /* With a desktop sidebar or preview open, the Home pane can be
+     much narrower than the viewport. Keep Recent within reach. */
+  @media (min-width: 64rem) {
+    @container kh-list (width < 40rem) {
+      .kh-home-guide > ol { grid-template-columns: minmax(0, 1fr); }
+      .kh-home-guide li { padding: 0; border-width: 0; }
+      .kh-home-guide .kh-step-art { display: none; }
+      .kh-home-guide .kh-step-art + div { @apply mt-0 flex items-baseline gap-2; }
+      .kh-home-guide .kh-step-status { @apply mr-0 shrink-0; }
+      .kh-home-guide li > p { margin-top: 0.125rem; padding-inline-start: 1.375rem; }
+    }
+    @container kh-list (width < 22rem) {
+      .kh-home-guide .kh-guide-detail { @apply sr-only; }
+    }
+  }
+
+  /* On a short laptop there is room beside the steps for the drawings.
+     Stacking them pushes even the first recent document below the fold. */
+  @media (min-width: 64rem) and (height < 50rem) {
+    @container kh-list (width >= 40rem) {
+      .kh-home-guide li {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+        grid-template-rows: auto 1fr;
+        column-gap: 0.875rem;
+      }
+      .kh-home-guide .kh-step-art { grid-row: 1 / 3; min-height: 0; padding: 0.125rem; }
+      .kh-home-guide .kh-step-art svg { height: auto; stroke-width: 2; }
+      .kh-home-guide .kh-step-art + div { margin-top: 0; }
+    }
+  }
+
   .kh-page-wide {
     @apply mx-auto w-full max-w-wide px-6;
   }
@@ -693,6 +734,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
      The tab's `-mb-px` overlap has to stay inside the clip: with `overflow-y: hidden`
      the bottom row of the 2px active underline and the inset focus ring would be cut. */
   .kh-tab-list {
+    container: kh-tabs / inline-size;
     overflow-x: auto;
     overflow-y: hidden;
     overscroll-behavior-x: contain;
@@ -701,6 +743,50 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
   .kh-tab-list::-webkit-scrollbar { display: none; }
   .kh-tab-list > * { flex-shrink: 0; white-space: nowrap; }
+  /* Keep all destinations in view on phones and in the split Inbox. Leave
+     horizontal scrolling available for larger type and long unread counts. */
+  @container kh-tabs (max-width: 21rem) {
+    .kh-tab-list > .kh-control { @apply min-w-6 px-2; }
+  }
+  @container kh-tabs (max-width: 19rem) {
+    .kh-tab-list > .kh-control { @apply px-1; }
+  }
+
+  /* With a 480px sidebar and an open preview, even desktop route tabs
+     may have only 224px. Let words wrap and align their underlines. */
+  @container kh-tabs (width < 16rem) {
+    nav.kh-tab-list > .kh-control {
+      @apply flex min-w-min shrink self-stretch items-center justify-center whitespace-normal text-center;
+    }
+  }
+
+  @media (forced-colors: active) {
+    /* Transparent outlines and borders become visible, while shadows, fills
+       and the masked check disappear. Reserve the solid outline for focus. */
+    .kh-focus-ring:not(:focus-visible) { outline: none; }
+    .kh-focus-ring:focus-visible { outline: 2px solid Highlight; }
+    .kh-focus-ring.ring-inset:focus-visible { outline-offset: -2px; }
+    input[type="checkbox"] { appearance: auto; }
+    input[type="checkbox"]:checked::after { content: none; }
+    /* The editor draws its own task marker. Use system ink for masks
+       that have no native equivalent in the rendered document. */
+    summary::before, .kh-editor li[data-item-type="task"][data-checked="true"]::after {
+      background-color: CanvasText;
+    }
+    .kh-editor a:is([href^="http://"], [href^="https://"], [href^="//"])::after {
+      background-color: LinkText;
+    }
+    input[type="search"]::-webkit-search-cancel-button { background-color: ButtonText; }
+
+    .kh-tab-list > .kh-control { border-bottom-color: Canvas; }
+    .kh-tab-list > .kh-control:is([aria-current="page"], [aria-pressed="true"], [data-active]) {
+      border-bottom-color: Highlight;
+    }
+    .kh-list-page [data-peek-origin] {
+      outline: 1px dashed Highlight;
+      outline-offset: -1px;
+    }
+  }
 
   /* The document pane, not the viewport, decides where the outline goes: the
      primary nav, the explorer and the inspector take a variable share of the
@@ -1308,6 +1394,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    drawn from `sm` (640px) up, so the rule is too: below it a stored choice would change a page that cannot undo it. */
 @media (min-width: 640px) {
   .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column {
+    /* Text and the outline disclosure inherit this via max-w-measure.
+       Targeting every paragraph after :has() made Chromium restyle the
+       entire note whenever an unrelated menu changed visibility. */
+    --kh-prose-measure: none;
     max-width: none;
     margin-inline-start: 0;
     padding-inline-start: theme("spacing.14");
@@ -1320,17 +1410,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
     margin-inline: 0;
   }
 }
-/* Full width lifts the prose measure as well (`max-w-measure` in markdown-prose.ts), or only tables, code and
-   images would fill the column and the setting would look like it did nothing. The "On this page" disclosure, which
-   shows below 60rem and ends where the text does, follows the text. The selector is the whole column, deliberately:
-   the measure is set on the same elements wherever they sit in it (`tests/unit/markdown-prose.test.ts` keeps the two
-   lists equal). Same guard as the column rule: with the discussions rail open the narrow layout stands, and so does
-   the measure. */
 @media (min-width: 640px) {
-  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column :is(p, ul, ol, dl, blockquote, h1, h2, h3, h4, h5, h6),
-  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-outline-inline > details {
-    max-width: none;
-  }
   /* A page with a passage marker pads the article's end by 40px for it (`data-review-marked` and `[data-review-marker]`
      above); the disclosure above the article, a column of its own, keeps that margin so its box still ends where the
      text does. The bare disclosure is inside the article and has the padding already. */

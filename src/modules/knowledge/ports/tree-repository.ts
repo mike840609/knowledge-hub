@@ -1,3 +1,4 @@
+import type { CatalogDocument } from "../domain/link-resolution";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { TreeChainNode } from "../domain/document-share-link";
 import type { KnowledgeTreeNode } from "../domain/tree-node";
@@ -5,7 +6,15 @@ import type { KnowledgeTreeNode } from "../domain/tree-node";
 /** `untitled` here and below: only for a document titled "Untitled", what tells it from the next one. */
 export type TreeViewNode = KnowledgeTreeNode & { title: string | null; untitled?: UntitledDocument; pageIcon?: string | null; documentStatus: "ACTIVE" | "ARCHIVED" | null; currentRevisionId: string | null };
 
+export type DocumentSummaryOptions = {
+  includeArchived?: boolean;
+  excludeArchivedAncestors?: boolean;
+  /** Home displays the path of an active document. */
+  includeSourcePaths?: boolean;
+};
+
 export type DocumentSummary = {
+  sourcePath?: string;
   /** The current revision of a Hub document with no text, icon or properties, whatever its title and history. */
   emptyRevisionId?: string;
   untitled?: UntitledDocument;
@@ -18,9 +27,21 @@ export type DocumentSummary = {
 /** A document's current revision, without its body or metadata. */
 export type CurrentRevisionSummary = { documentId: string; title: string; revisionId: string; revisionNo: number; updatedAt: Date };
 
+export type DocumentLocation = { documentId: string; sourceId: string };
+
+/** Only the fields shown or searched in the Copy for Agent picker. */
+export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
+
+/** Link resolution also needs creation time when the picker opens around a document. */
+export type ContextInventory = { choices: ContextChoice[]; catalog?: CatalogDocument[] };
+
 export interface TreeRepository {
+  /** Active, placed documents, by current revision time then document id. */
+  loadContextInventory(workspaceId: string, includeCatalog: boolean): Promise<ContextInventory>;
+  /** Whether the workspace inventory contains a document, archived items included. */
+  hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */
-  listDocumentsByWorkspace(workspaceId: string, includeArchived: boolean, excludeArchivedAncestors?: boolean): Promise<DocumentSummary[]>;
+  listDocumentsByWorkspace(workspaceId: string, options: DocumentSummaryOptions): Promise<DocumentSummary[]>;
   /** The named documents in the workspace, with `getDocument()`'s visibility. Missing IDs are simply absent. */
   listDocumentsByIds(workspaceId: string, documentIds: readonly string[], includeArchived: boolean): Promise<DocumentSummary[]>;
   insert(node: KnowledgeTreeNode): Promise<void>;
@@ -29,7 +50,8 @@ export interface TreeRepository {
   /** The one node that places a document (`uq_tree_one_document`), or null. */
   findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null>;
   lockById(id: string): Promise<KnowledgeTreeNode | null>;
-  listBySource(sourceId: string): Promise<TreeViewNode[]>;
+  /** For a breadcrumb, return only the nodes on one document's path in this source. */
+  listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]>;
   /**
    * The ACTIVE documents placed by ACTIVE nodes of one Source, newest current revision first
    * (ties by document id), at most `limit`. One query; never loads a body or metadata.
@@ -47,6 +69,8 @@ export interface TreeRepository {
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */
   listChain(nodeId: string): Promise<TreeChainNode[]>;
+  /** Batch a page of authorized documents across sources. Each chain stays in its own source. */
+  listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>>;
   /** Each named document's chain (its node, then parents upward), for many documents in few statements. */
   listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>>;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures/test";
-import { personalWorkspaceId } from "./fixtures/my-space";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURES / BROWSER_FIXTURE_IDS.
 const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
@@ -182,7 +182,7 @@ test("without JavaScript the search form submits as a GET on Enter", async ({ br
 
 test("quick search opens a matching document by keyboard and labels copies by folder", async ({ page }) => {
   const workspaceId = await personalWorkspaceId(page);
-  const base = `/w/${workspaceId}`;
+  const { base, document } = mySpacePaths(workspaceId);
   const api = `/api/workspaces/${workspaceId}`;
   const stamp = Date.now();
   const title = `Roadmap ${stamp}`;
@@ -197,7 +197,7 @@ test("quick search opens a matching document by keyboard and labels copies by fo
     });
     expect(response.ok()).toBe(true);
     const { sourceId, documentId } = await response.json();
-    notes.push(`${base}/knowledge/${sourceId}/${documentId}`);
+    notes.push(document({ sourceId, documentId }));
   }
 
   await page.goto(notes[0]);
@@ -219,4 +219,49 @@ test("quick search opens a matching document by keyboard and labels copies by fo
   const rows = page.locator("[data-search-result]");
   await expect(rows.filter({ hasText: "Design handbook" })).toBeVisible(roundTrip);
   await expect(rows.filter({ hasText: "Engineering handbook" })).toBeVisible(roundTrip);
+});
+
+test("a desktop preview leaves the search and keyboard position intact", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 768 });
+  const path = `/w/${QUERY_MASTER_WORKSPACE}/search?q=${encodeURIComponent("Query Master")}&sort=newest`;
+  await page.goto(path);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  const search = page.url();
+  const results = page.getByRole("list", { name: "Search results" });
+  const rows = results.getByRole("link");
+  const query = page.locator("#search-q");
+  await query.press("Shift+ArrowDown");
+  await expect(query).toBeFocused();
+  await query.press("ArrowDown");
+  await expect(rows.first()).toBeFocused();
+  await page.keyboard.press("Alt+Enter");
+  const preview = page.getByTestId("side-peek");
+  const close = preview.getByRole("button", { name: "Close preview" });
+  await expect(close).toBeFocused({ timeout: 15_000 });
+  await expect(preview).toContainText("Query Master", { timeout: 15_000 });
+  expect(page.url()).toBe(search);
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(rows.first()).toBeFocused();
+
+  const second = results.getByRole("button", { name: /^Open in side peek:/ }).nth(1);
+  await rows.nth(1).hover();
+  await second.click();
+  await expect(close).toBeFocused({ timeout: 15_000 });
+  await expect(preview).toContainText("Query Master", { timeout: 15_000 });
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.getByRole("separator", { name: "Sidebar width" }).press("End");
+  await page.getByRole("search").locator("summary").filter({ hasText: "Path" }).click();
+  const panel = page.locator("#search-path");
+  await expect(panel).toBeInViewport({ ratio: 1 });
+  await expect.poll(() => page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(preview).toBeVisible();
+  await close.click();
+  await expect(second).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(rows.first()).toBeFocused();
+  expect(page.url()).toBe(search);
+  await expect(query).toHaveValue("Query Master");
 });

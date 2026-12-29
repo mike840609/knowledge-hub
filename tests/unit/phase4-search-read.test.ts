@@ -26,7 +26,7 @@ function fakeServices(overrides: {
       navigation: vi.fn(async () => ({ items: [navigationItem] })),
       workspaceState: overrides.workspaceState ?? vi.fn(async () => ({ workspace: navigationItem, effectiveCapabilities: [], actions: { canSearch: true } })),
     },
-    queries: { listSources: vi.fn(async () => []), listDocumentSummaries: vi.fn(async () => []) },
+    queries: { listSources: vi.fn(async () => []), hasDocumentsIncludingArchived: vi.fn(async () => false) },
     personalPreferences: { get: vi.fn(async () => ({ value: { completed: true } })) },
     search: { search: overrides.search ?? vi.fn(async () => { throw new Error("not configured"); }) },
   } as unknown as Services;
@@ -65,6 +65,28 @@ describe("getSearchPageModel timeout handling (§6.6, §11)", () => {
 });
 
 describe("getSearchPageModel authorization (§7.1, §8)", () => {
+  it("reads no source headers, document presence or results without search permission", async () => {
+    const services = fakeServices({ workspaceState: async () => ({ actions: { canSearch: false } }) });
+    vi.mocked(applicationServices).mockReturnValue(services);
+    expect(await notFoundDigest(getSearchPageModel(WORKSPACE_ID, baseInput))).toBe("NEXT_HTTP_ERROR_FALLBACK;404");
+    expect(services.queries.listSources).not.toHaveBeenCalled();
+    expect(services.queries.hasDocumentsIncludingArchived).not.toHaveBeenCalled();
+    expect(services.search.search).not.toHaveBeenCalled();
+  });
+
+  it("shows archived sidebar sources in the filter only when explicitly included", async () => {
+    const services = fakeServices({});
+    const source = { workspaceId: WORKSPACE_ID, ownership: "HUB_MANAGED", sourceType: "HUB", syncVersion: 1 } as const;
+    vi.mocked(services.queries.listSources).mockResolvedValue([
+      { ...source, id: "z", name: "Zebra", status: "ACTIVE" },
+      { ...source, id: "a", name: "Archive", status: "ARCHIVED" },
+    ]);
+    vi.mocked(applicationServices).mockReturnValue(services);
+    const input = { ...baseInput, q: "" };
+    expect((await getSearchPageModel(WORKSPACE_ID, input)).sources.map(s => s.id)).toEqual(["z"]);
+    expect((await getSearchPageModel(WORKSPACE_ID, { ...input, includeArchived: true })).sources.map(s => s.id)).toEqual(["a", "z"]);
+  });
+
   it("resolves WORKSPACE_NOT_FOUND from workspaceState to a 404, not a raw throw", async () => {
     vi.mocked(applicationServices).mockReturnValue(fakeServices({
       workspaceState: vi.fn(async () => { throw new WorkspaceNotFoundError(); }),
@@ -93,4 +115,18 @@ describe("getSearchPageModel authorization (§7.1, §8)", () => {
 
     expect(model.timedOut).toBe(true);
   });
+});
+
+it("starts the authorized query without waiting on filter options", async () => {
+  const services = fakeServices({ search: vi.fn(async () => ({ hits: [], terms: [], page: 1, hasNext: false, tooLong: false })) });
+  vi.mocked(applicationServices).mockReturnValue(services);
+  let release!: (sources: []) => void;
+  vi.mocked(services.queries.listSources).mockReturnValue(new Promise<[]>(resolve => { release = resolve; }));
+  const page = getSearchPageModel(WORKSPACE_ID, baseInput);
+  try {
+    await vi.waitFor(() => expect(services.search.search).toHaveBeenCalledOnce());
+  } finally {
+    release([]);
+  }
+  expect((await page).sources).toEqual([]);
 });

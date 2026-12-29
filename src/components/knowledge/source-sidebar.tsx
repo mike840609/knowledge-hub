@@ -3,7 +3,8 @@
 import { UntitledHint } from "./untitled-hint";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import { documentPath, workspacePath } from "@/lib/hub-paths";
-import { DESKTOP_NOTE_MEDIA, listenForNoteIntent } from "./note-prefetch";
+import { listenForNoteIntent } from "./note-prefetch";
+import { ViewportNotePrefetch } from "./document-row-link";
 import { Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from "react";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import Link from "next/link";
@@ -69,17 +70,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const searchParams = useSearchParams();
   const reading = useContext(DocumentTopbarContext)?.document;
   const { access, confirmed } = useWorkspaceAuthorization();
-  // In the drawer a tap has no preceding hover. Keep Next's viewport
-  // prefetch there so its loading boundary is ready when the drawer closes.
-  const [viewportPrefetch, setViewportPrefetch] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia?.(DESKTOP_NOTE_MEDIA);
-    if (!media) return;
-    const update = () => setViewportPrefetch(!media.matches);
-    update();
-    media.addEventListener?.("change", update);
-    return () => media.removeEventListener?.("change", update);
-  }, []);
+  const viewportPrefetch = useContext(ViewportNotePrefetch);
   useEffect(() => {
     if (viewportPrefetch || !confirmed || !router?.prefetch) return;
     return listenForNoteIntent(workspaceId, (href, options) => router.prefetch(href, options));

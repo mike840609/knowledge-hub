@@ -55,9 +55,12 @@ export function outlineFromHeadings(headings: readonly HeadingRecord[]): Outline
   return listed.map(({ slug, text, depth }) => ({ slug, text, depth, level: depth - shallowest }));
 }
 
-export function extractOutline(markdown: string): OutlineEntry[] {
-  // Both ATX (#) and Setext (= or -) headings need a literal marker.
-  // Ordinary prose can skip the entire Markdown parse, even after a large paste.
-  if (!/[#=-]/.test(markdown)) return [];
-  return outlineFromHeadings(collectHeadings(parseMarkdown(markdown)));
+// A Setext underline must end a line, including in a list or quotation.
+// Ordinary hyphens and equals signs need no parse, even on each autosave.
+export function mayHaveHeadings(markdown: string): boolean {
+  return /#|[=-][ \t]*(?:[\r\n]|$)/.test(markdown);
+}
+
+export function extractOutline(markdown: string, parse = parseMarkdown): OutlineEntry[] {
+  return mayHaveHeadings(markdown) ? outlineFromHeadings(collectHeadings(parse(markdown))) : [];
 }

@@ -32,7 +32,7 @@ export function DocumentPane({
 }) {
   const fullWidth = useFullWidth();
   return (
-    <div data-document-pane className="flex h-full min-h-0 overflow-hidden bg-kh-bg">
+    <div data-document-pane className={`flex h-full min-h-0 overflow-hidden bg-kh-bg${loading ? " [@media(scripting:none)]:hidden" : ""}`}>
       <div ref={contentRef} data-document-href={documentHref} role="region" aria-label="Document content" aria-busy={loading || undefined} data-focused-reading={focusMode || undefined}
         data-focus-font={preferences?.font} data-focus-size={preferences?.size}
         data-focus-narrow={preferences?.narrow || undefined} data-focus-relaxed={preferences?.relaxed || undefined}

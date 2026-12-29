@@ -7,8 +7,3 @@ export function linkOrigin(
 ): LinkOrigin {
   return { documentId: document.id, sourceId: document.sourceId, sourcePath: entry?.sourcePath ?? null };
 }
-
-/** The same, looked up in a Workspace's catalog. */
-export function originOf(catalog: readonly CatalogDocument[], document: { id: string; sourceId: string }): LinkOrigin {
-  return linkOrigin(document, catalog.find((candidate) => candidate.documentId === document.id));
-}

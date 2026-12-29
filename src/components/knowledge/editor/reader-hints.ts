@@ -145,7 +145,12 @@ function hints(doc: ProseNode): DecorationSet {
         }, { key: `callout-${kind}`, side: -1, stopEvent: () => true, ignoreSelection: true }));
       }
     }
-    if (node.isTextblock) inlinePairs(node, pos + 1, found);
+    if (node.isTextblock) {
+      // A plain paragraph cannot contain a pair. Once inline content has
+      // been checked here, the outer walk can skip its individual leaves.
+      if (node.childCount > 1) inlinePairs(node, pos + 1, found);
+      return false;
+    }
     if (node.type.name === "table") {
       node.descendants((child, offset) => {
         if (child.isText && isWrittenAddress(child.text) && child.marks.some(mark => mark.type.name === "link")) {

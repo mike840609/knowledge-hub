@@ -5,6 +5,7 @@ import { DOMParser as ProseDOMParser, DOMSerializer, type Node as ProseNode } fr
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { createMarkdownEditor, EditorParseError, parsedIntact, type EditorOptions, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { matchesInitial } from "@/lib/composer-output";
 
 const opened: MarkdownEditor[] = [];
@@ -647,6 +648,29 @@ it("keeps whole-document transforms and nested blocks across opening batches", a
   expect(prepared.editor.getMarkdown()).toBe(direct.editor.getMarkdown());
 });
 
+it("lets navigation cancel a long opening at a browser yield without publishing a partial document", async () => {
+  const { parseMarkdown } = await import("@/shared/markdown/parse");
+  const markdown = Array.from({ length: 200 }, (_, i) => "Paragraph " + i + " with some text. ".repeat(5)).join("\n\n");
+  const tree = parseMarkdown(markdown);
+  const navigation = new AbortController();
+  const nextTask = vi.fn(async () => navigation.abort());
+  vi.stubGlobal("scheduler", { yield: nextTask });
+  // Cross the work budget deterministically, even on a fast test runner.
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => elapsed += 16);
+  try {
+    await expect(open(markdown, {
+      onMarkdown: undefined, initialDocumentKey: "cancelled-opening", openingSignal: navigation.signal,
+      takeOpening: () => ({ markdown, pending: Promise.resolve(tree) }),
+    })).rejects.toMatchObject({ name: "AbortError" });
+    expect(nextTask).toHaveBeenCalled();
+    expect(document.querySelector(".kh-editor")).toBeNull();
+  } finally {
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("incremental autosave snapshots", () => {
   const prose = Array.from({ length: 125 }, (_, i) => i % 9
     ? "Review **version " + i + "** and [details](https://example.org) with `code`."
@@ -677,6 +701,27 @@ describe("incremental autosave snapshots", () => {
     expect(serialize.mock.calls[1][0].childCount).toBeLessThanOrEqual(15);
     expect(editor.getMarkdown()).toBe(full());
     expect(serialize).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps cold and replaced long notes byte-identical, including links across batch boundaries", async () => {
+    const lines = Array.from({ length: 1001 }, (_, i) => i % 48 === 0
+      ? "# Heading " + i
+      : "Paragraph **" + i + "** with [source](notes.md) and `code`.");
+    const { editor, view, serialize, full } = await setup(lines.join("\n\n"));
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize).not.toHaveBeenCalled();
+    editor.replaceMarkdown(lines.reverse().join("\n\n"));
+    serialize.mockClear();
+    expect(editor.getMarkdown()).toBe(full());
+    expect(serialize.mock.calls.length).toBeGreaterThan(1);
+    expect(serialize.mock.calls.every(([doc]) => doc.childCount < view.state.doc.childCount)).toBe(true);
+
+    // A wiki node requires the ordinary whole-document path.
+    lines[48] = "[[Planning|Next]]";
+    editor.replaceMarkdown(lines.join("\n\n"));
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(full());
+    expect(extractDocumentLinks(saved).filter(link => link.kind === "WIKI")).toMatchObject([{ target: "Planning", display: "Next" }]);
   });
 
   it("leaves joins and blank lines to the full serializer for complex documents", async () => {
