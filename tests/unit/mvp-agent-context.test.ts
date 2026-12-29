@@ -15,15 +15,40 @@ it("formats saved revisions with provenance and pinned links and bounds UTF-8 by
   expect(out.markdown).toContain("docs/a.md"); expect(out.markdown).toContain("?revision=2"); expect(out.bytes).toBe(new TextEncoder().encode(out.markdown).length);
   expect(() => format({ ...doc, markdown: "字".repeat(100000) })).toThrow();
 });
+function selection(workspaceId = id) {
+  const r = {
+    users: { upsertIdentity: vi.fn() },
+    workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
+    workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" })) },
+    documents: { findByIds: vi.fn(async () => [{ id, sourceId: id, status: "ACTIVE" }]) },
+    sourcePolicy: { findById: vi.fn(async () => ({ id, workspaceId, status: "ACTIVE", name: "Wiki" })) },
+    tree: { listDocumentChains: vi.fn() },
+    revisions: { loadContextDocuments: vi.fn() },
+    links: { loadCatalog: vi.fn(), loadValidEdges: vi.fn() },
+  } as unknown as KnowledgeRepositories;
+  return { r, build: () => new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, id, [id]) };
+}
+
 it("does not return partial context for a foreign workspace even when both are readable", async () => {
-  const read = vi.fn(async () => {});
-  const r = { users: { upsertIdentity: vi.fn() }, workspaceAccess: { requireWorkspaceRead: read, requireMembership: read }, workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" })) }, documents: { findById: vi.fn(async () => ({ id, sourceId: id, status: "ACTIVE" })) }, sourcePolicy: { findById: vi.fn(async () => ({ id, workspaceId: "other", status: "ACTIVE" })) }, revisions: { findCurrent: vi.fn() }, links: { loadCatalog: async () => [], loadValidEdges: async () => [] } } as unknown as KnowledgeRepositories;
-  await expect(new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, id, [id])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
-  expect(r.revisions.findCurrent).not.toHaveBeenCalled();
+  const { r, build } = selection("other");
+  await expect(build()).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+  expect(r.revisions.loadContextDocuments).not.toHaveBeenCalled();
+  expect(r.links.loadValidEdges).not.toHaveBeenCalled();
 });
-it("refuses an archived document placement before reading its body", async () => {
-  const read = vi.fn(async () => {});
-  const r = { users: { upsertIdentity: vi.fn() }, workspaceAccess: { requireWorkspaceRead: read, requireMembership: read }, workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" })) }, documents: { findById: vi.fn(async () => ({ id, sourceId: id, status: "ACTIVE" })) }, sourcePolicy: { findById: vi.fn(async () => ({ id, workspaceId: id, status: "ACTIVE", name: "Wiki" })) }, tree: { listBySource: vi.fn(async () => [{ id, sourceId: id, documentId: id, nodeType: "DOCUMENT", parentId: null, status: "ARCHIVED" }]) }, revisions: { findCurrent: vi.fn(async () => ({ id, revisionNo: 1, title: "A", markdown: "secret", createdAt: new Date() })) }, linkedEntries: { findByDocumentId: vi.fn(async () => null) }, links: { loadCatalog: async () => [], loadValidEdges: async () => [] } } as unknown as KnowledgeRepositories;
-  await expect(new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, id, [id])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
-  expect(r.revisions.findCurrent).not.toHaveBeenCalled();
+
+it("does not read saved content through an archived placement", async () => {
+  const { r, build } = selection();
+  vi.mocked(r.tree.listDocumentChains).mockResolvedValue(new Map([[id, [{ id, sourceId: id, nodeType: "DOCUMENT", parentId: null, status: "ARCHIVED" }]]]));
+  await expect(build()).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+  expect(r.revisions.loadContextDocuments).not.toHaveBeenCalled();
+});
+
+it.each(["ARCHIVED", "ACTIVE"] as const)("rejects an archived or cross-source parent before reading content (%s)", async status => {
+  const { r, build } = selection();
+  vi.mocked(r.tree.listDocumentChains).mockResolvedValue(new Map([[id, [
+    { id, sourceId: id, nodeType: "DOCUMENT", parentId: "p", status: "ACTIVE" },
+    { id: "p", sourceId: status === "ACTIVE" ? "other" : id, nodeType: "FOLDER", parentId: null, status },
+  ]]]));
+  await expect(build()).rejects.toMatchObject({ code: "INVALID_PARENT" });
+  expect(r.revisions.loadContextDocuments).not.toHaveBeenCalled();
 });

@@ -12,7 +12,7 @@ import { DocumentReviewService } from "@/modules/knowledge/application/document-
 import { randomUUID } from "node:crypto";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
 import { parseSearchFilters } from "@/modules/knowledge/domain/search-filters";
-import { createDocumentFixture, createSourceFixture, secondFixtureIdentity, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
+import { createDocumentFixture, createDocumentForAnySource, createSourceFixture, secondFixtureIdentity, fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
@@ -80,6 +80,32 @@ it("builds a personal context with saved paths and rejects mixed-workspace and a
   await pool.query("UPDATE knowledge_tree_nodes SET status='ARCHIVED',archived_by=?,archived_at=NOW() WHERE document_id=?", [fixtureIdentity.id, docs[0].id]);
   await expect(service.build(caller, workspace.id, [docs[0].id])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
 });
+it("checks every ancestor and the combined UTF-8 body budget before assembling a selection", async () => {
+  await createSourceFixture(pool);
+  const uow = new MariaDbUnitOfWork(pool);
+  const { workspace } = await new PersonalWorkspaceService(uow).ensurePersonalWorkspace(fixtureIdentity.id);
+  const { session } = await stage(workspace.id, ["notes/a.md", "notes/sub/b.md"], []);
+  const imported = await new ApplyFolderImportService(uow).apply(caller, session.snapshotId);
+  if (imported.kind !== "APPLIED") throw new Error("Expected Apply");
+  const first = await createDocumentForAnySource(pool, imported.sourceId, null, fixtureIdentity, "字".repeat(45_000));
+  const second = await createDocumentForAnySource(pool, imported.sourceId, null, fixtureIdentity, "週".repeat(45_000));
+  const ids = [second.documentId, first.documentId];
+  const load = (limit: number) => uow.read(r => r.revisions.loadContextDocuments(workspace.id, ids, limit));
+  expect(await load(270_000)).toHaveLength(2);
+  expect(await load(269_999)).toBeNull();
+  const service = new AgentContextService(uow);
+  await expect(service.build(caller, workspace.id, ids)).rejects.toThrow(/exceeds 256 KiB/);
+  const [{ document_id: nested }] = await pool.query<{ document_id: string }[]>(
+    "SELECT document_id FROM source_entries WHERE source_id=? AND source_path='notes/sub/b.md'", [imported.sourceId],
+  );
+  const selected = [second.documentId, nested];
+  const bundle = await service.build(caller, workspace.id, selected);
+  expect(bundle.markdown.indexOf(second.documentId)).toBeLessThan(bundle.markdown.indexOf(nested));
+  expect(bundle.markdown).toContain("notes/sub/b.md");
+  await pool.query("UPDATE knowledge_tree_nodes SET status='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE source_id=? AND node_type='FOLDER' AND parent_id IS NULL", [fixtureIdentity.id, imported.sourceId]);
+  await expect(service.build(caller, workspace.id, selected)).rejects.toMatchObject({ code: "INVALID_PARENT" });
+});
+
 async function threadedDocument() {
   await createSourceFixture(pool);
   const uow = new MariaDbUnitOfWork(pool);

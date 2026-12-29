@@ -16,21 +16,27 @@ function comment(key: string, threadId: string, body: string, patch: Partial<Rev
   return { id: key, threadId, authorUserId: id, body, idempotencyKey: key, requestHash: "hash", createdAt: now, editedAt: null, deletedAt: null, visibility: "VISIBLE", hiddenBy: null, hiddenAt: null, hiddenReason: null, ...patch };
 }
 function service(threads: ReviewThread[], comments: ReviewComment[], markdown = "Passage") {
-  const findById = vi.fn(async (userId: string) => userId === id ? { name: "Alice" } : userId === otherId ? { name: "Bob" } : null);
+  const findByIds = vi.fn(async (ids: string[]) => [{ id, name: "Alice" }, { id: otherId, name: "Bob" }].filter(user => ids.includes(user.id)));
   const listByThreads = vi.fn(async (threadIds: string[]) => comments.filter(c => threadIds.includes(c.threadId)));
   const r = {
-    users: { upsertIdentity: vi.fn(), findById },
+    users: { upsertIdentity: vi.fn(), findByIds },
     workspaceAccess: { requireWorkspaceRead: vi.fn(), requireMembership: vi.fn() },
     workspaces: { findById: async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: id, lifecycleState: "ACTIVE" }) },
-    documents: { findById: async (documentId: string) => ({ id: documentId, sourceId: id, status: "ACTIVE" }) },
+    documents: { findByIds: async (ids: string[]) => ids.map(documentId => ({ id: documentId, sourceId: id, status: "ACTIVE" })) },
     sourcePolicy: { findById: async () => ({ id, workspaceId: id, status: "ACTIVE", name: "Wiki" }) },
-    tree: { listBySource: async () => [id, otherId].map(documentId => ({ id: documentId, sourceId: id, documentId, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" })) },
-    revisions: { findCurrent: async (documentId: string) => ({ id: documentId, revisionNo: 1, title: documentId === id ? "First" : "Second", markdown, createdAt: now }) },
-    linkedEntries: { findByDocumentId: async () => null }, links: { loadCatalog: async () => [], loadValidEdges: async () => [] },
-    reviewThreads: { listByDocument: async (documentId: string) => threads.filter(t => t.documentId === documentId) },
+    tree: { listDocumentChains: async () => new Map([id, otherId].map(key => [key, [{ id: key, sourceId: id, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]])) },
+    revisions: { loadContextDocuments: async (_ws: string, ids: string[]) => ids.map(documentId => ({
+      documentId, revisionId: documentId, sourceId: id, sourceName: "Wiki", sourcePath: null,
+      revisionNo: 1, title: documentId === id ? "First" : "Second", markdown, updatedAt: now,
+    })) },
+    links: { loadCatalog: async () => [], loadValidEdges: async () => [] },
+    reviewThreads: {
+      visibleDocumentIds: async () => new Set(threads.filter(t => t.visibility === "VISIBLE").map(t => t.documentId)),
+      listByDocument: async (documentId: string) => threads.filter(t => t.documentId === documentId),
+    },
     reviewComments: { listByThreads },
   } as unknown as KnowledgeRepositories;
-  return Object.assign(new AgentContextService({ run: work => work(r), read: work => work(r) }), { listByThreads, findById });
+  return Object.assign(new AgentContextService({ run: work => work(r), read: work => work(r) }), { listByThreads, findByIds });
 }
 it("exports open and resolved discussions under their document with ordered replies and attribution", async () => {
   const svc = service([thread("open"), thread("resolved", { documentId: otherId, status: "RESOLVED" })], [
@@ -146,5 +152,16 @@ it("does not load comments for hidden threads or look up authors of hidden and r
   const out = await svc.build(caller, id, [id]);
   expect(out).toMatchObject({ threadCount: 1, commentCount: 1 });
   expect(svc.listByThreads).toHaveBeenCalledWith(["retracted", "visible"]);
-  expect(svc.findById.mock.calls.map(([userId]) => userId)).toEqual([id]);
+  expect(svc.findByIds.mock.calls).toEqual([[[id]]]);
+});
+
+it("loads each visible author once across documents and keeps unknown attribution", async () => {
+  const svc = service([thread("first"), thread("next", { documentId: otherId })], [
+    comment("a", "first", "One"), comment("b", "first", "Two", { authorUserId: otherId }),
+    comment("c", "first", "Three", { authorUserId: "unknown" }), comment("d", "next", "Four"),
+  ]);
+  const out = await svc.build(caller, id, [id, otherId]);
+  expect(svc.findByIds.mock.calls).toEqual([[[id, otherId, "unknown"]]]);
+  expect(out.markdown).toContain('"author":"Bob"');
+  expect(out.markdown).toContain('"author":"Unknown author"');
 });

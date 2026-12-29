@@ -6,6 +6,8 @@ export interface DocumentReviewThreadRepository {
  findByIds(ids:readonly string[]):Promise<ReviewThread[]>;
  lockById(id:string):Promise<ReviewThread|null>;
  findByCreationKey(documentId:string,authorId:string,key:string):Promise<ReviewThread|null>;
+ /** Which documents in a context selection have visible discussions. */
+ visibleDocumentIds(documentIds: readonly string[]): Promise<Set<string>>;
  listByDocument(documentId:string):Promise<ReviewThread[]>;
  countVisibleByDocument(documentId:string):Promise<number>;
  countVisibleOpenByCreator(documentId:string,creatorId:string):Promise<number>;

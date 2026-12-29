@@ -3,14 +3,50 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { DocumentNotFoundError, IntegrityViolationError } from "../domain/errors";
 import { DomainError } from "@/shared/domain/errors";
-import { AgentContextFormatter, ContextTooLargeError, linkMapFor, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
+import { AgentContextFormatter, CONTEXT_MAX_BYTES, ContextTooLargeError, linkMapFor, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
 import { buildWorkspaceGraph, resolveEdges } from "../domain/link-graph";
-import { requireVisibleDocument } from "./internal/require-visible-document";
-import { assertActiveDocumentPlacement } from "./tree-validation";
+import { requireSourcePolicy } from "./internal/require-visible-document";
+import { assertActiveFolderAncestry } from "./tree-validation";
 import { byCreation, projectAgentDiscussion } from "../domain/agent-context-discussion";
 import { createReviewAnchorRelocator } from "../domain/review-anchor";
 import { isRetractedThread, type ReviewComment } from "../domain/document-review";
+
 const COMMENT_BATCH_THREADS = 100;
+
+/** The personal workspace read gate already requires membership. Check
+ * every document and its source against that same workspace, then all
+ * placements, before loading any bodies, links or discussions. */
+async function contextDocuments(r: KnowledgeRepositories, workspaceId: string, ids: readonly string[]) {
+  const documents = new Map((await r.documents.findByIds(ids)).map(doc => [doc.id, doc]));
+  const sources = new Set<string>();
+  const locations = ids.map(documentId => {
+    const doc = documents.get(documentId);
+    if (doc?.status !== "ACTIVE") throw new DocumentNotFoundError();
+    sources.add(doc.sourceId);
+    return { documentId, sourceId: doc.sourceId };
+  });
+  for (const sourceId of sources) {
+    const policy = await requireSourcePolicy(r, sourceId);
+    if (policy.workspaceId !== workspaceId || policy.status !== "ACTIVE") throw new DocumentNotFoundError();
+  }
+
+  const chains = await r.tree.listDocumentChains(locations);
+  for (const { documentId, sourceId } of locations) {
+    const chain = chains.get(documentId);
+    const leaf = chain?.[0];
+    if (!leaf || leaf.sourceId !== sourceId || leaf.status !== "ACTIVE" || leaf.nodeType !== "DOCUMENT") throw new DocumentNotFoundError();
+    if (leaf.parentId) await assertActiveFolderAncestry(r, sourceId, leaf.parentId, chain);
+  }
+
+  const saved = await r.revisions.loadContextDocuments(workspaceId, ids, CONTEXT_MAX_BYTES);
+  if (!saved) throw new ContextTooLargeError();
+  const byId = new Map(saved.map(doc => [doc.documentId, doc]));
+  return locations.map(({ documentId, sourceId }) => {
+    const doc = byId.get(documentId);
+    if (!doc || doc.sourceId !== sourceId) throw new IntegrityViolationError("Saved revision unavailable.");
+    return doc;
+  });
+}
 
 async function contextLinks(r: KnowledgeRepositories, workspaceId: string, ids: readonly string[]) {
   const indexed = await r.links.loadValidEdges(workspaceId, ids);
@@ -40,33 +76,26 @@ export class AgentContextService {
   async build(caller: CallerContext, workspaceId: string, rawIds: unknown, origin = "", options: { includeDiscussions?: boolean } = {}) {
     const includeDiscussions = options.includeDiscussions ?? true;
     const ids = validateContextSelection(rawIds);
-    return this.uow.run(async r => {
+    return readAsCaller(this.uow, caller, async r => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId);
       if (!workspace || workspace.workspaceType !== "PERSONAL" || workspace.personalOwnerUserId !== caller.identity.id || workspace.lifecycleState !== "ACTIVE") throw new DomainError("WORKSPACE_NOT_FOUND", "Workspace unavailable.");
-      const authors = new Map<string, string>();
-      // Source trees are reused across the `assemble(null)` retry: the retry drops the link map, not the source read.
-      const treesBySource = new Map<string, Awaited<ReturnType<typeof r.tree.listBySource>>>();
+      await syncCallerIdentity(r.users, caller);
+      const documents = await contextDocuments(r, workspaceId, ids);
       const links = await contextLinks(r, workspaceId, ids);
+      const authors = new Map<string, string>();
+      // Avoid a thread lookup per quiet document, keeping discussion bodies
+      // and anchors bounded to one document and one batch at a time.
+      const discussionIds = !includeDiscussions ? new Set<string>()
+        : ids.length === 1 ? new Set(ids) : await r.reviewThreads.visibleDocumentIds(ids);
       const assemble = async (map: readonly AgentContextLink[] | null) => {
         const formatter = new AgentContextFormatter(workspaceId, origin, includeDiscussions);
         if (map) formatter.addLinks(map); else formatter.addLinkMapOmitted();
-        for (const id of ids) {
-          const { document, policy } = await requireVisibleDocument(r, caller, id, false, workspaceId);
-          let tree = treesBySource.get(document.sourceId);
-          if (!tree) {
-            tree = await r.tree.listBySource(document.sourceId);
-            treesBySource.set(document.sourceId, tree);
-          }
-          if (!tree.some(node => node.documentId === document.id && node.status === "ACTIVE")) throw new DocumentNotFoundError();
-          await assertActiveDocumentPlacement(r, document.sourceId, document.id, tree);
-          const revision = await r.revisions.findCurrent(document.id);
-          if (!revision) throw new IntegrityViolationError("Saved revision unavailable.");
-          const entry = await r.linkedEntries.findByDocumentId(document.id);
-          formatter.addDocument({ documentId: document.id, sourceId: document.sourceId, sourceName: policy.name, sourcePath: entry?.sourcePath ?? null, revisionId: revision.id, revisionNo: revision.revisionNo, title: revision.title, markdown: revision.markdown, updatedAt: revision.createdAt });
-          if (!includeDiscussions) continue;
-          const relocate = createReviewAnchorRelocator(revision.markdown);
-          const threads = (await r.reviewThreads.listByDocument(document.id)).filter(t => t.visibility !== "HIDDEN").sort(byCreation);
+        for (const doc of documents) {
+          formatter.addDocument(doc);
+          if (!discussionIds.has(doc.documentId)) continue;
+          const threads = (await r.reviewThreads.listByDocument(doc.documentId)).filter(t => t.visibility !== "HIDDEN").sort(byCreation);
+          const relocate = createReviewAnchorRelocator(doc.markdown);
           // Memory is bounded per batch: the formatter throws on overflow before the next batch loads.
           for (let i = 0; i < threads.length; i += COMMENT_BATCH_THREADS) {
             const batch = threads.slice(i, i + COMMENT_BATCH_THREADS), byThread = new Map<string, ReviewComment[]>();
@@ -74,13 +103,18 @@ export class AgentContextService {
               const list = byThread.get(comment.threadId);
               if (list) list.push(comment); else byThread.set(comment.threadId, [comment]);
             }
-            for (const thread of batch) {
-              const comments = byThread.get(thread.id) ?? [];
-              if (isRetractedThread(comments)) continue;
-              for (const comment of comments) {
-                if (!authors.has(comment.authorUserId)) authors.set(comment.authorUserId, (await r.users.findById(comment.authorUserId))?.name ?? "Unknown author");
-              }
-              const discussion = projectAgentDiscussion(thread, comments, relocate(thread.anchor, thread.createdRevisionId === revision.id), authors);
+            const visible = batch.map(thread => ({ thread, comments: byThread.get(thread.id) ?? [] }))
+              .filter(({ comments }) => !isRetractedThread(comments));
+            const missing = new Set<string>();
+            for (const { comments } of visible) {
+              for (const { authorUserId } of comments) if (!authors.has(authorUserId)) missing.add(authorUserId);
+            }
+            if (missing.size) {
+              for (const id of missing) authors.set(id, "Unknown author");
+              for (const user of await r.users.findByIds([...missing])) authors.set(user.id, user.name);
+            }
+            for (const { thread, comments } of visible) {
+              const discussion = projectAgentDiscussion(thread, comments, relocate(thread.anchor, thread.createdRevisionId === doc.revisionId), authors);
               if (discussion) formatter.addDiscussion(discussion);
             }
           }

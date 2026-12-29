@@ -101,11 +101,10 @@ function serviceRepos(markdown: string, targets: string[]) {
     users: { upsertIdentity: vi.fn(), findById: vi.fn() },
     workspaceAccess: { requireWorkspaceRead: read, requireMembership: read },
     workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: A, lifecycleState: "ACTIVE" })) },
-    documents: { findById: vi.fn(async () => ({ id: A, sourceId: A, status: "ACTIVE" })) },
+    documents: { findByIds: vi.fn(async () => [{ id: A, sourceId: A, status: "ACTIVE" }]) },
     sourcePolicy: { findById: vi.fn(async () => ({ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" })) },
-    tree: { listBySource: vi.fn(async () => [{ id: A, sourceId: A, documentId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]) },
-    revisions: { findCurrent: vi.fn(async () => ({ id: A, revisionNo: 1, title: "A", markdown, createdAt: new Date() })) },
-    linkedEntries: { findByDocumentId: vi.fn(async () => null) },
+    tree: { listDocumentChains: vi.fn(async () => new Map([[A, [{ id: A, sourceId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]]])) },
+    revisions: { loadContextDocuments: vi.fn(async () => [document(markdown)]) },
     reviewThreads: { listByDocument: vi.fn(async () => []) },
     reviewComments: { listByThreads: vi.fn(async () => []) },
     links: {
@@ -152,24 +151,7 @@ describe("AgentContextService links", () => {
   });
 
   it("emits the map for a single document with only broken links", async () => {
-    const caller = callerFromIdentity({ id: A, emp_id: "1", name: "Mike", org_code: "A" });
-    const read = vi.fn(async () => {});
-    const r = {
-      users: { upsertIdentity: vi.fn(), findById: vi.fn() },
-      workspaceAccess: { requireWorkspaceRead: read, requireMembership: read },
-      workspaces: { findById: vi.fn(async () => ({ workspaceType: "PERSONAL", personalOwnerUserId: A, lifecycleState: "ACTIVE" })) },
-      documents: { findById: vi.fn(async () => ({ id: A, sourceId: A, status: "ACTIVE" })) },
-      sourcePolicy: { findById: vi.fn(async () => ({ id: A, workspaceId: A, status: "ACTIVE", name: "Wiki" })) },
-      tree: { listBySource: vi.fn(async () => [{ id: A, sourceId: A, documentId: A, nodeType: "DOCUMENT", parentId: null, status: "ACTIVE" }]) },
-      revisions: { findCurrent: vi.fn(async () => ({ id: A, revisionNo: 1, title: "A", markdown: "[[Missing]]", createdAt: new Date() })) },
-      linkedEntries: { findByDocumentId: vi.fn(async () => null) },
-      reviewThreads: { listByDocument: vi.fn(async () => []) },
-      reviewComments: { listByThreads: vi.fn(async () => []) },
-      links: {
-        loadCatalog: vi.fn(async () => [{ documentId: A, sourceId: A, title: "A", sourcePath: null, createdAt: new Date() }]),
-        loadValidEdges: vi.fn(async () => [{ documentId: A, links: [{ kind: "WIKI", target: "Missing", fragment: null, alias: null }] }]),
-      },
-    } as unknown as KnowledgeRepositories;
+    const r = serviceRepos("[[Missing]]", ["Missing"]);
     const result = await new AgentContextService({ run: work => work(r), read: work => work(r) }).build(caller, A, [A]);
     expect(result.markdown).toContain('"to":"Missing","toId":null,"missing":true');
     expect(result.linkCount).toBe(1);
