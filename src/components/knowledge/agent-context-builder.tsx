@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { DocumentRowLink } from "./document-row-link";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { FileText, Search } from "lucide-react";
 import { ROW_PEEK_SHORTCUT, sidePeekAction } from "@/components/actions/action-registry";
@@ -179,9 +179,9 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
                 </span>
               </label>
               <RowPreviewButton withShortcut actions={[sidePeekAction(doc)]} label={doc.title} className="kh-row-action hidden lg:flex" />
-              <Link data-list-row aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Read ${doc.title} · ${location}`}
+              <DocumentRowLink data-list-row aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Read ${doc.title} · ${location}`}
                 className="kh-control kh-focus-ring inline-flex min-h-6 min-w-10 items-center justify-center rounded-md text-caption text-kh-link hover:underline"
-                href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>Read</Link>
+                href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>Read</DocumentRowLink>
             </li>;
           })}
         </ul>

@@ -233,3 +233,28 @@ test("forced colors distinguish checked documents, the preview origin and the cu
   await expect(unread).toBeChecked();
   await expect(unread).toHaveCSS("opacity", "1");
 });
+
+test("a desktop document list prefetches the focused row without warming the entire viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const workspace = await personalWorkspaceId(page);
+  const query = unique("Intent");
+  for (let i = 0; i < 3; i++) await save(page, workspace, query + " " + i);
+  const warmed = new Set<string>();
+  page.on("request", request => {
+    if (request.headers()["next-router-prefetch"]) warmed.add(new URL(request.url()).pathname);
+  });
+  await page.goto(`${mySpacePaths(workspace).base}/search?q=${encodeURIComponent(query)}`);
+  await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
+  const hits = page.locator("a[data-search-result]");
+  await expect(hits).toHaveCount(3);
+  const paths = await hits.evaluateAll(links => links.map(link => (link as HTMLAnchorElement).pathname));
+  await page.locator("#search-q").press("ArrowDown");
+  await expect(hits.first()).toBeFocused();
+  await expect.poll(() => warmed.has(paths[0]), ROUND_TRIP).toBe(true);
+  expect(paths.filter(path => warmed.has(path))).toEqual([paths[0]]);
+  await hits.last().hover();
+  await expect.poll(() => warmed.has(paths[2]), ROUND_TRIP).toBe(true);
+  expect(warmed.has(paths[1])).toBe(false);
+  await hits.last().click();
+  await expect(page.locator("main [contenteditable=true]").first()).toContainText("Decisions for " + query, ROUND_TRIP);
+});
