@@ -3,7 +3,7 @@
 import { ReaderLink } from "./reader-link";
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { buttonClasses } from "@/components/ui/button";
-import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
+import type { DocumentOutgoingView } from "@/modules/knowledge/application/knowledge-link-service";
 import type { ReviewThreadView } from "@/modules/knowledge/domain/document-review";
 import type { InboxDiscussionView } from "@/modules/knowledge/domain/inbox-discussion";
 import { DocumentPane } from "./document-pane";
@@ -34,7 +34,7 @@ export function InboxDiscussion({ entry, onChanged }: { entry: InboxDiscussionVi
   </section>;
 }
 
-type Peek = { title: string; metadataTitle?: string; markdown: string; revisionId: string; status: string; sourceStatus: string; linkView: DocumentLinkView | null };
+type Peek = { title: string; metadataTitle?: string; markdown: string; revisionId: string; status: string; sourceStatus: string; linkView: DocumentOutgoingView | null };
 
 /** The owner's document as the reader shows it, its discussions beside it, the entry's one open. */
 function OwnerDocument({ entry, onChanged }: { entry: InboxDiscussionView; onChanged?: (threadId: string) => void }) {
@@ -42,7 +42,7 @@ function OwnerDocument({ entry, onChanged }: { entry: InboxDiscussionView; onCha
   const [error, setError] = useState<string>();
   useEffect(() => {
     let live = true;
-    governanceRequest<Peek>(`/api/documents/${entry.documentId}/peek?brief`)
+    governanceRequest<Peek>(`/api/documents/${entry.documentId}/peek?brief&links=outgoing`)
       .then(result => { if (live) setPeek(result); })
       .catch(failure => { if (live) setError(failure instanceof Error ? failure.message : "Could not load the document."); });
     return () => { live = false; };

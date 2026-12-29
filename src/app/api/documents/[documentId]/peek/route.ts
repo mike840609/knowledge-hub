@@ -1,7 +1,7 @@
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import { normalizeLinkKey } from "@/modules/knowledge/domain/link-resolution";
 import { isWritableAsWikiLink } from "@/modules/knowledge/domain/wiki-link-title";
-import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
+import type { DocumentOutgoingView } from "@/modules/knowledge/application/knowledge-link-service";
 import type { DocumentBreadcrumbSegment } from "@/components/knowledge/document-breadcrumb";
 import { documentLocation } from "@/server/document-location";
 import { getKnowledgeExplorerModel, getWorkspaceShellModel } from "@/server/knowledge-read";
@@ -44,9 +44,13 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     // What this document links to and what links to it, for the side-peek
     // pane's clickable wikilinks. Like the full page's getDocumentLinkModel
     // null path, any failure becomes null and the pane renders plain text.
-    let linkView: DocumentLinkView | null = null;
+    let linkView: DocumentOutgoingView | null = null;
     try {
-      const resolved = await services.links.getDocumentLinks(caller, documentId);
+      // The Inbox draws the text without a backlinks footer. Other consumers
+      // of ?brief and the ordinary side peek still receive the full view.
+      const resolved = brief && query.get("links") === "outgoing"
+        ? await services.links.getDocumentOutgoing(caller, documentId)
+        : await services.links.getDocumentLinks(caller, documentId);
       linkView = resolved.workspaceId === view.workspaceId ? resolved : null;
     } catch {
       linkView = null;

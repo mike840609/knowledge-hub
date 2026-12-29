@@ -35,6 +35,20 @@ async function archiveDocument(documentId: string) {
   await pool.query("UPDATE knowledge_tree_nodes SET status='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE document_id=?", [linkOwner.id, documentId]);
 }
 
+it("gives the Inbox the same current outgoing links without a backlink list or index", async () => {
+  const scope = await setupLinkScope(pool);
+  await hubDocument(pool, scope, "Target", "See [[Entry]].");
+  const entry = await hubDocument(pool, scope, "Entry", "See [[Target#Section|display]] and [[target]] plus [[Missing]].");
+  const { outgoing } = await service.getDocumentLinks(owner, entry.documentId);
+  expect(outgoing.map(link => link.count)).toEqual([2, 1]);
+  expect(await service.getDocumentOutgoing(owner, entry.documentId)).toEqual({
+    workspaceId: scope.workspaceId, documentId: entry.documentId, outgoing,
+  });
+  await expect(service.getDocumentOutgoing(outsider, entry.documentId)).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+  await archiveDocument(entry.documentId);
+  await expect(service.getDocumentOutgoing(owner, entry.documentId)).rejects.toBeInstanceOf(DocumentNotFoundError);
+});
+
 describe("getDocumentLinks", () => {
   it("lists backlinks with counts, the source, and the line each sits on, in title order", async () => {
     const scope = await setupLinkScope(pool);
