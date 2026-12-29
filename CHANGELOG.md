@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- When a desktop sidebar or preview narrows Home, the getting started guide uses a checklist so Search, Create document and Recent stay in reach.
+- Home keeps Search, Create document and Recent in reach. On desktop the getting started guide moves illustrations beside the text in shorter windows and switches to a checklist in narrow panes.
 - Long documents open faster and send less data to the browser. On desktop, Home, Search and Copy for Agent prepare a document when you pause over its link or focus it with the keyboard.
 - Home and Copy for Agent load document paths with the list. Empty Search and Shares pages check for one document. Inbox discussions open without loading the workspace’s backlinks.
 - On desktop, use **Alt+Enter** on a document in Home, Search or Copy for Agent to read it beside the list. The list adapts to its remaining width. Escape closes the preview and returns to the document row.

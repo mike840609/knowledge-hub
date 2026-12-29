@@ -22,7 +22,7 @@ Measurements use the production build at `0c45b3d1` (the same tree as `main` at 
 
 In Copy for Agent a selection should update only rows whose checked or disabled state changes. Keep typing responsive when all 100 visible choices change. ArrowDown after entering a query must reach a current result. The keyboard tests also exercise the 20-document cap.
 
-A first-use Home with a 480 px sidebar in a 1024 px window exposes a layout problem when a preview opens. The four illustrated steps still use two columns in 224 px of remaining content. Use a checklist in narrow desktop panes. Keep the illustrations on roomy desktops and the existing layout on phones. Test the transition in both directions with guidance enabled.
+A first-use Home with a 480 px sidebar in a 1024 px window exposes a layout problem when a preview opens. The four illustrated steps still use two columns in 224 px of remaining content. Use a checklist in narrow desktop panes. At the default sidebar width, the first document can still land below the fold in a short laptop window. Place the illustrations beside the steps when the pane is wide enough and the window is short. Preserve the full-height illustrations on roomy desktops and the existing layout on phones. Test opening and closing a preview with both keyboard and pointer while guidance is enabled.
 
 ## Evidence
 

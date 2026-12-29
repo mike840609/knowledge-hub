@@ -1,6 +1,6 @@
 # Desktop performance measurements
 
-The baseline build is `0c45b3d1`, which has the same tree as `main` at `f53646b5`. The first timing comparison uses `9deac111`. The fresh server checks use the Copy for Agent row optimization at `5c70ad27`. The picker interaction tests and browser resource counts include the filter update at `6b447061`. The final screenshots include the Home checklist change at `c80ae340`.
+The baseline build is `0c45b3d1`, which has the same tree as `main` at `f53646b5`. The first timing comparison uses `9deac111`. The fresh server checks use the Copy for Agent row optimization at `5c70ad27`. The picker interaction tests and browser resource counts include the filter update at `6b447061`. The Home comparisons include the checklist in `c80ae340` and the short-window layout in `71c95a4b`.
 
 All builds ran locally with Next.js 15.5.31 production builds, Node 24.19 and MariaDB 10.11. The two sides used the same synthetic data, accounts and revisions. These numbers describe the fixtures and machine below. Network latency and production concurrency will change them.
 
@@ -124,7 +124,7 @@ The slower search and picker samples above warranted a second check. Restart **b
 - Narrow Copy for Agent to one match and immediately press ArrowDown. Verify that the match receives focus. Select documents, remove one at the limit of 20, and verify that the remaining boxes can be used again.
 
 - In Chromium, Firefox and WebKit, reach the last of 10,000 paragraphs. In a 1,000-paragraph editor, toggle full width, resize the window and place the caret in the last paragraph. Verify the 640 px reading measure comes back when the window narrows or the setting is turned off.
-- With the guide open, try both a 1024 × 720 window with the sidebar dragged to its 480 px limit and a 1280 × 800 window at the default sidebar width. In all three engines, Search and Create document are visible before and after opening a preview. Escape restores focus to the recent document’s preview button. The steps fit their container.
+- With the guide open, try a 1024 × 720 window with the sidebar at its default width and at its 480 px limit, then a 1280 × 800 window at the default width. In all three engines, Search and Create document are visible before and after opening a preview. Escape restores focus to the recent document’s preview button. The steps fit their container.
 
 ### Commands for a local test database
 
@@ -147,9 +147,29 @@ KM_TASK_SEARCH_PERF=1 npm run test:integration -- tests/integration/task-search-
 
 ### Home with the getting started guide open
 
+For a laptop window at 1024 × 720 with the default 272 px sidebar, the first recent document was entirely below the viewport. Opening its preview scrolled the main pane down by 423 px. When a desktop window is shorter than 50 rem but the Home content area is at least 40 rem wide, illustrations now sit next to the steps. In the same window, the guide takes 285 px instead of 555 px. The first four documents are visible and opening the first by keyboard keeps the pane at the top.
+
 At 1024 × 720 with the 480 px sidebar, opening a recent document in a preview used to put the list 525 px down the page. Search and Create document were above the viewport. The two-column guide occupied 871 px in a pane with just 224 px for content. The checklist uses 361 px and leaves the list at the top. All four step descriptions, available links, progress and the dismiss action remain. At 1280 × 800 with the default sidebar, the guide next to a preview shrank from 593 to 273 px.
 
 Only desktop windows of at least 64 rem with a Home content area narrower than 40 rem use the checklist. In Chromium the same fixture matched pixel for pixel at 1280 × 800 and 1440 × 900 without the preview and at 390 × 844.
+
+**Home on a short laptop with the default sidebar, 1024 × 720**
+
+| Before | After |
+| --- | --- |
+| ![Home on a short laptop with the default sidebar, 1024 × 720 before the change](2026-12-29-desktop-performance/before-guide-laptop.png) | ![Home on a short laptop with the default sidebar, 1024 × 720 after the change](2026-12-29-desktop-performance/after-guide-laptop.png) |
+
+**The same laptop after opening the first recent document in a preview, 1024 × 720**
+
+| Before | After |
+| --- | --- |
+| ![The same laptop after opening the first recent document in a preview, 1024 × 720 before the change](2026-12-29-desktop-performance/before-guide-laptop-peek.png) | ![The same laptop after opening the first recent document in a preview, 1024 × 720 after the change](2026-12-29-desktop-performance/after-guide-laptop-peek.png) |
+
+**Home and the first four recent documents, 1366 × 768**
+
+| Before | After |
+| --- | --- |
+| ![Home and the first four recent documents, 1366 × 768 before the change](2026-12-29-desktop-performance/before-guide-wide.png) | ![Home and the first four recent documents, 1366 × 768 after the change](2026-12-29-desktop-performance/after-guide-wide.png) |
 
 **Home with the widest sidebar and a document preview, 1024 × 720**
 
