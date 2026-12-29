@@ -179,6 +179,37 @@ test("a wide Inbox recovers from a failed filter without showing the old list as
   await expect(filters.getByRole("button", { name: "All", exact: true })).toBeFocused();
 });
 
+test("Home guidance stays usable in the column beside a desktop preview", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const title = unique("Release");
+  await save(page, workspace, title);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(mySpacePaths(workspace).home);
+  const main = page.getByRole("main");
+  const guide = main.getByRole("region", { name: "Get started", exact: true });
+  const actions = main.getByRole("button", { name: "Home actions" });
+  await expect(actions).toBeVisible();
+  const restoreHidden = !await guide.isVisible();
+  if (restoreHidden) {
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Show getting started guide" }).click();
+  }
+  const drawing = guide.locator("[data-illustration]").first();
+  await expect(drawing).toBeVisible();
+  await main.getByRole("button", { name: `Open in side peek: ${title}`, exact: true }).first().click();
+  await expect(page.getByTestId("side-peek")).toContainText(title, ROUND_TRIP);
+  await expect(drawing).toBeHidden();
+  await expect(guide.getByRole("listitem")).toHaveCount(4);
+  await expect(guide.getByRole("link", { name: "Search My Space" })).toBeVisible();
+  await expect.poll(() => guide.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(drawing).toBeVisible();
+  if (restoreHidden) {
+    await guide.getByRole("button", { name: "Hide guidance" }).click();
+    await expect(guide).toBeHidden();
+  }
+});
+
 test("the widest sidebar leaves room for Home actions and the active Agents tab beside a preview", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   const { home, base } = mySpacePaths(workspace);

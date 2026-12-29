@@ -10,7 +10,7 @@ import { Circle, CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useHydrated } from "@/components/shell/use-hydrated";
 import type { OnboardingPreference } from "@/modules/personal/domain/onboarding";
-const example = (kind: "start" | "reading" | "search" | "context") => <div className="flex min-h-32 items-center justify-center rounded-md bg-kh-bg-subtle p-3"><Illustration kind={kind} /></div>;
+const example = (kind: "start" | "reading" | "search" | "context") => <div className="kh-step-art flex min-h-32 items-center justify-center rounded-md bg-kh-bg-subtle p-3"><Illustration kind={kind} /></div>;
 export type OnboardingState = { value: OnboardingPreference; version: number };
 export function FirstUseGuidance({ workspaceId, initial, firstDocumentHref, imported, progress }: { workspaceId: string; initial: OnboardingState; firstDocumentHref?: string; imported: boolean; progress: OnboardingProgress }) {
   const visibility = useContext(GuidanceVisibilityContext);
@@ -32,9 +32,14 @@ export function FirstUseGuidance({ workspaceId, initial, firstDocumentHref, impo
   }
   const hasContent = imported || Boolean(firstDocumentHref);
   const count = Number(hasContent) + Number(progress.read) + Number(progress.search) + Number(progress.context);
-  const status = (complete: boolean) => <span className="mr-2 inline-flex align-[-2px] text-kh-text-muted">{complete ? <CircleCheck size={14} aria-hidden="true" className="text-kh-success" /> : <Circle size={14} aria-hidden="true" />}<span className="sr-only">{complete ? "Completed: " : "To do: "}</span></span>;
-  return <section aria-label="Get started" className="border-b border-kh-border px-3 pb-4">
-    <div className="flex items-center justify-between gap-3"><h2 className="text-body font-medium text-kh-text">{count === 4 ? "Your workspace is ready" : hasContent ? (imported ? "Get started with your folder" : "Get started with your documents") : "Start your knowledge workspace"}</h2><Button variant="ghost" size="sm" disabled={!hydrated || saving} onClick={dismiss}>{saving ? "Saving…" : "Hide guidance"}</Button></div>
+  const status = (complete: boolean) => <span className="kh-step-status mr-2 inline-flex align-[-2px] text-kh-text-muted">{complete ? <CircleCheck size={14} aria-hidden="true" className="text-kh-success" /> : <Circle size={14} aria-hidden="true" />}<span className="sr-only">{complete ? "Completed: " : "To do: "}</span></span>;
+  return <section aria-label="Get started" className="kh-home-guide border-b border-kh-border px-3 pb-4">
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="text-body font-medium text-kh-text">{count === 4 ? "Your workspace is ready" : hasContent ? (imported ? "Get started with your folder" : "Get started with your documents") : "Start your knowledge workspace"}</h2>
+      <Button variant="ghost" size="sm" disabled={!hydrated || saving} onClick={dismiss}>
+        {saving ? "Saving…" : <span>Hide<span className="kh-guide-detail"> guidance</span></span>}
+      </Button>
+    </div>
     {/* Only an importer needs the one idea the drawings cannot show: the folder, not the Hub, is where its files change. */}
     {imported ? <p className="mt-1 text-body text-kh-text-muted">Your local folder is the source of truth: edit files there, then import again.</p> : null}
     <p className="mt-1 text-caption text-kh-text-muted">{count} of 4 steps complete</p>
