@@ -25,7 +25,7 @@ it("matches the active inventory, preserving revision microseconds, tied ids and
   await pool.query("UPDATE knowledge_revisions SET created_at='2026-12-15 04:05:06.000001' WHERE id IN (?, ?)", [first.revisionId, second.revisionId]);
   await pool.query("UPDATE knowledge_revisions SET created_at='2026-12-15 04:05:06.000002' WHERE id=?", [file.revisionId]);
 
-  const choices = await context.listChoices(caller, workspaceId);
+  const { choices } = await context.loadPicker(caller, workspaceId);
   const ids = [first.documentId, second.documentId, file.documentId];
   const summaries = await new KnowledgeQueryServiceImpl(uow).listDocumentSummaries(caller, workspaceId, { includeSourcePaths: true });
   expect(choices.map(c => c.documentId)).toEqual(summaries.map(c => c.documentId));
@@ -34,10 +34,10 @@ it("matches the active inventory, preserving revision microseconds, tied ids and
     documentId: file.documentId, sourceId: imported.source.id, title: "Fixture Document", sourceName: imported.source.name, sourcePath: "docs/fixture.md",
   });
   expect(choices.find(c => c.documentId === second.documentId)?.sourcePath).toBeNull();
-  await expect(context.listChoices(callerFromIdentity(secondFixtureIdentity), workspaceId)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
+  await expect(context.loadPicker(callerFromIdentity(secondFixtureIdentity), workspaceId)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
 
   await pool.query("UPDATE knowledge_tree_nodes SET status='ARCHIVED', archived_by=?, archived_at=NOW() WHERE document_id=?", [fixtureIdentity.id, first.documentId]);
   await pool.query("UPDATE knowledge_documents SET status='ARCHIVED', archived_by=?, archived_at=NOW() WHERE id=?", [fixtureIdentity.id, second.documentId]);
   await pool.query("UPDATE knowledge_sources SET status='ARCHIVED', archived_by=?, archived_at=NOW() WHERE id=?", [fixtureIdentity.id, imported.source.id]);
-  expect((await context.listChoices(caller, workspaceId)).filter(c => ids.includes(c.documentId))).toEqual([]);
+  expect((await context.loadPicker(caller, workspaceId)).choices.filter(c => ids.includes(c.documentId))).toEqual([]);
 });

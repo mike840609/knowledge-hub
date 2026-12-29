@@ -3,8 +3,8 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 import { DocumentNotFoundError, IntegrityViolationError } from "../domain/errors";
 import { DomainError } from "@/shared/domain/errors";
-import { AgentContextFormatter, CONTEXT_MAX_BYTES, ContextTooLargeError, linkMapFor, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
-import { buildWorkspaceGraph, resolveEdges } from "../domain/link-graph";
+import { AgentContextFormatter, CONTEXT_MAX_BYTES, ContextTooLargeError, linkMapFor, neighbourhoodSelection, validateContextSelection, type AgentContextLink } from "../domain/agent-context";
+import { buildDocumentGraph, buildWorkspaceGraph, resolveEdges } from "../domain/link-graph";
 import { requireSourcePolicy } from "./internal/require-visible-document";
 import { assertActiveFolderAncestry } from "./tree-validation";
 import { byCreation, projectAgentDiscussion } from "../domain/agent-context-discussion";
@@ -65,11 +65,27 @@ async function contextLinks(r: KnowledgeRepositories, workspaceId: string, ids: 
 export class AgentContextService {
   constructor(private readonly uow: KnowledgeUnitOfWork) {}
 
-  async listChoices(caller: CallerContext, workspaceId: string) {
+  async loadPicker(caller: CallerContext, workspaceId: string, around?: string, depth: 1 | 2 = 1) {
     return readAsCaller(this.uow, caller, async repositories => {
       await syncCallerIdentity(repositories.users, caller);
       await repositories.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
-      return repositories.tree.listContextChoices(workspaceId);
+      const { choices, catalog } = await repositories.tree.loadContextInventory(workspaceId, !!around);
+      const plain = { choices, neighbourhood: null };
+      if (!around || !catalog) return plain;
+      const focus = around.toLowerCase();
+      const eligible = new Set(choices.map(choice => choice.documentId));
+      if (!eligible.has(focus)) return plain;
+      // Neighbours can link in either direction. Reuse the active inventory
+      // for resolution, including its creation-time tie break. Index health
+      // and a second catalog are unnecessary for this optional selection.
+      try {
+        const edges = resolveEdges(catalog, await repositories.links.loadValidEdges(workspaceId));
+        const graph = buildDocumentGraph(catalog, edges, focus, depth);
+        return { choices, neighbourhood: neighbourhoodSelection(graph.nodes, eligible) };
+      } catch {
+        // As with the local graph view, a failed suggestion leaves the picker usable.
+        return plain;
+      }
     });
   }
 

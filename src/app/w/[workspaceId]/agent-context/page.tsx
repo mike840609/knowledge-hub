@@ -5,8 +5,7 @@ import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
 import { choiceCatalog } from "@/lib/context-choices";
 import { AgentContextPicker } from "@/components/knowledge/agent-context-builder";
 import { AgentsHeader } from "@/components/task-knowledge/agents-header";
-import { getLocalGraphModel } from "@/server/link-graph-read";
-import { neighbourhoodSelection, parseNeighbourhoodDepth } from "@/modules/knowledge/domain/agent-context";
+import { parseNeighbourhoodDepth } from "@/modules/knowledge/domain/agent-context";
 export const metadata = { title: "Copy for Agent" };
 
 export default async function AgentContextPage({ params, searchParams }: { params: Promise<{ workspaceId: string }>; searchParams?: Promise<{ document?: SearchParamValue; around?: SearchParamValue; depth?: SearchParamValue }> }) {
@@ -17,11 +16,9 @@ export default async function AgentContextPage({ params, searchParams }: { param
   const query = await searchParams;
   // `around` only picks what starts checked. The build re-verifies every id.
   const around = firstSearchParam(query?.around);
-  const [choices, local] = await Promise.all([
-    s.agentContext.listChoices(caller, workspaceId),
-    around ? getLocalGraphModel(workspaceId, around, parseNeighbourhoodDepth(firstSearchParam(query?.depth))) : null,
-  ]);
-  const neighbourhood = local ? neighbourhoodSelection(local.nodes, new Set(choices.map(d => d.documentId))) : null;
+  const { choices, neighbourhood } = await s.agentContext.loadPicker(
+    caller, workspaceId, around, parseNeighbourhoodDepth(firstSearchParam(query?.depth)),
+  );
   const document = firstSearchParam(query?.document);
   const initialDocumentIds = around ? neighbourhood?.ids ?? [] : document ? [document] : [];
   // Preselected rows first, so they fall inside the list's first rows.

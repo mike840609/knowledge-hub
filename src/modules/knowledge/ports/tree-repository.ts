@@ -1,3 +1,4 @@
+import type { CatalogDocument } from "../domain/link-resolution";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { TreeChainNode } from "../domain/document-share-link";
 import type { KnowledgeTreeNode } from "../domain/tree-node";
@@ -31,9 +32,12 @@ export type DocumentLocation = { documentId: string; sourceId: string };
 /** Only the fields shown or searched in the Copy for Agent picker. */
 export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
 
+/** Link resolution also needs creation time when the picker opens around a document. */
+export type ContextInventory = { choices: ContextChoice[]; catalog?: CatalogDocument[] };
+
 export interface TreeRepository {
   /** Active, placed documents, by current revision time then document id. */
-  listContextChoices(workspaceId: string): Promise<ContextChoice[]>;
+  loadContextInventory(workspaceId: string, includeCatalog: boolean): Promise<ContextInventory>;
   /** Whether the workspace inventory contains a document, archived items included. */
   hasDocumentsIncludingArchived(workspaceId: string): Promise<boolean>;
   /** Current metadata only; never loads document bodies, but for the first words of an untitled one. */

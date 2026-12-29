@@ -1,3 +1,6 @@
+import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
+import { KnowledgeLinkServiceImpl } from "@/modules/knowledge/application/knowledge-link-service";
+import { neighbourhoodSelection } from "@/modules/knowledge/domain/agent-context";
 import { beforeEach, afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
@@ -5,7 +8,7 @@ import { LINK_EXTRACTOR_VERSION, extractDocumentLinks } from "@/modules/knowledg
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import {
   resetLinkOwner, hubDocument,
-  linkOwner,
+  linkCaller, linkOwner,
   managedDocument,
   provisionLinkDatabase,
   reviseHubDocument,
@@ -212,6 +215,28 @@ describe("DocumentLinkRepository", () => {
     const loaded = await uow().run((repositories) => repositories.links.loadValidEdges(scope.workspaceId));
     expect(loaded.map((entry) => entry.documentId)).toEqual([live.documentId]);
     expect(loaded[0].links.map((link) => link.target)).toEqual(["A"]);
+  });
+
+  it("matches local graph selection including incoming links and two-hop paths", async () => {
+    const scope = await setupLinkScope(pool);
+    const focus = await hubDocument(pool, scope, "Focus", "[[Guide]] [[Missing]]");
+    const inbound = await hubDocument(pool, scope, "Read me", "[[Focus]]");
+    await managedDocument(pool, scope, "docs/guide.md", "Guide", "[Next](next.md)");
+    const next = await managedDocument(pool, scope, "docs/next.md", "Next", "Here");
+    const foreign = await hubDocument(pool, await setupLinkScope(pool, { foreign: true }), "Focus", "[[Guide]]");
+    const picker = new AgentContextService(uow());
+    const links = new KnowledgeLinkServiceImpl(uow());
+
+    for (const depth of [1, 2] as const) {
+      const view = await links.getLocalGraph(linkCaller, focus.documentId, { depth });
+      const { choices, neighbourhood } = await picker.loadPicker(linkCaller, scope.workspaceId, focus.documentId, depth);
+      expect(neighbourhood).toEqual(neighbourhoodSelection(view.nodes, new Set(choices.map(row => row.documentId))));
+      expect(neighbourhood?.ids).toContain(inbound.documentId);
+      expect(neighbourhood?.ids.includes(next.documentId)).toBe(depth === 2);
+    }
+    const other = await picker.loadPicker(linkCaller, scope.workspaceId, foreign.documentId, 2);
+    expect(other.neighbourhood).toBeNull();
+    expect(other.choices.map(choice => choice.documentId)).not.toContain(foreign.documentId);
   });
 
   it("restricts valid outgoing links to selected origins within the workspace", async () => {
