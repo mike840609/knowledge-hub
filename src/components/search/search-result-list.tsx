@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { TooltipGroup } from "@/components/ui/tooltip";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import { handleRowPreviewKey } from "@/components/knowledge/row-preview-button";
 import { isCompositionKey } from "@/lib/shortcut-keys";
+import { SearchResultRow, type SearchResultHit } from "./search-result-row";
 import { requestMatch } from "./search-arrival";
 
 const ROW = "a[data-search-result]";
@@ -21,7 +23,11 @@ function plainKey(event: globalThis.KeyboardEvent) {
  * Links keep their natural tab stop rather than taking a roving tabindex: a
  * roving one would leave every row unreachable if this script never runs.
  */
-export function SearchResultList({ label, children }: { label: string; children: ReactNode }) {
+export function SearchResultList({ hits, terms, includeArchived }: {
+  hits: readonly (SearchResultHit & { archivedSource: boolean })[];
+  terms: readonly string[];
+  includeArchived: boolean;
+}) {
   const listRef = useRef<HTMLUListElement>(null);
   const rows = () => Array.from(listRef.current?.querySelectorAll<HTMLAnchorElement>(ROW) ?? []);
 
@@ -86,15 +92,20 @@ export function SearchResultList({ label, children }: { label: string; children:
   }
 
   return (
-    <ul ref={listRef} aria-label={label} onKeyDown={handleKeyDown} onClickCapture={event => {
-      if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      const data = (event.target as Element).closest<HTMLElement>(ROW)?.dataset;
-      if (!data) return;
-      const query = new URLSearchParams(window.location.search).get("q");
-      if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
-      if (data.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
-    }} className="-mx-3 flex flex-col gap-0.5">
-      {children}
-    </ul>
+    <TooltipGroup>
+      <ul ref={listRef} aria-label="Search results" onKeyDown={handleKeyDown} onClickCapture={event => {
+        if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+        const data = (event.target as Element).closest<HTMLElement>(ROW)?.dataset;
+        if (!data) return;
+        const query = new URLSearchParams(window.location.search).get("q");
+        if (query) window.dispatchEvent(new CustomEvent("kh:search-used", { detail: query }));
+        if (data.document && data.terms) requestMatch(data.document, JSON.parse(data.terms));
+      }} className="-mx-3 flex flex-col gap-0.5">
+        {hits.map(hit => (
+          <SearchResultRow key={hit.documentId} hit={hit} terms={terms}
+            includeArchived={includeArchived} archivedSource={hit.archivedSource} />
+        ))}
+      </ul>
+    </TooltipGroup>
   );
 }

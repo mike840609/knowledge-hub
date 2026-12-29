@@ -1,5 +1,7 @@
 "use client";
 
+import { TooltipGroup } from "@/components/ui/tooltip";
+import { expandChoices, type ChoiceCatalog } from "@/lib/context-choices";
 import type { ContextChoice } from "@/modules/knowledge/ports/tree-repository";
 import { DocumentRowLink } from "./document-row-link";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
@@ -55,12 +57,18 @@ const DocumentChoiceRow = memo(function DocumentChoiceRow({ workspaceId, doc, ch
   </li>;
 });
 
-export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds = [], nearby }: {
+type BuilderProps = {
   workspaceId: string;
-  documents: ContextChoice[];
   initialDocumentIds?: string[];
   nearby?: { selected: number; total: number };
-}) {
+};
+
+export function AgentContextPicker({ catalog, ...props }: BuilderProps & { catalog: ChoiceCatalog }) {
+  const documents = useMemo(() => expandChoices(catalog), [catalog]);
+  return <AgentContextBuilder {...props} documents={documents} />;
+}
+
+export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds = [], nearby }: BuilderProps & { documents: ContextChoice[] }) {
   const { access, confirmed } = useWorkspaceAuthorization();
   const accessConfirmed = confirmed && access.workspace.id === workspaceId;
   const canAddDocuments = accessConfirmed && (access.actions.canImport || access.actions.canWrite);
@@ -212,15 +220,17 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
             <Kbd>↑ ↓</Kbd> Move <Kbd>Space</Kbd> Select
           </span>
         </div>
-        <ul ref={list} aria-label="Documents for Agent" aria-busy={filtering || undefined} inert={filtering} className="max-h-[28rem] space-y-0.5 overflow-y-auto pane-md:max-h-[clamp(16rem,calc(100dvh-21rem),42rem)] pane-md:overscroll-contain">
-          {visible.map(doc => {
-            const checked = selected.includes(doc.documentId);
-            return (
-              <DocumentChoiceRow key={doc.documentId} workspaceId={workspaceId} doc={doc} checked={checked}
-                disabled={busy || (!checked && selected.length >= 20)} onToggle={toggle} />
-            );
-          })}
-        </ul>
+        <TooltipGroup>
+          <ul ref={list} aria-label="Documents for Agent" aria-busy={filtering || undefined} inert={filtering} className="max-h-[28rem] space-y-0.5 overflow-y-auto pane-md:max-h-[clamp(16rem,calc(100dvh-21rem),42rem)] pane-md:overscroll-contain">
+            {visible.map(doc => {
+              const checked = selected.includes(doc.documentId);
+              return (
+                <DocumentChoiceRow key={doc.documentId} workspaceId={workspaceId} doc={doc} checked={checked}
+                  disabled={busy || (!checked && selected.length >= 20)} onToggle={toggle} />
+              );
+            })}
+          </ul>
+        </TooltipGroup>
         {!matches.length && !filtering ? <EmptyState icon={Search} title="No matching documents."
           description="Try another title, source or path. Clearing this search keeps your selected documents."
           action={<Button variant="secondary" onClick={() => { setQuery(""); findDocuments(); }}>Clear search</Button>} /> : null}

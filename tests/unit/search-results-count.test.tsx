@@ -37,3 +37,17 @@ it("puts the cursor in the field only when nothing is asked", () => {
   expect(form("plan")).not.toMatch(/autofocus/i);
   expect(form("", "s")).not.toMatch(/autofocus/i);
 });
+
+it("renders links, locations and highlighted plain text in the initial HTML", () => {
+  const row = { ...hit(1), folderPath: "Writing / Drafts", snippet: "**Page** [notes](https://example.com/notes) <!-- private marker -->" };
+  const html = renderToStaticMarkup(<SearchResults model={{
+    q: "page", workspaceId: "ws", page: 1, includeArchived: false, sources: [],
+    result: { terms: ["page"], hits: [row], page: 1, hasNext: false, tooLong: false, total: 1 },
+  } as unknown as SearchPageModel} />);
+  expect(html).toContain('aria-label="Search results"');
+  expect(html).toContain('href="/w/ws/knowledge/s/d1"');
+  expect(html).toContain("Writing / Drafts");
+  expect(html.match(/<mark[^>]*>Page<\/mark>/g)).toHaveLength(2);
+  expect(html).toContain("notes");
+  expect(html).not.toMatch(/private marker|example.com|\*\*/);
+});

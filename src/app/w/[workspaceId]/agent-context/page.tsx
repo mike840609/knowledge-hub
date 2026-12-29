@@ -2,7 +2,8 @@ import { loadWorkspaceState } from "@/server/knowledge-read";
 import { notFound } from "next/navigation";
 import { applicationServices } from "@/server/composition";
 import { firstSearchParam, type SearchParamValue } from "@/lib/search-params";
-import { AgentContextBuilder } from "@/components/knowledge/agent-context-builder";
+import { choiceCatalog } from "@/lib/context-choices";
+import { AgentContextPicker } from "@/components/knowledge/agent-context-builder";
 import { AgentsHeader } from "@/components/task-knowledge/agents-header";
 import { getLocalGraphModel } from "@/server/link-graph-read";
 import { neighbourhoodSelection, parseNeighbourhoodDepth } from "@/modules/knowledge/domain/agent-context";
@@ -29,5 +30,5 @@ export default async function AgentContextPage({ params, searchParams }: { param
     ? [...choices.filter(d => preselected.has(d.documentId)), ...choices.filter(d => !preselected.has(d.documentId))]
     : choices;
   const nearby = neighbourhood && neighbourhood.ids.length ? { selected: neighbourhood.ids.length, total: neighbourhood.total } : undefined;
-  return <div className="kh-page kh-list-page pb-6"><AgentsHeader workspaceId={workspaceId} /><div className="mt-6"><AgentContextBuilder workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} documents={documents} /></div></div>;
+  return <div className="kh-page kh-list-page pb-6"><AgentsHeader workspaceId={workspaceId} /><div className="mt-6"><AgentContextPicker workspaceId={workspaceId} initialDocumentIds={initialDocumentIds} nearby={nearby} catalog={choiceCatalog(documents)} /></div></div>;
 }
