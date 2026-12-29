@@ -1,7 +1,7 @@
 "use client";
 
 import { DocumentRowLink } from "./document-row-link";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type SetStateAction } from "react";
 import { FileText, Search } from "lucide-react";
 import { ROW_PEEK_SHORTCUT, sidePeekAction } from "@/components/actions/action-registry";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
@@ -26,6 +26,34 @@ function count(value: number, noun: string) {
 export type ContextChoice = { documentId: string; sourceId: string; title: string; sourceName: string; sourcePath: string | null };
 type ContextBundle = { markdown: string; bytes: number; documentCount: number; threadCount: number; commentCount: number; linkCount: number };
 const locationOf = (doc: ContextChoice) => [doc.sourceName, doc.sourcePath].filter(Boolean).join(" · ");
+
+// A selection normally changes just one row. At the limit the remaining
+// checkboxes also need to update, so pass the actual disabled state per row.
+const DocumentChoiceRow = memo(function DocumentChoiceRow({ workspaceId, doc, checked, disabled, onToggle }: {
+  workspaceId: string;
+  doc: ContextChoice;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const location = locationOf(doc);
+  return <li data-peek-row
+    onKeyDown={event => handleRowPreviewKey(event, doc)}
+    className={`group flex items-center gap-2 rounded-md px-2 py-1 ${checked ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover"}`}>
+    <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-body">
+      <input type="checkbox" aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Select ${doc.title} · ${location}`} checked={checked}
+        disabled={disabled} onChange={() => onToggle(doc.documentId)} />
+      <span className="min-w-0">
+        <span title={doc.title} className={`block truncate ${checked ? "font-medium text-kh-selected-text" : "text-kh-text"}`}>{doc.title}</span>
+        <span title={location} className="block truncate text-caption text-kh-text-muted">{location}</span>
+      </span>
+    </label>
+    <RowPreviewButton withShortcut actions={[sidePeekAction(doc)]} label={doc.title} className="kh-row-action hidden lg:flex" />
+    <DocumentRowLink data-list-row aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Read ${doc.title} · ${location}`}
+      className="kh-control kh-focus-ring inline-flex min-h-6 min-w-10 items-center justify-center rounded-md text-caption text-kh-link hover:underline"
+      href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>Read</DocumentRowLink>
+  </li>;
+});
 
 export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds = [], nearby }: {
   workspaceId: string;
@@ -60,17 +88,17 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
     preview.current?.scrollIntoView?.({ block: "nearest" });
   }, [bundle]);
 
-  function changeSelection(ids: string[]) {
+  const changeSelection = useCallback((ids: SetStateAction<string[]>) => {
     controller.current?.abort();
     setBusy(false);
     setBundle(null);
     setError(null);
     setSelected(ids);
-  }
+  }, []);
 
-  function toggle(id: string) {
-    changeSelection(selected.includes(id) ? selected.filter(value => value !== id) : [...selected, id]);
-  }
+  const toggle = useCallback((id: string) => {
+    changeSelection(ids => ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]);
+  }, [changeSelection]);
 
   function viewSelection() {
     selection.current?.focus({ preventScroll: true });
@@ -166,23 +194,10 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
         <ul aria-label="Documents for Agent" className="max-h-[28rem] space-y-0.5 overflow-y-auto pane-md:max-h-[clamp(16rem,calc(100dvh-21rem),42rem)] pane-md:overscroll-contain">
           {visible.map(doc => {
             const checked = selected.includes(doc.documentId);
-            const location = locationOf(doc);
-            return <li data-peek-row key={doc.documentId}
-              onKeyDown={event => handleRowPreviewKey(event, doc)}
-              className={`group flex items-center gap-2 rounded-md px-2 py-1 ${checked ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover"}`}>
-              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-body">
-                <input type="checkbox" aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Select ${doc.title} · ${location}`} checked={checked}
-                  disabled={busy || (!checked && selected.length >= 20)} onChange={() => toggle(doc.documentId)} />
-                <span className="min-w-0">
-                  <span title={doc.title} className={`block truncate ${checked ? "font-medium text-kh-selected-text" : "text-kh-text"}`}>{doc.title}</span>
-                  <span title={location} className="block truncate text-caption text-kh-text-muted">{location}</span>
-                </span>
-              </label>
-              <RowPreviewButton withShortcut actions={[sidePeekAction(doc)]} label={doc.title} className="kh-row-action hidden lg:flex" />
-              <DocumentRowLink data-list-row aria-keyshortcuts={ROW_PEEK_SHORTCUT} aria-label={`Read ${doc.title} · ${location}`}
-                className="kh-control kh-focus-ring inline-flex min-h-6 min-w-10 items-center justify-center rounded-md text-caption text-kh-link hover:underline"
-                href={documentPath(workspaceId, doc.sourceId, doc.documentId)}>Read</DocumentRowLink>
-            </li>;
+            return (
+              <DocumentChoiceRow key={doc.documentId} workspaceId={workspaceId} doc={doc} checked={checked}
+                disabled={busy || (!checked && selected.length >= 20)} onToggle={toggle} />
+            );
           })}
         </ul>
         {!matches.length ? <EmptyState icon={Search} title="No matching documents."
