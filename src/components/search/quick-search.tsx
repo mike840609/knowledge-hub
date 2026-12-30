@@ -670,7 +670,8 @@ export function QuickSearch({
                 {activeRow ? null : <span aria-hidden="true">↵</span>}
               </button>
             ) : null}
-            <div className="hidden shrink-0 items-center justify-between gap-3 border-t border-kh-border px-4 py-2 text-caption text-kh-text-muted sm:flex">
+            {/* Reserve room for the match buttons and keep the hints centered as the preview changes. */}
+            <div className="hidden shrink-0 items-center gap-3 border-t border-kh-border px-4 py-2 text-caption text-kh-text-muted sm:flex lg:grid lg:min-h-10 lg:grid-cols-[1fr_auto_1fr] lg:py-1">
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd><Kbd>↓</Kbd><span className="mr-2">navigate</span>
                 <Kbd>↵</Kbd><span className="mr-2">open</span>
@@ -683,7 +684,7 @@ export function QuickSearch({
                   <Kbd>⌘ ↵</Kbd><span>new tab</span>
                 </span>
               ) : null}
-              <div ref={matchControls} className={loading ? "hidden" : "flex items-center gap-1"} />
+              <div ref={matchControls} className={loading ? "hidden" : "col-start-3 flex items-center justify-end gap-1"} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>
