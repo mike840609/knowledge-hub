@@ -471,6 +471,22 @@ it("scrolls the active result and transfers keyboard focus to and from the previ
   expect(document.activeElement).toBe(input);
 });
 
+it("keeps the keyboard selection when scrolling dispatches a stationary mousemove", async () => {
+  stubWidth(true);
+  const input = await search("deploy");
+  const first = document.querySelector("#quick-row-0 button")!;
+  const move = (clientY: number) => act(() => {
+    first.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100, clientY }));
+  });
+  move(200);
+  await press(input, "ArrowDown");
+  move(200);
+  expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-1");
+
+  move(201);
+  expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-0");
+});
+
 it("opens a clean URL in a new tab or hands the result to the workspace peek host", async () => {
   stubWidth(true);
   const open = vi.spyOn(window, "open").mockReturnValue(null);

@@ -114,6 +114,7 @@ export function QuickSearch({
   const [message, setMessage] = useState<ReactNode>("");
   const opener = useRef<HTMLElement | null>(null);
   const keyboardScroll = useRef(false);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const resultPane = useRef<HTMLDivElement>(null);
   const previewPane = useRef<HTMLDivElement>(null);
   const matchControls = useRef<HTMLDivElement>(null);
@@ -129,6 +130,7 @@ export function QuickSearch({
     const active = document.activeElement;
     opener.current = onOpen?.() ?? (active instanceof HTMLElement ? active : null);
     keyboardScroll.current = false;
+    lastPointer.current = null;
     setComposing(false);
     restoring.current = returnTo.current;
     returnTo.current = null;
@@ -258,7 +260,10 @@ export function QuickSearch({
   function hoverHandlers(select: () => void) {
     return {
       onMouseEnter: () => { if (!keyboardScroll.current) select(); },
-      onMouseMove: () => {
+      onMouseMove: ({ clientX, clientY }: React.MouseEvent) => {
+        // WebKit also fires mousemove when a row scrolls under a stationary pointer.
+        if (lastPointer.current?.x === clientX && lastPointer.current.y === clientY) return;
+        lastPointer.current = { x: clientX, y: clientY };
         if (!keyboardScroll.current) return;
         keyboardScroll.current = false;
         select();
