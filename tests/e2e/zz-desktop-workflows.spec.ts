@@ -1,14 +1,45 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 import { ROUND_TRIP, unique } from "./fixtures/organize";
+import { openPalette } from "./fixtures/palette";
 
-async function save(page: Page, workspace: string, title: string) {
+async function save(page: Page, workspace: string, title: string, markdown = `Decisions for ${title}.`) {
   const saved = await page.request.post(`/api/workspaces/${workspace}/documents`, {
-    data: { title, markdown: `Decisions for ${title}.` },
+    data: { title, markdown },
   });
   expect(saved.ok()).toBe(true);
   return (await saved.json() as { documentId: string }).documentId;
 }
+
+test("the palette keeps Search all and its keyboard hints in place as match controls come and go", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const workspace = await personalWorkspaceId(page);
+  const term = unique("Roadmap").replace(" ", "");
+  await save(page, workspace, term);
+  await save(page, workspace, unique("Summary"), term);
+  await page.goto(mySpacePaths(workspace).home);
+  const input = await openPalette(page);
+  await input.fill(term);
+  const palette = page.getByRole("dialog", { name: "Search and actions" });
+  const preview = palette.getByRole("region", { name: "Document preview" });
+  const next = palette.getByRole("button", { name: "Next match" });
+  const positions = async () => ({
+    searchAll: await palette.getByRole("button", { name: /^Search all documents for/ }).boundingBox(),
+    navigation: await palette.getByText("navigate", { exact: true }).boundingBox(),
+    shortcuts: await palette.getByText("side peek", { exact: true }).boundingBox(),
+  });
+
+  // The first note matches in its title and body. The second has only a body match.
+  await expect(next).toBeVisible(ROUND_TRIP);
+  const before = await positions();
+  await input.press("ArrowDown");
+  await expect(preview.locator("p mark[data-current]")).toHaveText(term, ROUND_TRIP);
+  await expect(next).toHaveCount(0);
+  expect(await positions()).toEqual(before);
+  await input.press("ArrowUp");
+  await expect(next).toBeVisible(ROUND_TRIP);
+  expect(await positions()).toEqual(before);
+});
 
 test("the last hit stays in view while reading, then returns to its previous position", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 });

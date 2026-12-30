@@ -114,6 +114,7 @@ export function QuickSearch({
   const [message, setMessage] = useState<ReactNode>("");
   const opener = useRef<HTMLElement | null>(null);
   const keyboardScroll = useRef(false);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const resultPane = useRef<HTMLDivElement>(null);
   const previewPane = useRef<HTMLDivElement>(null);
   const matchControls = useRef<HTMLDivElement>(null);
@@ -129,6 +130,7 @@ export function QuickSearch({
     const active = document.activeElement;
     opener.current = onOpen?.() ?? (active instanceof HTMLElement ? active : null);
     keyboardScroll.current = false;
+    lastPointer.current = null;
     setComposing(false);
     restoring.current = returnTo.current;
     returnTo.current = null;
@@ -258,7 +260,10 @@ export function QuickSearch({
   function hoverHandlers(select: () => void) {
     return {
       onMouseEnter: () => { if (!keyboardScroll.current) select(); },
-      onMouseMove: () => {
+      onMouseMove: ({ clientX, clientY }: React.MouseEvent) => {
+        // WebKit also fires mousemove when a row scrolls under a stationary pointer.
+        if (lastPointer.current?.x === clientX && lastPointer.current.y === clientY) return;
+        lastPointer.current = { x: clientX, y: clientY };
         if (!keyboardScroll.current) return;
         keyboardScroll.current = false;
         select();
@@ -670,7 +675,8 @@ export function QuickSearch({
                 {activeRow ? null : <span aria-hidden="true">↵</span>}
               </button>
             ) : null}
-            <div className="hidden shrink-0 items-center justify-between gap-3 border-t border-kh-border px-4 py-2 text-caption text-kh-text-muted sm:flex">
+            {/* Reserve room for the match buttons and keep the hints centered as the preview changes. */}
+            <div className="hidden shrink-0 items-center gap-3 border-t border-kh-border px-4 py-2 text-caption text-kh-text-muted sm:flex lg:grid lg:min-h-10 lg:grid-cols-[1fr_auto_1fr] lg:py-1">
               <span className="flex items-center gap-1.5">
                 <Kbd>↑</Kbd><Kbd>↓</Kbd><span className="mr-2">navigate</span>
                 <Kbd>↵</Kbd><span className="mr-2">open</span>
@@ -683,7 +689,7 @@ export function QuickSearch({
                   <Kbd>⌘ ↵</Kbd><span>new tab</span>
                 </span>
               ) : null}
-              <div ref={matchControls} className={loading ? "hidden" : "flex items-center gap-1"} />
+              <div ref={matchControls} className={loading ? "hidden" : "col-start-3 flex items-center justify-end gap-1"} />
             </div>
           </Dialog.Popup>
         </Dialog.Portal>
