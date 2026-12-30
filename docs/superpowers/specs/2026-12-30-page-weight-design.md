@@ -1,4 +1,4 @@
-# What a page sends, and what its first use waits for
+# What a page sends, what its first use waits for, and what a key costs
 
 December 30, 2026
 
@@ -19,6 +19,9 @@ The production build at `aec0739`, with the same synthetic data as the server's 
 - **A self-hosted server compresses no JSON.** A tree of 841 nodes is sent as 237 KB; compressed it is 29.
 - **Every document page lays its neighbourhood out on the server** (11 to 74 ms of CPU), for a tab that most readers never open.
 - **Each autosave is followed by a read mark** for the version it made: 10 of the 21 requests in 15 seconds of writing.
+- **A key takes longer the longer the note is.** With to-dos, tables, lists and links in it, a letter takes 25 ms to show at 12,000
+  characters, 64 at 60,000 and 435 at 220,000; in plain headings and paragraphs it takes 17 at 148,000. At 60,000 characters Enter takes
+  about 240 ms and deleting a block 360 to 540.
 
 ## What stays
 
@@ -122,14 +125,42 @@ stood for ten seconds. A mark on its way is given up when a newer version comes.
 before. A page left within ten seconds of its last save leaves that version unmarked. Nothing is lost by it: for a document written in the
 Hub only that a mark exists counts, and opening the document again makes one.
 
+### Typing
+
+What a key costs may depend on the block it is typed in, not on the note around it. Five things did not keep to that.
+
+- **The boxes of to-dos.** ProseMirror keeps a control as long as its key stays the same, and the key held the to-do's position. Every
+  letter moved all the to-dos below it, and all their boxes were drawn again. The key now holds what the box shows. Where it stands, the
+  box asks when it is pressed.
+- **`space-*` and `divide-*`.** Tailwind 3 writes them as `> :not([hidden]) ~ :not([hidden])`. A `~` that names nothing on either side can
+  concern any element, so whenever one is put in or taken out, anywhere on the page, Chromium restyles all that comes after it, with
+  everything inside: the rest of the note at each Enter. `tailwind.config.ts` makes its own, `> :not([hidden]):not(:first-child)`: the same
+  margins and lines with the same weight. The one difference is a hidden first child, which now counts as the first. The one list that
+  had one has it last.
+- **Rules that hung on the whole page or the whole editor.** `body:has(…)` looked for an open Turn into menu at every key; the toolbar now
+  says so with an attribute. ProseMirror gives the whole editor a class while a block is chosen, and two rules hung on it; they now stand on
+  the chosen block. `frontend-design-language.md` §3 has the three patterns, and `tests/unit/style-invalidation.test.ts` refuses two of
+  them in the compiled stylesheet.
+- **A block that goes.** The discussion finds its blocks by a path on each of them (`data-review-path`), and the first change takes all
+  the paths away. ProseMirror knows a block again by its text and its decorations. With the paths gone in the same update as a deleted
+  block, it knew none of the later ones and drew them all anew, code and diagrams too. The paths now go in a second update, inside the
+  same dispatch, before a paint or any other event.
+- **What React draws in the note**, wiki links and the corners and diagrams of code blocks, was keyed by its place in a list. When one
+  went, all the later ones were drawn anew. Each has a key of its own now.
+
 ## What gets slower
 
-- **A first visit straight to a document, with nothing cached:** the editor is ready about 80 ms later (1.09 s against 1.01 s at 20 Mbit/s
-  and 40 ms). The compressed tree arrives 180 ms earlier and is drawn first. The article is on screen as early as before, and tree and
-  editor together are ready sooner. With cached scripts the editor is ready 20 to 35 ms earlier.
-- **`/new` opened directly with cached scripts:** 84 to 94 ms later, for the same reason. From inside the app it is 39 ms faster.
-- **The first discussion opened in the Inbox within a second of its list**, with nothing cached: 50 to 90 ms later, because its pane is
-  fetched then. The list itself is not later.
+- **A first visit straight to a document, with nothing cached:** the editor is ready 55 to 60 ms later (1.09 s against 1.03 s at 20 Mbit/s
+  and 40 ms). The compressed tree arrives 140 to 150 ms earlier and is drawn first. The article is on screen as early as before, and tree
+  and editor together are ready sooner. With cached scripts the editor is ready about 20 ms earlier.
+- **`/new` opened directly with cached scripts:** 50 to 115 ms later, for the same reason. On the visits where React used to hold the new
+  document it is 130 ms sooner. From inside the app it is 31 ms faster.
+- **The first discussion opened the moment the Inbox shows its list**, with nothing cached: 130 ms later, because its pane is fetched
+  then. A second and a half later the difference is 5 ms. The list itself is not later.
+- **The first document opened from Home on a very slow connection** (1.6 Mbit/s and 150 ms): 140 ms later after resting on its link, 220 to
+  230 when clicked at once. Home used to fetch every document in view, asked for or not. Its list can be used 380 ms sooner there. From
+  5 Mbit/s on, and with cached scripts, the document comes sooner too.
+- **The Search page:** 1 ms of server time. The scripts of its document links are one more than before and are named with every row.
 - **A source tree or the link targets from a self-hosted server on the reader's own machine:** 2 to 3 ms later, the time it takes to
   compress them. Asked for without compression, both builds answer alike. Over a network they arrive sooner.
 
@@ -138,6 +169,17 @@ visit, so it stays.
 
 ## Left as it is
 
+- **The loading screens of Graph and Profile.** React holds them for 300 ms too. To release them, their scripts would have to stand above
+  their `loading.tsx`, and the sidebar's links would then bring those scripts to every page, for two pages a visit may never open.
+- **A document that the browser itself loads.** Its HTML is complete after 74 to 96 ms, and the article is seen after about 350: the inline
+  script React puts into streamed HTML holds the loading screen in the same way. Only a private variable of that script could change it,
+  or a page without a loading screen, which would show nothing at all while a long document is read.
+- **"Checking links and import warnings…" on a Source's page.** That boundary is what lets the server send the rest of the page first.
+- **Formatting a selection in a long note** (Bold: about 135 ms at 60,000 characters, 40 at 12,000). While something is selected, the
+  discussion has to know at once where the selection is, and parses the note again after each change.
+- **What follows a pause in typing.** The autosave writes the whole note out as Markdown (about 55 ms at 60,000 characters), and the paths of
+  the discussion are found again. Neither happens at a key. At 220,000 characters the two hold the page for about 0.2 s each.
+- **The other rules with `:has()`.** Together they cost 6 ms for each block put into a note of 60,000 characters.
 - **The emoji catalogue** in the document page (11 KB). Splitting it off means taking the popover's focus handling over from its library.
 - **What the parser includes and the reader does not use** (8 of 44 KB). There is one parser configuration, on purpose.
 - **The discussion on a shared page.** It is part of what that page is for.

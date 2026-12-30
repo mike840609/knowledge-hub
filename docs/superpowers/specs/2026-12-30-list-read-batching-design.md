@@ -26,7 +26,7 @@ trip: `pipelining` is off on purpose (`pool.ts`). At 1 ms to the database the ba
 The cause is the same in every list. Each entry is judged, titled and signed by its own reads. The 2026-10-24 batching design named
 "Review/discussion and notification N+1" as a separate design; this is it.
 
-Looking at the other requests the same way showed five more costs, which this document covers too:
+Looking at the other requests the same way showed six more costs, which this document covers too:
 
 - One render asks for the same Source headers, Workspace list and access more than once ("One render").
 - A change to one folder reads the whole tree of its Source, and a save parses its text twice ("Writes").
@@ -34,6 +34,7 @@ Looking at the other requests the same way showed five more costs, which this do
 - An import, the Graph page and the export of a space compute for seconds without a pause, and nobody else gets an answer from that
   server meanwhile ("One thread for everybody").
 - With company sign-in every request writes to the user's row, whether or not anything about them changed ("Company sign-in").
+- A page opened after a pause makes new connections first, and each sets its time zone twice ("A new connection").
 
 ## What stays
 
@@ -175,7 +176,8 @@ A server process runs everybody's requests on one thread. Whatever computes for 
 
 `setImmediate` is enough for this: requests and database answers that have arrived are handled before the next note or tick. An import takes
 as long as before when nobody else is there, and a little longer when somebody is. A worker thread would free the thread altogether, but it
-needs a second bundle of the parser and a copy of every text, for pauses that are now under a tenth of a second.
+needs a second bundle of the parser and a copy of every text, for holds that are now a tenth of a second or less, and 0.2 to 0.4 s in an
+import of 5,000 notes.
 
 ### Company sign-in
 
@@ -190,6 +192,13 @@ commit. With two connections to MariaDB, the update waited 2.3 s behind such a t
 - `last_seen_at` is written when the stored time is ten minutes old or more. It answers "about when", and nothing decides by it.
 - A first sign-in, and anything that has changed, runs as before, in a transaction that reads the row again.
 
+### A new connection
+
+The pool closes a connection that nobody has used for a minute, so somebody who reads for longer than that waits for new ones at the next
+click. For `timezone: "Z"` the driver sets the session's zone by itself, and `initSql` did it once more. That was one of five round trips.
+`initSql` now holds the isolation level only. `tests/integration/pool-isolation.test.ts` counts the statements of a real connection and
+reads both settings from it.
+
 ## Left as it is
 
 Measured, and not worth the change it would take:
@@ -202,6 +211,10 @@ Measured, and not worth the change it would take:
 - **Each service checks access itself**, also when the one before it has just done so. That is the rule, not an oversight.
 - **Single steps of an import of 5,000 notes** still hold the thread for 0.2 to 0.4 s: reading all staged notes in one answer, hashing the
   snapshot, matching it with the Source. One very large note is parsed in one piece.
+- **The first answer of a new server process** takes 0.2 to 0.6 s, about half of it for loading modules. Nearly all of them belong to
+  Next.js, React and the database driver. The Markdown and YAML parsers could come later, for 13 ms of one answer.
+- **The driver opens connections one after the other**, so after a pause the second of two reads waits for both. Opening them together would
+  take a pool of our own, for about 10 ms with the database 2 ms away.
 - **Two imports at the same moment can deadlock** in `uq_import_entries_snapshot_upload`, while one stores its manifest and the other
   replaces its staged rows. One of them is told `WORKSPACE_BUSY` and can be tried again. Neither statement is new.
 
