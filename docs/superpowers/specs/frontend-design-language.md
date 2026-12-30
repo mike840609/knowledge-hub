@@ -1896,22 +1896,25 @@ its skeleton is on screen; a faster navigation shows nothing
 which is why the list pages have no skeleton of their own: the next paragraph says
 what one costs. It is not a `role="status"`: the toasts are the page's one status.
 
-**The document skeleton is kept knowing what it costs.** Measured, opening a
-document takes 383ms at p50, of which about 250ms is the skeleton rather than
-the work: the data is there at ~130ms, the main thread records no long tasks
-in the remainder, and React throttles a Suspense fallback once shown so that
-it cannot flash. Removing the boundary measures 141ms, and the previous
-document stays on screen instead of a skeleton appearing. The full record is
-`docs/superpowers/verification/2026-09-21-navigation-latency-measurement.md`.
+**The document skeleton is there while the document is not, and no longer.**
+React holds a Suspense fallback it has shown for 300ms when the content's own
+arrival is what ends it. That made opening a document take 383ms at p50, with
+the data there at ~130ms, against 141ms without the skeleton
+(`docs/superpowers/verification/2026-09-21-navigation-latency-measurement.md`).
+The skeleton was kept knowing that, and this paragraph used to say there was no
+middle setting. There is one: React holds nothing that a transition brings. The
+page hands its skeleton over before it reads anything (`PageArrival`,
+`components/shell/page-arrival.tsx`), and the skeleton, once drawn, asks for the
+page in a transition. Three things keep it working
+(`2026-12-30-page-weight-design.md`, `tests/e2e/reading-loading.spec.ts`):
 
-Keeping it is a deliberate choice, not an unexamined one, and there is no
-middle setting: an invisible or delayed fallback still commits, which unmounts
-the previous document and leaves the region blank rather than stale. The one
-lever that would keep the skeleton and drop its cost is prefetching the
-document data rather than only the loading boundary, so that a navigation
-finds the data already in the router cache and never reaches the fallback.
-That is unmeasured; it would trade N prefetch requests per visible tree row
-for it.
+- The page function is not async. What it reads goes into `PageArrival`'s children.
+- `ScriptsFirst` stands above the route's `loading.tsx`, always in its place.
+- Nothing between `loading.tsx` and the page brings a script of its own: no
+  `error.tsx`, `not-found.tsx` or layout.
+
+The hold is still there on Graph and Profile, and when the browser itself loads
+a document: there React's own script in the HTML does the holding.
 
 **A dialog, a pane or a preview whose code is fetched on demand goes through
 `onDemand`** (`src/lib/on-demand.tsx`), never `next/dynamic` or `React.lazy`.

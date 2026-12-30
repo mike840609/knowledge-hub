@@ -1,7 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { PageArrival } from "@/components/shell/page-arrival";
 import { InspectorContext } from "./inspector-context";
 import { DocumentSkeleton } from "./knowledge-skeletons";
 import { useScrollRestoration } from "./use-scroll-restoration";
@@ -9,7 +10,7 @@ import { useScrollRestoration } from "./use-scroll-restoration";
 export function KnowledgeLayout({ children }: { children: ReactNode }) {
   return (
     <KnowledgePane>
-      <Suspense fallback={<DocumentSkeleton />}>{children}</Suspense>
+      <PageArrival loading={<DocumentSkeleton />}>{children}</PageArrival>
     </KnowledgePane>
   );
 }

@@ -4,6 +4,7 @@ import { SourceNotFoundError } from '@/modules/knowledge/domain/errors';
 const mocks=vi.hoisted(()=>({services:vi.fn()}));
 vi.mock('@/server/composition',()=>({applicationServices:mocks.services}));
 import SourceLayout from '@/app/w/[workspaceId]/knowledge/[sourceId]/layout';
+import { ScriptsFirst } from '@/components/shell/scripts-first';
 import { getKnowledgeExplorerModel, getWorkspaceShellModel } from '@/server/knowledge-read';
 it('enumerates other sources without reading their trees even for the sidebar bootstrap',async()=>{
  const current={id:'s',workspaceId:'w',name:'Current'},other={id:'other',workspaceId:'w',name:'Other'};
@@ -29,6 +30,12 @@ it('settles the address of a source without reading its tree, which the page und
  const {listTree}=hub();
  await openLayout();
  expect(listTree).not.toHaveBeenCalled();
+});
+it('has the scripts of the page here before the loading screen of the route under it',async()=>{
+ hub();
+ const [first,page]=(await openLayout()).props.children;
+ expect(first.type).toBe(ScriptsFirst);
+ expect(page).toBe('page');
 });
 it.each([
  ['the reader has no such workspace',{items:[{id:'other'}]}],

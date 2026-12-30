@@ -14,20 +14,26 @@ import { DocumentDetailClient } from "@/components/knowledge/document-inspector"
 import { documentInspectorData } from "@/server/document-inspector-data";
 import { DocumentPosition } from "@/components/knowledge/document-position";
 import { DocumentViewer } from "@/components/knowledge/document-viewer";
+import { DocumentSkeleton } from "@/components/knowledge/knowledge-skeletons";
 import { BacklinksFooter } from "@/components/knowledge/backlinks-footer";
 import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
 import { NotFoundMessage } from "@/components/shell/not-found-message";
+import { PageArrival } from "@/components/shell/page-arrival";
 import { contentOwnsTitle as ownsTitle } from "@/lib/authored-title";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
 import { readerOutline, remarkReaderParse } from "@/server/reader-markdown";
 
-export default async function KnowledgeDocumentPage({
-  params,
-  searchParams,
-}: {
+type DocumentPageProps = {
   params: Promise<{ workspaceId: string; sourceId: string; documentId: string }>;
   searchParams?: Promise<{ includeArchived?: string; revision?: string; graph?: string; thread?: string | string[] }>;
-}) {
+};
+
+/** Not async: what it reads is read behind its loading screen, by the document (`PageArrival`). */
+export default function KnowledgeDocumentPage(props: DocumentPageProps) {
+  return <PageArrival loading={<DocumentSkeleton />}><KnowledgeDocument {...props} /></PageArrival>;
+}
+
+async function KnowledgeDocument({ params, searchParams }: DocumentPageProps) {
   const { workspaceId, sourceId, documentId } = await params;
   const query = await searchParams;
   const includeArchived = query?.includeArchived === "true";
