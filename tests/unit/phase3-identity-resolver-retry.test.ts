@@ -25,6 +25,11 @@ class ScriptedUnitOfWork implements HubIdentityUnitOfWork {
 
   constructor(private readonly script: ReadonlyArray<Error | UserIdentity>) {}
 
+  /** Nobody known by this subject yet, so every attempt goes to `run`. */
+  async read<T>(): Promise<T> {
+    return null as T;
+  }
+
   async run<T>(work: (repositories: HubIdentityRepositories) => Promise<T>): Promise<T> {
     void work;
     const step = this.script[this.calls];

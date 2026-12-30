@@ -28,8 +28,8 @@ describe("resolveGoogleIdentity", () => {
     expect(second.emp_id).toBe(first.emp_id);
     expect(second.name).toBe("Updated Name");
 
-    const link = await unitOfWork.run((repositories) => repositories.identityLinks.findByProviderSubject("google", subject));
-    expect(link?.hubUserId).toBe(first.id);
+    const linked = await unitOfWork.read((repositories) => repositories.identityLinks.findAccount("google", subject));
+    expect(linked?.link.hubUserId).toBe(first.id);
 
     const [created] = await pool.query<{ account: string | null; name_en: string | null }[]>(
       "SELECT account, name_en FROM users WHERE id = ?",

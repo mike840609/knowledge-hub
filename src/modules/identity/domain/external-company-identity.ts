@@ -1,3 +1,5 @@
+import type { UserIdentity } from "./user-identity";
+
 /**
  * Company SSO identity as asserted by a trusted provider. The external
  * `(provider, subject)` pair is the durable account identity truth;
@@ -30,5 +32,12 @@ export type ExternalIdentityLink = {
   subject: string;
   hubUserId: string;
   createdAt: Date;
+  /** To about ten minutes: see `HubIdentityResolver`. */
   lastSeenAt: Date;
+};
+
+/** A linked account as the Hub last stored it: the link, and the user's trusted profile. */
+export type LinkedAccount = {
+  link: ExternalIdentityLink;
+  user: UserIdentity & { account: string | null; nameEn: string | null };
 };

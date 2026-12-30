@@ -2,10 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
-import { MariaDbUserRepository } from "@/infrastructure/database/mariadb/repositories/users";
-import { MariaDbExternalIdentityLinkRepository } from "@/infrastructure/database/mariadb/repositories/external-identity-links";
-import { mapDatabaseError } from "@/infrastructure/database/mariadb/repositories/shared";
-import { HubIdentityResolver, type HubIdentityRepositories, type HubIdentityUnitOfWork } from "@/modules/identity/application/hub-identity-resolver";
+import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
+import { HubIdentityResolver } from "@/modules/identity/application/hub-identity-resolver";
 import { assertProductionReadiness } from "@/modules/workspaces/application/workspace-readiness";
 import { bootstrapIdentityLinks } from "../../scripts/db/bootstrap-phase3-identity-links";
 import { migrations } from "@/infrastructure/database/mariadb/migrations";
@@ -19,38 +17,10 @@ import type { ExternalCompanyIdentity } from "@/modules/identity/domain/external
 import { IdentityError } from "@/modules/knowledge/domain/errors";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
+import { logStatements } from "../fixtures/statement-log";
 
 let pool: Pool;
-let unitOfWork: HubIdentityUnitOfWork;
 let resolver: HubIdentityResolver;
-
-class MariaDbTestIdentityUnitOfWork implements HubIdentityUnitOfWork {
-  constructor(private readonly pool: Pool) {}
-
-  async run<T>(work: (repositories: HubIdentityRepositories) => Promise<T>): Promise<T> {
-    const connection = await this.pool.getConnection();
-    try {
-      await connection.query("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
-      await connection.beginTransaction();
-      const result = await work({
-        users: new MariaDbUserRepository(connection),
-        identityLinks: new MariaDbExternalIdentityLinkRepository(connection),
-      });
-      await connection.commit();
-      return result;
-    } catch (error) {
-      try {
-        await connection.rollback();
-      } catch {
-        /* preserve the original failure */
-      }
-      if (error instanceof DomainError) throw error;
-      throw mapDatabaseError(error);
-    } finally {
-      connection.release();
-    }
-  }
-}
 
 function claims(
   provider: string,
@@ -94,8 +64,7 @@ async function seedLink(provider: string, subject: string, hubUserId: string): P
 
 beforeAll(() => {
   pool = createDatabasePool(databaseConfig("test"));
-  unitOfWork = new MariaDbTestIdentityUnitOfWork(pool);
-  resolver = new HubIdentityResolver(unitOfWork);
+  resolver = new HubIdentityResolver(new MariaDbUnitOfWork(pool));
 });
 
 afterAll(async () => {
@@ -383,6 +352,74 @@ describe("Hub runtime identity resolution", () => {
     expect(resolved.id).toBe(hubUserId);
     expect(resolved.emp_id).toBe(empId);
     expect(await countUsersByEmp(empId)).toBe(1);
+  });
+});
+
+describe("a request from someone who is already known", () => {
+  const MINUTE = 60_000;
+  /** Someone the Hub has seen before, `seenAgo` milliseconds ago, whose claims still say what it stored. */
+  async function known(seenAgo: number) {
+    const tag = uuidv7(), subject = `subject-known-${tag}`, empId = `EMP-KNOWN-${tag}`;
+    const claimed = claims("company-sso", subject, empId, "Known User", "RD", `acct-known-${tag}`, "Known English");
+    const { id } = await resolver.resolve(claimed);
+    await pool.query("UPDATE external_identity_links SET last_seen_at = ? WHERE hub_user_id = ?", [new Date(Date.now() - seenAgo), id]);
+    const lastSeen = async () => {
+      const [row] = await pool.query<{ last_seen_at: Date }[]>("SELECT last_seen_at FROM external_identity_links WHERE hub_user_id = ?", [id]);
+      return Date.now() - row.last_seen_at.getTime();
+    };
+    return { id, claimed, empId, lastSeen };
+  }
+  async function logged(claimed: ExternalCompanyIdentity) {
+    const log = logStatements(pool);
+    const identity = await new HubIdentityResolver(new MariaDbUnitOfWork(log.pool)).resolve(claimed);
+    return { identity, statements: log.statements, writes: log.statements.filter((sql) => !sql.startsWith("SELECT")) };
+  }
+
+  it("is answered by one read when nothing about them has changed", async () => {
+    const person = await known(9 * MINUTE);
+    const { identity, statements, writes } = await logged(person.claimed);
+    expect(identity).toEqual({ id: person.id, emp_id: person.empId, name: "Known User", org_code: "RD" });
+    expect(statements).toHaveLength(1);
+    expect(writes).toEqual([]);
+    expect(await person.lastSeen()).toBeGreaterThan(8 * MINUTE);
+  });
+
+  it("records that they were seen again after ten minutes, and touches nothing else", async () => {
+    const person = await known(11 * MINUTE);
+    const { writes } = await logged(person.claimed);
+    expect(writes).toEqual(["BEGIN", expect.stringMatching(/^UPDATE external_identity_links SET last_seen_at/), "COMMIT"]);
+    expect(await person.lastSeen()).toBeLessThan(MINUTE);
+  });
+
+  it.each([
+    ["name", { name: "New Name" }, "Known User", "New Name"],
+    ["org_code", { org_code: "IT" }, "RD", "IT"],
+    ["account", { account: "acct-new" }, null, "acct-new"],
+    ["name_en", { name_en: "New English" }, "Known English", "New English"],
+  ] as const)("stores a changed %s at once, and only that", async (column, change, _before, after) => {
+    const person = await known(MINUTE);
+    const changed = { ...person.claimed, ...change, ...("account" in change ? { account: `${change.account}-${person.id}` } : {}) };
+    const { writes } = await logged(changed);
+    expect(writes.filter((sql) => sql.startsWith("UPDATE users"))).toHaveLength(1);
+    const [row] = await pool.query<Record<string, string>[]>("SELECT name, org_code, account, name_en FROM users WHERE id = ?", [person.id]);
+    expect(row).toEqual({ name: "Known User", org_code: "RD", account: person.claimed.account, name_en: "Known English", [column]: column === "account" ? `${after}-${person.id}` : after });
+  });
+
+  it("does not wait for an open transaction that wrote a row naming them, such as their own import", async () => {
+    const person = await known(11 * MINUTE);
+    const importing = await pool.getConnection();
+    try {
+      await importing.beginTransaction();
+      // Any row with a foreign key to them holds their `users` row until it commits.
+      await importing.query("INSERT INTO external_identity_links (id, provider, subject_bytes, hub_user_id) VALUES (?, 'another-provider', ?, ?)", [uuidv7(), Buffer.from(person.id), person.id]);
+      const answer = resolver.resolve(person.claimed);
+      const first = await Promise.race([answer.then(({ id }) => id), new Promise((resolve) => setTimeout(() => resolve("still waiting"), 2_000))]);
+      await importing.rollback();
+      await answer;
+      expect(first).toBe(person.id);
+    } finally {
+      importing.release();
+    }
   });
 });
 
