@@ -4,7 +4,8 @@ import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-i
 import { evaluateShareLinkValidity, isShareToken, ShareLinkNotFoundError } from "../domain/document-share-link";
 import { NotFoundError, IntegrityViolationError } from "../domain/errors";
 import { parseSavedShareQuery, SAVED_SHARE_PAGE_SIZE, type NamedShareView, type SavedShareInput, type SavedShareList, type SavedShareState } from "../domain/saved-share";
-import { judgeNamedShares, namedShareTitle } from "./internal/named-share-judgement";
+import { ListReads } from "./internal/list-reads";
+import { judgeNamedShares, namedShareTitles } from "./internal/named-share-judgement";
 import { uuidv7, isUuid } from "@/shared/ids/uuidv7";
 import { hubSharePath } from "@/lib/share-paths";
 const NAMED_SHARE_LIMIT = 100;
@@ -19,7 +20,7 @@ export class SavedShareService {
     return workspace.id;
   }
   async state(caller: CallerContext, token: string): Promise<SavedShareState> {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       const workspaceId = await this.personal(r,caller);
       const record = isShareToken(token) ? await r.savedShares.findByToken(caller.identity.id,token) : null;
       const saved = !!record && record.removedAt === null;
@@ -47,7 +48,7 @@ export class SavedShareService {
     });
   }
   async list(caller: CallerContext, workspaceId: string, input: SavedShareInput): Promise<SavedShareList> {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       await this.personal(r,caller,workspaceId);
       const query=parseSavedShareQuery(input);
       const rows=await r.savedShares.list(caller.identity.id,query,this.clock(),SAVED_SHARE_PAGE_SIZE+1,(query.page-1)*SAVED_SHARE_PAGE_SIZE);
@@ -56,16 +57,13 @@ export class SavedShareService {
   }
   /** The named shares the caller is on that open now (up to NAMED_SHARE_LIMIT, newest first), without saving. A link that no longer opens is left out; `q` keeps those whose title or owner holds it. */
   async listNamedForRecipient(caller: CallerContext, workspaceId: string, q = ""): Promise<NamedShareView[]> {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       await this.personal(r,caller,workspaceId);
-      const items: NamedShareView[] = [], wanted = searchKey(q);
-      for (const { link, addedAt, target } of await judgeNamedShares(r,caller.identity.id,NAMED_SHARE_LIMIT,this.clock())) {
-        if (!target) continue;
-        const title = await namedShareTitle(r,caller,target), sharedByName = (await r.users.findById(link.createdBy))?.name ?? "";
-        if (![title,sharedByName].some(text => searchKey(text).includes(wanted))) continue;
-        items.push({ linkId:link.id,title,sharedByName,addedAt,href:hubSharePath(workspaceId,link.token) });
-      }
-      return items;
+      const reads = new ListReads(r,caller.identity.id), wanted = searchKey(q);
+      const open = (await judgeNamedShares(reads,caller.identity.id,NAMED_SHARE_LIMIT,this.clock())).flatMap(({ target, ...share }) => target ? [{ ...share,target }] : []);
+      const titleOf = await namedShareTitles(reads,caller,open.map(share => share.target)), names = await reads.names(open.map(share => share.link.createdBy));
+      return open.map(({ link, addedAt, target }): NamedShareView => ({ linkId:link.id,title:titleOf(target),sharedByName:names.get(link.createdBy) ?? "",addedAt,href:hubSharePath(workspaceId,link.token) }))
+        .filter(({ title, sharedByName }) => [title,sharedByName].some(text => searchKey(text).includes(wanted)));
     });
   }
 }

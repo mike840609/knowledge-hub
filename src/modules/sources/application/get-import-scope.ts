@@ -4,7 +4,7 @@ import { importError } from "../domain/import-errors";
 export class GetImportScopeService {
   constructor(private readonly uow: SourceUnitOfWork) {}
   async get(caller: CallerContext, sourceId: string) {
-    return this.uow.run(async r => {
+    return this.uow.read(async r => {
       const source = await r.sources.findById(sourceId);
       if (!source) throw importError("IMPORT_SOURCE_NOT_FOUND", "Source unavailable.");
       await r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId);

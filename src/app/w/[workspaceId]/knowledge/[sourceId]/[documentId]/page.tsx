@@ -51,7 +51,7 @@ export default async function KnowledgeDocumentPage({
   const [model, linkView, explorer, shell, reviewArrival] = await Promise.all([
     getKnowledgeDocumentModel(workspaceId, sourceId, documentId, { includeArchived, revisionNo }),
     getDocumentLinkModel(workspaceId, documentId, { includeArchived, revisionNo, localGraphDepth: graphDepth }),
-    getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived: true }),
+    getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived: true, pathToDocumentId: documentId }),
     getWorkspaceShellModel(workspaceId),
     getReviewArrival(documentId, typeof query?.thread === "string" ? query.thread : undefined),
   ]);

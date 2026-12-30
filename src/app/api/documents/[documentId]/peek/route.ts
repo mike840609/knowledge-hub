@@ -62,8 +62,8 @@ export async function GET(request: Request, context: { params: Promise<{ documen
     // failing closes the facts it feeds instead of failing the peek.
     const [linkView, explorer, shell] = await Promise.all([
       links(),
-      getKnowledgeExplorerModel(view.workspaceId, view.sourceId, { includeArchived: true, pathToDocumentId: view.documentId }).catch(() => null),
-      getWorkspaceShellModel(view.workspaceId).catch(() => null),
+      getKnowledgeExplorerModel(view.workspaceId, view.sourceId, { includeArchived: true, pathToDocumentId: view.documentId, caller }).catch(() => null),
+      getWorkspaceShellModel(view.workspaceId, caller).catch(() => null),
     ]);
     const title = view.currentRevision.title;
     const breadcrumb: DocumentBreadcrumbSegment[] = explorer

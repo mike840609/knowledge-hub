@@ -2,7 +2,10 @@ import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { WorkspaceMembership, WorkspaceMembershipInsert, WorkspaceMembershipSource, WorkspaceRole } from "@/modules/workspaces/domain/workspace-membership";
 import type { WorkspaceMembershipRepository } from "@/modules/workspaces/ports/workspace-membership-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { asDate } from "./shared";
+import { asDate, valueRows } from "./shared";
+
+/** Pairs per statement, two placeholders each. */
+const PAIR_CHUNK = 200;
 
 export function asRole(value: unknown): WorkspaceRole | null {
   if (value === null || typeof value === "undefined") return null;
@@ -36,6 +39,19 @@ export class MariaDbWorkspaceMembershipRepository implements WorkspaceMembership
   async find(workspaceId: string, userId: string): Promise<WorkspaceMembership | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM workspace_memberships WHERE workspace_id = ? AND user_id = ?", [workspaceId, userId]);
     return rows[0] ? mapMembership(rows[0]) : null;
+  }
+
+  async findMany(pairs: readonly { workspaceId: string; userId: string }[]): Promise<WorkspaceMembership[]> {
+    const found: WorkspaceMembership[] = [];
+    for (let start = 0; start < pairs.length; start += PAIR_CHUNK) {
+      const batch = pairs.slice(start, start + PAIR_CHUNK);
+      const rows = await this.connection.query<DbRow[]>(
+        `SELECT * FROM workspace_memberships WHERE (workspace_id, user_id) IN (${valueRows(batch.length, 2)})`,
+        batch.flatMap(pair => [pair.workspaceId, pair.userId]),
+      );
+      found.push(...rows.map(mapMembership));
+    }
+    return found;
   }
 
   async insert(membership: WorkspaceMembershipInsert): Promise<void> {

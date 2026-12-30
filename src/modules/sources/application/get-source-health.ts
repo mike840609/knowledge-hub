@@ -31,7 +31,7 @@ export class GetSourceHealthService {
     sourceId: string,
     afterId = "",
   ): Promise<SourceHealthPage> {
-    return this.uow.run(async (r) => {
+    return this.uow.read(async (r) => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const source = await r.sources.findById(sourceId);
       if (

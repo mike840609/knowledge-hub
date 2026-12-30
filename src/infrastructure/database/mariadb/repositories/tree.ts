@@ -3,7 +3,7 @@ import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
 import type { ContextInventory, CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
+import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, readByIds, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
 
 function mapNode(row: DbRow): KnowledgeTreeNode {
   return {
@@ -194,6 +194,10 @@ export class MariaDbTreeRepository implements TreeRepository {
     return rows[0] ? mapNode(rows[0]) : null;
   }
 
+  async findByIds(ids: readonly string[]): Promise<KnowledgeTreeNode[]> {
+    return (await readByIds(ids, (placeholders, batch) => this.connection.query<DbRow[]>(`SELECT * FROM knowledge_tree_nodes WHERE id IN (${placeholders})`, batch))).map(mapNode);
+  }
+
   async findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM knowledge_tree_nodes WHERE document_id = ?", [documentId]);
     return rows[0] ? mapNode(rows[0]) : null;
@@ -202,6 +206,14 @@ export class MariaDbTreeRepository implements TreeRepository {
   async lockById(id: string): Promise<KnowledgeTreeNode | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM knowledge_tree_nodes WHERE id = ? FOR UPDATE", [id]);
     return rows[0] ? mapNode(rows[0]) : null;
+  }
+
+  async listChildren(sourceId: string, parentId: string | null): Promise<KnowledgeTreeNode[]> {
+    const rows = await this.connection.query<DbRow[]>(
+      "SELECT * FROM knowledge_tree_nodes WHERE source_id = ? AND parent_id <=> ? ORDER BY position, id",
+      [sourceId, parentId],
+    );
+    return rows.map(mapNode);
   }
 
   /**
@@ -320,10 +332,6 @@ export class MariaDbTreeRepository implements TreeRepository {
       cursor = rows[0]?.parent_id === null || !rows[0] ? null : String(rows[0].parent_id);
     }
     return false;
-  }
-
-  async listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>> {
-    return this.listDocumentChains(documentIds.map(documentId => ({ documentId, sourceId })));
   }
 
   async listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>> {

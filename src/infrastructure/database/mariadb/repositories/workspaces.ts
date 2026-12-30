@@ -3,7 +3,7 @@ import type { Workspace, WorkspaceInsert, WorkspaceLifecycleState, WorkspaceType
 import { PersonalProvisioningUnavailableError } from "@/modules/workspaces/domain/errors";
 import type { WorkspaceAccessRow, WorkspaceLookup, WorkspaceRepository } from "@/modules/workspaces/ports/workspace-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { asDate, asNullableDate } from "./shared";
+import { asDate, asNullableDate, readByIds } from "./shared";
 import { asMembershipSource, asRole } from "./workspace-memberships";
 
 function asWorkspaceType(value: unknown): WorkspaceType | null {
@@ -78,6 +78,10 @@ export class MariaDbWorkspaceRepository implements WorkspaceRepository {
   async findById(workspaceId: string): Promise<Workspace | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM workspaces WHERE id = ?", [workspaceId]);
     return rows[0] ? mapWorkspace(rows[0]) : null;
+  }
+
+  async findByIds(workspaceIds: readonly string[]): Promise<Workspace[]> {
+    return (await readByIds(workspaceIds, (placeholders, batch) => this.connection.query<DbRow[]>(`SELECT * FROM workspaces WHERE id IN (${placeholders})`, batch))).map(mapWorkspace);
   }
 
   async lockById(workspaceId: string): Promise<Workspace | null> {

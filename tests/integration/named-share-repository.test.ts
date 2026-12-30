@@ -92,7 +92,7 @@ describe("NAMED share links in the repository", () => {
     await run((r) => r.shareLinks.insertRecipients(link.id, [first], owner.id, t0));
     await run((r) => r.shareLinks.insertRecipients(link.id, [second, first], owner.id, new Date(t0.getTime() + 1000)));
 
-    expect(await run((r) => r.shareLinks.countRecipients(link.id))).toBe(2);
+    expect(await run((r) => r.shareLinks.countRecipientsOf([link.id]))).toEqual(new Map([[link.id, 2]]));
     expect(await run((r) => r.shareLinks.isRecipient(link.id, first))).toBe(true);
     expect(await run((r) => r.shareLinks.isRecipient(link.id, stranger))).toBe(false);
     const listed = await run((r) => r.shareLinks.listRecipients(link.id));

@@ -2,7 +2,6 @@ import type { UntitledDocument } from "@/lib/untitled-hint";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import {
-  DomainError,
   IntegrityViolationError,
   RevisionNotFoundError,
   SourceNotFoundError,
@@ -11,7 +10,7 @@ import {
 import type { KnowledgeRevision, KnowledgeRevisionSummary } from "../domain/revision";
 import type { SourcePolicy, SourceRole } from "../domain/source-policy";
 import { collectAncestors } from "../domain/tree-rules";
-import { requireSourcePolicy, requireVisibleDocument } from "./internal/require-visible-document";
+import { requireSourcePolicy, requireVisibleDocument, visibleDocuments } from "./internal/require-visible-document";
 import type { DocumentSummary, DocumentSummaryOptions, TreeViewNode } from "../ports/tree-repository";
 import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
@@ -288,17 +287,10 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
   }
 
   async locateDocuments(caller: CallerContext, documentIds: readonly string[], input: { includeArchived?: boolean } = {}): Promise<Map<string, { sourceId: string; workspaceId: string }>> {
+    if (documentIds.length === 0) return new Map();
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
-      const found = new Map<string, { sourceId: string; workspaceId: string }>();
-      for (const documentId of new Set(documentIds)) {
-        try {
-          const { document, policy } = await requireVisibleDocument(repositories, caller, documentId, input.includeArchived ?? false);
-          found.set(documentId, { sourceId: document.sourceId, workspaceId: policy.workspaceId });
-        } catch (error) {
-          if (!(error instanceof DomainError)) throw error;
-        }
-      }
-      return found;
+      const found = await visibleDocuments(repositories, caller, documentIds, input.includeArchived ?? false);
+      return new Map([...found].map(([documentId, { document, policy }]) => [documentId, { sourceId: document.sourceId, workspaceId: policy.workspaceId }]));
     });
   }
 

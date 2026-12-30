@@ -8,8 +8,10 @@ import { isActiveShareLink, isShareToken, MAX_NAMED_SHARE_RECIPIENTS, ShareLinkN
 import { DocumentNotFoundError } from "../domain/errors";
 import { CONTEXT_MAX_BYTES, ContextTooLargeError } from "../domain/agent-context";
 import { documentMarkdownFile } from "@/lib/markdown-export";
+import type { KnowledgeDocument } from "../domain/document";
 import type { KnowledgeRevision } from "../domain/revision";
-import { REVIEW_LIMITS, awaitingOwner, isRetractedThread, projectAgentFeedbackThreads, projectOwnerThread, projectReviewerThread, projectReviewComment, validateReviewBody, validateReviewIdempotencyKey, type ReviewArrival, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
+import type { SourcePolicy } from "../domain/source-policy";
+import { REVIEW_LIMITS, awaitingOwner, isRetractedThread, projectAgentFeedbackThreads, projectOwnerThread, projectReviewerThread, projectReviewComment, commentsByThread, validateReviewBody, validateReviewIdempotencyKey, type ReviewArrival, type ReviewThread, type ReviewComment, type ReviewCommentView, type ReviewAnchor, type ReviewStatus, type ReviewVisibility, type ReviewThreadView, type OwnerReviewThreadView, type CreateReviewThreadInput, type CreateOwnerReviewThreadInput, type ReplyReviewInput, type ReplyOwnerReviewInput } from "../domain/document-review";
 import { MENTION_LIMIT, MENTION_PREFIX, normalizeMentions, splitMentions, type MentionedPerson, type ReviewMention } from "../domain/review-mention";
 import { followForMention } from "./follow-for-mention";
 import { addNamedRecipients } from "./named-recipients";
@@ -21,8 +23,9 @@ import type { DocumentShareLink } from "../domain/document-share-link";
 import { filterInboxDiscussions, mergeInboxDiscussions, sortInboxDiscussions, type InboxCursor, type InboxDiscussionView, type InboxKindFilter, type InboxPage, type InboxStatusFilter } from "../domain/inbox-discussion";
 import type { InboxOwnerSummary } from "../ports/share-comment-event-repository";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
-import { judgeNamedShares, namedShareTitle, openNamedTarget, MAX_UNREAD_PAGES, type NamedShareTarget } from "./internal/named-share-judgement";
-import { audienceAdmits, documentReachesFolder, documentReachesSource, linkOpensFor, openShareLinkTarget, reachableChain, reachableChainForSource } from "./internal/folder-link-reach";
+import { ListReads } from "./internal/list-reads";
+import { judgeNamedShares, judgeUnreadNamedShares, namedShareTitles, openNamedTarget, MAX_UNREAD_PAGES, type JudgedShare, type NamedShareTarget } from "./internal/named-share-judgement";
+import { audienceAdmits, linkOpensFor, reachableChain, reachableChainForSource } from "./internal/folder-link-reach";
 import { hubSharePath, shareDiscussionHref } from "@/lib/share-paths";
 
 function fail(code:string, message:string):never { throw new DomainError(code,message); }
@@ -47,6 +50,17 @@ const folderDocument = (link: DocumentShareLink, documentId: string) => link.tar
 const PROPOSAL_PARTIES: readonly string[] = ["OWNER", "PROPOSED", "PROPOSER"] satisfies ProposalParty[];
 /** One party's view of one proposal, judged now: `target` is null when the link no longer opens for that party. */
 type JudgedProposal = { party: ProposalParty; proposal: ShareProposal; link: DocumentShareLink | undefined; target: NamedShareTarget | null; createdAt: Date; readAt: Date | null };
+/** A mention whose link opens now, on a comment and discussion that stand visible. */
+type LiveMention = { mention: ReviewMention; thread: ReviewThread; comment: ReviewComment; link: DocumentShareLink; comments: ReviewComment[] };
+/** Any other mention, and whether anything can bring it back. */
+type DeadMention = { mention: ReviewMention; permanentDead: boolean };
+/** The unread rows a list met that are dead for good, by comment and by link. */
+type DeadUnread = { mentions: string[]; shares: string[] };
+/** A discussion's standing comments, and the one its row quotes: the newest by someone else, or the first. */
+function discussionLine(comments: readonly ReviewComment[], userId: string) {
+  const standing = comments.filter(comment => !comment.deletedAt && comment.visibility === "VISIBLE");
+  return { standing, latest: [...standing].reverse().find(comment => comment.authorUserId !== userId) ?? standing[0] };
+}
 const newestFirst = (views: ShareCommentNotificationView[]) => views.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id));
 export class DocumentReviewService {
   constructor(private readonly uow:KnowledgeUnitOfWork, private readonly clock:()=>Date=()=>new Date(), private readonly writesEnabled:()=>boolean=()=>false) {}
@@ -57,7 +71,7 @@ export class DocumentReviewService {
    * `documentId` is the document a folder link's page is reading (folder share spec §6).
    */
   async queryForLink(caller:CallerContext | null,token:string,documentId?:string) {
-    return this.uow.run(async r => { const s=await this.linkScope(r,token,false,documentId,caller?.identity.id ?? null); return {threads:await this.withFollowing(r,s,caller,await this.views(r,s.document.id,false,caller?.identity.id)),revisionId:s.document.currentRevisionId,writesEnabled:!!caller && this.writesEnabled(),callerUserId:caller?.identity.id ?? null}; });
+    return this.uow.read(async r => { const s=await this.linkScope(r,token,false,documentId,caller?.identity.id ?? null); return {threads:await this.withFollowing(r,s,caller,await this.views(r,s.document.id,false,caller?.identity.id)),revisionId:s.document.currentRevisionId,writesEnabled:!!caller && this.writesEnabled(),callerUserId:caller?.identity.id ?? null}; });
   }
   /** The `AGENT_DOCUMENTS` document the credential's owner may read: the Source role, pinned My Space and ACTIVE checks (spec §4.3, §4.4). */
   private async agentDocumentScope(r:KnowledgeRepositories,caller:CallerContext,documentId:string) {
@@ -95,37 +109,48 @@ export class DocumentReviewService {
     });
   }
   async queryForOwner(caller:CallerContext,documentId:string) {
-    return this.uow.run(async r => { const s=await this.ownerScope(r,caller,documentId,false); return {threads:await this.views(r,documentId,true,caller.identity.id),revisionId:s.document.currentRevisionId,writesEnabled:this.writesEnabled(),callerUserId:caller.identity.id}; });
+    return this.uow.read(async r => { const s=await this.ownerScope(r,caller,documentId,false); return {threads:await this.views(r,documentId,true,caller.identity.id),revisionId:s.document.currentRevisionId,writesEnabled:this.writesEnabled(),callerUserId:caller.identity.id}; });
   }
   /** Read with the owner's page, so the page can make room for its discussions before they load: no anchor is located and no name looked up. */
   async arrivalForOwner(caller:CallerContext,documentId:string,threadId?:string):Promise<ReviewArrival> {
-    return this.uow.run(async r=>{
+    return this.uow.read(async r=>{
       await this.ownerScope(r,caller,documentId,false);
       const threads=await r.reviewThreads.listByDocument(documentId);
-      const said=await r.reviewComments.listByThreads(threads.map(thread=>thread.id));
-      const listed=threads.map(thread=>({...thread,comments:said.filter(comment=>comment.threadId===thread.id).map(comment=>({...comment,deleted:!!comment.deletedAt}))}))
+      const said=commentsByThread(await r.reviewComments.listByThreads(threads.map(thread=>thread.id)));
+      const listed=threads.map(thread=>({...thread,comments:(said.get(thread.id) ?? []).map(comment=>({...comment,deleted:!!comment.deletedAt}))}))
         .filter(thread=>!isRetractedThread(thread.comments));
       const asked=!!threadId&&listed.some(thread=>thread.id===threadId);
       return {awaiting:awaitingOwner(listed,caller.identity.id),asked,marked:asked||listed.some(thread=>thread.status==="OPEN")};
     });
   }
+  /**
+   * One of the caller's lists, read without a transaction. The unread rows it meets that are dead for good are marked read
+   * after it, in a transaction that a reader without any never opens.
+   */
+  private async listing<T>(caller: CallerContext, read: (reads: ListReads, dead: DeadUnread) => Promise<T>): Promise<T> {
+    const userId = caller.identity.id, dead: DeadUnread = { mentions: [], shares: [] };
+    const answer = await this.uow.read(r => read(new ListReads(r, userId), dead));
+    if (dead.mentions.length || dead.shares.length) await this.uow.run(async r => {
+      for (const commentId of dead.mentions) await r.reviewMentions.markRead(userId, commentId, this.clock());
+      for (const linkId of dead.shares) await r.shareLinks.markRecipientRead(linkId, userId, this.clock());
+    });
+    return answer;
+  }
   /** Only events owned by the caller are selected at the repository boundary. */
-  private async notificationViews(r: KnowledgeRepositories, events: Awaited<ReturnType<KnowledgeRepositories["shareCommentEvents"]["listUnreadByRecipient"]>>) {
+  private async notificationViews(reads: ListReads, caller: CallerContext, events: Awaited<ReturnType<KnowledgeRepositories["shareCommentEvents"]["listUnreadByRecipient"]>>) {
+    const threads = await reads.threads(events.map(e => e.threadId)), said = await reads.comments(events.map(e => e.threadId));
+    const documents = await reads.titles(caller, events.map(e => e.documentId)), names = await reads.names(events.map(e => e.createdByUserId));
     const views = [];
     for (const e of events) {
-      const thread = await r.reviewThreads.findById(e.threadId);
-      const document = await r.documents.findById(e.documentId);
-      const revision = await r.revisions.findCurrent(e.documentId);
-      const comments = await r.reviewComments.listByThread(e.threadId);
-      const comment = comments.find(c => c.id === e.commentId);
+      const thread = threads.get(e.threadId), document = documents.get(e.documentId);
+      const comments = said.get(e.threadId) ?? [], comment = comments.find(c => c.id === e.commentId);
       if (!thread || thread.visibility === "HIDDEN" || isRetractedThread(comments)) continue;
-      if (!document || !revision || !comment || comment.deletedAt || comment.visibility === "HIDDEN") continue;
-      const author = await r.users.findById(e.createdByUserId);
+      if (!document || !comment || comment.deletedAt || comment.visibility === "HIDDEN") continue;
       views.push({ ...projectShareCommentNotification({
         id: e.id, workspaceId: e.workspaceId, documentId: e.documentId,
-        sourceId: document.sourceId, documentTitle: revision.title,
+        sourceId: document.sourceId, documentTitle: document.title,
         threadId: e.threadId, commentId: e.commentId,
-        authorName: author?.name, body: comment.body, createdAt: e.createdAt,
+        authorName: names.get(e.createdByUserId), body: comment.body, createdAt: e.createdAt,
         readAt: e.readAt, threadStatus: thread.status,
       }), kind: "OWNER" as const, ...(e.includeArchived ? { includeArchived: true } : {}) });
     }
@@ -133,44 +158,49 @@ export class DocumentReviewService {
   }
   /** The caller's unread: comments on their shared documents, replies in discussions they follow, and comments naming them. */
   async listUnreadForOwner(caller: CallerContext) {
-    return this.uow.run(async r => ({
+    return this.listing(caller, async (reads, dead) => ({
       notifications: newestFirst([
-        ...await this.notificationViews(r, await r.shareCommentEvents.listUnreadByRecipient(caller.identity.id)),
-        ...(await this.followViews(r, caller.identity.id)).filter(view => view.readAt === null),
-        ...(await this.mentionViews(r, await this.unreadMentions(r, caller.identity.id), caller.identity.id)).filter(view => view.readAt === null),
-        ...await this.sharedViews(r, caller, true),
-        ...await this.proposalViews(r, caller, true),
+        ...await this.notificationViews(reads, caller, await reads.r.shareCommentEvents.listUnreadByRecipient(caller.identity.id)),
+        ...(await this.followViews(reads, caller)).filter(view => view.readAt === null),
+        ...await this.mentionViews(reads, caller, await this.unreadMentions(reads, caller.identity.id, dead)),
+        ...await this.sharedViews(reads, caller, await this.unreadShares(reads, caller.identity.id, dead)),
+        ...(await this.proposalViews(reads, caller, true)),
       ]),
     }));
   }
   /** The Inbox badge: as many as `listUnreadForOwner` lists, without loading a title or author. */
   async countUnreadForOwner(caller: CallerContext): Promise<{ count: number }> {
-    return this.uow.run(async r => {
-      const owner = (await r.shareCommentEvents.listUnreadCountsByRecipient(caller.identity.id)).reduce((sum, row) => sum + row.unreadCount, 0);
-      const follows = (await this.followedThreads(r, caller.identity.id)).filter(({ summary }) => !("unavailable" in summary) && !!summary.latestReply && summary.unread > 0).length;
-      const mentions = (await this.judgedMentions(r, await this.unreadMentions(r, caller.identity.id), caller.identity.id)).filter(judged => "comment" in judged).length;
-      const named = (await this.judgedShares(r, caller.identity.id, true)).filter(share => share.target).length;
-      const proposals = (await this.judgedProposals(r, caller.identity.id)).filter(judged => judged.readAt === null).length;
+    return this.listing(caller, async (reads, dead) => {
+      const userId = caller.identity.id;
+      const owner = (await reads.r.shareCommentEvents.listUnreadCountsByRecipient(userId)).reduce((sum, row) => sum + row.unreadCount, 0);
+      const follows = (await this.followedThreads(reads, userId)).filter(({ summary }) => !("unavailable" in summary) && !!summary.latestReply && summary.unread > 0).length;
+      const mentions = (await this.unreadMentions(reads, userId, dead)).length;
+      const named = (await this.unreadShares(reads, userId, dead)).length;
+      const proposals = (await this.judgedProposals(reads, userId)).filter(judged => judged.readAt === null).length;
       return { count: owner + follows + mentions + named + proposals };
     });
   }
+  /** The comments on the caller's documents that `listUnreadForOwner` lists, by their ids alone: all a document's badges need. */
+  async listUnreadThreadsForOwner(caller: CallerContext) {
+    return this.uow.read(async r => ({ threads: await r.shareCommentEvents.listUnreadThreadsByRecipient(caller.identity.id) }));
+  }
   /** Lightweight counts for My shares. No comment bodies or full revisions are loaded. */
   async listUnreadShareCountsForOwner(caller: CallerContext) {
-    return this.uow.run(r => r.shareCommentEvents.listUnreadCountsByRecipient(caller.identity.id));
+    return this.uow.read(r => r.shareCommentEvents.listUnreadCountsByRecipient(caller.identity.id));
   }
   /** Retained as an internal/test read only; the product's activity route is retired in favor of `listInbox`. */
   async listActivityForOwner(caller: CallerContext, before?: { createdAt: Date; id: string }) {
-    return this.uow.run(async r => {
-      const size = 50;
-      const events = await r.shareCommentEvents.listRecentByRecipient(caller.identity.id, before, size + 1);
+    return this.listing(caller, async reads => {
+      const { r } = reads, userId = caller.identity.id, size = 50;
+      const events = await r.shareCommentEvents.listRecentByRecipient(userId, before, size + 1);
       const page = events.slice(0, size);
       // Follows, mentions, named shares and proposals are not paged: at most FOLLOW_LIMIT each, all on the first page (specs 2026-10-22, 2026-10-29, deviation).
-      const follows = before ? [] : await this.followViews(r, caller.identity.id);
-      const mentions = before ? [] : await this.mentionViews(r, await r.reviewMentions.listRecentByRecipient(caller.identity.id, FOLLOW_LIMIT), caller.identity.id);
-      const named = before ? [] : await this.sharedViews(r, caller, false);
-      const proposals = before ? [] : await this.proposalViews(r, caller, false);
+      const follows = before ? [] : await this.followViews(reads, caller);
+      const mentions = before ? [] : await this.mentionViews(reads, caller, await this.judgedMentions(reads, await r.reviewMentions.listRecentByRecipient(userId, FOLLOW_LIMIT), userId));
+      const named = before ? [] : await this.sharedViews(reads, caller, await judgeNamedShares(reads, userId, FOLLOW_LIMIT, this.clock()));
+      const proposals = before ? [] : await this.proposalViews(reads, caller, false);
       return {
-        notifications: newestFirst([...await this.notificationViews(r, page), ...follows, ...mentions, ...named, ...proposals]),
+        notifications: newestFirst([...await this.notificationViews(reads, caller, page), ...follows, ...mentions, ...named, ...proposals]),
         nextCursor: events.length > size && page.length
           ? { createdAt: page[page.length - 1].createdAt.toISOString(), id: page[page.length - 1].id }
           : null,
@@ -185,8 +215,8 @@ export class DocumentReviewService {
   async listInbox(caller: CallerContext, input: { kind: InboxKindFilter; status: InboxStatusFilter; unread: boolean; before?: InboxCursor; threadId?: string }): Promise<InboxPage> {
     // thread_id is a MariaDB UUID column: a malformed id would fail the query rather than match nothing.
     if (input.threadId !== undefined && !isUuid(input.threadId)) return { discussions: [], shared: [], nextCursor: null };
-    return this.uow.run(async r => {
-      const ownerRows = input.kind === "follow" ? [] : await r.shareCommentEvents.listDiscussionSummaries({
+    return this.listing(caller, async (reads, dead) => {
+      const ownerRows = input.kind === "follow" ? [] : await reads.r.shareCommentEvents.listDiscussionSummaries({
         recipientUserId: caller.identity.id,
         status: input.status === "all" ? undefined : input.status === "open" ? "OPEN" : "RESOLVED",
         unreadOnly: input.unread,
@@ -196,19 +226,19 @@ export class DocumentReviewService {
         ...(input.before && !input.threadId ? { before: input.before } : {}),
         limit: INBOX_PAGE_SIZE + 1,
       });
-      const views = await this.ownerDiscussionViews(r, ownerRows.slice(0, INBOX_PAGE_SIZE), caller.identity.id);
+      const views = await this.ownerDiscussionViews(reads, ownerRows.slice(0, INBOX_PAGE_SIZE), caller.identity.id);
       // Follows and mentions are not paged; a later page is owner rows only.
       if (input.kind !== "owner" && (!input.before || input.threadId !== undefined)) {
-        views.push(...await this.followDiscussionViews(r, caller.identity.id, input.threadId));
-        views.push(...await this.mentionDiscussionViews(r, caller.identity.id, input.threadId));
+        views.push(...await this.followDiscussionViews(reads, caller, input.threadId));
+        views.push(...await this.mentionDiscussionViews(reads, caller, input.threadId));
       }
       const discussions = filterInboxDiscussions(sortInboxDiscussions(mergeInboxDiscussions(views)), input);
       const shared = !input.threadId && !input.before && input.kind === "all" && input.status === "all" && !input.unread
-        ? await this.sharedViews(r, caller, true)
+        ? await this.sharedViews(reads, caller, await this.unreadShares(reads, caller.identity.id, dead))
         : [];
       // Proposals are notices, not discussions: they are not filtered by the discussion tabs and
       // sit on the first page only. The page keeps the unread or owner-decidable ones.
-      const proposals = !input.threadId && !input.before ? await this.proposalViews(r, caller, false) : [];
+      const proposals = !input.threadId && !input.before ? await this.proposalViews(reads, caller, false) : [];
       const lastOwner = ownerRows[INBOX_PAGE_SIZE - 1];
       const nextCursor = ownerRows.length > INBOX_PAGE_SIZE && lastOwner
         ? { latestAt: lastOwner.latestAt.toISOString(), threadId: lastOwner.threadId }
@@ -217,60 +247,49 @@ export class DocumentReviewService {
     });
   }
   /** The owner's discussions as index rows: the summary names the thread, the visible comments name its line. */
-  private async ownerDiscussionViews(r: KnowledgeRepositories, rows: readonly InboxOwnerSummary[], userId: string): Promise<InboxDiscussionView[]> {
+  private async ownerDiscussionViews(reads: ListReads, rows: readonly InboxOwnerSummary[], userId: string): Promise<InboxDiscussionView[]> {
     if (rows.length === 0) return [];
-    const comments = await r.reviewComments.listByThreads(rows.map(row => row.threadId));
-    const byThread = new Map<string, ReviewComment[]>();
-    for (const comment of comments) {
-      const list = byThread.get(comment.threadId);
-      if (list) list.push(comment); else byThread.set(comment.threadId, [comment]);
-    }
-    const authors = new Map((await r.users.findByIds([...new Set(comments.map(comment => comment.authorUserId))])).map(user => [user.id, user.name]));
-    const personal = await r.workspaces.findPersonalByOwnerUserId(userId);
-    return rows.map(row => {
-      const standing = (byThread.get(row.threadId) ?? []).filter(comment => !comment.deletedAt && comment.visibility === "VISIBLE");
-      const latest = [...standing].reverse().find(comment => comment.authorUserId !== userId) ?? standing[0];
-      return {
-        threadId: row.threadId, kind: "OWNER" as const, documentId: row.documentId, sourceId: row.sourceId,
-        documentTitle: row.documentTitle, quote: quoteOf(row.quote),
-        href: personal ? ownerDiscussionPath(personal.id, row.sourceId, row.documentId, row.threadId, row.includeArchived) : "",
-        latest: latest
-          ? { authorName: authors.get(latest.authorUserId), excerpt: excerpt(latest.body), createdAt: latest.createdAt }
-          : { excerpt: "", createdAt: row.latestAt },
-        latestAt: row.latestAt, commentCount: standing.length, unreadCount: row.unreadCount,
-        status: row.status, following: false, mentioned: row.mentioned,
-      };
-    });
+    const said = await reads.comments(rows.map(row => row.threadId));
+    const lines = rows.map(row => ({ row, ...discussionLine(said.get(row.threadId) ?? [], userId) }));
+    const names = await reads.names(lines.flatMap(({ latest }) => latest ? [latest.authorUserId] : []));
+    const personal = await reads.personalWorkspace();
+    return lines.map(({ row, standing, latest }) => ({
+      threadId: row.threadId, kind: "OWNER" as const, documentId: row.documentId, sourceId: row.sourceId,
+      documentTitle: row.documentTitle, quote: quoteOf(row.quote),
+      href: personal ? ownerDiscussionPath(personal.id, row.sourceId, row.documentId, row.threadId, row.includeArchived) : "",
+      latest: latest
+        ? { authorName: names.get(latest.authorUserId), excerpt: excerpt(latest.body), createdAt: latest.createdAt }
+        : { excerpt: "", createdAt: row.latestAt },
+      latestAt: row.latestAt, commentCount: standing.length, unreadCount: row.unreadCount,
+      status: row.status, following: false, mentioned: row.mentioned,
+    }));
   }
   /** Live followed discussions as index rows; a dead follow is not listed here (Shares > Discussions keeps it). */
-  private async followDiscussionViews(r: KnowledgeRepositories, userId: string, threadId?: string): Promise<InboxDiscussionView[]> {
-    const views: InboxDiscussionView[] = [];
-    const hrefOf = this.discussionHrefs(r, userId);
-    const identities = new Map<string, { title: string; sourceId: string }>();
-    const authorNames = new Map<string, string | undefined>();
-    for (const { thread, link, summary } of await this.followedThreads(r, userId)) {
+  private async followDiscussionViews(reads: ListReads, caller: CallerContext, threadId?: string): Promise<InboxDiscussionView[]> {
+    const userId = caller.identity.id, rows = [];
+    for (const { thread, link, summary } of await this.followedThreads(reads, userId)) {
       if (threadId !== undefined && thread.id !== threadId) continue;
       if ("unavailable" in summary || !link) continue;
-      const href = await hrefOf(link, thread.id, thread.documentId);
+      const href = await this.discussionHref(reads, link, thread);
       // A named link read by someone with no personal Workspace has nowhere to open: it is not an index row.
       if (!href) continue;
-      const identity = await this.documentIdentity(r, thread.documentId, identities);
-      const line = summary.latest.authorUserId === userId ? summary.latestReply ?? summary.latest : summary.latest;
-      if (!authorNames.has(line.authorUserId)) authorNames.set(line.authorUserId, (await r.users.findById(line.authorUserId))?.name);
-      views.push({
-        threadId: thread.id, kind: "FOLLOW", documentId: thread.documentId, sourceId: identity.sourceId,
-        documentTitle: identity.title, quote: quoteOf(thread.anchor.exact), href, token: link.token,
-        latest: { authorName: authorNames.get(line.authorUserId), excerpt: excerpt(line.body), createdAt: line.createdAt },
-        latestAt: summary.latest.createdAt, commentCount: summary.commentCount, unreadCount: summary.unread,
-        status: thread.status, following: true, mentioned: false,
-      });
+      rows.push({ thread, link, href, summary, line: summary.latest.authorUserId === userId ? summary.latestReply ?? summary.latest : summary.latest });
     }
-    return views;
+    const documents = await reads.titles(caller, rows.map(({ thread }) => thread.documentId));
+    const names = await reads.names(rows.map(({ line }) => line.authorUserId));
+    return rows.map(({ thread, link, href, summary, line }) => ({
+      threadId: thread.id, kind: "FOLLOW" as const, documentId: thread.documentId, sourceId: documents.get(thread.documentId)?.sourceId ?? "",
+      documentTitle: documents.get(thread.documentId)?.title ?? "", quote: quoteOf(thread.anchor.exact), href, token: link.token,
+      latest: { authorName: names.get(line.authorUserId), excerpt: excerpt(line.body), createdAt: line.createdAt },
+      latestAt: summary.latest.createdAt, commentCount: summary.commentCount, unreadCount: summary.unread,
+      status: thread.status, following: true, mentioned: false,
+    }));
   }
   /** Live mentions grouped by discussion: the newest live mention is the relationship, its thread's comments are the row. */
-  private async mentionDiscussionViews(r: KnowledgeRepositories, userId: string, threadId?: string): Promise<InboxDiscussionView[]> {
+  private async mentionDiscussionViews(reads: ListReads, caller: CallerContext, threadId?: string): Promise<InboxDiscussionView[]> {
+    const userId = caller.identity.id;
     const groups = new Map<string, { thread: ReviewThread; link: DocumentShareLink; comments: ReviewComment[]; mentionAt: Date; unread: number }>();
-    for (const judged of await this.judgedMentions(r, await r.reviewMentions.listRecentByRecipient(userId, FOLLOW_LIMIT), userId)) {
+    for (const judged of await this.judgedMentions(reads, await reads.r.reviewMentions.listRecentByRecipient(userId, FOLLOW_LIMIT), userId)) {
       if (!("comment" in judged)) continue;
       if (threadId !== undefined && judged.thread.id !== threadId) continue;
       const group = groups.get(judged.thread.id);
@@ -285,40 +304,22 @@ export class DocumentReviewService {
         group.mentionAt = judged.mention.createdAt; group.link = judged.link;
       }
     }
-    const views: InboxDiscussionView[] = [];
-    const hrefOf = this.discussionHrefs(r, userId);
-    const identities = new Map<string, { title: string; sourceId: string }>();
-    const authorNames = new Map<string, string | undefined>();
-    for (const { thread, link, comments, unread } of groups.values()) {
-      const href = await hrefOf(link, thread.id, thread.documentId);
-      if (!href) continue;
-      const standing = comments.filter(comment => !comment.deletedAt && comment.visibility === "VISIBLE");
-      const latest = [...standing].reverse().find(comment => comment.authorUserId !== userId) ?? standing[0];
-      const identity = await this.documentIdentity(r, thread.documentId, identities);
-      if (latest && !authorNames.has(latest.authorUserId)) authorNames.set(latest.authorUserId, (await r.users.findById(latest.authorUserId))?.name);
-      views.push({
-        threadId: thread.id, kind: "MENTION", documentId: thread.documentId, sourceId: identity.sourceId,
-        documentTitle: identity.title, quote: quoteOf(thread.anchor.exact), href, token: link.token,
-        latest: latest
-          ? { authorName: authorNames.get(latest.authorUserId), excerpt: excerpt(latest.body), createdAt: latest.createdAt }
-          : { excerpt: "", createdAt: thread.updatedAt },
-        latestAt: standing.at(-1)?.createdAt ?? thread.updatedAt, commentCount: standing.length, unreadCount: unread,
-        status: thread.status, following: false, mentioned: true,
-      });
+    const rows = [];
+    for (const group of groups.values()) {
+      const href = await this.discussionHref(reads, group.link, group.thread);
+      if (href) rows.push({ ...group, href, ...discussionLine(group.comments, userId) });
     }
-    return views;
-  }
-  /** A document's title and Source, read once per page. */
-  private async documentIdentity(r: KnowledgeRepositories, documentId: string, cache: Map<string, { title: string; sourceId: string }>) {
-    let identity = cache.get(documentId);
-    if (!identity) {
-      identity = {
-        title: (await r.revisions.findCurrent(documentId))?.title ?? "",
-        sourceId: (await r.documents.findById(documentId))?.sourceId ?? "",
-      };
-      cache.set(documentId, identity);
-    }
-    return identity;
+    const documents = await reads.titles(caller, rows.map(({ thread }) => thread.documentId));
+    const names = await reads.names(rows.flatMap(({ latest }) => latest ? [latest.authorUserId] : []));
+    return rows.map(({ thread, link, href, standing, latest, unread }) => ({
+      threadId: thread.id, kind: "MENTION" as const, documentId: thread.documentId, sourceId: documents.get(thread.documentId)?.sourceId ?? "",
+      documentTitle: documents.get(thread.documentId)?.title ?? "", quote: quoteOf(thread.anchor.exact), href, token: link.token,
+      latest: latest
+        ? { authorName: names.get(latest.authorUserId), excerpt: excerpt(latest.body), createdAt: latest.createdAt }
+        : { excerpt: "", createdAt: thread.updatedAt },
+      latestAt: standing.at(-1)?.createdAt ?? thread.updatedAt, commentCount: standing.length, unreadCount: unread,
+      status: thread.status, following: false, mentioned: true,
+    }));
   }
   /**
    * An owner event by its id, a followed discussion by `follow:<threadId>`, a mention by `mention:<commentId>`, a named share
@@ -402,7 +403,7 @@ export class DocumentReviewService {
     if (input.token === undefined && input.documentId === undefined) fail("INVALID_REQUEST", "Provide a share link or a document.");
     // A malformed id would make MariaDB's UUID column raise rather than match nothing.
     if (input.token === undefined && !isUuid(input.documentId!)) throw new ShareLinkNotFoundError();
-    return this.uow.run(async r => {
+    return this.uow.read(async r => {
       const s: Awaited<ReturnType<DocumentReviewService["scope"]>> & { link?: DocumentShareLink } = input.token !== undefined ? await this.linkScope(r, input.token, false, input.documentId, caller.identity.id) : await this.ownerScope(r, caller, input.documentId!, false);
       this.enabled(); this.active(s);
       const query = input.query.trim().slice(0, 200);
@@ -441,14 +442,19 @@ export class DocumentReviewService {
    */
   async mentionLinksForOwner(caller: CallerContext, input: { documentId: string }) {
     if (!isUuid(input.documentId)) throw new ShareLinkNotFoundError();
-    return this.uow.run(async r => {
+    return this.uow.read(async read => {
+      const reads = new ListReads(read, caller.identity.id), { r } = reads;
       const s = await this.ownerScope(r, caller, input.documentId, false);
       this.enabled(); this.active(s);
-      const chain = (await r.tree.listChainsByDocumentIds([s.document.id], s.document.sourceId)).get(s.document.id) ?? [];
+      const chain = (await r.tree.listDocumentChains([{ documentId: s.document.id, sourceId: s.document.sourceId }])).get(s.document.id) ?? [];
       const folderIds = chain.slice(1).filter(node => node.nodeType === "FOLDER").map(node => node.id);
-      const candidates = [...await r.shareLinks.listByDocument(s.document.id)];
-      candidates.push(...await r.shareLinks.listBySource(s.document.sourceId));
-      for (const folderId of folderIds) candidates.push(...await r.shareLinks.listByFolder(folderId));
+      const onFolders = await r.shareLinks.listByFolders(folderIds);
+      const candidates = [
+        ...await r.shareLinks.listByDocument(s.document.id), ...await r.shareLinks.listBySource(s.document.sourceId),
+        // The nearest folder's first.
+        ...folderIds.flatMap(folderId => onFolders.filter(({ target }) => target.kind === "FOLDER" && target.folderNodeId === folderId)),
+      ];
+      await reads.load(candidates.map(link => ({ link, documentId: s.document.id })));
       const links: Array<{ id: string; label: string | null; audience: DocumentShareLink["audience"]; targetKind: DocumentShareLink["target"]["kind"] }> = [];
       for (const link of candidates) {
         if (await this.linkValid(r, link, s.document.id, caller.identity.id)) links.push({ id: link.id, label: link.label, audience: link.audience, targetKind: link.target.kind });
@@ -466,21 +472,23 @@ export class DocumentReviewService {
   }
   /** Shares → Discussions: every discussion the caller follows, including ones no one has answered. */
   async listFollowedDiscussions(caller: CallerContext): Promise<{ items: FollowedDiscussionView[] }> {
-    return this.uow.run(async r => {
-      const items: FollowedDiscussionView[] = [];
-      const hrefOf = this.discussionHrefs(r, caller.identity.id);
-      for (const { thread, link, summary } of await this.followedThreads(r, caller.identity.id)) {
+    return this.listing(caller, async reads => {
+      const rows = [];
+      for (const { thread, link, summary } of await this.followedThreads(reads, caller.identity.id)) {
         // A NAMED link read by someone without a personal Workspace has nowhere to open: it is shown as one that no longer opens.
-        const href = "unavailable" in summary ? null : await hrefOf(link!, thread.id, thread.documentId);
-        if (!href || "unavailable" in summary) { items.push({ threadId: thread.id, linkAvailable: false }); continue; }
-        const revision = await r.revisions.findCurrent(thread.documentId);
-        items.push({
-          threadId: thread.id, linkAvailable: true, token: link!.token, ...folderDocument(link!, thread.documentId), href, documentTitle: revision?.title ?? "", threadStatus: thread.status,
-          authorName: (await r.users.findById(summary.latest.authorUserId))?.name,
-          excerpt: [...summary.latest.body].slice(0, EXCERPT_LIMIT).join(""), latestAt: summary.latest.createdAt, unread: summary.unread,
-        });
+        const href = "unavailable" in summary ? null : await this.discussionHref(reads, link!, thread);
+        rows.push({ thread, open: href && !("unavailable" in summary) ? { link: link!, summary, href } : null });
       }
-      return { items: orderFollowedDiscussions(items) };
+      const documents = await reads.titles(caller, rows.flatMap(({ thread, open }) => open ? [thread.documentId] : []));
+      const names = await reads.names(rows.flatMap(({ open }) => open ? [open.summary.latest.authorUserId] : []));
+      return { items: orderFollowedDiscussions(rows.map(({ thread, open }): FollowedDiscussionView => {
+        if (!open) return { threadId: thread.id, linkAvailable: false };
+        const { link, summary, href } = open;
+        return {
+          threadId: thread.id, linkAvailable: true, token: link.token, ...folderDocument(link, thread.documentId), href, documentTitle: documents.get(thread.documentId)?.title ?? "", threadStatus: thread.status,
+          authorName: names.get(summary.latest.authorUserId), excerpt: excerpt(summary.latest.body), latestAt: summary.latest.createdAt, unread: summary.unread,
+        };
+      })) };
     });
   }
   /** The caller gives up their own follow. It reads nothing, so it needs no live link and answers alike for any id. */
@@ -496,66 +504,42 @@ export class DocumentReviewService {
     if (!thread || thread.documentId !== s.document.id || thread.visibility === "HIDDEN" || isRetractedThread(await r.reviewComments.listByThread(thread.id))) throw new ShareLinkNotFoundError();
     return s;
   }
-  /**
-   * Where each discussion read through a link opens for `userId` (`shareDiscussionHref`). Their personal Workspace
-   * is read once, and only when a NAMED link asks for it.
-   */
-  private discussionHrefs(r: KnowledgeRepositories, userId: string) {
-    let readerWorkspace: Promise<string | null> | undefined;
-    return async (link: DocumentShareLink, threadId: string, documentId: string) => shareDiscussionHref(link,
-      link.audience === "NAMED" ? await (readerWorkspace ??= r.workspaces.findPersonalByOwnerUserId(userId).then(found => found?.id ?? null)) : null,
-      threadId, link.target.kind !== "DOCUMENT" ? documentId : undefined);
+  /** Where a discussion read through a link opens for the reader (`shareDiscussionHref`). Only a NAMED link asks for their personal Workspace. */
+  private async discussionHref(reads: ListReads, link: DocumentShareLink, thread: Pick<ReviewThread, "id" | "documentId">) {
+    const workspaceId = link.audience === "NAMED" ? (await reads.personalWorkspace())?.id ?? null : null;
+    return shareDiscussionHref(link, workspaceId, thread.id, link.target.kind !== "DOCUMENT" ? thread.documentId : undefined);
   }
   private async withFollowing(r: KnowledgeRepositories, s: Awaited<ReturnType<DocumentReviewService["scope"]>>, caller: CallerContext | null, threads: ReviewThreadView[]): Promise<ReviewThreadView[]> {
     if (!caller || s.workspace.personalOwnerUserId === caller.identity.id) return threads;
     const followed = await r.reviewFollows.followingThreadIds(caller.identity.id, threads.map(thread => thread.id));
     return threads.map(thread => ({ ...thread, following: followed.has(thread.id) }));
   }
-  /**
-   * The caller's followed discussions with their link's state, judged now. Comments, threads and
-   * links each come in one query; a folder link's reachability is judged once for all its followed
-   * documents, with their chains read in one batch.
-   */
-  private async followedThreads(r: KnowledgeRepositories, userId: string) {
-    const follows = await r.reviewFollows.listFollowing(userId, FOLLOW_LIMIT);
-    const commentsByThread = new Map<string, ReviewComment[]>();
-    const comments = await r.reviewComments.listByThreads(follows.map(follow => follow.threadId));
-    for (const comment of comments) {
-      const list = commentsByThread.get(comment.threadId);
-      if (list) list.push(comment); else commentsByThread.set(comment.threadId, [comment]);
-    }
+  /** Reads what judging these links takes, each on its discussion's document. A link or discussion that is gone needs nothing. */
+  private async loadLinks(reads: ListReads, uses: ReadonlyArray<{ shareLinkId: string; threadId: string }>) {
+    const links = await reads.links(uses.map(use => use.shareLinkId)), threads = await reads.threads(uses.map(use => use.threadId));
+    await reads.load(uses.flatMap(use => {
+      const link = links.get(use.shareLinkId), thread = threads.get(use.threadId);
+      return link && thread ? [{ link, documentId: thread.documentId }] : [];
+    }));
+    return { links, threads };
+  }
+  /** The caller's followed discussions with their link's state, judged now from rows read together (`ListReads`). */
+  private async followedThreads(reads: ListReads, userId: string) {
+    const follows = await reads.r.reviewFollows.listFollowing(userId, FOLLOW_LIMIT);
+    const said = await reads.comments(follows.map(follow => follow.threadId));
     // A comment naming the caller is its own Inbox entry; it is not counted again as a follow reply.
     // Only a live mention is that entry: a dead one shows nothing, so its comment still counts here if the follow's link opens.
-    const named = await r.reviewMentions.findByThreads(userId, [...commentsByThread.keys()]);
-    const excludeCommentIds = new Set((await this.judgedMentions(r, named, userId)).filter(judged => "comment" in judged).map(judged => judged.mention.commentId));
-    const threadIds = [...new Set(follows.map(follow => follow.threadId))];
-    const threads = new Map((await r.reviewThreads.findByIds(threadIds)).map(thread => [thread.id, thread]));
-    const linkIds = [...new Set(follows.map(follow => follow.shareLinkId))];
-    const links = new Map((await r.shareLinks.findByIds(linkIds)).map(link => [link.id, link]));
-    const documentsByLink = new Map<string, Set<string>>();
-    for (const follow of follows) {
-      const thread = threads.get(follow.threadId);
-      if (!thread) continue;
-      const documents = documentsByLink.get(follow.shareLinkId) ?? new Set<string>();
-      documents.add(thread.documentId);
-      documentsByLink.set(follow.shareLinkId, documents);
-    }
-    // One judgement per link: a document link once, a folder link once for all its followed documents.
-    const reachable = new Map<string, ReadonlySet<string> | null>();
-    for (const [linkId, documentIds] of documentsByLink) {
-      const link = links.get(linkId);
-      if (!link) { reachable.set(linkId, null); continue; }
-      reachable.set(linkId, link.target.kind === "DOCUMENT"
-        ? (await this.linkValid(r, link, link.target.documentId, userId) ? new Set([link.target.documentId]) : null)
-        : await this.treeLinkDocuments(r, link, [...documentIds], userId));
-    }
+    const named = await reads.r.reviewMentions.findByThreads(userId, [...said.keys()]);
+    const threadOf = await reads.threadsOf(named.map(mention => mention.commentId));
+    const { links, threads } = await this.loadLinks(reads, [...follows, ...named.map(mention => ({ shareLinkId: mention.shareLinkId, threadId: threadOf.get(mention.commentId)! }))]);
+    const excludeCommentIds = new Set((await this.judgedMentions(reads, named, userId)).filter(judged => "comment" in judged).map(judged => judged.mention.commentId));
     const found = [];
     for (const follow of follows) {
       const thread = threads.get(follow.threadId);
       if (!thread) continue;
       const link = links.get(follow.shareLinkId) ?? null;
-      const linkValid = reachable.get(follow.shareLinkId)?.has(thread.documentId) ?? false;
-      const summary = summarizeFollowedThread({ thread, comments: commentsByThread.get(thread.id) ?? [], userId, seenAt: follow.seenAt, linkValid, excludeCommentIds });
+      const linkValid = !!link && await this.linkValid(reads.r, link, thread.documentId, userId);
+      const summary = summarizeFollowedThread({ thread, comments: said.get(thread.id) ?? [], userId, seenAt: follow.seenAt, linkValid, excludeCommentIds });
       if (summary) found.push({ follow, thread, link, summary });
     }
     return found;
@@ -564,21 +548,20 @@ export class DocumentReviewService {
    * The caller's followed discussions as Inbox entries, one per discussion. A link that no longer
    * opens yields an entry naming nothing: no title, author, words or token.
    */
-  private async followViews(r: KnowledgeRepositories, userId: string): Promise<ShareCommentNotificationView[]> {
+  private async followViews(reads: ListReads, caller: CallerContext): Promise<ShareCommentNotificationView[]> {
+    const followed = await this.followedThreads(reads, caller.identity.id);
+    const answered = followed.flatMap(({ thread, summary }) => "unavailable" in summary || !summary.latestReply ? [] : [{ thread, reply: summary.latestReply }]);
+    const documents = await reads.titles(caller, answered.map(({ thread }) => thread.documentId));
+    const names = await reads.names(answered.map(({ reply }) => reply.authorUserId));
     const views: ShareCommentNotificationView[] = [];
-    const titles = new Map<string, string>();
-    const authorNames = new Map<string, string | undefined>();
-    const hrefOf = this.discussionHrefs(r, userId);
-    for (const { follow, thread, link, summary } of await this.followedThreads(r, userId)) {
+    for (const { follow, thread, link, summary } of followed) {
       const base = { id: `${FOLLOW_PREFIX}${thread.id}`, workspaceId: "", documentId: "", sourceId: "", threadId: thread.id };
       if ("unavailable" in summary) { views.push({ ...base, kind: "FOLLOW", documentTitle: "", commentId: "", authorName: undefined, excerpt: "", createdAt: follow.seenAt, readAt: follow.seenAt, threadStatus: "OPEN", linkAvailable: false }); continue; }
-      if (!summary.latestReply) continue;
-      if (!titles.has(thread.documentId)) titles.set(thread.documentId, (await r.revisions.findCurrent(thread.documentId))?.title ?? "");
-      const authorId = summary.latestReply.authorUserId;
-      if (!authorNames.has(authorId)) authorNames.set(authorId, (await r.users.findById(authorId))?.name);
-      const href = await hrefOf(link!, thread.id, thread.documentId);
+      const reply = summary.latestReply;
+      if (!reply) continue;
+      const href = await this.discussionHref(reads, link!, thread);
       views.push({
-        ...projectShareCommentNotification({ ...base, documentTitle: titles.get(thread.documentId)!, commentId: summary.latestReply.id, authorName: authorNames.get(authorId), body: summary.latestReply.body, createdAt: summary.latestReply.createdAt, readAt: summary.unread > 0 ? null : follow.seenAt, threadStatus: thread.status }),
+        ...projectShareCommentNotification({ ...base, documentTitle: documents.get(thread.documentId)?.title ?? "", commentId: reply.id, authorName: names.get(reply.authorUserId), body: reply.body, createdAt: reply.createdAt, readAt: summary.unread > 0 ? null : follow.seenAt, threadStatus: thread.status }),
         ...folderDocument(link!, thread.documentId), kind: "FOLLOW", token: link!.token, replyCount: summary.unread, linkAvailable: true, ...(href ? { href } : {}),
       });
     }
@@ -589,128 +572,92 @@ export class DocumentReviewService {
    * comment and its discussion stand visible (`projectReviewerThread`'s rules). Anything else is dead, and says whether
    * that death is permanent (missing comment, thread, link or document; deleted comment; retracted thread; revoked or
    * expired link) or only temporary (hidden comment/thread, archived target, moved out of reach, viewer not named).
-   * ponytail: at most FOLLOW_LIMIT mentions, one comment lookup each; paging once readers are named more.
-   * `documentExists` may be shared by callers that judge several pages of the same document set.
    */
-  private async judgedMentions(r: KnowledgeRepositories, mentions: readonly ReviewMention[], userId: string, documentExists = new Map<string, boolean>()) {
-    if (mentions.length === 0) return [];
-    // Comments, threads and links each come in one query; only a link's reach is judged per document.
-    const named = new Map((await r.reviewComments.findByIds(mentions.map(mention => mention.commentId))).map(comment => [comment.id, comment]));
-    const threadIds = [...new Set([...named.values()].map(comment => comment.threadId))];
-    const threadsById = new Map((await r.reviewThreads.findByIds(threadIds)).map(thread => [thread.id, thread]));
-    const commentsByThread = new Map<string, ReviewComment[]>();
-    for (const comment of await r.reviewComments.listByThreads(threadIds)) commentsByThread.set(comment.threadId, [...(commentsByThread.get(comment.threadId) ?? []), comment]);
-    const links = new Map((await r.shareLinks.findByIds([...new Set(mentions.map(mention => mention.shareLinkId))])).map(link => [link.id.toLowerCase(), link]));
-    const opens = new Map<string, boolean>();
+  private async judgedMentions(reads: ListReads, mentions: readonly ReviewMention[], userId: string): Promise<Array<LiveMention | DeadMention>> {
+    const threadOf = await reads.threadsOf(mentions.map(mention => mention.commentId));
+    const { links, threads } = await this.loadLinks(reads, mentions.flatMap(mention => { const threadId = threadOf.get(mention.commentId); return threadId ? [{ shareLinkId: mention.shareLinkId, threadId }] : []; }));
+    const said = await reads.comments([...threads.keys()]);
     const now = this.clock();
-    const documentsExist = async (documentId: string) => {
-      if (!documentExists.has(documentId)) documentExists.set(documentId, !!await r.documents.findById(documentId));
-      return documentExists.get(documentId)!;
-    };
-    const judged: Array<{ mention: ReviewMention; permanentDead: boolean } | { mention: ReviewMention; thread: ReviewThread; comment: ReviewComment; link: DocumentShareLink; comments: ReviewComment[] }> = [];
+    const judged: Array<LiveMention | DeadMention> = [];
     for (const mention of mentions) {
-      const found = named.get(mention.commentId);
-      const thread = found ? threadsById.get(found.threadId) ?? null : null;
-      const comments = found ? commentsByThread.get(found.threadId) ?? [] : [];
-      const comment = comments.find(candidate => candidate.id === mention.commentId);
-      const link = links.get(mention.shareLinkId.toLowerCase());
+      const threadId = threadOf.get(mention.commentId) ?? "", thread = threads.get(threadId), link = links.get(mention.shareLinkId);
+      const comments = said.get(threadId) ?? [], comment = comments.find(candidate => candidate.id === mention.commentId);
+      // Written since its discussion was read for this list. It keeps its unread mark, and the next poll judges it.
+      if (thread && !comment) { judged.push({ mention, permanentDead: false }); continue; }
       // Irreversible: a row or its history is gone for good, or the link can never open again.
-      if (!thread || !comment || isRetractedThread(comments) || !!comment.deletedAt || !link
-        || !isActiveShareLink(link, now)) {
+      if (!thread || !comment || isRetractedThread(comments) || !!comment.deletedAt || !link || !isActiveShareLink(link, now)) {
         judged.push({ mention, permanentDead: true });
         continue;
       }
-      // Reversible: the owner can restore visibility. A document row that is gone is still permanent.
-      if (thread.visibility === "HIDDEN" || comment.visibility === "HIDDEN") {
-        judged.push({ mention, permanentDead: !await documentsExist(thread.documentId) });
-        continue;
-      }
-      // One judgement per link and document: a folder link reaches each document by its own chain.
-      const key = `${mention.shareLinkId}:${thread.documentId}`;
-      if (!opens.has(key)) opens.set(key, await this.linkValid(r, link, thread.documentId, userId));
-      if (opens.get(key)) { judged.push({ mention, thread, comment, link, comments }); continue; }
-      // The link is active but does not reach now. A missing document row is the one irreversible case left;
-      // an archived target, a move out of the folder, or a removed recipient can all be undone.
-      judged.push({ mention, permanentDead: !await documentsExist(thread.documentId) });
+      const visible = thread.visibility === "VISIBLE" && comment.visibility === "VISIBLE";
+      if (visible && await this.linkValid(reads.r, link, thread.documentId, userId)) { judged.push({ mention, thread, comment, link, comments }); continue; }
+      // Reversible: the owner can restore visibility, and an archived target, a move out of the folder or a removed
+      // recipient can all be undone. A document row that is gone is the one irreversible case left.
+      judged.push({ mention, permanentDead: !await reads.r.documents.findById(thread.documentId) });
     }
     return judged;
   }
   /**
    * The caller's newest unread mentions that are live: the unread list and the badge read the same rows. A permanently
-   * dead one (its link is revoked or expired, its comment deleted, or a row is gone) is marked read here, so it cannot
-   * fill the window and hide an older live mention. A temporarily unreachable one (its comment or thread is hidden, its
-   * document archived, or it was moved out of a shared folder) keeps its unread mark and is paged past instead, so it
-   * returns unread once restored. The scan is bounded to `MAX_UNREAD_PAGES` pages (500 rows) so a reader whose unread
-   * rows are all temporarily unreachable cannot turn every Inbox poll into an unbounded walk.
+   * dead one (its link is revoked or expired, its comment deleted, or a row is gone) goes to `dead`, for `listing` to mark
+   * read, so it cannot fill the window and hide an older live mention. A temporarily unreachable one (its comment or
+   * thread is hidden, its document archived, or it was moved out of a shared folder) keeps its unread mark and is paged
+   * past instead, so it returns unread once restored. The scan is bounded to `MAX_UNREAD_PAGES` pages (500 rows) so a
+   * reader whose unread rows are all temporarily unreachable cannot turn every Inbox poll into an unbounded walk.
    */
-  private async unreadMentions(r: KnowledgeRepositories, userId: string) {
-    let offset = 0;
-    const live: ReviewMention[] = [];
-    // Shared across pages: the same documents are re-judged on every page, and existence cannot change mid-poll.
-    const documentExists = new Map<string, boolean>();
-    for (let page = 0; page < MAX_UNREAD_PAGES; page += 1) {
-      const unread = offset > 0
-        ? await r.reviewMentions.listUnreadByRecipient(userId, FOLLOW_LIMIT, offset)
-        : await r.reviewMentions.listUnreadByRecipient(userId, FOLLOW_LIMIT);
-      const judged = await this.judgedMentions(r, unread, userId, documentExists);
-      const permanentDead = judged.filter(judged => !("comment" in judged) && judged.permanentDead);
-      for (const { mention } of permanentDead) await r.reviewMentions.markRead(userId, mention.commentId, this.clock());
-      for (const judgedMention of judged) if ("comment" in judgedMention) live.push(judgedMention.mention);
-      // Permanently dead rows are now read and drop out of `read_at IS NULL`; live and temporarily unreachable
-      // rows still occupy the unread list, so the next page starts after all of them.
-      const remainingUnreadInBatch = judged.length - permanentDead.length;
-      if (unread.length < FOLLOW_LIMIT || live.length >= FOLLOW_LIMIT) return live.slice(0, FOLLOW_LIMIT);
-      offset += remainingUnreadInBatch;
+  private async unreadMentions(reads: ListReads, userId: string, dead: DeadUnread): Promise<LiveMention[]> {
+    const live: LiveMention[] = [];
+    for (let page = 0; page < MAX_UNREAD_PAGES && live.length < FOLLOW_LIMIT; page += 1) {
+      const unread = await reads.r.reviewMentions.listUnreadByRecipient(userId, FOLLOW_LIMIT, page * FOLLOW_LIMIT);
+      for (const judged of await this.judgedMentions(reads, unread, userId)) {
+        if ("comment" in judged) live.push(judged); else if (judged.permanentDead) dead.mentions.push(judged.mention.commentId);
+      }
+      if (unread.length < FOLLOW_LIMIT) break;
     }
     return live.slice(0, FOLLOW_LIMIT);
   }
+  /** The caller's newest unread named shares that open now; those that never will again go to `dead` (`judgeUnreadNamedShares`). */
+  private async unreadShares(reads: ListReads, userId: string, dead: DeadUnread) {
+    const unread = await judgeUnreadNamedShares(reads, userId, FOLLOW_LIMIT, this.clock());
+    dead.shares.push(...unread.dead);
+    return unread.live;
+  }
   /**
-   * Mentions as Inbox entries, one per comment. A dead one names nothing and is never unread. A dead one through a link
-   * with a PENDING or DECLINED proposal of this user is not listed: that proposal's entry stands for it.
+   * Judged mentions as Inbox entries, one per comment. A dead one names nothing and is never unread. A dead one through a
+   * link with a PENDING or DECLINED proposal of this user is not listed: that proposal's entry stands for it.
    */
-  private async mentionViews(r: KnowledgeRepositories, mentions: readonly ReviewMention[], userId: string): Promise<ShareCommentNotificationView[]> {
-    const views: ShareCommentNotificationView[] = [];
-    const titles = new Map<string, string>();
-    const authorNames = new Map<string, string | undefined>();
-    const hrefOf = this.discussionHrefs(r, userId);
-    const judgedMentions = await this.judgedMentions(r, mentions, userId);
+  private async mentionViews(reads: ListReads, caller: CallerContext, judgedMentions: ReadonlyArray<LiveMention | DeadMention>): Promise<ShareCommentNotificationView[]> {
     const proposed = judgedMentions.some(judged => !("comment" in judged))
-      ? new Set((await r.shareProposals.listForProposed(userId, FOLLOW_LIMIT)).filter(proposal => proposal.status !== "APPROVED").map(proposal => proposal.shareLinkId.toLowerCase()))
+      ? new Set((await reads.r.shareProposals.listForProposed(caller.identity.id, FOLLOW_LIMIT)).filter(proposal => proposal.status !== "APPROVED").map(proposal => proposal.shareLinkId.toLowerCase()))
       : new Set<string>();
+    const live = judgedMentions.filter(judged => "comment" in judged);
+    const documents = await reads.titles(caller, live.map(({ thread }) => thread.documentId));
+    const names = await reads.names(live.map(({ comment }) => comment.authorUserId));
+    const views: ShareCommentNotificationView[] = [];
     for (const judged of judgedMentions) {
       const { mention } = judged;
       const base = { id: `${MENTION_PREFIX}${mention.commentId}`, workspaceId: "", documentId: "", sourceId: "", commentId: mention.commentId, createdAt: mention.createdAt };
       if (!("comment" in judged) && proposed.has(mention.shareLinkId.toLowerCase())) continue;
       if (!("comment" in judged)) { views.push({ ...base, kind: "MENTION", commentId: "", threadId: "", documentTitle: "", authorName: undefined, excerpt: "", readAt: mention.createdAt, threadStatus: "OPEN", linkAvailable: false }); continue; }
       const { thread, comment, link } = judged;
-      if (!titles.has(thread.documentId)) titles.set(thread.documentId, (await r.revisions.findCurrent(thread.documentId))?.title ?? "");
-      if (!authorNames.has(comment.authorUserId)) authorNames.set(comment.authorUserId, (await r.users.findById(comment.authorUserId))?.name);
-      const href = await hrefOf(link, thread.id, thread.documentId);
+      const href = await this.discussionHref(reads, link, thread);
       views.push({
-        ...projectShareCommentNotification({ ...base, threadId: thread.id, documentTitle: titles.get(thread.documentId)!, authorName: authorNames.get(comment.authorUserId), body: comment.body, readAt: mention.readAt, threadStatus: thread.status }),
+        ...projectShareCommentNotification({ ...base, threadId: thread.id, documentTitle: documents.get(thread.documentId)?.title ?? "", authorName: names.get(comment.authorUserId), body: comment.body, readAt: mention.readAt, threadStatus: thread.status }),
         ...folderDocument(link, thread.documentId), kind: "MENTION", token: link.token, linkAvailable: true, ...(href ? { href } : {}),
       });
     }
     return views;
   }
-  /** The caller's named shares, each judged now (see `judgeNamedShares`); `unreadOnly` judges only unread rows. A removed recipient has no row. */
-  private judgedShares(r: KnowledgeRepositories, userId: string, unreadOnly = false) {
-    return judgeNamedShares(r, userId, FOLLOW_LIMIT, this.clock(), unreadOnly);
-  }
-  /** Named shares as Inbox entries. One that no longer opens names nothing and is never unread; `unreadOnly` leaves out read ones. */
-  private async sharedViews(r: KnowledgeRepositories, caller: CallerContext, unreadOnly: boolean): Promise<ShareCommentNotificationView[]> {
-    const views: ShareCommentNotificationView[] = [];
-    const personal = await r.workspaces.findPersonalByOwnerUserId(caller.identity.id);
-    for (const { link, addedAt, readAt, target } of await this.judgedShares(r, caller.identity.id, unreadOnly)) {
-      if (unreadOnly && !target) continue;
+  /** Judged named shares as Inbox entries. One that no longer opens names nothing and is never unread. A removed recipient has no row. */
+  private async sharedViews(reads: ListReads, caller: CallerContext, shares: readonly JudgedShare[]): Promise<ShareCommentNotificationView[]> {
+    const open = shares.filter(share => share.target);
+    const titleOf = await namedShareTitles(reads, caller, open.map(share => share.target)), names = await reads.names(open.map(share => share.link.createdBy));
+    const personal = open.length ? await reads.personalWorkspace() : null;
+    return shares.map(({ link, addedAt, readAt, target }) => {
       const base = { id: `${SHARED_PREFIX}${link.id}`, workspaceId: "", documentId: "", sourceId: "", threadId: "", commentId: "", excerpt: "", createdAt: addedAt, threadStatus: "OPEN" as const, kind: "SHARED_WITH_YOU" as const };
-      if (!target) { views.push({ ...base, documentTitle: "", authorName: undefined, readAt: addedAt, linkAvailable: false }); continue; }
-      views.push({
-        ...base, documentTitle: await namedShareTitle(r, caller, target), authorName: (await r.users.findById(link.createdBy))?.name, readAt, linkAvailable: true,
-        ...(personal ? { href: hubSharePath(personal.id, link.token) } : {}),
-      });
-    }
-    return views;
+      if (!target) return { ...base, documentTitle: "", authorName: undefined, readAt: addedAt, linkAvailable: false };
+      return { ...base, documentTitle: titleOf(target), authorName: names.get(link.createdBy), readAt, linkAvailable: true, ...(personal ? { href: hubSharePath(personal.id, link.token) } : {}) };
+    });
   }
   /**
    * The caller's proposal entries, each judged now: the owner's on every proposal of their links, the proposed person's
@@ -718,9 +665,10 @@ export class DocumentReviewService {
    * judged for the owner and the proposer as themselves, and for the proposed person, whom it does not name, as its owner
    * sees it: does it open at all. A link that no longer opens names nothing and is never unread. The owner's request is
    * unread until read or decided; a decision is news again for the other two (the repository clears their read on deciding).
-   * ponytail: at most FOLLOW_LIMIT rows per party, a few reads each; paging once proposals are many.
+   * ponytail: at most FOLLOW_LIMIT rows per party; paging once proposals are many.
    */
-  private async judgedProposals(r: KnowledgeRepositories, userId: string): Promise<JudgedProposal[]> {
+  private async judgedProposals(reads: ListReads, userId: string): Promise<JudgedProposal[]> {
+    const { r } = reads;
     // Most readers are party to none: one indexed existence read replaces the three list reads (and their links) below.
     if (!await r.shareProposals.hasAnyInvolving(userId)) return [];
     const rows: Array<{ party: ProposalParty; proposal: ShareProposal }> = [
@@ -728,17 +676,14 @@ export class DocumentReviewService {
       ...(await r.shareProposals.listForProposed(userId, FOLLOW_LIMIT)).filter(proposal => proposal.status !== "APPROVED").map(proposal => ({ party: "PROPOSED" as const, proposal })),
       ...(await r.shareProposals.listForProposer(userId, FOLLOW_LIMIT)).map(proposal => ({ party: "PROPOSER" as const, proposal })),
     ];
-    if (rows.length === 0) return [];
-    const links = new Map((await r.shareLinks.findByIds([...new Set(rows.map(({ proposal }) => proposal.shareLinkId))])).map(link => [link.id.toLowerCase(), link]));
-    const targets = new Map<string, NamedShareTarget | null>();
+    const links = await reads.links(rows.map(({ proposal }) => proposal.shareLinkId));
+    await reads.load([...links.values()].map(link => ({ link })));
     const now = this.clock();
     const judged: JudgedProposal[] = [];
     for (const { party, proposal } of rows) {
-      const link = links.get(proposal.shareLinkId.toLowerCase());
+      const link = links.get(proposal.shareLinkId);
       const viewer = party === "PROPOSER" ? proposal.proposedBy : link?.createdBy;
-      const key = `${proposal.shareLinkId}:${viewer}`;
-      if (link && viewer && !targets.has(key)) targets.set(key, await openNamedTarget(r, link, viewer, now));
-      const target = targets.get(key) ?? null;
+      const target = link && viewer ? await openNamedTarget(r, link, viewer, now) : null;
       const createdAt = party === "OWNER" || proposal.status === "PENDING" ? proposal.createdAt : proposal.decidedAt ?? proposal.createdAt;
       const read = party === "OWNER" ? proposal.ownerReadAt ?? (proposal.status === "PENDING" ? null : proposal.decidedAt)
         : party === "PROPOSED" ? proposal.proposedReadAt : proposal.proposerReadAt;
@@ -747,59 +692,32 @@ export class DocumentReviewService {
     return judged;
   }
   /** Proposals as Inbox entries, one per party (see `judgedProposals`); `unreadOnly` leaves out read ones. Never the comment. */
-  private async proposalViews(r: KnowledgeRepositories, caller: CallerContext, unreadOnly: boolean): Promise<ShareCommentNotificationView[]> {
-    const names = new Map<string, string | undefined>();
-    const nameOf = async (id: string) => {
-      if (!names.has(id)) names.set(id, (await r.users.findById(id))?.name);
-      return names.get(id);
-    };
-    const views: ShareCommentNotificationView[] = [];
-    for (const { party, proposal, link, target, createdAt, readAt } of await this.judgedProposals(r, caller.identity.id)) {
-      if (unreadOnly && readAt !== null) continue;
+  private async proposalViews(reads: ListReads, caller: CallerContext, unreadOnly: boolean): Promise<ShareCommentNotificationView[]> {
+    const listed = (await this.judgedProposals(reads, caller.identity.id)).filter(({ readAt }) => !unreadOnly || readAt === null);
+    const open = listed.filter(({ target }) => target);
+    const titleOf = await namedShareTitles(reads, caller, open.map(({ target }) => target));
+    const names = await reads.names(open.flatMap(({ proposal }) => [proposal.proposedBy, proposal.userId]));
+    return listed.map(({ party, proposal, link, target, createdAt, readAt }) => {
       const kind = party === "OWNER" ? "PROPOSAL_REQUEST" as const : proposal.status === "PENDING" ? "PROPOSAL_PENDING" as const : "PROPOSAL_DECIDED" as const;
       const base = {
         id: `${PROPOSAL_PREFIX}${party}:${proposal.id}`, workspaceId: "", documentId: "", sourceId: "", threadId: "", commentId: "", excerpt: "",
         createdAt, readAt, threadStatus: "OPEN" as const, kind, proposalId: proposal.id,
       };
       // A dead entry names nothing, its status included (spec, "Inbox"); its kind still says which party's it is.
-      if (!target || !link) { views.push({ ...base, documentTitle: "", authorName: undefined, linkAvailable: false }); continue; }
-      views.push({
-        ...base, proposalStatus: proposal.status, documentTitle: await namedShareTitle(r, caller, target), targetKind: link.target.kind, linkAvailable: true,
-        authorName: kind === "PROPOSAL_DECIDED" ? undefined : await nameOf(proposal.proposedBy),
-        ...(party === "PROPOSED" ? {} : { personName: await nameOf(proposal.userId) }),
+      if (!target || !link) return { ...base, documentTitle: "", authorName: undefined, linkAvailable: false };
+      return {
+        ...base, proposalStatus: proposal.status, documentTitle: titleOf(target), targetKind: link.target.kind, linkAvailable: true,
+        authorName: kind === "PROPOSAL_DECIDED" ? undefined : names.get(proposal.proposedBy),
+        ...(party === "PROPOSED" ? {} : { personName: names.get(proposal.userId) }),
         ...(party === "OWNER" ? { shareLinkId: link.id } : {}),
-      });
-    }
-    return views;
+      };
+    });
   }
   /** Whether `userId` is this party of the proposal: the link's owner, the proposed person, or the proposer. */
   private async isProposalParty(r: KnowledgeRepositories, proposal: ShareProposal, party: ProposalParty, userId: string): Promise<boolean> {
     const partyId = party === "OWNER" ? (await r.shareLinks.findById(proposal.shareLinkId))?.createdBy : party === "PROPOSED" ? proposal.userId : proposal.proposedBy;
     return partyId?.toLowerCase() === userId.toLowerCase();
   }
-  /**
-   * Every named document a folder link reaches now. The link, folder, Source, Workspace and
-   * membership are judged once; only the per-document chain is read in a batch, so a reader who
-   * follows many discussions through one folder does not pay for the link once per document.
-   */
-  private async treeLinkDocuments(r: KnowledgeRepositories, link: DocumentShareLink, documentIds: readonly string[], viewerId: string | null): Promise<ReadonlySet<string> | null> {
-    if (link.target.kind === "DOCUMENT" || documentIds.length === 0) return null;
-    const folder = link.target.kind === "FOLDER" ? await r.tree.findById(link.target.folderNodeId) : null;
-    const source = link.target.kind === "SOURCE" ? await r.sourcePolicy.findById(link.target.sourceId) : null;
-    if (link.target.kind === "FOLDER" && (!folder || folder.nodeType !== "FOLDER")) return null;
-    if (link.target.kind === "SOURCE" && !source) return null;
-    const target = folder ?? (source ? { sourceId: source.id, status: source.status } : null);
-    if (!target || !await openShareLinkTarget(r, link, target, this.clock(), viewerId)) return null;
-    const documents = new Map((await r.documents.findByIds(documentIds)).map(document => [document.id, document]));
-    const chains = await r.tree.listChainsByDocumentIds(documentIds, target.sourceId);
-    const reachable = new Set<string>();
-    for (const documentId of documentIds) {
-      const document = documents.get(documentId);
-      if (document && (folder ? documentReachesFolder(folder, document, chains.get(documentId)) : source && documentReachesSource(source, document, chains.get(documentId)))) reachable.add(documentId);
-    }
-    return reachable;
-  }
-
   /** Whether the link opens now on this document for this viewer: the same judgement `linkScope` makes, without refusing. */
   private async linkValid(r: KnowledgeRepositories, link: DocumentShareLink, documentId: string, viewerId: string | null): Promise<boolean> {
     if (link.target.kind === "DOCUMENT" && link.target.documentId !== documentId) return false;
@@ -826,24 +744,30 @@ export class DocumentReviewService {
     });
   }
   /**
-   * The people each shown comment mentions, as they are now, kept only where the body still names
-   * them (`splitMentions`). One read of the rows and one of the users for the whole discussion.
+   * Who wrote each comment, and the people a standing one mentions, as they are now, kept only where the body still
+   * names them (`splitMentions`). One read of the mention rows and one of the users for the whole discussion.
    */
-  private async attachMentions(r:KnowledgeRepositories,shown:readonly {view:ReviewCommentView;body:string}[],callerUserId?:string) {
-    const rows=await r.reviewMentions.listMentionedUsersByComments(shown.map(s=>s.view.id));
+  private async attachPeople(r:KnowledgeRepositories,shown:readonly {view:ReviewCommentView;comment:ReviewComment}[],callerUserId?:string) {
+    const standing=shown.filter(({comment})=>!comment.deletedAt);
+    const rows=await r.reviewMentions.listMentionedUsersByComments(standing.map(({view})=>view.id));
+    const users=new Map((await r.users.findByIds([...new Set([...shown.map(({comment})=>comment.authorUserId),...rows.map(row=>row.mentionedUserId)])])).map(u=>[u.id,u]));
+    for(const {view,comment} of shown) view.authorName=users.get(comment.authorUserId)?.name;
     if(rows.length===0) return;
-    const users=await r.users.findByIds([...new Set(rows.map(row=>row.mentionedUserId))]);
-    const people=new Map(users.map(u=>[u.id,{name:u.name,nameEn:u.nameEn,empId:u.emp_id} satisfies MentionedPerson]));
+    const people=new Map<string,MentionedPerson>();
+    const byComment=new Map<string,MentionedPerson[]>();
+    for(const {commentId,mentionedUserId} of rows) {
+      const user=users.get(mentionedUserId);
+      if(!user) continue;
+      const person=people.get(user.id) ?? {name:user.name,nameEn:user.nameEn,empId:user.emp_id};
+      people.set(user.id,person);
+      const named=byComment.get(commentId);
+      if(named) named.push(person); else byComment.set(commentId,[person]);
+    }
     // The caller's own entry, by identity: `mentionsMe` is a fact about the caller, as `own` is, and names no one.
     const me=callerUserId ? people.get(callerUserId) : undefined;
-    const byComment=new Map<string,MentionedPerson[]>();
-    for(const row of rows) {
-      const person=people.get(row.mentionedUserId);
-      if(person) byComment.set(row.commentId,[...(byComment.get(row.commentId) ?? []),person]);
-    }
-    for(const {view,body} of shown) {
+    for(const {view} of standing) {
       const named=byComment.get(view.id) ?? [];
-      const occurring=new Set(splitMentions(body,named).flatMap(part=>part.people ?? []));
+      const occurring=new Set(splitMentions(view.body,named).flatMap(part=>part.people ?? [])); // the projected body: it alone decides what is shown
       const mentions=named.filter(person=>occurring.has(person));
       if(mentions.length) view.mentions=mentions;
       if(me && occurring.has(me)) view.mentionsMe=true;
@@ -856,24 +780,21 @@ export class DocumentReviewService {
     if(!revision) fail("REVIEW_NOT_FOUND","Document discussion was not found.");
     const relocateAnchor=createReviewAnchorRelocator(revision.markdown);
     const results=[];
-    const shown:{view:ReviewCommentView;body:string}[]=[];
-    for(const thread of await r.reviewThreads.listByDocument(documentId)) {
-      if(!owner && thread.visibility==="HIDDEN") continue;
-      const comments=await r.reviewComments.listByThread(thread.id);
+    const shown:{view:ReviewCommentView;comment:ReviewComment}[]=[];
+    const threads=(await r.reviewThreads.listByDocument(documentId)).filter(thread=>owner || thread.visibility!=="HIDDEN");
+    const said=commentsByThread(await r.reviewComments.listByThreads(threads.map(thread=>thread.id)));
+    for(const thread of threads) {
+      const comments=said.get(thread.id) ?? [];
       if(isRetractedThread(comments)) continue;
       const anchor=relocateAnchor(thread.anchor,thread.createdRevisionId===revision.id);
       const view=owner?projectOwnerThread(thread,comments,anchor,callerUserId):projectReviewerThread(thread,comments,anchor,callerUserId);
       if(view) {
-        const sources=new Map(comments.map(comment=>[comment.id,comment]));
-        for(const comment of view.comments) {
-          const source=sources.get(comment.id)!;
-          comment.authorName=(await r.users.findById(source.authorUserId))?.name;
-          if(!source.deletedAt) shown.push({view:comment,body:comment.body}); // the projected body: it alone decides what is shown
-        }
+        // A projection keeps every comment, in order.
+        for(const [index,comment] of comments.entries()) shown.push({view:view.comments[index],comment});
         results.push(view);
       }
     }
-    await this.attachMentions(r,shown,callerUserId);
+    await this.attachPeople(r,shown,callerUserId);
     return results.sort((a,b)=>{
       const left=a.currentAnchor.anchor,right=b.currentAnchor.anchor;
       if(!left || !right) { if(left) return -1; if(right) return 1; }
@@ -893,7 +814,8 @@ export class DocumentReviewService {
     const source=lock?await r.sourcePolicy.lockById(initial.sourceId):await r.sourcePolicy.findById(initial.sourceId);
     if(!source) throw new ShareLinkNotFoundError();
     const workspace=lock?await r.workspaces.lockSharedById(source.workspaceId):await r.workspaces.findById(source.workspaceId);
-    const document=await r.documents.findById(documentId);
+    // Read again under the locks a write waited for; a read waited on nobody.
+    const document=lock?await r.documents.findById(documentId):initial;
     if(!workspace || !document || document.sourceId!==source.id || workspace.workspaceType!=="PERSONAL" || workspace.lifecycleState!=="ACTIVE") throw new ShareLinkNotFoundError();
     return {document,source,workspace};
   }
@@ -921,26 +843,28 @@ export class DocumentReviewService {
       return scope;
     }
     if(documentId===undefined) throw new ShareLinkNotFoundError();
-    if(link.target.kind==="SOURCE") {
-      const source=await r.sourcePolicy.findById(link.target.sourceId);
-      const named=source?await r.documents.findById(documentId):null;
-      if(!source || !named || named.sourceId!==source.id || !await reachableChainForSource(r,source,named)) throw new ShareLinkNotFoundError();
-      const scope=await this.scope(r,documentId,lock);
-      if(scope.source.id!==link.target.sourceId || !await reachableChainForSource(r,scope.source,scope.document) || !await this.opens(r,scope,link,scope.source.status,viewerId)) throw new ShareLinkNotFoundError();
-      return scope;
+    // Judged before any lock: a document the link does not reach is refused as missing, and nothing of it is locked. The
+    // locked judgement below stays, so a move committed while this write waited is still caught. A read makes only that one.
+    if(lock) {
+      const named=await r.documents.findById(documentId);
+      if(!named || !await this.reachedThrough(r,link.target,named)) throw new ShareLinkNotFoundError();
     }
-    // Judged before any lock: a document outside the folder's Source or outside its live subtree is
-    // refused as missing, and nothing of it is locked. The locked recheck below stays, so a move
-    // committed while this write waited is still caught.
-    const shared=await r.tree.findById(link.target.folderNodeId);
-    const named=shared?await r.documents.findById(documentId):null;
-    if(!shared || !named || named.sourceId!==shared.sourceId) throw new ShareLinkNotFoundError();
-    if(lock && !await reachableChain(r,shared,named)) throw new ShareLinkNotFoundError();
     const scope=await this.scope(r,documentId,lock);
     // Read under the Source lock a move takes, so the chain judged is the one a write lands on.
-    const folder=await r.tree.findById(link.target.folderNodeId);
-    if(!folder || !await reachableChain(r,folder,scope.document) || !await this.opens(r,scope,link,folder.status,viewerId)) throw new ShareLinkNotFoundError();
+    const container=await this.reachedThrough(r,link.target,scope.document,scope.source);
+    if(!container || !await this.opens(r,scope,link,container.status,viewerId)) throw new ShareLinkNotFoundError();
     return scope;
+  }
+  /** The folder or Source a link is on, while the document is reachable through it; `held` is the document's Source, when it is already read. */
+  private async reachedThrough(r:KnowledgeRepositories,target:Exclude<DocumentShareLink["target"],{kind:"DOCUMENT"}>,document:KnowledgeDocument,held?:SourcePolicy) {
+    if(target.kind==="FOLDER") {
+      const folder=await r.tree.findById(target.folderNodeId);
+      return folder && await reachableChain(r,folder,document) ? folder : null;
+    }
+    // A document in another Source is not reached; the check that says so needs no read of this one.
+    if(document.sourceId!==target.sourceId) return null;
+    const source=held ?? await r.sourcePolicy.findById(target.sourceId);
+    return source && await reachableChainForSource(r,source,document) ? source : null;
   }
   private async ownerScope(r:KnowledgeRepositories,caller:CallerContext,documentId:string,lock=true) {
     const s=await this.scope(r,documentId,lock);

@@ -47,9 +47,13 @@ export interface TreeRepository {
   insert(node: KnowledgeTreeNode): Promise<void>;
   insertMany(nodes: readonly KnowledgeTreeNode[]): Promise<void>;
   findById(id: string): Promise<KnowledgeTreeNode | null>;
+  /** Many nodes in few statements; missing ids are simply absent. */
+  findByIds(ids: readonly string[]): Promise<KnowledgeTreeNode[]>;
   /** The one node that places a document (`uq_tree_one_document`), or null. */
   findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null>;
   lockById(id: string): Promise<KnowledgeTreeNode | null>;
+  /** The nodes directly under one folder, or at the top of the Source, archived ones included, in sibling order. */
+  listChildren(sourceId: string, parentId: string | null): Promise<KnowledgeTreeNode[]>;
   /** For a breadcrumb, return only the nodes on one document's path in this source. */
   listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]>;
   /**
@@ -69,8 +73,9 @@ export interface TreeRepository {
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */
   listChain(nodeId: string): Promise<TreeChainNode[]>;
-  /** Batch a page of authorized documents across sources. Each chain stays in its own source. */
+  /**
+   * Each document's own node, then each parent in turn through `parent_id`, at most 1000 nodes; a document that is not in
+   * its Source has none. Batch a page of authorized documents across sources. Each chain stays in its own source.
+   */
   listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>>;
-  /** Each named document's chain (its node, then parents upward), for many documents in few statements. */
-  listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>>;
 }

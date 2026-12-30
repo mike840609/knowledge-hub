@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { parseAliasHeadings, updateHeadingAliases, type AliasHeading, type HeadingAlias } from "@/shared/markdown/heading-aliases";
+import type { parseMarkdown } from "@/shared/markdown/parse";
 
 const MAX_DOCUMENTS = 32;
 const MAX_HEADINGS = 1024;
@@ -13,14 +14,14 @@ function digest(markdown: string) {
 
 // Only reuse the parse of the already authorized revision. A rejected or
 // concurrent write can evict a useful entry but cannot supply stale headings.
-export function updateDocumentHeadingAliases(documentId: string, before: string, after: string, aliases: HeadingAlias[]) {
+export function updateDocumentHeadingAliases(documentId: string, before: string, after: string, aliases: HeadingAlias[], parse?: typeof parseMarkdown) {
   return updateHeadingAliases(before, after, aliases, markdown => {
     if (markdown === before) {
       const cached = recent.get(documentId);
-      return cached && cached.digest === digest(before) ? cached.headings : parseAliasHeadings(before);
+      return cached && cached.digest === digest(before) ? cached.headings : parseAliasHeadings(before, parse);
     }
 
-    const next = parseAliasHeadings(after);
+    const next = parseAliasHeadings(after, parse);
     recent.delete(documentId);
     if (next.length > MAX_HEADINGS || next.reduce((n, h) => n + h.text.length + h.slug.length, 0) > MAX_CHARS) return next;
 

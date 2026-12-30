@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { DocumentReviewService } from "@/modules/knowledge/application/document-review-service";
 import type { DocumentShareLink } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeDocument } from "@/modules/knowledge/domain/document";
 import type { ReviewAnchor, ReviewComment, ReviewThread } from "@/modules/knowledge/domain/document-review";
+import type { ReviewFollow } from "@/modules/knowledge/domain/review-follow";
 import type { ReviewMention } from "@/modules/knowledge/domain/review-mention";
 import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
+import { rowsById } from "../fixtures/rows-by-id";
 
 const NOW = new Date("2026-11-26T00:00:00.000Z");
 const USER = "00000000-0000-4000-8000-000000000001";
@@ -54,6 +57,7 @@ function world() {
       folder,
     ]],
   ]);
+  const follows: ReviewFollow[] = [];
   const unread: ReviewMention[] = [mention()];
   const markRead = vi.fn(async (_userId: string, commentId: string) => {
     const index = unread.findIndex(row => row.commentId === commentId);
@@ -65,31 +69,39 @@ function world() {
       findByIds: vi.fn(async (ids: readonly string[]) => [...comments.values()].filter(row => ids.includes(row.id))),
       listByThreads: vi.fn(async (threadIds: readonly string[]) => [...comments.values()].filter(row => threadIds.includes(row.threadId))),
     },
-    reviewThreads: { findByIds: vi.fn(async (ids: readonly string[]) => [...threads.values()].filter(row => ids.includes(row.id))) },
+    reviewThreads: rowsById(id => threads.get(id)),
     shareLinks: {
       findByIds: vi.fn(async (ids: readonly string[]) => [...links.values()].filter(row => ids.some(id => id.toLowerCase() === row.id.toLowerCase()))),
-      isRecipient: vi.fn(async () => true),
+      listNaming: async (_userId: string, linkIds: readonly string[]) => [...linkIds],
+      listUnreadForRecipient: async () => [],
     },
-    documents: { findById: vi.fn(async (id: string) => documents.get(id) ?? null) },
-    sourcePolicy: { findById: vi.fn(async (id: string) => id === source.id ? source : null) },
-    workspaces: { findById: vi.fn(async (id: string) => id === workspace.id ? workspace : null) },
-    workspaceMemberships: { find: vi.fn(async () => ({ membershipSource: "SYSTEM_PERSONAL", role: "OWNER" })) },
+    documents: rowsById(id => documents.get(id)),
+    sourcePolicy: rowsById(id => id === source.id ? source : null),
+    workspaces: { ...rowsById(id => id === workspace.id ? workspace : null), findPersonalByOwnerUserId: async () => null },
+    workspaceMemberships: { findMany: async (pairs: readonly object[]) => pairs.map(pair => ({ ...pair, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" })) },
     tree: {
-      findById: vi.fn(async (id: string) => id === folder.id ? folder : null),
-      findByDocumentId: vi.fn(async (documentId: string) => chains.get(documentId)?.[0] ?? null),
-      listChain: vi.fn(async (nodeId: string) => [...chains.values()].find(chain => chain[0]!.id === nodeId) ?? []),
+      ...rowsById(id => id === folder.id ? folder : null),
+      listDocumentChains: vi.fn(async (asked: readonly { documentId: string }[]) => new Map(asked.flatMap(({ documentId }) => { const chain = chains.get(documentId); return chain ? [[documentId, chain] as const] : []; }))),
     },
-    reviewMentions: { listUnreadByRecipient, markRead },
+    revisions: { listCurrentTitles: async () => [] },
+    users: { findByIds: async () => [] },
+    reviewMentions: { listUnreadByRecipient, markRead, findByThreads: async () => [] },
+    // The reader has nothing else.
+    shareCommentEvents: { listUnreadByRecipient: async () => [], listUnreadCountsByRecipient: async () => [] },
+    reviewFollows: { listFollowing: async () => follows },
+    shareProposals: { hasAnyInvolving: async () => false, listForProposed: async () => [] },
   } as unknown as KnowledgeRepositories;
-  return { r, comments, threads, links, documents, source, folder, chains, unread, markRead, listUnreadByRecipient };
+  // A read cannot mark anything read; a write runs in a transaction.
+  const read = vi.fn((work: (repositories: KnowledgeRepositories) => Promise<unknown>) => work({ ...r, reviewMentions: { ...r.reviewMentions, markRead: () => { throw new Error("A read wrote."); } } } as KnowledgeRepositories));
+  const run = vi.fn((work: (repositories: KnowledgeRepositories) => Promise<unknown>) => work(r));
+  const service = new DocumentReviewService({ read, run } as unknown as KnowledgeUnitOfWork, () => NOW);
+  return { service, run, comments, threads, links, documents, source, folder, chains, follows, unread, markRead, listUnreadByRecipient };
 }
 type World = ReturnType<typeof world>;
 
-const unreadMentions = (w: World) => {
-  const service = new DocumentReviewService({} as KnowledgeUnitOfWork, () => NOW);
-  const method = (service as unknown as { unreadMentions(r: KnowledgeRepositories, userId: string): Promise<ReviewMention[]> }).unreadMentions;
-  return method.call(service, w.r, USER);
-};
+const caller = callerFromIdentity({ id: USER, emp_id: "READER", name: "Reader", org_code: "ORG" });
+/** The comments the unread list shows the reader as mentions, newest first. */
+const unreadMentions = async (w: World) => (await w.service.listUnreadForOwner(caller)).notifications.map(view => view.commentId);
 
 describe("unread mentions survive a reversible unreachability", () => {
   it.each<[string, (w: World) => void]>([
@@ -109,7 +121,33 @@ describe("unread mentions survive a reversible unreachability", () => {
     const w = world();
     arrange(w);
     expect(await unreadMentions(w)).toEqual([]);
-    expect(w.markRead).toHaveBeenCalledWith(USER, COMMENT_ID, NOW);
+    expect(w.markRead.mock.calls).toEqual([[USER, COMMENT_ID, NOW]]);
+    // Once: it is no longer unread, so the next poll neither meets it nor opens a transaction.
+    expect(await w.service.countUnreadForOwner(caller)).toEqual({ count: 0 });
+    expect(w.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("the badge gives a dead mention up too, and counts a live one without a transaction", async () => {
+    const dead = world();
+    dead.links.clear();
+    expect(await dead.service.countUnreadForOwner(caller)).toEqual({ count: 0 });
+    expect(dead.markRead.mock.calls).toEqual([[USER, COMMENT_ID, NOW]]);
+    const live = world();
+    expect(await live.service.countUnreadForOwner(caller)).toEqual({ count: 1 });
+    expect(await unreadMentions(live)).toEqual([COMMENT_ID]);
+    expect(live.run).not.toHaveBeenCalled();
+  });
+
+  it("does not give up a mention written after its discussion was read, and shows it next time", async () => {
+    const w = world();
+    // The reader follows the discussion, so the list reads its comments before it asks for the unread mentions.
+    w.follows.push({ threadId: THREAD_ID, userId: USER, shareLinkId: LINK_ID, following: true, seenAt: NOW });
+    w.comments.clear();
+    w.comments.set("question", comment({ id: "question", authorUserId: USER }));
+    w.listUnreadByRecipient.mockImplementationOnce(async () => { w.comments.set(COMMENT_ID, comment({ createdAt: NOW })); return [mention()]; });
+    expect(await unreadMentions(w)).toEqual([]);
+    expect(w.markRead).not.toHaveBeenCalled();
+    expect(await unreadMentions(w)).toEqual([COMMENT_ID]);
   });
 
   it.each<[string, (w: World) => void]>([
@@ -122,7 +160,7 @@ describe("unread mentions survive a reversible unreachability", () => {
     expect(w.markRead).not.toHaveBeenCalled();
     w.comments.set(COMMENT_ID, comment());
     w.threads.set(THREAD_ID, thread());
-    expect(await unreadMentions(w)).toEqual([mention()]);
+    expect(await unreadMentions(w)).toEqual([COMMENT_ID]);
   });
 
   it("leaves a mention on a temporarily archived document unread, and returns it once restored", async () => {
@@ -131,7 +169,7 @@ describe("unread mentions survive a reversible unreachability", () => {
     expect(await unreadMentions(w)).toEqual([]);
     expect(w.markRead).not.toHaveBeenCalled();
     w.documents.set(DOC_ID, document());
-    expect(await unreadMentions(w)).toEqual([mention()]);
+    expect(await unreadMentions(w)).toEqual([COMMENT_ID]);
   });
 
   it("leaves a mention through a folder link unread while the document is outside it, and returns it when moved back", async () => {
@@ -147,11 +185,11 @@ describe("unread mentions survive a reversible unreachability", () => {
     w.unread.splice(0, w.unread.length,
       mention({ commentId: "moved", createdAt: new Date(2) }),
       mention({ commentId: "live", createdAt: new Date(1) }));
-    expect((await unreadMentions(w)).map(row => row.commentId)).toEqual(["live"]);
+    expect(await unreadMentions(w)).toEqual(["live"]);
     expect(w.markRead).not.toHaveBeenCalled();
     // Moving the document back under the shared folder makes it reachable again.
     w.chains.set(DOC_ID, [w.chains.get(DOC_ID)![0]!, w.folder]);
-    expect((await unreadMentions(w)).map(row => row.commentId).sort()).toEqual(["live", "moved"]);
+    expect(await unreadMentions(w)).toEqual(["moved", "live"]);
   });
 
   it("pages past hidden mentions to an older live one, without marking them read", async () => {
@@ -162,8 +200,8 @@ describe("unread mentions survive a reversible unreachability", () => {
     w.unread.splice(0, w.unread.length,
       ...hidden.map((row, index) => mention({ commentId: row.id, createdAt: new Date(1000 - index) })),
       mention({ commentId: live.id, createdAt: new Date(0) }));
-    expect((await unreadMentions(w)).map(row => row.commentId)).toEqual(["live"]);
-    expect(w.listUnreadByRecipient.mock.calls).toEqual([[USER, 100], [USER, 100, 100]]);
+    expect(await unreadMentions(w)).toEqual(["live"]);
+    expect(w.listUnreadByRecipient.mock.calls).toEqual([[USER, 100, 0], [USER, 100, 100]]);
     expect(w.markRead).not.toHaveBeenCalled();
   });
 
@@ -192,10 +230,11 @@ describe("unread mentions survive a reversible unreachability", () => {
       ...fill(w, "deleted", 40, 2000),
       ...fill(w, "hidden", 60, 1000),
       mention({ commentId: live.id, createdAt: new Date(0) }));
-    expect((await unreadMentions(w)).map(row => row.commentId)).toEqual(["live"]);
+    expect(await unreadMentions(w)).toEqual(["live"]);
     // Only the 40 permanently dead mentions are marked read; the hidden ones keep their unread mark.
-    expect(w.markRead).toHaveBeenCalledTimes(40);
-    expect(w.listUnreadByRecipient.mock.calls).toEqual([[USER, 100], [USER, 100, 60]]);
+    expect(w.markRead.mock.calls.map(call => call[1])).toEqual(Array.from({ length: 40 }, (_, index) => `deleted-${index}`));
+    // They are marked once the scan is over, so the next page starts after the whole of the last.
+    expect(w.listUnreadByRecipient.mock.calls).toEqual([[USER, 100, 0], [USER, 100, 100]]);
   });
 
   it("stops after MAX_UNREAD_PAGES pages of temporarily unreachable mentions", async () => {

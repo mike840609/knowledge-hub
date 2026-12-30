@@ -3,11 +3,12 @@ import { isActiveShareLink, type DocumentShareLink } from "../../domain/document
 import type { ReceivedShareLink } from "../../ports/document-share-link-repository";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { openShareLinkTarget } from "./folder-link-reach";
+import type { ListReads } from "./list-reads";
 
 /** What a named link opens for its viewer: a document, or a folder (by name). */
 export type NamedShareTarget = { documentId: string } | { folderName: string } | { sourceName: string };
 
-/** How many unread pages one Inbox poll may scan past temporarily unreachable rows (5 x `FOLLOW_LIMIT` rows). */
+/** How many unread pages one Inbox poll may scan past rows that do not open (5 x `FOLLOW_LIMIT` rows). */
 export const MAX_UNREAD_PAGES = 5;
 
 /**
@@ -38,49 +39,51 @@ export async function openNamedTarget(r: KnowledgeRepositories, link: DocumentSh
   return (await judgeNamedTarget(r, link, userId, now)).target;
 }
 
-async function judgeRows(r: KnowledgeRepositories, userId: string, now: Date, rows: readonly ReceivedShareLink[]) {
+/** A share that names its reader, judged now: `target` is what it opens for them, or null for every refusal. */
+export type JudgedShare = ReceivedShareLink & { target: NamedShareTarget | null };
+
+async function judgeRows(reads: ListReads, userId: string, now: Date, rows: readonly ReceivedShareLink[]): Promise<Array<JudgedShare & { permanentDead: boolean }>> {
+  await reads.load(rows);
   const judged = [];
-  for (const { link, addedAt, readAt } of rows) judged.push({ link, addedAt, readAt, ...await judgeNamedTarget(r, link, userId, now) });
+  for (const { link, addedAt, readAt } of rows) judged.push({ link, addedAt, readAt, ...await judgeNamedTarget(reads.r, link, userId, now) });
   return judged;
 }
 
 /**
  * The shares that name `userId` (at most `limit`, newest first), each judged now: `target` is what the link
  * opens for this viewer, or null for every refusal (revoked, archived, moved out of reach, not named).
- * The Inbox and the Shares page both read through this, so the two lists cannot disagree.
- * `unreadOnly` (the Inbox's unread list and badge) reads only unread rows and returns only live ones. A
- * permanently dead row is marked read here, as a dead mention is, so it cannot fill the window and hide an
- * older live share; a temporarily unreachable one keeps its unread mark and is paged past instead.
- * The scan is bounded to `MAX_UNREAD_PAGES` pages so a reader whose unread rows are all temporarily
- * unreachable cannot turn every Inbox poll into an unbounded walk.
- * ponytail: a few reads per share, bounded by `limit`; paging once readers are named more.
+ * The Inbox and the Shares page both judge through `judgeRows`, so the two lists cannot disagree.
  */
-export async function judgeNamedShares(r: KnowledgeRepositories, userId: string, limit: number, now: Date, unreadOnly = false) {
-  if (!unreadOnly) return judgeRows(r, userId, now, await r.shareLinks.listForRecipient(userId, limit));
-  let offset = 0;
-  const live: Awaited<ReturnType<typeof judgeRows>> = [];
-  for (let page = 0; page < MAX_UNREAD_PAGES; page += 1) {
-    const batch = offset > 0
-      ? await r.shareLinks.listUnreadForRecipient(userId, limit, offset)
-      : await r.shareLinks.listUnreadForRecipient(userId, limit);
-    const judged = await judgeRows(r, userId, now, batch);
-    const permanentDead = judged.filter(share => share.permanentDead);
-    for (const { link } of permanentDead) await r.shareLinks.markRecipientRead(link.id, userId, now);
-    for (const share of judged) if (share.target !== null) live.push(share);
-    // Permanently dead rows are now read and drop out of `read_at IS NULL`; everything else still occupies
-    // the unread list, so the next page starts after it.
-    const remainingUnreadInBatch = judged.filter(share => !share.permanentDead).length;
-    if (batch.length < limit || live.length >= limit) return live.slice(0, limit);
-    offset += remainingUnreadInBatch;
-  }
-  return live.slice(0, limit);
+export async function judgeNamedShares(reads: ListReads, userId: string, limit: number, now: Date): Promise<JudgedShare[]> {
+  return judgeRows(reads, userId, now, await reads.r.shareLinks.listForRecipient(userId, limit));
 }
 
 /**
- * The title a named share shows its recipient: the document's current title, or the folder's name. `target` is what the
- * link opened for `caller`. `caller` is unused here, but it reads a revision, and every knowledge entry that reads content
- * must require a caller (`tests/unit/share-link-single-exception.test.ts`): it keeps this from becoming a caller-less read.
+ * For the Inbox's unread list and badge: the unread shares that open now (`live`, at most `limit`, newest first), and
+ * the links of the unread rows met on the way that never will again (`dead`). The caller marks those read, as it does a
+ * dead mention, so they cannot fill the window and hide an older live share. A temporarily unreachable one is in
+ * neither: it keeps its unread mark and is paged past. Nothing is marked while the scan runs, so each page starts after
+ * the last. The scan is bounded to `MAX_UNREAD_PAGES` pages so a reader whose unread rows are all temporarily
+ * unreachable cannot turn every Inbox poll into an unbounded walk.
  */
-export async function namedShareTitle(r: KnowledgeRepositories, caller: CallerContext, target: NamedShareTarget): Promise<string> {
-  return "documentId" in target ? (await r.revisions.findCurrent(target.documentId))?.title ?? "" : "sourceName" in target ? target.sourceName : target.folderName;
+export async function judgeUnreadNamedShares(reads: ListReads, userId: string, limit: number, now: Date): Promise<{ live: JudgedShare[]; dead: string[] }> {
+  const live: JudgedShare[] = [], dead: string[] = [];
+  for (let page = 0; page < MAX_UNREAD_PAGES && live.length < limit; page += 1) {
+    const rows = await reads.r.shareLinks.listUnreadForRecipient(userId, limit, page * limit);
+    for (const { permanentDead, ...share } of await judgeRows(reads, userId, now, rows)) {
+      if (share.target !== null) live.push(share); else if (permanentDead) dead.push(share.link.id);
+    }
+    if (rows.length < limit) break;
+  }
+  return { live: live.slice(0, limit), dead };
+}
+
+/**
+ * What named shares are titled for their recipient: a document's current title, or the folder's or Source's name. `targets`
+ * are what the links opened for `caller`; their titles are read together. A title is content, so this requires a caller,
+ * as every knowledge entry that reads content must (`tests/unit/share-link-single-exception.test.ts`).
+ */
+export async function namedShareTitles(reads: ListReads, caller: CallerContext, targets: ReadonlyArray<NamedShareTarget | null>): Promise<(target: NamedShareTarget) => string> {
+  const titles = await reads.titles(caller, targets.flatMap(target => target && "documentId" in target ? [target.documentId] : []));
+  return target => "documentId" in target ? titles.get(target.documentId)?.title ?? "" : "sourceName" in target ? target.sourceName : target.folderName;
 }

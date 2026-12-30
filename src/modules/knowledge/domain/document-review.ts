@@ -40,6 +40,12 @@ export function projectReviewComment(comment:ReviewComment,callerUserId?:string|
   const deleted=!!comment.deletedAt;
   return { id:comment.id, threadId:comment.threadId, createdAt:comment.createdAt, visibility:comment.visibility, editedAt:deleted?null:comment.editedAt??null, deleted, own:!!callerUserId&&comment.authorUserId===callerUserId, body:deleted?"":comment.visibility==="HIDDEN"?"Comment hidden by document owner":comment.body };
 }
+/** Each discussion's comments, in the order they were read. */
+export function commentsByThread(comments:readonly ReviewComment[]):Map<string,ReviewComment[]> {
+  const byThread=new Map<string,ReviewComment[]>();
+  for(const comment of comments) { const said=byThread.get(comment.threadId); if(said) said.push(comment); else byThread.set(comment.threadId,[comment]); }
+  return byThread;
+}
 /** Every comment in it was deleted by its author: there is nothing left to discuss, and it is listed for no one. */
 export function isRetractedThread(comments:ReviewComment[]):boolean { return comments.length>0 && comments.every(comment=>!!comment.deletedAt); }
 type WaitingThread = { id:string; status:ReviewStatus; visibility:ReviewVisibility; comments:readonly { authorUserId:string; visibility:ReviewVisibility; deleted?:boolean }[] };

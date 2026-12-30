@@ -21,6 +21,7 @@ import {
 } from "../fixtures/knowledge";
 import { buildApplicationServices } from "@/server/composition";
 import { uuidv7 } from "@/shared/ids/uuidv7";
+import { logStatements } from "../fixtures/statement-log";
 let handle: IsolatedDatabaseHandle,
   pool: Pool,
   uow: MariaDbUnitOfWork,
@@ -82,6 +83,17 @@ it("advances current and historical reads without moving backward", async () => 
       ]),
     ),
   ).toMatchObject([{ revisionId: newerId, revisionNo: 2 }]);
+});
+it("marks a page read in one transaction, without reading what the page says", async () => {
+  const { pool: logged, statements } = logStatements(pool);
+  await buildApplicationServices(logged).documentReadProgress.markRead(
+    { ...fixtureCaller(), identitySynced: true },
+    { workspaceId, documentId, revisionId },
+  );
+  expect(statements.filter((statement) => statement === "BEGIN")).toHaveLength(1);
+  const revisions = statements.filter((statement) => statement.includes("knowledge_revisions"));
+  expect(revisions).toHaveLength(1);
+  expect(revisions[0]).not.toMatch(/\*|markdown/);
 });
 it("rejects foreign revisions, workspace mismatch, and another personal owner", async () => {
   await expect(

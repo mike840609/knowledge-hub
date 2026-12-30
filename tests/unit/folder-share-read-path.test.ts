@@ -62,11 +62,10 @@ function repositories(nodes: readonly TreeViewNode[], markdown: string) {
     shareLinks: { findByToken: vi.fn(async () => link) },
     tree: {
       findById: vi.fn(async (id: string) => (id === folderId ? folderNode : null)),
-      findByDocumentId: vi.fn(async (id: string) => (id === documentId ? documentNode : null)),
-      listChain: vi.fn(async () => [
+      listDocumentChains: vi.fn(async () => new Map([[documentId, [
         { id: documentNodeId, sourceId, parentId: folderId, nodeType: "DOCUMENT" as const, status: "ACTIVE" as const },
         { id: folderId, sourceId, parentId: null, nodeType: "FOLDER" as const, status: "ACTIVE" as const },
-      ]),
+      ]]])),
       listSubtree: vi.fn(async () => [...nodes]),
     },
     sourcePolicy: { findById: vi.fn(async () => ({ id: sourceId, workspaceId, status: "ACTIVE" })) },

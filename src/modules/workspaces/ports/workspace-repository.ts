@@ -12,6 +12,8 @@ export interface WorkspaceRepository {
   /** A fresh workspace and this user's grant in the same read. */
   findForAccess(userId: string, lookup: WorkspaceLookup): Promise<WorkspaceAccessRow | null>;
   findById(workspaceId: string): Promise<Workspace | null>;
+  /** Many Workspaces in few statements; missing ids are simply absent. */
+  findByIds(workspaceIds: readonly string[]): Promise<Workspace[]>;
   /** Exclusive lock for create-if-missing operations. */
   lockById(workspaceId: string): Promise<Workspace | null>;
   /**

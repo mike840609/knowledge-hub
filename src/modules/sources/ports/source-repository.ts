@@ -3,6 +3,8 @@ import type { KnowledgeSource } from "../domain/source";
 
 export interface SourceRepository {
   findById(sourceId: string): Promise<KnowledgeSource | null>;
+  /** Many Sources in few statements; missing ids are simply absent. */
+  findByIds(sourceIds: readonly string[]): Promise<KnowledgeSource[]>;
   /** Workspace-scoped listing. ACTIVE-only unless `{ includeArchived: true }`. */
   findByWorkspaceId(workspaceId: string, options?: { includeArchived?: boolean; sourceIds?: readonly string[] }): Promise<KnowledgeSource[]>;
   findActiveByWorkspaceId(workspaceId: string): Promise<KnowledgeSource[]>;

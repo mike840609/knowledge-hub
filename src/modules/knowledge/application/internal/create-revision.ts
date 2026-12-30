@@ -3,6 +3,7 @@ import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-i
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { uuidv7 } from "@/shared/ids/uuidv7";
+import type { parseMarkdown } from "@/shared/markdown/parse";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractDocumentLinks } from "../../domain/document-links";
@@ -25,6 +26,8 @@ export type CreateRevisionInput = RevisionContentInput & {
   versionName?: string;
   documentId: string;
   expectedCurrentRevisionId: string;
+  /** A writer that has already parsed the text gives its parse (`parseOnce`), so the links are read from the same tree. */
+  parse?: typeof parseMarkdown;
 };
 
 export type CreateRevisionResult = { revisionId: string; revisionNo: number; changed: boolean; history?: RevisionHistory; preservedRevision?: { id: string; revisionNo: number; createdAt: Date; createdBy: string; history: RevisionHistory } };
@@ -93,7 +96,7 @@ export async function createRevisionInTransaction(
     ...(input.saveMode ? { history: policy.history } : {}),
   });
   await repositories.documents.setCurrentRevision(document.id, revisionId, caller.identity.id);
-  await repositories.links.replaceForDocument({ documentId: document.id, revisionId, links: extractDocumentLinks(content.markdown) });
+  await repositories.links.replaceForDocument({ documentId: document.id, revisionId, links: extractDocumentLinks(content.markdown, input.parse) });
   if (input.saveMode || current.history?.state === "WORKING") await repositories.revisions.pruneWorking(document.id);
   await repositories.documents.assertComplete(document.id);
   return { revisionId, revisionNo, changed: true, ...(input.saveMode ? { history: policy.history } : {}), ...(preservedRevision ? { preservedRevision } : {}) };

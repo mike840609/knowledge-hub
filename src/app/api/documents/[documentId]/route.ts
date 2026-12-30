@@ -1,5 +1,6 @@
 import { updateDocumentHeadingAliases } from "@/server/document-heading-aliases";
 import { carryHeadingAliases } from "@/shared/markdown/heading-aliases";
+import { parseOnce } from "@/shared/markdown/parse-once";
 import { isImportDocumentBody, parseImportDocumentInput, parseUpdateDocumentInput } from "@/server/authoring-input";
 import { DomainError } from "@/shared/domain/errors";
 import { canonicalizeJsonObject } from "@/modules/knowledge/domain/content";
@@ -46,8 +47,9 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
     // DOCUMENT_ARCHIVED (409). Without it an archived source/document would
     // short-circuit here to a 404, contradicting spec §7.2 (archived write → 409).
     const current = await services.queries.getCurrentRevision(caller, documentId, { includeArchived: true });
+    const parse = parseOnce();
     const { metadata, aliases, changed: aliasesChanged } = carryHeadingAliases(current.metadata, current.markdown, input.markdown,
-      (before, after, prior) => updateDocumentHeadingAliases(documentId, before, after, prior));
+      (before, after, prior) => updateDocumentHeadingAliases(documentId, before, after, prior, parse));
     if (input.updateMetadataTitle && typeof metadata.title === "string" && metadata.title.trim()) metadata.title = input.title;
     const saved = await services.hub.createRevision(caller, {
       documentId,
@@ -56,6 +58,7 @@ export async function PATCH(request: Request, context: DocumentRouteContext) {
       title: input.title,
       markdown: input.markdown,
       metadata: canonicalizeJsonObject(metadata),
+      parse,
     });
     return aliasesChanged ? { ...saved, headingAliases: aliases } : saved;
   });

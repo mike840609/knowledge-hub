@@ -23,6 +23,8 @@ export interface ShareCommentEventRepository {
   insert(event: ShareCommentEvent): Promise<void>;
   listUnreadByRecipient(recipientUserId: string): Promise<OwnerCommentEvent[]>;
   listUnreadCountsByRecipient(recipientUserId: string): Promise<ShareDocumentUnreadCount[]>;
+  /** The newest unread comments the recipient can see, one entry for each, as `listUnreadByRecipient` has them. */
+  listUnreadThreadsByRecipient(recipientUserId: string): Promise<Array<{ documentId: string; threadId: string }>>;
   listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<OwnerCommentEvent[]>;
   markEventRead(recipientUserId: string, eventId: string, at: Date): Promise<void>;
   markAllRead(recipientUserId: string, at: Date): Promise<void>;

@@ -9,7 +9,7 @@ export async function assertActiveFolderAncestry(
   folderId: string,
   preloadedNodes?: readonly TreeChainNode[],
 ): Promise<void> {
-  const nodes = preloadedNodes ?? (await repositories.tree.listBySource(sourceId));
+  const nodes = preloadedNodes ?? (await repositories.tree.listChain(folderId));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const folder = byId.get(folderId);
   if (!folder) {
@@ -34,8 +34,7 @@ export async function assertActiveDocumentPlacement(
   documentId: string,
   preloadedNodes?: readonly TreeViewNode[],
 ): Promise<void> {
-  const nodes = preloadedNodes ?? (await repositories.tree.listBySource(sourceId));
-  const documentNode = nodes.find((node) => node.documentId === documentId);
+  const documentNode = preloadedNodes ? preloadedNodes.find((node) => node.documentId === documentId) : await repositories.tree.findByDocumentId(documentId);
   if (!documentNode) throw new TreeNodeNotFoundError("Document tree node was not found.");
   if (documentNode.sourceId !== sourceId || documentNode.nodeType !== "DOCUMENT") throw new IntegrityError("Document tree node references a different source.");
   if (documentNode.parentId) await assertActiveFolderAncestry(repositories, sourceId, documentNode.parentId, preloadedNodes);

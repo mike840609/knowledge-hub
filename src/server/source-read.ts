@@ -48,7 +48,7 @@ export async function getSourceListModel(workspaceId: string): Promise<SourceLis
   if (!actions.canInspectSources) return null;
   let sources: SourceView[];
   try {
-    sources = await loadWorkspaceSourceHeaders(workspaceId, true);
+    sources = await loadWorkspaceSourceHeaders(caller, workspaceId, true);
   } catch (error) {
     if (isHiddenReadFailure(error)) return null;
     throw error;

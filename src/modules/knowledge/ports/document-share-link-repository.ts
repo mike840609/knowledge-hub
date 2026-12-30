@@ -27,6 +27,8 @@ export interface DocumentShareLinkRepository {
   countActiveByDocument(documentId: string, now: Date): Promise<number>;
   /** Newest first, including revoked and expired links. */
   listByFolder(folderNodeId: string): Promise<DocumentShareLink[]>;
+  /** Several folders' links in few statements, each folder's newest first, including revoked and expired ones. */
+  listByFolders(folderNodeIds: readonly string[]): Promise<DocumentShareLink[]>;
   countActiveByFolder(folderNodeId: string, now: Date): Promise<number>;
   /** Newest first, including revoked and expired links. */
   listBySource(sourceId: string): Promise<DocumentShareLink[]>;
@@ -46,9 +48,12 @@ export interface DocumentShareLinkRepository {
   /** True when a recipient row was removed. */
   removeRecipient(linkId: string, userId: string): Promise<boolean>;
   isRecipient(linkId: string, userId: string): Promise<boolean>;
+  /** Which of these links name this user, in few statements. */
+  listNaming(userId: string, linkIds: readonly string[]): Promise<string[]>;
   /** Newest first. */
   listRecipients(linkId: string): Promise<NamedRecipient[]>;
-  countRecipients(linkId: string): Promise<number>;
+  /** How many people each link names, in few statements; a link that names no one is absent. */
+  countRecipientsOf(linkIds: readonly string[]): Promise<Map<string, number>>;
   /** Links naming this user, newest first, unfiltered: whether each opens now is judged by the caller. */
   listForRecipient(userId: string, limit: number): Promise<ReceivedShareLink[]>;
   /** As `listForRecipient`, only the rows this user has not read; paged by `offset` as well as `limit`. */

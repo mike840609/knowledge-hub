@@ -23,9 +23,7 @@ async function requireLockedDocumentNode(
   sourceId: string,
   documentId: string,
 ): Promise<KnowledgeTreeNode> {
-  const node = (await repositories.tree.listBySource(sourceId)).find(
-    (candidate) => candidate.documentId === documentId,
-  );
+  const node = await repositories.tree.findByDocumentId(documentId);
   if (!node) throw new TreeNodeNotFoundError("Document tree node was not found.");
   const locked = await repositories.tree.lockById(node.id);
   if (!locked || locked.sourceId !== sourceId || locked.documentId !== documentId) {

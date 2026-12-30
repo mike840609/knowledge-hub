@@ -6,6 +6,7 @@ import { fingerprintRevisionContent, type RevisionContentInput } from "../../dom
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractDocumentLinks } from "../../domain/document-links";
 import { SourceArchivedError, SourceNotFoundError, SourceReadOnlyError } from "../../domain/errors";
+import type { KnowledgeTreeNode } from "../../domain/tree-node";
 import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { assertActiveFolderAncestry } from "../tree-validation";
@@ -42,7 +43,7 @@ export async function createDocumentInTransaction(
     position = normalizeTreePosition(input.position);
   }
   if (input.parentId !== null) await assertActiveFolderAncestry(repositories, source.id, input.parentId);
-  const siblings = (await repositories.tree.listBySource(source.id)).filter((node) => node.parentId === input.parentId);
+  const siblings = await repositories.tree.listChildren(source.id, input.parentId);
   const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
   const { normalized: content, contentHash } = fingerprintRevisionContent(source.sourceRole === "AGENT_DOCUMENTS" ? applyAgentDocumentsRules(input) : input);
   const now = new Date();
@@ -62,12 +63,13 @@ export async function createDocumentInTransaction(
   // Same transaction as the revision: an index row exists for every current
   // revision, which is what lets "no links" and "not indexed yet" differ.
   await repositories.links.replaceForDocument({ documentId, revisionId, links: extractDocumentLinks(content.markdown) });
-  await repositories.tree.insert({
+  const node: KnowledgeTreeNode = {
     id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "DOCUMENT",
     name: null, documentId, position: index, status: "ACTIVE",
     updatedBy: caller.identity.id, archivedBy: null, archivedAt: null,
-  });
-  await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, index, caller.identity.id);
+  };
+  await repositories.tree.insert(node);
+  await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, index, caller.identity.id, [...siblings, node]);
   await repositories.documents.assertComplete(documentId);
   return { documentId, revisionId, treeNodeId };
 }

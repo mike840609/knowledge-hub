@@ -5,7 +5,7 @@ import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { DocumentShareLink, ShareAudience, ShareLinkTarget } from "@/modules/knowledge/domain/document-share-link";
 import type { DocumentShareLinkRepository, NamedRecipient, OpenFolderLink, OpenSourceLink, ReceivedShareLink, ShareLinkViewTotals } from "@/modules/knowledge/ports/document-share-link-repository";
 import type { DbRow, QueryConnection } from "./shared";
-import { affectedRows, asDate, asNullableDate, asNumber } from "./shared";
+import { affectedRows, asDate, asNullableDate, asNumber, readByIds } from "./shared";
 
 const ID_CHUNK = 500;
 
@@ -165,6 +165,14 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
     return rows.map(mapLink);
   }
 
+  async listByFolders(folderNodeIds: readonly string[]): Promise<DocumentShareLink[]> {
+    const rows = await readByIds(folderNodeIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT * FROM document_share_links WHERE folder_node_id IN (${ids}) ORDER BY created_at DESC, id DESC`,
+      batch,
+    ));
+    return rows.map(mapLink);
+  }
+
   async countActiveByFolder(folderNodeId: string, now: Date): Promise<number> {
     const rows = await this.connection.query<DbRow[]>(
       "SELECT COUNT(*) AS active FROM document_share_links WHERE folder_node_id = ? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > ?)",
@@ -248,6 +256,14 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
     return rows.length === 1;
   }
 
+  async listNaming(userId: string, linkIds: readonly string[]): Promise<string[]> {
+    const rows = await readByIds(linkIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT share_link_id FROM document_share_link_recipients WHERE user_id = ? AND share_link_id IN (${ids})`,
+      [userId, ...batch],
+    ));
+    return rows.map(row => String(row.share_link_id));
+  }
+
   async listRecipients(linkId: string): Promise<NamedRecipient[]> {
     const rows = await this.connection.query<DbRow[]>(
       "SELECT user_id, added_at FROM document_share_link_recipients WHERE share_link_id = ? ORDER BY added_at DESC, user_id DESC",
@@ -256,12 +272,12 @@ export class MariaDbDocumentShareLinkRepository implements DocumentShareLinkRepo
     return rows.map(row => ({ userId: String(row.user_id), addedAt: asDate(row.added_at) }));
   }
 
-  async countRecipients(linkId: string): Promise<number> {
-    const rows = await this.connection.query<DbRow[]>(
-      "SELECT COUNT(*) AS recipients FROM document_share_link_recipients WHERE share_link_id = ?",
-      [linkId],
-    );
-    return asNumber(rows[0]?.recipients ?? 0, "share link recipient count");
+  async countRecipientsOf(linkIds: readonly string[]): Promise<Map<string, number>> {
+    const rows = await readByIds(linkIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT share_link_id, COUNT(*) AS recipients FROM document_share_link_recipients WHERE share_link_id IN (${ids}) GROUP BY share_link_id`,
+      batch,
+    ));
+    return new Map(rows.map(row => [String(row.share_link_id), asNumber(row.recipients, "share link recipient count")]));
   }
 
   listForRecipient(userId: string, limit: number): Promise<ReceivedShareLink[]> {

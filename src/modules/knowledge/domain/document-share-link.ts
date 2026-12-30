@@ -161,7 +161,7 @@ export function isReachableThroughFolder(chain: readonly TreeChainNode[], folder
  * document's own node, then its parents upward. Every node must be ACTIVE, carry
  * the link's `sourceId`, and not repeat an id; the chain must also terminate at a
  * Source root (the last node's `parentId` is `null`), the anchor a folder link
- * gets from its folder id. Without it a chain truncated by `listChain`'s depth
+ * gets from its folder id. Without it a chain truncated by `listDocumentChains`' depth
  * cap — or a data defect — would still pass. A top-level document has a chain of
  * one whose only node has `parentId = null`.
  */

@@ -123,6 +123,16 @@ export function insertBatches<T>(items: readonly T[], bytesOf: (item: T) => numb
   return batches;
 }
 
+/** One statement per `size` ids, well under MariaDB's placeholder limit; none at all for no ids. */
+export async function readByIds<T>(ids: readonly string[], read: (placeholders: string, batch: string[]) => Promise<T[]>, size = 500): Promise<T[]> {
+  const found: T[] = [];
+  for (let start = 0; start < ids.length; start += size) {
+    const batch = ids.slice(start, start + size);
+    found.push(...await read(batch.map(() => "?").join(", "), batch));
+  }
+  return found;
+}
+
 /** `(?, ?, …), (?, ?, …)` for `rows` rows of `columns` parameters. */
 export function valueRows(rows: number, columns: number): string {
   const row = `(${Array(columns).fill("?").join(", ")})`;

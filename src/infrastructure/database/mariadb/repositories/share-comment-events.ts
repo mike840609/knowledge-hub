@@ -77,6 +77,19 @@ export class MariaDbShareCommentEventsRepository implements ShareCommentEventRep
       ...archiveState(row),
     }));
   }
+  async listUnreadThreadsByRecipient(recipientUserId: string): Promise<Array<{ documentId: string; threadId: string }>> {
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT e.document_id, e.thread_id
+       FROM share_comment_events e JOIN workspaces w ON w.id=e.workspace_id ${ownerMembership}
+       JOIN document_review_threads t ON t.id=e.thread_id
+       JOIN document_review_comments c ON c.id=e.comment_id
+       WHERE w.personal_owner_user_id=? AND e.read_at IS NULL
+         AND t.visibility='VISIBLE' AND c.deleted_at IS NULL AND c.visibility='VISIBLE'
+       ORDER BY e.created_at DESC, e.id DESC LIMIT 100`,
+      [recipientUserId],
+    );
+    return rows.map(row => ({ documentId: String(row.document_id), threadId: String(row.thread_id) }));
+  }
   async listRecentByRecipient(recipientUserId: string, before: { createdAt: Date; id: string } | undefined, limit: number): Promise<OwnerCommentEvent[]> {
     const cursor = before ? "AND (e.created_at < ? OR (e.created_at = ? AND e.id < ?))" : "";
     const args: (string | Date | number)[] = [recipientUserId];

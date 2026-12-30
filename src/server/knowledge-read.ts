@@ -116,6 +116,10 @@ export type KnowledgeExplorerModel = {
 // Share the layout's reads within one React render. Key both by the trusted
 // caller so a page can still check visibility before requesting capabilities.
 // The application services that read content authorize each query separately.
+//
+// Only a render shares anything: in a route handler `cache` calls straight
+// through. A handler that needs several of these passes the caller it
+// established, instead of having each of them establish it again.
 export const loadWorkspaceNavigation = cache((caller: CallerContext) =>
   applicationServices().workspaceAccess.navigation(caller));
 
@@ -131,9 +135,10 @@ export const loadWorkspaceState = cache((caller: CallerContext, workspaceId: str
  */
 export const getWorkspaceShellModel = cache(async (
   workspaceId: string,
+  given?: CallerContext,
 ): Promise<WorkspaceShellModel | null> => {
-  const services = applicationServices();
-  const { caller, identity } = await services.establishTrustedCaller();
+  const caller = given ?? (await applicationServices().establishTrustedCaller()).caller;
+  const { identity } = caller;
   // Both reads authorize this caller themselves; the access read is discarded if
   // the navigation list shows no such workspace.
   const [navigation, accessResult] = await Promise.all([
@@ -158,59 +163,78 @@ export const getWorkspaceShellModel = cache(async (
   };
 });
 
-export const loadWorkspaceSourceHeaders = cache(async (workspaceId: string, includeArchived: boolean): Promise<SourceView[]> => {
-  const services = applicationServices();
-  const { caller } = await services.establishTrustedCaller();
-  return sortSourcesByName(await services.queries.listSources(caller, workspaceId, { includeArchived }));
-});
+export const loadWorkspaceSourceHeaders = cache(async (caller: CallerContext, workspaceId: string, includeArchived: boolean): Promise<SourceView[]> =>
+  sortSourcesByName(await applicationServices().queries.listSources(caller, workspaceId, { includeArchived })));
 
 /** The workspace sidebar needs authorized source headers. Each source's tree is loaded on demand. */
 export async function getWorkspaceKnowledgeSources(workspaceId: string): Promise<SourceView[] | null> {
   try {
-    return await loadWorkspaceSourceHeaders(workspaceId, true);
+    const { caller } = await applicationServices().establishTrustedCaller();
+    return await loadWorkspaceSourceHeaders(caller, workspaceId, true);
   } catch {
     // Keep other workspace surfaces usable while the sidebar offers to retry.
     return null;
   }
 }
 
-// Cached per request on primitive arguments (an options object would never match): a source layout
-// and the document page under it both ask for the same source and tree.
-const loadKnowledgeExplorerModel = cache(async (
+type SourceScope = Pick<KnowledgeExplorerModel, "sources" | "source">;
+
+// Keyed on single values (an options object would never match): a source layout
+// and the document page under it both ask.
+const loadSourceScope = cache(async (
+  caller: CallerContext,
   workspaceId: string,
   sourceId: string,
   includeArchived: boolean,
-  pathToDocumentId?: string,
-): Promise<KnowledgeExplorerModel | null> => {
-  const services = applicationServices();
-  const { caller } = await services.establishTrustedCaller();
+): Promise<SourceScope | null> => {
   try {
     // Each call authorizes the caller on its own and needs only the route ids, so
     // none waits for another; the checks below still run in their original order.
-    const [navigation, source, sources, tree] = await Promise.all([
+    const [navigation, source, sources] = await Promise.all([
       loadWorkspaceNavigation(caller),
-      services.queries.getSource(caller, sourceId, { includeArchived }),
-      loadWorkspaceSourceHeaders(workspaceId, includeArchived),
-      services.queries.listTree(caller, sourceId, { includeArchived, pathToDocumentId }),
+      applicationServices().queries.getSource(caller, sourceId, { includeArchived }),
+      loadWorkspaceSourceHeaders(caller, workspaceId, includeArchived),
     ]);
     if (!navigation.items.some((workspace) => workspace.id === workspaceId)) return null;
     if (source.workspaceId !== workspaceId) return null;
     if (!sources.some((candidate) => candidate.id === sourceId)) return null;
-    // Source headers are cheap; only the current source's tree enters the initial payload.
-    const collections = [{ source, tree }];
-    return { sources, source, tree, collections, includeArchived };
+    return { sources, source };
   } catch (error) {
     if (isHiddenReadFailure(error)) return null;
     throw error;
   }
 });
 
-export function getKnowledgeExplorerModel(
+/**
+ * The source at this address, for a reader who may see it: its header, and its workspace's. All that
+ * a layout has to settle; the page under it reads as much of the tree as it shows.
+ */
+export async function getSourceScope(workspaceId: string, sourceId: string, includeArchived: boolean): Promise<SourceScope | null> {
+  const { caller } = await applicationServices().establishTrustedCaller();
+  return loadSourceScope(caller, workspaceId, sourceId, includeArchived);
+}
+
+/** `pathToDocumentId` reads only that document and the folders above it, in place of the whole tree. */
+export async function getKnowledgeExplorerModel(
   workspaceId: string,
   sourceId: string,
-  input: { includeArchived?: boolean; includeCollections?: boolean; pathToDocumentId?: string } = {},
+  input: { includeArchived?: boolean; includeCollections?: boolean; pathToDocumentId?: string; caller?: CallerContext } = {},
 ): Promise<KnowledgeExplorerModel | null> {
-  return loadKnowledgeExplorerModel(workspaceId, sourceId, input.includeArchived ?? false, input.pathToDocumentId);
+  const { includeArchived = false, pathToDocumentId } = input;
+  const services = applicationServices();
+  const caller = input.caller ?? (await services.establishTrustedCaller()).caller;
+  try {
+    const [scope, tree] = await Promise.all([
+      loadSourceScope(caller, workspaceId, sourceId, includeArchived),
+      services.queries.listTree(caller, sourceId, { includeArchived, pathToDocumentId }),
+    ]);
+    if (!scope) return null;
+    // Source headers are cheap; only the current source's tree enters the initial payload.
+    return { ...scope, tree, collections: [{ source: scope.source, tree }], includeArchived };
+  } catch (error) {
+    if (isHiddenReadFailure(error)) return null;
+    throw error;
+  }
 }
 
 /**

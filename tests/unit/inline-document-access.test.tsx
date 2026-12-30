@@ -48,6 +48,11 @@ it.each(["source", "document", "workspace", "permission", "ownership", "revision
   expect((await open(restriction === "revision" ? "1" : undefined)).type).toBe(DocumentDetailClient);
 });
 
+it("reads the document's own path for its breadcrumb, not the whole tree of its source", async () => {
+  await open();
+  expect(mocks.explorer).toHaveBeenCalledWith("ws", "src", { includeArchived: true, pathToDocumentId: "doc" });
+});
+
 describe("a document this address does not find", () => {
   const params = Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
   beforeEach(() => {
