@@ -16,10 +16,10 @@ import { InspectorContext } from "./inspector-context";
  * `Loading documents…` paragraph there, a `Searching…` one elsewhere — meant
  * the same wait looked different depending on which region was slow.
  *
- * The document skeleton lives here rather than beside either of its two
- * callers because it has two: the route's `loading.tsx` and the layout's
- * `Suspense` fallback. Copied into both, they had drifted to different
- * paddings, so the page shifted as one handed over to the other.
+ * The document skeleton lives here rather than beside one of its callers
+ * because it has several, the route's `loading.tsx` and `PageArrival` in the
+ * page among them. Copied into two, they had drifted to different paddings, so
+ * the page shifted as one handed over to the other.
  */
 function LoadingStatus({ children }: { children: string }) {
   return <p role="status" className="sr-only">{children}</p>;

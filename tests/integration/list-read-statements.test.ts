@@ -100,6 +100,9 @@ async function measured(read: (unitOfWork: KnowledgeUnitOfWork) => Promise<numbe
   return { entries, statements: log.statements };
 }
 
+/** What is not a SELECT, BEGIN among it. `uow.read` commits each statement by itself, so nothing that runs in it may write. */
+const notReads = (statements: string[]) => statements.filter(statement => !/^(SET STATEMENT \S+ FOR )?\(?(SELECT|WITH)\b/i.test(statement));
+
 describe("a reader's lists", () => {
   const FEW = 2, MANY = 5;
   let few: Person, many: Person;
@@ -125,7 +128,7 @@ describe("a reader's lists", () => {
     const small = await measured(u => read(few, u)), large = await measured(u => read(many, u));
     expect([small.entries, large.entries]).toEqual([each * FEW, each * MANY]);
     expect(large.statements).toHaveLength(small.statements.length);
-    expect(small.statements).not.toContain("BEGIN");
+    expect(notReads(small.statements)).toEqual([]);
   });
 });
 
@@ -156,7 +159,7 @@ describe("the discussion of one document", () => {
     const small = await measured(u => read(few, u)), large = await measured(u => read(many, u));
     expect([small.entries, large.entries]).toEqual([2 * FEW, 2 * MANY]);
     expect(large.statements).toHaveLength(small.statements.length);
-    expect(small.statements).not.toContain("BEGIN");
+    expect(notReads(small.statements)).toEqual([]);
   });
 });
 
@@ -178,7 +181,7 @@ describe("the links an owner may hand over", () => {
     const small = await read(await filedUnder(2)), large = await read(await filedUnder(5));
     expect([small.entries, large.entries]).toEqual([2, 5]);
     expect(large.statements).toHaveLength(small.statements.length);
-    expect(small.statements).not.toContain("BEGIN");
+    expect(notReads(small.statements)).toEqual([]);
   });
 });
 
@@ -236,11 +239,11 @@ describe("what an owner has shared", () => {
     expect(large.statements).toHaveLength(small.statements.length);
   });
 
-  it("is read without a transaction", async () => {
+  it("is read without a transaction, by statements that only read", async () => {
     const [link] = (await shares().list(few.caller, few.documentId)).filter(view => view.audience === "LINK");
     const [recipientsOf] = (await shares().list(few.caller, few.documentId)).filter(view => view.audience === "NAMED");
     const token = link.path.slice(3);
-    const opened: string[] = [];
+    const others: string[] = [];
     const pure: Record<string, (service: DocumentShareService) => Promise<unknown>> = {
       list: service => service.list(few.caller, few.documentId),
       listForFolder: service => service.listForFolder(few.caller, few.folderNodeId),
@@ -257,8 +260,8 @@ describe("what an owner has shared", () => {
     for (const [name, read] of Object.entries(pure)) {
       const { statements } = await measured(async u => { await read(shares(u)); return 0; });
       expect(statements.length, name).toBeGreaterThan(0);
-      if (statements.includes("BEGIN")) opened.push(name);
+      others.push(...notReads(statements).map(statement => `${name}: ${statement}`));
     }
-    expect(opened).toEqual([]);
+    expect(others).toEqual([]);
   });
 });

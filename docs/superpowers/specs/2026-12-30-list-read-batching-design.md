@@ -85,8 +85,9 @@ node and then its chain were two. A document has one node (`uq_tree_one_document
   in one transaction, opened only when there are any. **This changes the 2026-11-26 design §3.2 in one point:** it marked while it
   scanned, and took the marked rows off the next offset. Marking after the scan leaves the table still, so the offset grows by whole
   pages. The rows marked are the same.
-- Without a transaction the statements of one answer do not share a snapshot. A mention whose comment was written after its discussion
-  was read finds no comment there; it keeps its unread mark and is listed by the next poll.
+- Nothing is lost with the transaction: sessions are READ COMMITTED, so its statements never shared a snapshot. What is new is that a
+  discussion is read once for the whole answer. A mention written after that finds no comment there; it keeps its unread mark, and the
+  next poll lists it.
 - The badges on a document page need which discussions have unread comments, and nothing else. They took it from the whole unread list,
   with every excerpt and share link in it. `GET /api/review-notifications/unread-threads` answers with the ids alone, for the signed-in
   owner, in one statement. `GET /api/review-notifications/unread` stays as it is; no page asks for it over HTTP any more.
