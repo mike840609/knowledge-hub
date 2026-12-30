@@ -1,4 +1,3 @@
-import type { WorkspaceGraphView } from "@/modules/knowledge/application/knowledge-link-service";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 import { layoutGraph, type GraphLayout } from "@/lib/graph/layout";
 import { documentPath } from "./rendered-links";
@@ -72,9 +71,8 @@ export function placeGraph(graph: GraphDescription, layout: GraphLayout): GraphV
 }
 
 /**
- * Lays the graph out and attaches what the browser needs to draw it. The graph
- * page runs it on the server (spec D7), so its client receives finished
- * coordinates; the document panel's small graph is laid out where it is shown
+ * Lays a small graph out and attaches what the browser needs to draw it, in one go. The graph
+ * page's is laid out on the server (`graphViewFrom`), the document panel's where it is shown
  * (`LocalGraphCanvas`).
  */
 export function toGraphViewData(input: GraphInput): GraphViewData {
@@ -100,20 +98,6 @@ export function unpackGraph<Packed extends PackedGraph>(packed: Packed): Omit<Pa
   const edges: GraphViewEdge[] = [];
   for (let i = 0; i < ends.length; i += 2) edges.push({ from: nodes[ends[i]].id, to: nodes[ends[i + 1]].id });
   return { ...packed, edges };
-}
-
-export function graphViewFrom(
-  workspaceId: string,
-  view: Pick<WorkspaceGraphView, "nodes" | "edges" | "sources">,
-  createHref?: (node: GraphNode) => string | null,
-): GraphViewData {
-  return toGraphViewData({
-    workspaceId,
-    nodes: view.nodes,
-    edges: view.edges,
-    sourceNames: new Map(view.sources.map((source) => [source.id, source.name])),
-    createHref,
-  });
 }
 
 /** Who each node is linked to, in either direction. */

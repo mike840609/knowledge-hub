@@ -1,6 +1,7 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeQueryService, KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
-import { exportMarkdown, exportName, exportZip } from "@/lib/markdown-export";
+import { exportMarkdown, exportName } from "@/lib/markdown-export";
+import { exportZip } from "@/server/export-zip";
 import { DomainError } from "@/shared/domain/errors";
 
 export async function workspaceExport(queries: KnowledgeQueryService, caller: CallerContext, workspaceId: string) {

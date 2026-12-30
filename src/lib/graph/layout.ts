@@ -69,7 +69,7 @@ const byId = <T extends { id: string }>(left: T, right: T) => (left.id < right.i
 
 /**
  * A force-directed layout, run to rest rather than animated (spec §10.2, D7):
- * on the server for the graph page, and in the browser for the document panel's
+ * on the server for the graph page (`sharedLayout`), and in the browser for the document panel's
  * small graph, once the panel shows it. Deterministic: nodes are put in id
  * order (d3 places nodes without a position on a spiral by index), edges in a
  * canonical order, the random source that breaks ties is seeded, and the tick
@@ -84,32 +84,7 @@ const byId = <T extends { id: string }>(left: T, right: T) => (left.id < right.i
  * room for the part without. They are set on a tidy shelf below instead.
  */
 export function layoutGraph(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): GraphLayout {
-  // Small graphs (a document's local graph) settle in a few ms; caching them would only evict the large ones.
-  if (nodes.length < CACHE_MIN_NODES) return computeLayout(nodes, edges);
-  // The layout is a pure function of these fields (see above), so an identical input may share a result.
-  // JSON, not a joined string: an unresolved node's id carries link text, which may hold any separator.
-  const key = JSON.stringify([nodes.map((node) => [node.id, node.inDegree, node.outDegree]), edges.map((edge) => [edge.from, edge.to])]);
-  const hit = layoutCache.get(key);
-  if (hit) {
-    layoutCache.delete(key);
-    layoutCache.set(key, hit);
-    return hit;
-  }
-  const layout = computeLayout(nodes, edges);
-  layoutCache.set(key, layout);
-  // ponytail: in-process LRU by full key (a few hundred KB each at thousands of nodes); a shared cache if the app runs many replicas.
-  if (layoutCache.size > CACHE_ENTRIES) layoutCache.delete(layoutCache.keys().next().value!);
-  return layout;
-}
-
-/** Below this many nodes a layout is cheap enough to recompute (settleTicks' first band). */
-const CACHE_MIN_NODES = 200;
-const CACHE_ENTRIES = 8;
-/** Results are shared between callers, which only read them. */
-const layoutCache = new Map<string, GraphLayout>();
-
-function computeLayout(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): GraphLayout {
-  const steps = settle(nodes, edges);
+  const steps = layoutSteps(nodes, edges);
   for (;;) {
     const step = steps.next();
     if (step.done) return step.value;
@@ -127,7 +102,7 @@ const SLICE_MS = 16;
 export async function layoutGraphInSlices(
   nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[], wanted: AbortSignal,
 ): Promise<GraphLayout | null> {
-  const steps = settle(nodes, edges);
+  const steps = layoutSteps(nodes, edges);
   for (;;) {
     await new Promise((resolve) => setTimeout(resolve));
     if (wanted.aborted) return null;
@@ -139,8 +114,8 @@ export async function layoutGraphInSlices(
   }
 }
 
-/** The layout, a tick of the simulation at a time. */
-function* settle(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): Generator<void, GraphLayout> {
+/** `layoutGraph`, a tick of the simulation at a time, for whoever shares its thread with others. */
+export function* layoutSteps(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): Generator<void, GraphLayout> {
   if (nodes.length === 0) return { nodes: [], width: 2 * PADDING, height: 2 * PADDING, unlinked: null };
 
   const ordered = [...nodes].sort(byId);

@@ -1,7 +1,8 @@
 import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { GraphExplorer, type GraphFilters } from "@/components/knowledge/graph-explorer";
-import { graphViewFrom, packGraph } from "@/components/knowledge/graph-model";
+import { packGraph } from "@/components/knowledge/graph-model";
 import { graphFocusContextHref } from "@/server/document-inspector-data";
+import { graphViewFrom } from "@/server/graph-view";
 import { createHrefForNode } from "@/lib/create-from-link";
 import { PageHeader } from "@/components/shell/page-header";
 import { NotFoundMessage } from "@/components/shell/not-found-message";
@@ -44,7 +45,7 @@ export default async function WorkspaceGraphPage({
 
   // Whether an unresolved node offers to make its document is the reader's capability; what happens when it is followed is the create request's.
   const canWrite = shell.access.actions.canWrite === true;
-  const data = graphViewFrom(workspaceId, graph, (node) => createHrefForNode(workspaceId, node, canWrite));
+  const data = await graphViewFrom(workspaceId, graph, (node) => createHrefForNode(workspaceId, node, canWrite));
   const filters: GraphFilters = {
     sourceId: sourceParam && graph.sources.some((source) => source.id === sourceParam) ? sourceParam : null,
     orphans: firstSearchParam(query?.orphans) !== "0",

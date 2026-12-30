@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
-import { exportMarkdown, exportName, exportZip, documentMarkdownFile } from "@/lib/markdown-export";
+import { exportMarkdown, exportName, documentMarkdownFile } from "@/lib/markdown-export";
+import { exportZip } from "@/server/export-zip";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
 import { isRevisionContentUnchanged } from "@/modules/knowledge/domain/revision";
 describe("portable Markdown export", () => {
@@ -28,6 +29,10 @@ describe("portable Markdown export", () => {
     expect(zip.readUInt32LE(central)).toBe(0x02014b50);
     expect(zip.readUInt32LE(central + 16)).toBe(zip.readUInt32LE(14));
     expect(zip.readUInt32LE(central + 42)).toBe(0);
+  });
+  it("writes the CRC-32 that an unzipper computes", () => {
+    // The check value every CRC-32 is known by.
+    expect(Buffer.from(exportZip([{ path: "check.txt", content: "123456789" }])).readUInt32LE(14)).toBe(0xcbf43926);
   });
 });
 

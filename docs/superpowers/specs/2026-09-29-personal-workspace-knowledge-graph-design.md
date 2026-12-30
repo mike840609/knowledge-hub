@@ -293,6 +293,8 @@ Pure `buildWorkspaceGraph(catalog, edges, options)` and `buildLocalGraph(graph, 
 > **Amended 2026-12-25** by `2026-12-25-graph-motion-design.md`: the server still decides every position; a node can be pulled away from its own in the browser, and returns to it.
 >
 > **Amended 2026-12-30** by `2026-12-30-page-weight-design.md`: the small graph in the document panel is laid out in the browser when its tab is opened, by this same function, a slice of ticks at a time.
+>
+> **Amended 2026-12-30** by `2026-12-30-list-read-batching-design.md`, "One thread for everybody": the server lays the Graph page out in the same ticks and lets other requests go first after each (`sharedLayout` in `src/server/graph-view.ts`, which also keeps the last eight large layouts). The coordinates are the same.
 
 `layoutGraph(nodes, edges)` runs synchronous d3-force with forceLink/ManyBody/Center/Collide, fixed ticks then stop; no simulation animation. Ticks depend on count: ≤200 → 300, ≤500 → 200, otherwise 150. Not a time budget, which makes output machine-load-dependent. Seed `simulation.randomSource` with LCG and canonically sort nodes/edges by ID: edge ordering affects accumulation, caught by determinism tests. **Identical graphs yield identical coordinates regardless of input order**, ensuring SSR/hydration consistency and reproducible tests. Measured 1000 nodes/3000 edges ≈1 second (§14).
 
