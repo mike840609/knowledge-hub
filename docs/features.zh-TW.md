@@ -5,7 +5,7 @@
 | 知識來源 | 如何加入同一個研究專案 |
 | --- | --- |
 | [**Knowledge**](../public/sample-wiki/tour/editor.png) | 在 **Notes** 記錄訪談發現，用區塊編輯器或 Markdown 原始碼整理筆記。 |
-| [**Agent**](../public/sample-wiki/tour/agent.png) | 從 Claude Code 或 OpenCode 執行 `/hub-push`，將設計提案送到 **Agent Documents**。 |
+| [**Agent**](../public/sample-wiki/tour/agent.png) | 在 Codex 輸入 `$hub-push`，或在 Claude Code 或 OpenCode 執行 `/hub-push`，將設計提案送到 **Agent Documents**。 |
 | [**Sync Folder**](../public/sample-wiki/tour/folder.png) | 匯入現有 Markdown 資料夾，訪談指南會出現在 **Synced folders**。在原始檔修改後，重新選取資料夾、預覽並套用更新。 |
 
 ## 功能一覽
@@ -18,7 +18,7 @@
 | **草稿與版本** | 帳號草稿自動保存、失敗時本機恢復副本、不可變版本歷史、版本比較與還原、過期編輯衝突檢查 |
 | **匯入與同步** | Markdown folder 經 Preview → Apply 匯入；再次選取來源資料夾檢查後續變更；可排除路徑、查看來源健康與重新命名來源 |
 | **文件整理** | 文件／資料夾樹、移動、更名、封存與還原；來源管理的內容在 Hub 內為唯讀 |
-| **搜尋與檢索** | 依來源、路徑與日期篩選。按 `⌘K`／`Ctrl+K` 快速搜尋與查看最近文件。在電腦上，於搜尋結果或首頁的未封存文件按 `Alt+Enter`，可在列表旁閱讀，再按 `Esc` 返回。使用輸入法時，按 `Esc` 取消選字會保留預覽和側欄篩選。搜尋可連同篩選條件一起儲存、重新命名，或在刪除後按 **Undo** 復原 |
+| **搜尋與檢索** | 依來源、路徑與日期篩選。依相關性排序時，完整標題最優先。搜尋 API 時，獨立的 API 會排在 Capital 這類部分符合的字詞之前。多詞搜尋的摘要會優先顯示完整詞組。按 `⌘K`／`Ctrl+K` 快速搜尋與查看最近文件。在電腦上，於搜尋結果或首頁的未封存文件按 `Alt+Enter`，可在列表旁閱讀，再按 `Esc` 返回。使用輸入法時，按 `Esc` 取消選字會保留預覽和側欄篩選。搜尋可連同篩選條件一起儲存、重新命名，或在刪除後按 **Undo** 復原 |
 | **知識連結** | `[[wikilink]]`、相對 `.md` 連結、Backlinks、Workspace／Local graph；在同名頁面中選取時，連到你選的那一頁 |
 | **討論** | 擁有者在段落旁討論、分享頁留言、回覆、解決與隱藏、未讀通知與追蹤中的討論 |
 | **分享** | My Space 匿名唯讀文件連結，可設期限與撤銷；只限指定已登入人員開啟的永久連結；收件者可將分享存到 Shares；擁有者可管理與隱藏留言 |

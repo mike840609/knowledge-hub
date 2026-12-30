@@ -1,3 +1,4 @@
+import { searchTitleRank } from "./search-title-rank";
 import { hasSearchFilters } from "@/modules/knowledge/domain/search-filters";
 import { SearchTimeoutError } from "@/modules/knowledge/domain/errors";
 import { toLikePattern, toPhrasePattern } from "@/modules/knowledge/domain/search-query";
@@ -44,25 +45,34 @@ function isTimeout(error: unknown): boolean {
     && Number((error as { errno: unknown }).errno) === SEARCH_TIMEOUT_ERRNO;
 }
 
-// Compute relevance before LIMIT. A phrase always outranks even a title
-// containing all the words in a different order. Keep the existing term
-// count for loose matches and avoid another title scan for single words.
-function titleRank({ terms, phrase = terms.join(" "), filters }: KnowledgeSearchCriteria, parameters: unknown[]): string {
-  if (terms.length === 0 || (filters && filters.sort !== "relevance")) return "0";
-  const title = "r.title COLLATE utf8mb4_unicode_ci";
-  // LIKE matches the filter's case/width folding. LOCATE can miss a full-width phrase.
-  const pattern = toLikePattern(phrase);
-  parameters.push(pattern, phrase, pattern.slice(1));
-  let loose = "0";
-  if (terms.length > 1 || terms[0] !== phrase) {
-    loose = terms.map(() => `(${title} LIKE ? ESCAPE '!')`).join(" + ");
-    parameters.push(...terms.map(toLikePattern));
-  }
-  return `CASE WHEN ${title} LIKE ? ESCAPE '!' THEN
-            CASE WHEN ${title} = ? THEN ${terms.length + 3}
-                 WHEN ${title} LIKE ? ESCAPE '!' THEN ${terms.length + 2}
-                 ELSE ${terms.length + 1} END
-          ELSE ${loose} END`;
+/**
+ * Only evaluated on the bounded page. Prefer a passage containing the
+ * whole query. Otherwise show why the body matched when a title already
+ * explains the first term. At most one fallback branch reads the body.
+ */
+function snippetAnchor(terms: readonly string[], parameters: unknown[]): string {
+  const body = "anchor_r.markdown COLLATE utf8mb4_unicode_ci";
+  const position = (term: string) => {
+    const quoted = term.includes(" ");
+    parameters.push(quoted ? toPhrasePattern(term) : term);
+    return quoted ? `REGEXP_INSTR(${body}, ?)` : `LOCATE(?, ${body})`;
+  };
+  if (terms.length === 1) return position(terms[0]);
+  const phrase = terms.join(" ");
+  const fits = [...phrase].length <= SNIPPET_LENGTH - SNIPPET_LEAD;
+  if (fits) parameters.push(phrase);
+  const title = "anchor_r.title COLLATE utf8mb4_unicode_ci";
+  const branches = terms.map(term => {
+    parameters.push(toLikePattern(term));
+    let absent = `${title} NOT LIKE ? ESCAPE '!'`;
+    if (term.includes(" ")) {
+      parameters.push(toPhrasePattern(term));
+      absent += ` AND ${title} NOT REGEXP ?`;
+    }
+    return `WHEN ${absent} THEN ${position(term)}`;
+  });
+  const fallback = `CASE ${branches.join(" ")} ELSE ${position(terms[0])} END`;
+  return fits ? `COALESCE(NULLIF(LOCATE(?, ${body}), 0), ${fallback})` : fallback;
 }
 
 export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchRepository {
@@ -75,26 +85,30 @@ export class MariaDbKnowledgeSearchRepository implements KnowledgeSearchReposito
    */
   async search(criteria: KnowledgeSearchCriteria): Promise<KnowledgeSearchMatch[]> {
     if (criteria.workspaceIds.length === 0 || (criteria.terms.length === 0 && !criteria.sourceId && !(criteria.filters && hasSearchFilters(criteria.filters)))) return [];
-    const anchor = criteria.terms[0] ?? "";
-    const body = "anchor_r.markdown COLLATE utf8mb4_unicode_ci";
-    const phrase = anchor.includes(" ");
-    const place = phrase ? `REGEXP_INSTR(${body}, ?)` : `LOCATE(?, ${body})`;
-    const sought = phrase ? toPhrasePattern(anchor) : anchor;
-    const parameters: unknown[] = anchor ? [SNIPPET_LEAD, SNIPPET_LENGTH + 1, sought] : [SNIPPET_LENGTH + 1];
-    const titleHits = titleRank(criteria, parameters);
+    const anchor = criteria.terms.length > 0;
+    const parameters: unknown[] = anchor ? [SNIPPET_LEAD, SNIPPET_LENGTH + 1] : [SNIPPET_LENGTH + 1];
+    const place = anchor ? snippetAnchor(criteria.terms, parameters) : "";
+    const titleHits = criteria.filters && criteria.filters.sort !== "relevance" ? "0"
+      : searchTitleRank("r.title", criteria.terms, criteria.phrase ?? criteria.terms.join(" "), parameters);
     parameters.push(...criteria.workspaceIds);
     parameters.push(criteria.includeArchived ? 1 : 0);
     parameters.push(criteria.sourceId === null ? 1 : 0, criteria.sourceId);
-    const termClauses = criteria.terms.map((term) => {
+    const termClauses = criteria.terms.map((term, index) => {
       const pattern = toLikePattern(term);
-      parameters.push(pattern, pattern);
-      const plain = "r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!' OR r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'";
-      if (!term.includes(" ")) return `(${plain})`;
-      // A phrase may be wrapped over lines, or indented, where the page shows one space. One pattern, asked of the body as
-      // it is: rewriting each body to compare it took 92 seconds over 5000 pages of 22 KB, this 0.7 beside the 1.6 of LIKE.
-      const wrapped = toPhrasePattern(term);
-      parameters.push(wrapped, wrapped);
-      return `(${plain} OR r.title COLLATE utf8mb4_unicode_ci REGEXP ? OR r.markdown COLLATE utf8mb4_unicode_ci REGEXP ?)`;
+      const matches = ["r.title COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'"];
+      // After the first term narrows the set, a byte match can skip another
+      // Unicode scan of a long body. A miss still needs case, width and accent
+      // folding. Avoid paying for both scans on single terms and initial misses.
+      if (index > 0) matches.push("r.markdown LIKE BINARY ? ESCAPE '!'");
+      matches.push("r.markdown COLLATE utf8mb4_unicode_ci LIKE ? ESCAPE '!'");
+      parameters.push(...matches.map(() => pattern));
+      if (term.includes(" ")) {
+        // Match a wrapped or indented phrase without rewriting every body.
+        const wrapped = toPhrasePattern(term);
+        matches.push("r.title COLLATE utf8mb4_unicode_ci REGEXP ?", "r.markdown COLLATE utf8mb4_unicode_ci REGEXP ?");
+        parameters.push(wrapped, wrapped);
+      }
+      return `(${matches.join(" OR ")})`;
     });
     const filterClauses: string[] = [];
     if (criteria.filters?.path) {

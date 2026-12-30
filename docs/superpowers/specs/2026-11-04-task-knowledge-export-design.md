@@ -214,3 +214,7 @@ Later work must be designed separately and aligned with the existing Phase 7–9
 - **Amendment 5**, "It still writes nothing beyond `task-result:create`, and it cannot change a document": it writes nothing beyond `task-result:create` and the bounded create and update in `Agent Documents`, and it cannot change any other document.
 - **§3**, "Credentials cannot confer generic `document.write`": still true. The document write is not `document.write`; it is a fixed create and update in one Source, with the title, size and base-revision rules the Agent Documents design sets.
 - **Phase 7 paragraph**, "it still cannot write a document": it still cannot write a document anywhere but `Agent Documents`. This does not decide the Phase 7 Agent-identity model.
+
+## Amendment 7 (2026-12-29) — Codex task results
+
+Version 1 also accepts `codex` in the `agent` field. Migration 041 widens the search projection constraint. Saved revisions and credentials stay in place. On a machine with Codex, install with `knowledge-hub install-agent --codex` and invoke `$hub-export` explicitly. The [agent read amendment](2026-11-10-agent-read-access-design.md) covers selected documents and search.

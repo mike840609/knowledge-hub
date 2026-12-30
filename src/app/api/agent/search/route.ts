@@ -1,8 +1,6 @@
 // Request-bound private routes must bypass Next auto-mode Request proxies.
 export const dynamic = "force-dynamic";
 import { ValidationError } from "@/modules/knowledge/domain/errors";
-import { TaskSearchUnavailableError } from "@/modules/task-knowledge/domain/task-errors";
-import { parseTaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { agentReadHttp, agentScope, methodNotAllowed, spaceScope } from "@/server/agent-read";
 
 /** At most 20 hits either kind (design §4). */
@@ -33,12 +31,11 @@ export async function GET(request: Request): Promise<Response> {
       };
     }
 
-    if (process.env.TASK_SEARCH_READ_ENABLED !== "true") throw new TaskSearchUnavailableError("Task search is not enabled on this Hub.");
-    const list = await services.tasks.list(caller, space, { lifecycle: "ACTIVE", search: parseTaskSearchQuery({ q }) });
+    const items = await services.tasks.searchForAgent(caller, space, q, HITS + 1);
     return {
       kind,
-      hits: list.items.slice(0, HITS).map((item) => ({ id: item.taskResultId, title: item.title, path: null, snippet: item.summary ?? "" })),
-      hasMore: list.items.length > HITS || list.nextCursor !== null,
+      hits: items.slice(0, HITS).map((item) => ({ id: item.taskResultId, title: item.title, path: null, snippet: item.summary })),
+      hasMore: items.length > HITS,
     };
   });
 }

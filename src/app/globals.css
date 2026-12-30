@@ -727,7 +727,8 @@ input[type="search"]::-webkit-search-cancel-button:hover {
      for the second column (2026-11-27-agents-destination-design.md). */
   .kh-agents { container: kh-agents / inline-size; }
   @container kh-agents (min-width: 50rem) {
-    .kh-agents-grid { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    /* Keep all three skill tabs in view alongside recent activity. */
+    .kh-agents-grid { grid-template-columns: minmax(0, 2fr) minmax(20rem, 1fr); }
   }
 
   /* Keep route and panel tabs accessible on narrow screens without widening the page.

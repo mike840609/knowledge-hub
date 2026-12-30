@@ -84,6 +84,23 @@ describe("Phase 4 search repository", () => {
     expect(await search({ terms: ["Runbook", "absent"], workspaceIds: [workspaceId] })).toHaveLength(0);
   });
 
+  it("keeps case, accent, width and wildcard semantics for additional body terms", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    for (const [title, markdown] of [
+      ["Guide A", "開發者 API cafe 100%_!"],
+      ["Guide B", "開發者 ＡＰＩ Café 100%_!"],
+      ["Guide C", "開發者 api CAFE 100XX!"],
+      ["Unrelated", "開發者 API cafe 100%_!"],
+    ]) {
+      await hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    }
+    const terms = ["Guide", "API", "cafe", "100%_!", "開發者"];
+    const hits = await search({ terms, workspaceIds: [workspaceId], countTotal: true });
+    expect(hits.map(row => row.title).sort()).toEqual(["Guide A", "Guide B"]);
+    expect(hits[0].total).toBe(2);
+  });
+
   it("finds a phrase over the line breaks and indents its words are wrapped at, and shows where", async () => {
     const { workspaceId, sourceId } = await createScope();
     const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
@@ -217,6 +234,63 @@ describe("Phase 4 search repository", () => {
     expect(rest.at(-1)?.titleRank).toBe(0);
     const newest = await search({ ...query, filters: { path: null, updatedFrom: null, updatedBefore: null, sort: "newest" } });
     expect(newest[0].title).toBe("Overview");
+  });
+
+  it("ranks whole Latin words before embedded matches without dropping results or disturbing date sorts", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const titles = ["API", "API gateway", "Public API", "Apiary", "Capital budget", "General"];
+    for (const title of titles) {
+      await hub.createDocument(callerFromIdentity(owner), {
+        sourceId, parentId: null, title, markdown: "API notes", metadata: {},
+      });
+    }
+    for (const term of ["api", "ＡＰＩ"]) {
+      const query = { terms: [term], workspaceIds: [workspaceId], countTotal: true };
+      const first = await search({ ...query, limit: 3 });
+      const rest = await search({ ...query, offset: 3 });
+      expect([...first, ...rest].map(row => row.title)).toEqual(titles);
+      expect(first[2].titleRank).toBeGreaterThan(rest[0].titleRank!);
+      expect(first[0].total).toBe(6);
+      const filters = { path: null, updatedFrom: null, updatedBefore: null };
+      expect((await search({ ...query, filters: { ...filters, sort: "newest" } }))[0].title).toBe("General");
+      expect((await search({ ...query, filters: { ...filters, sort: "oldest" } }))[0].title).toBe("API");
+    }
+  });
+
+  it("recognizes identifier separators and full-width letters alongside Chinese text", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    for (const title of ["開發者ＡＰＩ指南", "public_API-guide", "Capillary action", "APIv2 changes"]) {
+      await hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown: "Notes", metadata: {} });
+    }
+    const rows = await search({ terms: ["API"], workspaceIds: [workspaceId] });
+    expect(rows.slice(0, 2).map(row => row.title).sort()).toEqual(["public_API-guide", "開發者ＡＰＩ指南"]);
+    expect(rows).toHaveLength(4);
+  });
+
+  it("anchors a multi-term snippet at the phrase or at a term missing from the title", async () => {
+    const { workspaceId, sourceId } = await createScope();
+    const hub = new HubKnowledgeCommandServiceImpl(new MariaDbUnitOfWork(pool));
+    const intro = "Redis notes. " + "背景內容".repeat(80);
+    for (const [title, markdown] of [
+      ["Operations", intro + " Redis failover procedure."],
+      ["Redis guide", intro + " Troubleshooting failover."],
+      ["Redis FAQ", "背景內容".repeat(80) + " Test failover."],
+      ["Redis deployment", intro + " Automatic failover\n  steps are here."],
+    ]) {
+      await hub.createDocument(callerFromIdentity(owner), { sourceId, parentId: null, title, markdown, metadata: {} });
+    }
+    const hits = await search({ terms: ["Redis", "failover"], workspaceIds: [workspaceId] });
+    expect(hits).toHaveLength(4);
+    for (const hit of hits) {
+      expect(hit.snippet).toContain("failover");
+      expect(hit.snippetClipped?.start).toBe(true);
+      expect([...hit.snippet].length).toBeLessThanOrEqual(160);
+    }
+    expect(hits.find(hit => hit.title === "Operations")?.snippet).toContain("Redis failover procedure");
+    const phrase = await search({ terms: ["Redis", "failover steps"], workspaceIds: [workspaceId] });
+    expect(phrase[0].snippet).toContain("failover\n  steps");
   });
 
   it("does not lose repeated words in the target title when matching deduplicated terms", async () => {

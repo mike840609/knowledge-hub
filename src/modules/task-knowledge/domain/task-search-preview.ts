@@ -24,11 +24,12 @@ export function buildTaskSearchPreview(
     return terms.map((term) => normalized.indexOf(term.toLocaleLowerCase()))
       .filter((at) => at >= 0).sort((a, b) => a - b)[0] ?? -1;
   };
-  // Keep summary context when it contains a match, otherwise take the
-  // first matching Findings/Decisions/Changes line from searchBody.
-  const hitInSummary = findTerm(summary);
+  // A phrase in the findings may explain the match better than one
+  // isolated word in the summary. The projection begins with the summary.
+  const phrase = terms.length > 1 ? searchBody.toLocaleLowerCase().indexOf(terms.join(" ").toLocaleLowerCase()) : -1;
+  const hitInSummary = phrase < 0 ? findTerm(summary) : -1;
   const source = hitInSummary >= 0 ? summary : searchBody;
-  const hit = hitInSummary >= 0 ? hitInSummary : findTerm(searchBody);
+  const hit = phrase >= 0 ? phrase : hitInSummary >= 0 ? hitInSummary : findTerm(searchBody);
   if (hit < 0) return bound(Array.from(summary), 0, MAX_VISIBLE);
   const chars = Array.from(source);
   const charAt = Array.from(source.slice(0, hit)).length;

@@ -22,8 +22,6 @@ export type TaskSourceState = {
 /** `title` is the current revision's title; null before a document has one. */
 export type TaskDocumentState = { documentId: string; sourceId: string; status: "ACTIVE" | "ARCHIVED"; title: string | null };
 
-export type TaskEntryMatch = { kind: "FOUND"; candidates: { documentId: string }[] } | { kind: "INVALID_PATH" };
-
 /** Share mode only: task-knowledge writers never take the Workspace FOR UPDATE. */
 export interface TaskWorkspaceLookup {
   lockSharedById(workspaceId: string): Promise<TaskWorkspaceState | null>;
@@ -35,10 +33,11 @@ export interface TaskSourceLookup {
 
 export interface TaskEntryLookup {
   /**
-   * Normalizes `rawPath` exactly as Folder Sync did and compares byte-exactly,
-   * across the Workspace's ACTIVE FOLDER_SYNC Sources; ACTIVE document entries only.
+   * ACTIVE documents and entries across this Workspace's ACTIVE synced folders.
+   * Keys are the original paths, compared byte-exactly after Folder Sync normalization.
+   * Invalid paths are absent. Valid paths without a match have an empty list.
    */
-  findActiveEntriesByPath(workspaceId: string, rawPath: string): Promise<TaskEntryMatch>;
+  findActiveDocumentsByPaths(workspaceId: string, rawPaths: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
 }
 
 export interface TaskDocumentLookup {

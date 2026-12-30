@@ -21,6 +21,8 @@ user did not name. A next command the CLI prints already carries the option.
 ## 1. Find the document
 
 Use the document ID the user gave you: `knowledge-hub feedback <documentId>`.
+Add `--json` to `feedback` or `doc list` for structured results. Parse stdout
+only on exit 0. An empty `threads` or `documents` array means no matches.
 
 If the user named no document, run `knowledge-hub doc list`, show each title,
 document ID and last update, and let the user choose one. When it prints

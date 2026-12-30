@@ -43,10 +43,10 @@ const STATUS: Record<string, number> = {
 export async function agentScope(
   services: ReturnType<typeof agentReadServices>,
   token: string,
-  ref?: string,
-): Promise<{ caller: CallerContext; space: string; documentId: string | null }> {
-  const { caller, workspaceId, documentId } = await services.access.authorize(token, ref);
-  return { caller, space: workspaceId, documentId };
+  refs?: readonly string[],
+): Promise<{ caller: CallerContext; space: string; documentIds: string[] }> {
+  const { caller, workspaceId, documentIds } = await services.access.authorize(token, refs);
+  return { caller, space: workspaceId, documentIds };
 }
 
 /** A search scope pinned to the binding's My Space, never to a request value. */

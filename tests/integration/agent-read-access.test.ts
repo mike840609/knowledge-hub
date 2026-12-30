@@ -27,7 +27,7 @@ describe("agent read access", () => {
     const scope = await service.authorize(token);
     expect(scope.workspaceId).toBe(seed.workspaceId);
     expect(scope.bindingId).toBe(bindingId);
-    expect(scope.documentId).toBeNull();
+    expect(scope.documentIds).toEqual([]);
     expect(scope.caller).toEqual({ identity: seed.owner, identitySynced: true, personalWorkspaceOnly: seed.workspaceId });
   });
 
@@ -65,14 +65,14 @@ describe("agent read access", () => {
     const a = await insertSyncedDocument(pool, seed.sourceId, seed.owner.id, "shared/dup.md");
     const second = await insertFolderSource(pool, seed.workspaceId, seed.owner.id);
     const b = await insertSyncedDocument(pool, second, seed.owner.id, "shared/dup.md");
-    expect((await service.authorize(token, "architecture/auth.md")).documentId).toBe(documentId);
-    await expect(service.authorize(token, "shared/dup.md")).rejects.toMatchObject({ code: "AMBIGUOUS", candidateDocumentIds: expect.arrayContaining([a, b]) });
-    await expect(service.authorize(token, "missing.md")).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
+    expect((await service.authorize(token, ["architecture/auth.md"])).documentIds).toEqual([documentId]);
+    await expect(service.authorize(token, ["shared/dup.md"])).rejects.toMatchObject({ code: "AMBIGUOUS", candidateDocumentIds: expect.arrayContaining([a, b]) });
+    await expect(service.authorize(token, ["missing.md"])).rejects.toMatchObject({ code: "DOCUMENT_NOT_FOUND" });
   });
 
   it("passes a UUID ref through without a lookup", async () => {
     const { token, service } = await setup();
     const id = crypto.randomUUID();
-    expect((await service.authorize(token, id)).documentId).toBe(id);
+    expect((await service.authorize(token, [id])).documentIds).toEqual([id]);
   });
 });

@@ -22,10 +22,11 @@ import { AgentReadAccessService } from "@/modules/task-knowledge/application/age
 import { IngestTaskResultService } from "@/modules/task-knowledge/application/ingest-task-result";
 import { ManageExportBindingService } from "@/modules/task-knowledge/application/manage-export-binding";
 import { TaskLifecycleService } from "@/modules/task-knowledge/application/manage-task-lifecycle";
+import { parseTaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { TaskResultReadService } from "@/modules/task-knowledge/application/read-task-results";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { insertSyncedDocument, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";
+import { insertFolderSource, insertSyncedDocument, seedMySpaceWithFolderSource } from "./task-knowledge-fixtures";
 
 const injected = vi.hoisted(() => ({ services: null as unknown }));
 vi.mock("@/server/composition", () => ({ agentReadServices: () => injected.services }));
@@ -124,6 +125,57 @@ describe("agent read over HTTP", () => {
     expect(answer.content.title).toBe("Earlier task");
   });
 
+  it("preserves selection order across normalized paths and IDs, up to 20 documents", async () => {
+    const box = await exporter();
+    const refs = new URLSearchParams();
+    const ids = [];
+    for (let i = 19; i >= 0; i--) {
+      const path = `手冊/A & B ${i}.md`;
+      const { documentId } = await syncedDocument(box, path, `Guide ${i}`, `SECTION-${i}.`);
+      refs.append("ref", i % 2 ? "./" + path : documentId.toUpperCase());
+      ids.push(documentId);
+    }
+    const response = await readDocument(get(`/api/agent/documents?${refs}`, box.token));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    const bundle = await response.json();
+    expect(bundle.documentIds).toEqual(ids);
+    expect(bundle.markdown.match(/SECTION-\d+\./g)).toEqual(ids.map((_, i) => `SECTION-${19 - i}.`));
+  });
+
+  it("fails the entire selection on missing, foreign, duplicate, archived or ambiguous documents", async () => {
+    const box = await exporter();
+    const first = await syncedDocument(box, "one.md", "One", "PRIVATE-BODY");
+    const other = await syncedDocument(await exporter(), "other.md", "Other", "FOREIGN-BODY");
+    const old = await syncedDocument(box, "old.md", "Old", "ARCHIVED-BODY");
+    await pool.query("UPDATE knowledge_documents SET status='ARCHIVED', archived_by=?, archived_at=NOW(6) WHERE id=?", [box.owner.id, old.documentId]);
+    const second = await insertFolderSource(pool, box.workspaceId, box.owner.id);
+    const a = await syncedDocument(box, "dup.md", "A", "A-BODY");
+    const b = await syncedDocument({ ...box, sourceId: second }, "dup.md", "B", "B-BODY");
+    for (const [ref, status] of [["ONE.md", 404], [other.documentId, 404], ["other.md", 404], [old.documentId, 404],
+      ["old.md", 404], ["./one.md", 422], [first.documentId.toUpperCase(), 422], ["dup.md", 409]] as const) {
+      const response = await readDocument(get(`/api/agent/documents?ref=one.md&ref=${ref}`, box.token));
+      expect(response.status).toBe(status);
+      const body = await response.json();
+      expect(Object.keys(body)).toEqual(["error"]);
+      expect(JSON.stringify(body)).not.toContain("-BODY");
+      if (status === 409) {
+        expect(body.error.message).toContain("Reference 2");
+        expect(body.error.candidateDocumentIds).toEqual(expect.arrayContaining([a.documentId, b.documentId]));
+      }
+      if (status === 404) expect(body.error).toEqual({ code: "NOT_FOUND", message: "Not found." });
+    }
+  });
+
+  it("applies the size cap to the whole selection", async () => {
+    const box = await exporter();
+    await syncedDocument(box, "a.md", "A", "甲".repeat(45000));
+    await syncedDocument(box, "b.md", "B", "乙".repeat(45000));
+    const response = await readDocument(get("/api/agent/documents?ref=a.md&ref=b.md", box.token));
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: { code: "CONTENT_TOO_LARGE", message: expect.any(String) } });
+  });
+
   it("finds a document by a word in its body, with its source path", async () => {
     const box = await exporter();
     const { documentId } = await syncedDocument(box, "guides/deploy.md", "Deployment guide", "A unique ZEBRAFISH word.");
@@ -206,6 +258,13 @@ describe("agent read over HTTP", () => {
     expect(markdown).toContain("MVP search content.");
     expect(markdown).not.toContain("MARKER-COMMENT");
     expect(markdown).not.toMatch(/discussion/i);
+
+    await syncedDocument(box, "other.md", "Other", "ANOTHER-BODY");
+    const batch = await readDocument(get(`/api/agent/documents?ref=other.md&ref=${documentId}`, box.token));
+    const combined = (await batch.json()).markdown;
+    expect(combined).toContain("ANOTHER-BODY");
+    expect(combined).toContain("MVP search content.");
+    expect(combined).not.toContain("MARKER-COMMENT");
   });
 
   it("answers 401 on the next request after revoke, and for the old token after rotate", async () => {
@@ -226,6 +285,43 @@ describe("agent read over HTTP", () => {
     const body = await response.json();
     expect(body).toEqual({ error: { code: "TASK_SEARCH_UNAVAILABLE", message: expect.any(String) } });
     expect(JSON.stringify(body)).not.toContain("Hidden task");
+  });
+
+  it("ranks an older exact task title before the 20-hit cutoff while the Tasks page keeps completion order", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
+    const box = await exporter();
+    const exact = await box.ingest({
+      taskId: randomUUID(), artifactRevision: 1, agent: "codex", title: "API gateway", completedAt: "2025-01-01T01:02:03.000Z",
+    });
+    for (let i = 0; i < 21; i++) {
+      await box.ingest({
+        taskId: randomUUID(), artifactRevision: 1, title: `Rollout ${i}`, summary: "API gateway notes",
+        completedAt: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+      });
+    }
+    const response = await searchAgent(get("/api/agent/search?q=api+gateway&kind=tasks", box.token));
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.hasMore).toBe(true);
+    expect(body.hits).toHaveLength(20);
+    expect(body.hits[0].id).toBe(exact.taskResultId);
+    expect(body.hits[1].title).toBe("Rollout 20");
+    const ui = await new TaskResultReadService(new MariaDbTaskKnowledgeUnitOfWork(pool)).list(box.caller, box.workspaceId, {
+      search: parseTaskSearchQuery({ q: "api gateway" }), limit: 2,
+    });
+    expect(ui.items.map(item => item.title)).toEqual(["Rollout 20", "Rollout 19"]);
+    expect(ui.nextCursor).toBeTruthy();
+  });
+
+  it("matches a desktop title token and shows the relevant passage through the agent API", async () => {
+    const box = await exporter();
+    const doc = await syncedDocument(box, "design/api.md", "Public API", "API basics. " + "Introduction. ".repeat(35) + "API gateway setup");
+    await syncedDocument(box, "finance.md", "Capital project", "Gateway costs");
+    const response = await searchAgent(get("/api/agent/search?q=API", box.token));
+    expect((await response.json()).hits[0].id).toBe(doc.documentId);
+    const detail = await searchAgent(get("/api/agent/search?q=API+gateway", box.token));
+    const answer = await detail.json();
+    expect(answer.hits.find((hit: { id: string }) => hit.id === doc.documentId).snippet).toContain("API gateway setup");
   });
 
   it("searches the token's own ACTIVE Task Results when task search is enabled", async () => {

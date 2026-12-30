@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Status } from "@/components/ui/status";
 import { SkillsInfo } from "./skills-info";
+import { SkillTabProvider } from "./skills-tabs";
 import { Timestamp } from "@/components/ui/timestamp";
 
 type BindingView = {
@@ -236,23 +237,27 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
   return (
     <div className={stepped ? "max-w-panel space-y-6" : "space-y-6"}>
       {error ? <p className="text-body text-kh-danger" role="alert">{error}</p> : null}
-      {stepped ? (
+      <SkillTabProvider>{stepped ? (
         <>
           {diagram}
           <ol className="space-y-6">
             <Step n={1} title="Create a binding">
-              <p className="text-caption text-kh-text-muted">One per machine. A binding is what lets that machine's agent in.</p>
+              <p className="text-caption text-kh-text-muted">Name the machine your agent uses to connect to this My Space.</p>
               {form}
             </Step>
             <Step n={2} title="Run the setup line on that machine">
               {issued ? <Commands key={issued.token} {...issued} /> : (
                 <>
-                  <p className="text-caption text-kh-text-muted">Once per machine. It appears here, once, when you create the binding. It installs the knowledge-hub command and the skills, and saves the token on that machine. Then type a skill in any project.</p>
+                  <p className="text-caption text-kh-text-muted">Once per machine, run the command shown when you create the binding. It installs the CLI and skills and saves your token.</p>
                   <div aria-hidden="true" className="rounded-md bg-kh-bg-subtle p-3 text-body-sm text-kh-text-muted">npm install -g …/cli/knowledge-hub.tgz && knowledge-hub install-agent && knowledge-hub configure …</div>
                 </>
               )}
+              <p className="text-caption text-kh-text-muted">No need to run it again for each project. If you rotate the token, run the new setup line.</p>
             </Step>
-            <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>{skills}<p className="text-caption text-kh-text-muted">No need to run it again, unless you rotate the token or revoke the binding.</p></Step>
+            <Step n={3} title="Type a skill in your agent" aside={<SkillsInfo />}>
+              <p className="text-caption text-kh-text-muted">Start a new agent session after installation. Select your agent below to see what to type.</p>
+              {skills}
+            </Step>
           </ol>
           <div className="border-t border-kh-border pt-4">{documentFlow}</div>
           {bindings.length > 0 ? bindingList : null}
@@ -285,7 +290,7 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
             </ol>
           </details>
         </>
-      )}
+      )}</SkillTabProvider>
       {/* Rotating cuts off the machine on the old token as surely as revoking does, so it asks first too. */}
       <ConfirmDialog
         open={rotating !== null}

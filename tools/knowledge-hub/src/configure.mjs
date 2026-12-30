@@ -1,3 +1,4 @@
+import { printJson } from "./output.mjs";
 import { createInterface } from "node:readline";
 import { decodeExportProfile, EXIT, Refusal } from "./export.mjs";
 import { checkHubUrl, configKey, IS_WINDOWS, keysUsingBinding, readConfig, readCredential, writeConfig, writeCredential } from "./project-config.mjs";
@@ -78,7 +79,8 @@ export function status(flags) {
     const project = readConfig(configKey(flags.profile));
     if (!project) throw new Refusal(`Export is not configured${flags.profile ? ` for profile ${flags.profile}` : ""}. Run the \`knowledge-hub configure\` command from the Knowledge Hub setup page first.`);
     if (!readCredential(project.bindingId)) throw new Refusal(`No credential is stored for binding ${project.bindingId}. Run \`knowledge-hub configure --rotate ${project.bindingId}\`.`);
-    console.log(`Configured: binding ${project.bindingId} at ${project.hubUrl}.`);
+    if (flags.json) printJson({ configured: true, bindingId: project.bindingId, hubUrl: project.hubUrl });
+    else console.log(`Configured: binding ${project.bindingId} at ${project.hubUrl}.`);
     return EXIT.OK;
   } catch (error) {
     if (error instanceof Refusal) {

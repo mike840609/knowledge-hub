@@ -32,12 +32,28 @@ describe("owner-scoped task search SQL", () => {
     expect(sql).not.toContain("100%_!");
   });
 
+  it("ranks agent results in SQL before the limit, using bound literal patterns and deterministic ties", () => {
+    const query = parseTaskSearchQuery({ q: "100%_! reports" });
+    const { sql, params } = buildTaskSearchSql(workspaceId, ownerUserId, query, null, 21, "relevance");
+    expect(sql).toContain("CASE WHEN p.title");
+    expect(sql).toContain("ORDER BY title_hits DESC, p.completed_at_epoch_ms DESC, t.id DESC LIMIT ?");
+    expect(sql).toContain("ORDER BY matched.title_hits DESC, matched.completed_at_epoch_ms DESC, matched.task_result_id DESC");
+    expect(sql.indexOf("LIMIT ?")).toBeLessThan(sql.indexOf("JOIN task_result_search page"));
+    expect(sql).not.toContain("100%_!");
+    expect(params).toContain("%100!%!_!! reports%");
+    expect(params.at(-1)).toBe(21);
+    expect(() => buildTaskSearchSql(workspaceId, ownerUserId, query, { completedAtEpochMs: 0, taskResultId: taskId }, 21, "relevance")).toThrow(/cursor/);
+  });
+
   it("uses deterministic composite DESC keyset bounds without losing the owner scope", () => {
     const query = parseTaskSearchQuery({ archived: "1" });
     const { sql, params } = buildTaskSearchSql(workspaceId, ownerUserId, query, {
       completedAtEpochMs: 1793955000000, taskResultId: taskId,
     }, 51);
-    expect(sql).toContain("p.completed_at_epoch_ms DESC, t.id DESC LIMIT ?");
+    expect(sql).toContain("ORDER BY p.completed_at_epoch_ms DESC, t.id DESC LIMIT ?");
+    expect(sql).toContain("ORDER BY matched.completed_at_epoch_ms DESC, matched.task_result_id DESC");
+    expect(sql).toContain("page.revision_no = matched.latest_revision_no");
+    expect(sql).not.toContain("p.summary");
     expect(sql).toContain("(p.completed_at_epoch_ms < ? OR (p.completed_at_epoch_ms = ? AND t.id < ?))");
     expect(params).toEqual([workspaceId, ownerUserId, "ARCHIVED",1793955000000,1793955000000,taskId,51]);
   });

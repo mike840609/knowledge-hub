@@ -1,12 +1,12 @@
 /**
- * The skills `knowledge-hub install-agent` adds to Claude Code and OpenCode, as the Agents page lists them.
+ * The skills `knowledge-hub install-agent` adds to Claude Code, OpenCode and Codex, as the Agents page lists them.
  * `tests/unit/agent-skills-list.test.ts` fails when this differs from `tools/knowledge-hub/agent/`.
  * `cli` is what a person types for the skill, without the `knowledge-hub ` prefix and `--profile`; empty when no command does
  * it. `tests/unit/agent-skills-cli.test.ts` checks each line against `knowledge-hub --help`.
  */
 export const AGENT_SKILLS = [
-  { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space.", cli: ["search <words> [--tasks]"] },
-  { name: "hub-read", access: "Read", summary: "Reads one document's current Markdown or one task result.", cli: ["read <path-or-id>", "read --task <taskResultId>"] },
+  { name: "hub-search", access: "Read", summary: "Searches the active documents or past task results in My Space.", cli: ["search <words> [--tasks] [--json]"] },
+  { name: "hub-read", access: "Read", summary: "Reads up to 20 selected documents together or one task result.", cli: ["read <path-or-id>", "read --batch <ref> <ref> ...", "read --task <taskResultId>"] },
   { name: "hub-feedback", access: "Read", summary: "Reads the visible discussions on one document.", cli: ["feedback <documentId> [--all]"] },
   { name: "hub-revise", access: "Local edit", summary: "Revises a local Markdown file from open discussions and shows the diff.", cli: [] },
   { name: "hub-export", access: "Write", summary: "Saves the task you just finished as a task result in My Space.", cli: ["export --new < task.json", "export --task <taskId> < task.json"] },

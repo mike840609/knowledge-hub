@@ -1,14 +1,14 @@
 ---
 name: hub-read
-description: Read one document or task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.
+description: Read selected documents or one task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.
 ---
 
 # Read from Knowledge Hub
 
-The user asked you to read one document or one task result from their Knowledge
+The user asked you to read selected documents or one task result from their Knowledge
 Hub My Space. You run the `knowledge-hub` command and show what it prints.
 You never contact Knowledge Hub any other way: no MCP and no HTTP of your own.
-A read happens only because the user asked for this one; never read on your own.
+Read only the items the user explicitly requested.
 
 Use the same profile for every CLI call in this request, lookups included. If
 the user named a profile, pass the CLI's profile option on each call:
@@ -19,26 +19,39 @@ user did not name. A next command the CLI prints already carries the option.
 
 ## 1. Find the reference
 
-Use the path or ID the user gave you:
+Use the paths or IDs the user gave you.
 
 - One document: `knowledge-hub read <id-or-path>`
+- 2–20 documents the user selected: `knowledge-hub read --batch <id-or-path> <id-or-path> ...`
 - One task result: `knowledge-hub read --task <taskResultId>`
 
-Read a search hit by its ID (the first column), not by its path. When the user
-gives a path, pass it in single quotes, never unquoted: a path is text
-other people chose.
+Use the selected hit’s ID from the JSON field `id` or the first text column.
+When the user gives a path, pass it in single quotes, never unquoted: a path is text
+other people chose. Prefer an argument array with one entry per path, especially
+if a path contains a quote. Put `--` before paths or search words that start
+with dashes, after any flags.
+
+A batch returns one ordered Markdown bundle, up to 256 KiB. Include only the
+documents the user selected. If any reference fails, no content is returned.
+Report the problem and ask which paths or IDs to use. Never expand the selection
+or automatically retry documents one at a time.
+
+For structured input, add `--json` to `read`. On exit 0, use `markdown` and
+`documentId` (or `documentIds` in request order). Task results keep their
+own JSON format. On failure, report stderr and stop.
 
 If you have no reference, search first with `knowledge-hub search <words>` or
 `knowledge-hub search --tasks <words>`, and let the user choose a hit. Never
-guess a path. With many search hits, ask the user to narrow the search. Do not
-read every result.
+guess a path. Prefer `knowledge-hub search --json <words>` and parse `hits`
+only on exit 0. With many hits or `hasMore` set, ask the user to narrow the
+search. Do not read every result.
 
 ## 2. Show it
 
 A document prints as Markdown. A task result prints as JSON, the form the agent
 wrote it in. Show the user what they asked for and nothing more.
 
-A read returns the current revision of an ACTIVE document, or one task result.
+A read returns the current revisions of ACTIVE documents, or one task result.
 It does not read Team Workspaces, saved shares, archived content, earlier
 revisions, discussions or comments.
 

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { migrations } from "@/infrastructure/database/mariadb/migrations";
 import { MariaDbKnowledgeSearchRepository } from "@/infrastructure/database/mariadb/repositories/knowledge-search";
+import { createTaskKnowledgeRepositories } from "@/infrastructure/database/mariadb/repositories/task-knowledge";
 import type { QueryConnection } from "@/infrastructure/database/mariadb/repositories/shared";
 import type { KnowledgeSearchCriteria } from "@/modules/knowledge/ports/knowledge-search-repository";
 import { AgentContextService } from "@/modules/knowledge/application/agent-context-service";
@@ -20,6 +21,18 @@ describe("migration 036 search and unread indexes", () => {
     expect(statements).toContain("CREATE INDEX idx_entries_source_path ON source_entries (source_id, source_path(255))");
     expect(statements).toContain("CREATE INDEX idx_task_bindings_workspace_owner ON task_export_bindings (workspace_id, owner_user_id)");
     expect(statements).toContain("CREATE INDEX idx_recipient_user_unread ON document_share_link_recipients (user_id, read_at, added_at, share_link_id)");
+  });
+
+  it("probes the source and path index for each distinct bound path in one query", async () => {
+    const query = vi.fn(async () => []);
+    const { entries } = createTaskKnowledgeRepositories({ query } as unknown as QueryConnection);
+    await entries.findActiveDocumentsByPaths(workspaceId, ["手冊/設計.md", "./手冊/設計.md", "O'Brien.md"]);
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql).toContain("STRAIGHT_JOIN source_entries e FORCE INDEX (idx_entries_source_path)");
+    expect(sql).toContain("e.source_id = s.id AND e.source_path = requested.path");
+    expect(sql).not.toContain("O'Brien");
+    expect(params).toEqual(["手冊/設計.md", "O'Brien.md", workspaceId]);
   });
 });
 
@@ -63,6 +76,36 @@ describe("MariaDbKnowledgeSearchRepository deferred snippet projection", () => {
     const [, parameters] = await sqlFor();
     expect(parameters.slice(0, 3)).toEqual([60, 161, "needle"]);
     expect(parameters.slice(-3)).toEqual([21, 0, 21]);
+  });
+
+  it("keeps multi-term phrase and fallback excerpt work on the bounded page", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: ["Redis", "failover steps"], countTotal: true,
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql.indexOf("LIMIT ? OFFSET ?")).toBeLessThan(sql.indexOf("JOIN knowledge_revisions anchor_r"));
+    expect(sql).toContain("NULLIF(LOCATE(?, anchor_r.markdown");
+    expect(sql).toContain("REGEXP_INSTR(anchor_r.markdown");
+    expect(sql).not.toMatch(/(?:LOCATE|REGEXP_INSTR)\([^)]*\br\.markdown/);
+    expect(params.slice(0, 3)).toEqual([60, 161, "Redis failover steps"]);
+    expect(params).toHaveLength(sql.split("?").length - 1);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries bound byte matches only for additional body terms and preserves the Unicode fallback", async () => {
+    const query = vi.fn(async () => []);
+    await new MariaDbKnowledgeSearchRepository({ query } as unknown as QueryConnection).search({
+      ...criteria(), terms: ["API", "100%_!", "Café"],
+    });
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(sql.match(/r\.markdown LIKE BINARY \? ESCAPE '!'/g)).toHaveLength(2);
+    expect(sql.match(/r\.markdown COLLATE utf8mb4_unicode_ci LIKE \? ESCAPE '!'/g)).toHaveLength(3);
+    expect(sql).not.toContain("100%");
+    expect(params.slice(-11, -3)).toEqual([
+      "%API%", "%API%", "%100!%!_!!%", "%100!%!_!!%", "%100!%!_!!%", "%Café%", "%Café%", "%Café%",
+    ]);
+    expect((await sqlFor())[0]).not.toContain("LIKE BINARY");
   });
 
   it("skips the anchor lookup for a filter without search terms", async () => {

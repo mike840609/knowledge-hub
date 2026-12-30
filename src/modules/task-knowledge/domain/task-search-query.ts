@@ -1,8 +1,8 @@
 import { DomainError } from "@/shared/domain/errors";
+import { TASK_AGENTS } from "./task-agents";
 
-const AGENTS = ["claude-code", "opencode"] as const;
 const VERIFICATION = ["passed", "failed", "not_run", "not_applicable"] as const;
-export type TaskSearchAgent = (typeof AGENTS)[number];
+export type TaskSearchAgent = (typeof TASK_AGENTS)[number];
 export type TaskSearchVerification = (typeof VERIFICATION)[number];
 export type TaskSearchLifecycle = "ACTIVE" | "ARCHIVED";
 
@@ -72,7 +72,7 @@ export function parseTaskSearchQuery(input: TaskSearchQueryInput): TaskSearchQue
   const terms = Array.from(new Set(words.map((word) => word.toLowerCase())));
   if (terms.length > 5) return reject("Use at most five task search terms.");
   if (words.some((word) => word.length > 64)) return reject("Each task search term must be at most 64 characters.");
-  const agent = option(scalar(input.agent, "agent"), AGENTS, "agent");
+  const agent = option(scalar(input.agent, "agent"), TASK_AGENTS, "agent");
   const verification = option(scalar(input.verification, "verification"), VERIFICATION, "verification");
   const archived = scalar(input.archived, "archived");
   const lifecycle: TaskSearchLifecycle = archived === "1" ? "ARCHIVED" : "ACTIVE";

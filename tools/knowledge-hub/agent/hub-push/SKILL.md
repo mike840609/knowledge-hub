@@ -32,7 +32,7 @@ Below, `<local file>` is always this file, the user's own.
 
 Never send the conversation, a transcript or tool logs. The file is the document.
 Pass `--agent` with the name of the tool you run in (for example `claude-code`
-in Claude Code, `opencode` in OpenCode). The file must be inside the project and
+in Claude Code, `opencode` in OpenCode, `codex` in Codex). The file must be inside the project and
 end in `.md`.
 
 ## 2. Send it

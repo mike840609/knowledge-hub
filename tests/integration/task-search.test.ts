@@ -12,6 +12,8 @@ import { TaskResultReadService } from "@/modules/task-knowledge/application/read
 import { parseTaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { backfillTaskSearch, checkTaskSearchConsistency } from "../../scripts/db/backfill-task-search";
+import { runMigrations } from "../../scripts/db/migrate";
+import { disposeIsolatedDatabase, provisionIsolatedDatabase } from "../../scripts/db/test-database";
 import { seedMySpace } from "./task-knowledge-fixtures";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { buildTaskSearchSql } from "@/infrastructure/database/mariadb/repositories/task-search-sql";
@@ -21,21 +23,62 @@ beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { vi.unstubAllEnvs(); await pool?.end(); });
 
 const artifactBase = JSON.parse(readFileSync(path.join(process.cwd(), "tests/fixtures/task-artifact/artifact/valid.json"), "utf8"));
-const uow = () => new MariaDbTaskKnowledgeUnitOfWork(pool);
+const uow = (db = pool) => new MariaDbTaskKnowledgeUnitOfWork(db);
 
-async function setup() {
-  const { owner, workspaceId } = await seedMySpace(pool);
+async function setup(db = pool) {
+  const { owner, workspaceId } = await seedMySpace(db);
+  const tasks = uow(db);
   const caller = callerFromIdentity(owner);
-  const { token, bindingId } = await new ManageExportBindingService(uow()).create(caller, {workspaceId,label:"Task fixture"});
+  const { token, bindingId } = await new ManageExportBindingService(tasks).create(caller, {workspaceId,label:"Task fixture"});
   const ingest = async (taskId: string, artifactRevision: number, summary: string, extra: Record<string,unknown>={}) =>
-    new IngestTaskResultService(uow()).ingest(token, new TextEncoder().encode(JSON.stringify({
+    new IngestTaskResultService(tasks).ingest(token, new TextEncoder().encode(JSON.stringify({
       ...artifactBase, taskId, artifactRevision, summary, ...extra,
     })));
-  const read = new TaskResultReadService(uow());
+  const read = new TaskResultReadService(tasks);
   return {caller,workspaceId,bindingId,ingest,read};
 }
 
 describe("task search/backfill operational safety", () => {
+  it("upgrades a populated 040 table without changing existing rows or requiring a new binding", async () => {
+    const handle = await provisionIsolatedDatabase("test");
+    const db = createDatabasePool({ ...databaseConfig("test"), database: handle.databaseName });
+    try {
+      await runMigrations(db, undefined, { to: 40 });
+      const { ingest } = await setup(db);
+      for (const agent of ["claude-code", "opencode"]) await ingest(randomUUID(), 1, "Before upgrade", { agent });
+      const rows = async () => Array.from(await db.query<{ task_result_id: string; agent: string }[]>(
+        "SELECT * FROM task_result_search ORDER BY agent",
+      ));
+      const before = await rows();
+      expect(before.map(row => row.agent)).toEqual(["claude-code", "opencode"]);
+      await expect(db.query("UPDATE task_result_search SET agent = 'codex' WHERE task_result_id = ?", [before[0].task_result_id]))
+        .rejects.toThrow(/ck_task_search_agent/i);
+      await runMigrations(db, undefined, { to: 41 });
+      await runMigrations(db, undefined, { to: 41 });
+      expect(await rows()).toEqual(before);
+      await ingest(randomUUID(), 1, "After upgrade", { agent: "codex" });
+      expect((await rows()).map(row => row.agent)).toEqual(["claude-code", "codex", "opencode"]);
+    } finally {
+      await db.end();
+      await disposeIsolatedDatabase(handle);
+    }
+  });
+
+  it("ingests, rebuilds and filters Codex exports alongside earlier agents", async () => {
+    vi.stubEnv("TASK_SEARCH_READ_ENABLED", "true");
+    const { caller, workspaceId, ingest, read } = await setup();
+    const codex = await ingest(randomUUID(), 1, "Codex release", { agent: "codex" });
+    await ingest(randomUUID(), 1, "Earlier release", { agent: "opencode" });
+    const search = parseTaskSearchQuery({ agent: "codex" });
+    const expected = [{ taskResultId: codex.taskResultId, agent: "codex" }];
+    expect((await read.list(caller, workspaceId, { search })).items).toMatchObject(expected);
+    await pool.query("DELETE FROM task_result_search WHERE task_result_id = ?", [codex.taskResultId]);
+    await backfillTaskSearch(pool, { batchSize: 2, workspaceId });
+    expect((await read.list(caller, workspaceId, { search })).items).toMatchObject(expected);
+    await expect(pool.query("UPDATE task_result_search SET agent = 'unsupported' WHERE task_result_id = ?", [codex.taskResultId]))
+      .rejects.toThrow(/ck_task_search_agent/i);
+  });
+
   it("recovers missing projections in bounded batches and can rerun safely", async () => {
     const { ingest, bindingId, workspaceId } = await setup();
     // Staging task rows without any accepted revision are invisible to the legacy Tasks reader.

@@ -1,19 +1,26 @@
 # Task export setup
 
-Save a task you finished with Claude Code or OpenCode as a task result in your
-Knowledge Hub My Space. The export goes through one restricted binding: it can
-add task results to, read the active documents and task results of, and create
-and update documents in the `Agent Documents` Source of, only your own My Space; it cannot
-change any other document. Nothing is sent unless you ask for it (`/hub-export`,
-`/hub-push`).
+To save a finished task in Knowledge Hub, type `$hub-export` in Codex or
+`/hub-export` in Claude Code or OpenCode. Each machine uses a binding to your
+own My Space. It lets the agent save task results and read active documents
+and task results there. It can create and update documents only in the
+**Agent Documents** source. Run a skill explicitly to start each action.
 
 [English](task-export-setup.md) · [繁體中文](task-export-setup.zh-TW.md) · [Documentation](README.md) · [Knowledge Hub](../README.md)
 
 ## Upgrade note
 
+On self-hosted installations, back up the database and apply [migration 041](operations/task-search-rollout.md) before exporting a Codex task. It accepts `codex` in the task search table and keeps existing tasks and bindings.
+
+For existing bindings, reinstall the CLI from your upgraded Hub, then run `knowledge-hub install-agent --codex` or use `knowledge-hub install-agent` to update all clients. Start a new session. Your binding and token stay the same. Older servers can answer only single reads. The CLI discards that partial response to a batch.
+
+### Earlier changes to document access
+
 To get the document commands, update in two steps: reinstall the CLI (`npm install -g` with the tarball URL the Agents page shows), then run `knowledge-hub install-agent` again to install `/hub-push`, `/hub-feedback` and `/hub-revise`. The tarball has no hook that copies Skills, so without the second step the commands work in a terminal but the document Skills are missing. Existing tokens already carry the bounded write; they need no action.
 
-From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
+The original read-access notice still applies. Batch reads use the same permissions.
+
+> From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page. To stop a token reading altogether, revoke it on the Agents page; revoking also ends export.
 
 ## 1. Create a binding
 
@@ -40,12 +47,9 @@ npm install -g https://km.example.com/cli/knowledge-hub.tgz && knowledge-hub ins
 
 - `npm install -g` installs the `knowledge-hub` command the Hub itself serves, so
   its version always matches the server.
-- `install-agent` installs a Claude Code Skill at
-  `~/.claude/skills/hub-export/SKILL.md` and an OpenCode command at
-  `~/.config/opencode/commands/hub-export.md` that points at the same Skill; it
-  installs `hub-search`, `hub-read`, `hub-push`, `hub-feedback` and `hub-revise` the same way. It
-  never overwrites a file you edited; `--force` replaces it. `--claude` installs
-  the Claude Code Skill only.
+- `install-agent` installs six skills for all three clients by default. Use `knowledge-hub install-agent --codex` for Codex alone. You can combine `--codex`, `--claude` and `--opencode`. The installer stops before overwriting edited files unless you choose `--force`.
+  - Codex reads skills such as `~/.agents/skills/hub-export/SKILL.md`. Each skill includes an `agents/openai.yaml` policy for explicit invocation only. Start a new session and type `$hub-search` or `$hub-read`. Use `$` in place of the slash for all six skills in this guide. Terminal commands are the same.
+  - Claude Code reads files such as `~/.claude/skills/hub-export/SKILL.md`. OpenCode commands such as `~/.config/opencode/commands/hub-export.md` read these same files, so `--opencode` also installs the shared skills.
 - `configure` stores the Hub URL, the binding and the secret in your user config
   directory, readable only by you. It never prints the secret and never writes it
   into a project. Without `--token` it asks for the secret at a hidden prompt instead.
@@ -79,7 +83,7 @@ synced folder in My Space has that path.
 
 ## 3. Export a task
 
-After finishing a task, type `/hub-export`. The Agent writes a short description
+After finishing a task, type `$hub-export` in Codex or `/hub-export` in Claude Code or OpenCode. The Agent writes a short description
 of the task, pipes it to `knowledge-hub export --new`, and reports the URL and the
 Task ID. To update that export later, ask the Agent to update it; it runs
 `knowledge-hub export --task <task-id>`.
@@ -104,32 +108,52 @@ The content the Agent writes looks like this; the command adds the completion ti
 ## 4. Search and read My Space
 
 The same token also reads your My Space: every active document and task result
-in it. The Agent uses these commands when you ask it to (`/hub-search` and
-`/hub-read`). They only read; they never change a document. Writing documents is the next section.
+in it. Ask for `/hub-search` or `/hub-read` (in Codex, `$hub-search` or
+`$hub-read`). Both are read-only. The next section covers writing documents.
 
 You can also run every command below yourself, without an agent. The Agents page lists each skill's command
 (switch its Skills list to **Terminal**), and `knowledge-hub --help` lists every command and flag.
 
 - `knowledge-hub search <words>` searches active documents. Add `--tasks` to
   search your task results instead. Each hit prints as an ID, a path (or `-`), a
-  title, and an indented snippet; `No results.` is a normal answer and still
-  exits 0.
+  title, and an indented snippet. `No results.` is a normal answer and still
+  exits 0. Document and task searches rank titles before taking the first 20
+  hits. For example, `API` favors `Public API` over `Capital budget`. The
+  Tasks page keeps its completion-time order.
 - `knowledge-hub read <path-or-id>` prints one document's current Markdown,
   by source path or document ID. `knowledge-hub read --task <task-result-id>`
   prints one task result as JSON.
+- `knowledge-hub read --batch <path-or-id> <path-or-id> ...` fetches 2–20
+  distinct documents in one request. You can mix paths and IDs. The Markdown
+  follows your order and excludes discussions. A missing, ambiguous or repeated
+  document or a bundle over 256 KiB yields no content. Use IDs for long paths.
+  Put `--` after the flags if a path starts with dashes.
 - `knowledge-hub status` reads this machine's local configuration only. It
-  contacts nothing and prints no secret; exit 0 means a binding and its token are
-  present.
+  makes no requests and prints no secret. Exit 0 means a binding and its token
+  are present.
 
-Examples:
+For scripts, add `--json` to `search`, `read`, `feedback`, `doc list` or `status`.
+On exit 0, stdout contains a single JSON object. On failure, stdout stays
+empty and diagnostics go to stderr. Check the exit code before parsing.
+
+- Search returns `kind` (`documents` or `tasks`), `hits` and `hasMore`. Each
+  hit has `id`, `path` (possibly null), `title` and `snippet`. An empty `hits`
+  array is a successful search. If `hasMore` is true, narrow the query.
+- Document reads return `markdown` and `documentId` or an ordered `documentIds`
+  array. Task reads keep `taskResultId`, `revisionNo`, `content` and `references`.
+- Feedback and lists include `threads` and `documents` even when empty.
+  Local status returns `configured`, `bindingId` and `hubUrl`.
 
 ```bash
-knowledge-hub search "login redirect"
+knowledge-hub search "login redirect" --json
 knowledge-hub read architecture/auth.md
+knowledge-hub read --batch architecture/auth.md 'guides/Sign in.md'
 knowledge-hub status
 ```
 
-Add `--profile <name>` to any of them for a second binding on this machine.
+Add `--profile <name>` to use another binding on this machine. An unknown
+flag stops the command with exit 2. To search for a literal flag, put it
+after `--`, as in `knowledge-hub search --json -- --retry`.
 
 A search or read that does not go through exits with the same code meanings as
 an export:
@@ -142,6 +166,8 @@ an export:
 | 4 | You must act (token refused, path matches several documents, content too large, not found) | Follow the printed next step |
 
 ## 5. Documents
+
+In Codex, use `$hub-push`, `$hub-feedback` and `$hub-revise` for the three skills below. The examples use the slash commands for Claude Code and OpenCode.
 
 A document here is a Markdown file you keep in a project: an RFC, a proposal, a design
 document or a runbook. `/hub-push docs/rfc-login.md` saves it as a document
@@ -178,7 +204,7 @@ Sessions expire after 8 hours of inactivity and return the user to `/login`.
 
 - `knowledge-hub doc new --file <path> [--title <title>] [--agent <name>]` uploads
   a new document and prints its URL, document ID and revision ID. The Agent passes
-  `--agent` with its own name (`claude-code`, `opencode`, or another).
+  `--agent` with its own name (`claude-code`, `opencode`, `codex` or another).
 - `knowledge-hub doc update --file <path>` saves a new revision of a document you
   uploaded before. The command records the document and the revision it last saw,
   per file and per binding, and sends that revision as the base. If the Hub moved

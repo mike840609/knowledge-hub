@@ -14,6 +14,8 @@ export async function resolveTaskReferences(
   workspaceId: string,
   references: readonly TaskReferenceInput[],
 ): Promise<StoredTaskReference[]> {
+  const paths = references.flatMap(ref => ref.type === "WIKI" && "path" in ref ? [ref.path] : []);
+  const matches = paths.length ? await r.entries.findActiveDocumentsByPaths(workspaceId, paths) : null;
   const resolved: StoredTaskReference[] = [];
   for (const [ordinal, reference] of references.entries()) {
     if (reference.type !== "WIKI") {
@@ -21,22 +23,12 @@ export async function resolveTaskReferences(
       continue;
     }
     const documentIds = "path" in reference
-      ? await activeDocumentsAtPath(r, workspaceId, reference.path)
+      ? matches?.get(reference.path) ?? []
       : await activeDocumentById(r, workspaceId, reference.documentId);
     const resolution: ReferenceResolution = documentIds.length === 1 ? "RESOLVED" : documentIds.length > 1 ? "AMBIGUOUS" : "UNRESOLVED";
     resolved.push({ ordinal, reference, resolution, resolvedDocumentId: resolution === "RESOLVED" ? documentIds[0] : null });
   }
   return resolved;
-}
-
-export async function activeDocumentsAtPath(r: TaskKnowledgeRepositories, workspaceId: string, path: string): Promise<string[]> {
-  const match = await r.entries.findActiveEntriesByPath(workspaceId, path);
-  if (match.kind === "INVALID_PATH") return [];
-  const active: string[] = [];
-  for (const { documentId } of match.candidates) {
-    if ((await r.documents.getState(documentId))?.status === "ACTIVE") active.push(documentId);
-  }
-  return active;
 }
 
 /** An ACTIVE document whose ACTIVE Source lies in the Workspace. */

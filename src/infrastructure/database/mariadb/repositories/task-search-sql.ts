@@ -1,3 +1,4 @@
+import { searchTitleRank } from "./search-title-rank";
 import type { TaskSearchQuery } from "@/modules/task-knowledge/domain/task-search-query";
 import { buildTaskSearchLikePattern } from "@/modules/task-knowledge/domain/task-search-query";
 import type { TaskSearchCursor } from "@/modules/task-knowledge/domain/task-search-cursor";
@@ -9,6 +10,7 @@ export function buildTaskSearchSql(
   query: TaskSearchQuery,
   cursor: TaskSearchCursor | null,
   limit: number,
+  order: "completed" | "relevance" = "completed",
 ): { sql: string; params: Array<string | number> } {
   const where: string[] = [
     "b.workspace_id = ? AND b.owner_user_id = ?",
@@ -24,22 +26,34 @@ export function buildTaskSearchSql(
     const pattern = buildTaskSearchLikePattern(term);
     params.push(pattern, pattern);
   }
+  if (cursor && order === "relevance") throw new Error("Task search cursors require completion order.");
   if (cursor) {
     where.push("(p.completed_at_epoch_ms < ? OR (p.completed_at_epoch_ms = ? AND t.id < ?))");
     params.push(cursor.completedAtEpochMs, cursor.completedAtEpochMs, cursor.taskResultId);
   }
-  params.push(limit);
+  // Both the time-ordered list and ranked search can match thousands of
+  // tasks. Sort the keys first so the two MEDIUMTEXT fields never enter
+  // the sort's temporary table. Fetch only the selected latest revisions.
+  const rankParams: string[] = [];
+  const ranked = order === "relevance";
+  const rank = ranked ? searchTitleRank("p.title", query.terms, query.q, rankParams) : "0";
   return {
     sql: `SET STATEMENT max_statement_time=5 FOR
-      SELECT t.id AS task_result_id, t.lifecycle, t.latest_revision_no,
-        b.label AS binding_label, b.status AS binding_status,
-        p.completed_at_epoch_ms, p.agent, p.verification_status, p.title, p.summary, p.search_body
-      FROM task_results t
-      JOIN task_export_bindings b ON b.id = t.binding_id
-      JOIN task_result_search p ON p.task_result_id = t.id AND p.revision_no = t.latest_revision_no
-      WHERE ${where.join(" AND ")}
-      ORDER BY p.completed_at_epoch_ms DESC, t.id DESC LIMIT ?`,
-    params,
+      SELECT matched.task_result_id, matched.lifecycle, matched.latest_revision_no,
+        matched.binding_label, matched.binding_status, matched.completed_at_epoch_ms,
+        page.agent, page.verification_status, page.title, page.summary, page.search_body
+      FROM (
+        SELECT t.id AS task_result_id, t.lifecycle, t.latest_revision_no,
+          b.label AS binding_label, b.status AS binding_status, p.completed_at_epoch_ms,
+          ${rank} AS title_hits
+        FROM task_results t
+        JOIN task_export_bindings b ON b.id = t.binding_id
+        JOIN task_result_search p ON p.task_result_id = t.id AND p.revision_no = t.latest_revision_no
+        WHERE ${where.join(" AND ")}
+        ORDER BY ${ranked ? "title_hits DESC, " : ""}p.completed_at_epoch_ms DESC, t.id DESC LIMIT ?
+      ) matched
+      JOIN task_result_search page ON page.task_result_id = matched.task_result_id AND page.revision_no = matched.latest_revision_no
+      ORDER BY ${ranked ? "matched.title_hits DESC, " : ""}matched.completed_at_epoch_ms DESC, matched.task_result_id DESC`,
+    params: [...rankParams, ...params, limit],
   };
 }
-

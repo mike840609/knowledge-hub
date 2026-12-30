@@ -3,6 +3,8 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentDiagram } from "@/components/task-knowledge/agent-diagram";
+import { SkillCycleDiagram } from "@/components/task-knowledge/skill-cycle-diagram";
+import { SkillsWithTerminal } from "@/components/task-knowledge/skills-list";
 import { TaskExportSetup } from "@/components/task-knowledge/task-export-setup";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -39,6 +41,25 @@ async function issueToken() {
 }
 
 describe("the Task export setup page", () => {
+  for (const compact of [false, true]) {
+    it(`keeps the document steps and their accessible name in sync with the ${compact ? "compact" : "full"} skills list`, async () => {
+      await act(async () => root.render(
+        <TaskExportSetup {...slots} workspaceId="w1" bindings={compact ? [binding] : []}
+          skills={<SkillsWithTerminal compact={compact} />} documentFlow={<SkillCycleDiagram />} />,
+      ));
+      const diagram = () => container.querySelector('svg[role="img"][aria-label^="The document cycle"]')!;
+      for (const [agent, prefix] of [["Codex", "$"], ["Claude Code / OpenCode", "/"]]) {
+        const tab = [...container.querySelectorAll<HTMLElement>('[role="tab"]')].find(el => el.textContent === agent)!;
+        await act(async () => tab.click());
+        for (const skill of ["hub-push", "hub-feedback", "hub-revise"]) {
+          expect(diagram().textContent).toContain(prefix + skill);
+          expect(diagram().getAttribute("aria-label")).toContain(prefix + skill);
+        }
+        expect(container.textContent).toContain(`Repeat ${prefix}hub-push to save the revision.`);
+      }
+    });
+  }
+
   it("says another machine takes another binding, and that rotating stops the machine using the token", () => {
     render([]);
     expect(container.textContent).toContain("One binding per machine");
@@ -122,12 +143,13 @@ describe("the Task export setup page", () => {
     expect(container.textContent).toContain("The token can read every document and task result in your My Space, add task results, and create and update documents in Agent Documents; it cannot change any other document.");
   });
 
-  it("says in the tooltip that any agent can write documents, and keeps task results to two agents", () => {
+  it("says in the tooltip that any agent can write documents, and names the agents that can export tasks", () => {
     tip.show = true;
     render([binding]);
     const tooltip = container.querySelector("[data-tooltip]")!.textContent!;
     expect(tooltip).toContain("Any other agent that can run shell commands can search and read My Space, and write documents in Agent Documents, with the knowledge-hub command.");
-    expect(tooltip).toContain("saving task results is supported for those two");
+    expect(tooltip).toContain("Claude Code, OpenCode and Codex");
+    expect(tooltip).toContain("save task results");
   });
 
   it("draws Documents as writable in Agent Documents only, and says it in the caption", () => {
@@ -183,7 +205,9 @@ describe("the Task export setup page", () => {
     expect(container.querySelector('[data-slot="diagram"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Add a machine");
     expect(container.textContent).toContain("Once per machine");
-    expect(container.textContent).toContain("No need to run it again");
+    const steps = container.querySelectorAll("ol > li");
+    expect(steps[1].textContent).toContain("No need to run it again");
+    expect(steps[2].textContent).toContain("Start a new agent session");
     expect(container.querySelector('button[aria-label="About skills and supported agents"]')).not.toBeNull();
     expect(container.textContent).not.toContain("installed for Claude Code and OpenCode"); // only on hover
   });

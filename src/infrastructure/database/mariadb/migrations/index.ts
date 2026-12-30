@@ -16,6 +16,7 @@ import { agentDocumentsSourceRoleMigration } from "./037-agent-documents-source-
 import { taskRevisionCompletedAtMigration } from "./038-task-revision-completed-at";
 import { documentPageLockMigration } from "./039-document-page-lock";
 import { notesSourceRoleMigration } from "./040-notes-source-role";
+import { taskSearchCodexMigration } from "./041-task-search-codex";
 import { shareCommentEventsMigration } from "./022-share-comment-events";
 import { reviewCommentEditDeleteMigration } from "./021-review-comment-edit-delete";
 import { feedbackReportsMigration } from "./020-feedback-reports";
@@ -80,4 +81,5 @@ export const migrations = [
   taskRevisionCompletedAtMigration,
   documentPageLockMigration,
   notesSourceRoleMigration,
+  taskSearchCodexMigration,
 ] as const;

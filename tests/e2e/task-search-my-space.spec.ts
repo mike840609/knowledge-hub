@@ -30,7 +30,7 @@ test.afterAll(async () => { if (searchServer && searchServer.exitCode === null) 
 
 async function seedTask(request: APIRequestContext, token: string, opts: {
   id: string; title: string; summary: string; findings?: string[];
-  agent?: "opencode" | "claude-code"; verification?: "passed" | "failed";
+  agent?: "opencode" | "claude-code" | "codex"; verification?: "passed" | "failed";
 }) {
   const result = await request.post("/api/task-results/ingest", {
     headers: { "x-knowledge-hub-export-token": token },
@@ -63,7 +63,7 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   expect(token).toBeTruthy();
   const name = "Search evidence " + randomUUID().slice(0, 8);
   await seedTask(request, token!, {
-    id: randomUUID(), title: name, summary: "Unrelated summary before the findings.",
+    id: randomUUID(), title: name, agent: "codex", summary: "Unrelated summary before the findings.",
     findings: ["Agent found security authorization evidence in the API."],
   });
   await seedTask(request, token!, {
@@ -89,7 +89,12 @@ test("flag-on Tasks search: field hits, filter URLs, invalid cursor and 390px", 
   await expect(page.getByText(/security authorization evidence/i)).toBeVisible();
   await expect(page.getByText("Showing 1 task")).toBeVisible();
 
-  await page.getByRole("combobox", { name: "Agent" }).selectOption("claude-code");
+  const agent = page.getByRole("combobox", { name: "Agent" });
+  await agent.selectOption("codex");
+  await expect(page).toHaveURL(/agent=codex/);
+  await expect(page.getByRole("link", { name: "Remove Agent: Codex filter" })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(name) })).toContainText("Codex");
+  await agent.selectOption("claude-code");
   await expect(page).toHaveURL(/agent=claude-code/);
   await expect(page.getByText("No matching tasks")).toBeVisible();
   await page.getByRole("link", { name: /Remove Agent:/ }).click();

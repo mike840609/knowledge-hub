@@ -1,3 +1,4 @@
+import { printJson } from "./output.mjs";
 import { decodeExportProfile, EXIT, profileOption, Refusal } from "./export.mjs";
 import { context, failure, request, untrusted } from "./read.mjs";
 
@@ -17,7 +18,10 @@ export async function runFeedback(flags, documentId) {
     }
     if (status !== 200) return failure(project, status, body, flags.profile);
     if (typeof body !== "object" || body === null || typeof body.documentId !== "string" || typeof body.revisionId !== "string" || !Array.isArray(body.threads)) return untrusted();
-    console.log(body.threads.length === 0 ? "No discussions." : JSON.stringify(body, null, 2));
+    if (flags.json) {
+      if (body.documentId.toLowerCase() !== documentId.toLowerCase()) return untrusted();
+      printJson({ documentId: body.documentId, revisionId: body.revisionId, threads: body.threads });
+    } else console.log(body.threads.length === 0 ? "No discussions." : JSON.stringify(body, null, 2));
     return EXIT.OK;
   } catch (error) {
     if (error instanceof Refusal) {

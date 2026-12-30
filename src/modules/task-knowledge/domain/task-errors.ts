@@ -80,8 +80,10 @@ export class TaskSearchUnavailableError extends DomainError {
 
 /** A path named by an Agent matches several ACTIVE documents; the Agent must pick one by ID. */
 export class AgentDocumentAmbiguousError extends DomainError {
-  constructor(readonly candidateDocumentIds: readonly string[]) {
-    super("AMBIGUOUS", "More than one document has this path; read one by its document ID.");
+  constructor(readonly candidateDocumentIds: readonly string[], referenceNumber?: number) {
+    super("AMBIGUOUS", referenceNumber === undefined
+      ? "More than one document has this path. Read one by its document ID."
+      : `Reference ${referenceNumber} matches several documents. Choose one document ID for that position.`);
     this.name = "AgentDocumentAmbiguousError";
   }
 }

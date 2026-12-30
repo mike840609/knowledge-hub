@@ -49,7 +49,7 @@ Write one JSON object with exactly these fields:
 }
 ```
 
-- `agent` is `claude-code` in Claude Code and `opencode` in OpenCode. `status` is always `completed`.
+- Set `agent` to `claude-code` in Claude Code, `opencode` in OpenCode, or `codex` in Codex. `status` is always `completed`.
 - Leave out `completedAt`: the command sets it to the current time.
 - `findings`, `decisions`, `changes` and `references` are optional; leave out a list you have nothing for.
 - Set no other field. The command adds the identity fields itself and refuses content that sets them.

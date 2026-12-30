@@ -125,7 +125,7 @@ describe("the setup docs", () => {
 
   it.each(["docs/task-export-setup.md", "docs/task-export-setup.zh-TW.md"])("%s names the read commands and carries its upgrade note", (doc) => {
     const text = readFileSync(path.join(ROOT, doc), "utf8");
-    for (const command of ["knowledge-hub search", "knowledge-hub read", "knowledge-hub status"]) expect(text).toContain(command);
+    for (const command of ["install-agent --codex", "$hub-export", "knowledge-hub search", "knowledge-hub read --batch", "knowledge-hub status", "--json"]) expect(text).toContain(command);
     const note = doc.endsWith("zh-TW.md")
       ? "從這個版本起，匯出用的 token 也能讀取你的 My Space，包含其中所有使用中的文件與任務結果。先前發出的 token 不需任何動作就會取得這項能力。如果某把 token 可能已經外洩，請到 Agents 頁輪替它。"
       : "From this release an export token can also read your My Space: every active document and task result in it. Tokens issued earlier gain this without any action. If a token may have been exposed, rotate it on the Agents page.";
@@ -144,10 +144,49 @@ describe("knowledge-hub install-agent", () => {
   const skillPath = (name = "hub-export") => path.join(home, `.claude/skills/${name}/SKILL.md`);
   const adapterPath = (name = "hub-export") => path.join(home, `.config/opencode/commands/${name}.md`);
   const source = (file: string) => readFileSync(path.join(AGENT, file), "utf8");
+  const codexPath = (name: string, file = "SKILL.md") => path.join(home, ".agents", "skills", name, file);
+
+  it("installs native, explicit-only Codex Skills by default and alone with --codex", () => {
+    expect(install("--codex").status).toBe(0);
+    for (const name of names) {
+      expect(existsSync(skillPath(name))).toBe(false);
+      expect(existsSync(adapterPath(name))).toBe(false);
+      const installed = readFileSync(codexPath(name), "utf8");
+      expect(frontmatter(installed).name).toBe(name);
+      expect(installed).toContain("$" + name);
+      expect(installed).not.toMatch(/\/hub-[a-z]+/);
+      expect(readFileSync(codexPath(name, "agents/openai.yaml"), "utf8")).toContain("allow_implicit_invocation: false");
+    }
+    const example = readFileSync(codexPath("hub-export"), "utf8");
+    expect(example).toContain('"agent": "codex"');
+    expect(example).toMatch(/never .*whole conversation/i);
+    expect(install("--codex", "--claude").status).toBe(0);
+    expect(existsSync(skillPath())).toBe(true);
+    expect(existsSync(adapterPath())).toBe(false);
+  });
+
+  it("rejects unknown client options instead of installing skills into all three clients", () => {
+    expect(install("--client", "codex").status).toBe(2);
+    expect(existsSync(skillPath())).toBe(false);
+    expect(existsSync(adapterPath())).toBe(false);
+    expect(existsSync(codexPath("hub-read"))).toBe(false);
+  });
+
+  it("checks the Codex policy for edits before writing any target", () => {
+    expect(install("--codex").status).toBe(0);
+    const policy = codexPath("hub-read", "agents/openai.yaml");
+    writeFileSync(policy, "# user edits\n");
+    expect(install().status).toBe(2);
+    expect(existsSync(skillPath())).toBe(false);
+    expect(readFileSync(policy, "utf8")).toBe("# user edits\n");
+    expect(install("--codex", "--force").status).toBe(0);
+    expect(readFileSync(policy, "utf8")).toContain("allow_implicit_invocation: false");
+  });
 
   it("writes all Skills and their adapters", () => {
     expect(install().status).toBe(0);
     for (const name of names) {
+      expect(existsSync(codexPath(name))).toBe(true);
       expect(existsSync(skillPath(name))).toBe(true);
       expect(existsSync(adapterPath(name))).toBe(true);
     }
@@ -165,12 +204,14 @@ describe("knowledge-hub install-agent", () => {
 
   it("installs only the Skills with --claude, and the Skills too with --opencode alone", () => {
     expect(install("--claude").status).toBe(0);
+    expect(existsSync(codexPath("hub-read"))).toBe(false);
     for (const name of names) {
       expect(existsSync(skillPath(name))).toBe(true);
       expect(existsSync(adapterPath(name))).toBe(false);
     }
     rmSync(path.join(home, ".claude"), { recursive: true });
     expect(install("--opencode").status).toBe(0);
+    expect(existsSync(codexPath("hub-read"))).toBe(false);
     for (const name of names) {
       expect(existsSync(skillPath(name))).toBe(true);
       expect(existsSync(adapterPath(name))).toBe(true);

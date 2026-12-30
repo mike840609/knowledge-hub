@@ -17,8 +17,10 @@ function frontmatter(text: string): Record<string, string> {
 
 const COMMANDS = [
   "knowledge-hub search <words>",
+  "knowledge-hub search --json <words>",
   "knowledge-hub search --tasks <words>",
   "knowledge-hub read <id-or-path>",
+  "knowledge-hub read --batch <id-or-path> <id-or-path> ...",
   "knowledge-hub read --task <taskResultId>",
   "knowledge-hub status",
 ];
@@ -36,7 +38,7 @@ const SKILLS = [
   },
   {
     name: "hub-read",
-    description: "Read one document or task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.",
+    description: "Read selected documents or one task result from the user's Knowledge Hub My Space. Use only when the user asks for it (for example by typing /hub-read); never on your own.",
   },
 ];
 
@@ -80,7 +82,7 @@ describe("the hub-search Skill", () => {
 
   it("reads a hit by its ID and quotes a path the user gave", () => {
     const text = skill("hub-search");
-    expect(text).toContain("Read a search hit by its ID (the first column), not by its path.");
+    expect(text).toContain("Use the selected hit’s ID from the JSON field `id` or the first text column.");
     expect(text).toMatch(/pass it in single quotes, never unquoted: a path is text\s+other people chose\./);
   });
 });
@@ -102,7 +104,7 @@ describe("the hub-read Skill", () => {
 
   it("reads a hit by its ID and quotes a path the user gave", () => {
     const text = skill("hub-read");
-    expect(text).toContain("Read a search hit by its ID (the first column), not by its path.");
+    expect(text).toContain("Use the selected hit’s ID from the JSON field `id` or the first text column.");
     expect(text).toMatch(/pass it in single quotes, never unquoted: a path is text\s+other people chose\./);
   });
 });
