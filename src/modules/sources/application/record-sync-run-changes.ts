@@ -2,16 +2,16 @@ import type { SourceRepositories } from "../ports/unit-of-work";
 import type { KnowledgeSource } from "../domain/source";
 import type {
   FolderImportPlan,
-  CanonicalImportState,
+  CanonicalImportOutline,
 } from "../domain/import-plan";
 import type { SyncRunChangeDraft } from "../domain/sync-run-change";
 export async function captureAppliedChanges(
   repositories: SourceRepositories,
   source: KnowledgeSource,
   plan: FolderImportPlan,
-  before: CanonicalImportState,
+  before: CanonicalImportOutline,
 ): Promise<SyncRunChangeDraft[]> {
-  const after = await repositories.importCanonicalState.load(source.id);
+  const after = await repositories.importCanonicalState.outline(source.id);
   const oldByPath = new Map(before.documents.map((d) => [d.sourcePath, d]));
   const newByPath = new Map(after.documents.map((d) => [d.sourcePath, d]));
   const result: SyncRunChangeDraft[] = [];
@@ -29,16 +29,6 @@ export async function captureAppliedChanges(
       change.kind === "DOCUMENT" ? newByPath.get(change.sourcePath) : undefined;
     const oldRevision = previous?.currentRevision,
       newRevision = current?.currentRevision;
-    const beforeRevisionNo = oldRevision
-      ? (oldRevision.revisionNo ??
-        (await repositories.revisions.findById(oldRevision.id))?.revisionNo ??
-        null)
-      : null;
-    const afterRevisionNo = newRevision
-      ? (newRevision.revisionNo ??
-        (await repositories.revisions.findById(newRevision.id))?.revisionNo ??
-        null)
-      : null;
     result.push({
       ...change,
       title:
@@ -48,8 +38,8 @@ export async function captureAppliedChanges(
       documentId: current?.documentId ?? previous?.documentId ?? null,
       beforeRevisionId: oldRevision?.id ?? null,
       afterRevisionId: newRevision?.id ?? null,
-      beforeRevisionNo,
-      afterRevisionNo,
+      beforeRevisionNo: oldRevision?.revisionNo ?? null,
+      afterRevisionNo: newRevision?.revisionNo ?? null,
     });
   }
   return result;

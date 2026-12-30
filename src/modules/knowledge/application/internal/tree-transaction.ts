@@ -96,24 +96,16 @@ export async function assertNodeDocumentUnlocked(repositories: KnowledgeReposito
 /**
  * Renumber one sibling group contiguously (spec §8: plain
  * `ORDER BY position, id`; no LexoRank or fractional indexing).
- *
- * `preloadedNodes` is an optional tx-local tree view (issue #9 item 17a):
- * when supplied, the sibling read comes from it instead of a fresh
- * `listChildren`, and the in-memory positions of the touched siblings are
- * updated alongside the database writes so the view stays the tx-local
- * truth.
  */
 export async function renumberSiblingPositions(
   repositories: KnowledgeRepositories,
   sourceId: string,
   parentId: string | null,
   actorId: string,
-  preloadedNodes?: readonly KnowledgeTreeNode[],
 ): Promise<void> {
-  const nodes = preloadedNodes ?? (await repositories.tree.listChildren(sourceId, parentId));
-  const siblings = orderSiblingsByPosition(nodes.filter((node) => node.parentId === parentId));
+  const siblings = orderSiblingsByPosition(await repositories.tree.listChildren(sourceId, parentId));
   const positions = assignContiguousPositions(siblings);
-  await writePositions(repositories, siblings.map((sibling) => [sibling, positions.get(sibling.id)!]), actorId, preloadedNodes !== undefined);
+  await writePositions(repositories, siblings.map((sibling) => [sibling, positions.get(sibling.id)!]), actorId);
 }
 
 /**
@@ -121,12 +113,11 @@ export async function renumberSiblingPositions(
  * at the clamped index of the `ORDER BY position, id` ordered group, then
  * renumber contiguously. Raw position values alone cannot place a node
  * because ties fall back to id order; index insertion makes move/reorder
- * targets unambiguous.
+ * targets unambiguous. A Source sync places its nodes by the same rule in
+ * memory (`SourceTreeDraft`).
  *
- * `preloadedNodes` follows the same tx-local view contract as
- * `renumberSiblingPositions`: supplied view rows are read instead of a fresh
- * `listChildren`, and their in-memory positions are updated alongside the
- * database writes. Either way the node must already be under `parentId`.
+ * A caller that has already read the children of `parentId` passes them as
+ * `preloadedNodes`. Either way the node must already be among them.
  */
 export async function placeNodeAtIndex(
   repositories: KnowledgeRepositories,
@@ -143,18 +134,16 @@ export async function placeNodeAtIndex(
   const others = orderSiblingsByPosition(nodes.filter((candidate) => candidate.parentId === parentId && candidate.id !== nodeId));
   const at = Math.min(index, others.length);
   const merged = [...others.slice(0, at), node, ...others.slice(at)];
-  await writePositions(repositories, merged.map((sibling, position) => [sibling, position]), actorId, preloadedNodes !== undefined);
+  await writePositions(repositories, merged.map((sibling, position) => [sibling, position]), actorId);
 }
 
-/** One write for every sibling whose position changes; a tx-local view also takes the new positions. */
+/** One write for every sibling whose position changes. */
 async function writePositions(
   repositories: KnowledgeRepositories,
   targets: readonly (readonly [KnowledgeTreeNode, number])[],
   actorId: string,
-  updateView: boolean,
 ): Promise<void> {
   const changed = targets.filter(([sibling, position]) => sibling.position !== position);
   if (changed.length === 0) return;
   await repositories.tree.updatePositions(changed.map(([sibling, position]) => ({ nodeId: sibling.id, position })), actorId);
-  if (updateView) for (const [sibling, position] of changed) sibling.position = position;
 }

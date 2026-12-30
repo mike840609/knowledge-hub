@@ -148,8 +148,8 @@ describe("SourceEntry and source version safety", () => {
     const asset = { id: uuidv7(), sourceId: fixture.source.id, sourcePath: "assets/one.png", mimeType: "image/png", contentHash: "c".repeat(64), metadata: { width: 32, height: 18, tags: ["fixture", "preview"] }, createdAt: new Date() };
     const result = await sourceService().applyKnownEntry({ sourceId: fixture.source.id, basedOnVersion: 0, entryId: entry.entryId, documentId: document.documentId, externalId: entry.externalId, sourcePath: "docs/fixture.md", content, asset });
     expect(result).toMatchObject({ resultVersion: 1, changed: false });
-    const stored = await new MariaDbUnitOfWork(pool).run(async ({ assets }) => assets.findById(asset.id));
-    expect(stored).toMatchObject({ id: asset.id, sourceId: asset.sourceId, sourcePath: asset.sourcePath, mimeType: asset.mimeType, contentHash: asset.contentHash, metadata: asset.metadata });
+    const stored = await new MariaDbUnitOfWork(pool).run(async ({ assets }) => assets.listBySourceId(asset.sourceId));
+    expect(stored).toMatchObject([{ id: asset.id, sourceId: asset.sourceId, sourcePath: asset.sourcePath, mimeType: asset.mimeType, contentHash: asset.contentHash, metadata: asset.metadata }]);
   });
 
   it("records an all-unchanged apply as only source version and run changes", async () => {

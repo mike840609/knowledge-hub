@@ -275,7 +275,7 @@ describe("hub tree move", () => {
  * Seed a source with root and nested nodes whose sibling positions collide.
  *
  * Nodes are created through the hub service so document/revision foreign keys
- * stay valid, then their positions are overwritten with `updatePosition` to
+ * stay valid, then their positions are overwritten with `updatePositions` to
  * force ties; the ids are the deterministic tie-break under test.
  */
 async function seedOrderingFixture() {
@@ -290,13 +290,13 @@ async function seedOrderingFixture() {
   const nestedDocument = await service.createDocument(caller, {
     sourceId: fixture.sourceId, parentId: fixture.rootFolderId, title: "Nested Doc", markdown: "body", metadata: {},
   });
-  await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-    await repositories.tree.updatePosition(fixture.rootFolderId, 1, owner.id);
-    await repositories.tree.updatePosition(rootFolder.treeNodeId, 1, owner.id);
-    await repositories.tree.updatePosition(rootDocument.treeNodeId, 0, owner.id);
-    await repositories.tree.updatePosition(nestedFolder.treeNodeId, 0, owner.id);
-    await repositories.tree.updatePosition(nestedDocument.treeNodeId, 0, owner.id);
-  });
+  await new MariaDbUnitOfWork(pool).run((repositories) => repositories.tree.updatePositions([
+    { nodeId: fixture.rootFolderId, position: 1 },
+    { nodeId: rootFolder.treeNodeId, position: 1 },
+    { nodeId: rootDocument.treeNodeId, position: 0 },
+    { nodeId: nestedFolder.treeNodeId, position: 0 },
+    { nodeId: nestedDocument.treeNodeId, position: 0 },
+  ], owner.id));
   return {
     sourceId: fixture.sourceId,
     rootFolderId: fixture.rootFolderId,

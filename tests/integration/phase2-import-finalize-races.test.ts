@@ -111,6 +111,7 @@ class CountingCanonicalLoad implements SourceUnitOfWork {
           this.loadCalls += 1;
           return canonical.load(sourceId);
         },
+        outline: (sourceId: string) => canonical.outline(sourceId),
       },
     };
   }

@@ -4,6 +4,7 @@ import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { bindSourceProjection } from "@/modules/sources/application/source-knowledge-projection-service";
+import { SourceTreeDraft } from "@/modules/sources/application/source-tree-draft";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
@@ -33,9 +34,8 @@ async function seededSource() {
     await projection.archiveProjectedDocument(caller, ids[1]);
     // Gaps a sync would normally renumber away: placement must start from them as they are.
     const rows = await repositories.tree.listBySource(fixture.source.id);
-    for (const [index, node] of rows.filter((row) => row.parentId === fixture.folderId).entries()) {
-      await repositories.tree.updatePosition(node.id, index * 5 + 1, caller.identity.id);
-    }
+    const inFolder = rows.filter((row) => row.parentId === fixture.folderId);
+    await repositories.tree.updatePositions(inFolder.map((node, index) => ({ nodeId: node.id, position: index * 5 + 1 })), caller.identity.id);
   });
   return fixture;
 }
@@ -83,10 +83,12 @@ it("creates in bulk exactly what creating one at a time creates", async () => {
     for (const input of inputs(oneByOne.source.id, oneByOne.folderId)) await projection.projectDocument(caller, input);
   });
   const created = await new MariaDbUnitOfWork(pool).run(async (repositories) => {
-    // As Apply calls it: with the hoisted tree view the executor keeps.
-    const treeView = await repositories.tree.listBySource(bulk.source.id);
-    const projection = bindSourceProjection(repositories, { id: bulk.source.id, workspaceId: bulk.workspaceId }, { treeView });
-    return projection.projectDocuments(caller, inputs(bulk.source.id, bulk.folderId));
+    // As Apply calls it: with the draft of the tree the executor keeps, whose moves it writes itself.
+    const tree = new SourceTreeDraft(await repositories.tree.listBySource(bulk.source.id));
+    const projection = bindSourceProjection(repositories, { id: bulk.source.id, workspaceId: bulk.workspaceId }, { tree });
+    const projected = await projection.projectDocuments(caller, inputs(bulk.source.id, bulk.folderId));
+    await repositories.tree.updatePlacements(tree.changes(), caller.identity.id);
+    return projected;
   });
 
   expect(created).toHaveLength(6);

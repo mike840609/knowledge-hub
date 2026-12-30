@@ -724,7 +724,13 @@ normalize sibling positions
 - Positions are computed in memory exactly as `placeNodeAtIndex` would leave them, one document after another.
 - The rows are then written in multi-row statements: documents, first revisions, current-revision pointers, link index, tree nodes and source entries. Any existing sibling that moved is updated, and completeness is checked once per batch.
 - The resulting rows and tree are the same as creating one at a time; `tests/integration/bulk-document-projection.test.ts` compares the two.
-- Every other step in the order above is unchanged and still runs per entry.
+- Every other step in the order above is unchanged and, until the amendment below, ran per entry.
+
+**Amendment (2026-12-30): every step is a bulk step.** Revising 1,000 notes still took 14,191 statements, and renaming the folder above them 13,131. With the database 2 ms away that took 44 and 38 seconds, most of it with the Source and Workspace held. The order above stands, with the same locks, checks, error codes and results; what changes is how it is written:
+- The Source's tree is read once, under the Source lock. Restores, creates, moves and archives are checked and placed in it in memory (`SourceTreeDraft`), one after another in the order above. Where each node ended up is written once, after sibling positions are normalized.
+- All other rows go out in multi-row statements. `bindSourceProjection()` and the mapping primitives remain the only mutation authorities (§24). Their commands take many items, and the form for one item calls the same command.
+- What the run changed (§22) is told from an outline of the Source before and after, without its texts. The checks after the last write still read the database.
+- The design and the small differences it accepts are in [Lists read in a fixed number of statements](2026-12-30-list-read-batching-design.md), "Folder sync". `tests/integration/folder-sync-batches.test.ts` compares one sync of many changes with one sync for each change; `folder-sync-statements.test.ts` holds the number of statements.
 
 ### 16.2 Initial import
 
@@ -862,10 +868,12 @@ These are configurable application limits, not core domain semantics.
 - Imports that fit run side by side. One that does not fit **waits**, never fails, because a refused finalize makes the browser abandon the upload. An import larger than the budget runs alone.
 - Several server processes each have their own budget.
 
+**One thread (2026-12-30).** A server process also has one thread for everybody's requests. Extracting the links of 1,000 notes held it for three to four seconds, and of 5,000 for eighteen, and nobody else got an answer. Finalize, after each note it prepares, and Apply, after each note whose links it extracts before its transaction, now let other requests go first. Apply holds no database connection while it extracts.
+
 **The database's packet limit (2026-11-16).** A statement larger than the server's `max_allowed_packet` is not answered with an error: the server closes the connection, the driver reports `ECONNRESET`, and the request ended as a 500 with no reason, which the import form retried as transient. The code assumed 16 MiB; a deployed server may accept less. Now (`src/infrastructure/database/mariadb/packet-limit.ts`):
 - The limit is read from the server once per process (`SELECT @@max_allowed_packet`), through the connection about to write; a value that is not a size is taken as 16 MiB.
 - Every statement is measured before it is sent, counting what the driver escapes, and one over the limit is refused as `CONTENT_TOO_LARGE` — the shared domain error itself, so writes that reach the pool directly (account drafts) are answered alike; the connection stays usable and the transaction rolls back. A server that answers 1153 or 1301 instead is reported the same way. It is not a 5xx, so nothing retries it: imports answer 400 (their form reads 413 as the platform's request cap), Hub writes 413, and an account draft refused this way is kept locally and sent again only once shorter. Any write can meet it, so the error is shared, not an import code.
-- Multi-row inserts are sized from it: a quarter of the limit, at most 4 MiB a statement.
+- Multi-row inserts are sized from it: a quarter of the limit, at most 4 MiB a statement. So are the updates that give each row its own text or path (2026-12-30).
 - Max one Markdown file is no larger than the database can store: a staged entry carries the file twice, each possibly doubled by escaping, so the effective limit is `(max_allowed_packet − 64 KiB) / 4` when that is below the configured one (about 4 MiB at 16 MiB, so the default is unchanged). The form, the manifest check and the upload check use the effective limit; the form and the manifest check name the file (the upload check knows only its upload key), so a file too large is refused when the import starts, before anything is uploaded.
 
 Retention：

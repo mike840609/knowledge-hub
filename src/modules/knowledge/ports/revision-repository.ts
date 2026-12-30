@@ -8,7 +8,7 @@ export interface RevisionRepository {
   markCheckpoint(id: string, reason: string, name?: string): Promise<void>;
   pruneWorking(documentId: string): Promise<void>;
   insert(revision: KnowledgeRevision): Promise<void>;
-  /** Many revisions in few statements; for a bulk create in one transaction. */
+  /** Many revisions in few statements; for a bulk write in one transaction. */
   insertMany(revisions: readonly KnowledgeRevision[]): Promise<void>;
   findById(id: string): Promise<KnowledgeRevision | null>;
   /** Many revisions in few statements; returns only the ids that exist. */
@@ -25,4 +25,6 @@ export interface RevisionRepository {
   listByDocument(documentId: string): Promise<KnowledgeRevision[]>;
   listSummariesByDocument(documentId: string): Promise<KnowledgeRevisionSummary[]>;
   nextRevisionNumber(documentId: string): Promise<number>;
+  /** The same for many documents in few statements; one without a revision is simply absent. */
+  nextRevisionNumbers(documentIds: readonly string[]): Promise<Map<string, number>>;
 }

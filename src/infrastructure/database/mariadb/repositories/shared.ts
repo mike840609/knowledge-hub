@@ -1,4 +1,5 @@
 import { UNTITLED_TEXT_LENGTH, untitledHint, type UntitledDocument } from "@/lib/untitled-hint";
+import { batchesOf } from "@/shared/batches";
 import { rememberOrigin } from "@/shared/error-origin";
 import { IntegrityError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import { importError } from "@/modules/sources/domain/import-errors";
@@ -106,21 +107,7 @@ export function affectedRows(result: unknown): number {
  * that still goes alone, as a one-row insert always did.
  */
 export function insertBatches<T>(items: readonly T[], bytesOf: (item: T) => number = () => 0, maxRows = 500, maxBytes = insertBudget()): T[][] {
-  const batches: T[][] = [];
-  let current: T[] = [];
-  let bytes = 0;
-  for (const item of items) {
-    const size = bytesOf(item);
-    if (current.length > 0 && (current.length >= maxRows || bytes + size > maxBytes)) {
-      batches.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(item);
-    bytes += size;
-  }
-  if (current.length > 0) batches.push(current);
-  return batches;
+  return batchesOf(items, maxRows, bytesOf, maxBytes);
 }
 
 /** One statement per `size` ids, well under MariaDB's placeholder limit; none at all for no ids. */
@@ -131,6 +118,17 @@ export async function readByIds<T>(ids: readonly string[], read: (placeholders: 
     found.push(...await read(batch.map(() => "?").join(", "), batch));
   }
   return found;
+}
+
+/**
+ * Rows for one UPDATE that gives each its own value. MariaDB looks a row up in the CASE from the top,
+ * so the work grows with the square of the batch; 200 cost the least of 50, 100, 200 and 500.
+ */
+export const UPDATE_ROWS = 200;
+
+/** `CASE id WHEN ? THEN ? … END`: each row's own value. The parameters are id, value, id, value, … */
+export function caseById(rows: number): string {
+  return `CASE id ${Array(rows).fill("WHEN ? THEN ?").join(" ")} END`;
 }
 
 /** `(?, ?, …), (?, ?, …)` for `rows` rows of `columns` parameters. */

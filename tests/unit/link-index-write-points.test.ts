@@ -40,9 +40,9 @@ describe("revision writers and the link index", () => {
       const inserts = source.match(/\.revisions\.insert\(/g)?.length ?? 0;
       const replacements = source.match(/\.links\.replaceForDocument\(/g)?.length ?? 0;
       expect(replacements, `${file}: ${inserts} revision inserts, ${replacements} link replacements`).toBe(inserts);
-      // A bulk create writes many first revisions at once; it indexes them at once too.
+      // Many revisions written at once have their documents' links replaced at once too.
       const bulkInserts = source.match(/\.revisions\.insertMany\(/g)?.length ?? 0;
-      const bulkIndexes = source.match(/\.links\.indexNewDocuments\(/g)?.length ?? 0;
+      const bulkIndexes = source.match(/\.links\.replaceForDocuments\(/g)?.length ?? 0;
       expect(bulkIndexes, `${file}: ${bulkInserts} bulk revision inserts, ${bulkIndexes} bulk link indexes`).toBe(bulkInserts);
     }
   });

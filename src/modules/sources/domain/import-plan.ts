@@ -135,6 +135,12 @@ export type CanonicalImportState = {
   assets: CanonicalAssetState[];
 };
 
+/** The canonical state without the texts: where everything is, and which revision each document has. */
+export type CanonicalImportOutline = {
+  documents: { documentId: string; sourcePath: string; currentRevision: { id: string; revisionNo: number; title: string } }[];
+  folders: CanonicalFolderState[];
+};
+
 export type FolderImportPlan = {
   planVersion: "phase2:v2";
   sourceBinding: ReadyImportContent["sourceBinding"];

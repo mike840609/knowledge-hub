@@ -184,29 +184,26 @@ export async function restoreSourceEntry(
   return restored;
 }
 
-/** Adopt identity only within the caller's existing, Source-locked transaction. */
-export async function adoptSourceExternalId(
+/** Adopt identities only within the caller's existing, Source-locked transaction. */
+export async function adoptSourceExternalIds(
   repositories: SourceRepositories,
   caller: CallerContext,
   sourceId: string,
-  entryId: string,
-  externalId: string,
-): Promise<SourceEntry> {
-  requireExternalId(externalId);
-  const entry = await repositories.entries.findById(entryId);
-  if (!entry || entry.sourceId !== sourceId || entry.entryType !== "DOCUMENT" || entry.externalId !== null) {
-    throw importError("IDENTITY_STATE_CHANGED", "Source identity changed after Preview; create a fresh Preview.");
+  adoptions: readonly { entryId: string; externalId: string }[],
+): Promise<void> {
+  const unnamed = new Map((await repositories.entries.findByIds(adoptions.map(({ entryId }) => entryId))).map((entry) => [entry.id, entry]));
+  for (const { entryId, externalId } of adoptions) {
+    requireExternalId(externalId);
+    const entry = unnamed.get(entryId);
+    if (!entry || entry.sourceId !== sourceId || entry.entryType !== "DOCUMENT" || entry.externalId !== null) {
+      throw importError("IDENTITY_STATE_CHANGED", "Source identity changed after Preview; create a fresh Preview.");
+    }
+    // It has an identity from here on, so naming it twice is refused as naming it again would be.
+    unnamed.delete(entryId);
   }
-  const conflicting = await repositories.entries.findByExternalId(sourceId, externalId);
-  if (conflicting && conflicting.id !== entry.id) {
+  const externalIds = new Set(adoptions.map(({ externalId }) => externalId));
+  if (externalIds.size !== adoptions.length || (await repositories.entries.findByExternalIds(sourceId, [...externalIds])).length > 0) {
     throw importError("IDENTITY_STATE_CHANGED", "Source identity is now bound to another document; create a fresh Preview.");
   }
-  const updated: SourceEntry = {
-    ...entry,
-    externalId,
-    updatedBy: caller.identity.id,
-    lastSeenAt: new Date(),
-  };
-  await repositories.entries.update(updated);
-  return updated;
+  await repositories.entries.setExternalIds(adoptions, caller.identity.id, new Date());
 }

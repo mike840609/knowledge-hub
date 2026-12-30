@@ -1,9 +1,9 @@
 import type { TreeChainNode } from "@/modules/knowledge/domain/document-share-link";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
 import { MAX_TREE_CHAIN_LENGTH } from "@/modules/knowledge/domain/tree-rules";
-import type { ContextInventory, CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { ContextInventory, CurrentRevisionSummary, DocumentLocation, DocumentSummary, DocumentSummaryOptions, NodePlacement, TreeRepository, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { affectedRows, asDate, asNumber, asRequiredString, insertBatches, readByIds, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
+import { affectedRows, asDate, asNumber, asRequiredString, caseById, insertBatches, readByIds, UNTITLED_COLUMNS, untitledOf, UPDATE_ROWS, valueRows } from "./shared";
 
 function mapNode(row: DbRow): KnowledgeTreeNode {
   return {
@@ -30,8 +30,6 @@ function mapDocumentSummary(row: DbRow): DocumentSummary {
 
 /** One `IN (?…)` batch per statement; well under MariaDB's placeholder limit. */
 const DOCUMENT_ID_CHUNK = 500;
-
-const POSITION_BATCH = 500;
 
 function placeholders(count: number): string {
   return Array(count).fill("?").join(", ");
@@ -292,27 +290,40 @@ export class MariaDbTreeRepository implements TreeRepository {
     if (affectedRows(result) !== 1) throw new Error("Folder name could not be updated.");
   }
 
-  async updatePosition(nodeId: string, position: number, actorId: string): Promise<void> {
-    const result = await this.connection.query("UPDATE knowledge_tree_nodes SET position = ?, updated_by = ? WHERE id = ?", [position, actorId, nodeId]);
-    if (affectedRows(result) !== 1) throw new Error("Tree position could not be updated.");
-  }
-
   async updatePositions(updates: readonly { nodeId: string; position: number }[], actorId: string): Promise<void> {
-    for (let start = 0; start < updates.length; start += POSITION_BATCH) {
-      const batch = updates.slice(start, start + POSITION_BATCH);
+    for (const batch of insertBatches(updates, undefined, UPDATE_ROWS)) {
       const result = await this.connection.query(
-        `UPDATE knowledge_tree_nodes SET position = CASE id ${batch.map(() => "WHEN ? THEN ?").join(" ")} END, updated_by = ? WHERE id IN (${placeholders(batch.length)})`,
+        `UPDATE knowledge_tree_nodes SET position = ${caseById(batch.length)}, updated_by = ? WHERE id IN (${placeholders(batch.length)})`,
         [...batch.flatMap((update) => [update.nodeId, update.position]), actorId, ...batch.map((update) => update.nodeId)],
       );
       if (affectedRows(result) !== batch.length) throw new Error("Tree position could not be updated.");
     }
   }
 
+  async updatePlacements(placements: readonly NodePlacement[], actorId: string): Promise<void> {
+    for (const batch of insertBatches(placements, undefined, UPDATE_ROWS)) {
+      const result = await this.connection.query(
+        `UPDATE knowledge_tree_nodes SET parent_id = ${caseById(batch.length)}, position = ${caseById(batch.length)}, updated_by = ? WHERE id IN (${placeholders(batch.length)})`,
+        [...batch.flatMap(({ nodeId, parentId }) => [nodeId, parentId]), ...batch.flatMap(({ nodeId, position }) => [nodeId, position]), actorId, ...batch.map(({ nodeId }) => nodeId)],
+      );
+      if (affectedRows(result) !== batch.length) throw new Error("Tree placement could not be updated.");
+    }
+  }
+
   async updateStatus(nodeId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void> {
+    await this.updateStatuses([nodeId], status, actorId);
+  }
+
+  async updateStatuses(nodeIds: readonly string[], status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void> {
     const archivedBy = status === "ARCHIVED" ? actorId : null;
     const archivedAt = status === "ARCHIVED" ? new Date() : null;
-    const result = await this.connection.query("UPDATE knowledge_tree_nodes SET status = ?, updated_by = ?, archived_by = ?, archived_at = ? WHERE id = ?", [status, actorId, archivedBy, archivedAt, nodeId]);
-    if (affectedRows(result) !== 1) throw new Error("Tree node lifecycle could not be updated.");
+    for (const batch of insertBatches(nodeIds)) {
+      const result = await this.connection.query(
+        `UPDATE knowledge_tree_nodes SET status = ?, updated_by = ?, archived_by = ?, archived_at = ? WHERE id IN (${placeholders(batch.length)})`,
+        [status, actorId, archivedBy, archivedAt, ...batch],
+      );
+      if (affectedRows(result) !== batch.length) throw new Error("Tree node lifecycle could not be updated.");
+    }
   }
 
   async updateStatusForDocument(documentId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void> {

@@ -29,6 +29,9 @@ export type CurrentRevisionSummary = { documentId: string; title: string; revisi
 
 export type DocumentLocation = { documentId: string; sourceId: string };
 
+/** Where a node stands: under which parent, and at which place among its siblings. */
+export type NodePlacement = { nodeId: string; parentId: string | null; position: number };
+
 /** Only the fields shown or searched in the Copy for Agent picker. */
 export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
 
@@ -65,10 +68,13 @@ export interface TreeRepository {
   listSubtree(sourceId: string, folderNodeId: string): Promise<TreeViewNode[]>;
   updateParent(nodeId: string, parentId: string | null, actorId: string): Promise<void>;
   updateName(nodeId: string, name: string, actorId: string): Promise<void>;
-  updatePosition(nodeId: string, position: number, actorId: string): Promise<void>;
   /** Several nodes in one statement per batch; each node must exist. */
   updatePositions(updates: readonly { nodeId: string; position: number }[], actorId: string): Promise<void>;
+  /** The same for a parent and a position together. */
+  updatePlacements(placements: readonly NodePlacement[], actorId: string): Promise<void>;
   updateStatus(nodeId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
+  /** Many nodes in few statements; each must exist. */
+  updateStatuses(nodeIds: readonly string[], status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
   updateStatusForDocument(documentId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */

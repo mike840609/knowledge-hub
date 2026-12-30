@@ -182,6 +182,14 @@ export class MariaDbRevisionRepository implements RevisionRepository {
     return rows.map(mapRevisionSummary);
   }
 
+  async nextRevisionNumbers(documentIds: readonly string[]): Promise<Map<string, number>> {
+    const rows = await readByIds(documentIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT document_id, MAX(revision_no) + 1 AS next_no FROM knowledge_revisions WHERE document_id IN (${ids}) GROUP BY document_id`,
+      batch,
+    ));
+    return new Map(rows.map(row => [String(row.document_id), asNumber(row.next_no, "next revision number")]));
+  }
+
   async nextRevisionNumber(documentId: string): Promise<number> {
     const rows = await this.connection.query<DbRow[]>("SELECT COALESCE(MAX(revision_no), 0) + 1 AS next_no FROM knowledge_revisions WHERE document_id = ?", [documentId]);
     const next = asNumber(rows[0]?.next_no, "next revision number");

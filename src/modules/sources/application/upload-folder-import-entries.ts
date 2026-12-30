@@ -4,6 +4,7 @@ import { decodeUtf8Markdown, sourceFileHash } from "@/modules/sources/adapters/g
 import type { ImportDiagnostic } from "@/modules/sources/domain/import-diagnostic";
 import { importError, SourceImportError } from "@/modules/sources/domain/import-errors";
 import { DEFAULT_IMPORT_LIMITS, markdownFileTooLargeMessage, type ImportLimits } from "@/modules/sources/domain/import-limits";
+import type { ReceivedMarkdown } from "@/modules/sources/ports/import-snapshot-entry-repository";
 import type { SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
 import { translateKnownSnapshotAccessError } from "./import-snapshot-access";
 
@@ -53,11 +54,11 @@ export class UploadFolderImportEntriesService {
       if (snapshot.state !== "BUILDING") throw importError("IMPORT_SNAPSHOT_NOT_BUILDING", "Only BUILDING snapshots accept uploads.");
       if (snapshot.expiresAt.getTime() <= now.getTime()) throw importError("IMPORT_SNAPSHOT_EXPIRED", "Import snapshot has expired.");
 
-      let accepted = 0;
+      const stagedByKey = new Map((await repositories.importSnapshotEntries.findByUploadKeys(snapshot.id, [...seen])).map((entry) => [entry.uploadKey, entry]));
+      const received: ReceivedMarkdown[] = [];
       let idempotent = 0;
-      const diagnostics: ImportDiagnostic[] = [];
       for (const incoming of input.entries) {
-        const staged = await repositories.importSnapshotEntries.findByUploadKey(snapshot.id, incoming.uploadKey);
+        const staged = stagedByKey.get(incoming.uploadKey);
         if (!staged || staged.entryType !== "DOCUMENT") throw importError("UPLOAD_ENTRY_NOT_FOUND", "Upload key does not identify a Markdown manifest entry.");
         const hash = sourceFileHash(incoming.bytes);
         if (staged.uploadStatus === "RECEIVED") {
@@ -71,21 +72,20 @@ export class UploadFolderImportEntriesService {
           throw importError("UPLOAD_SIZE_MISMATCH", "Uploaded Markdown size does not match the manifest declaration.");
         }
         let rawMarkdown: string | null = null;
-        let entryDiagnostics: ImportDiagnostic[] = [];
+        let diagnostics: ImportDiagnostic[] = [];
         try {
           rawMarkdown = decodeUtf8Markdown(incoming.bytes);
         } catch (error) {
           if (!(error instanceof SourceImportError) || error.code !== "INVALID_MARKDOWN_ENCODING") throw error;
-          entryDiagnostics = [{
+          diagnostics = [{
             code: "INVALID_MARKDOWN_ENCODING", severity: "BLOCKING", sourcePath: staged.clientRelativePath,
             message: "Markdown must be valid UTF-8 or UTF-8 with BOM.",
           }];
         }
-        await repositories.importSnapshotEntries.markMarkdownReceived({ entryId: staged.id, rawMarkdown, sourceFileHash: hash, diagnostics: entryDiagnostics });
-        accepted += 1;
-        diagnostics.push(...entryDiagnostics);
+        received.push({ entryId: staged.id, rawMarkdown, sourceFileHash: hash, diagnostics });
       }
-      return { accepted, idempotent, diagnostics };
+      await repositories.importSnapshotEntries.markMarkdownReceived(received);
+      return { accepted: received.length, idempotent, diagnostics: received.flatMap((entry) => entry.diagnostics) };
     });
   }
 }

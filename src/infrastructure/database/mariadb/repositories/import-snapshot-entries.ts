@@ -1,8 +1,8 @@
 import type { ImportDiagnostic } from "@/modules/sources/domain/import-diagnostic";
 import type { FinalizedImportSnapshotEntry, ImportSnapshotEntry } from "@/modules/sources/domain/import-snapshot";
-import type { ImportSnapshotEntryRepository } from "@/modules/sources/ports/import-snapshot-entry-repository";
+import type { ImportSnapshotEntryRepository, ReceivedMarkdown } from "@/modules/sources/ports/import-snapshot-entry-repository";
 import type { DbRow, QueryConnection } from "./shared";
-import { asNullableDate, asNumber } from "./shared";
+import { asNullableDate, asNumber, caseById, insertBatches, readByIds, UPDATE_ROWS } from "./shared";
 import { insertBudget } from "../packet-limit";
 
 function parsed<T>(value: unknown, fallback: T): T {
@@ -135,11 +135,25 @@ export class MariaDbImportSnapshotEntryRepository implements ImportSnapshotEntry
     return rows[0] ? mapEntry(rows[0]) : null;
   }
 
-  async markMarkdownReceived(input: { entryId: string; rawMarkdown: string | null; sourceFileHash: string; diagnostics: ImportDiagnostic[] }): Promise<void> {
-    await this.connection.query(
-      "UPDATE source_import_snapshot_entries SET upload_status='RECEIVED', raw_markdown=?, source_file_hash=?, diagnostics=? WHERE id=?",
-      [input.rawMarkdown, input.sourceFileHash, JSON.stringify(input.diagnostics), input.entryId],
-    );
+  async findByUploadKeys(snapshotId: string, uploadKeys: readonly string[]): Promise<ImportSnapshotEntry[]> {
+    const rows = await readByIds(uploadKeys, (placeholders, batch) => this.connection.query<DbRow[]>(
+      `SELECT * FROM source_import_snapshot_entries WHERE snapshot_id=? AND upload_key IN (${placeholders})`,
+      [snapshotId, ...batch],
+    ));
+    return rows.map(mapEntry);
+  }
+
+  async markMarkdownReceived(received: readonly ReceivedMarkdown[]): Promise<void> {
+    for (const batch of insertBatches(received, ({ rawMarkdown }) => Buffer.byteLength(rawMarkdown ?? ""), UPDATE_ROWS)) {
+      const own = caseById(batch.length);
+      await this.connection.query(
+        `UPDATE source_import_snapshot_entries SET upload_status='RECEIVED', raw_markdown=${own}, source_file_hash=${own}, diagnostics=${own} WHERE id IN (${batch.map(() => "?").join(", ")})`,
+        [
+          ...batch.flatMap(({ entryId, rawMarkdown }) => [entryId, rawMarkdown]), ...batch.flatMap(({ entryId, sourceFileHash }) => [entryId, sourceFileHash]),
+          ...batch.flatMap(({ entryId, diagnostics }) => [entryId, JSON.stringify(diagnostics)]), ...batch.map(({ entryId }) => entryId),
+        ],
+      );
+    }
   }
 
   async replaceFinalizedEntries(snapshotId: string, entries: FinalizedImportSnapshotEntry[]): Promise<void> {

@@ -1,5 +1,6 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { fingerprintRevisionContent } from "@/modules/knowledge/domain/content";
+import type { KnowledgeDocument } from "@/modules/knowledge/domain/document";
 import { extractDocumentLinks, type ExtractedLink } from "@/modules/knowledge/domain/document-links";
 import {
   CrossSourceMoveError,
@@ -7,7 +8,6 @@ import {
   DocumentNotFoundError,
   FolderNotEmptyError,
   IntegrityViolationError,
-  InvalidParentError,
   InvalidSourceMappingError,
   RevisionConflictError,
   SourceEntryConflictError,
@@ -15,33 +15,23 @@ import {
   TreeNodeNotFoundError,
   ValidationError,
 } from "@/modules/knowledge/domain/errors";
-import { isRevisionContentUnchanged } from "@/modules/knowledge/domain/revision";
+import { isRevisionContentUnchanged, type KnowledgeRevision } from "@/modules/knowledge/domain/revision";
 import type { SourcePolicy } from "@/modules/knowledge/domain/source-policy";
-import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
-import type { KnowledgeDocument } from "@/modules/knowledge/domain/document";
-import type { KnowledgeRevision } from "@/modules/knowledge/domain/revision";
+import { normalizeFolderName, normalizeTreePosition } from "@/modules/knowledge/domain/tree-rules";
+import type { RevisionLinks } from "@/modules/knowledge/ports/document-link-repository";
 import type { TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
-import { normalizeFolderName, normalizeTreePosition, orderSiblingsByPosition } from "@/modules/knowledge/domain/tree-rules";
 import type {
   CreateHubDocumentInput,
   CreateRevisionInput,
   MoveTreeNodeInput,
 } from "@/modules/knowledge/application/hub-knowledge-command-service";
-import { assertActiveDocumentPlacement, assertActiveFolderAncestry } from "@/modules/knowledge/application/tree-validation";
-import {
-  placeNodeAtIndex,
-  renumberSiblingPositions,
-  requireLockedSourceNode,
-  requireSourceManagedSource,
-} from "@/modules/knowledge/application/internal/tree-transaction";
+import { assertActiveFolderAncestry } from "@/modules/knowledge/application/tree-validation";
+import { requireSourceManagedSource } from "@/modules/knowledge/application/internal/tree-transaction";
+import { batchesOf } from "@/shared/batches";
 import { uuidv7 } from "@/shared/ids/uuidv7";
+import type { SourceEntry } from "../domain/source-entry";
 import type { SourceRepositories } from "../ports/unit-of-work";
-import {
-  archiveSourceEntry,
-  createSourceEntryMapping,
-  resolveByExternalId,
-  restoreSourceEntry,
-} from "./source-entry-mapping-service";
+import { SourceTreeDraft } from "./source-tree-draft";
 
 export type SourceMappingInput = {
   sourceEntryId: string;
@@ -49,22 +39,37 @@ export type SourceMappingInput = {
   sourcePath: string;
 };
 
+type ProjectDocumentInput = CreateHubDocumentInput & { mapping: SourceMappingInput };
+type ProjectedDocument = { documentId: string; revisionId: string; treeNodeId: string };
+type ProjectedRevision = { revisionId: string; revisionNo: number; changed: boolean };
+/** `treeNodeId` is for a caller that names the folder as a parent in the same call. */
+type ProjectFolderInput = { sourceId: string; mapping: SourceMappingInput; parentId: string | null; name: string; position?: number; treeNodeId?: string };
+/** Without `to` the document comes back where it was, which must then be below active folders only. */
+type RestoreDocumentInput = { documentId: string; to?: { parentId: string | null; position: number } };
+
+/**
+ * A command for many does to its items, in order, what the same command for one does: the same
+ * checks, rows and positions, written in a few statements instead of about a dozen for each item.
+ * When it refuses one of them, the transaction must not go on.
+ */
 export interface SourceKnowledgeProjectionService {
-  projectDocument(caller: CallerContext, input: CreateHubDocumentInput & { mapping: SourceMappingInput }): Promise<{ documentId: string; revisionId: string; treeNodeId: string }>;
-  /**
-   * `projectDocument` for many documents at once, in order: the same rows, tree positions and
-   * checks, written in a few multi-row statements instead of about a dozen per document.
-   */
-  projectDocuments(caller: CallerContext, inputs: readonly (CreateHubDocumentInput & { mapping: SourceMappingInput })[]): Promise<{ documentId: string; revisionId: string; treeNodeId: string }[]>;
-  projectRevision(caller: CallerContext, input: CreateRevisionInput): Promise<{ revisionId: string; revisionNo: number; changed: boolean }>;
-  projectFolder(caller: CallerContext, input: { sourceId: string; mapping: SourceMappingInput; parentId: string | null; name: string; position?: number }): Promise<{ treeNodeId: string }>;
+  projectDocument(caller: CallerContext, input: ProjectDocumentInput): Promise<ProjectedDocument>;
+  projectDocuments(caller: CallerContext, inputs: readonly ProjectDocumentInput[]): Promise<ProjectedDocument[]>;
+  projectRevision(caller: CallerContext, input: CreateRevisionInput): Promise<ProjectedRevision>;
+  projectRevisions(caller: CallerContext, inputs: readonly CreateRevisionInput[]): Promise<ProjectedRevision[]>;
+  projectFolder(caller: CallerContext, input: ProjectFolderInput): Promise<{ treeNodeId: string }>;
+  projectFolders(caller: CallerContext, inputs: readonly ProjectFolderInput[]): Promise<{ treeNodeId: string }[]>;
   renameProjectedFolder(caller: CallerContext, input: { nodeId: string; name: string }): Promise<void>;
   archiveProjectedFolder(caller: CallerContext, nodeId: string): Promise<void>;
+  archiveProjectedFolders(caller: CallerContext, nodeIds: readonly string[]): Promise<void>;
   restoreProjectedFolder(caller: CallerContext, nodeId: string): Promise<void>;
+  restoreProjectedFolders(caller: CallerContext, nodeIds: readonly string[]): Promise<void>;
   moveProjectedNode(caller: CallerContext, input: MoveTreeNodeInput): Promise<void>;
+  moveProjectedNodes(caller: CallerContext, inputs: readonly MoveTreeNodeInput[]): Promise<void>;
   archiveProjectedDocument(caller: CallerContext, documentId: string): Promise<void>;
+  archiveProjectedDocuments(caller: CallerContext, documentIds: readonly string[]): Promise<void>;
   restoreProjectedDocument(caller: CallerContext, documentId: string): Promise<void>;
-  restoreProjectedDocumentToParent(caller: CallerContext, input: { documentId: string; newParentId: string | null; newPosition: number }): Promise<void>;
+  restoreProjectedDocuments(caller: CallerContext, inputs: readonly RestoreDocumentInput[]): Promise<void>;
 }
 
 export type BoundProjectionSource = {
@@ -73,55 +78,40 @@ export type BoundProjectionSource = {
 };
 
 /**
- * Optional per-Apply fast path (issue #9 item 17a). When the owning
- * orchestration already resolved the Source binding and hoisted the full
- * source tree on this connection, it passes both here so projection commands
- * skip their per-command `requireBoundSource` round-trip (upsertIdentity +
- * Source FOR UPDATE + Workspace guard) and their per-command full-tree
- * `listBySource` re-reads. Omitting the hints keeps the legacy path
- * byte-identical for non-import callers (2-arg `bindSourceProjection`).
+ * What an owning orchestration has already read on this connection, under the Source lock, so that
+ * its commands do not read it again (issue #9 item 17a). Without the hints, a command resolves the
+ * binding and reads the tree itself.
  *
- * `treeView`, when present, is the executor-owned MUTABLE tx-local truth:
- * every tree write a projection command performs (insert/move/updatePosition
- * /renumber/status) maintains it in memory alongside the database write, so
- * later commands never observe a stale row.
+ * With `tree`, the owner also writes the tree: a command changes the draft, writes every row but the
+ * places of nodes that already exist, and leaves those for the owner's one write of `tree.changes()`.
  */
 export type BoundProjectionHints = {
   boundPolicy?: SourcePolicy;
-  treeView?: TreeViewNode[];
+  tree?: SourceTreeDraft;
   /** Links already extracted outside the transaction; must equal extractDocumentLinks(markdown). */
   linksOf?: (markdown: string) => ExtractedLink[];
 };
 
-function requireBoundDocumentSource(existingSourceId: string, bound: BoundProjectionSource): void {
-  if (existingSourceId !== bound.id) throw new DocumentNotFoundError();
-}
-
-function requireBoundTreeSource(routingSourceId: string | undefined, bound: BoundProjectionSource): string {
-  if (!routingSourceId || routingSourceId !== bound.id) throw new TreeNodeNotFoundError();
-  return routingSourceId;
-}
+/**
+ * Documents revised at a time, and the characters of their new texts. The texts they have now, about
+ * as long, are read to compare, and a Source can hold 256 MiB of them.
+ */
+const REVISIONS_AT_ONCE = 200;
+const CHARACTERS_AT_ONCE = 16 * 1024 * 1024;
 
 async function requireBoundSource(
   repositories: SourceRepositories,
   caller: CallerContext,
   bound: BoundProjectionSource,
   hints?: BoundProjectionHints,
-): Promise<SourcePolicy> {
+): Promise<void> {
   // Hoisted fast path: the binding was already resolved once per Apply on
   // this connection under the Source X-lock. Only the cheap in-memory
   // workspaceId equality check repeats per command (no DB, no new locks).
-  if (hints?.boundPolicy) {
-    if (hints.boundPolicy.workspaceId !== bound.workspaceId || hints.boundPolicy.id !== bound.id) {
-      throw new InvalidSourceMappingError("Bound source workspace changed during projection.");
-    }
-    return hints.boundPolicy;
-  }
-  const source = await requireSourceManagedSource(repositories, caller, bound.id);
-  if (source.workspaceId !== bound.workspaceId) {
+  const source = hints?.boundPolicy ?? await requireSourceManagedSource(repositories, caller, bound.id);
+  if (source.workspaceId !== bound.workspaceId || source.id !== bound.id) {
     throw new InvalidSourceMappingError("Bound source workspace changed during projection.");
   }
-  return source;
 }
 
 function requireMapping(mapping: SourceMappingInput): void {
@@ -132,13 +122,13 @@ function requireMapping(mapping: SourceMappingInput): void {
   }
 }
 
-async function requireUniqueExternalId(
-  repositories: SourceRepositories,
-  sourceId: string,
-  externalId: string | null,
-): Promise<void> {
-  if (externalId === null) return;
-  if (await resolveByExternalId(repositories, sourceId, externalId)) throw new SourceEntryConflictError();
+/** The SourceEntry that maps a new node. */
+function entryOf(node: TreeViewNode, mapping: SourceMappingInput, contentHash: string | null, seenAt: Date): SourceEntry {
+  return {
+    id: mapping.sourceEntryId, sourceId: node.sourceId, externalId: mapping.externalId, sourcePath: mapping.sourcePath,
+    entryType: node.nodeType, contentHash, documentId: node.documentId, treeNodeId: node.id, status: "ACTIVE",
+    updatedBy: node.updatedBy, archivedBy: null, archivedAt: null, firstSeenAt: seenAt, lastSeenAt: seenAt,
+  };
 }
 
 /**
@@ -154,437 +144,298 @@ async function requireUniqueExternalId(
  * ownership, lifecycle, and transaction-scoped Workspace access on this
  * connection before writing. Projected objects and their SourceEntry mapping
  * are created in the same transaction from a preallocated sourceEntryId that
- * needs no preexisting committed row; each create returns only after the
- * mapping row is readable with all invariants holding.
+ * needs no preexisting committed row.
+ *
+ * The Source row stays locked for the whole transaction, and every writer of
+ * its tree and documents takes that lock first. So the tree is read once, and
+ * a node has no lock of its own.
  */
 export function bindSourceProjection(
   repositories: SourceRepositories,
   bound: BoundProjectionSource,
   hints?: BoundProjectionHints,
 ): SourceKnowledgeProjectionService {
-  async function archiveLinkedDocumentEntry(caller: CallerContext, documentId: string): Promise<void> {
-    const linked = await repositories.entries.findByDocumentId(documentId);
-    if (linked && linked.sourceId === bound.id) {
-      await archiveSourceEntry(repositories, caller, bound.id, linked.id);
+  const linksOf = hints?.linksOf ?? extractDocumentLinks;
+
+  /** Runs a command on the owner's draft, or on one of its own whose places it then writes. */
+  async function onTree<T>(caller: CallerContext, command: (tree: SourceTreeDraft) => Promise<T>): Promise<T> {
+    await requireBoundSource(repositories, caller, bound, hints);
+    if (hints?.tree) return command(hints.tree);
+    const tree = new SourceTreeDraft(await repositories.tree.listBySource(bound.id));
+    const result = await command(tree);
+    await repositories.tree.updatePlacements(tree.changes(), caller.identity.id);
+    return result;
+  }
+
+  function requireNode(tree: SourceTreeDraft, nodeId: string): TreeViewNode {
+    const node = tree.nodes.get(nodeId);
+    if (!node) throw new TreeNodeNotFoundError("Tree node was not found in this source.");
+    return node;
+  }
+
+  async function requireNodeOfDocument(tree: SourceTreeDraft, documentId: string): Promise<TreeViewNode> {
+    const node = tree.nodeOfDocument(documentId);
+    if (node) return node;
+    const document = await repositories.documents.findById(documentId);
+    throw document?.sourceId === bound.id ? new TreeNodeNotFoundError("Document tree node was not found.") : new DocumentNotFoundError();
+  }
+
+  /** Refuses a folder that is archived, or that lies below an archived one; the top of the Source is always fine. */
+  async function requireActiveFolder(tree: SourceTreeDraft, folderId: string | null): Promise<void> {
+    if (folderId !== null) await assertActiveFolderAncestry(repositories, bound.id, folderId, tree.nodes);
+  }
+
+  /** An external id names one entry of the Source, archived ones included. */
+  async function requireUnusedExternalIds(inputs: readonly { mapping: SourceMappingInput }[]): Promise<void> {
+    const externalIds = inputs.flatMap(({ mapping }) => mapping.externalId ?? []);
+    const repeated = new Set(externalIds).size !== externalIds.length;
+    if (repeated || (await repositories.entries.findByExternalIds(bound.id, externalIds)).length > 0) throw new SourceEntryConflictError();
+  }
+
+  async function move(tree: SourceTreeDraft, node: TreeViewNode, parentId: string | null, position: number): Promise<void> {
+    if (parentId !== null) {
+      if (parentId === node.id) throw new TreeCycleError();
+      if (!tree.nodes.has(parentId) && await repositories.tree.findById(parentId)) throw new CrossSourceMoveError();
+      await requireActiveFolder(tree, parentId);
+      if (tree.isWithin(parentId, node.id)) throw new TreeCycleError();
     }
+    tree.place(node, parentId, position);
   }
 
-  async function restoreLinkedDocumentEntry(caller: CallerContext, documentId: string): Promise<void> {
-    const linked = await repositories.entries.findByDocumentId(documentId);
-    if (linked && linked.sourceId === bound.id) {
-      await restoreSourceEntry(repositories, caller, bound.id, linked.id);
-    }
+  /** Writes the status that nodes of the draft now have, to them, their documents and their entries. */
+  async function writeStatus(caller: CallerContext, nodes: readonly TreeViewNode[], status: "ACTIVE" | "ARCHIVED"): Promise<void> {
+    const actor = caller.identity.id;
+    const nodeIds = nodes.map((node) => node.id);
+    await repositories.documents.updateStatuses(nodes.flatMap((node) => node.documentId ?? []), status, actor);
+    await repositories.tree.updateStatuses(nodeIds, status, actor);
+    await repositories.entries.updateStatuses(bound.id, nodeIds, status, actor, new Date());
   }
 
-  function syncViewNode(nodeId: string, patch: Partial<Pick<TreeViewNode, "parentId" | "position" | "status" | "name">>): void {
-    const node = hints?.treeView?.find((candidate) => candidate.id === nodeId);
-    if (node) Object.assign(node, patch);
-  }
-
-  function syncViewDocumentStatus(documentId: string, status: "ACTIVE" | "ARCHIVED"): void {
-    const node = hints?.treeView?.find((candidate) => candidate.documentId === documentId);
-    if (node) {
-      node.status = status;
-      node.documentStatus = status;
-    }
-  }
-
-  function syncViewCurrentRevision(documentId: string, revisionId: string): void {
-    const node = hints?.treeView?.find((candidate) => candidate.documentId === documentId);
-    if (node) node.currentRevisionId = revisionId;
-  }
-
-  function pushViewNode(node: TreeViewNode): void {
-    hints?.treeView?.push(node);
-  }
-
-  function viewNodeById(nodeId: string): TreeViewNode | undefined {
-    return hints?.treeView?.find((candidate) => candidate.id === nodeId);
-  }
-
-  async function treeNodeById(nodeId: string): Promise<KnowledgeTreeNode | null> {
-    return viewNodeById(nodeId) ?? (await repositories.tree.findById(nodeId));
-  }
-
-  async function treeNodesBySource(sourceId: string): Promise<readonly TreeViewNode[]> {
-    return hints?.treeView ?? (await repositories.tree.listBySource(sourceId));
-  }
-
-  async function moveNodeToParent(
-    caller: CallerContext,
-    source: SourcePolicy,
-    nodeId: string,
-    newParentId: string | null,
-    newPosition: number,
-  ): Promise<void> {
-    const node = await requireLockedSourceNode(repositories, source.id, nodeId);
-    const previousParentId = node.parentId;
-    if (newParentId !== null) {
-      if (newParentId === node.id) throw new TreeCycleError();
-      const parent = await repositories.tree.lockById(newParentId);
-      if (!parent) throw new TreeNodeNotFoundError("Parent folder was not found.");
-      if (parent.sourceId !== source.id) throw new CrossSourceMoveError();
-      if (parent.nodeType !== "FOLDER" || parent.status !== "ACTIVE") throw new InvalidParentError();
-      await assertActiveFolderAncestry(repositories, source.id, parent.id, hints?.treeView);
-      if (await repositories.tree.hasDescendant(node.id, parent.id)) throw new TreeCycleError();
-    }
-    await repositories.tree.updateParent(node.id, newParentId, caller.identity.id);
-    syncViewNode(node.id, { parentId: newParentId });
-    await placeNodeAtIndex(repositories, source.id, node.id, newParentId, newPosition, caller.identity.id, hints?.treeView);
-    if (previousParentId !== newParentId) {
-      await renumberSiblingPositions(repositories, source.id, previousParentId, caller.identity.id, hints?.treeView);
-    }
-  }
-
-  async function archiveLinkedFolderEntry(caller: CallerContext, treeNodeId: string): Promise<void> {
-    const linked = await repositories.entries.findByTreeNodeId(treeNodeId);
-    if (linked && linked.sourceId === bound.id) {
-      await archiveSourceEntry(repositories, caller, bound.id, linked.id);
-    }
-  }
-
-  async function restoreLinkedFolderEntry(caller: CallerContext, treeNodeId: string): Promise<void> {
-    const linked = await repositories.entries.findByTreeNodeId(treeNodeId);
-    if (linked && linked.sourceId === bound.id) {
-      await restoreSourceEntry(repositories, caller, bound.id, linked.id);
-    }
-  }
-
-  return {
-    async projectDocument(caller, input) {
-      if (input.sourceId !== bound.id) {
-        throw new InvalidSourceMappingError("Projected documents must target the bound authorized source.");
-      }
-      requireMapping(input.mapping);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      await requireUniqueExternalId(repositories, source.id, input.mapping.externalId);
-      const position = input.position === undefined ? undefined : normalizeTreePosition(input.position);
-      if (input.parentId !== null) await assertActiveFolderAncestry(repositories, source.id, input.parentId, hints?.treeView);
-      const siblings = (await treeNodesBySource(source.id)).filter((node) => node.parentId === input.parentId);
-      const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
+  async function revise(caller: CallerContext, inputs: readonly CreateRevisionInput[]): Promise<ProjectedRevision[]> {
+    const documents = new Map((await repositories.documents.lockInSource(bound.id, inputs.map((input) => input.documentId))).map((document) => [document.id, document]));
+    const currentIds = [...documents.values()].flatMap((document) => document.currentRevisionId ?? []);
+    const current = new Map((await repositories.revisions.findByIds(currentIds)).map((revision) => [revision.documentId, revision]));
+    const nextNumbers = await repositories.revisions.nextRevisionNumbers([...documents.keys()]);
+    const createdAt = new Date();
+    const added: KnowledgeRevision[] = [];
+    const results = inputs.map((input) => {
+      const document = documents.get(input.documentId);
+      if (!document) throw new DocumentNotFoundError();
+      if (document.status !== "ACTIVE") throw new DocumentArchivedError();
+      const before = current.get(document.id);
+      if (!before) throw new IntegrityViolationError("Document current revision is missing.");
+      if (before.id !== input.expectedCurrentRevisionId) throw new RevisionConflictError();
+      if (isRevisionContentUnchanged(before, input)) return { revisionId: before.id, revisionNo: before.revisionNo, changed: false };
       const { normalized: content, contentHash } = fingerprintRevisionContent(input);
-      const now = new Date();
-      const documentId = uuidv7();
-      const revisionId = uuidv7();
-      const treeNodeId = uuidv7();
-      await repositories.documents.insertDraft({
-        id: documentId, sourceId: source.id, currentRevisionId: null, status: "ACTIVE",
-        createdBy: caller.identity.id, updatedBy: caller.identity.id,
-        archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
-      });
-      await repositories.revisions.insert({
-        id: revisionId, documentId, revisionNo: 1, ...content,
-        contentHash, createdBy: caller.identity.id, createdAt: now,
-      });
-      await repositories.documents.setCurrentRevision(documentId, revisionId, caller.identity.id);
-      await repositories.links.replaceForDocument({ documentId, revisionId, links: (hints?.linksOf ?? extractDocumentLinks)(content.markdown) });
-      const insertedNode: KnowledgeTreeNode = {
-        id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "DOCUMENT",
-        name: null, documentId, position: index, status: "ACTIVE",
-        updatedBy: caller.identity.id, archivedBy: null, archivedAt: null,
-      };
-      await repositories.tree.insert(insertedNode);
-      pushViewNode({ ...insertedNode, title: content.title, documentStatus: "ACTIVE", currentRevisionId: revisionId });
-      await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, index, caller.identity.id, hints?.treeView);
-      await repositories.documents.assertComplete(documentId);
-      await createSourceEntryMapping(repositories, caller, source.id, {
-        sourceEntryId: input.mapping.sourceEntryId,
-        externalId: input.mapping.externalId,
-        sourcePath: input.mapping.sourcePath,
-        entryType: "DOCUMENT",
-        contentHash,
-        documentId,
-        treeNodeId,
-      });
-      const stored = await repositories.entries.findById(input.mapping.sourceEntryId);
-      if (!stored || stored.documentId !== documentId || stored.treeNodeId !== treeNodeId) {
-        throw new InvalidSourceMappingError("Projected document mapping is incomplete.");
-      }
-      return { documentId, revisionId, treeNodeId };
-    },
+      const revision = { id: uuidv7(), documentId: document.id, revisionNo: nextNumbers.get(document.id)!, ...content, contentHash, createdBy: caller.identity.id, createdAt };
+      // The document's current one from here on, so another input for it conflicts.
+      current.set(document.id, revision);
+      added.push(revision);
+      return { revisionId: revision.id, revisionNo: revision.revisionNo, changed: true };
+    });
+    await writeRevisions(caller, added);
+    return results;
+  }
 
+  /** Stores revisions as the current ones of their documents, and what they link to as those documents' links. */
+  async function writeRevisions(caller: CallerContext, revisions: readonly KnowledgeRevision[]): Promise<void> {
+    const links: RevisionLinks[] = revisions.map(({ id, documentId, markdown }) => ({ documentId, revisionId: id, links: linksOf(markdown) }));
+    await repositories.revisions.insertMany(revisions);
+    await repositories.documents.setCurrentRevisions(links, caller.identity.id);
+    await repositories.links.replaceForDocuments(links);
+    await repositories.documents.assertCompleteMany(links.map(({ documentId }) => documentId));
+    for (const { id, documentId, title } of revisions) {
+      const node = hints?.tree?.nodeOfDocument(documentId);
+      if (node) Object.assign(node, { currentRevisionId: id, title });
+    }
+  }
+
+  const commands: SourceKnowledgeProjectionService = {
+    projectDocument: async (caller, input) => (await commands.projectDocuments(caller, [input]))[0],
     async projectDocuments(caller, inputs) {
-      if (inputs.length === 0) return [];
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const view = hints?.treeView ?? [...(await repositories.tree.listBySource(source.id))];
-      const now = new Date();
-      const actor = caller.identity.id;
-      const documents: KnowledgeDocument[] = [];
-      const revisions: KnowledgeRevision[] = [];
-      const indexed: { documentId: string; revisionId: string; links: ExtractedLink[] }[] = [];
-      const nodes: KnowledgeTreeNode[] = [];
-      const entries: Parameters<SourceRepositories["entries"]["insert"]>[0][] = [];
-      const created = new Set<string>();
-      const externalIds = new Set<string>();
-      const checkedParents = new Set<string>();
-      // Each parent's children in position order, kept as placeNodeAtIndex would leave them.
-      const childrenOf = new Map<string | null, TreeViewNode[]>();
-      const originalPositions = new Map<string, number>();
-      const children = (parentId: string | null) => {
-        let ordered = childrenOf.get(parentId);
-        if (!ordered) {
-          ordered = orderSiblingsByPosition(view.filter((node) => node.parentId === parentId));
-          for (const node of ordered) originalPositions.set(node.id, node.position);
-          childrenOf.set(parentId, ordered);
-        }
-        return ordered;
-      };
-      const results: { documentId: string; revisionId: string; treeNodeId: string }[] = [];
-
       for (const input of inputs) {
         if (input.sourceId !== bound.id) throw new InvalidSourceMappingError("Projected documents must target the bound authorized source.");
         requireMapping(input.mapping);
-        if (input.mapping.externalId !== null) {
-          if (externalIds.has(input.mapping.externalId)) throw new SourceEntryConflictError();
-          externalIds.add(input.mapping.externalId);
-          await requireUniqueExternalId(repositories, source.id, input.mapping.externalId);
-        }
-        if (input.parentId !== null && !checkedParents.has(input.parentId)) {
-          await assertActiveFolderAncestry(repositories, source.id, input.parentId, view);
-          checkedParents.add(input.parentId);
-        }
-        const siblings = children(input.parentId);
-        const position = input.position === undefined ? undefined : normalizeTreePosition(input.position);
-        const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
-        const { normalized: content, contentHash } = fingerprintRevisionContent(input);
-        const documentId = uuidv7();
-        const revisionId = uuidv7();
-        const treeNodeId = uuidv7();
-        documents.push({
-          id: documentId, sourceId: source.id, currentRevisionId: null, status: "ACTIVE",
-          createdBy: actor, updatedBy: actor, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
-        });
-        revisions.push({ id: revisionId, documentId, revisionNo: 1, ...content, contentHash, createdBy: actor, createdAt: now });
-        indexed.push({ documentId, revisionId, links: (hints?.linksOf ?? extractDocumentLinks)(content.markdown) });
-        const node: TreeViewNode = {
-          id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "DOCUMENT",
-          name: null, documentId, position: index, status: "ACTIVE",
-          updatedBy: actor, archivedBy: null, archivedAt: null,
-          title: content.title, documentStatus: "ACTIVE", currentRevisionId: revisionId,
-        };
-        pushViewNode(node);
-        if (!hints?.treeView) view.push(node);
-        siblings.splice(index, 0, node);
-        for (const [at, sibling] of siblings.entries()) sibling.position = at;
-        created.add(treeNodeId);
-        nodes.push(node);
-        entries.push({
-          id: input.mapping.sourceEntryId, sourceId: source.id, externalId: input.mapping.externalId,
-          sourcePath: input.mapping.sourcePath, entryType: "DOCUMENT", contentHash, documentId, treeNodeId,
-          status: "ACTIVE", updatedBy: actor, archivedBy: null, archivedAt: null, firstSeenAt: now, lastSeenAt: now,
-        });
-        results.push({ documentId, revisionId, treeNodeId });
       }
+      if (inputs.length === 0) return [];
+      return onTree(caller, async (tree) => {
+        await requireUnusedExternalIds(inputs);
+        for (const parentId of new Set(inputs.map((input) => input.parentId))) await requireActiveFolder(tree, parentId);
+        const actor = caller.identity.id;
+        const now = new Date();
+        const documents: KnowledgeDocument[] = [];
+        const revisions: KnowledgeRevision[] = [];
+        const nodes: TreeViewNode[] = [];
+        const entries: SourceEntry[] = [];
+        const results = inputs.map((input) => {
+          const position = input.position === undefined ? undefined : normalizeTreePosition(input.position);
+          const { normalized: content, contentHash } = fingerprintRevisionContent(input);
+          const created = { documentId: uuidv7(), revisionId: uuidv7(), treeNodeId: uuidv7() };
+          documents.push({
+            id: created.documentId, sourceId: bound.id, currentRevisionId: null, status: "ACTIVE",
+            createdBy: actor, updatedBy: actor, archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now,
+          });
+          revisions.push({ id: created.revisionId, documentId: created.documentId, revisionNo: 1, ...content, contentHash, createdBy: actor, createdAt: now });
+          const node: TreeViewNode = {
+            id: created.treeNodeId, sourceId: bound.id, parentId: input.parentId, nodeType: "DOCUMENT",
+            name: null, documentId: created.documentId, position: 0, status: "ACTIVE",
+            updatedBy: actor, archivedBy: null, archivedAt: null,
+            title: content.title, documentStatus: "ACTIVE", currentRevisionId: created.revisionId,
+          };
+          tree.add(node, position);
+          nodes.push(node);
+          entries.push(entryOf(node, input.mapping, contentHash, now));
+          return created;
+        });
+        // Each row after the rows it points at. The nodes' places are final: all of them are in the draft by now.
+        await repositories.documents.insertDrafts(documents);
+        await writeRevisions(caller, revisions);
+        await repositories.tree.insertMany(nodes);
+        tree.markStored(nodes);
+        await repositories.entries.insertMany(entries);
+        return results;
+      });
+    },
 
-      // The same rows projectDocument writes, children after the rows they point at.
-      await repositories.documents.insertDrafts(documents);
-      await repositories.revisions.insertMany(revisions);
-      await repositories.documents.setFirstRevisions(documents.map((document) => document.id), actor);
-      await repositories.links.indexNewDocuments(indexed);
-      // The view's own nodes: their positions are already final after every insert above.
-      await repositories.tree.insertMany(nodes);
-      // Existing siblings shifted to make room, as placeNodeAtIndex would have moved them.
-      const shifted = [...childrenOf.values()].flat()
-        .filter((sibling) => !created.has(sibling.id) && sibling.position !== originalPositions.get(sibling.id))
-        .map((sibling) => ({ nodeId: sibling.id, position: sibling.position }));
-      if (shifted.length > 0) await repositories.tree.updatePositions(shifted, actor);
-      await repositories.documents.assertCompleteMany(documents.map((document) => document.id));
-      await repositories.entries.insertMany(entries);
+    projectRevision: async (caller, input) => (await commands.projectRevisions(caller, [input]))[0],
+    async projectRevisions(caller, inputs) {
+      if (inputs.length === 0) return [];
+      await requireBoundSource(repositories, caller, bound, hints);
+      const results: ProjectedRevision[] = [];
+      for (const batch of batchesOf(inputs, REVISIONS_AT_ONCE, (input) => input.markdown.length, CHARACTERS_AT_ONCE)) {
+        results.push(...await revise(caller, batch));
+      }
       return results;
     },
 
-    async projectRevision(caller, input) {
-      const existing = await repositories.documents.findById(input.documentId);
-      if (!existing) throw new DocumentNotFoundError();
-      requireBoundDocumentSource(existing.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const document = await repositories.documents.lockById(input.documentId);
-      if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
-      if (document.status !== "ACTIVE") throw new DocumentArchivedError();
-      const current = await repositories.revisions.findCurrent(document.id);
-      if (!current) throw new IntegrityViolationError("Document current revision is missing.");
-      if (current.id !== input.expectedCurrentRevisionId) throw new RevisionConflictError();
-      if (isRevisionContentUnchanged(current, input)) {
-        return { revisionId: current.id, revisionNo: current.revisionNo, changed: false };
+    projectFolder: async (caller, input) => (await commands.projectFolders(caller, [input]))[0],
+    async projectFolders(caller, inputs) {
+      for (const input of inputs) {
+        if (input.sourceId !== bound.id) throw new InvalidSourceMappingError("Projected folders must target the bound authorized source.");
+        requireMapping(input.mapping);
       }
-      const { normalized: content, contentHash } = fingerprintRevisionContent(input);
-      const revisionId = uuidv7();
-      const revisionNo = await repositories.revisions.nextRevisionNumber(document.id);
-      await repositories.revisions.insert({
-        id: revisionId, documentId: document.id, revisionNo, ...content,
-        contentHash, createdBy: caller.identity.id, createdAt: new Date(),
-      });
-      await repositories.documents.setCurrentRevision(document.id, revisionId, caller.identity.id);
-      await repositories.links.replaceForDocument({ documentId: document.id, revisionId, links: (hints?.linksOf ?? extractDocumentLinks)(content.markdown) });
-      syncViewCurrentRevision(document.id, revisionId);
-      await repositories.documents.assertComplete(document.id);
-      return { revisionId, revisionNo, changed: true };
-    },
-
-    async projectFolder(caller, input) {
-      if (input.sourceId !== bound.id) {
-        throw new InvalidSourceMappingError("Projected folders must target the bound authorized source.");
-      }
-      requireMapping(input.mapping);
-      const name = normalizeFolderName(input.name);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      await requireUniqueExternalId(repositories, source.id, input.mapping.externalId);
-      if (input.parentId !== null) {
-        const parent = await repositories.tree.lockById(input.parentId);
-        if (!parent) throw new TreeNodeNotFoundError("Parent folder was not found.");
-        if (parent.sourceId !== source.id || parent.nodeType !== "FOLDER" || parent.status !== "ACTIVE") {
-          throw new InvalidParentError();
+      if (inputs.length === 0) return [];
+      return onTree(caller, async (tree) => {
+        await requireUnusedExternalIds(inputs);
+        const now = new Date();
+        const nodes: TreeViewNode[] = [];
+        const entries: SourceEntry[] = [];
+        for (const input of inputs) {
+          // Checked as each is added: its parent may be the one before it.
+          await requireActiveFolder(tree, input.parentId);
+          const node: TreeViewNode = {
+            id: input.treeNodeId ?? uuidv7(), sourceId: bound.id, parentId: input.parentId, nodeType: "FOLDER",
+            name: normalizeFolderName(input.name), documentId: null, position: 0, status: "ACTIVE",
+            updatedBy: caller.identity.id, archivedBy: null, archivedAt: null,
+            title: null, documentStatus: null, currentRevisionId: null,
+          };
+          tree.add(node, input.position === undefined ? undefined : normalizeTreePosition(input.position));
+          nodes.push(node);
+          entries.push(entryOf(node, input.mapping, null, now));
         }
-        await assertActiveFolderAncestry(repositories, source.id, parent.id, hints?.treeView);
-      }
-      const siblings = (await treeNodesBySource(source.id)).filter((node) => node.parentId === input.parentId);
-      const position = input.position === undefined ? siblings.length : Math.min(normalizeTreePosition(input.position), siblings.length);
-      const treeNodeId = uuidv7();
-      const insertedNode: KnowledgeTreeNode = {
-        id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "FOLDER",
-        name, documentId: null, position, status: "ACTIVE",
-        updatedBy: caller.identity.id, archivedBy: null, archivedAt: null,
-      };
-      await repositories.tree.insert(insertedNode);
-      pushViewNode({ ...insertedNode, title: name, documentStatus: null, currentRevisionId: null });
-      await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, position, caller.identity.id, hints?.treeView);
-      await createSourceEntryMapping(repositories, caller, source.id, {
-        sourceEntryId: input.mapping.sourceEntryId,
-        externalId: input.mapping.externalId,
-        sourcePath: input.mapping.sourcePath,
-        entryType: "FOLDER",
-        contentHash: null,
-        documentId: null,
-        treeNodeId,
+        await repositories.tree.insertMany(nodes);
+        tree.markStored(nodes);
+        await repositories.entries.insertMany(entries);
+        return nodes.map((node) => ({ treeNodeId: node.id }));
       });
-      const stored = await repositories.entries.findById(input.mapping.sourceEntryId);
-      if (!stored || stored.treeNodeId !== treeNodeId || stored.documentId !== null) {
-        throw new InvalidSourceMappingError("Projected folder mapping is incomplete.");
-      }
-      return { treeNodeId };
     },
 
     async renameProjectedFolder(caller, input) {
-      const routing = await treeNodeById(input.nodeId);
-      requireBoundTreeSource(routing?.sourceId, bound);
       const name = normalizeFolderName(input.name);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const node = await requireLockedSourceNode(repositories, source.id, input.nodeId);
-      if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be renamed.");
-      if (node.status !== "ACTIVE") throw new ValidationError("Archived folders cannot be renamed.");
-      if (node.parentId) await assertActiveFolderAncestry(repositories, source.id, node.parentId, hints?.treeView);
-      await repositories.tree.updateName(node.id, name, caller.identity.id);
-      syncViewNode(node.id, { name });
-      const linked = await repositories.entries.findByTreeNodeId(node.id);
-      if (linked && linked.sourceId === source.id) {
-        await repositories.entries.update({ ...linked, updatedBy: caller.identity.id, lastSeenAt: new Date() });
-      }
+      await onTree(caller, async (tree) => {
+        const node = requireNode(tree, input.nodeId);
+        if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be renamed.");
+        if (node.status !== "ACTIVE") throw new ValidationError("Archived folders cannot be renamed.");
+        await requireActiveFolder(tree, node.parentId);
+        await repositories.tree.updateName(node.id, name, caller.identity.id);
+        node.name = name;
+        const linked = await repositories.entries.findByTreeNodeId(node.id);
+        if (linked && linked.sourceId === bound.id) {
+          await repositories.entries.update({ ...linked, updatedBy: caller.identity.id, lastSeenAt: new Date() });
+        }
+      });
     },
 
-    async archiveProjectedFolder(caller, nodeId) {
-      const routing = await treeNodeById(nodeId);
-      requireBoundTreeSource(routing?.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const node = await requireLockedSourceNode(repositories, source.id, nodeId);
-      if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be archived.");
-      if (node.status === "ARCHIVED") return;
-      if (node.parentId) await assertActiveFolderAncestry(repositories, source.id, node.parentId, hints?.treeView);
-      const nodes = await treeNodesBySource(source.id);
-      if (nodes.some((candidate) => candidate.parentId === node.id && candidate.status === "ACTIVE")) {
-        throw new FolderNotEmptyError();
-      }
-      await repositories.tree.updateStatus(node.id, "ARCHIVED", caller.identity.id);
-      syncViewNode(node.id, { status: "ARCHIVED" });
-      await archiveLinkedFolderEntry(caller, node.id);
+    archiveProjectedFolder: (caller, nodeId) => commands.archiveProjectedFolders(caller, [nodeId]),
+    async archiveProjectedFolders(caller, nodeIds) {
+      if (nodeIds.length === 0) return;
+      await onTree(caller, async (tree) => {
+        const archived: TreeViewNode[] = [];
+        for (const nodeId of nodeIds) {
+          const node = requireNode(tree, nodeId);
+          if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be archived.");
+          if (node.status === "ARCHIVED") continue;
+          await requireActiveFolder(tree, node.parentId);
+          if (tree.children(node.id).some((child) => child.status === "ACTIVE")) throw new FolderNotEmptyError();
+          node.status = "ARCHIVED";
+          archived.push(node);
+        }
+        await writeStatus(caller, archived, "ARCHIVED");
+      });
     },
 
-    async restoreProjectedFolder(caller, nodeId) {
-      const routing = await treeNodeById(nodeId);
-      requireBoundTreeSource(routing?.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const node = await requireLockedSourceNode(repositories, source.id, nodeId);
-      if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be restored.");
-      if (node.status === "ACTIVE") return;
-      if (node.parentId) await assertActiveFolderAncestry(repositories, source.id, node.parentId, hints?.treeView);
-      await repositories.tree.updateStatus(node.id, "ACTIVE", caller.identity.id);
-      syncViewNode(node.id, { status: "ACTIVE" });
-      await restoreLinkedFolderEntry(caller, node.id);
+    restoreProjectedFolder: (caller, nodeId) => commands.restoreProjectedFolders(caller, [nodeId]),
+    async restoreProjectedFolders(caller, nodeIds) {
+      if (nodeIds.length === 0) return;
+      await onTree(caller, async (tree) => {
+        const restored: TreeViewNode[] = [];
+        for (const nodeId of nodeIds) {
+          const node = requireNode(tree, nodeId);
+          if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be restored.");
+          if (node.status === "ACTIVE") continue;
+          await requireActiveFolder(tree, node.parentId);
+          node.status = "ACTIVE";
+          restored.push(node);
+        }
+        await writeStatus(caller, restored, "ACTIVE");
+      });
     },
 
-    async moveProjectedNode(caller, input) {
-      const newPosition = normalizeTreePosition(input.newPosition);
-      const routing = await treeNodeById(input.nodeId);
-      requireBoundTreeSource(routing?.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const node = await requireLockedSourceNode(repositories, source.id, input.nodeId);
-      if (node.status !== "ACTIVE") throw new ValidationError("Archived tree nodes cannot be moved.");
-      await moveNodeToParent(caller, source, node.id, input.newParentId, newPosition);
+    moveProjectedNode: (caller, input) => commands.moveProjectedNodes(caller, [input]),
+    async moveProjectedNodes(caller, inputs) {
+      if (inputs.length === 0) return;
+      await onTree(caller, async (tree) => {
+        for (const { nodeId, newParentId, newPosition } of inputs) {
+          const node = requireNode(tree, nodeId);
+          if (node.status !== "ACTIVE") throw new ValidationError("Archived tree nodes cannot be moved.");
+          await move(tree, node, newParentId, normalizeTreePosition(newPosition));
+        }
+      });
     },
 
-    async archiveProjectedDocument(caller, documentId) {
-      const existing = await repositories.documents.findById(documentId);
-      if (!existing) throw new DocumentNotFoundError();
-      requireBoundDocumentSource(existing.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const document = await repositories.documents.lockById(documentId);
-      if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
-      if (document.status === "ARCHIVED") return;
-      const nodes = await treeNodesBySource(source.id);
-      const node = nodes.find((candidate) => candidate.documentId === document.id);
-      if (!node) throw new TreeNodeNotFoundError("Document tree node was not found.");
-      await requireLockedSourceNode(repositories, source.id, node.id);
-      await repositories.documents.updateStatus(document.id, "ARCHIVED", caller.identity.id);
-      await repositories.tree.updateStatusForDocument(document.id, "ARCHIVED", caller.identity.id);
-      syncViewDocumentStatus(document.id, "ARCHIVED");
-      await archiveLinkedDocumentEntry(caller, document.id);
+    archiveProjectedDocument: (caller, documentId) => commands.archiveProjectedDocuments(caller, [documentId]),
+    async archiveProjectedDocuments(caller, documentIds) {
+      if (documentIds.length === 0) return;
+      await onTree(caller, async (tree) => {
+        const archived: TreeViewNode[] = [];
+        for (const documentId of documentIds) {
+          const node = await requireNodeOfDocument(tree, documentId);
+          if (node.documentStatus === "ARCHIVED") continue;
+          node.status = node.documentStatus = "ARCHIVED";
+          archived.push(node);
+        }
+        await writeStatus(caller, archived, "ARCHIVED");
+      });
     },
 
-    async restoreProjectedDocument(caller, documentId) {
-      const existing = await repositories.documents.findById(documentId);
-      if (!existing) throw new DocumentNotFoundError();
-      requireBoundDocumentSource(existing.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const document = await repositories.documents.lockById(existing.id);
-      if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
-      if (document.status === "ACTIVE") return;
-      const nodes = await treeNodesBySource(source.id);
-      const node = nodes.find((candidate) => candidate.documentId === document.id);
-      if (!node) throw new TreeNodeNotFoundError("Document tree node was not found.");
-      await requireLockedSourceNode(repositories, source.id, node.id);
-      await assertActiveDocumentPlacement(repositories, source.id, document.id, hints?.treeView);
-      await repositories.documents.updateStatus(document.id, "ACTIVE", caller.identity.id);
-      await repositories.tree.updateStatusForDocument(document.id, "ACTIVE", caller.identity.id);
-      syncViewDocumentStatus(document.id, "ACTIVE");
-      await restoreLinkedDocumentEntry(caller, document.id);
-    },
-
-    async restoreProjectedDocumentToParent(caller, input) {
-      const existing = await repositories.documents.findById(input.documentId);
-      if (!existing) throw new DocumentNotFoundError();
-      requireBoundDocumentSource(existing.sourceId, bound);
-      const source = await requireBoundSource(repositories, caller, bound, hints);
-      const document = await repositories.documents.lockById(existing.id);
-      if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
-      if (document.status === "ACTIVE") {
-        const nodes = await treeNodesBySource(source.id);
-        const activeNode = nodes.find((candidate) => candidate.documentId === document.id);
-        if (!activeNode) throw new TreeNodeNotFoundError("Document tree node was not found.");
-        await requireLockedSourceNode(repositories, source.id, activeNode.id);
-        await moveNodeToParent(caller, source, activeNode.id, input.newParentId, normalizeTreePosition(input.newPosition));
-        return;
-      }
-      const nodes = await treeNodesBySource(source.id);
-      const node = nodes.find((candidate) => candidate.documentId === document.id);
-      if (!node) throw new TreeNodeNotFoundError("Document tree node was not found.");
-      await requireLockedSourceNode(repositories, source.id, node.id);
-      // Placement is validated against the TARGET parent only: the archived
-      // node may sit below an archived old parent, and restoring straight
-      // into an active target never exposes an active document below archived ancestry.
-      await moveNodeToParent(caller, source, node.id, input.newParentId, normalizeTreePosition(input.newPosition));
-      await repositories.documents.updateStatus(document.id, "ACTIVE", caller.identity.id);
-      await repositories.tree.updateStatusForDocument(document.id, "ACTIVE", caller.identity.id);
-      syncViewDocumentStatus(document.id, "ACTIVE");
-      await restoreLinkedDocumentEntry(caller, document.id);
+    restoreProjectedDocument: (caller, documentId) => commands.restoreProjectedDocuments(caller, [{ documentId }]),
+    async restoreProjectedDocuments(caller, inputs) {
+      if (inputs.length === 0) return;
+      await onTree(caller, async (tree) => {
+        const restored: TreeViewNode[] = [];
+        for (const { documentId, to } of inputs) {
+          const node = await requireNodeOfDocument(tree, documentId);
+          // Only the place it comes back to is checked: the folder it leaves may be archived, and an
+          // active document never stands below archived ancestry.
+          if (to) await move(tree, node, to.parentId, normalizeTreePosition(to.position));
+          if (node.documentStatus === "ACTIVE") continue;
+          if (!to) await requireActiveFolder(tree, node.parentId);
+          node.status = node.documentStatus = "ACTIVE";
+          restored.push(node);
+        }
+        await writeStatus(caller, restored, "ACTIVE");
+      });
     },
   };
+  return commands;
 }

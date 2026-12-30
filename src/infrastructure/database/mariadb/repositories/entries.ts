@@ -1,8 +1,7 @@
 import type { SourceEntry, SourceEntryType } from "@/modules/sources/domain/source-entry";
 import type { EntryRepository } from "@/modules/sources/ports/entry-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { insertBatches, valueRows } from "./shared";
-import { asDate, asNumber, asRequiredString } from "./shared";
+import { affectedRows, asDate, asNumber, asRequiredString, caseById, insertBatches, readByIds, UPDATE_ROWS, valueRows } from "./shared";
 
 function mapEntry(row: DbRow): SourceEntry {
   return {
@@ -38,6 +37,14 @@ export class MariaDbEntryRepository implements EntryRepository {
   async findById(entryId: string): Promise<SourceEntry | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM source_entries WHERE id = ?", [entryId]);
     return rows[0] ? mapEntry(rows[0]) : null;
+  }
+
+  async findByIds(entryIds: readonly string[]): Promise<SourceEntry[]> {
+    return (await readByIds(entryIds, (placeholders, batch) => this.connection.query<DbRow[]>(`SELECT * FROM source_entries WHERE id IN (${placeholders})`, batch))).map(mapEntry);
+  }
+
+  async findByExternalIds(sourceId: string, externalIds: readonly string[]): Promise<SourceEntry[]> {
+    return (await readByIds(externalIds, (placeholders, batch) => this.connection.query<DbRow[]>(`SELECT * FROM source_entries WHERE source_id = ? AND external_id IN (${placeholders})`, [sourceId, ...batch]))).map(mapEntry);
   }
 
   async findByExternalId(sourceId: string, externalId: string): Promise<SourceEntry | null> {
@@ -78,5 +85,35 @@ export class MariaDbEntryRepository implements EntryRepository {
       `UPDATE source_entries SET external_id = ?, source_path = ?, entry_type = ?, content_hash = ?, document_id = ?, tree_node_id = ?, status = ?, updated_by = ?, archived_by = ?, archived_at = ?, last_seen_at = ? WHERE id = ?`,
       [entry.externalId, entry.sourcePath, entry.entryType, entry.contentHash, entry.documentId, entry.treeNodeId, entry.status, entry.updatedBy, entry.archivedBy, entry.archivedAt, entry.lastSeenAt, entry.id],
     );
+  }
+
+  async setExternalIds(changes: readonly { entryId: string; externalId: string }[], actorId: string, seenAt: Date): Promise<void> {
+    for (const batch of insertBatches(changes, undefined, UPDATE_ROWS)) {
+      const result = await this.connection.query(
+        `UPDATE source_entries SET external_id = ${caseById(batch.length)}, updated_by = ?, last_seen_at = ? WHERE id IN (${batch.map(() => "?").join(", ")})`,
+        [...batch.flatMap(({ entryId, externalId }) => [entryId, externalId]), actorId, seenAt, ...batch.map(({ entryId }) => entryId)],
+      );
+      if (affectedRows(result) !== batch.length) throw new Error("Source identity could not be updated.");
+    }
+  }
+
+  async updateLocators(changes: readonly { entryId: string; sourcePath: string; contentHash: string | null }[], actorId: string, seenAt: Date): Promise<void> {
+    for (const batch of insertBatches(changes, ({ sourcePath }) => Buffer.byteLength(sourcePath), UPDATE_ROWS)) {
+      const result = await this.connection.query(
+        `UPDATE source_entries SET source_path = ${caseById(batch.length)}, content_hash = ${caseById(batch.length)}, updated_by = ?, last_seen_at = ? WHERE id IN (${batch.map(() => "?").join(", ")})`,
+        [...batch.flatMap(({ entryId, sourcePath }) => [entryId, sourcePath]), ...batch.flatMap(({ entryId, contentHash }) => [entryId, contentHash]), actorId, seenAt, ...batch.map(({ entryId }) => entryId)],
+      );
+      if (affectedRows(result) !== batch.length) throw new Error("Source path could not be updated.");
+    }
+  }
+
+  async updateStatuses(sourceId: string, treeNodeIds: readonly string[], status: "ACTIVE" | "ARCHIVED", actorId: string, at: Date): Promise<void> {
+    const change = status === "ARCHIVED" ? { sql: "archived_by = ?, archived_at = ?, last_seen_at = ?", values: [actorId, at, at] } : { sql: "archived_by = NULL, archived_at = NULL", values: [] };
+    for (const batch of insertBatches(treeNodeIds)) {
+      await this.connection.query(
+        `UPDATE source_entries SET status = ?, updated_by = ?, ${change.sql} WHERE source_id = ? AND tree_node_id IN (${batch.map(() => "?").join(", ")}) AND status <> ?`,
+        [status, actorId, ...change.values, sourceId, ...batch, status],
+      );
+    }
   }
 }

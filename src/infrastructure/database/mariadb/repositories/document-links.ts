@@ -10,6 +10,7 @@ import type {
   IndexedLink,
   LinkIndexState,
   LinkTargetRow,
+  RevisionLinks,
 } from "@/modules/knowledge/ports/document-link-repository";
 import type { DbRow, QueryConnection } from "./shared";
 import { asDate, asNumber, asRequiredString, insertBatches, UNTITLED_COLUMNS, untitledOf, valueRows } from "./shared";
@@ -60,11 +61,24 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
       },
     }));
   }
-  async indexNewDocuments(documents: readonly { documentId: string; revisionId: string; links: readonly ExtractedLink[] }[]): Promise<void> {
-    // Markers first: every edge's foreign key points at its document's marker.
+
+  async replaceForDocument(input: RevisionLinks): Promise<void> {
+    await this.replaceForDocuments([input]);
+  }
+
+  async replaceForDocuments(documents: readonly RevisionLinks[]): Promise<void> {
+    // Children first, then the marker, then the new children: every foreign key
+    // is RESTRICT, and the marker must exist before a child can point at it.
     for (const batch of insertBatches(documents)) {
+      // The index is named because MariaDB would rather read a small table whole, and a DELETE waits for every row it passes.
       await this.connection.query(
-        `INSERT INTO knowledge_link_index (document_id, revision_id, extractor_version, link_count) VALUES ${valueRows(batch.length, 4)}`,
+        `DELETE l FROM knowledge_document_links l FORCE INDEX (PRIMARY) WHERE l.document_id IN (${placeholders(batch.length)})`,
+        batch.map((document) => document.documentId),
+      );
+      await this.connection.query(
+        `INSERT INTO knowledge_link_index (document_id, revision_id, extractor_version, link_count) VALUES ${valueRows(batch.length, 4)}
+         ON DUPLICATE KEY UPDATE revision_id = VALUES(revision_id), extractor_version = VALUES(extractor_version),
+           link_count = VALUES(link_count), indexed_at = CURRENT_TIMESTAMP(6)`,
         batch.flatMap((document) => [document.documentId, document.revisionId, LINK_EXTRACTOR_VERSION, document.links.length]),
       );
     }
@@ -89,48 +103,6 @@ export class MariaDbDocumentLinkRepository implements DocumentLinkRepository {
       }
     }
     await flush();
-  }
-
-  async replaceForDocument(input: {
-    documentId: string;
-    revisionId: string;
-    links: readonly ExtractedLink[];
-  }): Promise<void> {
-    // Children first, then the marker, then the new children: every foreign key
-    // is RESTRICT, and the marker must exist before a child can point at it.
-    await this.connection.query(
-      "DELETE FROM knowledge_document_links WHERE document_id = ?",
-      [input.documentId],
-    );
-    await this.connection.query(
-      `INSERT INTO knowledge_link_index (document_id, revision_id, extractor_version, link_count)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE revision_id = VALUES(revision_id), extractor_version = VALUES(extractor_version),
-         link_count = VALUES(link_count), indexed_at = CURRENT_TIMESTAMP(6)`,
-      [
-        input.documentId,
-        input.revisionId,
-        LINK_EXTRACTOR_VERSION,
-        input.links.length,
-      ],
-    );
-    for (let start = 0; start < input.links.length; start += INSERT_CHUNK) {
-      const chunk = input.links.slice(start, start + INSERT_CHUNK);
-      const parameters = chunk.flatMap((link) => [
-        input.documentId,
-        link.ordinal,
-        link.kind,
-        link.target,
-        link.fragment,
-        link.display,
-        link.line,
-      ]);
-      await this.connection.query(
-        `INSERT INTO knowledge_document_links (document_id, ordinal, link_kind, target_text, target_fragment, display_text, line_no)
-         VALUES ${chunk.map(() => `(${placeholders(7)})`).join(", ")}`,
-        parameters,
-      );
-    }
   }
 
   async loadCatalog(workspaceId: string): Promise<CatalogDocument[]> {

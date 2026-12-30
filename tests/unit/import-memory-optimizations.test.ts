@@ -10,19 +10,21 @@ import type { FolderImportPlan, ImportDiffSummary } from "@/modules/sources/doma
 import type { FinalizedImportSnapshotEntry, ImportSnapshot, ImportSnapshotEntry } from "@/modules/sources/domain/import-snapshot";
 import type { SourceRepositories, SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
 import { fixtureCaller, fixtureIdentity } from "../fixtures/knowledge";
+import { turnsDuring } from "../fixtures/turns";
 
 /**
  * Apply's pre-transaction link extraction is a pure optimisation over the persisted
  * Markdown, so recording every body it parses is the only way to observe that the
  * pre-pass is scoped to the plan's referenced upload keys.
  */
-const linkParsing = vi.hoisted(() => ({ parsed: [] as string[] }));
+const linkParsing = vi.hoisted(() => ({ parsed: [] as string[], onParse: () => {} }));
 vi.mock("@/modules/knowledge/domain/document-links", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/modules/knowledge/domain/document-links")>();
   return {
     ...actual,
     extractDocumentLinks: (markdown: string) => {
       linkParsing.parsed.push(markdown);
+      linkParsing.onParse();
       return actual.extractDocumentLinks(markdown);
     },
   };
@@ -30,6 +32,7 @@ vi.mock("@/modules/knowledge/domain/document-links", async (importOriginal) => {
 
 beforeEach(() => {
   linkParsing.parsed.length = 0;
+  linkParsing.onParse = () => {};
 });
 
 type HashableSnapshot = Parameters<typeof hashReadyImportSnapshot>[0];
@@ -250,67 +253,73 @@ function readySnapshotFrom(plan: FolderImportPlan, entries: readonly ImportSnaps
   return snapshot;
 }
 
+/** An upload that is complete, and what Finalize stores for it. */
+function completeUpload(staged: ImportSnapshotEntry[]) {
+  const building: ImportSnapshot = {
+    ...readySnapshotFrom({
+      planVersion: "phase2:v2",
+      sourceBinding: { workspaceId: "0199f500-0000-7000-8000-000000000001", sourceId: null, basedOnVersion: null },
+      folders: { create: [], restore: [], archive: [] },
+      documents: { create: [], restore: [], move: [], revise: [], archive: [], adoptExternalId: [], updateLocator: [] },
+      assets: { upsert: [], remove: [] },
+      ordering: [],
+      preview: [],
+      summary: emptySummary(),
+    }, staged),
+    sourceId: null,
+    basedOnVersion: null,
+    proposedSourceName: "Wiki",
+    state: "BUILDING",
+    snapshotHash: null,
+    planHash: null,
+    summary: null,
+    plan: null,
+  };
+
+  const replaced: FinalizedImportSnapshotEntry[][] = [];
+  const repositories = {
+    importSnapshots: {
+      lockById: async () => building,
+      countActiveByCreatorAndState: async () => 0,
+      markReady: async () => undefined,
+    },
+    importSnapshotEntries: {
+      listBySnapshotId: async () => staged,
+      replaceFinalizedEntries: async (_snapshotId: string, entries: FinalizedImportSnapshotEntry[]) => {
+        replaced.push(entries);
+      },
+    },
+    sources: { lockById: async () => null, findById: async () => null },
+    workspaces: {
+      lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "PERSONAL", personalOwnerUserId: fixtureIdentity.id, lifecycleState: "ACTIVE" }),
+      findById: async () => ({ name: "Fixture Workspace" }),
+    },
+    workspaceAccess: { requireMembership: async () => undefined },
+    workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
+  } as unknown as SourceRepositories;
+  const uow: SourceUnitOfWork = {
+    async run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
+      return work(repositories);
+    },
+    async read<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
+      return work(repositories);
+    },
+    async runWithCreatorQuotaLock<T>(_creatorId: string, _timeoutSeconds: number, work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
+      return work(repositories);
+    },
+  };
+  return { replaced, finalize: () => new FinalizeFolderImportService(uow, { limits: DEFAULT_IMPORT_LIMITS }).finalize(fixtureCaller(), building.id) };
+}
+
 describe("FinalizeFolderImportService staged rawMarkdown release", () => {
   it("nulls rawMarkdown on kept and ignored staged entries once prepare has parsed them", async () => {
     const staged = [
       documentEntry("docs/a.md", { uploadKey: "k0", rawMarkdown: "# A\n\nBody\n", markdown: null }),
       documentEntry(".hidden/skip.md", { uploadKey: "k1", rawMarkdown: "# Hidden\n", markdown: null, sourceFileHash: "file:hidden" }),
     ];
-    const building: ImportSnapshot = {
-      ...readySnapshotFrom({
-        planVersion: "phase2:v2",
-        sourceBinding: { workspaceId: "0199f500-0000-7000-8000-000000000001", sourceId: null, basedOnVersion: null },
-        folders: { create: [], restore: [], archive: [] },
-        documents: { create: [], restore: [], move: [], revise: [], archive: [], adoptExternalId: [], updateLocator: [] },
-        assets: { upsert: [], remove: [] },
-        ordering: [],
-        preview: [],
-        summary: emptySummary(),
-      }, staged),
-      sourceId: null,
-      basedOnVersion: null,
-      proposedSourceName: "Wiki",
-      state: "BUILDING",
-      snapshotHash: null,
-      planHash: null,
-      summary: null,
-      plan: null,
-    };
+    const { replaced, finalize } = completeUpload(staged);
 
-    const replaced: FinalizedImportSnapshotEntry[][] = [];
-    const repositories = {
-      importSnapshots: {
-        lockById: async () => building,
-        countActiveByCreatorAndState: async () => 0,
-        markReady: async () => undefined,
-      },
-      importSnapshotEntries: {
-        listBySnapshotId: async () => staged,
-        replaceFinalizedEntries: async (_snapshotId: string, entries: FinalizedImportSnapshotEntry[]) => {
-          replaced.push(entries);
-        },
-      },
-      sources: { lockById: async () => null, findById: async () => null },
-      workspaces: {
-        lockSharedById: async () => ({ id: building.workspaceId, name: "Fixture Workspace", workspaceType: "PERSONAL", personalOwnerUserId: fixtureIdentity.id, lifecycleState: "ACTIVE" }),
-        findById: async () => ({ name: "Fixture Workspace" }),
-      },
-      workspaceAccess: { requireMembership: async () => undefined },
-      workspaceMemberships: { find: async () => ({ workspaceId: building.workspaceId, userId: fixtureIdentity.id, membershipSource: "SYSTEM_PERSONAL", role: "OWNER" }) },
-    } as unknown as SourceRepositories;
-    const uow: SourceUnitOfWork = {
-      async run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
-        return work(repositories);
-      },
-      async read<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
-        return work(repositories);
-      },
-      async runWithCreatorQuotaLock<T>(_creatorId: string, _timeoutSeconds: number, work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
-        return work(repositories);
-      },
-    };
-
-    await new FinalizeFolderImportService(uow, { limits: DEFAULT_IMPORT_LIMITS }).finalize(fixtureCaller(), building.id);
+    await finalize();
 
     expect(staged.map((entry) => entry.rawMarkdown)).toEqual([null, null]);
     expect(replaced).toHaveLength(1);
@@ -346,7 +355,10 @@ function emptyPlan(): FolderImportPlan {
   };
 }
 
-function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], listCalls: { count: number }): SourceUnitOfWork {
+/** What Apply read of the staged notes: how often all of them, and which ones by their key. */
+type StagedReads = { lists: number; uploadKeys: string[] };
+
+function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], reads: StagedReads): SourceUnitOfWork {
   const repositories = {
     importSnapshots: {
       findById: async () => snapshot,
@@ -354,8 +366,12 @@ function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], list
     },
     importSnapshotEntries: {
       listBySnapshotId: async () => {
-        listCalls.count += 1;
+        reads.lists += 1;
         return entries.map((entry) => Object.freeze({ ...entry }));
+      },
+      findByUploadKeys: async (_snapshotId: string, uploadKeys: readonly string[]) => {
+        reads.uploadKeys.push(...uploadKeys);
+        return entries.filter((entry) => uploadKeys.includes(entry.uploadKey)).map((entry) => Object.freeze({ ...entry }));
       },
     },
     sources: { lockById: async () => null, findById: async () => null },
@@ -376,8 +392,8 @@ function applyUow(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], list
   };
 }
 
-function applyService(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], listCalls: { count: number }): ApplyFolderImportService {
-  return new ApplyFolderImportService(applyUow(snapshot, entries, listCalls), { now: () => new Date("2026-09-13T10:05:00.000Z") });
+function applyService(snapshot: ImportSnapshot, entries: ImportSnapshotEntry[], reads: StagedReads): ApplyFolderImportService {
+  return new ApplyFolderImportService(applyUow(snapshot, entries, reads), { now: () => new Date("2026-09-13T10:05:00.000Z") });
 }
 
 describe("ApplyFolderImportService plan-scoped link pre-extraction", () => {
@@ -389,13 +405,13 @@ describe("ApplyFolderImportService plan-scoped link pre-extraction", () => {
     const plan = emptyPlan();
     plan.documents.move.push({ entryId: "entry-a", treeNodeId: "node-a", fromPath: "docs/a.md", toPath: "docs/moved-a.md", parentPath: null, desiredPosition: 0 });
     const snapshot = readySnapshotFrom(plan, entries);
-    const listCalls = { count: 0 };
+    const reads: StagedReads = { lists: 0, uploadKeys: [] };
 
-    const rejection = applyService(snapshot, entries, listCalls).apply(fixtureCaller(), snapshot.id);
+    const rejection = applyService(snapshot, entries, reads).apply(fixtureCaller(), snapshot.id);
 
     await expect(rejection).rejects.toMatchObject({ code: "IMPORT_SOURCE_NOT_FOUND" });
     // Only Apply's own integrity-verification read inside the transaction remains.
-    expect(listCalls.count).toBe(1);
+    expect(reads).toEqual({ lists: 1, uploadKeys: [] });
     expect(linkParsing.parsed).toEqual([]);
   });
 
@@ -414,12 +430,13 @@ describe("ApplyFolderImportService plan-scoped link pre-extraction", () => {
       content: { uploadKey: "k0", title: "A", metadata: {}, contentHash: "hash-a" },
     });
     const snapshot = readySnapshotFrom(plan, entries);
-    const listCalls = { count: 0 };
+    const reads: StagedReads = { lists: 0, uploadKeys: [] };
 
-    const rejection = applyService(snapshot, entries, listCalls).apply(fixtureCaller(), snapshot.id);
+    const rejection = applyService(snapshot, entries, reads).apply(fixtureCaller(), snapshot.id);
 
     await expect(rejection).rejects.toMatchObject({ code: "IMPORT_SOURCE_NOT_FOUND" });
     expect(linkParsing.parsed).toEqual([entries[0].markdown]);
+    expect(reads).toEqual({ lists: 1, uploadKeys: ["k0"] });
   });
 
   it("parses links for the upload key of a revise action only", async () => {
@@ -436,12 +453,13 @@ describe("ApplyFolderImportService plan-scoped link pre-extraction", () => {
       content: { uploadKey: "k1", title: "B", metadata: {}, contentHash: "hash-b" },
     });
     const snapshot = readySnapshotFrom(plan, entries);
-    const listCalls = { count: 0 };
+    const reads: StagedReads = { lists: 0, uploadKeys: [] };
 
-    const rejection = applyService(snapshot, entries, listCalls).apply(fixtureCaller(), snapshot.id);
+    const rejection = applyService(snapshot, entries, reads).apply(fixtureCaller(), snapshot.id);
 
     await expect(rejection).rejects.toMatchObject({ code: "IMPORT_SOURCE_NOT_FOUND" });
     expect(linkParsing.parsed).toEqual([entries[1].markdown]);
+    expect(reads).toEqual({ lists: 1, uploadKeys: ["k1"] });
   });
 
   it("parses inline legacy content.markdown even when no staged entry is referenced", async () => {
@@ -456,13 +474,53 @@ describe("ApplyFolderImportService plan-scoped link pre-extraction", () => {
       content: { title: "Legacy", markdown: inlineMarkdown, metadata: {}, contentHash: "hash-legacy" },
     });
     const snapshot = readySnapshotFrom(plan, entries);
-    const listCalls = { count: 0 };
+    const reads: StagedReads = { lists: 0, uploadKeys: [] };
 
-    const rejection = applyService(snapshot, entries, listCalls).apply(fixtureCaller(), snapshot.id);
+    const rejection = applyService(snapshot, entries, reads).apply(fixtureCaller(), snapshot.id);
 
     await expect(rejection).rejects.toMatchObject({ code: "IMPORT_SOURCE_NOT_FOUND" });
     expect(linkParsing.parsed).toEqual([inlineMarkdown]);
     // No upload keys were referenced, so the pre-pass never read staged entries.
-    expect(listCalls.count).toBe(1);
+    expect(reads).toEqual({ lists: 1, uploadKeys: [] });
+  });
+});
+
+/**
+ * Reading a thousand notes takes seconds of the one thread that answers everybody (list read batching design,
+ * "One thread for everybody"). Whoever else waits for it gets a turn after each note.
+ */
+describe("a long import beside other requests", () => {
+  const NOTES = 30;
+
+  it("lets them in after each note that Finalize reads", async () => {
+    const { finalize, replaced } = completeUpload(Array.from({ length: NOTES }, (_, n) =>
+      documentEntry(`docs/note-${n}.md`, { uploadKey: `k${n}`, rawMarkdown: `# Note ${n}\n\nBody\n`, markdown: null })));
+
+    expect(await turnsDuring(finalize)).toBeGreaterThanOrEqual(NOTES);
+    expect(replaced[0]).toHaveLength(NOTES);
+  });
+
+  it("lets them in after each note whose links Apply reads, and keeps no connection from them meanwhile", async () => {
+    const entries = Array.from({ length: NOTES }, (_, n) => documentEntry(`docs/note-${n}.md`, { uploadKey: `k${n}`, markdown: `# Note ${n}\n\nSee [[Note ${n + 1}]].\n` }));
+    const plan = emptyPlan();
+    plan.documents.create = entries.map((entry, n) => ({
+      sourcePath: entry.sourcePath!, parentPath: null, desiredPosition: n, externalId: null,
+      content: { uploadKey: entry.uploadKey, title: `Note ${n}`, metadata: {}, contentHash: `hash-${n}` },
+    }));
+    const snapshot = readySnapshotFrom(plan, entries);
+    const uow = applyUow(snapshot, entries, { lists: 0, uploadKeys: [] });
+    let connections = 0;
+    const counted = <T>(open: SourceUnitOfWork["run"]) => async (work: (repositories: SourceRepositories) => Promise<T>): Promise<T> => {
+      connections += 1;
+      return open(work).finally(() => { connections -= 1; });
+    };
+    const heldWhileParsing: number[] = [];
+    linkParsing.onParse = () => heldWhileParsing.push(connections);
+
+    const service = new ApplyFolderImportService({ ...uow, run: counted(uow.run), read: counted(uow.read) } as SourceUnitOfWork, { now: () => new Date("2026-09-13T10:05:00.000Z") });
+    const turns = await turnsDuring(() => expect(service.apply(fixtureCaller(), snapshot.id)).rejects.toMatchObject({ code: "IMPORT_SOURCE_NOT_FOUND" }));
+
+    expect(turns).toBeGreaterThanOrEqual(NOTES);
+    expect(heldWhileParsing).toEqual(entries.map(() => 0));
   });
 });

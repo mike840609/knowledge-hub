@@ -6,7 +6,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { CreateFolderImportService, type ImportManifestEntry } from "@/modules/sources/application/create-folder-import";
 import { UploadFolderImportEntriesService } from "@/modules/sources/application/upload-folder-import-entries";
 import { FinalizeFolderImportService } from "@/modules/sources/application/finalize-folder-import";
-import { adoptSourceExternalId } from "@/modules/sources/application/source-entry-mapping-service";
+import { adoptSourceExternalIds } from "@/modules/sources/application/source-entry-mapping-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { ApplyFolderImportService } from "@/modules/sources/application/apply-folder-import";
 import { DEFAULT_IMPORT_LIMITS } from "@/modules/sources/domain/import-limits";
@@ -472,7 +472,7 @@ describe("Phase 2 stable source identity lifecycle", () => {
     const folder = (await pool.query<{ id: string }[]>("SELECT id FROM source_entries WHERE source_id=? AND entry_type='FOLDER'", [sourceId]))[0];
     const uow = new MariaDbUnitOfWork(pool);
     for (const [boundSourceId, entryId] of [[sourceId, uuidv7()], [sourceId, folder.id], [uuidv7(), before.id]]) {
-      await expect(uow.run((repositories) => adoptSourceExternalId(repositories, fixtureCaller(), boundSourceId, entryId, "K1"))).rejects.toMatchObject({ code: "IDENTITY_STATE_CHANGED" });
+      await expect(uow.run((repositories) => adoptSourceExternalIds(repositories, fixtureCaller(), boundSourceId, [{ entryId, externalId: "K1" }]))).rejects.toMatchObject({ code: "IDENTITY_STATE_CHANGED" });
     }
     expect(await entries(sourceId)).toEqual([before]);
   });

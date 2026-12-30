@@ -31,10 +31,10 @@ async function contextDocuments(r: KnowledgeRepositories, workspaceId: string, i
 
   const chains = await r.tree.listDocumentChains(locations);
   for (const { documentId, sourceId } of locations) {
-    const chain = chains.get(documentId);
-    const leaf = chain?.[0];
+    const chain = chains.get(documentId) ?? [];
+    const leaf = chain[0];
     if (!leaf || leaf.sourceId !== sourceId || leaf.status !== "ACTIVE" || leaf.nodeType !== "DOCUMENT") throw new DocumentNotFoundError();
-    if (leaf.parentId) await assertActiveFolderAncestry(r, sourceId, leaf.parentId, chain);
+    if (leaf.parentId) await assertActiveFolderAncestry(r, sourceId, leaf.parentId, new Map(chain.map(node => [node.id, node])));
   }
 
   const saved = await r.revisions.loadContextDocuments(workspaceId, ids, CONTEXT_MAX_BYTES);

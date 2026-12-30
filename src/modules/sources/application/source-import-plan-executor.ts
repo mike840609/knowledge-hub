@@ -1,14 +1,14 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
-import { renumberSiblingPositions, requireSourceManagedSource } from "@/modules/knowledge/application/internal/tree-transaction";
-import type { TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import { requireSourceManagedSource } from "@/modules/knowledge/application/internal/tree-transaction";
 import { importError } from "@/modules/sources/domain/import-errors";
-import type { FolderImportPlan, RevisionPayload, RevisionReference } from "@/modules/sources/domain/import-plan";
+import type { CanonicalFolderState, FolderImportPlan, RevisionPayload, RevisionReference } from "@/modules/sources/domain/import-plan";
 import type { ImportSnapshotEntry } from "@/modules/sources/domain/import-snapshot";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SourceRepositories } from "@/modules/sources/ports/unit-of-work";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import { adoptSourceExternalId } from "./source-entry-mapping-service";
+import { adoptSourceExternalIds } from "./source-entry-mapping-service";
 import { bindSourceProjection, type BoundProjectionHints } from "./source-knowledge-projection-service";
+import { SourceTreeDraft } from "./source-tree-draft";
 
 export type ImportApplyFailurePoint =
   | "after-folders"
@@ -19,6 +19,8 @@ export type ImportApplyFailurePoint =
 
 export type ExecuteFolderImportPlanOptions = {
   stagingEntriesByUploadKey: ReadonlyMap<string, ImportSnapshotEntry>;
+  /** The Source's folders, archived ones too, as the owning transaction read them under the Source lock. */
+  folders: readonly CanonicalFolderState[];
   failurePoint?: ImportApplyFailurePoint;
   now?: () => Date;
   linksOf?: BoundProjectionHints["linksOf"];
@@ -49,6 +51,11 @@ function resolveContent(
   return { title: content.title, markdown: entry.markdown, metadata: content.metadata, contentHash: content.contentHash };
 }
 
+/**
+ * Applies a persisted plan in the order of spec §16.1. Each step takes all of its actions at once
+ * and writes them in a few statements (list read batching design, "Folder sync"): the Source and
+ * its Workspace stay locked until the last one, so none may take a round trip for each action.
+ */
 export async function executeFolderImportPlan(
   repositories: SourceRepositories,
   caller: CallerContext,
@@ -61,22 +68,23 @@ export async function executeFolderImportPlan(
   if (plan.sourceBinding.sourceId !== null && plan.sourceBinding.sourceId !== source.id) throw importError("IMPORT_PLAN_BINDING_MISMATCH", "Import plan Source binding does not match the Source.");
 
   const now = options.now ?? (() => new Date());
-  // Staleness contract (issue #9 item 17a): `treeView` is the executor-owned
-  // MUTABLE tx-local truth for this Apply. It is hoisted once here — one
-  // source-binding resolution plus one full-tree read per plan — and every
-  // tree write the executor performs below (projection commands, the ordering
-  // pass, the renumber pass) maintains it in memory alongside the database
-  // write. No command path may re-read the tree from the database while the
-  // view is in scope; post-Apply verification reads stay on the database.
+  const actor = caller.identity.id;
+  // The binding is resolved and the tree read once, here. From then on the tree changes in memory,
+  // and where its nodes end up is written once, after the ordering pass. The commands below write
+  // everything else. Post-Apply verification reads stay on the database.
   const boundPolicy = await requireSourceManagedSource(repositories, caller, source.id);
-  const treeView: TreeViewNode[] = await repositories.tree.listBySource(source.id);
-  const projection = bindSourceProjection(repositories, { id: source.id, workspaceId: source.workspaceId }, { boundPolicy, treeView, linksOf: options.linksOf });
-  const current = await repositories.importCanonicalState.load(source.id);
-  const folderNodeByPath = new Map(current.folders.map((folder) => [folder.sourcePath, folder.treeNodeId]));
+  const tree = new SourceTreeDraft(await repositories.tree.listBySource(source.id));
+  const projection = bindSourceProjection(repositories, { id: source.id, workspaceId: source.workspaceId }, { boundPolicy, tree, linksOf: options.linksOf });
+  const folderNodeByPath = new Map(options.folders.map((folder) => [folder.sourcePath, folder.treeNodeId]));
   const createdNodeByKey = new Map<string, string>();
-  const moveByTreeNodeId = new Map(plan.documents.move.map((action) => [action.treeNodeId, action]));
-  const handledMoveNodeIds = new Set<string>();
-  const assetsByPath = new Map((await repositories.assets.listBySourceId(source.id)).map((asset) => [asset.sourcePath, asset]));
+
+  /** The folder at a path of the plan; null is the top of the Source. */
+  function folderAt(path: string | null, role: string): string | null {
+    if (path === null) return null;
+    const nodeId = folderNodeByPath.get(path);
+    if (!nodeId) throw importError("IMPORT_PLAN_PARENT_MISSING", `${role} ${path} is unavailable.`);
+    return nodeId;
+  }
 
   /**
    * Every sibling group this Apply mutates — membership, status, or position
@@ -86,172 +94,137 @@ export async function executeFolderImportPlan(
    * and archive/restore never appear in the ordering pass at all.
    */
   const touchedParents = new Set<string | null>();
-  async function touchGroupOf(treeNodeId: string): Promise<void> {
-    const node = treeView.find((candidate) => candidate.id === treeNodeId);
+  /** Call it before the action moves the node: the group it leaves is touched too. */
+  function touchGroupOf(treeNodeId: string): void {
+    const node = tree.nodes.get(treeNodeId);
     if (node) touchedParents.add(node.parentId);
   }
 
   for (const action of plan.folders.restore) {
-    await touchGroupOf(action.treeNodeId);
-    await projection.restoreProjectedFolder(caller, action.treeNodeId);
+    touchGroupOf(action.treeNodeId);
     folderNodeByPath.set(action.sourcePath, action.treeNodeId);
   }
-  for (const action of plan.folders.create) {
-    const parentId = action.parentPath === null ? null : folderNodeByPath.get(action.parentPath);
-    if (action.parentPath !== null && !parentId) throw importError("IMPORT_PLAN_PARENT_MISSING", `Folder parent ${action.parentPath} is unavailable.`);
-    touchedParents.add(parentId ?? null);
-    const sourceEntryId = uuidv7();
-    const projected = await projection.projectFolder(caller, {
+  await projection.restoreProjectedFolders(caller, plan.folders.restore.map((action) => action.treeNodeId));
+  await projection.projectFolders(caller, plan.folders.create.map((action) => {
+    const parentId = folderAt(action.parentPath, "Folder parent");
+    touchedParents.add(parentId);
+    // Named here, so that the folders after it can lie in it.
+    const treeNodeId = uuidv7();
+    folderNodeByPath.set(action.sourcePath, treeNodeId);
+    createdNodeByKey.set(`folder:${action.sourcePath}`, treeNodeId);
+    return {
       sourceId: source.id,
-      mapping: { sourceEntryId, externalId: null, sourcePath: action.sourcePath },
-      parentId: parentId ?? null,
+      mapping: { sourceEntryId: uuidv7(), externalId: null, sourcePath: action.sourcePath },
+      parentId,
       name: action.name,
       position: action.desiredPosition,
-    });
-    folderNodeByPath.set(action.sourcePath, projected.treeNodeId);
-    createdNodeByKey.set(`folder:${action.sourcePath}`, projected.treeNodeId);
-  }
+      treeNodeId,
+    };
+  }));
   failAt(options, "after-folders");
 
-  // One bulk projection: about a dozen statements per new document were most of a large Apply.
-  const creates = plan.documents.create.map((action) => {
-    const parentId = action.parentPath === null ? null : folderNodeByPath.get(action.parentPath);
-    if (action.parentPath !== null && !parentId) throw importError("IMPORT_PLAN_PARENT_MISSING", `Document parent ${action.parentPath} is unavailable.`);
-    touchedParents.add(parentId ?? null);
+  const projectedDocuments = await projection.projectDocuments(caller, plan.documents.create.map((action) => {
+    const parentId = folderAt(action.parentPath, "Document parent");
+    touchedParents.add(parentId);
     const content = resolveContent(options.stagingEntriesByUploadKey, action.content);
     return {
       sourceId: source.id,
-      parentId: parentId ?? null,
+      parentId,
       position: action.desiredPosition,
       title: content.title,
       markdown: content.markdown,
       metadata: content.metadata,
       mapping: { sourceEntryId: uuidv7(), externalId: action.externalId, sourcePath: action.sourcePath },
     };
-  });
-  const projectedDocuments = await projection.projectDocuments(caller, creates);
+  }));
   plan.documents.create.forEach((action, index) => createdNodeByKey.set(`document:${action.sourcePath}`, projectedDocuments[index].treeNodeId));
-  for (const action of plan.documents.restore) {
-    await touchGroupOf(action.treeNodeId);
-    const move = moveByTreeNodeId.get(action.treeNodeId);
-    if (move) {
-      const parentId = move.parentPath === null ? null : folderNodeByPath.get(move.parentPath);
-      if (move.parentPath !== null && !parentId) throw importError("IMPORT_PLAN_PARENT_MISSING", `Moved document parent ${move.parentPath} is unavailable.`);
-      touchedParents.add(parentId ?? null);
-      await projection.restoreProjectedDocumentToParent(caller, { documentId: action.documentId, newParentId: parentId ?? null, newPosition: move.desiredPosition });
-      handledMoveNodeIds.add(action.treeNodeId);
-      continue;
-    }
-    await projection.restoreProjectedDocument(caller, action.documentId);
-  }
-  for (const action of plan.documents.move) {
-    if (handledMoveNodeIds.has(action.treeNodeId)) continue;
-    await touchGroupOf(action.treeNodeId);
-    const parentId = action.parentPath === null ? null : folderNodeByPath.get(action.parentPath);
-    if (action.parentPath !== null && !parentId) throw importError("IMPORT_PLAN_PARENT_MISSING", `Moved document parent ${action.parentPath} is unavailable.`);
-    touchedParents.add(parentId ?? null);
-    await projection.moveProjectedNode(caller, { nodeId: action.treeNodeId, newParentId: parentId ?? null, newPosition: action.desiredPosition });
-  }
+
+  // A document that is restored and moved goes straight to its new folder: the old one may be archived.
+  const moves = new Map(plan.documents.move.map((action) => [action.treeNodeId, action]));
+  const movedTo = (action: FolderImportPlan["documents"]["move"][number]) => {
+    const parentId = folderAt(action.parentPath, "Moved document parent");
+    touchedParents.add(parentId);
+    return { parentId, position: action.desiredPosition };
+  };
+  await projection.restoreProjectedDocuments(caller, plan.documents.restore.map(({ documentId, treeNodeId }) => {
+    touchGroupOf(treeNodeId);
+    const move = moves.get(treeNodeId);
+    moves.delete(treeNodeId);
+    return { documentId, to: move && movedTo(move) };
+  }));
+  await projection.moveProjectedNodes(caller, [...moves.values()].map((action) => {
+    touchGroupOf(action.treeNodeId);
+    const { parentId, position } = movedTo(action);
+    return { nodeId: action.treeNodeId, newParentId: parentId, newPosition: position };
+  }));
   failAt(options, "after-documents");
 
-  for (const action of plan.documents.revise) {
+  await projection.projectRevisions(caller, plan.documents.revise.map((action) => {
     const content = resolveContent(options.stagingEntriesByUploadKey, action.content);
-    await projection.projectRevision(caller, {
+    return {
       documentId: action.documentId,
       expectedCurrentRevisionId: action.expectedCurrentRevisionId,
       title: content.title,
       markdown: content.markdown,
       metadata: content.metadata,
-    });
-  }
-  for (const action of plan.documents.adoptExternalId) {
-    await adoptSourceExternalId(repositories, caller, source.id, action.entryId, action.externalId);
-  }
+    };
+  }));
+  await adoptSourceExternalIds(repositories, caller, source.id, plan.documents.adoptExternalId);
+  const entries = new Map((await repositories.entries.findByIds(plan.documents.updateLocator.map((action) => action.entryId))).map((entry) => [entry.id, entry]));
   for (const action of plan.documents.updateLocator) {
-    const entry = await repositories.entries.findById(action.entryId);
+    const entry = entries.get(action.entryId);
     if (!entry || entry.sourceId !== source.id || entry.entryType !== "DOCUMENT") throw importError("IMPORT_PLAN_ENTRY_MISSING", "Document SourceEntry referenced by the plan is unavailable.");
-    await repositories.entries.update({
-      ...entry,
-      sourcePath: action.sourcePath,
-      contentHash: action.contentHash,
-      updatedBy: caller.identity.id,
-      lastSeenAt: now(),
-    });
   }
+  await repositories.entries.updateLocators(plan.documents.updateLocator, actor, now());
   failAt(options, "after-revisions");
 
-  for (const action of plan.assets.upsert) {
-    const existing = assetsByPath.get(action.sourcePath);
-    const timestamp = now();
-    await repositories.assets.upsertByPath({
-      id: existing?.id ?? uuidv7(),
-      sourceId: source.id,
-      sourcePath: action.sourcePath,
-      sourcePathHash: action.sourcePathHash,
-      mimeType: action.mimeType,
-      contentHash: action.contentHash,
-      metadata: action.metadata,
-      createdAt: existing?.createdAt ?? timestamp,
-      updatedAt: timestamp,
-    });
-  }
-  for (const action of plan.documents.archive) {
-    await touchGroupOf(action.treeNodeId);
-    await projection.archiveProjectedDocument(caller, action.documentId);
-  }
-  for (const action of plan.assets.remove) {
-    const existing = await repositories.assets.findById(action.assetId);
-    if (existing && existing.sourceId === source.id) await repositories.assets.deleteById(action.assetId);
-  }
+  const timestamp = now();
+  await repositories.assets.upsertMany(plan.assets.upsert.map(({ sourcePath, sourcePathHash, mimeType, contentHash, metadata }) => ({
+    id: uuidv7(), sourceId: source.id, sourcePath, sourcePathHash, mimeType, contentHash, metadata, createdAt: timestamp, updatedAt: timestamp,
+  })));
+  for (const action of plan.documents.archive) touchGroupOf(action.treeNodeId);
+  await projection.archiveProjectedDocuments(caller, plan.documents.archive.map((action) => action.documentId));
+  await repositories.assets.deleteMany(source.id, plan.assets.remove.map((action) => action.assetId));
   for (const action of plan.folders.archive) {
-    await touchGroupOf(action.treeNodeId);
-    await projection.archiveProjectedFolder(caller, action.treeNodeId);
+    touchGroupOf(action.treeNodeId);
     folderNodeByPath.delete(action.sourcePath);
   }
+  await projection.archiveProjectedFolders(caller, plan.folders.archive.map((action) => action.treeNodeId));
   failAt(options, "after-assets");
 
   for (const target of plan.ordering) {
-    let nodeId: string;
-    if (target.nodeKey.startsWith("tree:")) nodeId = target.nodeKey.slice("tree:".length);
-    else {
-      const created = createdNodeByKey.get(target.nodeKey);
-      if (!created) throw importError("IMPORT_PLAN_NODE_MISSING", `Ordering node ${target.nodeKey} is unavailable.`);
-      nodeId = created;
-    }
-    const expectedParentId = target.parentPath === null ? null : folderNodeByPath.get(target.parentPath);
-    if (target.parentPath !== null && !expectedParentId) throw importError("IMPORT_PLAN_PARENT_MISSING", `Ordering parent ${target.parentPath} is unavailable.`);
-    touchedParents.add(expectedParentId ?? null);
-    const node = treeView.find((candidate) => candidate.id === nodeId);
-    if (!node || node.sourceId !== source.id || node.status !== "ACTIVE") throw importError("IMPORT_PLAN_NODE_MISSING", "Ordering target is unavailable in the bound Source.");
-    if (node.parentId !== (expectedParentId ?? null)) {
+    const nodeId = target.nodeKey.startsWith("tree:") ? target.nodeKey.slice("tree:".length) : createdNodeByKey.get(target.nodeKey);
+    if (!nodeId) throw importError("IMPORT_PLAN_NODE_MISSING", `Ordering node ${target.nodeKey} is unavailable.`);
+    const expectedParentId = folderAt(target.parentPath, "Ordering parent");
+    touchedParents.add(expectedParentId);
+    const node = tree.nodes.get(nodeId);
+    if (!node || node.status !== "ACTIVE") throw importError("IMPORT_PLAN_NODE_MISSING", "Ordering target is unavailable in the bound Source.");
+    if (node.parentId !== expectedParentId) {
       // Ordering is not allowed to silently reparent anything; reparenting belongs to the persisted move/create actions.
       throw importError("IMPORT_PLAN_PARENT_MISMATCH", `Ordering target parent does not match ${target.parentPath ?? "root"}.`);
     }
-    if (node.position !== target.position) {
-      await repositories.tree.updatePosition(node.id, target.position, caller.identity.id);
-      node.position = target.position;
-    }
+    node.position = target.position;
   }
 
   // Normalize sibling positions (spec §16.1, §23). The ordering pass above
-  // writes raw desired positions for ACTIVE nodes only, so archived siblings
+  // sets raw desired positions for ACTIVE nodes only, so archived siblings
   // can still collide with them. Phase 1 owns the invariant and renumbers a
   // group over ALL of its members — `ORDER BY position, id` with no status
   // filter (tree-rules §8) — which keeps archived nodes inside the same
   // contiguous run rather than behind the active block, exactly as a Phase 1
-  // move/reorder would leave them. Reusing it verbatim is what keeps
+  // move/reorder would leave them. Keeping its rule is what keeps
   // `placeNodeAtIndex`'s index arithmetic sound on the next sync.
-  for (const parentId of touchedParents) {
-    await renumberSiblingPositions(repositories, source.id, parentId, caller.identity.id, treeView);
-  }
+  for (const parentId of touchedParents) tree.renumber(parentId);
+  await repositories.tree.updatePlacements(tree.changes(), actor);
 
   // Defensive invariant: every desired active document must still sit beneath its persisted source-path parent.
+  const placed = new Map((await repositories.tree.findByIds([...entries.values()].flatMap((entry) => entry.treeNodeId ?? []))).map((node) => [node.id, node]));
   for (const action of plan.documents.updateLocator) {
-    const entry = await repositories.entries.findById(action.entryId);
-    if (!entry?.treeNodeId) continue;
-    const node = await repositories.tree.findById(entry.treeNodeId);
+    const treeNodeId = entries.get(action.entryId)!.treeNodeId;
+    if (!treeNodeId) continue;
     const expectedParentPath = parentPath(action.sourcePath);
-    const expectedParentId = expectedParentPath === null ? null : folderNodeByPath.get(expectedParentPath);
-    if (!node || node.parentId !== (expectedParentId ?? null)) throw importError("IMPORT_PLAN_PARENT_MISMATCH", "Document placement no longer matches the persisted import plan.");
+    const expectedParentId = expectedParentPath === null ? null : folderNodeByPath.get(expectedParentPath) ?? null;
+    const node = placed.get(treeNodeId);
+    if (!node || node.parentId !== expectedParentId) throw importError("IMPORT_PLAN_PARENT_MISMATCH", "Document placement no longer matches the persisted import plan.");
   }
 }

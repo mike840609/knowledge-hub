@@ -2,7 +2,7 @@ import { stripLegacyMarkdownSourceIdentity } from "@/modules/sources/domain/mark
 import type { KnowledgeMetadata } from "@/modules/knowledge/domain/content";
 import { fingerprintReconciliationContent } from "@/modules/sources/domain/reconciliation-fingerprint";
 import { importError } from "@/modules/sources/domain/import-errors";
-import type { CanonicalAssetState, CanonicalDocumentState, CanonicalFolderState, CanonicalImportState } from "@/modules/sources/domain/import-plan";
+import type { CanonicalAssetState, CanonicalFolderState, CanonicalImportOutline, CanonicalImportState } from "@/modules/sources/domain/import-plan";
 import type { ImportCanonicalStateRepository } from "@/modules/sources/ports/import-canonical-state-repository";
 import { asNumber, type DbRow, type QueryConnection } from "./shared";
 
@@ -17,11 +17,12 @@ function jsonObject(value: unknown): Record<string, unknown> {
 export class MariaDbImportCanonicalStateRepository implements ImportCanonicalStateRepository {
   constructor(private readonly connection: QueryConnection) {}
 
-  async load(sourceId: string): Promise<CanonicalImportState> {
+  /** Every entry of the Source by path, folders apart from documents, and nothing missing that one of them needs. */
+  private async entries(sourceId: string, contentColumns = ""): Promise<{ documentRows: DbRow[]; folders: CanonicalFolderState[] }> {
     const rows = await this.connection.query<DbRow[]>(
       `SELECT e.id AS entry_id, e.external_id, e.source_path, e.entry_type, e.status AS entry_status,
               e.document_id, e.tree_node_id,
-              r.id AS revision_id, r.revision_no, r.title, r.markdown, r.metadata, r.content_hash,
+              r.id AS revision_id, r.revision_no, r.title${contentColumns},
               t.node_type AS tree_node_type
        FROM source_entries e
        LEFT JOIN knowledge_documents d ON d.id=e.document_id AND d.source_id=e.source_id
@@ -33,7 +34,7 @@ export class MariaDbImportCanonicalStateRepository implements ImportCanonicalSta
     );
 
     const seenPaths = new Set<string>();
-    const documents: CanonicalDocumentState[] = [];
+    const documentRows: DbRow[] = [];
     const folders: CanonicalFolderState[] = [];
     for (const row of rows) {
       const sourcePath = String(row.source_path);
@@ -57,14 +58,32 @@ export class MariaDbImportCanonicalStateRepository implements ImportCanonicalSta
       if (entryType !== "DOCUMENT" || row.document_id === null || row.tree_node_id === null || row.revision_id === null || String(row.tree_node_type) !== "DOCUMENT") {
         throw importError("CANONICAL_STATE_INVALID", "Document source entry is incomplete.");
       }
+      documentRows.push(row);
+    }
+    return { documentRows, folders };
+  }
+
+  async outline(sourceId: string): Promise<CanonicalImportOutline> {
+    const { documentRows, folders } = await this.entries(sourceId);
+    const documents = documentRows.map((row) => ({
+      documentId: String(row.document_id),
+      sourcePath: String(row.source_path),
+      currentRevision: { id: String(row.revision_id), revisionNo: asNumber(row.revision_no, "canonical revision"), title: String(row.title) },
+    }));
+    return { documents, folders };
+  }
+
+  async load(sourceId: string): Promise<CanonicalImportState> {
+    const { documentRows, folders } = await this.entries(sourceId, ", r.markdown, r.metadata, r.content_hash");
+    const documents = documentRows.map((row) => {
       const metadata = jsonObject(row.metadata) as KnowledgeMetadata;
       const markdown = String(row.markdown);
-      documents.push({
+      return {
         entryId: String(row.entry_id),
         documentId: String(row.document_id),
         treeNodeId: String(row.tree_node_id),
         externalId: row.external_id === null ? null : String(row.external_id),
-        sourcePath,
+        sourcePath: String(row.source_path),
         status: String(row.entry_status) as "ACTIVE" | "ARCHIVED",
         currentRevision: {
           id: String(row.revision_id),
@@ -75,8 +94,8 @@ export class MariaDbImportCanonicalStateRepository implements ImportCanonicalSta
           contentHash: String(row.content_hash),
         },
         reconciliationFingerprint: fingerprintReconciliationContent({ markdown, metadata: stripLegacyMarkdownSourceIdentity(metadata) }),
-      });
-    }
+      };
+    });
 
     const assetRows = await this.connection.query<DbRow[]>(
       "SELECT id, source_path, source_path_hash, content_hash, mime_type, metadata FROM knowledge_assets WHERE source_id=? ORDER BY source_path, id",
