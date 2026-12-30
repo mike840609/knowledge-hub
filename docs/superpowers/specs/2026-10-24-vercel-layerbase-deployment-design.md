@@ -117,6 +117,9 @@ Parser and SSL-mode mapping live in small pure functions with unit tests.
   whose default time zone is not UTC. The driver accepts `initSql` as `string[]`, so this needs no
   extra round trips.
 
+> **Amended 2026-12-30** by `2026-12-30-list-read-batching-design.md`: each statement does need a round trip, with pipelining off, and
+> for `timezone: "Z"` the driver sets the same zone by itself. `initSql` holds the isolation level only.
+
 No query-level retries are added. A cold wake is handled by the 30 s connect timeout; if it still
 fails, the first request returns an error and the next one normally succeeds. The health endpoint
 and deployment doc give an explicit warm-up path. Adding retries around arbitrary statements would

@@ -12,16 +12,6 @@ import { failFastWhenSaturated } from "./pool-saturation";
 export const SESSION_ISOLATION_SQL = "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED";
 
 /**
- * The application mixes driver-written UTC dates with server-side
- * CURRENT_TIMESTAMP defaults, so the session has to agree with the driver's
- * `timezone: "Z"`. A deployed database whose host defaults to a local zone
- * would otherwise store offsets the app never intended.
- */
-export const SESSION_UTC_SQL = "SET SESSION time_zone = '+00:00'";
-
-export const SESSION_INIT_SQL: string[] = [SESSION_ISOLATION_SQL, SESSION_UTC_SQL];
-
-/**
  * mariadb 3.5 converts DATETIME to and from Date in the Node process's own zone
  * and ignores `timezone` for it, so outside UTC every CURRENT_TIMESTAMP default
  * read back shifted by the local offset. Production's Node already runs in UTC;
@@ -49,11 +39,15 @@ export function createDatabasePool(config: DatabaseConfig): Pool {
     idleTimeout: 60,
     acquireTimeout: config.acquireTimeout ?? 10_000,
     connectTimeout: config.connectTimeout ?? 10_000,
+    // The application mixes driver-written UTC dates with server-side CURRENT_TIMESTAMP defaults, and
+    // a database whose host defaults to a local zone would otherwise store offsets the app never
+    // intended. For this option the driver sets the session's zone by itself on each new connection,
+    // so `initSql` does not repeat it: that was one more round trip.
     timezone: "Z",
     bigIntAsNumber: true,
     insertIdAsNumber: true,
     ssl: config.ssl,
-    initSql: SESSION_INIT_SQL,
+    initSql: SESSION_ISOLATION_SQL,
     // The driver pipelines concurrent commands on one connection by default.
     // A transaction that issues `Promise.all` queries then sends them before
     // the previous result arrives. Layerbase's pooled endpoint closes the

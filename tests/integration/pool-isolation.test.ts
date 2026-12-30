@@ -28,6 +28,14 @@ async function isolationInsideTransaction(): Promise<string> {
 }
 
 describe("pooled connections", () => {
+  // Each statement is a round trip in front of the first read, on every connection the pool opens.
+  it("are set up in two statements: UTC, by the driver, and the isolation level", async () => {
+    const [set] = await pool.query<{ Value: string }[]>("SHOW SESSION STATUS LIKE 'Com_set_option'");
+    expect(Number(set.Value)).toBe(2);
+    const [session] = await pool.query<{ zone: string }[]>("SELECT @@session.time_zone AS zone");
+    expect(session.zone).toBe("+00:00");
+  });
+
   it("run transactions READ COMMITTED although the server default is not", async () => {
     const rows = await pool.query<{ level: string }[]>("SELECT @@global.tx_isolation AS level");
     expect(rows[0].level).toBe("REPEATABLE-READ");

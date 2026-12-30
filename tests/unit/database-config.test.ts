@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { databaseConfig, parseConnectionUrl, sslOption } from "@/infrastructure/database/mariadb/config";
-import { createDatabasePool, SESSION_INIT_SQL } from "@/infrastructure/database/mariadb/pool";
+import { createDatabasePool, SESSION_ISOLATION_SQL } from "@/infrastructure/database/mariadb/pool";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -83,11 +83,9 @@ describe("databaseConfig", () => {
 });
 
 describe("session init", () => {
-  it("pins READ COMMITTED and UTC", () => {
-    expect(SESSION_INIT_SQL).toEqual([
-      "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
-      "SET SESSION time_zone = '+00:00'",
-    ]);
+  // UTC comes with the pool's `timezone`; tests/integration/pool-isolation.test.ts reads both from a real session.
+  it("pins READ COMMITTED", () => {
+    expect(SESSION_ISOLATION_SQL).toBe("SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED");
   });
 });
 
