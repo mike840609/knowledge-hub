@@ -101,6 +101,26 @@ takes a field's border only on hover and focus, which `Input`'s standing frame
 cannot do (`2026-12-09-editor-live-code-block-design.md`, decision 8).
 New exceptions require a concrete reason here and in the rule.
 
+**A rule names what it restyles** (2026-12-30, `2026-12-30-page-weight-design.md`,
+"Typing"). Three ways of writing one made the browser restyle a whole page, or
+a whole note, at a single change, and a long note answered each key late:
+
+- **A `~` or `+` that names nothing on either side**
+  (`> :not([hidden]) ~ :not([hidden])`, `* + *`). Every element put in or taken
+  out anywhere on the page restyles all that comes after it. Tailwind 3 writes
+  `space-*` and `divide-*` so; `tailwind.config.ts` makes its own, which style
+  every child but the first. A hidden first child counts as the first, so an
+  element with `hidden` goes after the others in such a list.
+- **A `:has()` on `body` for something that is seldom there.** It is asked again
+  at every key. What opens the thing sets an attribute instead
+  (`data-turn-menu-open`).
+- **A class ProseMirror puts on the whole editor** (`ProseMirror-hideselection`).
+  The rule stands on the chosen block (`.ProseMirror-selectednode`,
+  `.selectedCell`).
+
+`tests/unit/style-invalidation.test.ts` refuses the first and the third in the
+compiled stylesheet, whoever writes them.
+
 Adding a token is a change to this contract. Make it here and in the config
 together, and say what job the new token does that no existing one covers.
 

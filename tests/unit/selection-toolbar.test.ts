@@ -1193,17 +1193,39 @@ describe("turnEntry, the one Turn into predicate both menus use", () => {
 // under the block and table controls drawn on the body at 30, and the menu hangs over the gutter's column. While the
 // menu is open those controls step aside; the rule that does it must match them then, and only then.
 describe("the controls drawn on the body step aside while the Turn into menu is open", () => {
-  it("hides the block and table controls by a rule that matches only while the menu is open", async () => {
+  async function hidingRule() {
     const { readFileSync } = await import("node:fs");
     const css = readFileSync("src/app/globals.css", "utf8");
-    const rule = /\n(body:has\(\.kh-selection-toolbar \[role="menu"\]:not\(\[hidden\]\)\)[^{]+)\{\s*visibility:\s*hidden;\s*\}/.exec(css);
+    const rule = /\n([^\n{}]*:is\(\.kh-block-gutter, \.kh-table-grip, \.kh-table-col-grip, \.kh-table-add\)) \{ visibility: hidden; \}/.exec(css);
     expect(rule).not.toBeNull();
-    const selector = rule![1].trim();
     const controls = ["kh-block-gutter", "kh-table-grip", "kh-table-col-grip", "kh-table-add"].map((name) => {
       const element = document.body.appendChild(document.createElement("div"));
       element.className = name;
       return element;
     });
+    return { selector: rule![1], controls };
+  }
+
+  // These controls are restyled at every key. To learn from a `:has()` that no menu is open, the browser goes
+  // through the whole page each time: 5 ms of every key in a note of 6,000 elements.
+  it("asks no question of the whole page", async () => {
+    expect((await hidingRule()).selector).not.toContain(":has(");
+  });
+
+  it("shows the controls again when the editor goes away with its menu open", async () => {
+    const { selector, controls } = await hidingRule();
+    const editor = await open("- a\n- b\n");
+    mountToolbar(editor);
+    selectText(editor, "b");
+    openTurnMenu();
+    expect(controls.every((element) => element.matches(selector))).toBe(true);
+    opened.splice(opened.indexOf(editor), 1);
+    await editor.destroy();
+    expect(controls.some((element) => element.matches(selector))).toBe(false);
+  });
+
+  it("hides the block and table controls by a rule that matches only while the menu is open", async () => {
+    const { selector, controls } = await hidingRule();
     const editor = await open("- a\n- b\n");
     mountToolbar(editor);
     selectText(editor, "b");

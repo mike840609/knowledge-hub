@@ -87,6 +87,22 @@ it("keeps focus on the control after a keyboard tick", async () => {
   expect(document.activeElement?.getAttribute("aria-checked")).toBe("true");
 });
 
+// Their positions change with every letter written above them. Drawn again each time, 200 of them took 50 ms a key.
+it("leaves the other controls alone while somebody types above them, and they still tick their own to-do", async () => {
+  const { root, editor, view } = await open("Para\n\n- [ ] First\n- [ ] Second\n  - [ ] Nested\n");
+  const before = boxes(root);
+  expect(before).toHaveLength(3);
+  view.dispatch(view.state.tr.insertText("More text. ", 1));
+  expect(boxes(root).map((box, index) => box === before[index])).toEqual([true, true, true]);
+  boxes(root)[1].click();
+  expect(editor.getMarkdown()).toBe("More text. Para\n\n- [ ] First\n- [x] Second\n  - [ ] Nested\n");
+  expect(boxes(root)[0]).toBe(before[0]);
+  boxes(root)[1].focus();
+  boxes(root)[1].dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true }));
+  expect(document.activeElement).toBe(boxes(root)[1]);
+  expect(editor.getMarkdown()).toContain("- [ ] Second\n  - [ ] Nested");
+});
+
 // Review (2026-11-17): a key on a focused box ran the editor's keymap against the hidden caret.
 it("keeps keys pressed on a focused checkbox away from the editor's keymap", async () => {
   const { root, editor, view } = await open("Para\n\n- [ ] First\n- [ ] Second\n");

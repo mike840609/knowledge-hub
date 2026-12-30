@@ -103,7 +103,7 @@ export const createEditorReviewPathsPlugin = () => new Plugin<DecorationSet>({
   key: reviewPathsKey,
   state: {
     init: () => DecorationSet.empty,
-    apply: (transaction, previous) => transaction.getMeta(reviewPathsKey) ?? (transaction.docChanged ? DecorationSet.empty : previous),
+    apply: (transaction, previous) => transaction.getMeta(reviewPathsKey) ?? (transaction.docChanged ? previous.map(transaction.mapping, transaction.doc) : previous),
   },
   props: { decorations: state => reviewPathsKey.getState(state) },
   view(view) {
@@ -137,10 +137,20 @@ export const createEditorReviewPathsPlugin = () => new Plugin<DecorationSet>({
     };
     view.dom.addEventListener("kh:review-focus-range", focusPassage);
     view.dom.addEventListener("kh:review-block-selected", selectBlock);
-    return { destroy: () => {
-      view.dom.removeEventListener("kh:review-focus-range", focusPassage);
-      view.dom.removeEventListener("kh:review-block-selected", selectBlock);
-    } };
+    return {
+      // A path names a place in the note as it was, so the first change takes them all away, but in an update after the
+      // one that draws the change. ProseMirror keeps a block's element only while its decorations are the same: gone in
+      // the same update, they had every block after a removed one drawn again, code blocks and diagrams too.
+      update: (view, before) => {
+        if (view.state.doc !== before.doc && reviewPathsKey.getState(view.state) !== DecorationSet.empty) {
+          view.dispatch(view.state.tr.setMeta(reviewPathsKey, DecorationSet.empty));
+        }
+      },
+      destroy: () => {
+        view.dom.removeEventListener("kh:review-focus-range", focusPassage);
+        view.dom.removeEventListener("kh:review-block-selected", selectBlock);
+      },
+    };
   },
 });
 export const editorReviewPathsPlugin = $prose(createEditorReviewPathsPlugin);

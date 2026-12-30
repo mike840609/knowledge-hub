@@ -107,6 +107,37 @@ test("ProseMirror owns path decorations and explicitly focused review selections
 });
 
 
+test("a removed block takes every path away, and the blocks after it keep their elements", () => {
+  const schema = new Schema({ nodes: {
+    doc: { content: "block+" },
+    paragraph: { group: "block", content: "text*", toDOM: () => ["p", 0] },
+    quote: { group: "block", content: "block+", toDOM: () => ["blockquote", 0] },
+    text: {},
+  } });
+  const paragraph = (text: string) => schema.node("paragraph", null, schema.text(text));
+  const words = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth"];
+  const quoted = ["One", "Two", "Three", "Four"];
+  const doc = schema.node("doc", null, [...words.map(paragraph), schema.node("quote", null, quoted.map(paragraph))]);
+  const host = document.createElement("div");
+  document.body.replaceChildren(host);
+  const view = new EditorView(host, { state: EditorState.create({ schema, doc, plugins: [createEditorReviewPathsPlugin()] }) });
+  const markdown = `${words.join("\n\n")}\n\n${quoted.map(word => `> ${word}`).join("\n>\n")}`;
+  expect(updateEditorReviewPaths(view, markdown)).toBe(true);
+  const quote = view.dom.querySelector("blockquote")!;
+  const blocks = [...view.dom.children], inside = [...quote.children];
+  expect(quote.lastElementChild!.getAttribute("data-review-path")).toBe("6.3");
+  // The second paragraph, then the second one in the quote.
+  view.dispatch(view.state.tr.delete(doc.child(0).nodeSize, doc.child(0).nodeSize + doc.child(1).nodeSize));
+  expect(view.dom.querySelectorAll("[data-review-path]")).toHaveLength(0);
+  expect([...view.dom.children].map(element => blocks.indexOf(element))).toEqual([0, 2, 3, 4, 5, 6]);
+  expect(updateEditorReviewPaths(view, markdown.replace("Second\n\n", ""))).toBe(true);
+  const two = view.posAtDOM(inside[1], 0) - 1;
+  view.dispatch(view.state.tr.delete(two, two + view.state.doc.nodeAt(two)!.nodeSize));
+  expect(view.dom.querySelectorAll("[data-review-path]")).toHaveLength(0);
+  expect([...quote.children].map(element => inside.indexOf(element))).toEqual([0, 2, 3]);
+  view.destroy();
+});
+
 test("review decorations preserve a native selection before ProseMirror selectionchange", () => {
   const schema = new Schema({ nodes: { doc: { content: "paragraph+" }, paragraph: { content: "text*", toDOM: () => ["p", 0], parseDOM: [{ tag: "p" }] }, text: {} } });
   const doc = schema.node("doc", null, schema.node("paragraph", null, schema.text("A 😀 bold passage")));

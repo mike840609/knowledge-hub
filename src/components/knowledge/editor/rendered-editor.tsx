@@ -45,6 +45,10 @@ import { WIKILINK_TARGET, WIKILINK_FRAGMENT, WIKILINK_ANCHOR } from "../remark-k
 const isDiagram = (language: string) => language === "mermaid";
 /** Closes an open diagram's code: in the corner beside the language, or alone where the corner is not drawn. */
 const doneButton = (entry: { setEditing: (value: boolean) => void }, place: string) => <button type="button" className={`whitespace-nowrap text-caption text-kh-text-muted hover:text-kh-text ${place}`} onClick={() => entry.setEditing(false)}>Done editing code</button>;
+/** The React key of a wiki link or a code block drawn in the note, its own for as long as it stands there. Its place among the
+ * others would not do: that changes when an earlier one goes, and React then draws every later one anew, diagrams too. */
+let places = 0;
+const nextPlace = () => String(places++);
 
 export type RenderedEditorProps = {
   takeOpening?: EditorOptions["takeOpening"];
@@ -102,8 +106,8 @@ export function RenderedEditor(props: RenderedEditorProps) {
   reviewRef.current = review;
   const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<MarkdownEditor | null>(null);
-  const [wikiViews, setWikiViews] = useState<{ dom: HTMLElement; raw: string }[]>([]);
-  const [codeViews, setCodeViews] = useState<{ dom: HTMLElement; preview: HTMLElement; pre: HTMLElement; code: string; language: string; editing: boolean; setEditing: (value: boolean) => void; setLanguage: (language?: string) => void }[]>([]);
+  const [wikiViews, setWikiViews] = useState<{ key: string; dom: HTMLElement; raw: string }[]>([]);
+  const [codeViews, setCodeViews] = useState<{ key: string; dom: HTMLElement; preview: HTMLElement; pre: HTMLElement; code: string; language: string; editing: boolean; setEditing: (value: boolean) => void; setLanguage: (language?: string) => void }[]>([]);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [finder, setFinder] = useState<FindController | null>(null);
   const latest = useRef(props);
@@ -191,7 +195,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
         const dom = document.createElement("span");
         dom.setAttribute("data-kh-wiki-raw", String(node.attrs.raw));
         dom.contentEditable = "false";
-        const entry = { dom, raw: String(node.attrs.raw) };
+        const entry = { key: nextPlace(), dom, raw: String(node.attrs.raw) };
         queueMicrotask(() => { if (!cancelled) setWikiViews(previous => [...previous, entry]); });
         return { dom, ignoreMutation: () => true,
           stopEvent: event => !!(event.target as HTMLElement).closest("a"),
@@ -278,7 +282,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
               if (!(from > pos && to < pos + block.nodeSize)) view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos + block.nodeSize - 1)));
               view.focus();
             };
-            let current = { dom, preview, pre, code: node.textContent, language: String(node.attrs.language ?? ""), editing: false, setEditing, setLanguage };
+            let current = { key: nextPlace(), dom, preview, pre, code: node.textContent, language: String(node.attrs.language ?? ""), editing: false, setEditing, setLanguage };
             const publish = () => queueMicrotask(() => { if (!cancelled) setCodeViews(previous => previous.some(item => item.dom === dom) ? previous.map(item => item.dom === dom ? current : item) : [...previous, current]); });
             const sync = () => {
               const pos = getPos();
@@ -469,10 +473,10 @@ export function RenderedEditor(props: RenderedEditorProps) {
     if (target && (event.metaKey || event.ctrlKey)) window.open(target, "_blank", "noopener,noreferrer");
   }
 
-  return <><div ref={containerRef} onClick={followLinkOnModifierClick} />{wikiViews.map(({ dom, raw }, index) => {
+  return <><div ref={containerRef} onClick={followLinkOnModifierClick} />{wikiViews.map(({ key, dom, raw }) => {
     const parts = parseWikiLinkParts(raw.slice(2, -2));
     const attributes = parts.target ? { [WIKILINK_TARGET]: parts.target, ...(parts.fragment ? { [WIKILINK_FRAGMENT]: parts.fragment } : {}) } : { [WIKILINK_ANCHOR]: headingSlug(parts.fragment ?? "") };
-    return createPortal(<MarkdownAnchor links={props.links} {...attributes}>{parts.alias ?? (parts.target || parts.fragment)}</MarkdownAnchor>, dom, String(index));
+    return createPortal(<MarkdownAnchor links={props.links} {...attributes}>{parts.alias ?? (parts.target || parts.fragment)}</MarkdownAnchor>, dom, key);
   })}{titleSlot ? createPortal(<DocumentMetaSlot />, titleSlot) : null}{finder ? createPortal(<FindBar controller={finder} />, finder.mount) : null}{codeViews.map(entry => createPortal(isDiagram(entry.language) && !entry.editing ? <>
     <div data-inline-code-preview>{props.renderCode?.(entry.code, entry.language)}</div>
     {/* Under every block it was a line of chrome read past on each scroll, and room the saved page does not
@@ -484,5 +488,5 @@ export function RenderedEditor(props: RenderedEditorProps) {
     // A locked document's field only reads. Done is the diagram's way back, so it stands on its own while the corner has
     // not loaded, or cannot.
     props.renderCorner?.(entry.code, entry.language, props.editable ? entry.setLanguage : undefined, isDiagram(entry.language) && doneButton(entry, "px-1.5")) ?? (isDiagram(entry.language) ? doneButton(entry, "absolute right-1.5 top-1.5 h-6 rounded-md bg-kh-bg-subtle px-1.5") : null)
-  ), entry.preview, String(codeViews.indexOf(entry))))}</>;
+  ), entry.preview, entry.key))}</>;
 }

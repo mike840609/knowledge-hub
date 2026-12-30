@@ -15,17 +15,19 @@ function isTask(node: ProseNode): boolean {
   return node.type.name === "list_item" && node.attrs.checked != null;
 }
 
-function toggle(view: EditorView, pos: number, checked: boolean): void {
-  if (!view.editable) return;
+/** `at` is where the control stands: the start of its to-do's content. */
+function toggle(view: EditorView, at: number | undefined): void {
+  if (!view.editable || at === undefined) return;
+  const pos = at - 1;
   const item = view.state.doc.nodeAt(pos);
   if (!item || !isTask(item)) return;
-  const next = { ...item.attrs, checked: !checked };
+  const next = { ...item.attrs, checked: !item.attrs.checked };
   // A keyboard user keeps the control: the widget is replaced (its state changed), so the focus
   // moves to the new one rather than falling back to the editor.
   const keepFocus = document.activeElement instanceof HTMLElement && document.activeElement.classList.contains("kh-task-toggle");
   // One undo step, like Notion's tick, rather than one per transaction the browser adds.
   view.dispatch(closeHistory(view.state.tr.setNodeMarkup(pos, undefined, next)).scrollIntoView());
-  if (keepFocus) view.dom.querySelector<HTMLElement>(`[data-kh-task="${pos}"]`)?.focus();
+  if (keepFocus) (view.nodeDOM(pos) as HTMLElement | null)?.querySelector<HTMLElement>(".kh-task-toggle")?.focus();
   else view.focus();
 }
 
@@ -62,21 +64,22 @@ function build(doc: ProseNode, editable: boolean, generation: number): Decoratio
   doc.descendants((node, pos) => {
     if (!isTask(node)) return true;
     const checked = node.attrs.checked === true;
-    widgets.push(Decoration.widget(pos + 1, (view) => control(view, pos, checked), {
+    widgets.push(Decoration.widget(pos + 1, (view, getPos) => control(view, getPos, checked), {
       side: -1,
       // The button handles its own keys and clicks; letting them reach the editor would run its
       // keymap (Backspace, Mod-d, …) against a caret the writer cannot see.
       stopEvent: () => true,
       ignoreSelection: true,
-      // The box's look and name both depend on the state, so a change replaces the widget.
-      key: `kh-task-${pos}-${checked ? "x" : " "}-${editable ? "edit" : "read"}-${generation}`,
+      // The box's look and name both depend on the state, so a change replaces the widget. Its position is not
+      // in the key: every letter above it changes that, and all the boxes below were drawn again at each key.
+      key: `kh-task-${checked ? "x" : " "}-${editable ? "edit" : "read"}-${generation}`,
     }));
     return true;
   });
   return DecorationSet.create(doc, widgets);
 }
 
-function control(view: EditorView, pos: number, checked: boolean): HTMLElement {
+function control(view: EditorView, getPos: () => number | undefined, checked: boolean): HTMLElement {
   // A revision snapshot or a viewer's page is read-only: the drawn box stays, but nothing here
   // claims to be a checkbox that can be pressed.
   if (!view.editable) {
@@ -92,16 +95,15 @@ function control(view: EditorView, pos: number, checked: boolean): HTMLElement {
   button.setAttribute("role", "checkbox");
   button.setAttribute("aria-checked", String(checked));
   button.setAttribute("aria-label", checked ? "Mark task incomplete" : "Mark task complete");
-  button.setAttribute("data-kh-task", String(pos));
   button.tabIndex = 0;
   // A press on the box must not move the caret or select the line behind it.
   button.addEventListener("mousedown", (event) => event.preventDefault());
-  button.addEventListener("click", () => toggle(view, pos, checked));
+  button.addEventListener("click", () => toggle(view, getPos()));
   button.addEventListener("keydown", (event) => {
     if (event.key !== " " && event.key !== "Enter") return;
     event.preventDefault();
     event.stopPropagation();
-    toggle(view, pos, checked);
+    toggle(view, getPos());
   });
   return button;
 }

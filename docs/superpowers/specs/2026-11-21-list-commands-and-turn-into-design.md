@@ -161,7 +161,8 @@ Nothing stored changes.
   the document pane, whose `contain: layout` makes a stacking context, so no `z-index` of its own lifts it over the
   controls drawn on the body at 30, and at 1440 × 900 its menu hangs over the gutter's column. The browser run found
   the gutter painted over the menu. A `body:has(…)` rule in `globals.css` hides those controls (`visibility: hidden`)
-  while the menu is open.
+  while the menu is open. (2026-12-30: the toolbar now says so with `data-turn-menu-open` on the body, and the rule
+  reads that. The browser went through the whole page for the `:has()` at every key; page weight design, "Typing".)
 
 ## Out of scope, recorded
 
