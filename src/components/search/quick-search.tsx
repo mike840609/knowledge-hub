@@ -27,7 +27,7 @@ import { HighlightedSearchText } from "./highlighted-search-text";
 import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
 import { requestPeek } from "@/components/knowledge/peek-request";
 import { requestMatch, type SearchHitAnchor } from "./search-arrival";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
 import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
 import { plainSearchSnippet } from "@/lib/search-snippet";
@@ -40,7 +40,7 @@ import { isBuffering } from "@/components/knowledge/typing-ahead";
 import { OPEN_SEARCH_EVENT } from "./search-nav-item";
 import { dialogBackdropClasses, dialogSurfaceClasses } from "@/components/ui/dialog";
 
-const SearchPreview = dynamic(() => import("./search-preview").then(module => module.SearchPreview), { loading: () => null });
+const SearchPreview = onDemand(() => import("./search-preview").then(module => module.SearchPreview));
 
 type QuickHit = {
   documentId: string;

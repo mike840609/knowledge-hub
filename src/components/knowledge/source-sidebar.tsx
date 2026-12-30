@@ -195,7 +195,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
   const hasNotes = visibleCollections.some(({ source: candidate }) => isNotesSource(candidate));
   const canCreate = access.actions.canWrite && confirmed;
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
-  const addNote = <Tooltip label="Create document"><Link href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
+  const addNote = <Tooltip label="Create document"><Link href={newNoteHref} prefetch={false} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-label="Create document" className={buttonClasses({ variant: "ghost", icon: true })}><Plus size={15} aria-hidden="true" /></Link></Tooltip>;
   // What can be made here, from the registry like everything else: the button exists when the action does.
   const actionContext = { workspaceId, isPersonalOwner: access.isPersonalOwner, can: access.actions, confirmed };
   const createActions = actionsFor("create", actionContext);
@@ -317,7 +317,7 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
         {getStarted ? <SidebarGetStarted actions={getStarted} /> : null}
         {!getStarted && !hasNotes && canCreate && (!needle || "notes".includes(needle)) ? (
           <div className="flex items-center justify-between pl-2">
-            <Link href={newNoteHref} className="rounded-md text-body font-medium text-kh-text hover:underline kh-focus-ring">Notes</Link>
+            <Link href={newNoteHref} prefetch={false} className="rounded-md text-body font-medium text-kh-text hover:underline kh-focus-ring">Notes</Link>
             <div className="flex items-center">{addFolder}{addNote}</div>
           </div>
         ) : null}

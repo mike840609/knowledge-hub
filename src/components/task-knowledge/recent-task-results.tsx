@@ -15,7 +15,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
     <section className="space-y-2">
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 className="text-title font-medium text-kh-text">Recent task results</h2>
-        <Link href={base} aria-label="View all task results" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
+        <Link prefetch={false} href={base} aria-label="View all task results" className="kh-focus-ring inline-flex min-h-6 items-center gap-1 rounded-md text-caption text-kh-link">
           View all <ArrowRight size={12} aria-hidden="true" />
         </Link>
       </div>
@@ -28,7 +28,7 @@ export function RecentTaskResults({ workspaceId, items }: { workspaceId: string;
         <ul aria-label="Recent task results" className="-mx-3 space-y-0.5">
           {items.map((item) => (
             <li key={item.taskResultId} className="kh-interactive-row">
-              <Link href={`${base}/${item.taskResultId}`} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
+              <Link prefetch={false} href={`${base}/${item.taskResultId}`} className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3">
                 <ListChecks size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted" />
                 <span className="min-w-0 flex-1 py-1 sm:flex sm:items-baseline sm:gap-2">
                   <span className="block min-w-0 truncate text-body text-kh-text">{item.title}</span>

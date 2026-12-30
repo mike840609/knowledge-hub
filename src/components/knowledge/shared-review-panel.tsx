@@ -6,7 +6,8 @@ import { drawnReviewThreads, useReviewDraftHighlight, useReviewHighlights } from
 import { LogIn, RefreshCw, MessageSquare, MessageSquarePlus, X } from "lucide-react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
-import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewRequest, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
+import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
 import { CommentShortcutTip, ReviewComposer, ReviewSelectionBubble, useReviewSelection } from "./review-composer";
 import { ReviewPanelShell } from "./review-panel-shell";
 import { ReviewBlockComment } from "./review-block-comment";

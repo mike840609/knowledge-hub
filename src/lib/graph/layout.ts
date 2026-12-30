@@ -68,8 +68,9 @@ const round = (value: number) => Math.round(value * 10) / 10;
 const byId = <T extends { id: string }>(left: T, right: T) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 
 /**
- * A force-directed layout, run to rest here on the server rather than
- * animated in the browser (spec §10.2, D7). Deterministic: nodes are put in id
+ * A force-directed layout, run to rest rather than animated (spec §10.2, D7):
+ * on the server for the graph page, and in the browser for the document panel's
+ * small graph, once the panel shows it. Deterministic: nodes are put in id
  * order (d3 places nodes without a position on a spiral by index), edges in a
  * canonical order, the random source that breaks ties is seeded, and the tick
  * count is fixed — so the same graph always gets the same coordinates, which is
@@ -108,6 +109,38 @@ const CACHE_ENTRIES = 8;
 const layoutCache = new Map<string, GraphLayout>();
 
 function computeLayout(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): GraphLayout {
+  const steps = settle(nodes, edges);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** How long a slice may hold the main thread: one frame. */
+const SLICE_MS = 16;
+
+/**
+ * The layout, for a page someone is using: sixty nodes take a tenth of a second on a slow
+ * machine, so other work gets a turn before it starts and between slices. `null` once it is
+ * no longer wanted.
+ */
+export async function layoutGraphInSlices(
+  nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[], wanted: AbortSignal,
+): Promise<GraphLayout | null> {
+  const steps = settle(nodes, edges);
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve));
+    if (wanted.aborted) return null;
+    const end = performance.now() + SLICE_MS;
+    do {
+      const step = steps.next();
+      if (step.done) return step.value;
+    } while (performance.now() < end);
+  }
+}
+
+/** The layout, a tick of the simulation at a time. */
+function* settle(nodes: readonly LayoutNodeInput[], edges: readonly LayoutEdgeInput[]): Generator<void, GraphLayout> {
   if (nodes.length === 0) return { nodes: [], width: 2 * PADDING, height: 2 * PADDING, unlinked: null };
 
   const ordered = [...nodes].sort(byId);
@@ -148,7 +181,10 @@ function computeLayout(nodes: readonly LayoutNodeInput[], edges: readonly Layout
       .force("y", forceY<SimNode>(0).strength(0.07))
       .stop();
     const ticks = settleTicks(connected.length);
-    for (let tick = 0; tick < ticks; tick += 1) simulation.tick();
+    for (let tick = 0; tick < ticks; tick += 1) {
+      simulation.tick();
+      yield;
+    }
   }
 
   let minX = Infinity;

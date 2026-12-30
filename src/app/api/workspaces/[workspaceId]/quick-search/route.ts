@@ -1,4 +1,4 @@
-import { UNTITLED } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import { NextResponse } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { toWorkspaceErrorResponse } from "@/server/http-error-response";

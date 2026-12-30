@@ -21,7 +21,8 @@ import { ReviewPassageMarkers } from "./review-passage-markers";
 import { reviewRailInline, useReviewRailOpen } from "./review-rail-mode";
 import { InlineReviewContext, type CaptureReviewAnchor, type PreparedReviewComment } from "./inline-review-context";
 import { COMMENT_HINT, createReviewRangeResolver, focusReviewAnchor, revealReviewAnchor, selectionAnchorInBlock } from "./review-selection";
-import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewRequest, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
+import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
 
 /** The owner is never mentioned on their own document (`normalizeMentions`), so Mentions me is not offered. */
 const OWNER_SHOWS: readonly ReviewShow[] = ["ANYONE", "MINE"];

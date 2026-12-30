@@ -44,6 +44,7 @@ export function TaskList({ workspaceId, archived, items, nextCursor }: { workspa
               <li key={item.taskResultId}>
                 <Link
                   data-list-row
+                  prefetch={false}
                   href={`${base}/${item.taskResultId}`}
                   className="kh-focus-ring flex min-h-8 items-center gap-3 rounded-md px-3 py-1.5 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover"
                 >

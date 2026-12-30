@@ -1,6 +1,6 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { PanelRight } from "lucide-react";
 import { PersistentDraft, type DraftStatus } from "@/lib/persistent-draft";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
@@ -50,7 +50,7 @@ function EditorUnavailable({ onFail }: RenderedEditorProps) {
 const EDITOR_LOAD_TIMEOUT_MS = 15_000;
 
 // Loaded on demand and never on the server: Milkdown and ProseMirror stay out of the first bundle.
-// A fresh import per attempt — `next/dynamic` caches the loader's result, so retrying through the
+// A fresh import per attempt — `onDemand` keeps what its loader gave, so retrying through the
 // same loader would replay a transient failure until a full reload.
 function importRenderedEditor(): Promise<ComponentType<RenderedEditorProps>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -228,7 +228,7 @@ export function DocumentComposer({
   const [editorFailed, setEditorFailed] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   // A new loader per attempt: the failed load must not be replayed from the cache.
-  const RenderedEditor = useMemo(() => dynamic(() => importRenderedEditor(), { ssr: false }), [loadAttempt]);
+  const RenderedEditor = useMemo(() => onDemand(importRenderedEditor), [loadAttempt]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const titleRef = useRef<HTMLInputElement>(null);

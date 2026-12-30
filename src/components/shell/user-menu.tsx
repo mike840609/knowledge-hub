@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import Link from "next/link";
 import { BarChart3, ChevronUp, Moon, Monitor, Rows3, Rows4, Sun, UserRound, Settings, CircleHelp, LogOut, MessageSquareWarning } from "lucide-react";
 import {Tooltip} from "@/components/ui/tooltip";
@@ -21,7 +21,7 @@ import { useDensity, type Density } from "./use-density";
 import { useToast } from "@/components/ui/toast";
 import { signOut } from "./sign-out";
 
-const FeedbackReport = dynamic(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport), { loading: () => null });
+const FeedbackReport = onDemand(() => import("@/components/knowledge/feedback-report").then(module => module.FeedbackReport));
 
 /**
  * The account affordance, and where personal preferences live.

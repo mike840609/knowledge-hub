@@ -27,11 +27,10 @@ import type { HeadingAlias } from "@/shared/markdown/heading-aliases";
 import { useScrollToHash } from "./use-scroll-to-hash";
 import { OutlineDisclosure, OutlineList, OutlineRail } from "./document-outline";
 import { DocumentMetaContext } from "./document-meta";
-import { DocumentLinksPanel } from "./document-links-panel";
+import { DocumentLinksPanel, type LocalGraphData } from "./document-links-panel";
 import { rememberedInspectorTab, rememberInspectorTab, resolveInspectorTab } from "./inspector-tab-memory";
 import { summariseLinks } from "./link-summary";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
-import type { GraphViewData } from "./graph-model";
 import type { OutlineEntry } from "@/shared/markdown/outline";
 import { Check, Copy, X } from "lucide-react";
 import type { RevisionSummary } from "@/server/knowledge-read";
@@ -62,14 +61,8 @@ export type DocumentInspectorData = {
   links: DocumentLinkView | null;
   /** Where to make the document an unresolved link names, by the link's `lookupKey`; empty for someone who cannot write. */
   createLinks?: Record<string, string>;
-  /** The document's neighbourhood, laid out on the server; `null` when there is none to draw. */
-  localGraph: {
-    data: GraphViewData;
-    depth: 1 | 2;
-    openHref: string;
-    depthHrefs: { 1: string; 2: string } | null;
-    agentContextHref: string | null;
-  } | null;
+  /** The document's neighbourhood, which the Links tab lays out when it is opened; `null` when there is none to draw. */
+  localGraph: LocalGraphData | null;
 };
 
 /** A request, from outside the pane, for the inspector to open on a particular tab. */

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { GovernanceError, governanceFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
-import { UNTITLED } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import type { TitleLinkPage, TitleLinkSkip, TitleLinksView } from "@/modules/knowledge/application/title-link-service";
 import { UnsavedDocumentError, saveOpenEditor } from "./document-flush";
 import { documentPath } from "./rendered-links";

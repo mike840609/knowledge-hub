@@ -203,7 +203,7 @@ Keep `resolveAuthoredTitle` and §4, reading the Markdown string. Rendered-mode 
 
 ### 11.5 Loading
 
-- Load the editor with `next/dynamic` (`ssr: false`); measured Milkdown/ProseMirror stay out of `/edit` and `/new` initial bundles. Reader react-markdown/remark-gfm remain because loading fallback `MarkdownArticle` and `authored-title` need them. The earlier follow-up about eagerly loaded preview Markdown packages is **not resolved** here.
+- Load the editor with `next/dynamic` (`ssr: false`); measured Milkdown/ProseMirror stay out of `/edit` and `/new` initial bundles. Reader react-markdown/remark-gfm remain because loading fallback `MarkdownArticle` and `authored-title` need them. The earlier follow-up about eagerly loaded preview Markdown packages is **not resolved** here. *Since 2026-12-30 it is loaded with `onDemand` (`src/lib/on-demand.tsx`) in place of `next/dynamic`, which waits through Suspense: `2026-12-30-page-weight-design.md`. The rest of this section stands.*
 - Show read-only reader `MarkdownArticle`, server-renderable, while loading; replace in place when ready without flashing a textarea. Rendered-mode fields/Save require editor readiness; source mode does not otherwise wait, but its textarea is disabled until editor readiness or confirmed failure/source fallback.
 - Focus unchanged: empty title field first when present, otherwise the beginning of the body/editor. Same for restored drafts.
 - **Failure guard:** construction failure or empty parsed output for nonempty Markdown switches to source with explanation, without accepting empty output. This guards catastrophic parsing failure such as images above; it is not the rejected general warning for normalization.

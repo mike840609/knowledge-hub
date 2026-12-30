@@ -896,6 +896,14 @@ entered by client navigation (palette, row menu, `E`); a full load into the
 editor starts with an empty router cache, which is why every earlier test,
 all entering through the header's plain link, passed.
 
+**A link to a page without a loading screen does not prefetch either.** All
+that comes back in advance of such a page is its own address, so a list of
+them asks the server once per row for nothing. A link to a document in a list
+is a `DocumentRowLink`, fetched when the pointer or the focus rests on it; any
+other page's link takes `prefetch={pagePrefetch(href)}`. A new `loading.tsx`
+is added to `pagePrefetch` (`src/lib/hub-paths.ts`) with it
+(`2026-12-30-page-weight-design.md`, `tests/unit/list-link-prefetch.test.tsx`).
+
 ### Menus
 
 Menus are lists of rows, so the rule above governs them, and a `<details>`
@@ -1904,6 +1912,14 @@ document data rather than only the loading boundary, so that a navigation
 finds the data already in the router cache and never reaches the fallback.
 That is unmeasured; it would trade N prefetch requests per visible tree row
 for it.
+
+**A dialog, a pane or a preview whose code is fetched on demand goes through
+`onDemand`** (`src/lib/on-demand.tsx`), never `next/dynamic` or `React.lazy`.
+Those wait through Suspense, and the same throttle then holds what the reader
+opened for 300ms with its code already there, also when the fallback is empty.
+`onDemand` waits in state. It draws nothing until the code is here, or what it
+is given to say, and `preload()` fetches ahead
+(`2026-12-30-page-weight-design.md`, `tests/unit/lazy-component-suspense.test.ts`).
 
 ### One registry decides what can be done
 

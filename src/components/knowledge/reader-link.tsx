@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ComponentPropsWithoutRef } from "react";
 import { isShareReaderPath } from "@/lib/share-paths";
+import { DocumentRowLink } from "./document-row-link";
 
-type Props = Omit<ComponentPropsWithoutRef<"a">, "href"> & { href: string; prefetch?: boolean };
+/** Without `prefetch={false}`, a link takes its place in the document lists' prefetch budget. */
+type Props = Omit<ComponentPropsWithoutRef<"a">, "href"> & { href: string; prefetch?: false };
 
 /**
  * A client transition keeps the previous document's referrer and frame policy.
@@ -10,5 +12,5 @@ type Props = Omit<ComponentPropsWithoutRef<"a">, "href"> & { href: string; prefe
  */
 export function ReaderLink({ href, prefetch, ...props }: Props) {
   if (isShareReaderPath(href.split(/[?#]/, 1)[0])) return <a href={href} {...props} />;
-  return <Link href={href} prefetch={prefetch} {...props} />;
+  return prefetch === false ? <Link href={href} prefetch={false} {...props} /> : <DocumentRowLink href={href} {...props} />;
 }

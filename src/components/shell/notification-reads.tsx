@@ -1,8 +1,7 @@
 "use client";
 
 import { createContext, startTransition, useContext, useEffect, useState, type ReactNode } from "react";
-import { reviewRequest } from "@/components/knowledge/review-thread-list";
-import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
+import { reviewRequest } from "@/components/knowledge/review-request";
 
 // Share an in-flight read, then reuse a successful answer briefly across page changes.
 // Each entry belongs to one mounted shell. Failures are always retryable.
@@ -26,17 +25,16 @@ function recent<T>(load: () => Promise<T>) {
 function createReads() {
   return {
     count: recent(async () => (await reviewRequest<{ count: number }>("/api/review-notifications/unread-count")).count),
-    // The document badges need only ids. Do not retain excerpts or share links.
+    // One id for each unread comment, so a discussion with two is there twice.
     ownerThreads: recent(async () => {
-      const { notifications } = await reviewRequest<{ notifications: ShareCommentNotificationView[] }>("/api/review-notifications/unread");
-      const threads = new Map<string, string[]>();
-      for (const notice of notifications) {
-        if (notice.kind !== "OWNER" && notice.kind !== undefined) continue;
-        const ids = threads.get(notice.documentId) ?? [];
-        ids.push(notice.threadId);
-        threads.set(notice.documentId, ids);
+      const { threads } = await reviewRequest<{ threads: Array<{ documentId: string; threadId: string }> }>("/api/review-notifications/unread-threads");
+      const byDocument = new Map<string, string[]>();
+      for (const { documentId, threadId } of threads) {
+        const ids = byDocument.get(documentId) ?? [];
+        ids.push(threadId);
+        byDocument.set(documentId, ids);
       }
-      return threads;
+      return byDocument;
     }),
   };
 }

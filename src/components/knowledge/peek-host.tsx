@@ -1,13 +1,13 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { PEEK_REQUEST_EVENT, type PeekRequest } from "./peek-request";
 import { useIsWide } from "./use-is-wide";
 
-const PeekPane = dynamic(() => import("./peek-pane").then(module => module.PeekPane), { loading: () => null });
+const PeekPane = onDemand(() => import("./peek-pane").then(module => module.PeekPane));
 
-const PeekDialog = dynamic(() => import("./peek-dialog").then(module => module.PeekDialog), { loading: () => null });
+const PeekDialog = onDemand(() => import("./peek-dialog").then(module => module.PeekDialog));
 
 /**
  * Answers requestPeek() from the workspace's active page or shared sidebar:

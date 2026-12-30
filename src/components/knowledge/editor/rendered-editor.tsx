@@ -88,9 +88,9 @@ export type RenderedEditorProps = {
 };
 
 /**
- * The rendered editing surface (composer spec §11). It is loaded with
- * `next/dynamic` and `ssr: false`, so Milkdown and ProseMirror stay out of the
- * first bundle and never run on the server.
+ * The rendered editing surface (composer spec §11). It is imported once a page
+ * is in the browser, so Milkdown and ProseMirror stay out of the first bundle
+ * and never run on the server.
  *
  * It builds the editor once. Props other than `editable` are read through a ref
  * at the moment they are needed, so a re-render never rebuilds the editor.

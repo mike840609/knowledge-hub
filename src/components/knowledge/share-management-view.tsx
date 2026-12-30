@@ -11,7 +11,7 @@ import { Share2 } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { WorkspaceContentActions } from "./workspace-content-actions";
 import { useEffect, useRef, useState } from "react";
-import { reviewRequest } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
 import Link from "next/link";
 import { Copy, Database, Folder, MoreHorizontal, Search } from "lucide-react";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
@@ -28,6 +28,7 @@ import { useToast } from "@/components/ui/toast";
 import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { writeLinkToClipboard } from "@/components/actions/action-menu";
 import { navigateListRows } from "@/lib/list-row-navigation";
+import { DocumentRowLink } from "./document-row-link";
 import { announceShareLinksChanged } from "./shared-folders";
 import { peopleCount } from "./people-count";
 import type { ManagedShareLink, ShareManagementQuery, ShareManagementStatus } from "@/modules/knowledge/domain/share-management";
@@ -128,19 +129,20 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
         const linkName = `${named} · ${item.label ?? "Untitled link"}`;
         const actionLabel = `Share actions for ${linkName}`;
         const notice = unreadByLink.get(item.id);
+        const ItemLink = item.kind === "DOCUMENT" ? DocumentRowLink : Link;
         return <li key={item.id} className="group rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-0.5">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] md:gap-y-0">
             <div className="min-w-0">
               <div className="flex min-w-0 items-center gap-2">
-                <Link data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? workspacePath(workspaceId, `/knowledge/${item.sourceId}`) : `${documentPath(workspaceId, item.sourceId, item.documentId)}?includeArchived=true`}>
+                <ItemLink data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? workspacePath(workspaceId, `/knowledge/${item.sourceId}`) : `${documentPath(workspaceId, item.sourceId, item.documentId)}?includeArchived=true`}>
                   {source ? <><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Source </span></> : folder ? <><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Folder </span></> : null}
                   <span className="min-w-0 truncate">{item.title}</span>
-                </Link>
-                {notice ? <Link
+                </ItemLink>
+                {notice ? <DocumentRowLink
                   href={ownerDiscussionPath(workspaceId, item.sourceId, notice.documentId, notice.latestThreadId, notice.includeArchived)}
                   aria-label={`Open ${notice.unreadCount} unread comments for ${named}`}
                   className="kh-focus-ring shrink-0 rounded-full bg-kh-bg-selected px-2 py-0.5 text-caption font-semibold text-kh-selected-text hover:bg-kh-highlight"
-                >{notice.unreadCount} new</Link> : null}
+                >{notice.unreadCount} new</DocumentRowLink> : null}
               </div>
               <p className="truncate text-caption text-kh-text-muted" title={`${source ? "" : `${item.sourceName} · `}${item.label ?? "Untitled link"}`}>{!source && <>{item.sourceName} · </>}{item.label ?? "Untitled link"}{item.recipientCount === null ? "" : ` · ${peopleCount(item.recipientCount)}`}</p>
             </div>

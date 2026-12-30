@@ -1,4 +1,5 @@
-import { UNTITLED, contentOwnsTitle } from "@/lib/authored-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 
 const SUFFIX = " copy";
 const MAX_TITLE = 512;

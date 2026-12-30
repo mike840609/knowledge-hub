@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildLinkResolver,
   isDocumentWikiTarget,
@@ -180,6 +180,23 @@ describe("wikilinks", () => {
       const resolver = buildLinkResolver([doc({ documentId: "d1", title: "Roadmap", sourcePath: "Roadmap.md" })]);
       expect(resolver.resolve(wiki("roadmap"), from())).toEqual(resolved("d1", 0));
     });
+  });
+
+  it("works a name out once for each source it is written in, however many documents write it", () => {
+    const resolver = buildLinkResolver([doc({ documentId: "a", title: "Plan" }), doc({ documentId: "b", title: "Plan", sourceId: SOURCE_B })]);
+    const folded = vi.spyOn(String.prototype, "normalize");
+    const answers = new Set<string>();
+    for (let i = 0; i < 50; i += 1) {
+      answers.add(JSON.stringify([
+        resolver.resolve(wiki("Plan"), from({ documentId: `a-${i}` })),
+        resolver.resolve(wiki("Plan"), from({ documentId: `b-${i}`, sourceId: SOURCE_B })),
+        resolver.resolve(wiki("Gone"), from({ documentId: `a-${i}` })),
+      ]));
+    }
+    const times = folded.mock.calls.length;
+    folded.mockRestore();
+    expect([...answers].map((answer) => JSON.parse(answer))).toEqual([[resolved("a", 1), resolved("b", 1), unresolved]]);
+    expect(times).toBe(3);
   });
 
   it("can resolve to the origin itself", () => {

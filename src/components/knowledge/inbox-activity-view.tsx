@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { navigateListRows } from "@/lib/list-row-navigation";
 import { isCompositionKey } from "@/lib/shortcut-keys";
 import { workspacePath } from "@/lib/hub-paths";
+import { onDemand } from "@/lib/on-demand";
+import { whenIdle } from "@/lib/when-idle";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CheckCheck, MessageSquareText, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/shell/page-header";
@@ -14,14 +16,19 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { filterInboxDiscussions, mergeInboxDiscussions, sortInboxDiscussions, type InboxDiscussionView, type InboxKindFilter, type InboxPage, type InboxStatusFilter } from "@/modules/knowledge/domain/inbox-discussion";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 import { governanceFailure, governanceRequest } from "@/components/workspaces/governance-error";
-import { InboxDiscussion } from "./inbox-discussion";
 import { InboxDiscussionRow } from "./inbox-discussion-row";
 import { InboxFilters } from "./inbox-filters";
 import { InboxProposals } from "./inbox-proposals";
 import { InboxSharedWithYou } from "./inbox-shared-with-you";
 import { NotificationListSkeleton } from "./knowledge-skeletons";
 import { canDecideProposal } from "./notification-href";
-import { reviewRequest, ReviewRequestError } from "./review-thread-list";
+import { reviewRequest, ReviewRequestError } from "./review-request";
+
+/** Only a wide window has a pane to show a discussion in, and the reader comes with it. Without it the list goes on working. */
+const InboxDiscussion = onDemand(() => import("./inbox-discussion").then(module => module.InboxDiscussion), {
+  waiting: <p role="status" className="px-6 py-4 text-body-sm text-kh-text-muted">Loading…</p>,
+  failed: <p role="alert" className="px-6 py-4 text-body-sm">Could not load the discussion. Reload the page to try again.</p>,
+});
 
 type Filters = { kind: InboxKindFilter; status: InboxStatusFilter; unread: boolean };
 type Cursor = InboxPage["nextCursor"];
@@ -130,6 +137,9 @@ export function InboxActivityView({ workspaceId }: { workspaceId: string }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
   const { ref, split } = useSplit();
+  // A discussion the address names waits for the pane while it is looked up. Any other is opened later, by a click.
+  const named = selectedId !== null;
+  useEffect(() => !split ? undefined : named ? InboxDiscussion.preload() : whenIdle(InboxDiscussion.preload), [split, named]);
   // The rail badge is the only number; the page asks it only to disable `Mark all read`.
   const badge = useInboxUnread();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { workspacePath } from "@/lib/hub-paths";
+import { pagePrefetch, workspacePath } from "@/lib/hub-paths";
 import { useWorkspaceAuthorization } from "./use-workspace-authorization";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -29,7 +29,7 @@ function NavigationLink({ item, pathname, appearance }: { item: NavItem; pathnam
     })
     : `kh-control flex kh-rail-row items-center rounded-md px-2 kh-rail-text transition kh-focus-ring ${iconOnly ? "relative justify-center" : "gap-2"} ${stateClasses}`;
   const link = (
-    <Link href={href} aria-current={current} aria-label={label} data-compact-destination={item.compactOnly || undefined} className={classes}>
+    <Link href={href} prefetch={pagePrefetch(href)} aria-current={current} aria-label={label} data-compact-destination={item.compactOnly || undefined} className={classes}>
       <Icon size={15} aria-hidden="true" />
       {iconOnly ? null : <span className="min-w-0 flex-1 truncate">{name}</span>}
       {badge ? (

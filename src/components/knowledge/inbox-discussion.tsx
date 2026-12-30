@@ -14,7 +14,8 @@ import { MarkdownRenderer } from "./markdown-renderer";
 import { contentOwnsTitle } from "@/lib/authored-title";
 import { OwnerReviewPanel } from "./owner-review-panel";
 import { renderedLinksFrom } from "./rendered-links";
-import { ReviewThreadList, reviewRequest } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
+import { ReviewThreadList } from "./review-thread-list";
 
 /**
  * One Inbox discussion beside the list (`2026-11-04-inbox-discussion-index-design.md`). It reads and writes

@@ -2,14 +2,14 @@
 
 import { blockOrigin, readerDocumentPath } from "./editor-location";
 import { createRoot } from "react-dom/client";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Ctx } from "@milkdown/kit/ctx";
 import { getMarkdown } from "@milkdown/kit/utils";
 import type { Session } from "./agent-dialog";
 import { sectionAt } from "./agent-excerpts";
 
-const AgentDialog = dynamic(() => import("./agent-dialog").then(module => module.AgentDialog), { loading: () => null });
+const AgentDialog = onDemand(() => import("./agent-dialog").then(module => module.AgentDialog));
 
 /** Scope the collected passages to this editor, including teardown on navigation. */
 export function agentTool(view: EditorView, ctx: Ctx, buttons: HTMLElement) {

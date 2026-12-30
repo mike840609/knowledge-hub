@@ -1,6 +1,6 @@
 "use client";
 
-import { hrefBeside, isOpenPage, workspaceBase } from "@/lib/hub-paths";
+import { hrefBeside, isOpenPage, pagePrefetch, workspaceBase } from "@/lib/hub-paths";
 import { Bot, Database, Orbit, Share2, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type MouseEvent } from "react";
@@ -65,6 +65,7 @@ export function PageSwitch({ items, pathname }: { items: readonly Destination[];
           <Tooltip key={href} label={name}>
             <Link
               href={href}
+              prefetch={pagePrefetch(href)}
               aria-label={name}
               aria-current={current}
               onClick={choose(href)}

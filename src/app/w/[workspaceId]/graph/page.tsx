@@ -1,6 +1,6 @@
 import { workspaceLandingHref } from "@/lib/workspace-landing";
 import { GraphExplorer, type GraphFilters } from "@/components/knowledge/graph-explorer";
-import { graphViewFrom } from "@/components/knowledge/graph-model";
+import { graphViewFrom, packGraph } from "@/components/knowledge/graph-model";
 import { graphFocusContextHref } from "@/server/document-inspector-data";
 import { createHrefForNode } from "@/lib/create-from-link";
 import { PageHeader } from "@/components/shell/page-header";
@@ -60,7 +60,7 @@ export default async function WorkspaceGraphPage({
       <div className="kh-page-wide mt-3 min-h-0 flex-1">
         <GraphExplorer
           workspaceId={workspaceId}
-          data={data}
+          data={packGraph(data)}
           filters={filters}
           sources={graph.sources}
           total={graph.total}

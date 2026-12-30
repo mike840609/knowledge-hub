@@ -2,12 +2,10 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { headingLabel } from "@/shared/markdown/bound-link-labels";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { oneLineTitle } from "@/lib/one-line-title";
+import { UNTITLED } from "@/lib/untitled";
 
 export type AuthoredTitleSource = "METADATA" | "H1" | "TYPED";
 export type AuthoredTitle = { title: string; source: AuthoredTitleSource };
-
-/** What a page nobody has named is stored as. The title field shows it as its placeholder, never as text. */
-export const UNTITLED = "Untitled";
 
 /**
  * The title a document written in the Hub is saved under (`2026-12-27-new-document-titles-and-places-design.md` §4).

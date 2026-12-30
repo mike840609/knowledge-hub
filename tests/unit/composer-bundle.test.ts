@@ -131,12 +131,32 @@ describe("what the ⌘K palette sends to every workspace page", () => {
   });
 });
 
+describe("what a workspace page sends before anything is opened", () => {
+  // The shell is on every page: it asks for the unread count and names the sidebar's rows. Neither it nor these views
+  // shows a document or a discussion until one is opened, so their first load holds no Markdown parser and no discussions.
+  it.each([
+    ["shell/app-shell", ["review-request.ts", "untitled.ts"]],
+    ["knowledge/personal-home", ["untitled.ts"]],
+    ["knowledge/share-management-view", ["review-request.ts"]],
+    ["knowledge/inbox-activity-view", ["review-request.ts"]],
+  ])("is no Markdown parser and no discussion, for %s", (entry, reached) => {
+    const { files, packages } = reachable(path.join("src", "components", `${entry}.tsx`), false);
+    const names = [...files].map((file) => path.basename(file));
+    expect(names).toEqual(expect.arrayContaining(reached));
+    for (const forbidden of ["review-thread-list.tsx", "review-anchor.ts", "parse.ts", "authored-title.ts", "markdown-renderer.tsx"]) {
+      expect(names, forbidden).not.toContain(forbidden);
+    }
+    expect([...packages].filter((name) => /^(unified|mdast-|micromark|remark-|react-markdown|lowlight|highlight\.js)/.test(name))).toEqual([]);
+  });
+});
+
 describe("optional workspace tools", () => {
   for (const [entry, deferred] of [
     ["shell/app-shell", ["peek-pane.tsx", "peek-dialog.tsx", "feedback-report.tsx", "code-highlight.ts"]],
     ["knowledge/workspace-knowledge-navigation", ["move-dialog.tsx", "share-link-dialog.tsx"]],
     ["knowledge/document-inspector", ["graph-canvas.tsx"]],
     ["knowledge/editable-document", ["recovery-comparison.tsx"]],
+    ["knowledge/inbox-activity-view", ["inbox-discussion.tsx", "owner-review-panel.tsx", "markdown-renderer.tsx"]],
     ["knowledge/revision-restore", ["revision-changes.tsx"]],
     ["knowledge/editor/selection-toolbar.ts", ["agent-dialog.tsx"]],
   ] as const) {

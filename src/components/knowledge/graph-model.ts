@@ -1,10 +1,13 @@
 import type { WorkspaceGraphView } from "@/modules/knowledge/application/knowledge-link-service";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
-import { layoutGraph } from "@/lib/graph/layout";
+import { layoutGraph, type GraphLayout } from "@/lib/graph/layout";
 import { documentPath } from "./rendered-links";
 
 /** A node as the browser draws it: what it is, where it goes when clicked, and where it sits. */
-export type GraphViewNode = {
+export type GraphViewNode = GraphNodeView & { x: number; y: number; radius: number };
+
+/** A node before anyone has said where it sits. */
+export type GraphNodeView = {
   id: string;
   kind: "DOCUMENT" | "UNRESOLVED";
   title: string;
@@ -15,14 +18,16 @@ export type GraphViewNode = {
   sourceName: string | null;
   inDegree: number;
   outDegree: number;
-  x: number;
-  y: number;
-  radius: number;
 };
+
+export type GraphViewEdge = Pick<GraphEdge, "from" | "to">;
+
+/** A graph that is still to be laid out. */
+export type GraphDescription = { nodes: GraphNodeView[]; edges: GraphViewEdge[] };
 
 export type GraphViewData = {
   nodes: GraphViewNode[];
-  edges: GraphEdge[];
+  edges: GraphViewEdge[];
   /** The drawing's extent; also the `viewBox`. */
   width: number;
   height: number;
@@ -30,24 +35,19 @@ export type GraphViewData = {
   unlinked: { x: number; y: number } | null;
 };
 
-/**
- * Lays the graph out and attaches what the browser needs to draw it. Runs on
- * the server (spec D7): the client receives finished coordinates.
- */
-export function toGraphViewData(input: {
+type GraphInput = {
   workspaceId: string;
   nodes: readonly GraphNode[];
   edges: readonly GraphEdge[];
   sourceNames: ReadonlyMap<string, string>;
   /** Where to make the document an unresolved node names (`createHrefForNode`); absent for someone who cannot write. */
   createHref?: (node: GraphNode) => string | null;
-}): GraphViewData {
-  const layout = layoutGraph(input.nodes, input.edges);
-  const placed = new Map(layout.nodes.map((node) => [node.id, node]));
-  const nodes: GraphViewNode[] = input.nodes.flatMap((node) => {
-    const position = placed.get(node.id);
-    if (!position) return [];
-    return [{
+};
+
+/** What the browser needs to know of each node, all but where it sits. */
+export function describeGraph(input: GraphInput): GraphDescription {
+  return {
+    nodes: input.nodes.map((node) => ({
       id: node.id,
       kind: node.kind,
       title: node.title,
@@ -56,12 +56,50 @@ export function toGraphViewData(input: {
       sourceName: node.sourceId ? input.sourceNames.get(node.sourceId) ?? null : null,
       inDegree: node.inDegree,
       outDegree: node.outDegree,
-      x: position.x,
-      y: position.y,
-      radius: position.radius,
-    }];
+    })),
+    edges: [...input.edges],
+  };
+}
+
+/** A described graph, drawn where its layout puts it. */
+export function placeGraph(graph: GraphDescription, layout: GraphLayout): GraphViewData {
+  const placed = new Map(layout.nodes.map((node) => [node.id, node]));
+  const nodes: GraphViewNode[] = graph.nodes.flatMap((node) => {
+    const position = placed.get(node.id);
+    return position ? [{ ...node, x: position.x, y: position.y, radius: position.radius }] : [];
   });
-  return { nodes, edges: [...input.edges], width: layout.width, height: layout.height, unlinked: layout.unlinked };
+  return { nodes, edges: graph.edges, width: layout.width, height: layout.height, unlinked: layout.unlinked };
+}
+
+/**
+ * Lays the graph out and attaches what the browser needs to draw it. The graph
+ * page runs it on the server (spec D7), so its client receives finished
+ * coordinates; the document panel's small graph is laid out where it is shown
+ * (`LocalGraphCanvas`).
+ */
+export function toGraphViewData(input: GraphInput): GraphViewData {
+  const graph = describeGraph(input);
+  return placeGraph(graph, layoutGraph(graph.nodes, graph.edges));
+}
+
+/**
+ * A graph on its way to the browser: `edges` holds, for each edge in turn, the
+ * places of its two ends in `nodes`. A large graph has several edges to a node,
+ * and written with ids they are most of what the page sends.
+ */
+export type PackedGraph<Graph extends GraphDescription = GraphDescription> = Omit<Graph, "edges"> & { edges: number[] };
+
+export function packGraph<Graph extends GraphDescription>(graph: Graph): PackedGraph<Graph> {
+  const places = new Map(graph.nodes.map((node, place) => [node.id, place]));
+  // Both ends of an edge are always among the nodes: a graph that is cut short drops the edges it cuts.
+  return { ...graph, edges: graph.edges.flatMap((edge) => [places.get(edge.from)!, places.get(edge.to)!]) };
+}
+
+export function unpackGraph<Packed extends PackedGraph>(packed: Packed): Omit<Packed, "edges"> & { edges: GraphViewEdge[] } {
+  const { nodes, edges: ends } = packed;
+  const edges: GraphViewEdge[] = [];
+  for (let i = 0; i < ends.length; i += 2) edges.push({ from: nodes[ends[i]].id, to: nodes[ends[i + 1]].id });
+  return { ...packed, edges };
 }
 
 export function graphViewFrom(
@@ -79,7 +117,7 @@ export function graphViewFrom(
 }
 
 /** Who each node is linked to, in either direction. */
-export function adjacency(edges: readonly GraphEdge[]): Map<string, Set<string>> {
+export function adjacency(edges: readonly GraphViewEdge[]): Map<string, Set<string>> {
   const neighbours = new Map<string, Set<string>>();
   const add = (from: string, to: string) => {
     const set = neighbours.get(from);
@@ -249,7 +287,7 @@ export function selectVisibleLabels(
 type EdgeSegment = { from: string; to: string; path: string };
 
 /** Geometry changes with the data, independently of hover, search and viewport. */
-export function edgeSegments(edges: readonly GraphEdge[], at: ReadonlyMap<string, Pick<GraphViewNode, "x" | "y">>) {
+export function edgeSegments(edges: readonly GraphViewEdge[], at: ReadonlyMap<string, Pick<GraphViewNode, "x" | "y">>) {
   const segments: EdgeSegment[] = [];
   for (const edge of edges) {
     const from = at.get(edge.from);

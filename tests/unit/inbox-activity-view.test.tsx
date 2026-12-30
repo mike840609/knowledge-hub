@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
 import type { InboxDiscussionView, InboxPage } from "@/modules/knowledge/domain/inbox-discussion";
 import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
@@ -12,6 +12,8 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/w/ws/inbox",
 }));
 const { InboxActivityView } = await import("@/components/knowledge/inbox-activity-view");
+// The pane is fetched on its own (composer-bundle.test.ts). Here it has arrived, as it has a moment after the list.
+await import("@/components/knowledge/inbox-discussion");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -736,4 +738,68 @@ it("does not report stale matches or an empty Inbox when a filter fails to load"
   await button("Retry");
   expect(host.textContent).toContain("No discussions match these filters.");
   expect(new URL(window.location.href).searchParams.get("kind")).toBe("mention");
+});
+
+describe("the pane's code", () => {
+  // The last tests here: each starts from a new module registry, so that the pane is fetched again.
+  const fresh = async () => {
+    vi.resetModules();
+    const { InboxActivityView: View } = await import("@/components/knowledge/inbox-activity-view");
+    const { ToastProvider: Toasts } = await import("@/components/ui/toast");
+    return <Toasts><View workspaceId="ws" /></Toasts>;
+  };
+  const PANE = "@/components/knowledge/inbox-discussion";
+  const idle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
+  afterEach(() => { vi.doUnmock(PANE); });
+
+  it.each([[1200, 1], [800, 0]])("is fetched while the browser is idle, only where a pane is shown (%i px: %i time)", async (at, times) => {
+    const fetched = vi.fn(() => ({ InboxDiscussion: () => null }));
+    vi.doMock(PANE, fetched);
+    width = at;
+    page = { discussions: [discussion("t1")], shared: [], nextCursor: null };
+    const view = await fresh();
+    await act(async () => root.render(view));
+    expect(fetched).not.toHaveBeenCalled();
+    await idle();
+    expect(fetched).toHaveBeenCalledTimes(times);
+  });
+
+  it("is fetched beside the list for a discussion the address names", async () => {
+    const fetched = vi.fn(() => ({ InboxDiscussion: () => null }));
+    vi.doMock(PANE, fetched);
+    vi.stubGlobal("requestIdleCallback", () => 1);
+    vi.stubGlobal("cancelIdleCallback", () => {});
+    vi.stubGlobal("fetch", () => new Promise(() => {}));
+    window.history.replaceState(null, "", "/w/ws/inbox?item=t1");
+    const view = await fresh();
+    await act(async () => root.render(view));
+    await act(async () => { await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1)); });
+    expect(rows()).toHaveLength(0);
+  });
+
+  it("shows the first discussion without a loading line once it is here", async () => {
+    // React keeps a fallback it has shown for 300 ms, so one drawn for code that has already arrived is a wait of its own.
+    page = { discussions: [discussion("t1")], shared: [], nextCursor: null };
+    const view = await fresh();
+    await act(async () => root.render(view));
+    await idle();
+    const added: string[] = [];
+    const watch = new MutationObserver(records => { for (const node of records.flatMap(record => [...record.addedNodes])) added.push(node.textContent ?? ""); });
+    watch.observe(host, { childList: true, subtree: true });
+    await click(row("t1"));
+    watch.disconnect();
+    expect(pane()).not.toBeNull();
+    expect(added).not.toContain("Loading…");
+  });
+
+  it("leaves the list working when it cannot be fetched, as on a page older than the latest deploy", async () => {
+    vi.doMock(PANE, () => { throw new Error("ChunkLoadError"); });
+    page = { discussions: [discussion("t1"), discussion("t2")], shared: [], nextCursor: null };
+    const view = await fresh();
+    await act(async () => root.render(view));
+    await settle();
+    await click(row("t1"));
+    await vi.waitFor(async () => { await settle(); expect(host.querySelector('[role="alert"]')?.textContent).toBe("Could not load the discussion. Reload the page to try again."); });
+    expect(rows()).toHaveLength(2);
+  });
 });

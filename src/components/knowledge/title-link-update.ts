@@ -1,6 +1,6 @@
 import type { ToastRequest } from "@/components/ui/toast";
 import { governanceRequest } from "@/components/workspaces/governance-error";
-import { UNTITLED } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import type { TitleLinkSkip, TitleLinksUpdate, TitleLinksView } from "@/modules/knowledge/application/title-link-service";
 import { rememberReplacement } from "./replaced-revisions";
 

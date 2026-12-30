@@ -77,12 +77,12 @@ function NodeCard({ node, left, top, below }: { node: GraphViewNode; left: numbe
 }
 
 /**
- * The graph, drawn. Positions arrive finished from the server; this only
- * paints them and lets the reader move around (pan, zoom) and look (hover to
- * see a node's neighbours, type to find one).
+ * The graph, drawn. Positions arrive finished; this only paints them and lets
+ * the reader move around (pan, zoom) and look (hover to see a node's
+ * neighbours, type to find one).
  *
  * A node can also be pulled: it takes those near it along, and they swing back
- * to the server's positions when it is let go (graph motion spec). What moves is
+ * to the layout's positions when it is let go (graph motion spec). What moves is
  * drawn on a canvas over this drawing, which stays as it is: repainting SVG for
  * each frame is what a browser cannot do smoothly here.
  *

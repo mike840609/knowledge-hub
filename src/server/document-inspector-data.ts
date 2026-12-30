@@ -1,6 +1,6 @@
 import { workspacePath } from "@/lib/hub-paths";
 import type { DocumentInspectorData } from "@/components/knowledge/document-inspector";
-import { toGraphViewData } from "@/components/knowledge/graph-model";
+import { describeGraph, packGraph } from "@/components/knowledge/graph-model";
 import type { KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 import { createHrefForNode, createLinksFor } from "@/lib/create-from-link";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
@@ -79,13 +79,13 @@ export function documentInspectorData(input: {
     createLinks: linkView ? createLinksFor(linkView, canCreate) : {},
     localGraph: linkView?.localGraph && linkView.localGraph.nodes.length > 0
       ? {
-          data: toGraphViewData({
+          data: packGraph(describeGraph({
             workspaceId,
             nodes: linkView.localGraph.nodes,
             edges: linkView.localGraph.edges,
             sourceNames: new Map([[sourceId, input.sourceName ?? ""]]),
             createHref: (node) => createHrefForNode(workspaceId, node, canCreate),
-          }),
+          })),
           depth: input.graphDepth,
           openHref: workspacePath(workspaceId, `/graph?focus=${documentId}`),
           depthHrefs: input.depthHrefs,

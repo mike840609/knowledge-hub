@@ -2,19 +2,18 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ShareCommentNotificationView } from "@/modules/knowledge/domain/share-comment-event";
 
 const { useShareCommentUnread } = await import("@/components/knowledge/share-comment-notifications");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement, root: Root;
-let notices: Partial<ShareCommentNotificationView>[];
+let notices: Array<{ documentId: string; threadId: string }>;
 
 beforeEach(() => {
   notices = [];
   vi.stubGlobal("fetch", async (url: string) => {
-    if (url === "/api/review-notifications/unread") return new Response(JSON.stringify({ notifications: notices }), { headers: { "content-type": "application/json" } });
+    if (url === "/api/review-notifications/unread-threads") return Response.json({ threads: notices });
     throw new Error(`unexpected ${url}`);
   });
   host = document.createElement("div");
@@ -23,8 +22,8 @@ beforeEach(() => {
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
 
-it("the owner panel's unread hook ignores mentions", async () => {
-  notices = [{ kind: "MENTION", documentId: "doc-x", threadId: "t1" }, { kind: "OWNER", documentId: "doc-x", threadId: "t2" }];
+it("the owner panel's unread hook takes only its own document's discussions", async () => {
+  notices = [{ documentId: "doc-y", threadId: "t1" }, { documentId: "doc-x", threadId: "t2" }];
   let seen: string[] = [];
   const Probe = () => { seen = [...useShareCommentUnread("doc-x").unreadThreadIds]; return null; };
   await act(async () => root.render(<Probe />));
@@ -35,13 +34,13 @@ it("the owner panel's unread hook ignores mentions", async () => {
 it("shares owner ids across documents and reloads after mark-read and focus", async () => {
   const { NotificationReadsProvider } = await import("@/components/shell/notification-reads");
   notices = [
-    { kind: "OWNER", documentId: "a", threadId: "t1" },
-    { kind: "OWNER", documentId: "b", threadId: "t2" },
-    { kind: "OWNER", documentId: "b", threadId: "t2" },
+    { documentId: "a", threadId: "t1" },
+    { documentId: "b", threadId: "t2" },
+    { documentId: "b", threadId: "t2" },
   ];
   const fetcher = vi.fn(async (url: string) => {
     if (url.endsWith("/mark-read")) { notices = []; return Response.json({}); }
-    return Response.json({ notifications: notices });
+    return Response.json({ threads: notices });
   });
   vi.stubGlobal("fetch", fetcher);
   let api!: ReturnType<typeof useShareCommentUnread>;
@@ -85,12 +84,12 @@ it("coalesces badge reads, retries failures and expires successful counts", asyn
 });
 
 it("keeps the next unread thread available while the previous read refreshes", async () => {
-  const first = { kind: "OWNER", documentId: "doc-x", threadId: "t1" };
+  const first = { documentId: "doc-x", threadId: "t1" };
   const second = { ...first, threadId: "t2" };
   let finish!: (response: Response) => void;
   const refresh = new Promise<Response>(resolve => { finish = resolve; });
   vi.stubGlobal("fetch", vi.fn()
-    .mockResolvedValueOnce(Response.json({ notifications: [first, second] }))
+    .mockResolvedValueOnce(Response.json({ threads: [first, second] }))
     .mockResolvedValueOnce(Response.json({}))
     .mockReturnValueOnce(refresh));
   let api!: ReturnType<typeof useShareCommentUnread>;
@@ -98,6 +97,6 @@ it("keeps the next unread thread available while the previous read refreshes", a
   await act(async () => root.render(<Panel />));
   await act(async () => api.markRead("t1"));
   expect([...api.unreadThreadIds]).toEqual(["t2"]);
-  await act(async () => finish(Response.json({ notifications: [second] })));
+  await act(async () => finish(Response.json({ threads: [second] })));
   expect([...api.unreadThreadIds]).toEqual(["t2"]);
 });

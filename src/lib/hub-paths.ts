@@ -99,6 +99,15 @@ const PERSONAL_PAGES = new Set([
   "/sources", "/sources/import", "/shares",
 ]);
 
+/**
+ * What `prefetch` a link to a Hub page takes. All that a prefetch brings back of a page made per request is its loading
+ * screen; a page without one answers with only its address, so its link waits for the click. A list of documents has a
+ * rule of its own (`DocumentRowLink`).
+ */
+export function pagePrefetch(href: string): false | undefined {
+  return /^(\/w\/[^/]+)?\/(d\/|knowledge\/(?!new\b|drafts\/)|(graph|profile)(?![^/?#]))/.test(href) ? undefined : false;
+}
+
 /** Pages that moved: they answer under `/w/<ws>` only, each with one redirect to where it went. */
 const MOVED_PAGES = new Set(["/link-check", "/profile/sync", "/sources/health", "/sources/import/guide", "/tasks/setup"]);
 export const isMovedPage = (path: string) => MOVED_PAGES.has(path);

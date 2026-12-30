@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { ReviewReplyForm, ReviewRequestError, ReviewThreadList, reviewDraftKey, reviewSendFailure } from "@/components/knowledge/review-thread-list";
+import { ReviewRequestError } from "@/components/knowledge/review-request";
+import { ReviewReplyForm, ReviewThreadList, reviewDraftKey, reviewSendFailure } from "@/components/knowledge/review-thread-list";
 import { splitMentions } from "@/modules/knowledge/domain/mention-text";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
