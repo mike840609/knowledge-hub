@@ -110,7 +110,7 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
 
   function viewSelection() {
     selection.current?.focus({ preventScroll: true });
-    selection.current?.scrollIntoView?.({ block: "start" });
+    if (!filtering) selection.current?.scrollIntoView?.({ block: "start" });
   }
 
   function findDocuments() {
@@ -169,7 +169,12 @@ export function AgentContextBuilder({ workspaceId, documents, initialDocumentIds
   const list = useRef<HTMLUListElement>(null);
   const enterResults = useRef(false);
   useEffect(() => {
-    if (filtering || !enterResults.current) return;
+    if (filtering) return;
+    // The empty state can push the selection below the phone viewport.
+    // Scroll once the list settles, unless the reader has moved on.
+    const heading = selection.current;
+    if (heading && document.activeElement === heading) heading.scrollIntoView?.({ block: "start" });
+    if (!enterResults.current) return;
     enterResults.current = false;
     if (document.activeElement === field.current) {
       list.current?.querySelector<HTMLInputElement>("input[type=checkbox]:enabled")?.focus();
