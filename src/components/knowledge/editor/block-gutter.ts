@@ -626,11 +626,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       const showHoveredBlock = () => {
         frame = 0;
-        if (destroyed || dragging || popupOpen() || !view.editable || held || typed) return;
+        // Alt+F10 puts the toolbar in charge of a particular block. A pointer
+        // passing another gutter must not move a focused control under its user.
+        if (destroyed || dragging || popupOpen() || controlsHaveFocus() || !view.editable || held || typed) return;
         const rect = dom.getBoundingClientRect();
         // Layout may change after mousemove, before the frame and before ResizeObserver notices.
         if (!inHoverTrigger(lastX, rect)) {
-          if (!controlsHaveFocus() && !(usesTouch() && view.hasFocus())) hide();
+          if (!(usesTouch() && view.hasFocus())) hide();
           return;
         }
         active = pointAt(lastY, rect);
@@ -640,9 +642,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const moved = event.clientX !== lastX || event.clientY !== lastY;
         lastX = event.clientX; lastY = event.clientY;
         if (typed && moved) typed = false;
-        if (dragging || popupOpen() || !view.editable) return;
+        if (dragging || popupOpen() || controlsHaveFocus() || !view.editable) return;
         if (held || typed || !inHoverTrigger(lastX, dom.getBoundingClientRect())) {
-          if (!controlsHaveFocus()) hide();
+          hide();
           return;
         }
         if (!frame) frame = requestAnimationFrame(showHoveredBlock);

@@ -48,6 +48,23 @@ async function save(page: Page) {
 }
 
 test.describe("blocks in the rendered editor", () => {
+  test("a focused block grip keeps its keyboard target as the pointer moves", async ({ page }) => {
+    const url = await createNote(page, await mySpace(page), unique("Keyboard grip"), "First\n\nSecond\n\nThird");
+    const editor = await openEditor(page, url);
+    const paragraphs = editor.locator("p");
+    await paragraphs.first().click();
+    await page.keyboard.press("Alt+F10");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Move block", exact: true })).toBeFocused();
+    const box = (await editor.boundingBox())!;
+    const last = (await paragraphs.last().boundingBox())!;
+    await page.mouse.move(box.x + 8, last.y + last.height / 2);
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
+    await expect(paragraphs).toHaveText(["First", "First", "Second", "Third"]);
+  });
+
   test("grip context menu targets the hovered block without starting a move", async ({ page }) => {
     const url = await createNote(page, await mySpace(page), unique("Grip"), "First\n\nSecond\n\nThird");
     const editor = await openEditor(page, url);

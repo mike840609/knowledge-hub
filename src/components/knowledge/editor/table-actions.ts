@@ -601,7 +601,7 @@ export function tableActions() {
 
       const onPointerMove = (event: PointerEvent) => {
         pointerInside = true;
-        if (drag?.active) return;
+        if (drag?.active || inControls(document.activeElement)) return;
         const hit = event.target as HTMLElement | null;
         const cell = hit?.closest?.("td, th");
         if (!cell || !view.dom.contains(cell)) {
@@ -621,6 +621,7 @@ export function tableActions() {
         // A drag keeps its grips where they were until it ends.
         if (drag || inControls(to) || (to as Element | null)?.closest?.(".kh-block-gutter")) return;
         pointerInside = false;
+        if (inControls(document.activeElement)) return;
         if (menu.hidden) { hovered = null; position(); }
       };
       const onFocus = () => requestAnimationFrame(position);

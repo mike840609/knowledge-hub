@@ -28,6 +28,18 @@ async function openNote(page: Page, markdown: string) {
 const SMALL = "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\nAfter the table.\n";
 
 test.describe("table edge controls", () => {
+  test("a focused table grip stays on the keyboard row while the pointer crosses another", async ({ page }) => {
+    const { surface } = await openNote(page, SMALL);
+    const cells = surface.locator("tbody td");
+    await cells.first().click();
+    await page.keyboard.press("Alt+F10");
+    await expect(page.getByRole("button", { name: "Row 2 actions" })).toBeFocused();
+    await cells.last().hover();
+    await page.keyboard.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Delete row" }).click();
+    await expect(cells).toHaveText(["3", "4"]);
+  });
+
   test("grip context menu keeps row and column actions separate", async ({ page }) => {
     const { surface } = await openNote(page, SMALL);
     const cell = surface.locator("tbody td").nth(1);
