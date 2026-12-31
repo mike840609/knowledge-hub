@@ -6,7 +6,7 @@ import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 import { isBlockId } from "@/shared/markdown/remark-block-links";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
-import { matchesShortcut } from "@/lib/shortcut-keys";
+import { isContextMenuKey, matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
@@ -739,13 +739,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!menu.hidden) { closeMenu(); return; }
         openActions(!usesTouch());
       });
-      // Browsers dispatch contextmenu for both a secondary click and the keyboard menu key.
-      grip.addEventListener("contextmenu", event => {
-        if (!view.editable || view.composing || dragging || active === null) return;
+      const openGripMenu = (event: MouseEvent | KeyboardEvent) => {
+        if (event.defaultPrevented || !view.editable || view.composing || dragging || active === null) return;
         event.preventDefault();
-        openActions(!usesTouch());
-      });
+        openActions(event.type === "keydown" || !usesTouch());
+      };
+      grip.addEventListener("contextmenu", openGripMenu);
       grip.addEventListener("keydown", event => {
+        if (isContextMenuKey(event)) return openGripMenu(event);
         if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); moveBy(event.key === "ArrowUp" ? -1 : 1); }
       });
       menu.addEventListener("keydown", event => {

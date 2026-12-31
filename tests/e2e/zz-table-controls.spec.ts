@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
+import { pressMenuKey } from "./fixtures/context-menu";
 
 // Server-bound assertions only; see the note in phase5-authoring.spec.ts.
 const ROUND_TRIP = { timeout: 15_000 };
@@ -53,6 +54,9 @@ test.describe("table edge controls", () => {
     await expect(page.getByRole("menuitem", { name: "Insert column left" })).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(surface.locator("tbody td")).toHaveText(["1", "2", "3", "4"]);
+    await pressMenuKey(column);
+    await expect(page.getByRole("menuitem", { name: "Insert column left" })).toBeFocused();
+    await page.keyboard.press("Escape");
     await column.press("Shift+F10");
     await page.getByRole("menuitem", { name: "Delete column" }).click();
     await expect(surface.locator("tbody td")).toHaveText(["1", "3"]);

@@ -1,5 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { actionForKey, isSingleKeyShortcut, matchesShortcut, shortcutLabel, type KeyEventLike, type ShortcutEventLike } from "@/lib/shortcut-keys";
+import { actionForKey, isContextMenuKey, isSingleKeyShortcut, matchesShortcut, shortcutLabel, type KeyEventLike, type ShortcutEventLike } from "@/lib/shortcut-keys";
+
+describe("isContextMenuKey", () => {
+  it("accepts the menu key and Shift+F10 on a custom trigger only", () => {
+    expect(isContextMenuKey(key({ key: "ContextMenu" }))).toBe(true);
+    expect(isContextMenuKey(key({ key: "F10", shiftKey: true }))).toBe(true);
+    expect(isContextMenuKey(key({ key: "F10" }))).toBe(false);
+    expect(isContextMenuKey(key({ key: "F10", shiftKey: true, ctrlKey: true }))).toBe(false);
+    expect(isContextMenuKey(key({ key: "ContextMenu", altKey: true }))).toBe(false);
+  });
+
+  it("leaves editing, composition and held keys alone", () => {
+    for (const target of [inside("input"), inside("textarea"), inside("select"), inside("contenteditable")]) {
+      expect(isContextMenuKey(key({ key: "F10", shiftKey: true, target }))).toBe(false);
+    }
+    for (const flag of [{ isComposing: true }, { keyCode: 229 }, { repeat: true }]) {
+      expect(isContextMenuKey(key({ key: "ContextMenu", ...flag }))).toBe(false);
+    }
+  });
+});
 
 /** A target whose closest() answers for the selectors it is "inside". */
 function inside(...matches: string[]) {

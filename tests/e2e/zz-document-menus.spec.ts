@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
-import { expectBrowserMenu } from "./fixtures/context-menu";
+import { expectBrowserMenu, pressMenuKey } from "./fixtures/context-menu";
 import { chooseDisplay } from "./fixtures/select-menu";
 
 async function pair(page: Page) {
@@ -77,6 +77,10 @@ test("archived search hits retain the scoped address without offering preview", 
   await page.goto(`${paths.base}/search?q=${key}&archived=1`);
   const hit = page.locator("main [data-search-result]").filter({ hasText: note.title });
   await expect(hit).toHaveAttribute("href", /includeArchived=true/);
+  await pressMenuKey(hit);
+  await expect(page.getByRole("menuitem", { name: "Open in new tab" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(hit).toBeFocused();
   await hit.click({ button: "right" });
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "Open in new tab" })).toBeVisible();

@@ -32,6 +32,14 @@ export function isCompositionKey(event: Pick<KeyEventLike, "isComposing" | "keyC
 const EDITABLE = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const OWNS_ITS_KEYS = '[role="dialog"], [role="menu"], [role="listbox"]';
 
+/** Only called on a control that has a custom context menu. */
+export function isContextMenuKey(event: KeyEventLike): boolean {
+  if (event.key !== (event.shiftKey ? "F10" : "ContextMenu")) return false;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || isCompositionKey(event)) return false;
+  const target = event.target as { closest?: (selector: string) => unknown } | null;
+  return !target?.closest?.(EDITABLE);
+}
+
 export function isSingleKeyShortcut(event: KeyEventLike): boolean {
   if (event.metaKey || event.ctrlKey || event.altKey) return false;
   if (isCompositionKey(event)) return false;

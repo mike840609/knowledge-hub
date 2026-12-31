@@ -4,6 +4,7 @@ import { Fragment, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { addColumnAfter, addColumnBefore, addRowAfter, addRowBefore, deleteColumn, deleteRow, isInTable } from "@milkdown/kit/prose/tables";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
+import { isContextMenuKey } from "@/lib/shortcut-keys";
 import { icon } from "./block-gutter";
 
 interface CellLocation { table: ProseNode; tablePos: number; row: number; column: number; cellPos: number }
@@ -463,8 +464,8 @@ export function tableActions() {
       const gripListeners: Array<() => void> = [];
       for (const [grip, kind] of [[rowGrip, "row"], [colGrip, "column"]] as const) {
         const onClick = () => { if (suppressClick) { suppressClick = false; return; } toggle(grip, kind); };
-        const onContextMenu = (event: MouseEvent) => {
-          if (!view.editable || view.composing || drag || !targetCell()) return;
+        const onContextMenu = (event: MouseEvent | KeyboardEvent) => {
+          if (event.defaultPrevented || !view.editable || view.composing || drag || !targetCell()) return;
           event.preventDefault();
           closeMenu();
           openMenu(grip, kind);
@@ -472,6 +473,7 @@ export function tableActions() {
         const onPointerDown = (event: PointerEvent) => startDrag(kind, event);
         const onDown = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };
         const onKey = (event: KeyboardEvent) => {
+          if (isContextMenuKey(event)) return onContextMenu(event);
           if (event.key === "ArrowDown" && menuGrip !== grip) { event.preventDefault(); closeMenu(); openMenu(grip, kind); }
           else if (event.key === "Escape") { event.preventDefault(); closeMenu(); view.focus(); }
         };

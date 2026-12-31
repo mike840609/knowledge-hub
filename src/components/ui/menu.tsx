@@ -4,6 +4,7 @@ import { ContextMenu as BaseContextMenu } from "@base-ui-components/react/contex
 import { Menu as BaseMenu } from "@base-ui-components/react/menu";
 import { Check, ChevronRight } from "lucide-react";
 import { useRef, type ComponentProps, type ReactNode } from "react";
+import { isContextMenuKey } from "@/lib/shortcut-keys";
 
 /**
  * Menus, built on the same library that already owns Dialog, Tabs and Button.
@@ -101,7 +102,25 @@ export function MenuItem({ className = "", ...props }: ComponentProps<typeof Bas
  * rather than a `contextmenu` listener of our own.
  */
 export const ContextMenuRoot = BaseContextMenu.Root;
-export const ContextMenuTrigger = BaseContextMenu.Trigger;
+
+/** Some browsers send only keydown for Shift+F10 and the menu key.
+ * Give Base UI the same target it would receive on right-click, including
+ * the specific link within a table or SVG. Ignore events from portals. */
+export function ContextMenuTrigger({ onKeyDown, ...props }: ComponentProps<typeof BaseContextMenu.Trigger>) {
+  return <BaseContextMenu.Trigger {...props} onKeyDown={event => {
+    onKeyDown?.(event);
+    const target = event.target;
+    if (event.defaultPrevented || !isContextMenuKey(event.nativeEvent) ||
+        !(target instanceof Element) || !event.currentTarget.contains(target)) return;
+    const rect = target.getBoundingClientRect();
+    const menu = new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2,
+      clientX: rect.left + rect.width / 2, clientY: rect.bottom,
+    });
+    // Suppress the native follow-up only if a menu handled this event.
+    if (!target.dispatchEvent(menu)) event.preventDefault();
+  }} />;
+}
 
 export function ContextMenuContent({
   children,

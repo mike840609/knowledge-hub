@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "./fixtures/test";
 import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
+import { pressMenuKey } from "./fixtures/context-menu";
 
 // Server-bound assertions only; see the note in phase5-authoring.spec.ts.
 const ROUND_TRIP = { timeout: 15_000 };
@@ -75,6 +76,10 @@ test.describe("blocks in the rendered editor", () => {
     const duplicate = page.getByRole("menuitem", { name: "Duplicate", exact: true });
     await expect(duplicate).toBeVisible();
     await expect(paragraphs).toHaveText(["First", "Second", "Third"]);
+    await page.keyboard.press("Escape");
+    await expect(grip).toBeFocused();
+    await pressMenuKey(grip);
+    await expect(duplicate).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(grip).toBeFocused();
     await page.keyboard.press("Shift+F10");
