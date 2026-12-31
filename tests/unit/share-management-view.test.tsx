@@ -6,7 +6,14 @@ import { ShareManagementView } from "@/components/knowledge/share-management-vie
 import type { ManagedShareLink } from "@/modules/knowledge/domain/share-management";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/components/ui/toast", () => ({ useToast: () => vi.fn() }));
-vi.mock("@/components/shell/use-workspace-authorization", () => ({ requestWorkspaceAccessCheck: vi.fn() }));
+const authorization = vi.hoisted(() => ({
+  confirmed: true,
+  access: { workspace: { id: "ws", type: "PERSONAL" }, isPersonalOwner: true },
+}));
+vi.mock("@/components/shell/use-workspace-authorization", () => ({
+  requestWorkspaceAccessCheck: vi.fn(),
+  useWorkspaceAuthorization: () => authorization,
+}));
 // The empty state with no documents offers the shell's start actions, which need the Workspace shell.
 vi.mock("@/components/knowledge/workspace-content-actions", () => ({ WorkspaceContentActions: () => null }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -177,5 +184,38 @@ it("draws a named share with no expiry, its recipient count, and copies the /ope
     expect(other.textContent).not.toMatch(/\d+ (people|person)/);
     await act(async () => row.querySelector<HTMLButtonElement>('button[aria-label="Copy share link for Plan · Onboarding"]')!.click());
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/named-token/open`);
+    const expiry = [...row.querySelectorAll("span")].find(el => el.textContent === "Expires No expiry")!;
+    await act(async () => { expiry.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })); });
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Copy share link")!.click());
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/s/named-token/open`);
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("drops a pending revocation when workspace authorization is lost", async () => {
+  const fetcher = vi.fn(async () => Response.json({ counts: [] }));
+  vi.stubGlobal("fetch", fetcher);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const render = () => act(async () => root.render(<ShareManagementView workspaceId="ws"
+    model={{ items: [folderItem], query: { q: "", status: "all", page: 1 }, hasNext: false }} />));
+  try {
+    await render();
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label^="Share actions for"]')!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Revoke")!.click());
+    expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+    authorization.confirmed = false;
+    await render();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(host.querySelector('[aria-label^="Copy share link"]')).toBeNull();
+    authorization.confirmed = true;
+    await render();
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+    expect(fetcher).not.toHaveBeenCalledWith(expect.stringMatching(/revoke/), expect.anything());
+  } finally {
+    authorization.confirmed = true;
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });

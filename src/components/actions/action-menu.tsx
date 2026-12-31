@@ -183,7 +183,7 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
  * to say whether it worked — and the clipboard can refuse: an insecure origin,
  * a denied permission, a document without focus.
  */
-async function copyLink(href: string, toast: ReturnType<typeof useToast>) {
+export async function copyLink(href: string, toast: ReturnType<typeof useToast>) {
   if (await writeLinkToClipboard(href)) toast({ message: "Link copied." });
   else toast({ message: "Could not copy the link. Your browser blocked the clipboard.", tone: "danger" });
 }

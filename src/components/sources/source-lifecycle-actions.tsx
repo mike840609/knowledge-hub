@@ -1,26 +1,71 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal } from "lucide-react";
-import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
+import { Database, MoreHorizontal } from "lucide-react";
+import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger, MenuRoot, MenuTrigger, MenuContent, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { buttonClasses } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
+import { copyLink } from "@/components/actions/action-menu";
+import type { FolderImportClientLimits } from "@/components/imports/folder-import-form";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
+import { workspacePath } from "@/lib/hub-paths";
 import { RenameSourceDialog } from "./rename-source-dialog";
+import { SourceShareAction } from "./source-share-action";
+import { SourceSyncActions, type FolderCheck } from "./source-sync-actions";
 
-export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, status, label = "Source actions" }: {
-  workspaceId: string; sourceId: string; sourceName: string; status: "ACTIVE" | "ARCHIVED"; label?: string;
+type SourceProps = {
+  workspaceId: string;
+  sourceId: string;
+  sourceName: string;
+  status: "ACTIVE" | "ARCHIVED";
+  label?: string;
+};
+
+type Row = { link: ReactElement<Record<string, unknown>>; href: string; syncable: boolean; remembered: FolderCheck | null };
+
+function SourceLinkItems({ href }: { href: string }) {
+  const toast = useToast();
+  return <>
+    <MenuItem onClick={() => window.open(href, "_blank", "noopener")}>Open in new tab</MenuItem>
+    <MenuItem onClick={() => void copyLink(href, toast)}>Copy source link</MenuItem>
+  </>;
+}
+
+export function SourceRowActions({ syncable, limits, href, children, ...props }: SourceProps & {
+  syncable: boolean; limits?: FolderImportClientLimits; href: string; children: ReactElement<Record<string, unknown>>;
 }) {
+  const renderRow = (remembered: FolderCheck | null) => (
+    <SourceLifecycleActions {...props} row={{ link: children, href, syncable, remembered }} />
+  );
+  if (syncable) return <SourceSyncActions compact {...props} limits={limits} renderRow={renderRow} />;
+  return <>
+    <span className="flex h-8 w-8 items-center justify-center">
+      <Database size={16} aria-hidden="true" className="text-kh-text-muted" />
+    </span>
+    {renderRow(null)}
+  </>;
+}
+
+export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, status, label = "Source actions", row }: SourceProps & { row?: Row }) {
   const router = useRouter();
   const { access, confirmed } = useWorkspaceAuthorization();
   const [confirm, setConfirm] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  if (!confirmed || access.workspace.id !== workspaceId || !access.actions.canImport) return null;
+  const canManage = confirmed && access.workspace.id === workspaceId && access.actions.canImport;
+  useEffect(() => {
+    if (canManage) return;
+    setConfirm(false);
+    setRenameOpen(false);
+  }, [canManage]);
+  if (!canManage && !row) return null;
   const archived = status === "ARCHIVED";
+
   const changeStatus = async () => {
+    if (!canManage || busy) return;
     setBusy(true);
     setError("");
     try {
@@ -34,13 +79,38 @@ export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, stat
       setError(cause instanceof Error ? cause.message : "Could not change source status.");
     } finally { setBusy(false); }
   };
-  return <div>
-    <MenuRoot>
-      <MenuTrigger disabled={busy} aria-label={label} className={buttonClasses({ variant: "ghost", icon: true, className: "min-h-10 min-w-10" })}><MoreHorizontal size={16} /></MenuTrigger>
-      <MenuContent align="end"><MenuItem onClick={() => setRenameOpen(true)}>Rename source</MenuItem><MenuItem onClick={() => archived ? void changeStatus() : setConfirm(true)}>{archived ? "Restore source" : "Archive source"}</MenuItem></MenuContent>
-    </MenuRoot>
-    <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Archive ${sourceName}?`} description="This source and its documents will be hidden from normal browsing, search and Graph. Documents and import history are retained. You can restore it from Sources → Show archived." confirmLabel="Archive source" tone="primary" onConfirm={() => void changeStatus()} />
-    <RenameSourceDialog open={renameOpen} onOpenChange={setRenameOpen} sourceId={sourceId} name={sourceName} />
-    {error ? <p role="alert" className="max-w-[16rem] text-caption text-kh-danger">{error}</p> : null}
-  </div>;
+
+  const items = <>
+    {row && <>
+      <SourceLinkItems href={row.href} />
+      {canManage && <MenuSeparator />}
+    </>}
+    {canManage && <>
+      {row?.syncable && !archived && (row.remembered
+        ? <MenuItem disabled={busy || row.remembered.busy} onClick={() => void row.remembered?.check()}>Check for changes</MenuItem>
+        : <MenuItem disabled={busy} onClick={() => router.push(workspacePath(workspaceId, `/sources/${sourceId}/update`))}>Update from folder</MenuItem>)}
+      <MenuItem disabled={busy} onClick={() => setRenameOpen(true)}>Rename source</MenuItem>
+      <MenuItem disabled={busy} onClick={() => archived ? void changeStatus() : setConfirm(true)}>{archived ? "Restore source" : "Archive source"}</MenuItem>
+    </>}
+  </>;
+  const trigger = <MenuRoot>
+    <MenuTrigger disabled={busy} aria-label={label} className={buttonClasses({ variant: "ghost", icon: true, className: "min-h-10 min-w-10" })}><MoreHorizontal size={16} /></MenuTrigger>
+    <MenuContent align="end">{items}</MenuContent>
+  </MenuRoot>;
+
+  return <>
+    {row ? <ContextMenuRoot>
+      <ContextMenuTrigger render={row.link} />
+      <div className="col-start-3 row-start-1 ml-1 flex min-w-10 items-center justify-center">
+        <SourceShareAction workspaceId={workspaceId} sourceId={sourceId} sourceName={sourceName} status={status} />
+        <ContextMenuTrigger>{trigger}</ContextMenuTrigger>
+      </div>
+      <ContextMenuContent>{items}</ContextMenuContent>
+    </ContextMenuRoot> : trigger}
+    {canManage && <>
+      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Archive ${sourceName}?`} description="This source and its documents will be hidden from normal browsing, search and Graph. Documents and import history are retained. You can restore it from Sources → Show archived." confirmLabel="Archive source" tone="primary" onConfirm={() => void changeStatus()} />
+      <RenameSourceDialog open={renameOpen} onOpenChange={setRenameOpen} sourceId={sourceId} name={sourceName} />
+    </>}
+    {error ? <p role="alert" className="col-span-full max-w-[16rem] text-caption text-kh-danger">{error}</p> : null}
+  </>;
 }
