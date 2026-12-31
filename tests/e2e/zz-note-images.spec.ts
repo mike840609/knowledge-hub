@@ -152,6 +152,58 @@ async function transfer(target: Locator, action: "paste" | "drop", name: string)
   }, { bytes: [...await png()], action, name });
 }
 
+test("a sidebar link waits for a pasted screenshot, and Back reports an interrupted upload", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const paths = mySpacePaths(workspace);
+  const create = async (markdown: string) => {
+    const result = await page.request.post(`/api/workspaces/${workspace}/documents`, { data: { title: markdown + Date.now(), markdown } });
+    expect(result.ok()).toBeTruthy();
+    return paths.document(await result.json());
+  };
+  const here = await create("First note");
+  const there = await create("Second note");
+  await page.goto(here);
+  const surface = editable(page);
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  const other = page.locator(`a[data-note-prefetch][href="${there}"]`).first();
+  await expect(other).toBeVisible(ROUND_TRIP);
+  const holdPaste = async (check: () => Promise<void>) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname === `/api/workspaces/${workspace}/images`, async route => {
+      await held;
+      await route.continue();
+    }, { times: 1 });
+    try {
+      await surface.click();
+      await surface.press("ControlOrMeta+End");
+      await transfer(surface, "paste", "Screenshot.png");
+      await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+      await check();
+    } finally {
+      release();
+    }
+  };
+  await holdPaste(async () => {
+    await other.click();
+    await expect(page.getByRole("status").filter({ hasText: "Wait for the image upload to finish" })).toBeVisible();
+    await expect(page).toHaveURL(here);
+    await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+  });
+  await expect(uploads(surface)).toHaveJSProperty("naturalWidth", 80, ROUND_TRIP);
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", ROUND_TRIP);
+  await other.click();
+  await expect(page).toHaveURL(there, ROUND_TRIP);
+  await expect(surface).toContainText("Second note", ROUND_TRIP);
+  await holdPaste(async () => {
+    await page.goBack();
+    await expect(page).toHaveURL(here, ROUND_TRIP);
+    await expect(page.getByRole("status").filter({ hasText: "The image upload was interrupted" })).toBeVisible(ROUND_TRIP);
+  });
+  await expect(surface).toContainText("First note", ROUND_TRIP);
+  await expect(uploads(surface)).toHaveCount(1);
+});
+
 test("rich text paste and drop keep the text without copying a shared image grant or embedded bytes", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   const created = await page.request.post(`/api/workspaces/${workspace}/documents`, {
@@ -176,6 +228,9 @@ test("rich text paste and drop keep the text without copying a shared image gran
     await expect(page.getByRole("alert").filter({ hasText: "image file" })).toBeVisible();
     await page.getByRole("alert").filter({ hasText: "image file" }).getByRole("button", { name: "Dismiss" }).click();
   }
+  // ProseMirror selects dropped text. Start a separate paste at a caret so
+  // the Markdown paste doesn't intentionally replace that selection.
+  await surface.press("ControlOrMeta+End");
   await surface.evaluate(element => {
     const data = new DataTransfer();
     data.setData("text/plain", "Before![private](/api/shares/token/assets/photo)![bytes](data:image/png;base64,AAAA)After");
@@ -191,6 +246,45 @@ test("rich text paste and drop keep the text without copying a shared image gran
   expect(value).toContain("BeforeAfter");
   expect(value).not.toMatch(/7c2f36f0|\/api\/shares\/|data:image|!\[/);
 });
+
+for (const mode of ["composer", "inline editor"]) {
+  test(`the ${mode} title rejects thumbnail and embedded image transfers and keeps ordinary URLs`, async ({ page, context }) => {
+    const workspace = await personalWorkspaceId(page);
+    const title = "Keep my title " + Date.now();
+    await page.goto(`${mySpacePaths(workspace).newDocument}?${mode === "composer" ? "compose&" : ""}title=${encodeURIComponent(title)}`);
+    await expect(editable(page)).toBeEditable(ROUND_TRIP);
+    const field = page.getByRole("textbox", { name: "Title", exact: true });
+    await expect(field).toHaveValue(title, ROUND_TRIP);
+    const uploads: string[] = [];
+    page.on("request", request => {
+      if (new URL(request.url()).pathname === `/api/workspaces/${workspace}/images`) uploads.push(request.url());
+    });
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    async function paste(text: string) {
+      await page.evaluate(text => navigator.clipboard.writeText(text), text);
+      await field.selectText();
+      await field.press("ControlOrMeta+v");
+    }
+    const path = "/s/token/assets/0199f000-0000-7000-8000-000000000011";
+    for (const url of [new URL(path, page.url()).href, path.replace("/s/", "/api/shares/"), "data:image/png;base64,AAAA", "blob:https://example.test/photo"]) {
+      await paste(url);
+      await expect(field).toHaveValue(title);
+      await expect(page.getByRole("status").filter({ hasText: "Skipped a shared or embedded image. Use Insert image" })).toBeVisible();
+      const prevented = await field.evaluate((element, url) => {
+        const data = new DataTransfer();
+        data.setData("text/uri-list", url);
+        data.items.add(new File(["thumbnail"], "photo.png", { type: "image/png" }));
+        const drop = new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
+        return !element.dispatchEvent(drop);
+      }, url);
+      expect(prevented).toBe(true);
+    }
+    const ordinary = "https://example.test/notes/photo.png";
+    await paste(ordinary);
+    await expect(field).toHaveValue(ordinary);
+    expect(uploads).toEqual([]);
+  });
+}
 
 test("the native Markdown clipboard and drop cannot insert the grant of a shared thumbnail", async ({ page, context }) => {
   const workspace = await personalWorkspaceId(page);
@@ -231,6 +325,31 @@ test("the native Markdown clipboard and drop cannot insert the grant of a shared
   await field.selectText();
   await field.press("Control+v");
   await expect(field).toHaveValue("A normal note about images");
+});
+
+test("Markdown rejects an image inside code or a link URL before making an upload", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Code%20sample`);
+  await expect(editable(page)).toBeEditable(ROUND_TRIP);
+  await markdownToggle(page).click();
+  const field = page.getByRole("textbox", { name: "Markdown" });
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === `/api/workspaces/${workspace}/images`) requests.push(request.url());
+  });
+  for (const text of ["~~~\nexample\n~~~", "Use `example` here", "[Read](example.md)"]) {
+    await field.fill(text);
+    await field.evaluate((node: HTMLTextAreaElement) => {
+      const at = node.value.indexOf("example") + 2;
+      node.setSelectionRange(at, at);
+    });
+    await pick(page, await png());
+    const alert = page.getByRole("alert").filter({ hasText: "Place the cursor" });
+    await expect(alert).toBeVisible();
+    await expect(field).toHaveValue(text);
+    await alert.getByRole("button", { name: "Dismiss" }).click();
+  }
+  expect(requests).toEqual([]);
 });
 
 test("a Markdown drop inserts on the pointed line even with the caret on another line", async ({ page }) => {

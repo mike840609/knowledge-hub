@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { duplicateMarkdown, duplicateTitle } from "@/lib/duplicate-document";
-import { resolveAuthoredTitle } from "@/lib/authored-title";
+import { contentOwnsTitle, resolveAuthoredTitle } from "@/lib/authored-title";
 import { extractRevisionReferences } from "@/modules/knowledge/domain/document-links";
 import { parseMarkdown } from "@/shared/markdown/parse";
 import { visit } from "unist-util-visit";
@@ -24,6 +24,58 @@ describe("duplicating a document", () => {
 
   it("renames an opening H1, because that is the title the reader sees", () => {
     expect(duplicateMarkdown({ title: "Onboarding", markdown: "# Onboarding\n\nBody." }, "Onboarding copy")).toBe("# Onboarding copy\n\nBody.");
+  });
+
+  it.each([
+    ["[[Guide]]", "Guide", null],
+    ["[[Guide#Setup|How to]]", "Guide", "How to"],
+    ["[[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Runbook]]", "kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e", "Runbook"],
+  ])("preserves the opening heading's real %s and adjacent picture without activating examples", (wiki, target, display) => {
+    const id = "0199f000-0000-7000-8000-000000000011";
+    const example = "![Private](/api/assets/0199f000-0000-7000-8000-000000000012)";
+    const body = "\n\nThe **body** stays here.";
+    const markdown = `# See ${wiki}![Chart](/api/assets/${id}) \\[\\[Escaped]] \`${example}\` \\!${example.slice(1)} ###${body}`;
+    const original = resolveAuthoredTitle({ markdown, typedTitle: "", metadataTitle: null });
+    const title = duplicateTitle(original.title);
+    const copied = duplicateMarkdown({ title: original.title, markdown }, title);
+    expect(contentOwnsTitle({ title, markdown: copied })).toBe(true);
+    expect(copied.endsWith(body)).toBe(true);
+    expect(extractRevisionReferences(copied)).toMatchObject({ imageIds: [id], links: [{ kind: "WIKI", target, display }] });
+  });
+
+  it.each([
+    "[[Guide]] " + "x".repeat(502),
+    "[[Guide]] **" + "x".repeat(502) + "**",
+    "x".repeat(502) + " [[Guide]]",
+  ])("keeps a real link when the 512-character title cap clips the heading", heading => {
+    const markdown = "# " + heading + "\n\nBody";
+    const original = resolveAuthoredTitle({ markdown, typedTitle: "", metadataTitle: null });
+    const title = duplicateTitle(original.title);
+    const copied = duplicateMarkdown({ title: original.title, markdown }, title);
+    expect(title).toHaveLength(512);
+    expect(contentOwnsTitle({ title, markdown: copied })).toBe(true);
+    expect(extractRevisionReferences(copied).links).toMatchObject([{ kind: "WIKI", target: "Guide" }]);
+    expect(copied.endsWith("\n\nBody")).toBe(true);
+  });
+
+  it("leaves a bound link intact when its alias is the unnamed page title", () => {
+    const markdown = "# [[kh:doc:0f8fad5b-d9cb-469f-a165-70867728950e|Untitled]]\n\nBody";
+    expect(duplicateMarkdown({ title: "Untitled", markdown }, duplicateTitle("Untitled"))).toBe(markdown);
+  });
+
+  it("retains only genuine references when shortening a title with literal examples", () => {
+    const id = "0199f000-0000-7000-8000-000000000011";
+    const prefix = `[[Guide#Setup|Read]]![Chart](/api/assets/${id}) \\[\\[Escaped]] \`[[Example]]\``;
+    const { title: label } = resolveAuthoredTitle({ markdown: `# ${prefix}`, typedTitle: "", metadataTitle: null });
+    const markdown = `# ${prefix} ${"x".repeat(511 - label.length)}\n\nBody`;
+    const original = resolveAuthoredTitle({ markdown, typedTitle: "", metadataTitle: null });
+    const title = duplicateTitle(original.title);
+    const copied = duplicateMarkdown({ title: original.title, markdown }, title);
+    expect(title).toHaveLength(512);
+    expect(contentOwnsTitle({ title, markdown: copied })).toBe(true);
+    expect(extractRevisionReferences(copied)).toMatchObject({
+      imageIds: [id], links: [{ kind: "WIKI", target: "Guide", display: "Read", fragment: "Setup" }],
+    });
   });
 
   it("keeps the opening heading's images, including linked and reference images, with the renamed copy", () => {

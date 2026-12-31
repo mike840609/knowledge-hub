@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { readImageUpload } from "@/server/image-upload";
 import { extractDocumentLinks, extractRevisionReferences } from "@/modules/knowledge/domain/document-links";
+import { remapRecoveredImages } from "@/modules/knowledge/domain/recovered-images";
 
 function upload(bytes: Uint8Array, type = "image/png", length?: number) {
   const headers = new Headers({ "content-type": type });
@@ -58,6 +59,17 @@ describe("saved image references", () => {
   const second = "0199f000-0000-7000-8000-000000000012";
   const path = "/api/assets/" + first;
   const extractImageAssetIds = (markdown: string) => extractRevisionReferences(markdown).imageIds;
+  it("rewrites a recovered image destination without changing literal URLs or code", () => {
+    const source = `\uFEFF![${path}](&#47;api/assets/${first} "${path}")\n\n` +
+      `[link](${path}) \`![](${path})\`\n\n[unused]: ${path}`;
+    const updated = remapRecoveredImages(source, new Map([[first, second]]));
+    expect(updated).toBe(source.replace(`&#47;api/assets/${first}`, "/api/assets/" + second));
+    expect(extractImageAssetIds(updated)).toEqual([second]);
+  });
+  it("keeps a URL in the label even when the actual destination uses a character reference", () => {
+    const source = `![${path}](&#47;api/assets/${first})`;
+    expect(remapRecoveredImages(source, new Map([[first, second]]))).toBe(`![${path}](/api/assets/${second})`);
+  });
   it("indexes an entity-escaped destination that Markdown renders as a managed image", () => {
     expect(extractImageAssetIds(`![Image](&#47;api/assets/${first})`)).toEqual([first]);
   });

@@ -4,8 +4,11 @@ import { ImagePlus, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { requestWorkspaceAccessCheck } from "@/components/shell/use-workspace-authorization";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, isSharedOrEmbeddedImage, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { unsafeImageUrls } from "./use-refused-files";
+import { plainClick } from "./typing-ahead";
 import type { MarkdownEditor } from "./editor/editor-core";
 import { onlyImageDestinations, prepareSourceInsertion } from "./editor/source-image-insertion";
 
@@ -24,19 +27,6 @@ type DropPoint = { left: number; top: number };
 
 const retry = "Could not upload the image. Please try again.";
 
-// A dragged thumbnail may have no File. Check Markdown, plain text and URI lists
-// before a native field or the editor's text/link paste handlers take the address.
-function unsafeImageUrls(text: string) {
-  const offsets: number[] = [];
-  if (!/assets|%|blob:|data:image\//i.test(text)) return offsets;
-  for (const match of text.matchAll(/(?:https?:|\/|blob:|data:image\/)[^\s<>()"'`\[\]]+/gi)) {
-    try {
-      if (isSharedOrEmbeddedImage(new URL(match[0], window.location.origin))) offsets.push(match.index);
-    } catch { /* An invalid URL is ordinary text. */ }
-  }
-  return offsets;
-}
-
 function hasUnsafeImageUrl(transfer: DataTransfer, editor?: MarkdownEditor | null) {
   if (unsafeImageUrls(transfer.getData("text/uri-list")).length) return true;
   const text = transfer.getData("text/plain");
@@ -46,6 +36,7 @@ function hasUnsafeImageUrl(transfer: DataTransfer, editor?: MarkdownEditor | nul
 }
 
 export function useImageUpload({ workspaceId, documentId, parentId, enabled, source, editor, textarea, onSourceChange }: Options) {
+  const showToast = useToast();
   const picker = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   // Document actions wait for insertion before asking the editor for its Markdown.
@@ -65,17 +56,27 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   useEffect(() => {
     setStatus("");
     return () => {
-      active.current?.abort();
+      // Back and programmatic navigation can unmount the editor without a
+      // click. The shell can still tell the writer the picture was not added.
+      if (active.current && !active.current.signal.aborted) {
+        active.current.abort();
+        showToast({ message: "The image upload was interrupted. Return to the note and insert the image again.", tone: "danger", survivesNavigation: true });
+      }
       active.current = null;
     };
-  }, [workspaceId, documentId, parentId, source, enabled]);
+  }, [workspaceId, documentId, parentId, source, enabled, showToast]);
 
-  useEffect(() => {
-    if (!uploading) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [uploading]);
+  // Next links change the page without a beforeunload event. Catch an ordinary
+  // same-tab navigation before the link handler starts its transition.
+  function guardNavigation(event: MouseEvent) {
+    if (event.defaultPrevented || !plainClick(event)) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+    if (!(link instanceof HTMLAnchorElement) || link.hasAttribute("download") || (link.target && link.target.toLowerCase() !== "_self")) return;
+    if (link.origin !== window.location.origin || (link.pathname === window.location.pathname && link.search === window.location.search)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    showToast({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
+  }
 
   function upload(files: File[], point?: DropPoint) {
     if (!files.length) return;
@@ -90,6 +91,8 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       : editor.current?.prepareImageInsertion(point);
     if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
     active.current = controller;
+    window.addEventListener("click", guardNavigation, { capture: true, signal: controller.signal });
+    window.addEventListener("beforeunload", event => { event.preventDefault(); event.returnValue = true; }, { signal: controller.signal });
     setError("");
     const flight = send(files, controller, insert).finally(() => {
       if (uploadFlight.current === flight) uploadFlight.current = null;

@@ -84,10 +84,10 @@ describe("Markdown text pastes as Markdown (1)", () => {
   it("removes a shared thumbnail address from pasted links while keeping their labels", async () => {
     const rejected = vi.fn();
     const { editor, view } = await open("", rejected);
-    const text = "![Chart](/safe.png) [reference](/s/token/assets/pic) [Guide](guide.md)";
+    const text = "![Chart](/safe.png) [reference](/s/token/assets/pic) [Guide](50%.md)";
     paste(view, { "text/plain": text });
     expect(rejected).toHaveBeenCalledOnce();
-    expect(editor.getMarkdown()).toBe("![Chart](/safe.png) reference [Guide](guide.md)\n");
+    expect(editor.getMarkdown()).toBe("![Chart](/safe.png) reference [Guide](50%.md)\n");
   });
 
   it("keeps ordinary content and canonical images without offering to restore a pasted grant or embedded bytes", async () => {

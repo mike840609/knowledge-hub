@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useRefusedFiles } from "@/components/knowledge/use-refused-files";
+import { unsafeImageUrls, useRefusedFiles } from "@/components/knowledge/use-refused-files";
 
 /** A file pasted or dropped on a page being edited is refused aloud (2026-12-27-operation-gaps-design.md, part 3). */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -22,6 +22,19 @@ function fire(kind: "paste" | "drop" | "dragover", held: Held, target: string) {
   return event;
 }
 const SAID = "This field doesn’t accept files. To add a picture, use Insert image in the note.";
+
+describe("plain text that a field would insert", () => {
+  it("leaves ordinary type annotations and web links alone", () => {
+    expect(unsafeImageUrls("function put(blob:Blob) { /* https://example.com/assets/50%.png */ }")).toEqual([]);
+  });
+  it("recognizes a shared image address even beside a literal percent sign", () => {
+    expect(unsafeImageUrls("/s/secret/assets/photo%")).toEqual([0]);
+    expect(unsafeImageUrls("https://hub.test/api/shares/secret/%61ssets/photo%")).toEqual([0]);
+  });
+  it.each(["blob:http://localhost/id", "blob:https://example.com/id", "blob:null/id", "data:image/png;base64,AAAA", "/s/secret/assets/photo", "/api/shares/secret/assets/photo"])("finds %s within text", url => {
+    expect(unsafeImageUrls(`see ![photo](${url})`)).toEqual(["see ![photo](".length]);
+  });
+});
 
 describe("a pasted file", () => {
   it.each(["#editor", "textarea"])("in %s says so, and puts nothing in", (target) => {

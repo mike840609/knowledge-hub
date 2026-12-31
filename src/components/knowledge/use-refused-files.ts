@@ -1,8 +1,24 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { isSharedOrEmbeddedImage } from "@/lib/note-images";
 
 const REFUSED = "This field doesn’t accept files. To add a picture, use Insert image in the note.";
+
+// A dragged thumbnail may have no File. Check Markdown, plain text and URI lists
+// before a native field or the editor's text/link paste handlers take the address.
+export function unsafeImageUrls(text: string) {
+  const offsets: number[] = [];
+  if (!/assets|%|blob:|data:image\//i.test(text)) return offsets;
+  // In plain text, "blob: Blob" (even without the space) may be a type annotation.
+  // An actual image node is checked by isSharedOrEmbeddedImage regardless of format.
+  for (const match of text.matchAll(/(?:https?:|\/|blob:(?:https?:\/\/|null\/)|data:image\/)[^\s<>()"'`\[\]]+/gi)) {
+    try {
+      if (isSharedOrEmbeddedImage(new URL(match[0], window.location.origin))) offsets.push(match.index);
+    } catch { /* An invalid URL is ordinary text. */ }
+  }
+  return offsets;
+}
 
 /**
  * A picture dragged from a web page brings its address: a field takes that, as it takes text pasted beside a file. One
@@ -20,7 +36,7 @@ function takesWords(target: EventTarget | null, types: readonly string[]): boole
  * Outside a note's image upload area, refuse files aloud (operation gaps design, part 3).
  * Without this a pasted picture does nothing, and a dropped file opens over or beside the page.
  */
-export function useRefusedFiles(say: (message: string) => void): void {
+export function useRefusedFiles(say: (message: string) => void) {
   const latest = useRef(say);
   latest.current = say;
   useEffect(() => {
@@ -55,4 +71,15 @@ export function useRefusedFiles(say: (message: string) => void): void {
       window.removeEventListener("drop", drop);
     };
   }, []);
+
+  // Titles and the fields used while creating a note have no image parser.
+  // Prevent native paste/drop from copying a thumbnail grant or embedded bytes.
+  function guard(event: React.ClipboardEvent<HTMLElement> | React.DragEvent<HTMLElement>) {
+    const transfer = "clipboardData" in event ? event.clipboardData : event.dataTransfer;
+    if (!unsafeImageUrls(transfer.getData("text/plain")).length && !unsafeImageUrls(transfer.getData("text/uri-list")).length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    say("Skipped a shared or embedded image. Use Insert image in the note instead.");
+  }
+  return { onPasteCapture: guard, onDropCapture: guard };
 }

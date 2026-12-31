@@ -2,6 +2,7 @@ import { sanitizeLinkHref } from "@milkdown/kit/preset/commonmark";
 import { Fragment, Slice, type Mark, type Node as ProseNode, type Schema } from "@milkdown/kit/prose/model";
 import { Plugin } from "@milkdown/kit/prose/state";
 import { $prose } from "@milkdown/kit/utils";
+import { isSharedOrEmbeddedImage } from "@/lib/note-images";
 import { imagePolicyCtx, pastedImageSource } from "./paste-images";
 
 /**
@@ -17,10 +18,15 @@ export function sanitizePastedLinks(fragment: Fragment, schema: Schema) {
   let rejectedImage = false;
   const link = schema.marks.link;
   const unsafe = (mark: Mark) => {
-    if (mark.type !== link) return false;
-    if (sanitizeLinkHref(mark.attrs.href) === "") return true;
+    const href = sanitizeLinkHref(mark.attrs.href);
+    if (!href) return true;
     // A copied thumbnail may wrap the image in a link to the same grant.
-    if (pastedImageSource(mark.attrs.href) !== null) return false;
+    try {
+      if (!isSharedOrEmbeddedImage(new URL(href, window.location.origin))) return false;
+    } catch {
+      // Non-URL document links still follow the editor's link policy.
+      return false;
+    }
     rejectedImage = true;
     return true;
   };
@@ -28,7 +34,8 @@ export function sanitizePastedLinks(fragment: Fragment, schema: Schema) {
     let changed = false;
     const nodes: ProseNode[] = [];
     content.forEach((node) => {
-      let next = node.marks.some(unsafe) ? node.mark(node.marks.filter((mark) => !unsafe(mark))) : node;
+      const mark = link?.isInSet(node.marks);
+      let next = mark && unsafe(mark) ? node.mark(mark.removeFromSet(node.marks)) : node;
       // Markdown pastes (including worker-parsed documents) skip the HTML
       // image rule. Inspect actual nodes so code examples stay untouched.
       if (next.type === schema.nodes.image) {

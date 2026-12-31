@@ -1,5 +1,6 @@
 import type { AssetStorage, ImageReferenceRepository } from "@/modules/knowledge/ports/asset-storage";
 import { DomainError } from "@/shared/domain/errors";
+import { uuidv7 } from "@/shared/ids/uuidv7";
 import { affectedRows, type QueryConnection, type DbRow } from "./shared";
 
 export class MariaDbAssetStorage implements AssetStorage {
@@ -18,6 +19,45 @@ export class MariaDbAssetStorage implements AssetStorage {
 export class MariaDbImageReferences implements ImageReferenceRepository {
   constructor(private readonly connection: QueryConnection) {}
 
+  async copyOwnedUploads(sourceId: string, authorId: string, assetIds: readonly string[]) {
+    // Save a copy always goes to Notes. The destination source is already
+    // locked. Keep its uploads independent, including when the original
+    // was a draft in Agent Documents, without fetching blobs into Node.
+    const replacements = new Map<string, string>();
+    const copied = new Map<string, string>();
+    for (let start = 0; start < assetIds.length; start += 500) {
+      const batch = assetIds.slice(start, start + 500);
+      const rows = await this.connection.query<{ id: string; source_path_hash: string; existing: string | null }[]>(
+        `SELECT a.id, a.source_path_hash, prior.id AS existing FROM knowledge_assets a
+         JOIN knowledge_sources original ON original.id = a.source_id AND original.ownership = 'HUB_MANAGED'
+         JOIN knowledge_sources dest ON dest.id = ? AND dest.workspace_id = original.workspace_id
+         LEFT JOIN knowledge_assets prior ON prior.source_id = dest.id AND prior.source_path_hash = a.source_path_hash
+           AND prior.uploaded_by = a.uploaded_by AND prior.content_hash = a.content_hash
+         WHERE a.source_id <> dest.id AND a.uploaded_by = ? AND a.mime_type = 'image/webp'
+           AND a.id IN (${batch.map(() => "?").join(", ")})`,
+        [sourceId, authorId, ...batch],
+      );
+      for (const row of rows) {
+        let id = row.existing ?? copied.get(row.source_path_hash);
+        if (!id) {
+          id = uuidv7();
+          await this.connection.query(
+            `INSERT INTO knowledge_assets (id, source_id, source_path, source_path_hash, mime_type, content_hash, metadata, created_at, updated_at, uploaded_by)
+             SELECT ?, ?, source_path, source_path_hash, mime_type, content_hash, metadata, NOW(6), NOW(6), uploaded_by
+             FROM knowledge_assets WHERE id = ?`, [id, sourceId, row.id],
+          );
+          const result = await this.connection.query(
+            "INSERT INTO knowledge_asset_blobs (asset_id, data) SELECT ?, data FROM knowledge_asset_blobs WHERE asset_id = ?", [id, row.id],
+          );
+          if (!affectedRows(result)) throw new DomainError("ASSET_NOT_FOUND", "Image unavailable.");
+          copied.set(row.source_path_hash, id);
+        }
+        replacements.set(row.id, id);
+      }
+    }
+    return replacements;
+  }
+
   async attach(revisionId: string, sourceId: string, authorId: string, assetIds: readonly string[]) {
     // The source is locked by the Hub writer. A guessed id in pasted Markdown
     // cannot expose another user's private draft, or a different source.
@@ -31,7 +71,7 @@ export class MariaDbImageReferences implements ImageReferenceRepository {
         [revisionId, sourceId, ...batch, authorId],
       );
       if (affectedRows(result) === batch.length) continue;
-      // Notes may have been renamed or archived between uploading a draft
+      // Notes may have been archived between uploading a draft
       // and saving it. Tell the author about their own displaced uploads only.
       // Missing, foreign-workspace and other people's private ids stay opaque.
       const displaced = await this.connection.query<DbRow[]>(

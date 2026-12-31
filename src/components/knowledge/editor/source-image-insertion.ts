@@ -1,7 +1,7 @@
 import { fromMarkdown } from "mdast-util-from-markdown";
 import type { Definition, Image } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
-import type { InsertImages } from "@/lib/note-images";
+import { isSharedOrEmbeddedImage, type InsertImages } from "@/lib/note-images";
 
 /**
  * The rendered editor can remove pasted Markdown images and keep nearby words.
@@ -23,10 +23,15 @@ export function onlyImageDestinations(markdown: string, offsets: readonly number
     const raw = source.slice(start, end);
     // An ambiguous or differently escaped destination is refused conservatively.
     const at = raw.indexOf(node.url);
+    const offset = bom + start + at;
+    if (at < 0 || !remaining.has(offset)) return;
     const before = raw.slice(0, at);
-    if (at >= 0 && (node.type === "image" ? /\]\(\s*<?$/.test(before) : /\]:\s*<?$/.test(before))) {
-      remaining.delete(bom + start + at);
-    }
+    if (!(node.type === "image" ? /\]\(\s*<?$/.test(before) : /\]:\s*<?$/.test(before))) return;
+    // A short safe destination such as "/" can also be a prefix of a grant
+    // in the alt text. Only the actual rejected node will be removed on paste.
+    try {
+      if (isSharedOrEmbeddedImage(new URL(node.url, window.location.origin))) remaining.delete(offset);
+    } catch { /* Leave an invalid destination unclaimed. */ }
   };
   visit(fromMarkdown(source), node => {
     if (node.type === "image") match(node);
@@ -38,22 +43,39 @@ export function onlyImageDestinations(markdown: string, offsets: readonly number
   return remaining.size === 0;
 }
 
-/** A drop on the ! or brackets of an existing image must not split its syntax. */
-function imageBoundary(markdown: string, offset: number): number {
-  if (!markdown.includes("![")) return offset;
+/** Find an insertion point that produces an actual image, not a code or URL fragment. */
+function imagePosition(markdown: string, offset: number): number | null {
   const bom = markdown.startsWith("\uFEFF") ? 1 : 0;
-  const point = offset - bom;
-  // Only CommonMark image offsets are needed for this synchronous hit test.
-  // Reuse the composer's title parser so the full reader stays lazy.
-  visit(fromMarkdown(markdown.slice(bom)), node => {
-    if (node.type !== "image" && node.type !== "imageReference") return;
+  const source = markdown.slice(bom);
+  let point = Math.max(0, offset - bom);
+  if (source.includes("[")) visit(fromMarkdown(source), node => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined || point <= start || point >= end) return;
-    offset = bom + (point - start < end - point ? start : end);
+    // A drop on an existing picture snaps to the closer edge. A link's
+    // label can hold a picture, but its destination and title cannot.
+    if (node.type === "image" || node.type === "imageReference") {
+      point = point - start < end - point ? start : end;
+      return EXIT;
+    }
+    if (node.type === "definition" || ((node.type === "link" || node.type === "linkReference")
+      && point > (node.children.at(-1)?.position?.end.offset ?? start + 1))) {
+      point = -1;
+      return EXIT;
+    }
+  });
+  if (point < 0) return null;
+  // CommonMark handles nested fences, escaping and inline code. Check the
+  // exact span so an unrelated picture cannot make an invalid point valid.
+  const probe = "![Image](/api/assets/probe)";
+  const trial = source.slice(0, point) + probe + source.slice(point);
+  let found = false;
+  visit(fromMarkdown(trial), "image", node => {
+    if (node.position?.start.offset !== point || node.position.end.offset !== point + probe.length) return;
+    found = true;
     return EXIT;
   });
-  return offset;
+  return found ? bom + point : null;
 }
 
 export function prepareSourceInsertion(
@@ -66,9 +88,10 @@ export function prepareSourceInsertion(
   // caret. Hit-test before focus can scroll the textarea or the page.
   const hit = point && field.ownerDocument.caretPositionFromPoint?.(point.left, point.top);
   if (point && hit?.offsetNode !== field) return null;
-  const original = field.value;
-  let previous = original;
-  let position: number | null = imageBoundary(previous, hit?.offset ?? field.selectionEnd);
+  let previous = field.value;
+  let edited = false;
+  let position = imagePosition(previous, hit?.offset ?? field.selectionEnd);
+  if (position === null) return null;
   field.focus({ preventScroll: true });
   if (hit) field.setSelectionRange(position, position);
 
@@ -83,6 +106,7 @@ export function prepareSourceInsertion(
     selection = undefined;
     const value = field.value;
     if (position === null || value === previous) return;
+    edited = true;
     const delta = value.length - previous.length;
     // Some replacements have no beforeinput. Only follow a verifiably
     // unchanged, nonempty side. An empty suffix matches any replacement.
@@ -112,7 +136,8 @@ export function prepareSourceInsertion(
   return images => {
     if (!images.length || signal.aborted || !field.isConnected || field.hidden || field.disabled) return false;
     if (position === null || field.value !== previous) return false;
-    const start = previous === original ? position : imageBoundary(previous, position);
+    const start = edited ? imagePosition(previous, position) : position;
+    if (start === null) return false;
     // Keep the batch in the same heading, list item or table cell as the caret.
     const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
     const atCaret = field.selectionStart === start && field.selectionEnd === start;

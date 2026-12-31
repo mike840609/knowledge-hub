@@ -189,7 +189,7 @@ export function DocumentComposer({
   footer?: (state: { busy: boolean; clearDrafts: () => Promise<void> }) => ReactNode;
 }) {
   const showToast = useToast();
-  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
+  const titleEvents = useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const router = useRouter();
   const pathname = usePathname();
   const paneRef = useRef<HTMLDivElement>(null);
@@ -758,6 +758,7 @@ export function DocumentComposer({
           {resolved.source === "TYPED" || (resolved.source === "H1" && titleFocused) ? (
             <input
               ref={titleRef}
+              {...titleEvents}
               name="title"
               aria-label="Title"
               spellCheck={false}

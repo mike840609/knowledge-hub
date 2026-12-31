@@ -1,10 +1,13 @@
 import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
+import { markdownTooLarge } from "@/lib/markdown-limits";
+import { ContentTooLargeError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractRevisionReferences } from "../../domain/document-links";
+import { remapRecoveredImages } from "../../domain/recovered-images";
 import { SourceArchivedError, SourceNotFoundError, SourceReadOnlyError } from "../../domain/errors";
 import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
@@ -15,6 +18,7 @@ export type CreateHubDocumentInput = RevisionContentInput & {
   sourceId: string;
   parentId: string | null;
   position?: number;
+  recoverImages?: true;
 };
 
 /**
@@ -44,7 +48,15 @@ export async function createDocumentInTransaction(
   if (input.parentId !== null) await assertActiveFolderAncestry(repositories, source.id, input.parentId);
   const siblings = (await repositories.tree.listBySource(source.id)).filter((node) => node.parentId === input.parentId);
   const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
-  const { normalized: content, contentHash } = fingerprintRevisionContent(source.sourceRole === "AGENT_DOCUMENTS" ? applyAgentDocumentsRules(input) : input);
+  let candidate: RevisionContentInput = input;
+  if (input.recoverImages) {
+    const { imageIds } = extractRevisionReferences(input.markdown);
+    const copies = await repositories.imageReferences.copyOwnedUploads(source.id, caller.identity.id, imageIds);
+    const markdown = remapRecoveredImages(input.markdown, copies);
+    if (markdownTooLarge(markdown)) throw new ContentTooLargeError("The recovered document is too large.");
+    candidate = { ...input, markdown };
+  }
+  const { normalized: content, contentHash } = fingerprintRevisionContent(source.sourceRole === "AGENT_DOCUMENTS" ? applyAgentDocumentsRules(candidate) : candidate);
   const now = new Date();
   const documentId = uuidv7();
   const revisionId = uuidv7();

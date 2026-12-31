@@ -102,7 +102,7 @@ export function EditableDocument(props: EditableDocumentProps) {
 function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links, reviewArrival }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
-  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
+  const titleEvents = useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const { confirmed, access } = useWorkspaceAuthorization();
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
@@ -1159,6 +1159,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     editorActions={<><AutosaveIndicator state={status} attention={attention} />{images.button}</>}
     markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
+      {...titleEvents}
       onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
       onChange={event => { carriedTitle.current = null; change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) }); }}
       onKeyDown={event => {

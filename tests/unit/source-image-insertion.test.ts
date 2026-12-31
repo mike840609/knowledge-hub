@@ -21,6 +21,7 @@ it.each([
   [`${picture} ![incomplete](${shared}`, false],
   ["`" + inline + "`", false],
   [`![${shared}](${image.url})`, false],
+  [`![literal\\](${shared})](/)`, false],
   [`![shown](${image.url} "${shared}")`, false],
 ] as const)("delegates sensitive URLs to the Markdown paste parser only for real images in %j", (markdown, allowed) => {
   const offsets = Array.from(markdown.matchAll(new RegExp(shared, "g")), match => match.index);
@@ -38,12 +39,64 @@ function begin(value: string, position: number) {
 }
 
 it.each([
+  "```ts\nconst a = ▸1;\n```",
+  "~~~\nunfinished ▸code",
+  "    indented ▸code",
+  "A `literal ▸example`.",
+  "![Old](/old) `literal ▸example`",
+  "\uFEFF`literal ▸example`",
+  "[read](https://example.test/pa▸th)",
+  "[read](<https://example.test/pa▸th>)",
+  "[read](/path \"ti▸tle\")",
+  "[read][ref]\n\n[ref]: /pa▸th",
+  "[read][re▸f]\n\n[ref]: /path",
+  "A backslash \\▸escapes the image.",
+])("rejects a source upload before it starts where the image would be literal in %j", marked => {
+  const { insert, change } = begin(marked.replace("▸", ""), marked.indexOf("▸"));
+  expect(insert).toBeNull();
+  expect(change).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["`", "`"],
+  ["```\n", "\n```"],
+  ["[read](", ")"],
+])("rejects a mapped point that became literal during upload (%s)", (start, end) => {
+  const { field, change, finish } = begin("path", 2);
+  for (const [position, text] of [[0, start], [start.length + 4, end]] as const) {
+    field.setSelectionRange(position, position);
+    field.dispatchEvent(new InputEvent("beforeinput"));
+    field.setRangeText(text, position, position, "end");
+    field.dispatchEvent(new InputEvent("input"));
+  }
+  expect(finish()).toBe(false);
+  expect(field.value).toBe(start + "path" + end);
+  expect(change).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["Plain paragraph", 5],
+  ["[Go here](/target)", 4],
   ["# Before title", 8],
   ["| A | B |\n| - | - |\n| left | right |", 26],
 ] as const)("keeps a batch inline in %j", (original, offset) => {
   const { change, insert } = begin(original, offset);
   expect(insert([image, image])).toBe(true);
   expect(change).toHaveBeenCalledWith(original.slice(0, offset) + picture + picture + original.slice(offset));
+});
+
+it("checks a moved anchor even if edits restore the original text", () => {
+  const original = "`code` end";
+  const { field, change, finish } = begin(original, 8);
+  for (const [start, end, text] of [[0, 8, original.slice(0, 3)], [3, 5, original.slice(3)]] as const) {
+    field.setSelectionRange(start, end);
+    field.dispatchEvent(new InputEvent("beforeinput"));
+    field.setRangeText(text, start, end, "end");
+    field.dispatchEvent(new InputEvent("input"));
+  }
+  expect(field.value).toBe(original);
+  expect(finish()).toBe(false);
+  expect(change).not.toHaveBeenCalled();
 });
 
 it.each([

@@ -14,6 +14,7 @@ import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-def
 import { SourceApplicationService } from "@/modules/sources/application/source-version-guard";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
+import { parseCreateDocumentInput } from "@/server/authoring-input";
 import { createDocumentForAnySource, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
 
 let pool: Pool;
@@ -185,6 +186,43 @@ it("refuses displaced uploads after Notes is archived, then accepts a replacemen
   const doc = await create(after.url);
   const link = await shares.create(caller, { documentId: doc.documentId });
   await expect(shares.readSharedImage(link.path.slice(3), after.id)).resolves.toEqual((await picture()).bytes);
+});
+
+it("saves a recovered draft in Notes with its own copy of the author's images from another Hub source", async () => {
+  const { caller, workspaceId } = await personal();
+  const { folderId } = await createSourceFixture(pool, { owner: caller.identity });
+  const upload = await images.upload(caller, { workspaceId, parentId: folderId }, picture);
+  const sourceId = await ensureDefaultHubSource(uow, caller, workspaceId);
+  const example = "`![](" + upload.url + ")`";
+  const draft = `# Recovered\n\n![Photo](${upload.url} "Title") ![Again][ref]\n\n[ref]: <${upload.url}>\n\n${example}`;
+  const save = (filename: string) => hub.createDocument(caller, {
+    ...parseCreateDocumentInput({ filename, markdown: draft }), sourceId,
+  });
+  await expect(save("ordinary.md")).rejects.toMatchObject({ code: "IMAGE_SOURCE_CHANGED" });
+  const doc = await save("copy.kh-recovery.md");
+  await save("copy.kh-recovery.md");
+  const copies = await uow.read(r => r.assets.listBySourceId(sourceId));
+  expect(copies).toHaveLength(1);
+  const copy = copies[0];
+  expect(copy.id).not.toBe(upload.id);
+  const markdown = await uow.read(async r => (await r.revisions.findCurrent(doc.documentId))?.markdown);
+  expect(markdown).toBe(draft.slice(0, -example.length).replaceAll(upload.id, copy.id) + example);
+  const { path } = await shares.create(caller, { documentId: doc.documentId });
+  await expect(shares.readSharedImage(path.slice(3), copy.id)).resolves.toEqual((await picture()).bytes);
+  await expect(shares.readSharedImage(path.slice(3), upload.id)).rejects.toMatchObject({ code: "SHARE_LINK_NOT_FOUND" });
+});
+
+it("does not copy an image from a different workspace in a recovery file", async () => {
+  const other = await personal();
+  const upload = await images.upload(other.caller, { workspaceId: other.workspaceId }, picture);
+  const { caller, workspaceId } = await personal();
+  const sourceId = await ensureDefaultHubSource(uow, caller, workspaceId);
+  const doc = await hub.createDocument(caller, {
+    ...parseCreateDocumentInput({ filename: "copy.kh-recovery.md", markdown: content(upload.url).markdown }), sourceId,
+  });
+  expect(await uow.read(r => r.assets.listBySourceId(sourceId))).toHaveLength(0);
+  const { path } = await shares.create(caller, { documentId: doc.documentId });
+  await expect(shares.readSharedImage(path.slice(3), upload.id)).rejects.toMatchObject({ code: "SHARE_LINK_NOT_FOUND" });
 });
 
 it.each(["document", "folder", "source"])("serves only the current picture to a named %s recipient or owner", async kind => {

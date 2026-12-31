@@ -23,5 +23,8 @@ export function imageAssetId(url: string): string | undefined {
 /** A shared thumbnail URL grants access to the page or folder it came from. */
 export function isSharedOrEmbeddedImage(url: URL): boolean {
   if (url.protocol === "data:" || url.protocol === "blob:") return true;
-  return /^\/(?:s|api\/shares)\/[^/]+\/assets\//i.test(decodeURIComponent(url.pathname));
+  // The route components are ASCII. Decode them even when the pasted text
+  // ends with an unrelated literal percent sign or a malformed escape.
+  const path = url.pathname.replace(/%([0-9a-f]{2})/gi, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  return /^\/(?:s|api\/shares)\/[^/]+\/assets\//i.test(path);
 }
