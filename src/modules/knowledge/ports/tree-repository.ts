@@ -29,6 +29,9 @@ export type CurrentRevisionSummary = { documentId: string; title: string; revisi
 
 export type DocumentLocation = { documentId: string; sourceId: string };
 
+/** Where a node stands: under which parent, and at which place among its siblings. */
+export type NodePlacement = { nodeId: string; parentId: string | null; position: number };
+
 /** Only the fields shown or searched in the Copy for Agent picker. */
 export type ContextChoice = DocumentLocation & { title: string; sourceName: string; sourcePath: string | null };
 
@@ -47,9 +50,13 @@ export interface TreeRepository {
   insert(node: KnowledgeTreeNode): Promise<void>;
   insertMany(nodes: readonly KnowledgeTreeNode[]): Promise<void>;
   findById(id: string): Promise<KnowledgeTreeNode | null>;
+  /** Many nodes in few statements; missing ids are simply absent. */
+  findByIds(ids: readonly string[]): Promise<KnowledgeTreeNode[]>;
   /** The one node that places a document (`uq_tree_one_document`), or null. */
   findByDocumentId(documentId: string): Promise<KnowledgeTreeNode | null>;
   lockById(id: string): Promise<KnowledgeTreeNode | null>;
+  /** The nodes directly under one folder, or at the top of the Source, archived ones included, in sibling order. */
+  listChildren(sourceId: string, parentId: string | null): Promise<KnowledgeTreeNode[]>;
   /** For a breadcrumb, return only the nodes on one document's path in this source. */
   listBySource(sourceId: string, pathToDocumentId?: string): Promise<TreeViewNode[]>;
   /**
@@ -61,16 +68,20 @@ export interface TreeRepository {
   listSubtree(sourceId: string, folderNodeId: string): Promise<TreeViewNode[]>;
   updateParent(nodeId: string, parentId: string | null, actorId: string): Promise<void>;
   updateName(nodeId: string, name: string, actorId: string): Promise<void>;
-  updatePosition(nodeId: string, position: number, actorId: string): Promise<void>;
   /** Several nodes in one statement per batch; each node must exist. */
   updatePositions(updates: readonly { nodeId: string; position: number }[], actorId: string): Promise<void>;
+  /** The same for a parent and a position together. */
+  updatePlacements(placements: readonly NodePlacement[], actorId: string): Promise<void>;
   updateStatus(nodeId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
+  /** Many nodes in few statements; each must exist. */
+  updateStatuses(nodeIds: readonly string[], status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
   updateStatusForDocument(documentId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void>;
   hasDescendant(nodeId: string, possibleDescendantId: string): Promise<boolean>;
   /** The node, then each parent in turn through `parent_id`, at most 1000 nodes; empty when the node does not exist. */
   listChain(nodeId: string): Promise<TreeChainNode[]>;
-  /** Batch a page of authorized documents across sources. Each chain stays in its own source. */
+  /**
+   * Each document's own node, then each parent in turn through `parent_id`, at most 1000 nodes; a document that is not in
+   * its Source has none. Batch a page of authorized documents across sources. Each chain stays in its own source.
+   */
   listDocumentChains(documents: readonly DocumentLocation[]): Promise<Map<string, TreeChainNode[]>>;
-  /** Each named document's chain (its node, then parents upward), for many documents in few statements. */
-  listChainsByDocumentIds(documentIds: readonly string[], sourceId: string): Promise<Map<string, TreeChainNode[]>>;
 }

@@ -28,10 +28,7 @@ export async function archiveFolderInTransaction(
   if (node.nodeType !== "FOLDER") throw new ValidationError("Only folders can be archived.");
   if (node.status === "ARCHIVED") return;
   if (node.parentId) await assertActiveFolderAncestry(repositories, source.id, node.parentId);
-  const nodes = await repositories.tree.listBySource(source.id);
-  if (nodes.some((candidate) => candidate.parentId === node.id && candidate.status === "ACTIVE")) {
-    throw new FolderNotEmptyError();
-  }
+  if ((await repositories.tree.listChildren(source.id, node.id)).some((child) => child.status === "ACTIVE")) throw new FolderNotEmptyError();
   const now = new Date();
   await repositories.tree.updateStatus(node.id, "ARCHIVED", caller.identity.id);
   const linked = await repositories.linkedEntries.findByTreeNodeId(node.id);

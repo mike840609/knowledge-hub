@@ -1,6 +1,6 @@
 "use client";
 
-import { createPreviewCache, whenIdle } from "./preview-cache";
+import { createPreviewCache } from "./preview-cache";
 import { plainSearchSnippet } from "@/lib/search-snippet";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { FileText } from "lucide-react";
@@ -11,6 +11,7 @@ import { PreviewWindow } from "./preview-window";
 export { termRanges } from "./search-ranges";
 import { Skeleton } from "@/components/ui/skeleton";
 import { contentOwnsTitle } from "@/lib/authored-title";
+import { whenIdle } from "@/lib/when-idle";
 
 type Summary = {
   documentId: string;

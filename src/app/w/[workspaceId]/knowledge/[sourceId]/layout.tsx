@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { KnowledgeLayout } from "@/components/knowledge/knowledge-layout";
-import { getKnowledgeExplorerModel } from "@/server/knowledge-read";
+import { ScriptsFirst } from "@/components/shell/scripts-first";
+import { getSourceScope } from "@/server/knowledge-read";
 
 export default async function SourceExplorerLayout({
   params,
@@ -12,8 +13,7 @@ export default async function SourceExplorerLayout({
 }) {
   const { workspaceId, sourceId } = await params;
   // Validate the source's route scope. The document page reuses this request's
-  // inclusive read for its breadcrumb and edit permissions.
-  const model = await getKnowledgeExplorerModel(workspaceId, sourceId, { includeArchived: true });
-  if (!model) notFound();
-  return <KnowledgeLayout>{children}</KnowledgeLayout>;
+  // read for its edit permissions, and reads its own breadcrumb.
+  if (!(await getSourceScope(workspaceId, sourceId, true))) notFound();
+  return <KnowledgeLayout><ScriptsFirst />{children}</KnowledgeLayout>;
 }

@@ -9,6 +9,7 @@ import { applyAgentDocumentsRules } from "../../domain/agent-document";
 import { extractRevisionReferences } from "../../domain/document-links";
 import { remapRecoveredImages } from "../../domain/recovered-images";
 import { SourceArchivedError, SourceNotFoundError, SourceReadOnlyError } from "../../domain/errors";
+import type { KnowledgeTreeNode } from "../../domain/tree-node";
 import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
 import { assertActiveFolderAncestry } from "../tree-validation";
@@ -46,7 +47,7 @@ export async function createDocumentInTransaction(
     position = normalizeTreePosition(input.position);
   }
   if (input.parentId !== null) await assertActiveFolderAncestry(repositories, source.id, input.parentId);
-  const siblings = (await repositories.tree.listBySource(source.id)).filter((node) => node.parentId === input.parentId);
+  const siblings = await repositories.tree.listChildren(source.id, input.parentId);
   const index = position === undefined ? siblings.length : Math.min(position, siblings.length);
   let candidate: RevisionContentInput = input;
   if (input.recoverImages) {
@@ -76,12 +77,13 @@ export async function createDocumentInTransaction(
   const { links, imageIds } = extractRevisionReferences(content.markdown);
   await repositories.links.replaceForDocument({ documentId, revisionId, links });
   if (imageIds.length) await repositories.imageReferences.attach(revisionId, source.id, caller.identity.id, imageIds);
-  await repositories.tree.insert({
+  const node: KnowledgeTreeNode = {
     id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "DOCUMENT",
     name: null, documentId, position: index, status: "ACTIVE",
     updatedBy: caller.identity.id, archivedBy: null, archivedAt: null,
-  });
-  await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, index, caller.identity.id);
+  };
+  await repositories.tree.insert(node);
+  await placeNodeAtIndex(repositories, source.id, treeNodeId, input.parentId, index, caller.identity.id, [...siblings, node]);
   await repositories.documents.assertComplete(documentId);
   return { documentId, revisionId, treeNodeId };
 }

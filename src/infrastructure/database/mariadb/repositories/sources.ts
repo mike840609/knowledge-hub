@@ -3,7 +3,7 @@ import type { SourceOwnership, SourceRole, SourceType } from "@/modules/knowledg
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SourceRepository } from "@/modules/sources/ports/source-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { affectedRows, asDate, asRequiredString } from "./shared";
+import { affectedRows, asDate, asRequiredString, readByIds } from "./shared";
 
 function mapSource(row: DbRow): KnowledgeSource {
   return {
@@ -25,6 +25,10 @@ export class MariaDbSourceRepository implements SourceRepository {
   async findById(sourceId: string): Promise<KnowledgeSource | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM knowledge_sources WHERE id = ?", [sourceId]);
     return rows[0] ? mapSource(rows[0]) : null;
+  }
+
+  async findByIds(sourceIds: readonly string[]): Promise<KnowledgeSource[]> {
+    return (await readByIds(sourceIds, (placeholders, batch) => this.connection.query<DbRow[]>(`SELECT * FROM knowledge_sources WHERE id IN (${placeholders})`, batch))).map(mapSource);
   }
 
   async findByWorkspaceId(workspaceId: string, options: { includeArchived?: boolean; sourceIds?: readonly string[] } = {}): Promise<KnowledgeSource[]> {

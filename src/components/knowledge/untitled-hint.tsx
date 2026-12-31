@@ -1,5 +1,5 @@
 import { Timestamp } from "@/components/ui/timestamp";
-import { UNTITLED } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 
 /** After the title of a row called "Untitled": its first words, or when it was edited if it has none. */

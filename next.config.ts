@@ -1,5 +1,27 @@
 import type { NextConfig } from "next";
 
+/**
+ * JSON answers that grow with the library, a discussion or a document.
+ *
+ * `next start` compresses an answer only if its type is a string, and a route handler's own type
+ * reaches the response as a list (`appendHeader`, next/dist/server/base-http/node.js), so no JSON
+ * answer was compressed. Named here first, the type is a string, and the handler, finding it
+ * there, leaves it. Vercel's CDN compresses JSON by itself; this is for a server of one's own.
+ *
+ * Name single routes that answer with nothing but JSON, never a pattern: a route that answers
+ * with anything else, as the ZIP export does, would send two types.
+ */
+const LARGE_JSON_ROUTES = [
+  "/api/workspaces/:workspaceId/sources/:sourceId/tree",
+  "/api/workspaces/:workspaceId/link-targets",
+  "/api/workspaces/:workspaceId/personal",
+  "/api/review-notifications/inbox",
+  "/api/documents/:documentId/review-threads",
+  "/api/share-review/threads/query",
+  "/api/documents/:documentId/peek",
+  "/api/agent/documents",
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   // The full Next.js server can block the first request after reporting
@@ -51,6 +73,7 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "img-src 'self' blob:; media-src 'none'; frame-ancestors 'none'" },
         ],
       })),
+      ...LARGE_JSON_ROUTES.map(source => ({ source, headers: [{ key: "Content-Type", value: "application/json" }] })),
     ];
   },
 };

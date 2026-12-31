@@ -25,7 +25,7 @@ async function requireDestination(r: SourceRepositories, caller: CallerContext, 
     if (document.status !== "ACTIVE") throw new DocumentArchivedError();
     assertDocumentUnlocked(document);
   } else if (target.parentId) {
-    await assertActiveFolderAncestry(r, source.id, target.parentId, await r.tree.listChain(target.parentId));
+    await assertActiveFolderAncestry(r, source.id, target.parentId);
   }
 }
 

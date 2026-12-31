@@ -3,6 +3,7 @@ import { Illustration } from "@/components/knowledge/illustration";
 import { History } from "lucide-react";
 import Link from "next/link";
 import type { FolderUpdatesPage } from "@/modules/personal/application/list-folder-updates";
+import { DocumentRowLink } from "./document-row-link";
 import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Timestamp } from "@/components/ui/timestamp";
@@ -47,7 +48,7 @@ export function UpdatesList({
             <ul className="-mx-3 space-y-0.5">
               {changes.map((c) => c.documentId && (
                 <li key={c.id} className="kh-interactive-row relative px-3 py-2">
-                  <Link
+                  <DocumentRowLink
                     className="flex gap-2 text-body text-kh-text"
                     href={`${documentPath(workspaceId, run.sourceId, c.documentId)}?revision=${c.afterRevisionNo}`}
                   >
@@ -58,7 +59,7 @@ export function UpdatesList({
                       {c.labels.includes("ADDED") ? "Added" : "Updated"}
                       {c.unread ? <span className="sr-only"> · Unread</span> : null}
                     </span>
-                  </Link>
+                  </DocumentRowLink>
                   <p className="text-caption text-kh-text-muted">
                     {c.sourcePath}
                   </p>
@@ -66,6 +67,7 @@ export function UpdatesList({
               ))}
             </ul>
             <Link
+              prefetch={false}
               className="kh-focus-ring inline-block rounded-md py-2 text-caption text-kh-link"
               href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}
             >

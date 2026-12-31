@@ -66,6 +66,7 @@ export function TaskSearchResults({
             <li key={item.taskResultId} className="min-w-0">
               <Link
                 data-list-row
+                prefetch={false}
                 href={`${base}/${item.taskResultId}`}
                 className="kh-focus-ring flex min-w-0 flex-col gap-1 rounded-md px-3 py-3 transition-colors hover:bg-kh-bg-hover focus-visible:bg-kh-bg-hover"
               >

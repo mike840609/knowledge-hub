@@ -36,6 +36,7 @@ afterAll(async () => { await pool.end(); });
 function watchingTheLock(): MariaDbUnitOfWork {
   const unitOfWork = new MariaDbUnitOfWork(pool);
   return {
+    read: unitOfWork.read.bind(unitOfWork),
     run: (work: Parameters<MariaDbUnitOfWork["run"]>[0]) => unitOfWork.run((repositories) => work({
       ...repositories,
       workspaces: new Proxy(repositories.workspaces, {

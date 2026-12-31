@@ -3,6 +3,7 @@ import type { NextAuthRequest } from "next-auth";
 import { contentSecurityPolicy, NONCE_HEADER } from "@/lib/content-security-policy";
 import { isCrossSiteWrite } from "@/lib/cross-site-write";
 import { googleGate } from "@/lib/auth-paths";
+import { isPageLoad } from "@/lib/page-load";
 import { REQUEST_PATH_HEADER } from "@/lib/share-paths";
 import { isSitePasswordExempt, verifySitePassword } from "@/lib/site-password";
 
@@ -72,11 +73,8 @@ export async function middleware(request: NextRequest): Promise<Response> {
     }
     return NextResponse.redirect(new URL(decision.location, req.url));
   })(request);
-  return isPageLoad(request) ? response : withoutSessionCookie(response);
+  return isPageLoad(request.headers) ? response : withoutSessionCookie(response);
 }
-
-/** A browser asks for HTML only when it loads a document; `fetch`, client navigations and beacons do not. */
-const isPageLoad = (request: NextRequest) => request.headers.get("accept")?.includes("text/html") ?? false;
 
 /**
  * Auth.js renews the session cookie on every signed-in answer. A background request answered after the reader signed out,

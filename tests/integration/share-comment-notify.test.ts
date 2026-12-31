@@ -131,9 +131,15 @@ describe("the owner is not news to themselves, and the badge counts what the Inb
   await f.service.replyForLink(f.viewer,{token:f.token,threadId:t.id,body:"theirs",idempotencyKey:randomUUID()});
   expect(await f.unread()).toHaveLength(1);
  });
- it("countUnreadForOwner follows listUnreadForOwner through writes, reads and hiding",async()=>{
+ it("the count and the document badges follow listUnreadForOwner through writes, reads and hiding",async()=>{
   const f=await fixture();
-  const same=async(count:number)=>{expect((await f.service.listUnreadForOwner(f.caller)).notifications).toHaveLength(count);expect(await f.service.countUnreadForOwner(f.caller)).toEqual({count});};
+  const same=async(count:number)=>{
+   const {notifications}=await f.service.listUnreadForOwner(f.caller);
+   expect(notifications).toHaveLength(count);
+   expect(await f.service.countUnreadForOwner(f.caller)).toEqual({count});
+   expect(await f.service.listUnreadThreadsForOwner(f.caller)).toEqual({threads:notifications.map(({documentId,threadId})=>({documentId,threadId}))});
+   expect(await f.service.listUnreadThreadsForOwner(f.viewer)).toEqual({threads:[]});
+  };
   await same(0);
   const t=await f.service.createForLink(f.viewer,{token:f.token,expectedRevisionId:f.revisionId,anchor:f.anchor,body:"one",idempotencyKey:randomUUID()});
   const reply=await f.service.replyForLink(f.viewer,{token:f.token,threadId:t.id,body:"two",idempotencyKey:randomUUID()});

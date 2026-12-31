@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { layoutGraph, nodeRadius, settleTicks, type LayoutEdgeInput, type LayoutNodeInput } from "@/lib/graph/layout";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { layoutGraph, layoutGraphInSlices, nodeRadius, settleTicks, type LayoutEdgeInput, type LayoutNodeInput } from "@/lib/graph/layout";
 
 const node = (id: string, inDegree = 0, outDegree = 0): LayoutNodeInput => ({ id, inDegree, outDegree });
 const edge = (from: string, to: string): LayoutEdgeInput => ({ from, to });
@@ -31,17 +31,39 @@ describe("settleTicks", () => {
   });
 });
 
-describe("layoutGraph", () => {
-  it("reuses a large layout for an identical input, and recomputes when any input field changes", () => {
-    const { nodes, edges } = ring(250);
-    const first = layoutGraph(nodes, edges);
-    expect(layoutGraph(nodes.map((n) => ({ ...n })), edges.map((e) => ({ ...e })))).toBe(first);
-    const extraEdge = layoutGraph(nodes, [...edges, edge(nodes[0].id, nodes[100].id)]);
-    expect(extraEdge).not.toBe(first);
-    expect(extraEdge).not.toEqual(first);
-    expect(layoutGraph(nodes.map((n, i) => (i === 0 ? { ...n, inDegree: 9 } : n)), edges)).not.toBe(first);
+describe("layoutGraphInSlices", () => {
+  const { nodes, edges } = ring(60);
+  /** Every look at the clock finds it 1 ms later, so how much fits in a slice does not depend on this machine. */
+  const tickingClock = () => {
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 1));
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("lays a graph out exactly as layoutGraph does", async () => {
+    tickingClock();
+    expect(await layoutGraphInSlices(nodes, edges, new AbortController().signal)).toEqual(layoutGraph(nodes, edges));
   });
 
+  it("lets other work in before it is done, so that a click is not kept waiting for it", async () => {
+    tickingClock();
+    const order: string[] = [];
+    const layout = layoutGraphInSlices(nodes, edges, new AbortController().signal).then(() => { order.push("laid out"); });
+    setTimeout(() => order.push("a click"), 0);
+    await layout;
+    expect(order).toEqual(["a click", "laid out"]);
+  });
+
+  it("stops, with nothing to show, once nobody wants it", async () => {
+    tickingClock();
+    const wanted = new AbortController();
+    const layout = layoutGraphInSlices(nodes, edges, wanted.signal);
+    wanted.abort();
+    expect(await layout).toBeNull();
+  });
+});
+
+describe("layoutGraph", () => {
   it("is empty for no nodes, and does not throw", () => {
     const layout = layoutGraph([], []);
     expect(layout.nodes).toEqual([]);

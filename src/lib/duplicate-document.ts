@@ -1,4 +1,5 @@
-import { UNTITLED, contentOwnsTitle } from "@/lib/authored-title";
+import { contentOwnsTitle } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import { findWikiLinks } from "@/modules/knowledge/domain/document-links";
 import { parseMarkdown } from "@/shared/markdown/parse";
 import { toMarkdown } from "mdast-util-to-markdown";

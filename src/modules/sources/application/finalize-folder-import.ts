@@ -1,3 +1,4 @@
+import { setImmediate as othersFirst } from "node:timers/promises";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { parseGenericMarkdownText } from "@/modules/sources/adapters/generic-markdown-folder-adapter";
@@ -267,6 +268,8 @@ export class FinalizeFolderImportService {
         // loop ends.
         (entry.staged as { rawMarkdown: string | null }).rawMarkdown = null;
         if (hasBlocker(entry.diagnostics)) extraChanges.push(diagnosticChange(entry));
+        // One thread answers everybody: whoever else waits for it goes before the next note.
+        await othersFirst();
       } else {
         if (!hasBlocker(entry.diagnostics) && entry.sourcePath !== null && entry.sourcePathHash !== null && entry.staged.assetContentHash !== null) {
           const metadata = {

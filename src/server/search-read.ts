@@ -84,7 +84,7 @@ export async function getSearchPageModel(workspaceId: string, input: SearchPageI
   }
 
   const [headers, results] = await Promise.all([
-    mode === "palette" ? [] : loadWorkspaceSourceHeaders(workspaceId, true),
+    mode === "palette" ? [] : loadWorkspaceSourceHeaders(caller, workspaceId, true),
     loadResults(),
   ]);
   const sources = input.includeArchived ? headers : headers.filter(source => source.status === "ACTIVE");

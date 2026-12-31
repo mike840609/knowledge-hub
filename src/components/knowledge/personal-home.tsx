@@ -6,7 +6,7 @@ import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
 import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attention";
@@ -73,6 +73,9 @@ function EventTime({ timestamp, eventLabel }: { timestamp?: string; eventLabel?:
   </>;
 }
 
+/** The page behind a row that is no document has no loading screen, and that is all a prefetch would bring. */
+const PageRowLink = (props: ComponentProps<typeof Link>) => <Link {...props} prefetch={false} />;
+
 /** The folder that holds a synced file: its path without the file (home path and tree star spec, 2026-12-10). */
 const folderOf = (path: string | null | undefined) => path?.split("/").slice(0, -1).join("/");
 
@@ -91,7 +94,7 @@ function Row({ href, note, icon, title, timestamp, eventLabel, provenance, stack
   actions?: readonly Action[];
   onRun?: (action: Action) => void;
 }) {
-  const Destination = note ? DocumentRowLink : Link;
+  const Destination = note ? DocumentRowLink : PageRowLink;
   const preview = actions.find(action => action.id === "document.open-side-peek")?.effect;
   return (
     <RowContextMenu data-peek-row="" actions={actions} onRun={onRun} className="kh-interactive-row group flex min-h-8 items-center pr-1">
@@ -239,7 +242,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   function draftRow(item: DraftItem) {
     // Draft rows omit document actions. Matching slots align their times with Recent.
     const slot = buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "invisible" });
-    return <Row key={item.id} href={draftHref(item)} icon={<PenLine size={14} aria-hidden="true" />} title={item.draft.title || "Untitled draft"} timestamp={item.at} provenance={draftProvenance(item)}
+    return <Row key={item.id} note={!!item.doc} href={draftHref(item)} icon={<PenLine size={14} aria-hidden="true" />} title={item.draft.title || "Untitled draft"} timestamp={item.at} provenance={draftProvenance(item)}
       trailing={<span aria-hidden="true" className="mr-1 flex shrink-0"><span className={`${slot} hidden lg:inline-flex`} /><span className={slot} /><span className={slot} /></span>} />;
   }
 
@@ -279,7 +282,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           <Kbd size="md" className="hidden shrink-0 pane-sm:inline-flex">⌘K</Kbd>
         </button>
         <Tooltip label="Create document" shortcut="C">
-          <Link className={buttonClasses({ variant: "secondary" })} href={newNoteHref} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-keyshortcuts="C"><Plus size={16} aria-hidden="true" />Create document</Link>
+          <Link className={buttonClasses({ variant: "secondary" })} href={newNoteHref} prefetch={false} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-keyshortcuts="C"><Plus size={16} aria-hidden="true" />Create document</Link>
         </Tooltip>
       </div>
       {slots?.guidance}
@@ -313,14 +316,14 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           </Section>
         </div>
         <div className="min-w-0 space-y-6">
-          <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/inbox")}>Open Inbox</Link>}>
+          <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/inbox")} prefetch={false}>Open Inbox</Link>}>
             {notices.length ? <UnreadDiscussions notices={notices} /> : <EmptyLine>No new comments or replies.</EmptyLine>}
           </Section>
           <Section title="Favorites">
             {favorites.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{favorites.map((doc, i) => documentRow(doc, { showSource: sourceChanges(favorites, i), stackProvenance: true }))}</ul>
               : <EmptyLine>Star a document to keep it here.</EmptyLine>}
           </Section>
-          <Section title="Tasks" action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/tasks")}>Open Tasks</Link>}>
+          <Section title="Tasks" action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/tasks")} prefetch={false}>Open Tasks</Link>}>
             {tasks?.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{tasks.map(task =>
               <Row key={task.taskResultId} href={`${workspacePath(workspaceId, "/tasks")}/${task.taskResultId}`} icon={<ListChecks size={14} aria-hidden="true" />} title={task.title} provenance={agentName(task.agent)} timestamp={task.completedAt} eventLabel="Completed" stackProvenance />)}</ul>
               : <EmptyLine>{tasks ? "Tasks your coding agent saves appear here." : "Recent tasks could not be loaded."}</EmptyLine>}

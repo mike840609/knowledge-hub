@@ -13,6 +13,7 @@ import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
 import { prepareReadingImport } from "../fixtures/folder-reading";
+import { logStatements } from "../fixtures/statement-log";
 import { buildApplicationServices } from "@/server/composition";
 let pool: Pool,
   handle: IsolatedDatabaseHandle,
@@ -193,4 +194,69 @@ it("bounds full-feed and Home documents and omits archived unread articles", asy
       })
     ).runs[0].changes.some((c) => c.documentId === archived),
   ).toBe(false);
+});
+
+it("reads several runs' changes together, each run with its own limit and counts", async () => {
+  const file = (name: string, text: string, folder = "") => ({ path: `${folder}${name}.md`, text: `---\nknowledge_id: together-${name}\n---\n# ${name}\n${text}` });
+  const apply = async (sourceId: string | null, files: Array<{ path: string; text: string }>) => {
+    const applied = await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, sourceId, files));
+    if (applied.kind !== "APPLIED") throw Error("fixture");
+    return applied.sourceId;
+  };
+  const sourceId = await apply(null, [file("one", "1"), file("two", "1"), file("three", "1")]);
+  await apply(sourceId, [file("one", "2"), file("two", "1"), file("three", "1"), file("four", "1")]);
+  // Moved only: nothing new to read in it.
+  await apply(sourceId, [file("one", "2", "moved/"), file("two", "1"), file("three", "1"), file("four", "1")]);
+  const { log, runs, together } = await uow.read(async (r) => {
+    const runs = (await r.syncRunChanges.listAppliedRuns(workspaceId, { sourceId, limit: 20 })).map((run) => run.id);
+    const log = logStatements(pool);
+    const together = (limit: number, unreadOnly = false) => new MariaDbUnitOfWork(log.pool).read((logged) => logged.syncRunChanges.listReadingChanges(runs, { userId: fixtureCaller().identity.id, workspaceId, unreadOnly, limit }));
+    return { log, runs, together };
+  });
+  const [moved, second, first] = runs;
+  const shape = (found: Awaited<ReturnType<typeof together>>) => runs.map((id) => { const run = found.get(id); return run && { titles: run.changes.map((c) => c.title), total: run.total, added: run.added, updated: run.updated }; });
+  expect(shape(await together(50))).toEqual([
+    undefined,
+    { titles: ["four", "one"], total: 2, added: 1, updated: 1 },
+    { titles: ["one", "three", "two"], total: 3, added: 3, updated: 0 },
+  ]);
+  expect(log.statements).toHaveLength(2);
+  // The limit is each run's, and the counts are of all of its changes.
+  expect(shape(await together(1))).toEqual([
+    undefined,
+    { titles: ["four"], total: 2, added: 1, updated: 1 },
+    { titles: ["one"], total: 3, added: 3, updated: 0 },
+  ]);
+  const two = (await together(50)).get(first)!.changes.find((change) => change.title === "two")!;
+  await s.documentReadProgress.markRead(fixtureCaller(), { workspaceId, documentId: two.documentId!, revisionId: two.afterRevisionId! });
+  expect((await together(50, true)).get(first)).toMatchObject({ total: 2, added: 2, updated: 0 });
+  expect((await together(50, true)).get(second)).toMatchObject({ total: 2, added: 1, updated: 1 });
+  expect((await together(50)).has(moved)).toBe(false);
+  expect(await uow.read((r) => r.syncRunChanges.listReadingChanges([], { userId: fixtureCaller().identity.id, workspaceId, limit: 5 }))).toEqual(new Map());
+});
+
+it("reads a folder's history, health and pending preview without a transaction", async () => {
+  const file = (text: string) => [{ path: "a.md", text: `---\nknowledge_id: read-only\n---\n# Read only\n${text}` }];
+  const first = await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, null, file("one")));
+  if (first.kind !== "APPLIED") throw Error("fixture");
+  const { sourceId } = first;
+  await s.imports.apply.apply(fixtureCaller(), await prepareReadingImport(uow, workspaceId, sourceId, file("two")));
+  const pending = await prepareReadingImport(uow, workspaceId, sourceId, file("three"));
+  const [latest] = (await s.folderUpdates.list(fixtureCaller(), workspaceId, { sourceId, limit: 1 })).runs;
+  const log = logStatements(pool), logged = buildApplicationServices(log.pool);
+  const reads: Record<string, () => Promise<unknown>> = {
+    updates: async () => expect((await logged.folderUpdates.list(fixtureCaller(), workspaceId, { sourceId, limit: 20 })).runs).toHaveLength(2),
+    run: async () => expect((await logged.syncReading.get(fixtureCaller(), workspaceId, sourceId, latest.run.id)).changes).toHaveLength(1),
+    health: async () => expect((await logged.sourceHealth.get(fixtureCaller(), workspaceId, sourceId)).diagnostics).toEqual([]),
+    scope: async () => expect((await logged.importScope.get(fixtureCaller(), sourceId)).syncVersion).toBe(2),
+    preview: async () => expect((await logged.imports.preview.get(fixtureCaller(), pending)).state).toBe("READY"),
+    diff: async () => expect((await logged.imports.diff.get(fixtureCaller(), pending, "a.md")).beforeRevisionId).not.toBeNull(),
+  };
+  const opened: string[] = [];
+  for (const [name, read] of Object.entries(reads)) {
+    log.statements.length = 0;
+    await read();
+    if (log.statements.includes("BEGIN")) opened.push(name);
+  }
+  expect(opened).toEqual([]);
 });

@@ -51,6 +51,16 @@ describe("the Links tab entry", () => {
   });
 });
 
+describe("the neighbourhood the Links tab draws", () => {
+  it("is sent without coordinates: most readers never open the tab, so the panel lays it out when they do", () => {
+    const graph = inspector({ 1: "/d", 2: "/d?graph=2" }).localGraph!.data;
+    expect(graph.nodes.map((entry) => entry.id)).toEqual(["self", "other"]);
+    expect(graph.edges).toEqual([0, 1]);
+    for (const entry of graph.nodes) for (const placed of ["x", "y", "radius"]) expect(entry, placed).not.toHaveProperty(placed);
+    expect(graph).not.toHaveProperty("width");
+  });
+});
+
 describe("the graph page entry", () => {
   const nodes = [node("doc"), node("unresolved:WIKI:a&b", "UNRESOLVED")];
   it("is offered for a focused document, at depth 1", () => {

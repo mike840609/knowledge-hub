@@ -1,7 +1,7 @@
 import { IdentityError } from "@/modules/knowledge/domain/errors";
 import { IntegrityError } from "@/modules/knowledge/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
-import type { ExternalCompanyIdentity } from "../domain/external-company-identity";
+import type { ExternalCompanyIdentity, LinkedAccount } from "../domain/external-company-identity";
 import type { UserIdentity } from "../domain/user-identity";
 import { IdentityLinkConflictError, IdentityLinkRequiredError } from "../domain/identity-errors";
 import type { ExternalIdentityLinkRepository } from "../ports/external-identity-link-repository";
@@ -13,21 +13,33 @@ export type HubIdentityRepositories = {
 };
 
 export interface HubIdentityUnitOfWork {
+  read<T>(work: (repositories: HubIdentityRepositories) => Promise<T>): Promise<T>;
   run<T>(work: (repositories: HubIdentityRepositories) => Promise<T>): Promise<T>;
 }
+
+/** How close together two requests may be and still be recorded as one sighting. */
+const LAST_SEEN_RESOLUTION_MS = 10 * 60_000;
 
 /**
  * Durable runtime identity resolution (spec §7.2). Canonical account truth
  * is `(provider, subject) -> hub_user_id`; `emp_id` is a trusted enterprise
  * attribute and never the link key. The update path syncs only name /
- * org_code; emp_id drift never relinks, and creation inserts the UUIDv7
- * user plus link atomically in one transaction.
+ * org_code / account / name_en; emp_id drift never relinks, and creation
+ * inserts the UUIDv7 user plus link atomically in one transaction.
+ *
+ * Every company request comes through here, so one that finds nothing to
+ * store is a single read. A field is written only when it differs: an UPDATE
+ * that changes nothing still waits for the user's row, which any open
+ * transaction holds once it has written a row naming that user. Their own
+ * folder import would stop every other request they make until it committed.
  */
 export class HubIdentityResolver {
   constructor(private readonly unitOfWork: HubIdentityUnitOfWork) {}
 
   async resolve(external: ExternalCompanyIdentity): Promise<UserIdentity> {
     assertTrustedExternalIdentity(external);
+    const known = await this.unitOfWork.read((repositories) => repositories.identityLinks.findAccount(external.provider, external.subject));
+    if (known && !hasNews(known, external) && seenRecently(known, new Date())) return resolved(known, external);
     // Bounded convergence loop (max 5 attempts): concurrent first-logins race
     // on the (provider, subject) / emp_id unique constraints, and a loser can
     // collide more than once when its retry re-reads before the winner
@@ -70,21 +82,14 @@ export class HubIdentityResolver {
     external: ExternalCompanyIdentity,
     now: Date,
   ): Promise<UserIdentity> {
-    const link = await repositories.identityLinks.findByProviderSubject(external.provider, external.subject);
-    if (link) {
-      const user = await repositories.users.findById(link.hubUserId);
-      if (!user) throw new IntegrityError("Identity link points to a missing Hub user.");
-      if (user.name !== external.name || user.org_code !== external.org_code) {
-        await repositories.users.updateProfile(user.id, { name: external.name, org_code: external.org_code });
-      }
-      if (external.account !== null) {
-        await repositories.users.updateAccount(user.id, external.account);
-      }
-      if (external.name_en !== null) {
-        await repositories.users.updateNameEn(user.id, external.name_en);
-      }
+    const known = await repositories.identityLinks.findAccount(external.provider, external.subject);
+    if (known) {
+      const { link, user } = known;
+      if (profileChanged(known, external)) await repositories.users.updateProfile(user.id, { name: external.name, org_code: external.org_code });
+      if (accountChanged(known, external)) await repositories.users.updateAccount(user.id, external.account);
+      if (nameEnChanged(known, external)) await repositories.users.updateNameEn(user.id, external.name_en);
       await repositories.identityLinks.touchLastSeen(link.id, now);
-      return { id: user.id, emp_id: user.emp_id, name: external.name, org_code: external.org_code };
+      return resolved(known, external);
     }
 
     const existingByEmp = await repositories.users.findByEmpId(external.emp_id);
@@ -107,6 +112,20 @@ export class HubIdentityResolver {
     return user;
   }
 }
+
+const profileChanged = ({ user }: LinkedAccount, external: ExternalCompanyIdentity) =>
+  user.name !== external.name || user.org_code !== external.org_code;
+/** A provider that sends no account, or no English name, leaves the stored one as it is. */
+const accountChanged = ({ user }: LinkedAccount, external: ExternalCompanyIdentity): external is ExternalCompanyIdentity & { account: string } =>
+  external.account !== null && external.account !== user.account;
+const nameEnChanged = ({ user }: LinkedAccount, external: ExternalCompanyIdentity): external is ExternalCompanyIdentity & { name_en: string } =>
+  external.name_en !== null && external.name_en !== user.nameEn;
+const hasNews = (known: LinkedAccount, external: ExternalCompanyIdentity) =>
+  profileChanged(known, external) || accountChanged(known, external) || nameEnChanged(known, external);
+const seenRecently = ({ link }: LinkedAccount, now: Date) => Math.abs(now.getTime() - link.lastSeenAt.getTime()) < LAST_SEEN_RESOLUTION_MS;
+/** The Hub's own employee id: a drifted claim never replaces it. */
+const resolved = ({ user }: LinkedAccount, external: ExternalCompanyIdentity): UserIdentity =>
+  ({ id: user.id, emp_id: user.emp_id, name: external.name, org_code: external.org_code });
 
 function isRetryableApplyFailure(error: unknown): boolean {
   return (

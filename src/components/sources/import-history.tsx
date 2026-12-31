@@ -40,7 +40,7 @@ export function ImportHistory({ runs, workspaceId, actors = {} }: { runs: SyncRu
               {actors[run.triggeredBy] ?? UNKNOWN_RUN_ACTOR}
             </p>
           </div>
-          {workspaceId ? <Link className="shrink-0 rounded-md text-caption text-kh-link kh-focus-ring" href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}>View sync details</Link> : null}
+          {workspaceId ? <Link prefetch={false} className="shrink-0 rounded-md text-caption text-kh-link kh-focus-ring" href={workspacePath(workspaceId, `/sources/${run.sourceId}/runs/${run.id}`)}>View sync details</Link> : null}
         </li>
       ))}
     </ul>

@@ -23,7 +23,7 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
     },
   }),
 }));
-vi.mock("@/components/knowledge/review-thread-list", () => ({ reviewRequest }));
+vi.mock("@/components/knowledge/review-request", () => ({ reviewRequest }));
 
 function LiveInboxHeaderLink() {
   return <InboxHeaderLink workspaceId="w1" unread={useInboxUnread()} />;

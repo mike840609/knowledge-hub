@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isOpenPage } from "@/lib/hub-paths";
+import { isOpenPage, pagePrefetch } from "@/lib/hub-paths";
 import { tabClasses, tabListClasses } from "@/components/ui/tab";
 
 export type NavTab = { href: string; label: string };
@@ -29,6 +29,7 @@ export function NavTabs({ label, tabs }: { label: string; tabs: readonly NavTab[
           <Link
             key={tab.href}
             href={tab.href}
+            prefetch={pagePrefetch(tab.href)}
             aria-current={active ? "page" : undefined}
             className={tabClasses(active)}
           >

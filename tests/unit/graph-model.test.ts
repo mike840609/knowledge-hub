@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, QUIET_ABOVE, selectVisibleLabels, toGraphViewData } from "@/components/knowledge/graph-model";
+import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
+import { layoutGraph } from "@/lib/graph/layout";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
 const doc = (id: string, title: string, sourceId = "s1"): GraphNode => ({ id, kind: "DOCUMENT", title, sourceId, inDegree: 1, outDegree: 1 });
@@ -38,6 +39,33 @@ describe("toGraphViewData", () => {
   });
 });
 
+describe("a graph on its way to the browser", () => {
+  const nodes = [doc("a", "Alpha"), doc("b", "Beta", "s2"), ghost("unresolved:w:x", "Nowhere")];
+  const edges: GraphEdge[] = [{ from: "b", to: "a", count: 1 }, { from: "a", to: "unresolved:w:x", count: 2 }, { from: "a", to: "b", count: 1 }];
+  const input = { workspaceId: "w1", nodes, edges, sourceNames: new Map([["s1", "Notes"], ["s2", "Vault"]]) };
+
+  it("writes an edge as the places of its ends among the nodes, not as two ids", () => {
+    // b→a, a→x, a→b, with a, b and x in places 0, 1 and 2.
+    expect(packGraph(toGraphViewData(input)).edges).toEqual([1, 0, 0, 2, 0, 1]);
+  });
+
+  it("is the same drawing once it is there", () => {
+    const sent = JSON.parse(JSON.stringify(packGraph(toGraphViewData(input))));
+    const { edges: ends, ...rest } = unpackGraph(sent);
+    const { edges: before, ...restBefore } = toGraphViewData(input);
+    expect(rest).toEqual(restBefore);
+    expect(ends).toEqual(before.map(({ from, to }) => ({ from, to })));
+  });
+
+  it("can be described first and laid out later, and is then the same drawing", () => {
+    const described = describeGraph(input);
+    expect(described.nodes[0]).toEqual({
+      id: "a", kind: "DOCUMENT", title: "Alpha", href: "/w/w1/knowledge/s1/a", createHref: null, sourceName: "Notes", inDegree: 1, outDegree: 1,
+    });
+    expect(placeGraph(described, layoutGraph(described.nodes, described.edges))).toEqual(toGraphViewData(input));
+  });
+});
+
 describe("toGraphViewData: making the document an unresolved target names", () => {
   const nodes = [doc("a", "Alpha"), ghost("unresolved:WIKI:nowhere", "Nowhere"), ghost("unresolved:PATH:x.md", "x.md")];
   const edges: GraphEdge[] = [{ from: "a", to: "unresolved:WIKI:nowhere", count: 1 }, { from: "a", to: "unresolved:PATH:x.md", count: 1 }];
@@ -64,7 +92,7 @@ describe("toGraphViewData: making the document an unresolved target names", () =
 
 describe("adjacency", () => {
   it("links both ways", () => {
-    const neighbours = adjacency([{ from: "a", to: "b", count: 1 }, { from: "c", to: "a", count: 1 }]);
+    const neighbours = adjacency([{ from: "a", to: "b" }, { from: "c", to: "a" }]);
     expect([...neighbours.get("a")!].sort()).toEqual(["b", "c"]);
     expect([...neighbours.get("b")!]).toEqual(["a"]);
     expect(neighbours.get("z")).toBeUndefined();

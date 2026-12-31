@@ -3,13 +3,14 @@ import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeDocument } from "@/modules/knowledge/domain/document";
 import type { KnowledgeRevision } from "@/modules/knowledge/domain/revision";
 import type { KnowledgeTreeNode } from "@/modules/knowledge/domain/tree-node";
-import type { TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
+import type { NodePlacement, TreeViewNode } from "@/modules/knowledge/ports/tree-repository";
 import type { SourceEntry } from "@/modules/sources/domain/source-entry";
 import type { FolderImportPlan } from "@/modules/sources/domain/import-plan";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SourcePolicy } from "@/modules/knowledge/domain/source-policy";
 import { executeFolderImportPlan } from "@/modules/sources/application/source-import-plan-executor";
 import { bindSourceProjection } from "@/modules/sources/application/source-knowledge-projection-service";
+import { SourceTreeDraft } from "@/modules/sources/application/source-tree-draft";
 import type { SourceRepositories } from "@/modules/sources/ports/unit-of-work";
 
 const DOC_COUNT = 50;
@@ -107,30 +108,17 @@ function stubRepositories(source: KnowledgeSource) {
         for (const node of many) nodes.set(node.id, { ...node, title: null, documentStatus: "ACTIVE", currentRevisionId: null });
       },
       findById: async (id: string) => nodes.get(id) ?? null,
-      lockById: async (id: string) => nodes.get(id) ?? null,
+      findByIds: async (ids: readonly string[]) => ids.flatMap((id) => nodes.get(id) ?? []),
       listBySource: async (sourceId: string) => {
         counts.listBySource += 1;
-        return [...nodes.values()].filter((node) => node.sourceId === sourceId);
+        return [...nodes.values()].filter((node) => node.sourceId === sourceId).map((node) => ({ ...node }));
       },
-      updateParent: async (nodeId: string, parentId: string | null) => {
-        nodes.get(nodeId)!.parentId = parentId;
+      updatePlacements: async (placements: readonly NodePlacement[]) => {
+        for (const { nodeId, parentId, position } of placements) Object.assign(nodes.get(nodeId)!, { parentId, position });
       },
-      updateName: async (nodeId: string, name: string) => {
-        nodes.get(nodeId)!.name = name;
+      updateStatuses: async (nodeIds: readonly string[], status: "ACTIVE" | "ARCHIVED") => {
+        for (const nodeId of nodeIds) nodes.get(nodeId)!.status = status;
       },
-      updatePosition: async (nodeId: string, position: number) => {
-        nodes.get(nodeId)!.position = position;
-      },
-      updatePositions: async (updates: readonly { nodeId: string; position: number }[]) => {
-        for (const { nodeId, position } of updates) nodes.get(nodeId)!.position = position;
-      },
-      updateStatus: async (nodeId: string, status: "ACTIVE" | "ARCHIVED") => {
-        nodes.get(nodeId)!.status = status;
-      },
-      updateStatusForDocument: async (documentId: string, status: "ACTIVE" | "ARCHIVED") => {
-        for (const node of nodes.values()) if (node.documentId === documentId) node.status = status;
-      },
-      hasDescendant: async () => false,
     },
     documents: {
       insertDraft: async (document: KnowledgeDocument) => {
@@ -140,24 +128,17 @@ function stubRepositories(source: KnowledgeSource) {
         counts.bulkWrites += 1;
         for (const document of many) documents.set(document.id, { ...document });
       },
-      setFirstRevisions: async (documentIds: string[]) => {
-        for (const documentId of documentIds) {
-          documents.get(documentId)!.currentRevisionId = [...revisions.values()].find((revision) => revision.documentId === documentId)!.id;
-        }
+      setCurrentRevisions: async (changes: readonly { documentId: string; revisionId: string }[]) => {
+        for (const { documentId, revisionId } of changes) documents.get(documentId)!.currentRevisionId = revisionId;
       },
       assertCompleteMany: async (documentIds: string[]) => {
         if (documentIds.some((documentId) => !documents.get(documentId)?.currentRevisionId)) throw new Error("incomplete document");
       },
       findById: async (id: string) => documents.get(id) ?? null,
-      lockById: async (id: string) => documents.get(id) ?? null,
-      setCurrentRevision: async (documentId: string, revisionId: string) => {
-        documents.get(documentId)!.currentRevisionId = revisionId;
-      },
-      assertComplete: async (documentId: string) => {
-        if (!documents.get(documentId)?.currentRevisionId) throw new Error("incomplete document");
-      },
-      updateStatus: async (documentId: string, status: "ACTIVE" | "ARCHIVED") => {
-        documents.get(documentId)!.status = status;
+      lockInSource: async (sourceId: string, ids: readonly string[]) =>
+        ids.flatMap((id) => documents.get(id) ?? []).filter((document) => document.sourceId === sourceId),
+      updateStatuses: async (ids: readonly string[], status: "ACTIVE" | "ARCHIVED") => {
+        for (const id of ids) documents.get(id)!.status = status;
       },
     },
     revisions: {
@@ -167,45 +148,30 @@ function stubRepositories(source: KnowledgeSource) {
       insertMany: async (many: KnowledgeRevision[]) => {
         for (const revision of many) revisions.set(revision.id, { ...revision });
       },
-      findCurrent: async (documentId: string) => {
-        const rows = [...revisions.values()].filter((revision) => revision.documentId === documentId);
-        return rows.length === 0 ? null : rows.reduce((a, b) => (a.revisionNo >= b.revisionNo ? a : b));
-      },
-      nextRevisionNumber: async (documentId: string) =>
-        [...revisions.values()].filter((revision) => revision.documentId === documentId).length + 1,
+      findByIds: async (ids: readonly string[]) => ids.flatMap((id) => revisions.get(id) ?? []),
+      nextRevisionNumbers: async (documentIds: readonly string[]) =>
+        new Map(documentIds.map((documentId) => [documentId, [...revisions.values()].filter((revision) => revision.documentId === documentId).length + 1])),
     },
     entries: {
-      findById: async (entryId: string) => entries.get(entryId) ?? null,
-      findByExternalId: async () => null,
-      findByDocumentId: async (documentId: string) =>
-        [...entries.values()].find((entry) => entry.documentId === documentId) ?? null,
-      findByTreeNodeId: async (treeNodeId: string) =>
-        [...entries.values()].find((entry) => entry.treeNodeId === treeNodeId) ?? null,
-      insert: async (entry: SourceEntry) => {
-        entries.set(entry.id, { ...entry });
-      },
+      findByIds: async (ids: readonly string[]) => ids.flatMap((id) => entries.get(id) ?? []),
+      findByExternalIds: async () => [],
       insertMany: async (many: SourceEntry[]) => {
         for (const entry of many) entries.set(entry.id, { ...entry });
       },
-      update: async (entry: SourceEntry) => {
-        entries.set(entry.id, { ...entry });
-      },
+      setExternalIds: async () => undefined,
+      updateLocators: async () => undefined,
+      updateStatuses: async () => undefined,
     },
     // The link index is written with every revision (graph spec §7.3). Here it
     // only records the calls, so the perf contract below can say how many.
     links: {
-      replaceForDocument: async (input: { documentId: string; revisionId: string; links: readonly unknown[] }) => {
-        linkIndexWrites.push({ documentId: input.documentId, revisionId: input.revisionId, links: input.links.length });
-      },
-      indexNewDocuments: async (many: { documentId: string; revisionId: string; links: readonly unknown[] }[]) => {
+      replaceForDocuments: async (many: { documentId: string; revisionId: string; links: readonly unknown[] }[]) => {
         for (const input of many) linkIndexWrites.push({ documentId: input.documentId, revisionId: input.revisionId, links: input.links.length });
       },
     },
     assets: {
-      listBySourceId: async () => [],
-    },
-    importCanonicalState: {
-      load: async () => ({ documents: [], folders: [], assets: [] }),
+      upsertMany: async () => undefined,
+      deleteMany: async () => undefined,
     },
   } as unknown as SourceRepositories;
   return { repositories, counts, nodes, entries, linkIndexWrites };
@@ -234,6 +200,7 @@ describe("executeFolderImportPlan read amplification (issue #9 item 17a)", () =>
 
     await executeFolderImportPlan(repositories, caller, source, buildPlan(source.id, source.workspaceId), {
       stagingEntriesByUploadKey: new Map(),
+      folders: [],
       now: () => now,
     });
 
@@ -291,6 +258,28 @@ describe("bindSourceProjection tree-view field sync (issue #9 item 17a follow-up
     return { source, caller, boundPolicy };
   }
 
+  it.each([
+    { notes: 450, characters: 20, parts: [200, 200, 50] },
+    { notes: 12, characters: 3 * 1024 * 1024, parts: [5, 5, 2] },
+  ])("holds the present texts of $parts notes at a time when it revises $notes of $characters characters", async ({ notes, characters, parts }) => {
+    const { source, caller, boundPolicy } = seedSource();
+    const { repositories } = stubRepositories(source);
+    const ids = Array.from({ length: notes }, (_, n) => `doc-${n}`);
+    for (const id of ids) {
+      await repositories.documents.insertDraft({ id, sourceId: source.id, currentRevisionId: `${id}-now`, status: "ACTIVE", createdBy: "user-1", updatedBy: "user-1", archivedBy: null, archivedAt: null, createdAt: now, updatedAt: now });
+      await repositories.revisions.insert({ id: `${id}-now`, documentId: id, revisionNo: 1, title: id, markdown: "a".repeat(characters), metadata: {}, contentHash: "", createdBy: "user-1", createdAt: now });
+    }
+    const read: number[] = [];
+    const findByIds = repositories.revisions.findByIds;
+    repositories.revisions.findByIds = (wanted) => { read.push(wanted.length); return findByIds(wanted); };
+
+    const projection = bindSourceProjection(repositories, { id: source.id, workspaceId: source.workspaceId }, { boundPolicy });
+    const results = await projection.projectRevisions(caller, ids.map((documentId) => ({ documentId, expectedCurrentRevisionId: `${documentId}-now`, title: documentId, markdown: "b".repeat(characters), metadata: {} })));
+
+    expect(read).toEqual(parts);
+    expect(results.map(({ revisionNo, changed }) => ({ revisionNo, changed }))).toEqual(ids.map(() => ({ revisionNo: 2, changed: true })));
+  });
+
   async function seedDocumentView(
     status: "ACTIVE" | "ARCHIVED",
     currentRevisionId: string,
@@ -313,7 +302,7 @@ describe("bindSourceProjection tree-view field sync (issue #9 item 17a follow-up
       documentStatus: status,
       currentRevisionId,
     };
-    nodes.set(viewNode.id, viewNode);
+    nodes.set(viewNode.id, { ...viewNode });
     await repositories.documents.insertDraft({
       id: "doc-1",
       sourceId: source.id,
@@ -337,11 +326,10 @@ describe("bindSourceProjection tree-view field sync (issue #9 item 17a follow-up
       createdBy: "user-1",
       createdAt: now,
     });
-    const treeView = [viewNode];
     const projection = bindSourceProjection(
       repositories,
       { id: source.id, workspaceId: source.workspaceId },
-      { boundPolicy, treeView },
+      { boundPolicy, tree: new SourceTreeDraft([viewNode]) },
     );
     return { caller, projection, viewNode };
   }
@@ -376,6 +364,6 @@ describe("bindSourceProjection tree-view field sync (issue #9 item 17a follow-up
     });
 
     expect(result.changed).toBe(true);
-    expect(viewNode.currentRevisionId).toBe(result.revisionId);
+    expect(viewNode).toMatchObject({ currentRevisionId: result.revisionId, title: "Doc v2" });
   });
 });

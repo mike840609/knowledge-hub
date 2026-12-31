@@ -1,13 +1,13 @@
 "use client";
 
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { useEffect, useState } from "react";
 import type { KnowledgeTreeItem, SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import { MOVE_REQUEST_EVENT, type MoveRequest } from "./move-request";
 import type { TreeLoadState } from "./source-tree-cache";
 
 type Collections = { source: SourceView; tree: KnowledgeTreeItem[] }[];
-const MoveDialog = dynamic(() => import("./move-dialog").then(module => module.MoveDialog), { loading: () => null });
+const MoveDialog = onDemand(() => import("./move-dialog").then(module => module.MoveDialog));
 
 /**
  * Mounted once in the workspace, beside the share and folder-name dialogs, and asked for the

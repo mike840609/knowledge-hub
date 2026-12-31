@@ -5,14 +5,17 @@ import PersonalDocumentPane from "@/app/(personal)/d/layout";
 import PersonalDocumentLayout from "@/app/(personal)/d/[code]/layout";
 import DocumentLoading from "@/app/(personal)/d/[code]/loading";
 import PersonalDocumentPage from "@/app/(personal)/d/[code]/page";
+import KnowledgeDocumentPage from "@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/page";
+import { PageScripts } from "@/components/shell/page-arrival";
+import { ScriptsFirst } from "@/components/shell/scripts-first";
 import { DomainError } from "@/shared/domain/errors";
 import WorkspaceLayout from "@/app/w/[workspaceId]/layout";
 
 const w = "0199f100-0000-7000-8000-000000000001";
 const s = "0199f100-0000-7000-8000-000000000101";
 const d = "0192f3a4-5b6c-7d8e-9f01-23456789abcd";
-const state = vi.hoisted(() => ({ path: "", getDocument: vi.fn(), workspace: vi.fn() }));
-vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-hub-path": state.path }) }));
+const state = vi.hoisted(() => ({ path: "", accept: "", getDocument: vi.fn(), workspace: vi.fn() }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-hub-path": state.path, accept: state.accept }) }));
 vi.mock("next/navigation", () => ({
   redirect: (href: string) => { throw new Error("redirect:" + href); },
   usePathname: () => "/d/AZLzpFtsfY6fASNFZ4mrzQ",
@@ -177,8 +180,38 @@ it.each([
 it("does so from the page too, when only the query changed and the layout is not rendered anew", async () => {
   archivedNote();
   state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ?_rsc=1a2b";
-  await expect(PersonalDocumentPage({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), searchParams: Promise.resolve({}) }))
+  await expect(PersonalDocumentPage({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), searchParams: Promise.resolve({}) }).props.params)
     .rejects.toThrow(/^redirect:\/d\/AZLzpFtsfY6fASNFZ4mrzQ\?includeArchived=true$/);
+});
+
+it("hands the page over before it has settled the address, which the page then says is refused", async () => {
+  const unhandled = vi.fn();
+  process.on("unhandledRejection", unhandled);
+  try {
+    const page = PersonalDocumentPage({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzR" }), searchParams: Promise.resolve({}) });
+    expect(page.type).toBe(KnowledgeDocumentPage);
+    // React may draw the page in a later turn than this, and nobody has asked for the address until then.
+    await new Promise(resolve => setImmediate(resolve));
+    await expect(page.props.params).rejects.toThrow("notFound");
+  } finally {
+    process.off("unhandledRejection", unhandled);
+  }
+  expect(unhandled).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["the app itself, on a click or ahead of one", "*/*", true],
+  ["the browser, whose page has its own order", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", false],
+])("has the page's scripts here before its loading screen when it is asked for by %s", async (_who, accept, first) => {
+  state.accept = accept;
+  expect((await ScriptsFirst())?.type).toBe(first ? PageScripts : undefined);
+});
+
+it("puts them above the loading screen, where the page stays when only they come or go", async () => {
+  state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ";
+  const [first, page] = (await PersonalDocumentLayout({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), children: "the page" })).props.children;
+  expect(first.type).toBe(ScriptsFirst);
+  expect(page).toBe("the page");
 });
 
 it("says nothing about an archived note of another workspace", async () => {

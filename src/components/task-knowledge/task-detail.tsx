@@ -1,6 +1,7 @@
 import { documentPath, workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { DocumentRowLink } from "@/components/knowledge/document-row-link";
 import { Status } from "@/components/ui/status";
 import { Timestamp } from "@/components/ui/timestamp";
 import { agentName } from "./agent-name";
@@ -62,7 +63,7 @@ function ReferenceItem({ workspaceId, item }: { workspaceId: string; item: TaskD
   if (reference.type === "WIKI") {
     const locator = "path" in reference ? reference.path : reference.documentId;
     value = document
-      ? <Link className={link} href={documentPath(workspaceId, document.sourceId, document.documentId)}>{document.title ?? locator}</Link>
+      ? <DocumentRowLink className={link} href={documentPath(workspaceId, document.sourceId, document.documentId)}>{document.title ?? locator}</DocumentRowLink>
       : <><span className="break-all font-mono">{locator}</span> <span className="text-caption text-kh-text-muted">({STATE[item.state ?? "UNAVAILABLE"] ?? "unavailable"})</span></>;
   } else if (reference.type === "PR_URL") {
     const href = safeHttpsUrl(reference.url);

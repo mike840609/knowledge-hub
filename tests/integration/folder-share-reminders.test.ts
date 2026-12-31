@@ -130,7 +130,7 @@ describe("foldersSharingDocument", () => {
   it("names nothing once the document moves out, and names the folder again when it moves back in", async () => {
     const f = await fixture();
     await f.shares.createForFolder(f.owner.caller, { folderNodeId: f.handbook });
-    const nodeId = (await f.uow.run(r => r.tree.findByDocumentId(f.welcome.documentId)))!.id;
+    const nodeId = f.welcome.treeNodeId;
     await f.hub.moveTreeNode(f.owner.caller, { nodeId, newParentId: null, newPosition: 0 });
     expect(await f.shares.foldersSharingDocument(f.owner.caller, f.welcome.documentId)).toEqual([]);
     await f.hub.moveTreeNode(f.owner.caller, { nodeId, newParentId: f.handbook, newPosition: 0 });

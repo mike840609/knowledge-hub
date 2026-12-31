@@ -1,5 +1,5 @@
-import Link from "next/link";
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
+import { DocumentRowLink } from "./document-row-link";
 import { documentPath } from "./rendered-links";
 import { LinkIndexNote } from "./link-index-note";
 
@@ -21,7 +21,7 @@ export function BacklinksFooter({ view }: { view: DocumentLinkView }) {
           <ul className="-mx-2 mt-2 space-y-0.5">
             {view.backlinks.map((backlink) => (
               <li key={backlink.documentId}>
-                <Link
+                <DocumentRowLink
                   href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
                   className="block rounded-md px-2 py-2 hover:bg-kh-bg-hover kh-focus-ring"
                 >
@@ -31,7 +31,7 @@ export function BacklinksFooter({ view }: { view: DocumentLinkView }) {
                     {backlink.count > 1 ? <span className="shrink-0 text-caption text-kh-text-muted">×{backlink.count}</span> : null}
                   </span>
                   {backlink.context ? <span className="mt-0.5 block truncate text-body-sm text-kh-text-muted">{backlink.context}</span> : null}
-                </Link>
+                </DocumentRowLink>
               </li>
             ))}
           </ul>

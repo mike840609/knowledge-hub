@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { setImmediate as othersFirst } from "node:timers/promises";
 import { safetyForPlan } from "./import-plan-safety";
 import { extractDocumentLinks, type ExtractedLink } from "@/modules/knowledge/domain/document-links";
 import type { ImportRiskAcknowledgment } from "../domain/import-safety";
@@ -9,7 +10,7 @@ import { hashImportPlan, hashReadyImportSnapshot } from "@/modules/sources/domai
 import type { ImportDiffSummary } from "@/modules/sources/domain/import-plan";
 import type { KnowledgeSource } from "@/modules/sources/domain/source";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
-import type { SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
+import type { SourceRepositories, SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
 import { DomainError, WorkspaceBusyError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { executeFolderImportPlan, type ImportApplyFailurePoint } from "./source-import-plan-executor";
@@ -76,32 +77,39 @@ export class ApplyFolderImportService {
    */
   private async linksBeforeLocking(caller: CallerContext, snapshotId: string): Promise<(markdown: string) => ExtractedLink[]> {
     const hash = (markdown: string) => createHash("sha256").update(markdown, "utf8").digest("base64");
-    // Only a speed-up: if this read fails, the transaction parses in place and meets (and
-    // reports under Apply's own codes) whatever went wrong.
-    const byHash = await this.uow.run(async (repositories) => {
-      const extracted = new Map<string, ExtractedLink[]>();
-      const snapshot = await repositories.importSnapshots.findById(snapshotId);
-      if (!snapshot || snapshot.createdBy !== caller.identity.id || snapshot.state !== "READY" || !snapshot.plan) return extracted;
-      // Only bodies the plan actually writes are parsed again inside Apply. A
-      // move/archive-only plan references none, so it never reads the staged
-      // Markdown at all and the transaction's own integrity read is the only one.
-      const neededUploadKeys = new Set<string>();
-      for (const action of [...snapshot.plan.documents.create, ...snapshot.plan.documents.revise]) {
-        const content = action.content as { uploadKey?: unknown; markdown?: unknown };
-        if (typeof content.uploadKey === "string") neededUploadKeys.add(content.uploadKey);
-        // In-memory legacy payloads carry the body inline instead of by reference.
-        if (typeof content.markdown === "string") extracted.set(hash(content.markdown), extractDocumentLinks(content.markdown));
+    const byHash = new Map<string, ExtractedLink[]>();
+    try {
+      for (const markdown of await this.uow.read((repositories) => this.bodiesToWrite(repositories, caller, snapshotId))) {
+        byHash.set(hash(markdown), extractDocumentLinks(markdown));
+        // A thousand notes take seconds of the one thread that answers everybody.
+        await othersFirst();
       }
-      if (neededUploadKeys.size === 0) return extracted;
-      const entries = await repositories.importSnapshotEntries.listBySnapshotId(snapshotId);
-      for (const entry of entries) {
-        if (entry.entryType !== "DOCUMENT" || entry.markdown === null || !neededUploadKeys.has(entry.uploadKey)) continue;
-        extracted.set(hash(entry.markdown), extractDocumentLinks(entry.markdown));
-      }
-      return extracted;
-    }).catch(() => new Map<string, ExtractedLink[]>());
+    } catch {
+      // Only a speed-up: the transaction parses what is missing in place and meets (and
+      // reports under Apply's own codes) whatever went wrong.
+    }
     if (byHash.size === 0) return (markdown) => extractDocumentLinks(markdown);
     return (markdown) => byHash.get(hash(markdown)) ?? extractDocumentLinks(markdown);
+  }
+
+  /** The Markdown of the documents that the plan creates or revises; none when this caller cannot apply it. */
+  private async bodiesToWrite(repositories: SourceRepositories, caller: CallerContext, snapshotId: string): Promise<string[]> {
+    const snapshot = await repositories.importSnapshots.findById(snapshotId);
+    if (!snapshot || snapshot.createdBy !== caller.identity.id || snapshot.state !== "READY" || !snapshot.plan) return [];
+    const bodies: string[] = [];
+    // A move/archive-only plan writes none, so it never reads the staged Markdown
+    // at all and the transaction's own integrity read is the only one.
+    const uploadKeys = new Set<string>();
+    for (const action of [...snapshot.plan.documents.create, ...snapshot.plan.documents.revise]) {
+      const content = action.content as { uploadKey?: unknown; markdown?: unknown };
+      if (typeof content.uploadKey === "string") uploadKeys.add(content.uploadKey);
+      // In-memory legacy payloads carry the body inline instead of by reference.
+      if (typeof content.markdown === "string") bodies.push(content.markdown);
+    }
+    for (const entry of await repositories.importSnapshotEntries.findByUploadKeys(snapshotId, [...uploadKeys])) {
+      if (entry.entryType === "DOCUMENT" && entry.markdown !== null) bodies.push(entry.markdown);
+    }
+    return bodies;
   }
 
   async apply(caller: CallerContext, snapshotId: string, riskAcknowledgment?: ImportRiskAcknowledgment): Promise<ApplyFolderImportResult> {
@@ -178,8 +186,8 @@ export class ApplyFolderImportService {
           const safety=await safetyForPlan(repositories,source.id,snapshot.plan);
           if(safety.highRisk && (riskAcknowledgment?.planHash!==snapshot.planHash || riskAcknowledgment?.sourceName!==source.name)) throw importError("IMPORT_RISK_CONFIRMATION_REQUIRED","Confirm the source name before applying these archive changes.",{safety});
           failedAttempt.value = { sourceId: source.id, basedOnVersion, summary: snapshot.summary, provenance, callerId: caller.identity.id };
-          const before=await repositories.importCanonicalState.load(source.id);
-          await executeFolderImportPlan(repositories, caller, source, snapshot.plan, { stagingEntriesByUploadKey, failurePoint: this.failurePoint, now: this.now, linksOf });
+          const before=await repositories.importCanonicalState.outline(source.id);
+          await executeFolderImportPlan(repositories, caller, source, snapshot.plan, { stagingEntriesByUploadKey, folders: before.folders, failurePoint: this.failurePoint, now: this.now, linksOf });
           if (this.failurePoint === "before-run") throw importError("TEST_IMPORT_FAILURE", "Injected import failure before SyncRun.");
           const resultVersion = await repositories.sources.guardAndAdvanceVersion(source.id, basedOnVersion, caller.identity.id, snapshot.importScope?.paths);
           if (resultVersion === null) throw importError("SOURCE_VERSION_CONFLICT", "Source version changed while applying the persisted plan.");
@@ -225,8 +233,8 @@ export class ApplyFolderImportService {
           updatedAt: timestamp,
         };
         await repositories.sources.insert(source);
-        const before={documents:[],folders:[],assets:[]};
-        await executeFolderImportPlan(repositories, caller, source, snapshot.plan, { stagingEntriesByUploadKey, failurePoint: this.failurePoint, now: this.now, linksOf });
+        const before={documents:[],folders:[]};
+        await executeFolderImportPlan(repositories, caller, source, snapshot.plan, { stagingEntriesByUploadKey, folders: before.folders, failurePoint: this.failurePoint, now: this.now, linksOf });
         if (this.failurePoint === "before-run") throw importError("TEST_IMPORT_FAILURE", "Injected import failure before SyncRun.");
         const resultVersion = await repositories.sources.guardAndAdvanceVersion(source.id, 0, caller.identity.id, snapshot.importScope?.paths);
         if (resultVersion !== 1) throw importError("IMPORT_VERSION_ADVANCE_FAILED", "Initial Source could not advance to sync version 1.");

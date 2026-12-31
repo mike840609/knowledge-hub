@@ -2,7 +2,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
 import type { KnowledgeQueryService } from "@/modules/knowledge/application/knowledge-query-service";
 import {
-  evaluateWorkspaceCapabilities,
+  readWorkspaceAccess,
   requireWorkspaceRead,
 } from "@/modules/workspaces/application/workspace-authorization";
 import { DomainError } from "@/shared/domain/errors";
@@ -10,7 +10,7 @@ import { isUuid } from "@/shared/ids/uuidv7";
 export class DocumentReadProgressService {
   constructor(
     private readonly uow: SourceUnitOfWork,
-    private readonly queries: KnowledgeQueryService,
+    private readonly queries: Pick<KnowledgeQueryService, "locateDocuments">,
   ) {}
   async markRead(
     caller: CallerContext,
@@ -25,37 +25,35 @@ export class DocumentReadProgressService {
         "INVALID_REQUEST",
         "Provide a valid document and revision.",
       );
+    const located = await this.queries.locateDocuments(
+      caller,
+      [input.documentId],
+      { includeArchived: true },
+    );
     await this.uow.run(async (r) => {
-      const workspace = await r.workspaces.findById(input.workspaceId);
-      if (
-        workspace?.workspaceType !== "PERSONAL" ||
-        workspace.personalOwnerUserId !== caller.identity.id ||
-        workspace.lifecycleState !== "ACTIVE"
-      )
+      const { workspace, capabilities } = await readWorkspaceAccess(
+        r.workspaces,
+        caller,
+        { workspaceId: input.workspaceId },
+      );
+      if (workspace?.lifecycleState !== "ACTIVE")
         throw new DomainError(
           "WORKSPACE_NOT_FOUND",
           "Personal workspace unavailable.",
         );
-      requireWorkspaceRead(
-        await evaluateWorkspaceCapabilities(r, caller, input.workspaceId),
+      requireWorkspaceRead(capabilities);
+      if (located.get(input.documentId)?.workspaceId !== input.workspaceId)
+        throw new DomainError("DOCUMENT_NOT_FOUND", "Document unavailable.");
+      const revisionNo = await r.revisions.findNumber(
+        input.documentId,
+        input.revisionId,
       );
-    });
-    const document = await this.queries.getDocument(caller, input.documentId, {
-      includeArchived: true,
-    });
-    if (document.workspaceId !== input.workspaceId)
-      throw new DomainError("DOCUMENT_NOT_FOUND", "Document unavailable.");
-    await this.uow.run(async (r) => {
-      requireWorkspaceRead(
-        await evaluateWorkspaceCapabilities(r, caller, input.workspaceId),
-      );
-      const revision = await r.revisions.findById(input.revisionId);
-      if (!revision || revision.documentId !== input.documentId)
+      if (revisionNo === null)
         throw new DomainError("REVISION_NOT_FOUND", "Revision unavailable.");
       await r.documentReadProgress.advance({
         userId: caller.identity.id,
         ...input,
-        revisionNo: revision.revisionNo,
+        revisionNo,
         readAt: new Date(),
       });
     });

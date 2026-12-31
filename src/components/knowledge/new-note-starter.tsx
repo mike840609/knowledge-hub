@@ -1,7 +1,7 @@
 "use client";
 
 import { documentPath } from "@/lib/hub-paths";
-import { UNTITLED } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import { readTitleField } from "@/lib/one-line-title";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useRefusedFiles } from "./use-refused-files";
 import { DocumentPane } from "./document-pane";
+import { fetchDocumentEditor } from "./document-scripts";
 import { folderRefused } from "./folder-refused";
 import { InspectorContext } from "./inspector-context";
 import { refreshOnArrival } from "@/components/shell/refresh-on-arrival";
@@ -156,6 +157,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
     if (started.current) return;
     started.current = true;
     void create();
+    fetchDocumentEditor();
   }, [create]);
 
   useEffect(() => {

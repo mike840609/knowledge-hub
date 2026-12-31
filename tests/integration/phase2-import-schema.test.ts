@@ -231,7 +231,7 @@ describe("Phase 2 import persistence schema", () => {
       updatedAt: createdAt,
     });
 
-    await repository.upsertByPath({
+    await repository.upsertMany([{
       id: uuidv7(),
       sourceId,
       sourcePath,
@@ -241,13 +241,13 @@ describe("Phase 2 import persistence schema", () => {
       metadata: { size: 20 },
       createdAt,
       updatedAt: new Date(createdAt.getTime() + 1000),
-    });
+    }]);
 
     const assets = await repository.listBySourceId(sourceId);
     expect(assets).toHaveLength(1);
     expect(assets[0]).toMatchObject({ id: originalId, sourcePath, contentHash: "b".repeat(64), metadata: { size: 20 } });
 
-    await repository.deleteById(originalId);
+    await repository.deleteMany(sourceId, [originalId]);
     expect(await repository.listBySourceId(sourceId)).toEqual([]);
   });
 });

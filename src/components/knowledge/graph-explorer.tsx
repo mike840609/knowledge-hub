@@ -9,7 +9,7 @@ import { buttonClasses } from "@/components/ui/button";
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useId, useOptimistic, useState, useTransition } from "react";
+import { useId, useMemo, useOptimistic, useState, useTransition } from "react";
 import { DisplayMenu } from "@/components/ui/display-menu";
 import { Input } from "@/components/ui/input";
 import { MenuCheckboxItem } from "@/components/ui/menu";
@@ -18,7 +18,7 @@ import { tabClasses } from "@/components/ui/tab";
 import { GraphCanvas } from "./graph-canvas";
 import { GraphList } from "./graph-list";
 import { Button } from "@/components/ui/button";
-import { matchesQuery, type GraphViewData } from "./graph-model";
+import { matchesQuery, unpackGraph, type GraphViewData, type PackedGraph } from "./graph-model";
 import { LinkIndexNote } from "./link-index-note";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
 
@@ -52,7 +52,7 @@ export function graphQuery(filters: GraphFilters): string {
  */
 export function GraphExplorer({
   workspaceId,
-  data,
+  data: packed,
   filters,
   sources,
   total,
@@ -61,7 +61,7 @@ export function GraphExplorer({
   agentContextHref = null,
 }: {
   workspaceId: string;
-  data: GraphViewData;
+  data: PackedGraph<GraphViewData>;
   filters: GraphFilters;
   sources: { id: string; name: string }[];
   total: { documents: number; edges: number };
@@ -76,6 +76,7 @@ export function GraphExplorer({
   const readOnlyGuidance = access.workspace.lifecycleState === "ARCHIVED"
     ? "This workspace is archived. Its documents and links remain read-only until a workspace owner restores it."
     : "You can explore this workspace. Ask a member with edit access to add documents or connect them with links.";
+  const data = useMemo(() => unpackGraph(packed), [packed]);
   const router = useRouter();
   const pathname = usePathname();
   const findHelpId = useId();

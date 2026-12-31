@@ -2,7 +2,7 @@ import type {
   SyncRunChange,
   RunCursor,
 } from "@/modules/sources/domain/sync-run-change";
-import type { SyncRunChangeRepository } from "@/modules/sources/ports/sync-run-change-repository";
+import type { ReadingChanges, SyncRunChangeRepository } from "@/modules/sources/ports/sync-run-change-repository";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
 import { mapSyncRun } from "./sync-runs";
 import { asNumber, insertBatches, valueRows, type DbRow, type QueryConnection } from "./shared";
@@ -15,6 +15,8 @@ function jsonArray<T>(value: unknown): T[] {
 function nullableString(value: unknown): string | null {
   return value == null ? null : String(value);
 }
+/** Runs in one statement of `listReadingChanges`: one SELECT each. */
+const RUN_CHUNK = 50;
 /** A file the run left as it was: no other label beside this one. */
 const UNCHANGED = "(JSON_LENGTH(labels)=1 AND JSON_CONTAINS(labels,'\"UNCHANGED\"'))";
 function positiveLimit(limit: number): void {
@@ -51,41 +53,42 @@ function mapChange(row: DbRow): SyncRunChange {
 export class MariaDbSyncRunChangeRepository implements SyncRunChangeRepository {
   constructor(private readonly connection: QueryConnection) {}
   async listReadingChanges(
-    runId: string,
+    runIds: readonly string[],
     input: {
       userId: string;
       workspaceId: string;
       unreadOnly?: boolean;
       limit: number;
     },
-  ): Promise<{
-    changes: SyncRunChange[];
-    total: number;
-    added: number;
-    updated: number;
-  }> {
+  ): Promise<Map<string, ReadingChanges>> {
     positiveLimit(input.limit);
-    const from = `FROM sync_run_changes c JOIN knowledge_documents d ON d.id=c.document_id AND d.source_id=c.source_id AND d.status='ACTIVE'
+    const found = new Map<string, ReadingChanges>();
+    for (let start = 0; start < runIds.length; start += RUN_CHUNK) {
+      const batch = runIds.slice(start, start + RUN_CHUNK);
+      const from = (runs: number) => `FROM sync_run_changes c JOIN knowledge_documents d ON d.id=c.document_id AND d.source_id=c.source_id AND d.status='ACTIVE'
       LEFT JOIN document_read_progress p ON p.document_id=c.document_id AND p.workspace_id=c.workspace_id AND p.user_id=?
-      WHERE c.run_id=? AND c.workspace_id=? AND c.kind='DOCUMENT' AND c.after_revision_no>COALESCE(c.before_revision_no,0)
+      WHERE c.run_id IN (${Array(runs).fill("?").join(",")}) AND c.workspace_id=? AND c.kind='DOCUMENT' AND c.after_revision_no>COALESCE(c.before_revision_no,0)
       AND (JSON_CONTAINS(c.labels,'"ADDED"') OR JSON_CONTAINS(c.labels,'"UPDATED"')) ${input.unreadOnly ? "AND c.after_revision_no>COALESCE(p.revision_no,0)" : ""}`;
-    const params = [input.userId, runId, input.workspaceId];
-    const counts = await this.connection.query<DbRow[]>(
-      `SELECT COUNT(*) AS total,COALESCE(SUM(JSON_CONTAINS(c.labels,'"ADDED"')),0) AS added ${from}`,
-      params,
-    );
-    const rows = await this.connection.query<DbRow[]>(
-      `SELECT c.* ${from} ORDER BY c.ordinal LIMIT ?`,
-      [...params, input.limit],
-    );
-    const total = asNumber(counts[0].total, "reading count"),
-      added = asNumber(counts[0].added, "added count");
-    return {
-      changes: rows.map(mapChange),
-      total,
-      added,
-      updated: total - added,
-    };
+      const counts = await this.connection.query<DbRow[]>(
+        `SELECT c.run_id,COUNT(*) AS total,COALESCE(SUM(JSON_CONTAINS(c.labels,'"ADDED"')),0) AS added ${from(batch.length)} GROUP BY c.run_id`,
+        [input.userId, ...batch, input.workspaceId],
+      );
+      for (const row of counts) {
+        const total = asNumber(row.total, "reading count"),
+          added = asNumber(row.added, "added count");
+        found.set(String(row.run_id), { changes: [], total, added, updated: total - added });
+      }
+      const listed = batch.filter((runId) => found.has(runId));
+      if (listed.length === 0) continue;
+      // Each run keeps its own LIMIT, so a long one is read only as far as its limit and never crowds out another.
+      const rows = await this.connection.query<DbRow[]>(
+        listed.map(() => `(SELECT c.* ${from(1)} ORDER BY c.ordinal LIMIT ?)`).join(" UNION ALL "),
+        listed.flatMap((runId) => [input.userId, runId, input.workspaceId, input.limit]),
+      );
+      for (const change of rows.map(mapChange).sort((a, b) => a.ordinal - b.ordinal))
+        found.get(change.runId)?.changes.push(change);
+    }
+    return found;
   }
   async listDiagnosticChanges(
     runId: string,

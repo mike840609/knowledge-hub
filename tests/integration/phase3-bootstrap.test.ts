@@ -410,6 +410,8 @@ describe("Phase 3 trusted caller bootstrap (Task 7)", () => {
   });
 
   it("13. colliding emp_id without a link fails closed and provisions nothing", async () => {
+    // Resolution reads the whole trusted profile (027 columns), as test 10 needs the 009 ones.
+    await runMigrations(db(), migrations);
     const unitOfWork = new MariaDbUnitOfWork(db());
     const user = await seedUser("Collision Owner", "COLLIDE");
     const subject = `sso-collide-${uuidv7()}`;

@@ -112,6 +112,11 @@ export async function openShareLinkTarget(
   return await linkOpensAfterAudience(repositories, link, target.status, source, workspace, now) ? { workspaceId: workspace.id } : null;
 }
 
+/** The document's node, then its parents upward, in one statement; undefined when nothing places it. A parent is always in its child's Source. */
+async function chainOf(repositories: KnowledgeRepositories, document: { id: string; sourceId: string }): Promise<TreeChainNode[] | undefined> {
+  return (await repositories.tree.listDocumentChains([{ documentId: document.id, sourceId: document.sourceId }])).get(document.id);
+}
+
 /** The document half of reachability that needs no tree read: ACTIVE in the folder's Source. */
 function documentBelongsToFolder(
   folder: Pick<KnowledgeTreeNode, "id" | "nodeType" | "sourceId">,
@@ -144,10 +149,8 @@ export async function reachableChain(
   document: { id: string; sourceId: string; status: LifecycleStatus },
 ): Promise<TreeChainNode[] | null> {
   if (!documentBelongsToFolder(folder, document)) return null;
-  const node = await repositories.tree.findByDocumentId(document.id);
-  if (!node) return null;
-  const chain = await repositories.tree.listChain(node.id);
-  return documentReachesFolder(folder, document, chain) ? chain : null;
+  const chain = await chainOf(repositories, document);
+  return chain && documentReachesFolder(folder, document, chain) ? chain : null;
 }
 
 /** The document half of Source reachability that needs no tree read: ACTIVE in the Source. */
@@ -182,8 +185,6 @@ export async function reachableChainForSource(
   document: { id: string; sourceId: string; status: LifecycleStatus },
 ): Promise<TreeChainNode[] | null> {
   if (!documentBelongsToSource(source, document)) return null;
-  const node = await repositories.tree.findByDocumentId(document.id);
-  if (!node) return null;
-  const chain = await repositories.tree.listChain(node.id);
-  return documentReachesSource(source, document, chain) ? chain : null;
+  const chain = await chainOf(repositories, document);
+  return chain && documentReachesSource(source, document, chain) ? chain : null;
 }

@@ -22,8 +22,18 @@ const rhythm = {
   6: "1.5rem",
 };
 
+/**
+ * What `space-*` and `divide-*` style: every child but the first. Tailwind 3 writes `> :not([hidden]) ~ :not([hidden])`,
+ * which names no element on either side of the `~`: whenever any element was put in or taken out anywhere on a page, the
+ * browser restyled everything after it, with all that is inside. That was 130 ms of every Enter in a note of 60,000
+ * characters. (Tailwind 4's own name no sibling either: `:not(:last-child)`.) The first child counts here even when it
+ * is hidden, so an element with `hidden` does not go first.
+ */
+const LATER_CHILDREN = "& > :not([hidden]):not(:first-child)";
+
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
+  corePlugins: { space: false, divideWidth: false, divideStyle: false, divideColor: false, divideOpacity: false },
   theme: {
     // Six UI sizes plus two that exist only for rendered documents.
     // Every size carries its own tracking. Reference values, measured from
@@ -163,6 +173,13 @@ const config: Config = {
     addVariant("pane-sm", "@container kh-list (min-width: 28rem)");
     addVariant("pane-md", "@container kh-list (min-width: 40rem)");
     addVariant("pane-lg", "@container kh-list (min-width: 47rem)");
+  }), plugin(({ matchUtilities, theme }) => {
+    for (const [axis, near, far] of [["x", "left", "right"], ["y", "top", "bottom"]]) {
+      matchUtilities({ [`space-${axis}`]: (size) => ({ [LATER_CHILDREN]: { [`margin-${near}`]: size, [`margin-${far}`]: "0px" } }) }, { values: theme("space"), supportsNegativeValues: true });
+      matchUtilities({ [`divide-${axis}`]: (size) => ({ [LATER_CHILDREN]: { [`border-${near}-width`]: size, [`border-${far}-width`]: "0px" } }) }, { values: theme("divideWidth") });
+    }
+    const colours = Object.entries(theme("colors") ?? {}).filter(([name]) => name.startsWith("kh-"));
+    matchUtilities({ divide: (colour) => ({ [LATER_CHILDREN]: { "border-color": colour } }) }, { values: Object.fromEntries(colours), type: "color" });
   })],
 };
 

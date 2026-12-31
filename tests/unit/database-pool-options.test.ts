@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const createPool = vi.hoisted(() => vi.fn(() => ({ query: async () => [], getConnection: async () => ({ query: async () => [] }) }) as never));
 vi.mock("mariadb", () => ({ default: { createPool } }));
 
-import { createDatabasePool, SESSION_INIT_SQL } from "@/infrastructure/database/mariadb/pool";
+import { createDatabasePool, SESSION_ISOLATION_SQL } from "@/infrastructure/database/mariadb/pool";
 import type { DatabaseConfig } from "@/infrastructure/database/mariadb/config";
 
 const config: DatabaseConfig = {
@@ -31,7 +31,7 @@ describe("createDatabasePool", () => {
     expect(createPool).toHaveBeenCalledWith(
       expect.objectContaining({
         pipelining: false,
-        initSql: SESSION_INIT_SQL,
+        initSql: SESSION_ISOLATION_SQL,
         minimumIdle: 0,
         idleTimeout: 60,
         connectionLimit: 2,

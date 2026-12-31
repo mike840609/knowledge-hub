@@ -34,11 +34,11 @@ export class ListFolderUpdatesService {
       documentsPerRun?: number;
     },
   ): Promise<FolderUpdatesPage> {
-    // The caller's own item, read before the transaction so that a request never holds two connections.
+    // The caller's own item, read first so that a request never holds two connections.
     const cleared = updatesReadThrough((await this.store.get(caller.identity.id, workspaceId, UPDATES_READ_KEY))?.value);
     const isFirstImport = (run: SyncRun) => run.basedOnVersion === 0;
     const isNews = (run: SyncRun) => !isFirstImport(run) && (!cleared || !run.completedAt || run.completedAt > cleared);
-    return this.uow.run(async (r) => {
+    return this.uow.read(async (r) => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId);
       if (
@@ -66,46 +66,44 @@ export class ListFolderUpdatesService {
           (!input.unreadOnly || isNews(run))
         );
       });
-      const changesPerRun = await Promise.all(
-        readable.map((run) =>
-          r.syncRunChanges.listReadingChanges(run.id, {
-            userId: caller.identity.id,
-            workspaceId,
-            unreadOnly: input.unreadOnly,
-            limit: Math.max(1, Math.min(50, input.documentsPerRun ?? 50)),
-          }),
-        ),
+      const changesByRun = await r.syncRunChanges.listReadingChanges(
+        readable.map((run) => run.id),
+        {
+          userId: caller.identity.id,
+          workspaceId,
+          unreadOnly: input.unreadOnly,
+          limit: Math.max(1, Math.min(50, input.documentsPerRun ?? 50)),
+        },
       );
       const progress = await r.documentReadProgress.getMany(
         caller.identity.id,
         workspaceId,
         [
           ...new Set(
-            changesPerRun.flatMap((result) =>
-              result.changes.map((c) => c.documentId!),
+            readable.flatMap((run) =>
+              (changesByRun.get(run.id)?.changes ?? []).map((c) => c.documentId!),
             ),
           ),
         ],
       );
       const read = new Map(progress.map((p) => [p.documentId, p.revisionNo]));
       const groups: FolderUpdatesPage["runs"] = [];
-      readable.forEach((run, index) => {
-        const result = changesPerRun[index];
-        const marked = result.changes.map((c) => ({
-          ...c,
-          unread: isNews(run) && c.afterRevisionNo! > (read.get(c.documentId!) ?? 0),
-        }));
-        if (marked.length)
-          groups.push({
-            run,
-            sourceName: sources.get(run.sourceId)!.name,
-            totalChanges: result.total,
-            added: result.added,
-            updated: result.updated,
-            firstImport: isFirstImport(run),
-            changes: marked,
-          });
-      });
+      for (const run of readable) {
+        const result = changesByRun.get(run.id);
+        if (!result?.changes.length) continue;
+        groups.push({
+          run,
+          sourceName: sources.get(run.sourceId)!.name,
+          totalChanges: result.total,
+          added: result.added,
+          updated: result.updated,
+          firstImport: isFirstImport(run),
+          changes: result.changes.map((c) => ({
+            ...c,
+            unread: isNews(run) && c.afterRevisionNo! > (read.get(c.documentId!) ?? 0),
+          })),
+        });
+      }
       const last = selected[selected.length - 1];
       // Runs are in order of time: once one is cleared, so is everything older.
       const restCleared = input.unreadOnly && cleared && last?.completedAt && last.completedAt <= cleared;

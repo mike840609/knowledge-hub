@@ -17,7 +17,7 @@ function SourceReminder({ workspaceId, reminders }: { workspaceId: string; remin
     ? "/sources?attention=1"
     : first.previewId ? `/sources/imports/${first.previewId}` : `/sources/${first.sourceId}/update`);
   const message = reminders.length > 1 ? `${reminders.length} sources need attention${failed ? " · Import failed" : ""} · Review sources` : first.status === "failed" ? "Import failed · Retry import" : first.status === "pending" ? "Awaiting Apply · Review preview" : "Check for folder updates";
-  return <Link className={`kh-interactive-row kh-focus-ring block rounded-md px-3 py-2 text-body-sm ${failed ? "text-kh-warning" : "text-kh-text"}`} href={href}>
+  return <Link className={`kh-interactive-row kh-focus-ring block rounded-md px-3 py-2 text-body-sm ${failed ? "text-kh-warning" : "text-kh-text"}`} href={href} prefetch={false}>
     <span className="block font-medium">{message}</span>
     {reminders.length === 1 ? <span className="mt-1 block truncate text-caption text-kh-text-muted">{first.sourceName}</span> : null}
   </Link>;
@@ -46,7 +46,7 @@ export function AttentionList({ workspaceId, reminders }: { workspaceId: string;
   return <section aria-label="Needs attention" className="rounded-md border border-kh-border py-1">
     <div className="flex items-baseline justify-between px-3 pb-1 pt-2">
       <h2 className="text-caption font-medium text-kh-text-muted">Needs attention</h2>
-      <Link className="kh-focus-ring inline-flex min-h-6 items-center rounded-md text-caption text-kh-link" href={workspacePath(workspaceId, "/updates")}>View all updates</Link>
+      <Link className="kh-focus-ring inline-flex min-h-6 items-center rounded-md text-caption text-kh-link" href={workspacePath(workspaceId, "/updates")} prefetch={false}>View all updates</Link>
     </div>
     <SourceReminder workspaceId={workspaceId} reminders={reminders} />
   </section>;

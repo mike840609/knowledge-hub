@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({ services: vi.fn() }));
 vi.mock("@/server/composition", () => ({ applicationServices: mocks.services }));
 import { GET as unread } from "@/app/api/review-notifications/unread/route";
 import { GET as unreadCount } from "@/app/api/review-notifications/unread-count/route";
+import { GET as unreadThreads } from "@/app/api/review-notifications/unread-threads/route";
 import { POST as markRead } from "@/app/api/review-notifications/mark-read/route";
 import { GET as shareCounts } from "@/app/api/review-notifications/share-counts/route";
 import { GET as inboxGet, POST as inboxPost } from "@/app/api/review-notifications/inbox/route";
@@ -18,6 +19,7 @@ function authed(notifications: unknown[] = []) {
     reviews: {
       listUnreadForOwner: async () => ({ notifications }),
       countUnreadForOwner: async () => ({ count: notifications.length }),
+      listUnreadThreadsForOwner: async (caller: { identity: { id: string } }) => ({ threads: [{ documentId: `of ${caller.identity.id}`, threadId: "t1" }] }),
       markDocumentRead: async () => {},
       markEventRead, markAllActivityRead, listUnreadShareCountsForOwner,
       listInbox, markDiscussionRead,
@@ -39,9 +41,16 @@ describe("review notification routes", () => {
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ count: 1 });
   });
-  it("GET unread-count refuses a signed-out caller", async () => {
+  it("GET unread-threads returns the ids the document badges need, for the caller only", async () => {
+    authed();
+    const response = await unreadThreads(new Request("http://127.0.0.1:3000/api/review-notifications/unread-threads?recipient=other"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ threads: [{ documentId: "of owner-1", threadId: "t1" }] });
+  });
+  it.each([["unread-count", unreadCount], ["unread-threads", unreadThreads]])("GET %s refuses a signed-out caller", async (name, get) => {
     mocks.services.mockReturnValue({ establishTrustedCaller: async () => { const { AuthRequiredError } = await import("@/modules/identity/domain/identity-session-errors"); throw new AuthRequiredError(); } });
-    const response = await unreadCount(new Request("http://127.0.0.1:3000/api/review-notifications/unread-count"));
+    const response = await get(new Request(`http://127.0.0.1:3000/api/review-notifications/${name}`));
     expect(response.status).toBe(401);
   });
   it("POST mark-read rejects a missing documentId", async () => {

@@ -356,9 +356,8 @@ describe("the follower's Inbox and Shares → Discussions, judged through the fo
     expect(await service.countUnreadForOwner(f.reader)).toEqual({ count: 12 });
     expect(counted.calls).not.toContain("reviewThreads.findById");
     expect(counted.calls).not.toContain("shareLinks.findById");
-    expect(counted.calls).not.toContain("tree.listChain");
     expect(counted.calls).toContain("reviewThreads.findByIds");
-    expect(counted.calls).toContain("tree.listChainsByDocumentIds");
+    expect(counted.calls.filter(call => call === "tree.listDocumentChains")).toHaveLength(1);
     expect(counted.calls.length).toBeLessThan(20);
   });
 });

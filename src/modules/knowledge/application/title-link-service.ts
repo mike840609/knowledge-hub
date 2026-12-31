@@ -1,4 +1,5 @@
-import { UNTITLED, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
+import { resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import { readAsCaller } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { ContentTooLargeError } from "@/shared/domain/errors";

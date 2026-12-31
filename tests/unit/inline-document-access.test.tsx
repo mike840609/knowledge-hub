@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 const mocks = vi.hoisted(() => ({ model: vi.fn(), explorer: vi.fn(), shell: vi.fn(), route: vi.fn(), path: "" }));
 vi.mock("@/server/knowledge-read", () => ({ getKnowledgeDocumentModel: mocks.model, getKnowledgeExplorerModel: mocks.explorer, getWorkspaceShellModel: mocks.shell, findRouteDocument: mocks.route }));
@@ -16,6 +17,8 @@ vi.mock("@/components/knowledge/read-revision-marker", () => ({ ReadRevisionMark
 vi.mock("@/components/knowledge/revision-restore", () => ({ RevisionRestore: () => null }));
 import Page from "@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/page";
 import { NotFoundMessage } from "@/components/shell/not-found-message";
+import { PageArrival } from "@/components/shell/page-arrival";
+import { DocumentSkeleton } from "@/components/knowledge/knowledge-skeletons";
 import { EditableDocument } from "@/components/knowledge/editable-document";
 import { DocumentDetailClient } from "@/components/knowledge/document-inspector";
 const revision = { id: "r1", title: "Title", markdown: "Text", metadata: {}, revisionNo: 1, createdAt: new Date() };
@@ -30,7 +33,22 @@ beforeEach(() => {
   mocks.explorer.mockImplementation(async () => ({ source, tree: [] }));
   mocks.shell.mockImplementation(async () => shell);
 });
-const open = (revision?: string) => Page({ params: Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" }), searchParams: Promise.resolve({ revision }) });
+/** The document behind the page's loading screen. */
+const read = (props: Parameters<typeof Page>[0]): Promise<ReactElement<Record<string, never>>> => {
+  const document = Page(props).props.children;
+  return document.type(document.props);
+};
+const open = (revision?: string) => read({ params: Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" }), searchParams: Promise.resolve({ revision }) });
+
+it("hands its loading screen over before it has read anything, so the document is shown the moment it is here", () => {
+  mocks.model.mockClear();
+  const unanswered = new Promise<never>(() => {});
+  const page = Page({ params: unanswered, searchParams: unanswered });
+  expect(page.type).toBe(PageArrival);
+  expect(page.props.loading.type).toBe(DocumentSkeleton);
+  expect(mocks.model).not.toHaveBeenCalled();
+});
+
 it("offers direct editing only on the current writable Hub document", async () => {
   expect((await open()).type).toBe(EditableDocument);
   // A locked page reads only until it is unlocked (page lock design), and the reader is told who locked it.
@@ -48,6 +66,11 @@ it.each(["source", "document", "workspace", "permission", "ownership", "revision
   expect((await open(restriction === "revision" ? "1" : undefined)).type).toBe(DocumentDetailClient);
 });
 
+it("reads the document's own path for its breadcrumb, not the whole tree of its source", async () => {
+  await open();
+  expect(mocks.explorer).toHaveBeenCalledWith("ws", "src", { includeArchived: true, pathToDocumentId: "doc" });
+});
+
 describe("a document this address does not find", () => {
   const params = Promise.resolve({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
   beforeEach(() => {
@@ -58,12 +81,12 @@ describe("a document this address does not find", () => {
 
   it("is opened among archived ones when that is where it is, the rest of the address kept", async () => {
     mocks.route.mockImplementation(async (_id: string, includeArchived: boolean) => includeArchived ? { workspaceId: "ws", sourceId: "src", documentId: "doc" } : null);
-    await expect(Page({ params, searchParams: Promise.resolve({ graph: "2" }) })).rejects.toThrow(/^redirect:\/w\/ws\/knowledge\/src\/doc\?graph=2&includeArchived=true$/);
+    await expect(read({ params, searchParams: Promise.resolve({ graph: "2" }) })).rejects.toThrow(/^redirect:\/w\/ws\/knowledge\/src\/doc\?graph=2&includeArchived=true$/);
   });
 
   it("is not sent on when it is there and only lacks the revision that was asked for", async () => {
     mocks.route.mockResolvedValue({ workspaceId: "ws", sourceId: "src", documentId: "doc" });
-    expect((await Page({ params, searchParams: Promise.resolve({ revision: "99" }) })).type).toBe(NotFoundMessage);
+    expect((await read({ params, searchParams: Promise.resolve({ revision: "99" }) })).type).toBe(NotFoundMessage);
   });
 
   it.each([
@@ -72,11 +95,11 @@ describe("a document this address does not find", () => {
     ["nowhere this reader may look", () => mocks.route.mockResolvedValue(null)],
   ])("is not found when it is in %s", async (_where, arrange) => {
     arrange();
-    expect((await Page({ params, searchParams: Promise.resolve({}) })).type).toBe(NotFoundMessage);
+    expect((await read({ params, searchParams: Promise.resolve({}) })).type).toBe(NotFoundMessage);
   });
 
   it("is not looked for again among archived ones by an address that already did", async () => {
-    expect((await Page({ params, searchParams: Promise.resolve({ includeArchived: "true" }) })).type).toBe(NotFoundMessage);
+    expect((await read({ params, searchParams: Promise.resolve({ includeArchived: "true" }) })).type).toBe(NotFoundMessage);
     expect(mocks.route).not.toHaveBeenCalled();
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { Timestamp } from "@/components/ui/timestamp";
 import { Button } from "@/components/ui/button";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
@@ -11,7 +11,7 @@ import { useHydrated } from "@/components/shell/use-hydrated";
 import { useToast } from "@/components/ui/toast";
 import { offerTitleLinks } from "./title-link-update";
 
-const RevisionChanges = dynamic(() => import("./revision-changes").then(module => module.RevisionChanges), { loading: () => null });
+const RevisionChanges = onDemand(() => import("./revision-changes").then(module => module.RevisionChanges));
 type Revision = { id: string; revisionNo: number; title: string; markdown: string; createdAt?: Date | string };
 export function RevisionRestore({ documentId, href, historical, current, editable }: { documentId: string; href: string; historical: Revision; current: Revision; editable: boolean }) {
   const router = useRouter(); const toast = useToast(); const hydrated = useHydrated(); const { confirmed, access } = useWorkspaceAuthorization();

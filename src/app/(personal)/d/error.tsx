@@ -1,3 +1,3 @@
 "use client";
 
-export { default } from "@/app/w/[workspaceId]/knowledge/[sourceId]/[documentId]/error";
+export { default } from "@/app/w/[workspaceId]/knowledge/[sourceId]/error";

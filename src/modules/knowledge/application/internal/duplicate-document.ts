@@ -24,10 +24,8 @@ export async function duplicateDocumentInTransaction(
   if (original.status !== "ACTIVE") throw new DocumentArchivedError();
   const current = await repositories.revisions.findCurrent(documentId);
   if (!current) throw new IntegrityViolationError("Document current revision is missing.");
-  const node = (await repositories.tree.listBySource(source.id)).find(
-    (candidate) => candidate.documentId === documentId && candidate.status === "ACTIVE",
-  );
-  if (!node) throw new TreeNodeNotFoundError("Document tree node was not found.");
+  const node = await repositories.tree.findByDocumentId(documentId);
+  if (node?.status !== "ACTIVE") throw new TreeNodeNotFoundError("Document tree node was not found.");
 
   const title = duplicateTitle(current.title);
   const metadata = { ...current.metadata };

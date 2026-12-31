@@ -97,14 +97,20 @@ function collectGraph(catalog: readonly CatalogDocument[], edges: readonly Resol
     nodes.set(document.documentId, { id: document.documentId, kind: "DOCUMENT", title: document.title, sourceId: document.sourceId, inDegree: 0, outDegree: 0 });
   }
 
-  const counts = new Map<string, GraphEdge>();
+  // By one end, then the other: joining the two ids into a key for every link cost more than the graph did.
+  const byFrom = new Map<string, Map<string, GraphEdge>>();
+  const graphEdges: GraphEdge[] = [];
   const bump = (from: string, to: string) => {
     nodes.get(from)!.outDegree += 1;
     nodes.get(to)!.inDegree += 1;
-    const key = `${from}\0${to}`;
-    const existing = counts.get(key);
-    if (existing) existing.count += 1;
-    else counts.set(key, { from, to, count: 1 });
+    let targets = byFrom.get(from);
+    if (!targets) byFrom.set(from, targets = new Map());
+    let edge = targets.get(to);
+    if (!edge) {
+      targets.set(to, edge = { from, to, count: 0 });
+      graphEdges.push(edge);
+    }
+    edge.count += 1;
   };
 
   for (const edge of edges) {
@@ -119,7 +125,7 @@ function collectGraph(catalog: readonly CatalogDocument[], edges: readonly Resol
     }
   }
 
-  return { nodes, graphEdges: [...counts.values()] };
+  return { nodes, graphEdges };
 }
 
 /** Recount only the links that will actually be drawn after trimming a graph. */

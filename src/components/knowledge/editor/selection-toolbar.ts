@@ -427,12 +427,15 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             }));
           }
           function closeTurnMenu() {
+            // Said on the body, where the block and table controls are drawn, and they step aside (globals.css).
+            if (!turnMenu.hidden) document.body.removeAttribute("data-turn-menu-open");
             turnMenu.hidden = true;
             turnButton.setAttribute("aria-expanded", "false");
           }
           function openTurnMenu() {
             renderTurnMenu(editorView);
             turnMenu.hidden = false;
+            document.body.setAttribute("data-turn-menu-open", "");
             turnButton.setAttribute("aria-expanded", "true");
             void computePosition(turnButton, turnMenu, { strategy: "fixed", placement: "bottom-start", middleware: [offset(4), flip(), shift({ padding: 8 })] }).then(({ x, y }) => {
               Object.assign(turnMenu.style, { left: `${x}px`, top: `${y}px` });
@@ -1021,6 +1024,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
               provider.update(view);
             },
             destroy: () => {
+              closeTurnMenu();
               destroyAgent?.();
               editorView.dom.removeEventListener("keydown", captureSelectionOnTab, true);
               editorView.dom.removeEventListener("keydown", focusToolbarOnTab, true);

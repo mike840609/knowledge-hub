@@ -5,6 +5,8 @@ export interface AssetRepository {
   findById(assetId: string): Promise<KnowledgeAsset | null>;
   findBySourcePath(sourceId: string, sourcePath: string): Promise<KnowledgeAsset | null>;
   listBySourceId(sourceId: string): Promise<KnowledgeAsset[]>;
-  upsertByPath(asset: KnowledgeAsset): Promise<void>;
-  deleteById(assetId: string): Promise<void>;
+  /** Many assets in few statements. One whose path its Source already has keeps that row, with its id and `createdAt`. */
+  upsertMany(assets: readonly KnowledgeAsset[]): Promise<void>;
+  /** Those of the assets that belong to the Source. */
+  deleteMany(sourceId: string, assetIds: readonly string[]): Promise<void>;
 }

@@ -20,7 +20,6 @@ vi.mock("@/components/knowledge/document-inspector", () => ({
   DocumentDetailClient: ({ titleControl, children }: { titleControl: ReactNode; children: ReactNode }) => createElement(Fragment, null, titleControl, children),
 }));
 vi.mock("@/components/knowledge/owner-review-panel", () => ({ OwnerReviewPanel: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/components/knowledge/read-revision-marker", () => ({ ReadRevisionMarker: () => null }));
 vi.mock("@/components/knowledge/note-templates", () => ({ NoteTemplates: () => null }));
 vi.mock("@/components/knowledge/archive-empty-note", () => ({ ArchiveEmptyNote: () => null }));
 vi.mock("@/components/knowledge/document-position", () => ({ DocumentPosition: () => null, readPosition: () => 0 }));
@@ -63,6 +62,8 @@ beforeEach(() => {
       const pages = at.searchParams.get("from") === stored ? [] : [{ documentId: "other", sourceId: "s", sourceName: "Notes", title: "Other", count: 1, blocked: null }];
       return Response.json({ workspaceId: "ws-1", documentId: `doc-${visit}`, title: stored, total: pages.length, updatable: pages.length, pages, index: { documents: 2, stale: 0 } });
     }
+    // The account's copy of the draft: none so far.
+    if (at.pathname.endsWith("/personal")) return Response.json({ value: null, version: 0 });
     if (at.pathname.endsWith("/peek")) return Response.json({ ...theirs, revisionId: "r-theirs" });
     if (init?.method === "PATCH" && theirs && body.expectedCurrentRevisionId !== "r-theirs") return Response.json({ error: { code: "REVISION_CONFLICT", message: "Changed." } }, { status: 409 });
     if (init?.method === "PATCH") {
@@ -101,6 +102,14 @@ async function rename(title: string, save = true) {
   if (save) await act(async () => { host.querySelector('[aria-label="Content"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true })); });
   await pause();
 }
+
+it("marks the page as read when it opens, and not once more with each save", async () => {
+  await open({}, true);
+  await rename("New plan");
+  expect(asked).toContain("PATCH New plan");
+  const marks = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).endsWith("/read"));
+  expect(marks.map(([, init]) => JSON.parse(init!.body as string))).toEqual([{ revisionId: `r-${visit}`, opened: "yes" }]);
+});
 
 it("offers the update once the new title is saved, and goes on doing so after a refresh and another rename", async () => {
   await open();

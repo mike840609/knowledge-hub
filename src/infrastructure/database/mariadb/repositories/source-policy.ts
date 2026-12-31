@@ -21,6 +21,7 @@ export class MariaDbSourcePolicyRepository implements SourcePolicyPort {
   }
 
   async findById(sourceId: string): Promise<SourcePolicy | null> { return this.map(await this.sources.findById(sourceId)); }
+  async findByIds(sourceIds: readonly string[]): Promise<SourcePolicy[]> { return this.mapAll(await this.sources.findByIds(sourceIds)); }
   async lockById(sourceId: string): Promise<SourcePolicy | null> { return this.map(await this.sources.lockById(sourceId)); }
   async listByWorkspaceId(workspaceId: string, options: { includeArchived?: boolean; sourceIds?: readonly string[] } = {}): Promise<SourcePolicy[]> {
     return this.mapAll(await this.sources.findByWorkspaceId(workspaceId, options));

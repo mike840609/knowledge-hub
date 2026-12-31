@@ -2,7 +2,7 @@ import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { KnowledgeDocument } from "@/modules/knowledge/domain/document";
 import type { DocumentRepository } from "@/modules/knowledge/ports/document-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { affectedRows, asDate, asRequiredString, insertBatches } from "./shared";
+import { affectedRows, asDate, asRequiredString, caseById, insertBatches, readByIds, UPDATE_ROWS } from "./shared";
 
 const ID_CHUNK = 500;
 
@@ -63,21 +63,24 @@ export class MariaDbDocumentRepository implements DocumentRepository {
     return rows[0] ? mapDocument(rows[0]) : null;
   }
 
-  async setCurrentRevision(documentId: string, revisionId: string, updatedBy: string): Promise<void> {
-    const result = await this.connection.query(
-      "UPDATE knowledge_documents SET current_revision_id = ?, updated_by = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
-      [revisionId, updatedBy, documentId],
-    );
-    if (affectedRows(result) !== 1) throw new IntegrityViolationError("Document current revision could not be updated.");
+  async lockInSource(sourceId: string, documentIds: readonly string[]): Promise<KnowledgeDocument[]> {
+    // The index is named because MariaDB would rather read a small table whole, and a locking read waits for every row it passes.
+    const rows = await readByIds(documentIds, (placeholders, batch) => this.connection.query<DbRow[]>(
+      `SELECT * FROM knowledge_documents FORCE INDEX (uq_documents_source_id) WHERE source_id = ? AND id IN (${placeholders}) FOR UPDATE`,
+      [sourceId, ...batch],
+    ));
+    return rows.map(mapDocument);
   }
 
-  async setFirstRevisions(documentIds: readonly string[], updatedBy: string): Promise<void> {
-    for (const batch of insertBatches(documentIds)) {
+  async setCurrentRevision(documentId: string, revisionId: string, updatedBy: string): Promise<void> {
+    await this.setCurrentRevisions([{ documentId, revisionId }], updatedBy);
+  }
+
+  async setCurrentRevisions(changes: readonly { documentId: string; revisionId: string }[], updatedBy: string): Promise<void> {
+    for (const batch of insertBatches(changes, undefined, UPDATE_ROWS)) {
       const result = await this.connection.query(
-        `UPDATE knowledge_documents d JOIN knowledge_revisions r ON r.document_id = d.id
-         SET d.current_revision_id = r.id, d.updated_by = ?, d.updated_at = CURRENT_TIMESTAMP(6)
-         WHERE d.id IN (${batch.map(() => "?").join(", ")}) AND d.current_revision_id IS NULL`,
-        [updatedBy, ...batch],
+        `UPDATE knowledge_documents SET current_revision_id = ${caseById(batch.length)}, updated_by = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id IN (${batch.map(() => "?").join(", ")})`,
+        [...batch.flatMap(({ documentId, revisionId }) => [documentId, revisionId]), updatedBy, ...batch.map(({ documentId }) => documentId)],
       );
       if (affectedRows(result) !== batch.length) throw new IntegrityViolationError("Document current revision could not be updated.");
     }
@@ -112,13 +115,19 @@ export class MariaDbDocumentRepository implements DocumentRepository {
   }
 
   async updateStatus(documentId: string, status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void> {
+    await this.updateStatuses([documentId], status, actorId);
+  }
+
+  async updateStatuses(documentIds: readonly string[], status: "ACTIVE" | "ARCHIVED", actorId: string): Promise<void> {
     const archivedBy = status === "ARCHIVED" ? actorId : null;
     const archivedAt = status === "ARCHIVED" ? new Date() : null;
-    const result = await this.connection.query(
-      "UPDATE knowledge_documents SET status = ?, updated_by = ?, archived_by = ?, archived_at = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id = ?",
-      [status, actorId, archivedBy, archivedAt, documentId],
-    );
-    if (affectedRows(result) !== 1) throw new IntegrityViolationError("Document lifecycle could not be updated.");
+    for (const batch of insertBatches(documentIds)) {
+      const result = await this.connection.query(
+        `UPDATE knowledge_documents SET status = ?, updated_by = ?, archived_by = ?, archived_at = ?, updated_at = CURRENT_TIMESTAMP(6) WHERE id IN (${batch.map(() => "?").join(", ")})`,
+        [status, actorId, archivedBy, archivedAt, ...batch],
+      );
+      if (affectedRows(result) !== batch.length) throw new IntegrityViolationError("Document lifecycle could not be updated.");
+    }
   }
 
   async updatePageIcon(documentId: string, icon: string | null, actorId: string): Promise<void> {

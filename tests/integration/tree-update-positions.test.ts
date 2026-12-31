@@ -6,7 +6,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { createSourceFixture, fixtureIdentity } from "../fixtures/knowledge";
 
-/** `updatePositions` writes many siblings per statement; a folder past one batch (500) must come out whole. */
+/** `updatePositions` writes many siblings per statement; a folder past one batch must come out whole. */
 let pool: Pool;
 beforeAll(() => { pool = createDatabasePool(databaseConfig("test")); });
 afterAll(async () => { await pool.end(); });

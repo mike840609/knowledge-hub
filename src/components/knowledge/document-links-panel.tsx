@@ -3,18 +3,20 @@
 import Link from "next/link";
 import type { DocumentLinkView, OutgoingLinkView } from "@/modules/knowledge/application/knowledge-link-service";
 import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
-import dynamic from "next/dynamic";
-import type { GraphViewData } from "./graph-model";
+import { onDemand } from "@/lib/on-demand";
+import { DocumentRowLink } from "./document-row-link";
+import type { PackedGraph } from "./graph-model";
 import { documentPath } from "./rendered-links";
 import { LinkEditing } from "./link-editing";
 import { LinkIndexNote } from "./link-index-note";
 
 // Link repair and mention controls must be ready as soon as the tab opens.
 // Only connected documents need the canvas, which has a fixed-height container.
-const GraphCanvas = dynamic(() => import("./graph-canvas").then(module => module.GraphCanvas), { loading: () => null });
+const LocalGraphCanvas = onDemand(() => import("./local-graph-canvas").then(module => module.LocalGraphCanvas));
 
 export type LocalGraphData = {
-  data: GraphViewData;
+  /** The neighbourhood, still to be laid out. */
+  data: PackedGraph;
   depth: 1 | 2;
   openHref: string;
   /** Where each depth is drawn; null where switching would leave the page, as from the composer. */
@@ -59,12 +61,7 @@ function LocalGraph({ graph, focusId }: { graph: LocalGraphData; focusId: string
       </div>
       {connected ? (
         <div className="mt-1 h-56 overflow-hidden rounded-md border border-kh-border bg-kh-bg">
-          <GraphCanvas
-            data={graph.data}
-            focusId={focusId}
-            interactive={false}
-            ariaLabel={`Local graph, ${graph.data.nodes.length} documents`}
-          />
+          <LocalGraphCanvas graph={graph.data} focusId={focusId} />
         </div>
       ) : (
         <p className="mt-1 px-2 text-body-sm text-kh-text-muted">Nothing is linked to or from this document yet.</p>
@@ -115,12 +112,12 @@ function OutgoingRow({ workspaceId, link, createHref }: { workspaceId: string; l
   }
   return (
     <li>
-      <Link
+      <DocumentRowLink
         href={documentPath(workspaceId, link.resolution.sourceId, link.resolution.documentId)}
         className="block truncate rounded-md px-2 py-1.5 text-body-sm text-kh-text hover:bg-kh-bg-hover kh-focus-ring"
       >
         {link.resolution.title}
-      </Link>
+      </DocumentRowLink>
     </li>
   );
 }
@@ -159,13 +156,13 @@ export function DocumentLinksPanel({
           <ul className="mt-1 space-y-0.5">
             {view.backlinks.map((backlink) => (
               <li key={backlink.documentId}>
-                <Link
+                <DocumentRowLink
                   href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
                   className="block rounded-md px-2 py-1.5 hover:bg-kh-bg-hover kh-focus-ring"
                 >
                   <span className="block truncate text-body-sm font-medium text-kh-text">{backlink.title}</span>
                   {backlink.context ? <span className="mt-0.5 block truncate text-caption text-kh-text-muted">{backlink.context}</span> : null}
-                </Link>
+                </DocumentRowLink>
               </li>
             ))}
           </ul>

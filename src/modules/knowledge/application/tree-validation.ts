@@ -1,16 +1,14 @@
 import type { TreeChainNode } from "../domain/document-share-link";
 import { IntegrityError, InvalidParentError, TreeCycleError, TreeNodeNotFoundError } from "../domain/errors";
 import type { KnowledgeRepositories } from "../ports/unit-of-work";
-import type { TreeViewNode } from "../ports/tree-repository";
 
 export async function assertActiveFolderAncestry(
   repositories: KnowledgeRepositories,
   sourceId: string,
   folderId: string,
-  preloadedNodes?: readonly TreeChainNode[],
+  preloadedNodes?: ReadonlyMap<string, TreeChainNode>,
 ): Promise<void> {
-  const nodes = preloadedNodes ?? (await repositories.tree.listBySource(sourceId));
-  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const byId = preloadedNodes ?? new Map((await repositories.tree.listChain(folderId)).map((node) => [node.id, node]));
   const folder = byId.get(folderId);
   if (!folder) {
     if (await repositories.tree.findById(folderId)) throw new InvalidParentError();
@@ -32,11 +30,9 @@ export async function assertActiveDocumentPlacement(
   repositories: KnowledgeRepositories,
   sourceId: string,
   documentId: string,
-  preloadedNodes?: readonly TreeViewNode[],
 ): Promise<void> {
-  const nodes = preloadedNodes ?? (await repositories.tree.listBySource(sourceId));
-  const documentNode = nodes.find((node) => node.documentId === documentId);
+  const documentNode = await repositories.tree.findByDocumentId(documentId);
   if (!documentNode) throw new TreeNodeNotFoundError("Document tree node was not found.");
   if (documentNode.sourceId !== sourceId || documentNode.nodeType !== "DOCUMENT") throw new IntegrityError("Document tree node references a different source.");
-  if (documentNode.parentId) await assertActiveFolderAncestry(repositories, sourceId, documentNode.parentId, preloadedNodes);
+  if (documentNode.parentId) await assertActiveFolderAncestry(repositories, sourceId, documentNode.parentId);
 }

@@ -53,7 +53,7 @@ TOC, links, backlinks, and graphs form one chain. Heading anchors give `[[Note#H
 | D4 | Maintain index **in the revision transaction** at four write points (§7.3); provide `db:reindex-document-links` | Atomic revision/index coherence; migration's read-only `beforeApply` cannot backfill data, so use a script. |
 | D5 | Support `[[Target]]`, `[[Target\|Alias]]`, `[[Target#Heading]]`, `[[#Heading]]`, relative `.md`/`.markdown` | Covers Obsidian and typical LLM Wiki body syntax after frontmatter stripping. |
 | D6 | Same-workspace resolution only; unresolved never distinguishes missing from existing elsewhere | Avoid an oracle about titles in other workspaces. |
-| D7 | **Server-side**, seeded reproducible `d3-force` layout; browser draws SVG and handles pan/zoom | No force simulation in client bundle; complete SSR, pure unit-testable layout; server-only new dependency. |
+| D7 | **Server-side**, seeded reproducible `d3-force` layout; browser draws SVG and handles pan/zoom | No force simulation in client bundle; complete SSR, pure unit-testable layout; server-only new dependency. *Since 2026-12-30 the small graph in the document panel is laid out in the browser, by the same function, when its tab is opened: `2026-12-30-page-weight-design.md`. The Graph page stands as written.* |
 | D8 | Maximum **1000** nodes, highest-degree first, explicit truncation | Thousands of SVG nodes become unusable; orphans are removed first. |
 | D9 | Share pages **do not resolve links**; `[[X]]` stays text | Anonymous readers have no workspace access; `/w/` links are useless and disclose existence. |
 | D10 | **No content rewriting**; rename failures appear in Unresolved | SOURCE_MANAGED cannot be edited; bulk HUB_MANAGED rewrite creates revisions in every affected document, weakening history. Rewriting rename is backlog §16. *Built 2026-12-27, once the writer agrees, for HUB_MANAGED pages: `2026-12-27-rename-updates-links-design.md`. Everything else here stands: resolution is still at read time.* |
@@ -291,6 +291,10 @@ Pure `buildWorkspaceGraph(catalog, edges, options)` and `buildLocalGraph(graph, 
 ### 10.2 Layout
 
 > **Amended 2026-12-25** by `2026-12-25-graph-motion-design.md`: the server still decides every position; a node can be pulled away from its own in the browser, and returns to it.
+>
+> **Amended 2026-12-30** by `2026-12-30-page-weight-design.md`: the small graph in the document panel is laid out in the browser when its tab is opened, by this same function, a slice of ticks at a time.
+>
+> **Amended 2026-12-30** by `2026-12-30-list-read-batching-design.md`, "One thread for everybody": the server lays the Graph page out in the same ticks and lets other requests go first after each (`sharedLayout` in `src/server/graph-view.ts`, which also keeps the last eight large layouts). The coordinates are the same.
 
 `layoutGraph(nodes, edges)` runs synchronous d3-force with forceLink/ManyBody/Center/Collide, fixed ticks then stop; no simulation animation. Ticks depend on count: ≤200 → 300, ≤500 → 200, otherwise 150. Not a time budget, which makes output machine-load-dependent. Seed `simulation.randomSource` with LCG and canonically sort nodes/edges by ID: edge ordering affects accumulation, caught by determinism tests. **Identical graphs yield identical coordinates regardless of input order**, ensuring SSR/hydration consistency and reproducible tests. Measured 1000 nodes/3000 edges ≈1 second (§14).
 

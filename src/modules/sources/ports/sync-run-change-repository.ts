@@ -1,20 +1,23 @@
 import type { SyncRunChange, RunCursor } from "../domain/sync-run-change";
 import type { SyncRun } from "../domain/sync-run";
+/** What one run gives to read: its first documents in order, up to the limit, and the counts of all of them. */
+export type ReadingChanges = {
+  changes: SyncRunChange[];
+  total: number;
+  added: number;
+  updated: number;
+};
 export interface SyncRunChangeRepository {
+  /** The documents each run added or changed, with `limit` holding for each run by itself. A run with nothing to read is absent. */
   listReadingChanges(
-    runId: string,
+    runIds: readonly string[],
     input: {
       userId: string;
       workspaceId: string;
       unreadOnly?: boolean;
       limit: number;
     },
-  ): Promise<{
-    changes: SyncRunChange[];
-    total: number;
-    added: number;
-    updated: number;
-  }>;
+  ): Promise<Map<string, ReadingChanges>>;
   listDiagnosticChanges(
     runId: string,
     afterOrdinal: number,

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNotificationReads } from "@/components/shell/notification-reads";
-import { reviewRequest } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
 
 /**
  * The owner's unread share-comment notices for one document, by discussion. A failed fetch

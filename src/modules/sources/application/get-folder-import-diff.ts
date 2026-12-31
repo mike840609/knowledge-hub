@@ -14,7 +14,7 @@ export class GetFolderImportDiffService {
     snapshotId: string,
     sourcePath: string,
   ): Promise<ImportPreviewContentDiff> {
-    return this.uow.run(async (r) => {
+    return this.uow.read(async (r) => {
       const snapshot = await r.importSnapshots.findById(snapshotId);
       if (!snapshot || snapshot.createdBy !== caller.identity.id)
         throw importError(

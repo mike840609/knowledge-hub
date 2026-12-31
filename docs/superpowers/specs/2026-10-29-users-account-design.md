@@ -171,7 +171,8 @@ its own index or query; it is not part of this change.
 - Whether to extend the Phase 3 bootstrap mapping with `account` now or defer it.
 - Whether to refresh `account` on every login or only when it differs; an
   unconditional update is acceptable because login already writes
-  `external_identity_links.last_seen_at`.
+  `external_identity_links.last_seen_at`. *Decided 2026-12-30: only when it differs, and `last_seen_at` is kept to about ten minutes
+  (`2026-12-30-list-read-batching-design.md`, "Company sign-in").*
 
 ## Addendum (2026-10-29): `users.name_en`
 

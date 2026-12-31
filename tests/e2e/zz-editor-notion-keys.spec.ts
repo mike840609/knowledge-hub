@@ -84,8 +84,13 @@ test.describe("typing rules and keys in the rendered editor", () => {
     await expect(selected).toHaveCount(1);
     await expect(selected).toContainText("Linked");
     await expect(selected).toHaveCSS("background-color", /^(?!rgba\(0, 0, 0, 0\))/);
+    // The browser's own selection stands over the block's text as a carrier only: it is not drawn there, and is anywhere else.
+    const highlight = (element: Element) => [element, ...element.querySelectorAll("*")].map((part) => getComputedStyle(part, "::selection").backgroundColor);
+    expect(new Set(await selected.evaluate(highlight))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+    expect(await surface.locator("p").last().evaluate(highlight)).not.toContain("rgba(0, 0, 0, 0)");
     await page.keyboard.press("Escape");
     await expect(selected).toHaveCount(0);
+    expect(await surface.locator("p").first().evaluate(highlight)).not.toContain("rgba(0, 0, 0, 0)");
     await page.keyboard.type("!");
     await expect(surface.locator("p").first()).toContainText("!Linked");
     await page.keyboard.press("Escape");

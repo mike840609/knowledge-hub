@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Home, Inbox, Shares, Updates and the unread badge read the database a fixed number of times, however many discussions, mentions and shares you have.
+- Most pages start with about a fifth less script, and the Inbox with over a third less. On desktop, pausing over a link prepares its document in every list and in the text of a document.
+- A document opened from a list or a link appears as soon as it is here, where its loading screen used to stay for a third of a second. The side preview, the share dialog and the small graph under Links no longer wait like that the first time you open them.
+- Long documents stay quick to write in. At 60,000 characters, Enter, a letter in a heading or deleting a block took a quarter to half a second and now takes about a tenth or less. Code blocks and diagrams below a deleted block are no longer drawn again.
+- Saving a long document takes about 40% less work on the server. A version you are still writing is marked as read once it has stood for ten seconds.
+- Syncing a folder writes its changes together instead of note by note. With the database on another machine, a sync that changes every one of 1,000 notes takes about 3 seconds instead of 44, and renaming the folder above them half a second instead of 38.
+- The server goes on answering everybody else while a large folder is imported, a large graph opens or a whole space is exported.
+- With company sign-in, importing a folder no longer holds up your other requests. The stored `last_seen_at` is now accurate to ten minutes.
+- A self-hosted server compresses its large JSON answers, such as the document tree.
 - Install the six Knowledge Hub skills in Codex with `knowledge-hub install-agent --codex`. The Agents page shows their `$` commands. Migration 041 adds Codex to task export and filtering.
 - Read 2–20 selected documents in one request with `knowledge-hub read --batch`. The bundle follows your order and excludes discussions.
 - Add `--json` to `search`, `read`, `feedback`, `doc list` or `status` for machine-readable results, including empty lists.

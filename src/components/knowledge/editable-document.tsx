@@ -27,7 +27,7 @@ import { governanceFailure, governanceRequest, GovernanceError, GovernanceReques
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeSelection } from "./editor/merge-selection";
 import { mergeText } from "@/lib/merge-text";
-import dynamic from "next/dynamic";
+import { onDemand } from "@/lib/on-demand";
 import { NoteTemplates } from "./note-templates";
 import { focusArrival } from "./arrival-focus";
 import { ImportMarkdown, canImportInto, type MarkdownFile } from "./import-markdown";
@@ -41,7 +41,8 @@ import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } 
 import { PersistentDraft } from "@/lib/persistent-draft";
 import { caretOnLastLine } from "@/lib/title-keys";
 import { isListKey } from "@/lib/form-keys";
-import { UNTITLED, moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
+import { moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
+import { UNTITLED } from "@/lib/untitled";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
 import { downloadMarkdown } from "@/lib/download-markdown";
@@ -56,7 +57,7 @@ import type { RenderedEditorProps } from "./editor/rendered-editor";
 import { useCodeRendering } from "./editor/use-code-rendering";
 import type { CaptureReviewAnchor, PreparedReviewComment } from "./inline-review-context";
 
-const RecoveryComparison = dynamic(() => import("./recovery-comparison").then(module => module.RecoveryComparison), { loading: () => null });
+const RecoveryComparison = onDemand(() => import("./recovery-comparison").then(module => module.RecoveryComparison));
 
 type DetailProps = Omit<ComponentProps<typeof DocumentDetailClient>, "children" | "titleControl" | "editorActions">;
 
@@ -1174,7 +1175,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
       onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
-      {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} opened={openedToRead} />}
+      {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} opened={openedToRead} writing />}
       {personal ? <OwnerReviewPanel arrival={reviewArrival} documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed && !images.uploading} contentPending={dirty || !!recovery || source || failed || !ready || images.uploading}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>

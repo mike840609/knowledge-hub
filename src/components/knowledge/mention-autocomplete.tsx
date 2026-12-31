@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { Select } from "@/components/ui/select";
 import { readStored, removeStored, writeStored } from "@/components/shell/use-persisted-state";
 import { mentionStarts } from "@/modules/knowledge/domain/mention-text";
-import { reviewRequest } from "./review-thread-list";
+import { reviewRequest } from "./review-request";
 
 /**
  * Whose `@` list a composer offers: a link reader's (`token`) or the owner's (`documentId`).

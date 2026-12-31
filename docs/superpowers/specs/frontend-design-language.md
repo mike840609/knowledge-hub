@@ -101,6 +101,26 @@ takes a field's border only on hover and focus, which `Input`'s standing frame
 cannot do (`2026-12-09-editor-live-code-block-design.md`, decision 8).
 New exceptions require a concrete reason here and in the rule.
 
+**A rule names what it restyles** (2026-12-30, `2026-12-30-page-weight-design.md`,
+"Typing"). Three ways of writing one made the browser restyle a whole page, or
+a whole note, at a single change, and a long note answered each key late:
+
+- **A `~` or `+` that names nothing on either side**
+  (`> :not([hidden]) ~ :not([hidden])`, `* + *`). Every element put in or taken
+  out anywhere on the page restyles all that comes after it. Tailwind 3 writes
+  `space-*` and `divide-*` so; `tailwind.config.ts` makes its own, which style
+  every child but the first. A hidden first child counts as the first, so an
+  element with `hidden` goes after the others in such a list.
+- **A `:has()` on `body` for something that is seldom there.** It is asked again
+  at every key. What opens the thing sets an attribute instead
+  (`data-turn-menu-open`).
+- **A class ProseMirror puts on the whole editor** (`ProseMirror-hideselection`).
+  The rule stands on the chosen block (`.ProseMirror-selectednode`,
+  `.selectedCell`).
+
+`tests/unit/style-invalidation.test.ts` refuses the first and the third in the
+compiled stylesheet, whoever writes them.
+
 Adding a token is a change to this contract. Make it here and in the config
 together, and say what job the new token does that no existing one covers.
 
@@ -895,6 +915,14 @@ before the one just saved, until a reload. It showed only when the editor was
 entered by client navigation (palette, row menu, `E`); a full load into the
 editor starts with an empty router cache, which is why every earlier test,
 all entering through the header's plain link, passed.
+
+**A link to a page without a loading screen does not prefetch either.** All
+that comes back in advance of such a page is its own address, so a list of
+them asks the server once per row for nothing. A link to a document in a list
+is a `DocumentRowLink`, fetched when the pointer or the focus rests on it; any
+other page's link takes `prefetch={pagePrefetch(href)}`. A new `loading.tsx`
+is added to `pagePrefetch` (`src/lib/hub-paths.ts`) with it
+(`2026-12-30-page-weight-design.md`, `tests/unit/list-link-prefetch.test.tsx`).
 
 ### Menus
 
@@ -1888,22 +1916,33 @@ its skeleton is on screen; a faster navigation shows nothing
 which is why the list pages have no skeleton of their own: the next paragraph says
 what one costs. It is not a `role="status"`: the toasts are the page's one status.
 
-**The document skeleton is kept knowing what it costs.** Measured, opening a
-document takes 383ms at p50, of which about 250ms is the skeleton rather than
-the work: the data is there at ~130ms, the main thread records no long tasks
-in the remainder, and React throttles a Suspense fallback once shown so that
-it cannot flash. Removing the boundary measures 141ms, and the previous
-document stays on screen instead of a skeleton appearing. The full record is
-`docs/superpowers/verification/2026-09-21-navigation-latency-measurement.md`.
+**The document skeleton is there while the document is not, and no longer.**
+React holds a Suspense fallback it has shown for 300ms when the content's own
+arrival is what ends it. That made opening a document take 383ms at p50, with
+the data there at ~130ms, against 141ms without the skeleton
+(`docs/superpowers/verification/2026-09-21-navigation-latency-measurement.md`).
+The skeleton was kept knowing that, and this paragraph used to say there was no
+middle setting. There is one: React holds nothing that a transition brings. The
+page hands its skeleton over before it reads anything (`PageArrival`,
+`components/shell/page-arrival.tsx`), and the skeleton, once drawn, asks for the
+page in a transition. Three things keep it working
+(`2026-12-30-page-weight-design.md`, `tests/e2e/reading-loading.spec.ts`):
 
-Keeping it is a deliberate choice, not an unexamined one, and there is no
-middle setting: an invisible or delayed fallback still commits, which unmounts
-the previous document and leaves the region blank rather than stale. The one
-lever that would keep the skeleton and drop its cost is prefetching the
-document data rather than only the loading boundary, so that a navigation
-finds the data already in the router cache and never reaches the fallback.
-That is unmeasured; it would trade N prefetch requests per visible tree row
-for it.
+- The page function is not async. What it reads goes into `PageArrival`'s children.
+- `ScriptsFirst` stands above the route's `loading.tsx`, always in its place.
+- Nothing between `loading.tsx` and the page brings a script of its own: no
+  `error.tsx`, `not-found.tsx` or layout.
+
+The hold is still there on Graph and Profile, and when the browser itself loads
+a document: there React's own script in the HTML does the holding.
+
+**A dialog, a pane or a preview whose code is fetched on demand goes through
+`onDemand`** (`src/lib/on-demand.tsx`), never `next/dynamic` or `React.lazy`.
+Those wait through Suspense, and the same throttle then holds what the reader
+opened for 300ms with its code already there, also when the fallback is empty.
+`onDemand` waits in state. It draws nothing until the code is here, or what it
+is given to say, and `preload()` fetches ahead
+(`2026-12-30-page-weight-design.md`, `tests/unit/lazy-component-suspense.test.ts`).
 
 ### One registry decides what can be done
 

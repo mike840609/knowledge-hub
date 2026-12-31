@@ -1,4 +1,4 @@
-import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
+import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import { parseShareManagementQuery, SHARE_MANAGEMENT_PAGE_SIZE, type ShareManagementInput } from "../domain/share-management";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
@@ -128,7 +128,7 @@ export class DocumentShareService {
   ) {}
 
   async listManagement(caller: CallerContext, workspaceId: string, input: ShareManagementInput) {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId);
       if (!workspace || workspace.workspaceType !== "PERSONAL" || workspace.personalOwnerUserId !== caller.identity.id || workspace.lifecycleState !== "ACTIVE") throw new DocumentNotFoundError();
@@ -144,7 +144,7 @@ export class DocumentShareService {
   }
 
   async listOpenShareTargets(caller: CallerContext, workspaceId: string): Promise<{ folders: OpenFolderLink[]; sources: OpenSourceLink[] }> {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId);
       if (!workspace || workspace.workspaceType !== "PERSONAL" || workspace.personalOwnerUserId !== caller.identity.id || workspace.lifecycleState !== "ACTIVE") throw new DocumentNotFoundError();
@@ -164,15 +164,14 @@ export class DocumentShareService {
   }
 
   async containersSharingDocument(caller: CallerContext, documentId: string): Promise<{ folders: OpenFolderLink[]; sources: OpenSourceLink[] }> {
-    return this.unitOfWork.run(async r => {
+    return this.unitOfWork.read(async r => {
       const { document, workspace } = await requireOwnedDocument(r, caller, documentId);
       if (document.status !== "ACTIVE") return { folders: [], sources: [] };
-      const node = await r.tree.findByDocumentId(document.id);
-      if (!node) return { folders: [], sources: [] };
+      const chain = (await r.tree.listDocumentChains([{ documentId: document.id, sourceId: document.sourceId }])).get(document.id);
+      if (!chain) return { folders: [], sources: [] };
       const now = this.clock();
       const open = new Map((await r.shareLinks.listOpenFolderLinks(workspace.id, caller.identity.id, now)).map(folder => [folder.folderNodeId, folder]));
       const sourceLinks = await r.shareLinks.listOpenSourceLinks(workspace.id, caller.identity.id, now);
-      const chain = await r.tree.listChain(node.id);
       const shared: OpenFolderLink[] = [];
       const seen = new Set<string>();
       for (const [index, ancestor] of chain.entries()) {
@@ -278,7 +277,7 @@ export class DocumentShareService {
   }
 
   async list(caller: CallerContext, documentId: string): Promise<ShareLinkView[]> {
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const { document } = await requireOwnedDocument(repositories, caller, documentId);
       return this.toViews(repositories, await repositories.shareLinks.listByDocument(document.id));
@@ -286,7 +285,7 @@ export class DocumentShareService {
   }
 
   async listForFolder(caller: CallerContext, folderNodeId: string): Promise<ShareLinkView[]> {
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const node = await repositories.tree.findById(folderNodeId);
       if (!node) throw new DocumentNotFoundError();
@@ -302,7 +301,7 @@ export class DocumentShareService {
 
   /** Mirrors `listForFolder` without a node-type check: a Source has no tree node. */
   async listForSource(caller: CallerContext, sourceId: string): Promise<ShareLinkView[]> {
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const source = await repositories.sourcePolicy.findById(sourceId);
       if (!source) throw new DocumentNotFoundError();
@@ -315,14 +314,15 @@ export class DocumentShareService {
 
   private async toViews(repositories: KnowledgeRepositories, links: DocumentShareLink[]): Promise<ShareLinkView[]> {
     const totals = await repositories.shareLinks.viewTotals(links.map((link) => link.id));
+    const named = await repositories.shareLinks.countRecipientsOf(links.filter((link) => link.audience === "NAMED").map((link) => link.id));
     const now = this.clock();
-    return Promise.all(links.map(async (link) => toView(link, now, totals.get(link.id), link.audience === "NAMED" ? await repositories.shareLinks.countRecipients(link.id) : null)));
+    return links.map((link) => toView(link, now, totals.get(link.id), link.audience === "NAMED" ? named.get(link.id) ?? 0 : null));
   }
 
   /** The people a NAMED link names, newest first. Owner of the link only; a LINK or a revoked link is refused. */
   async listRecipients(caller: CallerContext, linkId: string): Promise<ShareRecipientView[]> {
     if (!isUuid(linkId)) throw new ShareLinkNotFoundError();
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const link = await repositories.shareLinks.findById(linkId);
       if (!link || link.createdBy !== caller.identity.id || link.revokedAt !== null) throw new ShareLinkNotFoundError();
@@ -357,7 +357,7 @@ export class DocumentShareService {
    */
   async listProposals(caller: CallerContext, linkId: string): Promise<ShareProposalView[]> {
     if (!isUuid(linkId)) throw new ShareLinkNotFoundError();
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const link = await repositories.shareLinks.findById(linkId);
       if (!link || link.createdBy !== caller.identity.id || link.revokedAt !== null) throw new ShareLinkNotFoundError();
@@ -435,7 +435,7 @@ export class DocumentShareService {
   async searchRecipientCandidates(caller: CallerContext, query: string): Promise<{ candidates: ShareRecipientCandidate[] }> {
     const needle = query.trim().slice(0, 200);
     if (!needle) return { candidates: [] };
-    return this.unitOfWork.run(async (repositories) => {
+    return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       await syncCallerIdentity(repositories.users, caller);
       const found = await repositories.users.searchExisting(needle, MENTION_LIMIT + 1);
       const candidates = found.filter((user) => user.id !== caller.identity.id).slice(0, MENTION_LIMIT);

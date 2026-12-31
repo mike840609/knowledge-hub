@@ -292,10 +292,10 @@ export function extractDocumentLinks(markdown: string, readTree?: typeof parseMa
 }
 
 /** One parse and one definition map for links and pictures in a saved revision. */
-export function extractRevisionReferences(markdown: string): { links: ExtractedLink[]; imageIds: string[] } {
-  if (!markdown.includes("![")) return { links: extractDocumentLinks(markdown), imageIds: [] };
+export function extractRevisionReferences(markdown: string, readTree?: typeof parseMarkdown): { links: ExtractedLink[]; imageIds: string[] } {
+  if (!markdown.includes("![")) return { links: extractDocumentLinks(markdown, readTree), imageIds: [] };
   const images = new Set<string>();
-  const links = extractReferences(markdown, undefined, images);
+  const links = extractReferences(markdown, readTree, images);
   return { links, imageIds: [...images] };
 }
 

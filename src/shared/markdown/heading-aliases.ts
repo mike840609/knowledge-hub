@@ -34,8 +34,8 @@ export function carryHeadingAliases(
 
 export type AliasHeading = Pick<HeadingRecord, "slug" | "text" | "depth">;
 
-export function parseAliasHeadings(markdown: string): AliasHeading[] {
-  return mayHaveHeadings(markdown) ? collectHeadings(parseMarkdown(markdown)) : [];
+export function parseAliasHeadings(markdown: string, parse = parseMarkdown): AliasHeading[] {
+  return mayHaveHeadings(markdown) ? collectHeadings(parse(markdown)) : [];
 }
 
 /**
@@ -47,7 +47,7 @@ export function updateHeadingAliases(
   before: string,
   after: string,
   aliases: HeadingAlias[],
-  headings = parseAliasHeadings,
+  headings: (markdown: string) => AliasHeading[] = parseAliasHeadings,
 ): HeadingAlias[] {
   if (before === after || !before) return aliases;
   if (!aliases.length && !mayHaveHeadings(before)) return [];

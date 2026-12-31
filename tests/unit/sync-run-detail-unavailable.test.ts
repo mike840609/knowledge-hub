@@ -99,7 +99,7 @@ function fakeUnitOfWork() {
     revisions: { findByIds },
   } as unknown as SourceRepositories;
   const uow = {
-    run: async <T>(work: (r: SourceRepositories) => Promise<T>): Promise<T> =>
+    read: async <T>(work: (r: SourceRepositories) => Promise<T>): Promise<T> =>
       work(repositories),
     runWithCreatorQuotaLock: async <T>(
       _creatorId: string,

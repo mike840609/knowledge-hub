@@ -3,6 +3,7 @@ import { ListFolderUpdatesService } from "@/modules/personal/application/list-fo
 import type { SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
 import type { SyncRun } from "@/modules/sources/domain/sync-run";
 import type { SyncRunChange } from "@/modules/sources/domain/sync-run-change";
+import type { SyncRunChangeRepository } from "@/modules/sources/ports/sync-run-change-repository";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 
 const WORKSPACE_ID = "0199f400-0000-7000-8000-0000000007a1";
@@ -71,25 +72,28 @@ function fakeUnitOfWork() {
     workspaces: { findById: vi.fn(async () => ({ id: WORKSPACE_ID, name: "My Space", workspaceType: "PERSONAL", personalOwnerUserId: CALLER_ID, lifecycleState: "ACTIVE" })) },
     syncRunChanges: {
       listAppliedRuns: vi.fn(async () => runs),
-      listReadingChanges: vi.fn(async (runId: string) => {
+      listReadingChanges: vi.fn<SyncRunChangeRepository["listReadingChanges"]>(async (runIds) => new Map(runIds.map((runId) => {
         const changes = changesByRun[runId]!;
-        return { changes, total: changes.length, added: 0, updated: changes.length };
-      }),
+        return [runId, { changes, total: changes.length, added: 0, updated: changes.length }];
+      }))),
     },
     sourcePolicy: { listByWorkspaceId },
     documentReadProgress: { getMany },
   };
-  const uow = { run: async (work: (repositories: unknown) => unknown) => work(repositories) } as unknown as SourceUnitOfWork;
+  const uow = {
+    run: async () => { throw new Error("Reading the updates writes nothing, so it opens no transaction."); },
+    read: async (work: (repositories: unknown) => unknown) => work(repositories),
+  } as unknown as SourceUnitOfWork;
   return { uow, listByWorkspaceId, getMany, listReadingChanges: repositories.syncRunChanges.listReadingChanges, listAppliedRuns: repositories.syncRunChanges.listAppliedRuns };
 }
 
 describe("folder updates batching", () => {
-  it("reads the source list and read progress once for the whole page", async () => {
+  it("reads the source list, the changes and the read progress once for the whole page", async () => {
     const calls = fakeUnitOfWork();
     const page = await new ListFolderUpdatesService(calls.uow, { get: async () => null }).list(caller, WORKSPACE_ID, { limit: 20 });
 
     expect(calls.listAppliedRuns).toHaveBeenCalledTimes(1);
-    expect(calls.listReadingChanges).toHaveBeenCalledTimes(3);
+    expect(calls.listReadingChanges.mock.calls).toEqual([[["run-a1", "run-b1", "run-a2"], { userId: CALLER_ID, workspaceId: WORKSPACE_ID, unreadOnly: undefined, limit: 50 }]]);
     expect(calls.listByWorkspaceId).toHaveBeenCalledTimes(1);
     expect(calls.listByWorkspaceId).toHaveBeenCalledWith(WORKSPACE_ID, {});
     expect(calls.getMany).toHaveBeenCalledTimes(1);

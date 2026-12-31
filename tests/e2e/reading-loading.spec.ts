@@ -1,5 +1,8 @@
 import { readFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
 import { expect, test as base } from "./fixtures/test";
+import { urlCode } from "../fixtures/url";
+import { compactOrigin } from "./fixtures/compact-urls";
 import { personalWorkspaceId } from "./fixtures/my-space";
 
 // The suite shares My Space across files. Keep these temporary documents out
@@ -60,6 +63,79 @@ test.describe("document with scripts disabled", () => {
     expect(await readFile(await download.path(), "utf8")).toContain(paragraphs);
   });
 });
+
+// React keeps a loading screen it has shown for 300 ms when the page's arrival is what ends it (`PageArrival`). The
+// clock of the page stands still from the click on, so a document that waited for that would never appear.
+type Answer = { prepared: boolean; held: boolean; release: () => void };
+const answer = <T>(page: Page, read: (answer: Answer) => T) => page.evaluate(`(${read})(window.__answer)`) as Promise<T>;
+
+/** The answer to a navigation comes in the parts a busy server sends: what is there at once, and the text when the test asks for it. */
+async function answersInParts(page: Page, path: string) {
+  await page.addInitScript((path) => {
+    const state: Answer = { prepared: false, held: false, release: () => {} };
+    (window as unknown as { __answer: Answer }).__answer = state;
+    const released = new Promise<void>((resolve) => { state.release = resolve; });
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = new URL(input instanceof Request ? input.url : String(input), location.href);
+      const response = await original(input, init);
+      if (url.pathname !== path || !url.searchParams.has("_rsc")) return response;
+      const bytes = new Uint8Array(await response.clone().arrayBuffer());
+      const at = new TextDecoder("latin1").decode(bytes).indexOf("Paragraph 0:");
+      if (at < 0) { state.prepared = true; return response; }
+      const cut = bytes.lastIndexOf(10, at) + 1;
+      const parts = new Response(new ReadableStream<Uint8Array>({
+        async start(controller) {
+          controller.enqueue(bytes.slice(0, cut));
+          state.held = true;
+          await released;
+          controller.enqueue(bytes.slice(cut));
+          controller.close();
+        },
+      }), response);
+      return Object.defineProperties(parts, { url: { value: response.url }, redirected: { value: response.redirected } });
+    };
+  }, path);
+}
+
+for (const { address, origin } of [{ address: "long", origin: "" }, { address: "short", origin: compactOrigin() }]) {
+  test.describe(`a document with a ${address} address appears the moment it is here`, () => {
+    async function listed(page: Page, createDocument: CreateDocument, name: string) {
+      const title = `${name} ${Date.now()}`;
+      const { href, documentId } = await createDocument(title, paragraphs);
+      const path = origin ? `/d/${urlCode(documentId)}` : href;
+      await answersInParts(page, path);
+      await page.clock.install();
+      await page.goto(`${origin}/search?q=${encodeURIComponent(title)}`);
+      const link = page.getByRole("main").getByRole("link", { name: title });
+      await expect(link).toHaveAttribute("href", path);
+      return link;
+    }
+    const stopClock = (page: Page) => page.clock.pauseAt(Date.now() + 60_000);
+    const document = (page: Page) => page.locator("main article:visible");
+
+    test("in place of its loading screen", async ({ page, createDocument }) => {
+      const link = await listed(page, createDocument, "Prepared arrival");
+      await link.hover();
+      await expect.poll(() => answer(page, ({ prepared }) => prepared), ROUND_TRIP).toBe(true);
+      await stopClock(page);
+      await link.click();
+      await expect.poll(() => answer(page, ({ held }) => held), ROUND_TRIP).toBe(true);
+      await expect(page.getByText("Loading document", { exact: true })).toBeAttached(ROUND_TRIP);
+      await answer(page, ({ release }) => release());
+      await expect(document(page)).toContainText("Paragraph 0:", ROUND_TRIP);
+    });
+
+    test("on a click that nothing was prepared for", async ({ page, createDocument }) => {
+      const link = await listed(page, createDocument, "Unprepared arrival");
+      await stopClock(page);
+      await answer(page, ({ release }) => release());
+      await link.click();
+      await expect(document(page)).toContainText("Paragraph 0:", ROUND_TRIP);
+      expect(await answer(page, ({ prepared }) => prepared)).toBe(false);
+    });
+  });
+}
 
 for (const scenario of [
   { name: "wide pane", width: 1440, inspector: false },

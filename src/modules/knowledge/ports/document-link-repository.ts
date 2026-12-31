@@ -2,6 +2,9 @@ import type { UntitledDocument } from "@/lib/untitled-hint";
 import type { ExtractedLink } from "../domain/document-links";
 import type { CatalogDocument } from "../domain/link-resolution";
 
+/** What one revision of a document links to. */
+export type RevisionLinks = { documentId: string; revisionId: string; links: readonly ExtractedLink[] };
+
 /** A graph or a title lookup has no use for a link's display text or fragment. */
 export type IndexedLink = Pick<ExtractedLink, "kind" | "target" | "line" | "ordinal">;
 
@@ -37,27 +40,20 @@ export type LinkTargetRow = {
  * current revision. Derived data — reading it never authorizes anything.
  */
 export interface DocumentLinkRepository {
-  /**
-   * Makes `links` the document's edges, recorded against `revisionId`. Called
-   * in the same transaction that wrote the revision, with the document lock
-   * held, so it replaces rather than merges.
-   */
   loadHealthEdges(
     workspaceId: string,
     sourceId: string,
     cursor: { documentId: string; ordinal: number } | null,
     limit: number,
   ): Promise<{ documentId: string; link: ExtractedLink }[]>;
-  replaceForDocument(input: {
-    documentId: string;
-    revisionId: string;
-    links: readonly ExtractedLink[];
-  }): Promise<void>;
   /**
-   * `replaceForDocument` for documents created in this transaction, which have no edges yet:
-   * the same rows, written for many documents in few statements.
+   * Makes `links` the document's edges, recorded against `revisionId`. Called
+   * in the same transaction that wrote the revision, with the document lock
+   * held, so it replaces rather than merges.
    */
-  indexNewDocuments(documents: readonly { documentId: string; revisionId: string; links: readonly ExtractedLink[] }[]): Promise<void>;
+  replaceForDocument(input: RevisionLinks): Promise<void>;
+  /** `replaceForDocument` for many documents, new ones too, in few statements. */
+  replaceForDocuments(documents: readonly RevisionLinks[]): Promise<void>;
 
   /** ACTIVE documents in ACTIVE sources of one Workspace, as link targets. */
   loadCatalog(workspaceId: string): Promise<CatalogDocument[]>;

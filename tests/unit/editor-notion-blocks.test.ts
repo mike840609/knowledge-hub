@@ -10,6 +10,7 @@ import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledg
 import { CodeCorner, codeColour } from "@/components/knowledge/editor/inline-code-preview";
 import { RECOLOUR_AFTER_MS, type CodeColour } from "@/components/knowledge/editor/code-colour";
 import { RenderedEditor } from "@/components/knowledge/editor/rendered-editor";
+import type { RenderedLinks } from "@/components/knowledge/rendered-links";
 import { tableActions } from "@/components/knowledge/editor/table-actions";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { calloutKind } from "@/shared/markdown/remark-callouts";
@@ -160,14 +161,14 @@ describe("code block keys (19)", () => {
 });
 
 describe("code language field (19), a block edited where it stands (live code block spec)", () => {
-  function mount(markdown: string, colourCode?: CodeColour, { editable = true, corner = true }: { editable?: boolean; corner?: boolean } = {}) {
+  function mount(markdown: string, colourCode?: CodeColour, { editable = true, corner = true, links }: { editable?: boolean; corner?: boolean; links?: RenderedLinks } = {}) {
     const container = document.body.appendChild(document.createElement("div"));
     const root = createRoot(container);
     mounted.push(root);
     let ready!: (editor: MarkdownEditor) => void;
     const built = new Promise<MarkdownEditor>(resolve => { ready = resolve; });
     const props = (colour?: CodeColour) => createElement(RenderedEditor, {
-      workspaceId: "00000000-0000-4000-8000-000000000001", markdown, editable, renderCode: code => createElement("div", { "data-fake-preview": "" }, code),
+      workspaceId: "00000000-0000-4000-8000-000000000001", markdown, editable, links, renderCode: code => createElement("div", { "data-fake-preview": "" }, code),
       renderCorner: corner ? (code, language, onLanguage, extra) => createElement(CodeCorner, { code, language, onLanguage }, extra) : undefined, colourCode: colour,
       onReady: editor => ready(editor), onFail() {}, onUserEdit() {}, onMarkdown() {},
     });
@@ -195,6 +196,21 @@ describe("code language field (19), a block edited where it stands (live code bl
     expect(buttons(container)).toContain("Copy code");
     expect(buttons(container)).not.toContain("Edit code");
     expect(buttons(container)).not.toContain("Done editing code");
+  });
+  it("a code block and a link that go leave what stands in the later ones as it is, a drawn diagram included", async () => {
+    const { container, built } = mount("```js\nconst a = 1;\n```\n\nSee [[One]].\n\n```mermaid\nflowchart LR\nA --> B\n```\n\nThen [[Two]].\n", undefined, { links: {} });
+    const view = (await built).action(ctx => ctx.get(editorViewCtx));
+    await flush();
+    const diagram = container.querySelector("[data-fake-preview]")!, links = () => [...container.querySelectorAll("[data-kh-wiki-raw]")].map(link => link.firstElementChild!);
+    expect(diagram.textContent).toContain("flowchart");
+    const [, two] = links();
+    expect(two.textContent).toContain("Two");
+    act(() => view.dispatch(view.state.tr.delete(0, view.state.doc.child(0).nodeSize + view.state.doc.child(1).nodeSize)));
+    await flush();
+    expect(field(container)).toBeNull();
+    expect(container.querySelector("[data-fake-preview]")).toBe(diagram);
+    expect(links()).toHaveLength(1);
+    expect(links()[0]).toBe(two);
   });
   it("takes a picked language at once, a typed one on Enter, and writes none for Plain text (decision 8)", async () => {
     const markdown = "```js\nconst a = 1;\n```\n\nSee [[Target]]\n";

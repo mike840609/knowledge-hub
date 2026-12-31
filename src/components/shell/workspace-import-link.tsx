@@ -5,5 +5,5 @@ import { useWorkspaceAuthorization } from "./use-workspace-authorization";
 
 export function WorkspaceImportLink(props: ComponentProps<typeof Link>) {
   const { access, confirmed } = useWorkspaceAuthorization();
-  return access.actions.canImport && confirmed ? <Link {...props} /> : null;
+  return access.actions.canImport && confirmed ? <Link prefetch={false} {...props} /> : null;
 }

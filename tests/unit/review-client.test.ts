@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { ReviewRequestError, reviewRequest } from "@/components/knowledge/review-thread-list";
+import { ReviewRequestError, reviewRequest } from "@/components/knowledge/review-request";
 
 afterEach(() => vi.unstubAllGlobals());
 test("review client refuses HTML login redirects instead of parsing or displaying them", async () => {

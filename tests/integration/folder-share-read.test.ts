@@ -119,10 +119,15 @@ async function viewCount(linkId: string): Promise<number> {
 
 const notFound = { code: "SHARE_LINK_NOT_FOUND" };
 
-describe("TreeRepository.listChain", () => {
+/** The document's own node, then each parent in turn, as every share check reads it. */
+async function chainOf(documentId: string, sourceId: string) {
+  return (await new MariaDbUnitOfWork(pool).read((repositories) => repositories.tree.listDocumentChains([{ documentId, sourceId }]))).get(documentId) ?? [];
+}
+
+describe("TreeRepository.listDocumentChains", () => {
   it("returns the node, then each parent in turn, linked through parent_id up to the root", async () => {
     const f = await sharedFolder();
-    const chain = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.tree.listChain(f.devSetup.treeNodeId));
+    const chain = await chainOf(f.devSetup.documentId, f.sourceId);
     expect(chain.map((node) => node.id)).toEqual([f.devSetup.treeNodeId, f.engineeringId, f.folderNodeId]);
     for (let index = 0; index < chain.length - 1; index += 1) expect(chain[index].parentId).toBe(chain[index + 1].id);
     expect(chain.at(-1)?.parentId).toBeNull();
@@ -130,15 +135,17 @@ describe("TreeRepository.listChain", () => {
     expect(chain.map((node) => [node.nodeType, node.status])).toEqual([["DOCUMENT", "ACTIVE"], ["FOLDER", "ACTIVE"], ["FOLDER", "ACTIVE"]]);
   });
 
-  it("returns nothing for a node that does not exist", async () => {
-    await expect(new MariaDbUnitOfWork(pool).run((repositories) => repositories.tree.listChain(uuidv7()))).resolves.toEqual([]);
+  it("returns nothing for a document that does not exist, or is not in that Source", async () => {
+    const f = await sharedFolder();
+    await expect(chainOf(uuidv7(), f.sourceId)).resolves.toEqual([]);
+    await expect(chainOf(f.devSetup.documentId, uuidv7())).resolves.toEqual([]);
   });
 
   it("stops at the depth limit when a defect makes the rows cyclic", async () => {
     const f = await sharedFolder();
     // A folder whose parent is its own descendant: only the depth guard ends the walk.
     await pool.query("UPDATE knowledge_tree_nodes SET parent_id = ? WHERE id = ?", [f.engineeringId, f.folderNodeId]);
-    const chain = await new MariaDbUnitOfWork(pool).run((repositories) => repositories.tree.listChain(f.devSetup.treeNodeId));
+    const chain = await chainOf(f.devSetup.documentId, f.sourceId);
     expect(chain).toHaveLength(1000);
     expect(new Set(chain.map(node => node.id)).size).toBeLessThan(chain.length);
   });

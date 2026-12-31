@@ -1,8 +1,8 @@
 import type { AgentContextDocument } from "@/modules/knowledge/domain/agent-context";
 import type { KnowledgeRevision, KnowledgeRevisionSummary } from "@/modules/knowledge/domain/revision";
-import type { RevisionRepository } from "@/modules/knowledge/ports/revision-repository";
+import type { CurrentTitle, RevisionRepository } from "@/modules/knowledge/ports/revision-repository";
 import type { QueryConnection, DbRow } from "./shared";
-import { asDate, asJsonObject, asNumber, insertBatches, valueRows } from "./shared";
+import { asDate, asJsonObject, asNumber, insertBatches, readByIds, valueRows } from "./shared";
 
 function mapRevision(row: DbRow): KnowledgeRevision {
   return {
@@ -135,12 +135,27 @@ export class MariaDbRevisionRepository implements RevisionRepository {
     return rows[0] ? mapRevision(rows[0]) : null;
   }
 
+  async listCurrentTitles(documentIds: readonly string[]): Promise<CurrentTitle[]> {
+    const rows = await readByIds(documentIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT d.id AS document_id, d.source_id, r.title FROM knowledge_documents d
+       INNER JOIN knowledge_revisions r ON r.id = d.current_revision_id AND r.document_id = d.id
+       WHERE d.id IN (${ids})`,
+      batch,
+    ));
+    return rows.map(row => ({ documentId: String(row.document_id), sourceId: String(row.source_id), title: String(row.title) }));
+  }
+
   async findByRevisionNo(documentId: string, revisionNo: number): Promise<KnowledgeRevision | null> {
     const rows = await this.connection.query<DbRow[]>(
       "SELECT * FROM knowledge_revisions WHERE document_id = ? AND revision_no = ?",
       [documentId, revisionNo],
     );
     return rows[0] ? mapRevision(rows[0]) : null;
+  }
+
+  async findNumber(documentId: string, revisionId: string): Promise<number | null> {
+    const rows = await this.connection.query<DbRow[]>("SELECT revision_no FROM knowledge_revisions WHERE id = ? AND document_id = ?", [revisionId, documentId]);
+    return rows[0] ? asNumber(rows[0].revision_no, "revision number") : null;
   }
 
   async listByDocument(documentId: string): Promise<KnowledgeRevision[]> {
@@ -165,6 +180,14 @@ export class MariaDbRevisionRepository implements RevisionRepository {
       [documentId],
     );
     return rows.map(mapRevisionSummary);
+  }
+
+  async nextRevisionNumbers(documentIds: readonly string[]): Promise<Map<string, number>> {
+    const rows = await readByIds(documentIds, (ids, batch) => this.connection.query<DbRow[]>(
+      `SELECT document_id, MAX(revision_no) + 1 AS next_no FROM knowledge_revisions WHERE document_id IN (${ids}) GROUP BY document_id`,
+      batch,
+    ));
+    return new Map(rows.map(row => [String(row.document_id), asNumber(row.next_no, "next revision number")]));
   }
 
   async nextRevisionNumber(documentId: string): Promise<number> {

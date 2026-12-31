@@ -33,7 +33,7 @@ export class GetSyncRunDetailService {
     afterOrdinal = 0,
     unchanged = false,
   ): Promise<SyncRunDetail> {
-    return this.uow.run(async (r) => {
+    return this.uow.read(async (r) => {
       await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
       const workspace = await r.workspaces.findById(workspaceId),
         source = await r.sources.findById(sourceId);

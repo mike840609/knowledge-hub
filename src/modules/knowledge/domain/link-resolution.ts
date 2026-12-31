@@ -167,10 +167,7 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
     }
   }
 
-  // Ranking a repeated, ambiguous name depends on its exact spelling and
-  // source, never the origin's directory. Keep only ids in this resolver.
-  const winners = new Map<string, string>();
-  const resolveWiki = (target: string, origin: LinkOrigin): LinkResolution => {
+  const resolveName = (target: string, sourceId: string): LinkResolution => {
     const written = stripMarkdownExtension(target.trim());
     const explicit = DOCUMENT_WIKI_TARGET.exec(written);
     if (explicit) {
@@ -196,13 +193,20 @@ export function buildLinkResolver(catalog: readonly CatalogDocument[]): LinkReso
     }
     if (candidates.length === 0) return { status: "UNRESOLVED" };
     if (candidates.length === 1) return { status: "RESOLVED", documentId: candidates[0].document.documentId, ambiguousWith: 0 };
-    const lookup = `${origin.sourceId}\0${written}`;
-    let documentId = winners.get(lookup);
-    if (documentId === undefined) {
-      documentId = bestMatch(candidates, origin.sourceId, written, key).document.documentId;
-      winners.set(lookup, documentId);
-    }
-    return { status: "RESOLVED", documentId, ambiguousWith: candidates.length - 1 };
+    const best = bestMatch(candidates, sourceId, written, key);
+    return { status: "RESOLVED", documentId: best.document.documentId, ambiguousWith: candidates.length - 1 };
+  };
+
+  // What a name points at depends on its exact spelling and the source it is
+  // written in, never the origin's directory. A Workspace writes the same few
+  // names over and over, so each is worked out once.
+  const answers = new Map<string, Map<string, LinkResolution>>();
+  const resolveWiki = (target: string, { sourceId }: LinkOrigin): LinkResolution => {
+    let known = answers.get(sourceId);
+    if (!known) answers.set(sourceId, known = new Map());
+    let answer = known.get(target);
+    if (!answer) known.set(target, answer = resolveName(target, sourceId));
+    return answer;
   };
 
   const resolvePath = (target: string, origin: LinkOrigin): LinkResolution => {

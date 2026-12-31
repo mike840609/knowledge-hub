@@ -18,7 +18,7 @@ export class GetFolderImportPreviewService {
 
   async get(caller: CallerContext, snapshotId: string): Promise<ImportPreview> {
     const now = this.now();
-    return this.uow.run(async (repositories) => {
+    return this.uow.read(async (repositories) => {
       const snapshot = await repositories.importSnapshots.findById(snapshotId);
       if (!snapshot || snapshot.createdBy !== caller.identity.id) {
         throw importError("IMPORT_SNAPSHOT_NOT_FOUND", "Import snapshot was not found.");
