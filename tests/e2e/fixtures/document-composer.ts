@@ -1,4 +1,5 @@
 import { expect, type Dialog, type Locator, type Page } from "@playwright/test";
+import { placeCaretAtEnd } from "./editor-caret";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
 export const PERSONAL_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
@@ -115,22 +116,9 @@ export function sentBody(request: Awaited<ReturnType<typeof nextSave>>) {
  * and a click at the box's right edge lands mid-text once the heading wraps.
  */
 export async function editBodyThenHeading(page: Page, surface: Locator) {
-  const caretAtEnd = async (block: Locator) => {
-    await block.click();
-    await block.evaluate(element => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      range.collapse(false);
-      const selection = window.getSelection()!;
-      selection.removeAllRanges();
-      selection.addRange(range);
-    });
-    // The editor reads the DOM selection on `selectionchange`, which fires after this task.
-    await page.evaluate(() => new Promise(requestAnimationFrame));
-  };
-  await caretAtEnd(surface.locator("p"));
+  await placeCaretAtEnd(surface.locator("p"));
   await page.keyboard.type(" typed");
-  await caretAtEnd(surface.getByRole("heading", { level: 1 }));
+  await placeCaretAtEnd(surface.getByRole("heading", { level: 1 }));
   await page.keyboard.type(" renamed");
 }
 
