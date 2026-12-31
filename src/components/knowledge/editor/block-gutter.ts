@@ -590,6 +590,16 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         return true;
       };
       dom.addEventListener("kh:block-actions", openActionsAtCaret);
+      // While Add has focus the mouse can still choose a different grip,
+      // including one outside the selected range. Keyboard activation and
+      // Tab into the grip continue from the block that received focus.
+      let addTarget: number | null = null;
+      add.addEventListener("focus", () => { addTarget = active; });
+      add.addEventListener("keydown", event => {
+        if (addTarget === null || !["Tab", "Enter", " "].includes(event.key)) return;
+        cancelAnimationFrame(frame); frame = 0;
+        if (active !== addTarget) { active = addTarget; position(); }
+      });
       focusControls = () => {
         if (!view.editable || usesTouch()) return false;
         cancelAnimationFrame(frame); frame = 0;
@@ -626,13 +636,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       const showHoveredBlock = () => {
         frame = 0;
-        // Alt+F10 puts the toolbar in charge of a particular block. A pointer
-        // passing another gutter must not move a focused control under its user.
-        if (destroyed || dragging || popupOpen() || controlsHaveFocus() || !view.editable || held || typed) return;
+        // The focused grip owns its keyboard menu. A closed menu item or
+        // the neighbouring Add button must not pin the pointer's target.
+        if (destroyed || dragging || popupOpen() || document.activeElement === grip || !view.editable || held || typed) return;
         const rect = dom.getBoundingClientRect();
         // Layout may change after mousemove, before the frame and before ResizeObserver notices.
         if (!inHoverTrigger(lastX, rect)) {
-          if (!(usesTouch() && view.hasFocus())) hide();
+          if (!controlsHaveFocus() && !(usesTouch() && view.hasFocus())) hide();
           return;
         }
         active = pointAt(lastY, rect);
@@ -642,9 +652,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const moved = event.clientX !== lastX || event.clientY !== lastY;
         lastX = event.clientX; lastY = event.clientY;
         if (typed && moved) typed = false;
-        if (dragging || popupOpen() || controlsHaveFocus() || !view.editable) return;
+        if (dragging || popupOpen() || document.activeElement === grip || !view.editable) return;
         if (held || typed || !inHoverTrigger(lastX, dom.getBoundingClientRect())) {
-          hide();
+          if (!controlsHaveFocus()) hide();
           return;
         }
         if (!frame) frame = requestAnimationFrame(showHoveredBlock);
@@ -858,6 +868,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
           const restore = open && controlsHaveFocus();
           if (open) closeMenu();
           active = selectedBlock();
+          addTarget = null;
           if (restore) view.focus();
         }
         if (!toolbar.hidden || !menu.hidden || (usesTouch() && view.hasFocus())) position();
