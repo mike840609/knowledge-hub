@@ -20,12 +20,14 @@ import { PATCH } from "@/app/api/documents/[documentId]/route";
 /**
  * List read batching design, "Writes": a save reads the new text for its headings and for its links. Parsing is most of
  * what a save costs, so both are read from one parse, and the one for the links is not made while the Source is locked.
+ * The pictures a page shows are found in that parse too.
  */
 let pool: Pool;
 let hub: HubKnowledgeCommandServiceImpl;
 let sourceId: string;
 const identity = { id: uuidv7(), emp_id: `SAVE-${uuidv7()}`, name: "Writer", org_code: "SAVE" };
 const caller = callerFromIdentity(identity);
+const CHART = uuidv7();
 beforeAll(async () => {
   pool = createDatabasePool(databaseConfig("test"));
   const unitOfWork = new MariaDbUnitOfWork(pool);
@@ -45,6 +47,7 @@ const linksOf = (markdown: string) => extractDocumentLinks(markdown).map(({ kind
 describe("autosaving a page", () => {
   it.each([
     ["a page with headings and links", (n: number) => `# Plan ${n}\n\nSee [[Weekly note ${n}]] and [notes](./notes-${n}.md).\n\n## Next\n\n[[Other]]`],
+    ["a page with pictures", (n: number) => `# Plan ${n}\n\n![Chart](/api/assets/${CHART}) beside [[Weekly note ${n}]] and [notes](./notes-${n}.md).\n\n## Next`],
     // The links are read from a tree whose HTML has been put together, which the headings must not see and the next reader must not find.
     ["a page with a toggle list", (n: number) => `# Plan ${n}\n\n<details><summary>More <a href="./inside-${n}.md">inside</a></summary>\n\n[[Kept ${n}]]\n\n</details>\n\n## Next`],
   ])("parses %s once", async (_name, text) => {

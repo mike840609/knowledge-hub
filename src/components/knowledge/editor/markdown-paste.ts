@@ -7,9 +7,10 @@ import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
-import { smartPaste } from "./smart-paste";
+import { suppressPasteOptions, smartPaste } from "./smart-paste";
 import { pasteSpreadsheet } from "./spreadsheet";
-import { dropUnsafeLinks } from "./paste-links";
+import { sanitizePastedLinks } from "./paste-links";
+import { emptyAfterImageRejection, imagePolicyCtx } from "./paste-images";
 import { FENCE_WORD } from "./code-language-memory";
 import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
 
@@ -21,7 +22,7 @@ import { pasteAcrossToggleTitle, pasteBlocksIntoTitle } from "./details-node";
  * The text goes through the editor's own parser, the one a document is opened with, so a `[[wikilink]]`
  * in it becomes the node and is written back as it was read.
  */
-export const MARKDOWN_SIGN = /^(?:#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>|```|~~~|\|.*\|[ \t]*$)|\*\*[^*\s][^*\n]*\*\*|~~[^~\s][^~\n]*~~|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)/m;
+export const MARKDOWN_SIGN = /^(?:#{1,6}[ \t]|[-*+][ \t]|\d{1,9}[.)][ \t]|>|```|~~~|\|.*\|[ \t]*$)|\*\*[^*\s][^*\n]*\*\*|~~[^~\s][^~\n]*~~|`[^`\n]+`|\[[^\]\n]+\]\([^)\s]+\)|!\[[^\]\n]*\](?:\([^\n)]*\)|\[[^\]\n]*\])/m;
 
 function codeAt(state: EditorState): boolean {
   const { $from } = state.selection;
@@ -29,6 +30,14 @@ function codeAt(state: EditorState): boolean {
   return $from.parent.type.spec.code === true || marks.some((mark) => mark.type.spec.code === true || mark.type.name === "inlineCode");
 }
 
+const inCell = (state: EditorState) => state.selection.$from.node(-1)?.type.spec.tableRole !== undefined;
+
+/** Only let the capture handler defer a plain-text transfer when our Markdown parser will handle it. */
+export function canPasteMarkdown(view: EditorView, data: DataTransfer, text = data.getData("text/plain")): boolean {
+  if (!view.editable || view.composing || data.files?.length || text.includes("\t")) return false;
+  if (["text/html", "text/uri-list", "vscode-editor-data"].some(type => data.types?.includes(type) || data.getData(type))) return false;
+  return !codeAt(view.state) && !inCell(view.state) && MARKDOWN_SIGN.test(text);
+}
 
 /** A web address in running text, as GFM's autolink literal finds one: after a space, a `(` or the start, before trailing punctuation. */
 const ADDRESS = /(^|[\s(])(https?:\/\/[^\s<>]*[^\s<>.,;:!?'")\]}])/g;
@@ -112,8 +121,14 @@ const markdownPaste = $prose(
       // The parser leaves an address in a sentence as text, which is written back `https\://…`: link it.
       const linked = /https?:\/\//.test(text) ? linkAddresses(parsed.content, state.schema) : parsed.content;
       // Not through `transformPasted`, which this paste does not run: a link the editor would not draw is dropped here.
-      const doc = parsed.copy(dropUnsafeLinks(linked, state.schema));
+      const { content, rejectedImage } = sanitizePastedLinks(linked, state.schema);
       event?.preventDefault();
+      if (rejectedImage) {
+        ctx.get(imagePolicyCtx.key).onImageRejected?.();
+        if (event) suppressPasteOptions(event);
+        if (emptyAfterImageRejection(content)) return true;
+      }
+      const doc = parsed.copy(content);
       // A paragraph at either end runs into the line it lands in; any other block (a heading, a list)
       // stays the block it is, splitting that line, and takes the place of an empty one.
       const paragraph = state.schema.nodes.paragraph;
@@ -188,10 +203,9 @@ const markdownPaste = $prose(
         handleDOMEvents: {
           paste(view, event) {
             const data = event.clipboardData;
-            if (!view.editable || view.composing || !data || data.files?.length || data.types?.includes("text/html") || data.types?.includes("vscode-editor-data")) return false;
+            if (!data) return false;
             const text = data.getData("text/plain");
-            if (text.length < 12000 || text.includes("\t") || !MARKDOWN_SIGN.test(text)) return false;
-            if (codeAt(view.state) || view.state.selection.$from.node(-1)?.type.spec.tableRole !== undefined) return false;
+            if (text.length < 12000 || !canPasteMarkdown(view, data, text)) return false;
             if (typeof Worker !== "undefined") {
               event.preventDefault();
               preparePaste(view, text);
@@ -210,16 +224,16 @@ const markdownPaste = $prose(
           const text = data.getData("text/plain");
           const { state } = view;
           // A table cell holds one line of text; a pasted block has nowhere to go in it.
-          const inCell = state.selection.$from.node(-1)?.type.spec.tableRole !== undefined;
+          const cell = inCell(state);
           if (codeAt(state)) return false;
           // Native HTML tables keep their formatting. Spreadsheet applications also supply
           // TSV, which lets us extend a destination table without inserting a nested table.
           const html = data.getData("text/html");
-          if (!editorData && (!html || (inCell && /<table\b/i.test(html))) && pasteSpreadsheet(view, text, pasteBlocks)) {
+          if (!editorData && (!html || (cell && /<table\b/i.test(html))) && pasteSpreadsheet(view, text, pasteBlocks)) {
             event.preventDefault();
             return true;
           }
-          if (inCell) return false;
+          if (cell) return false;
           // Lines of code copied in VS Code: one code block in its language, the code exactly as copied (decision 13).
           const language = editorData ? vscodeCodeLanguage(editorData) : null;
           const code = text.replace(/\r\n?/g, "\n").replace(/\n$/, "");

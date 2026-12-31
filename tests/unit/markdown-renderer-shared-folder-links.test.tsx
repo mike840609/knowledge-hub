@@ -83,3 +83,17 @@ describe("sharedFolderLinks", () => {
     expect(sharedFolderLinks("tok", [])).toEqual({});
   });
 });
+
+it("maps only managed images to the current share, keeping the token out of other URLs and the document itself", () => {
+  const id = "0199f000-0000-7000-8000-000000000011";
+  const markdown = `![diagram](/api/assets/${id}) ![logo](/logo.png) ![remote](https://example.com/api/assets/${id})`;
+  const shared = renderToStaticMarkup(<MarkdownRenderer markdown={markdown} sharedImages={{ token: "grant", documentId: "page" }} />);
+  expect(shared).toContain(`src="/s/grant/assets/${id}?d=page"`);
+  expect(shared).toContain('src="/logo.png"');
+  expect(shared.match(/grant/g)).toHaveLength(1);
+  expect(shared).toContain("Image blocked: remote");
+  expect(renderWithoutLinks(markdown)).toContain(`src="/api/assets/${id}"`);
+  const named = renderToStaticMarkup(<MarkdownRenderer markdown={markdown} sharedImages={{ token: "grant", named: true }} />);
+  expect(named).toContain(`src="/api/shares/grant/assets/${id}"`);
+  expect(named.match(/grant/g)).toHaveLength(1);
+});

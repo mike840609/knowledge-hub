@@ -240,9 +240,7 @@ describe("what an owner has shared", () => {
   });
 
   it("is read without a transaction, by statements that only read", async () => {
-    const [link] = (await shares().list(few.caller, few.documentId)).filter(view => view.audience === "LINK");
     const [recipientsOf] = (await shares().list(few.caller, few.documentId)).filter(view => view.audience === "NAMED");
-    const token = link.path.slice(3);
     const others: string[] = [];
     const pure: Record<string, (service: DocumentShareService) => Promise<unknown>> = {
       list: service => service.list(few.caller, few.documentId),
@@ -254,8 +252,6 @@ describe("what an owner has shared", () => {
       listManagement: service => service.listManagement(few.caller, few.workspaceId, {}),
       listOpenShareTargets: service => service.listOpenShareTargets(few.caller, few.workspaceId),
       containersSharingDocument: service => service.containersSharingDocument(few.caller, few.documentId),
-      readSharedTarget: service => service.readSharedTarget(token),
-      readShared: service => service.readShared(token, { recordView: false }),
     };
     for (const [name, read] of Object.entries(pure)) {
       const { statements } = await measured(async u => { await read(shares(u)); return 0; });
@@ -263,5 +259,15 @@ describe("what an owner has shared", () => {
       others.push(...notReads(statements).map(statement => `${name}: ${statement}`));
     }
     expect(others).toEqual([]);
+  });
+
+  // Note images design: the link, what it covers and what the page shows are one committed view. That takes a transaction.
+  it.each<[string, (service: DocumentShareService, token: string) => Promise<unknown>]>([
+    ["the page", (service, token) => service.readShared(token, { recordView: false })],
+    ["the document it leads to", (service, token) => service.readSharedTarget(token)],
+  ])("opens to its reader in one snapshot that cannot write: %s", async (_name, open) => {
+    const [link] = (await shares().list(few.caller, few.documentId)).filter(view => view.audience === "LINK");
+    const { statements } = await measured(async u => { await open(shares(u), link.path.slice(3)); return 0; });
+    expect(notReads(statements)).toEqual(["SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY", "BEGIN", "COMMIT"]);
   });
 });

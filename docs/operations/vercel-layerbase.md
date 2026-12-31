@@ -156,6 +156,20 @@ Keep the dump outside the repository: it contains the whole local knowledge base
 `db:seed` after a dump. Keep the same `KM_LOCAL_*` identity values in Vercel, or the stored
 workspace membership will point at a different user.
 
+### Note images
+
+Apply migration 042 before enabling image uploads. Include `knowledge_assets`,
+`knowledge_asset_blobs` and `knowledge_revision_assets` in MariaDB backups.
+No S3 credentials or separate service are required. Behind a proxy, set
+`KM_PUBLIC_ORIGIN` to the exact browser origin. Each request carries one file
+of at most 4 MiB, below the Vercel Functions limit. Allow room for SQL encoding
+overhead in MariaDB's `max_allowed_packet` (16 MiB is sufficient).
+
+On small plans, monitor storage with
+`SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(data)), 0) FROM knowledge_asset_blobs`.
+This counts just the payload bytes. Drafts and historical versions can still use
+earlier uploads, so removing a link does not automatically delete its bytes.
+
 ## 6. Deploy
 
 ```sh
@@ -179,8 +193,10 @@ curl -fsS https://<domain>/api/health      # {"ok":true}
 Then, in a browser:
 
 1. Open `/` and land in My Space.
-2. Create a document, edit it, and save.
-3. Open a share link in a private window; it must not ask for the site password.
+2. Create a document, paste a screenshot, save and reload. Confirm the image loads.
+3. Open an anyone-with-the-link share in a private window. Both the document and
+   image should load without the site password. After the discussion check below,
+   revoke the link and confirm a fresh request for its image returns 404.
 4. Post a review reply from the share page in the window that knows the site password (requires
    `KM_PUBLIC_ORIGIN`). In the private window the page stays read-only: without the password a share
    reader is anonymous, never the operator.
@@ -198,6 +214,7 @@ Then, in a browser:
 | `Database operation failed.` and the log cause is `ER_SOCKET_UNEXPECTED_CLOSE` | The pooler closed a connection whose transaction sent several queries at once. Builds ship `pipelining: false`; redeploy an older build, or fall back to the direct URL. |
 | TLS verification error | Confirm the host. Use `KM_DB_SSL=trust` only after verifying the endpoint cannot present a public certificate. |
 | Migration ledger `FAILED` | The migration stopped mid-run. Repair the schema explicitly and clear only that ledger row; never edit checksums. |
+| 413 or 415 from an image upload | Use a still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. Resize or re-encode it if necessary. |
 | 413 from a folder import | A request exceeded 4.5 MB. Keep each Markdown file under `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` (3,670,016 bytes in this template); the client rejects an oversized file before upload. Lower `KM_IMPORT_MAX_MANIFEST_ENTRIES` if the manifest itself is too large. |
 | Export or a huge document fails | Vercel caps responses at 4.5 MB; the export is buffered. Stream it or split the content in a future change. |
 | Preview deployment says “skipped” | Expected. Only production builds run. |

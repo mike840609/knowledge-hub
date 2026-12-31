@@ -4,7 +4,7 @@ import { guardPool } from "./packet-limit";
 import { failFastWhenSaturated } from "./pool-saturation";
 
 /**
- * Every transaction runs READ COMMITTED. Set once per connection rather than
+ * Transactions default to READ COMMITTED. Set once per connection rather than
  * before each transaction, which cost a round trip every time. A pool built
  * any other way must run this too, or its transactions fall back to the
  * server default (REPEATABLE READ).

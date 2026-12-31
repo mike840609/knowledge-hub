@@ -79,6 +79,12 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
 
   const actions = header.getByRole("button", { name: "Document actions", exact: true });
   await actions.click();
+  const insert = page.getByRole("menuitem", { name: "Insert image", exact: true });
+  const chooser = page.waitForEvent("filechooser");
+  await insert.click();
+  await (await chooser).setFiles([]);
+  await expect(insert).toBeHidden();
+  await actions.click();
   const source = page.getByRole("menuitemcheckbox", { name: "Markdown source", exact: true });
   await expect(source).toHaveAttribute("aria-checked", "false");
   await source.click();
@@ -99,11 +105,13 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
 
   // From sm up they are buttons again, and not in the menu twice.
   await page.setViewportSize({ width: 800, height: 844 });
+  await expect(header.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Details", exact: true })).toBeVisible();
   await actions.click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Focus mode" })).toBeVisible();
   await expect(source).toBeHidden();
+  await expect(insert).toBeHidden();
   await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeHidden();
 });
 
@@ -113,6 +121,7 @@ test("in focus mode, which has no menu, both stay in the header", async ({ page 
   await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
   await expect(page.locator("main").getByRole("button", { name: "Exit focus mode" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: "Insert image" })).toBeVisible();
   await expect(page.locator("main").getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
   await expect(page.locator("main").getByRole("button", { name: "Details", exact: true })).toBeVisible();
 });

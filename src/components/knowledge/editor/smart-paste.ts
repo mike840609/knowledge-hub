@@ -142,6 +142,13 @@ function showChoices(view: EditorView, before: EditorState, text: string, addres
   };
 }
 
+// "Plain text" and "Bulleted list" rebuild the paste from its original
+// text, which would restore any image grants or bytes removed on paste.
+const filtered = new WeakSet<ClipboardEvent>();
+export function suppressPasteOptions(event: ClipboardEvent) {
+  filtered.add(event);
+}
+
 // Observe the normal synchronous paste path. Code, tables, nested blocks,
 // selected ranges and rich HTML keep their specialized handlers.
 export const smartPaste = (markdown: RegExp) => $prose(() => new Plugin({
@@ -163,7 +170,7 @@ export const smartPaste = (markdown: RegExp) => $prose(() => new Plugin({
       const time = Date.now();
       view.dispatch(closeHistory(before.tr));
       queueMicrotask(() => {
-        if (!disposed && event.defaultPrevented && view.state.doc !== before.doc && view.editable) {
+        if (!disposed && !filtered.has(event) && event.defaultPrevented && view.state.doc !== before.doc && view.editable) {
           menu?.close();
           menu = showChoices(view, before, text, address, time, () => { menu = undefined; });
         }

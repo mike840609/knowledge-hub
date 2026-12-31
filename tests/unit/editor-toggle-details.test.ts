@@ -36,6 +36,15 @@ async function open(markdown: string) {
 const view = (editor: MarkdownEditor) => editor.action((ctx) => ctx.get(editorViewCtx));
 
 describe("toolbar conversion into a details disclosure", () => {
+  it("keeps an image outside the text selection when the summary could only contain text", async () => {
+    const editor = await open("Diagram ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)");
+    const v = view(editor);
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, 1, 8)));
+    const original = editor.getMarkdown();
+    expect(convertBlockToDetails(v)).toBe(false);
+    expect(editor.getMarkdown()).toBe(original);
+  });
+
   it("turns the current paragraph into a toggle and keeps it through save and reopen", async () => {
     const editor = await open("Fold me");
     const v = view(editor);

@@ -5,6 +5,7 @@ import { documentViewPath } from "@/lib/hub-paths";
 import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
+import { useImageUpload } from "./use-image-upload";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
 import { rememberReplacement, wasReplaced } from "./replaced-revisions";
@@ -102,7 +103,7 @@ export function EditableDocument(props: EditableDocumentProps) {
 function CurrentDocument({ detail, markdown, metadata, revisionId, userId, personal, standIn, partialStandIn, backlinks, links, reviewArrival }: EditableDocumentProps) {
   const router = useRouter();
   const showToast = useToast();
-  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
+  const titleEvents = useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const { confirmed, access } = useWorkspaceAuthorization();
   const currentMetadata = useRef(metadata);
   const metadataTitle = currentMetadata.current.title;
@@ -240,6 +241,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   }
   // A passive refresh and a conflict merge both replace the editor's document.
   function applyExternalText(markdown: string) {
+    invalidateUpload();
     const field = sourceTextarea.current;
     if (field && field.value !== markdown) {
       const range = mergeSelection(field.value, markdown, field.selectionStart, field.selectionEnd);
@@ -290,11 +292,14 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const next = editor.current.getMarkdown();
     editorSnapshot.current = { markdown: next, headings: editor.current.headingKey() };
     pending.current = false;
+    applyMarkdown(next);
+  }
+  function applyMarkdown(next: string) {
     change(withMarkdown(queue.current!.current, next));
   }
   toggleSource.current = (flush = true) => {
     // The offer, and the reason a file was refused, are in the rendered view.
-    if (importing) return;
+    if (importing || uploadFlight.current) return;
     if (flush) flushEditor();
     const field = sourceTextarea.current;
     if (field) returningCaret.current = field.selectionDirection === "backward" ? field.selectionStart : field.selectionEnd;
@@ -308,7 +313,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   function prepareComment(capture: CaptureReviewAnchor): PreparedReviewComment {
     flushEditor();
     const writer = queue.current;
-    if (!writer || !editable || recovery || source || failed || !ready || composing.current) throw new Error("Finish editing or recovering the document before commenting.");
+    if (!writer || !editable || recovery || source || failed || !ready || composing.current || uploadFlight.current) throw new Error("Finish editing or recovering the document before commenting.");
     const snapshot = writer.current;
     const anchor = capture(snapshot.markdown);
     if (!anchor) throw new Error("Select text within one paragraph to comment.");
@@ -331,7 +336,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   async function fillWithFile(file: MarkdownFile) {
     flushEditor();
     const writer = queue.current;
-    if (!writer || !editable || recovery || composing.current || !canImportInto(writer.current)) {
+    if (!writer || !editable || recovery || composing.current || uploadFlight.current || !canImportInto(writer.current)) {
       throw new GovernanceRequestError({ code: "NOT_EMPTY", message: "Only an empty document can take a file. Create a new document to import it." });
     }
     setImporting(true);
@@ -568,9 +573,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
           await settling;
         },
       });
-      // A refused file leaves nothing to save, so the action goes on after it.
-      const imported = importFlight.current?.catch(() => {});
-      request.wait(imported ? imported.then(save) : save());
+      // Image insertion and Markdown import are mutually exclusive. Wait for the file
+      // before collecting the editor's snapshot. A refused file leaves nothing to save.
+      const file = uploadFlight.current ?? importFlight.current?.catch(() => {});
+      request.wait(file ? file.then(save) : save());
     };
     window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
     const unload = (event: BeforeUnloadEvent) => {
@@ -777,6 +783,16 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const dirty = !!writer?.dirty || pending.current;
   const writable = loaded && authorization.current;
   const editable = writable && !lockedOut && !archivedOut && !importing;
+  const images = useImageUpload({
+    workspaceId: detail.inspectorData.workspaceId,
+    documentId: detail.inspectorData.documentId,
+    enabled: editable && (ready || source || failed) && !recovery && !discarding && !comparison,
+    source: source || failed,
+    editor,
+    textarea: sourceTextarea,
+    onSourceChange: applyMarkdown,
+  });
+  const { uploadFlight, invalidateUpload } = images;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
   const status = !loaded ? "loading" : recovery ? "recovery" : error ? "error" : writer?.status === "saving" ? "saving" : dirty ? "pending" : "saved";
   // The page below already explains the recovery in full; the header's slot stays one short word.
@@ -806,7 +822,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const revisions = [...serverRevisions.filter(item => !localRevisions.some(local => local.id === item.id)), ...localRevisions]
     .filter(item => item.history?.state !== "WORKING" || item.id === savedRevision);
   async function keepVersion(name: string) {
-    flushEditor();
+    if (uploadFlight.current) await uploadFlight.current;
+    flushRef.current();
     const currentWriter = queue.current;
     if (!currentWriter || !editable || recovery || composing.current) throw new Error("Finish editing or recovering the document before keeping a version.");
     const expectedCurrentRevisionId = await currentWriter.saveCurrent();
@@ -913,7 +930,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // only repeats what the title (or the opening H1) already does.
   const markdownSource = {
     shown: source || failed,
-    disabled: !loaded || failed || importing,
+    disabled: !loaded || failed || importing || images.uploading,
     reason: !loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined,
     toggle: () => toggleSource.current(),
   };
@@ -970,6 +987,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   );
 
   const article = <>
+    {images.feedback}
     <RenameImpact documentId={detail.inspectorData.documentId} previous={linkedTitle} title={displayTitle} saved={savedTitle}
       onAnswered={title => {
         setLinkedTitle(title);
@@ -990,7 +1008,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       <div className="flex flex-wrap items-center gap-2">
         {!offline && <>
           <Button variant="link" disabled={!writable} onClick={() => void writer?.retry()}>Retry save</Button>
-          <Button variant="link" onClick={() => setDiscarding(true)}>Load latest version</Button>
+          <Button variant="link" disabled={images.uploading} onClick={() => setDiscarding(true)}>Load latest version</Button>
         </>}
         {downloadChanges}
       </div>
@@ -1008,19 +1026,19 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         {(lockedOut || archivedOut) && <Button variant="secondary" disabled={!writable || reopening} onClick={() => void reopenAndSave()}>{lockedOut ? "Unlock and save" : "Restore and save"}</Button>}
         {!conflict && <Button variant="link" disabled={!writable || reopening} onClick={() => void writer?.retry()}>Retry save</Button>}
         {/* Signed out, there is no latest version to load: only the text would be lost. */}
-        {!signedOut && <Button variant="link" disabled={reopening} onClick={() => setDiscarding(true)}>{archivedOut ? "Open archived page" : "Load latest version"}</Button>}
+        {!signedOut && <Button variant="link" disabled={reopening || images.uploading} onClick={() => setDiscarding(true)}>{archivedOut ? "Open archived page" : "Load latest version"}</Button>}
       </div>
       <GovernanceError error={notReopened} />
     </div>}
     {((error && !waiting) || recovery) && <div className="flex flex-wrap items-center gap-2">
-      {(conflict || recovery) && <Button variant="secondary" disabled={recoveryMetadata === "loading"} onClick={compareChanges}>
+      {(conflict || recovery) && <Button variant="secondary" disabled={images.uploading || recoveryMetadata === "loading"} onClick={compareChanges}>
         {recovery ? "Preview draft" : "Compare changes"}
       </Button>}
       {downloadChanges}
     </div>}
     {((error && !waiting) || recovery) && resolved.title ? <p className="mb-3 text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading this draft to restore it accurately.</p> : null}
     {failed && <p role="status" className="mb-3 text-body-sm">Rendered editing is unavailable. You can continue in Markdown.</p>}
-    <div ref={pressArea} data-tab-stays="" onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {
+    <div ref={pressArea} data-tab-stays="" {...images.events} onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {
       composing.current = false;
       flushEditor();
       writer?.pause(!writable || !!recovery);
@@ -1053,10 +1071,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       ) : standIn)}
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
         {loaded && Editor && !failed && <Editor takeOpening={() => earlyParse.current?.()} caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} snapshotPending={pending.current} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} writtenTitle={resolved.title || "Untitled"}
+          onImageRejected={images.onImageRejected}
           transfer={{
             notify: showToast,
             sourceCurrent: id => !!writer && alive.current && authorization.current && !sourceRef.current &&
-              !composing.current && !pending.current && !writer.dirty && !writer.error && writer.revisionId === id,
+              !composing.current && !uploadFlight.current && !pending.current && !writer.dirty && !writer.error && writer.revisionId === id,
             saveSource: async expected => {
               // Restoring the pre-move editor state bypasses the edit listener.
               if (editor.current?.getMarkdown() !== expected || queue.current !== writer) throw new Error("The original page changed.");
@@ -1099,11 +1118,9 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       </Article>
       {(source || failed) && <textarea ref={sourceTextarea} aria-label="Markdown" value={content.markdown} disabled={!editable}
         spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Write in Markdown. Start with # to name the document."
-        onChange={event => {
-          change(withMarkdown(content, event.target.value));
-        }} className={MARKDOWN_SOURCE_FIELD} />}
+        onChange={event => applyMarkdown(event.target.value)} className={MARKDOWN_SOURCE_FIELD} />}
     </div>
-    {ready && !recovery && !failed && !source && (importing || (editable && !content.markdown)) && (
+    {ready && !recovery && !failed && !source && !images.uploading && (importing || (editable && !content.markdown)) && (
       // One quiet list under the prompt. Pulled out by the buttons' padding, so their icons stand on the text's edge.
       <div data-note-start="" className="-ml-3 flex flex-col items-start">
         {(importing || canImportInto(content)) && <ImportMarkdown onImport={importFile} />}
@@ -1140,9 +1157,10 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
-    editorActions={<AutosaveIndicator state={status} attention={attention} />}
+    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: images }}
     markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
+      {...titleEvents}
       onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
       onChange={event => { carriedTitle.current = null; change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) }); }}
       onKeyDown={event => {
@@ -1158,7 +1176,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>
       {personal && <ReadRevisionMarker workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} revisionId={savedRevision} opened={openedToRead} writing />}
-      {personal ? <OwnerReviewPanel arrival={reviewArrival} documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed} contentPending={dirty || !!recovery || source || failed || !ready}>{article}</OwnerReviewPanel> : article}
+      {personal ? <OwnerReviewPanel arrival={reviewArrival} documentId={detail.inspectorData.documentId} revisionId={savedRevision} markdown={content.markdown} sourceView={source || failed} prepareComment={prepareComment} commentAvailable={editable && ready && !recovery && !source && !failed && !images.uploading} contentPending={dirty || !!recovery || source || failed || !ready || images.uploading}>{article}</OwnerReviewPanel> : article}
       {backlinks}
     </div>
     {comparison && <RecoveryComparison documentId={detail.inspectorData.documentId} workspaceId={detail.inspectorData.workspaceId}

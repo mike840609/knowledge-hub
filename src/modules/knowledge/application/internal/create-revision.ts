@@ -6,7 +6,7 @@ import { uuidv7 } from "@/shared/ids/uuidv7";
 import type { parseMarkdown } from "@/shared/markdown/parse";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
-import { extractDocumentLinks } from "../../domain/document-links";
+import { extractRevisionReferences } from "../../domain/document-links";
 import { isRevisionContentUnchanged } from "../../domain/revision";
 import { assertDocumentUnlocked } from "../../domain/document-lock";
 import {
@@ -96,7 +96,9 @@ export async function createRevisionInTransaction(
     ...(input.saveMode ? { history: policy.history } : {}),
   });
   await repositories.documents.setCurrentRevision(document.id, revisionId, caller.identity.id);
-  await repositories.links.replaceForDocument({ documentId: document.id, revisionId, links: extractDocumentLinks(content.markdown, input.parse) });
+  const { links, imageIds } = extractRevisionReferences(content.markdown, input.parse);
+  await repositories.links.replaceForDocument({ documentId: document.id, revisionId, links });
+  if (imageIds.length) await repositories.imageReferences.attach(revisionId, source.id, caller.identity.id, imageIds);
   if (input.saveMode || current.history?.state === "WORKING") await repositories.revisions.pruneWorking(document.id);
   await repositories.documents.assertComplete(document.id);
   return { revisionId, revisionNo, changed: true, ...(input.saveMode ? { history: policy.history } : {}), ...(preservedRevision ? { preservedRevision } : {}) };

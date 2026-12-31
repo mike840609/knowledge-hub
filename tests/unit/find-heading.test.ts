@@ -6,6 +6,21 @@ import { findHeading } from "@/components/knowledge/use-active-heading";
 globalThis.CSS ??= { escape: (value: string) => value } as typeof CSS;
 afterEach(() => { document.body.innerHTML = ""; });
 
+it("uses the raw wikilink and image alt for a heading before decorations appear", () => {
+  document.body.innerHTML = '<div data-document-pane><div class="kh-editor"><h2><span data-kh-wiki-raw="[[Intro|Guide]]">Guide</span> <img alt="Chart"></h2><h2>Chart</h2></div></div>';
+  expect(findHeading("introguide-chart")).toBe(document.querySelector("h2"));
+  expect(findHeading("chart")).toBe(document.querySelectorAll("h2")[1]);
+});
+
+it("includes image alt text in editor headings, with the same duplicate numbering in a pane", () => {
+  document.body.innerHTML = '<div data-document-pane><div class="kh-editor"><h2>Results <img alt="Chart"></h2><h2>Results Chart</h2></div></div>';
+  const [first, second] = document.querySelectorAll("h2");
+  for (const scope of [undefined, document.querySelector("[data-document-pane]")]) {
+    expect(findHeading("results-chart", scope)).toBe(first);
+    expect(findHeading("results-chart-1", scope)).toBe(second);
+  }
+});
+
 it("finds a heading of the reader's article by its id", () => {
   document.body.innerHTML = `<div data-document-pane><article><h2 id="setup">Setup</h2></article></div>`;
   expect(findHeading("setup")?.textContent).toBe("Setup");

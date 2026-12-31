@@ -68,6 +68,17 @@ describe("googleGate", () => {
 
 const uuid = "0192f3a4-5b6c-7d8e-9f01-23456789abcd";
 
+it("only the token-scoped image route can pass the Google gate without a session", () => {
+  const image = `/s/token/assets/${uuid}`;
+  expect(isGooglePublicPath(image)).toBe(true);
+  expect(safeReturnTo(image)).toBe("/");
+  expect(isGooglePublicPath(`/s/${urlCode(uuid)}/assets/${uuid}`)).toBe(true);
+  for (const path of [`/api/assets/${uuid}`, `/api/shares/token/assets/${uuid}`, `/api/workspaces/${uuid}/images`, "/s/token/assets", image + "/extra"]) {
+    expect(isGooglePublicPath(path)).toBe(false);
+  }
+  expect(googleGate({ pathname: `/api/shares/token/assets/${uuid}`, search: "", hasSession: false })).toEqual({ kind: "unauthorized" });
+});
+
 // A folder link's page names the document it shows in `?d=`; a return to it keeps exactly that and nothing else (folder share spec §4).
 describe("returning to a shared folder page", () => {
   const accepted = ["/s/token", "/s/token/open", `/s/token?d=${uuid}`, `/s/token/open?d=${uuid}`];

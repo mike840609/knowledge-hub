@@ -470,7 +470,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   .kh-editor li.kh-block-in-range {
     @apply rounded-sm bg-kh-bg-selected;
   }
-  .kh-editor img:not([data-diagram]) {
+  .kh-editor img:not([data-diagram], .ProseMirror-separator) {
     @apply my-4 h-auto max-w-full rounded-md border border-kh-border;
   }
   /* The raw code a block opens for editing. Not the block shown in its place, which is the reader's

@@ -17,6 +17,7 @@ beforeEach(() => {
   // Registered again for every test: a mock is made once and then kept, so a second test would not hear of it.
   for (const name of modules) vi.doMock(`@/components/knowledge/${name}`, () => { fetched.push(name); return {}; });
   vi.doMock("next/navigation", () => ({ useRouter: () => ({ replace: () => {} }) }));
+  vi.doMock("@/components/ui/toast", () => ({ useToast: () => () => {} }));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); });
 

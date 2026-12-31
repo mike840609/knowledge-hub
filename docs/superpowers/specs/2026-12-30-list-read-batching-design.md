@@ -92,6 +92,8 @@ node and then its chain were two. A document has one node (`uq_tree_one_document
 - Nothing is lost with the transaction: sessions are READ COMMITTED, so its statements never shared a snapshot. What is new is that a
   discussion is read once for the whole answer. A mention written after that finds no comment there; it keeps its unread mark, and the
   next poll lists it.
+- A page opened through a share link keeps a transaction. The [note images design](2026-12-30-note-images-design.md) reads the link, what
+  it covers and what the page shows in one read-only snapshot, so that a link revoked meanwhile shows nothing newer.
 - The badges on a document page need which discussions have unread comments, and nothing else. They took it from the whole unread list,
   with every excerpt and share link in it. `GET /api/review-notifications/unread-threads` answers with the ids alone, for the signed-in
   owner, in one statement. `GET /api/review-notifications/unread` stays as it is; no page asks for it over HTTP any more.
@@ -126,8 +128,8 @@ Nothing is shared between two requests, and each application service still check
 - Every change to a Source's tree holds that Source's row `FOR UPDATE`, so what it reads of the tree after that cannot change under it.
   It needs the siblings of the place it writes to, the chain above it and one document's node. `tree.listChildren`, `tree.listChain` and
   `tree.findByDocumentId` read those in place of the whole tree. A folder sync has a draft of its own ("Folder sync").
-- A save reads the new text for its headings (their old addresses go on working) and for its links. `parseOnce` gives both the same
-  tree for the length of one save. A reader of it that changes the tree works on a copy, as `extractDocumentLinks` does.
+- A save reads the new text for its headings (their old addresses go on working), its links and the images it shows. `parseOnce` gives
+  them all the same tree for the length of one save. A reader of it that changes the tree works on a copy, as the one for links does.
 - Marking a document read takes one transaction instead of two, and reads neither the body of the document nor that of the revision.
 
 ### Folder sync

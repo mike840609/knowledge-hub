@@ -137,8 +137,13 @@ pass.
   grants read of the documents currently in that Source, re-derived per request;
   `?d=` is navigation only, and a Source page resolves links only to documents in
   that Source (`docs/superpowers/specs/2026-11-05-source-share-link-design.md`). The grant
-  has three narrow paths: anonymous current-document read via
-  `/s/:token` and `DocumentShareService.readShared`, and review-record access
+  covers anonymous current-document reads via `/s/:token` and
+  `DocumentShareService.readShared`. Its public image route
+  `/s/:token/assets/:assetId` calls `readSharedImage`. NAMED images use
+  `/api/shares/:token/assets/:assetId` and a trusted caller. Resolve the exact
+  document (one `d` for a folder or Source, none for a document), grant and
+  current revision's image reference in one snapshot. Never fall back to a
+  landing page or count an image request as a view. The grant also covers review-record access
   via `/api/share-review/*`: query reads require a live token only; writes additionally require a trusted caller;
   and recipient-owned saved-share access via `/api/saved-shares/*` and the
   personal workspace saved-shares list. Saved-share operations always require a
@@ -191,12 +196,13 @@ pass.
   Review access never grants Workspace membership, search, tree, history,
   MCP, Markdown edits or revision writes. Review responses include only
   validated current-revision selected-text fragments; hidden bodies and
-  outdated quotes are excluded. Exactly two entries serve content without a caller:
-  `readShared`, which serves the document, and `DocumentReviewService.queryForLink`,
+  outdated quotes are excluded. Three entries can serve content without a caller.
+  `readShared` serves the document and `readSharedImage` serves an image in it.
+  The third is `DocumentReviewService.queryForLink`,
   which serves the visible discussion and those fragments and, for each person a
   visible comment mentions, that person's `name`, `name_en` and `emp_id`
-  (`docs/superpowers/specs/2026-10-30-review-mention-highlight-design.md`). A third,
-  `readSharedTarget`, answers without one but serves no content: it judges the
+  (`docs/superpowers/specs/2026-10-30-review-mention-highlight-design.md`).
+  `readSharedTarget` answers without one but serves no content. It judges the
   link for `/s/:token/open` and names only the document id to open. That route
   establishes the caller first (a NAMED link needs one), so even a dead LINK
   token reaches sign-in before its 404

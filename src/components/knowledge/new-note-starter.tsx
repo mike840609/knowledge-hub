@@ -7,6 +7,8 @@ import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState }
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
+import { useRefusedFiles } from "./use-refused-files";
 import { DocumentPane } from "./document-pane";
 import { fetchDocumentEditor } from "./document-scripts";
 import { folderRefused } from "./folder-refused";
@@ -73,6 +75,8 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
   originHref?: string | null;
 }) {
   const router = useRouter();
+  const showToast = useToast();
+  const fieldEvents = useRefusedFiles(message => showToast({ message, tone: "danger", survivesNavigation: true }));
   const inspector = useContext(InspectorContext);
   /** The folder was refused: asking for it again could only be refused again. */
   const [folderGone, setFolderGone] = useState(false);
@@ -189,7 +193,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
         </div>
         <div className="kh-reading-column pb-3">
           <div className="h-8" />
-          <textarea ref={titleField} aria-label="Title" spellCheck={false} placeholder={UNTITLED} value={title} rows={1} maxLength={512}
+          <textarea ref={titleField} {...fieldEvents} aria-label="Title" spellCheck={false} placeholder={UNTITLED} value={title} rows={1} maxLength={512}
             onFocus={() => { entered.current = false; if (carry.current) carry.current.entered = false; }}
             onChange={event => {
               const next = composing ? event.target.value : readTitleField(event.target);
@@ -205,7 +209,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
           <div className="mt-1.5 h-4" />
         </div>
         <div className="kh-reading-column py-6">
-          <textarea ref={bodyField} aria-label="Content" spellCheck={false} placeholder="Write, or press / for commands" value={body} rows={4}
+          <textarea ref={bodyField} {...fieldEvents} aria-label="Content" spellCheck={false} placeholder="Write, or press / for commands" value={body} rows={4}
             onFocus={() => { entered.current = true; if (carry.current) carry.current.entered = true; }}
             onChange={event => {
               setBody(event.target.value);

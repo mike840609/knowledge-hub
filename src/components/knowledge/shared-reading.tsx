@@ -5,6 +5,7 @@ import { extractOutline } from "@/shared/markdown/outline";
 import { buttonClasses } from "@/components/ui/button";
 import { Timestamp } from "@/components/ui/timestamp";
 import { MarkdownRenderer } from "./markdown-renderer";
+import type { SharedImages } from "@/lib/note-images";
 import type { RenderedLinks } from "./rendered-links";
 import { SharedOutline } from "./shared-outline";
 
@@ -29,7 +30,7 @@ export function SharedByline({ sharedByName, updatedAt, expiresAt }: { sharedByN
  * document link's page and a folder page. `links` is what the page may link (a folder page's
  * in-folder links; a document link's page passes none); anything else reads as its text.
  */
-export function SharedReading({ document, links, contentId }: { document: SharedDocumentView; links?: RenderedLinks; contentId?: string }) {
+export function SharedReading({ document, links, sharedImages, contentId }: { document: SharedDocumentView; links?: RenderedLinks; sharedImages: SharedImages; contentId?: string }) {
   const outline = extractOutline(document.markdown);
   // Title, then who shared it, then the article — whether the title is this page's or the document's own `#` heading.
   const ownsTitle = contentOwnsTitle({ title: document.title, markdown: document.markdown, metadataTitle: document.metadata.title });
@@ -46,7 +47,7 @@ export function SharedReading({ document, links, contentId }: { document: Shared
           page's own <h1>, so the link never skips the title and byline. The article stays a direct
           child of the panel's reading column either way (its comment-marker gutter depends on that). */}
       <article id={ownsTitle ? contentId : undefined} tabIndex={ownsTitle && contentId ? -1 : undefined} data-review-document className={`kh-reading-column min-w-0 scroll-mt-14 pb-6 ${ownsTitle ? "pt-6" : "pt-3"} [&>div>:first-child]:mt-0`}>
-        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText afterTitle={ownsTitle ? byline : undefined} />
+        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText sharedImages={sharedImages} afterTitle={ownsTitle ? byline : undefined} />
       </article>
     </>
   );
