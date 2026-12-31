@@ -929,6 +929,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 @keyframes kh-fade-in {
   from { opacity: 0; }
 }
+/* The full graph arriving, once, as one picture: the compositor scales it and no node is redrawn
+   (2026-12-25-graph-motion-design.md §6). */
+@keyframes kh-graph-enter {
+  from { opacity: 0; transform: scale(0.96); }
+}
+.kh-graph-enter { animation: kh-graph-enter 300ms theme("transitionTimingFunction.out"); }
 .kh-pop-in { animation: kh-pop-in theme("transitionDuration.120") theme("transitionTimingFunction.out"); }
 /* Where a scale would fight the element's own placement (a surface already offset by a transform,
    or one pinned to a moving anchor), the surface takes the fade alone. */

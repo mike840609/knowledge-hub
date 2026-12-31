@@ -29,3 +29,11 @@ The node still follows the pointer, which is the reader's own movement. Let go, 
 ## 5. Tried and dropped
 
 Unfolding the graph from its middle when the page opens, as ctsai.dev does. On a real graph of 1000 nodes it ran at about two frames a second, so it was seen as a stall and not as motion.
+
+## 6. The graph arriving
+
+Added 2026-12-27. When the full graph opens it fades in and grows from 96% to its size, once, in 300ms, and is then still. The whole drawing moves as one picture: no node is moved, so §2 holds and the cost in §5 does not return. Changing a filter does not replay it. With reduced motion the global rule shows the graph at once. The small graph in the inspector does not have it.
+
+Label size is measured from the frame around the drawing, because the drawing itself is still growing when it is first measured.
+
+Measured in headed Chromium at 2x on 1000 nodes, eight openings with it and eight without: click to graph took 328 to 385ms with it and 329 to 385ms without, and the first 300ms held 17 to 20 frames either way. These count the page's own frames, not what the GPU presented.

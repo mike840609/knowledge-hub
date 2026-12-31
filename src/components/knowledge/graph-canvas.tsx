@@ -174,15 +174,16 @@ export function GraphCanvas({
   // How many screen pixels one unit of the drawing is, for label size. Measured
   // after mount, so the server render has no labels rather than wrong-sized ones.
   useEffect(() => {
-    const svg = svgRef.current;
-    if (!svg) return;
+    // The frame, which the drawing fills: the drawing itself is still growing into place when this first runs.
+    const box = frameRef.current;
+    if (!box) return;
     const measure = () => {
-      const rect = svg.getBoundingClientRect();
+      const rect = box.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) setPxPerUnit(Math.min(rect.width / data.width, rect.height / height));
     };
     measure();
     const observer = new ResizeObserver(measure);
-    observer.observe(svg);
+    observer.observe(box);
     return () => observer.disconnect();
   }, [data.width, height]);
 
@@ -628,7 +629,7 @@ export function GraphCanvas({
         preserveAspectRatio="xMidYMid meet"
         role="group"
         aria-label={ariaLabel}
-        className={`h-full w-full select-none ${interactive ? "cursor-grab touch-none active:cursor-grabbing" : ""}`}
+        className={`h-full w-full select-none ${interactive ? "kh-graph-enter cursor-grab touch-none active:cursor-grabbing" : ""}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
