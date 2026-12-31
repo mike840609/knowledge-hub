@@ -17,6 +17,7 @@ scripts/**
 !scripts/db/
 scripts/db/**
 !scripts/db/migrate.ts
+!scripts/db/reindex-document-links.ts
 !tools/
 tools/**
 !tools/knowledge-hub/

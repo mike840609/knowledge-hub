@@ -2,7 +2,7 @@
 
 [English](self-hosting.md) · [繁體中文](self-hosting.zh-TW.md) · [Docker 安裝](../deployment.zh-TW.md#docker-compose)
 
-請在[自架版 Compose](../../compose.self-hosted.yaml) 使用的專案根目錄操作，全程維持相同的 Compose 專案名稱和設定。指令只處理這套自架資料庫。沒有 Make 時，可直接執行 `bash scripts/self-host-ops.sh doctor`，或把最後一個參數換成 `backup`、`restore 目錄`、`upgrade`。
+請在[自架版 Compose](../../compose.self-hosted.yaml) 使用的專案根目錄操作，全程維持相同的 Compose 專案名稱和設定。指令只處理這套自架資料庫。沒有 Make 時，可直接執行 `bash scripts/self-host-ops.sh doctor`，或把最後一個參數換成 `backup`、`restore 目錄`、`reindex-links`、`upgrade`。
 
 ## 檢查服務
 
@@ -42,11 +42,21 @@ make doctor
 
 抽查筆記、版本歷史與搜尋，確認復原前保留原始磁碟區。備份後才撤銷的分享連結或權杖需要再次撤銷。切換服務前停止舊站寫入，並確認如何處理備份後的變更。後續啟動請沿用復原專案的名稱及設定。
 
+## 修復連結索引
+
+```bash
+make reindex-links
+```
+
+連結索引是衍生資料，抽取規則更新後舊資料列會過期。此指令會在執行中的應用容器內以 `node /app/reindex.mjs` 執行，並使用容器設定的私有資料庫；不會在主機公開資料庫連接埠。請勿對 Compose 安裝使用僅供本機開發的 `make db-reindex-links`。修復可重複執行，中斷時保留已完成的文件，也可在應用提供流量時安全重跑。失敗時會以非零狀態結束並印出錯誤，未修復的文件維持 stale 直到再次執行。
+
+`make upgrade` 會在新版應用健康後自動執行此修復。若直接執行 `bash scripts/self-host.sh up --build` 或 `bash scripts/self-host.sh up --no-build --pull never` 升級，請先確認新版健康，再手動執行 `make reindex-links`，完成後才視為升級結束。若修復失敗，已升級的應用會繼續執行：排除錯誤後重跑 `make reindex-links`，切勿回滾應用或降級已遷移的資料庫。
+
 ## 升級與回復舊版
 
 1. 記下目前的映像或 commit。執行 `make doctor` 和 `make backup`，並將備份另存到主機以外。閱讀[版本紀錄](../../CHANGELOG.md)中的遷移要求。
 2. 切換至目標版本。如使用遠端映像，將 `KH_IMAGE` 改為已發布的 commit 標籤。請保留原有資料庫憑證。
-3. 執行 `make upgrade`。指令會檢查現行服務、建置或拉取映像、停止舊應用、再次備份，接著啟動新版、執行遷移並檢查服務。後半段需要安排停機時間。資料庫引擎維持原版本。
-4. 若啟動或遷移失敗，請檢查紀錄。不要清空遷移紀錄，或讓舊版應用直接連上部分遷移的資料庫。依照上方流程，以舊版應用和升級前備份在新專案復原，驗證後才切回。
+3. 執行 `make upgrade`。指令會檢查現行服務、建置或拉取映像、停止舊應用、再次備份、啟動新版並執行遷移、等待健康、修復過期的連結索引資料列，最後檢查服務。後半段需要安排停機時間。資料庫引擎維持原版本。
+4. 若啟動、遷移或連結索引修復失敗，請檢查紀錄。修復失敗時新版應用會繼續執行；排除原因後重跑 `make reindex-links`。不要清空遷移紀錄、回滾，或讓舊版應用直接連上部分遷移的資料庫。依照上方流程，以舊版應用和升級前備份在新專案復原，驗證後才切回。
 
 復原時請勿執行 `make db-reset` 或 `docker compose down -v`。

@@ -30,6 +30,19 @@ On Vercel the production build runs steps 1 and 2 itself, in that order, after a
 (`scripts/vercel-build.mjs`; `KM_REINDEX_ON_BUILD=0` turns step 2 off). A failed step 2 warns and
 does not block the release; run it by hand then
 ([deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)).
+In the production build log, verify the repair ran by seeing `vercel-build: repairing the link index.`
+followed by `Link index up to date: N document(s) indexed, 0 skipped.`. A run that ends with
+`link index repair did not finish` or `failed and still stale` is not a successful repair; run
+`KM_DB_URL="<direct URL>" npm run db:reindex-document-links` by hand and confirm it exits 0 and
+reports `Link index up to date: ...`; rerun it after fixing any error.
+
+For a self-hosted Compose installation, `make upgrade` runs the bundled repair CLI inside the app
+container after the new app is healthy. If you upgrade directly with `bash scripts/self-host.sh up`
+instead of `make upgrade`, run `make reindex-links` manually once the new app is healthy. Do not use
+the development `make db-reindex-links` target against self-hosted Compose; see
+[Back up, recover and upgrade a single-operator installation](self-hosting.md#repair-the-link-index).
+A manual repair succeeded only when it exits 0 and prints `Link index up to date: ...` with no
+`failed and still stale` count; rerun it after fixing any reported error.
 
 Steps 1 and 2 can run before the new release is deployed; the old release
 neither reads nor writes the tables, so documents saved by it in that window
@@ -72,7 +85,9 @@ Bump `LINK_EXTRACTOR_VERSION` in
 `src/modules/knowledge/domain/document-links.ts` in the same change. Every
 existing row then reads as stale, and the same script brings them up to date.
 Run the repair script in the same release window as the deploy, not as a later
-cleanup; on Vercel the production build does this. A document the old release
+cleanup; on Vercel the production build does this, and on self-hosted Compose
+`make upgrade` does it after the new app is healthy (direct `self-host.sh up`
+installs must run `make reindex-links` manually). A document the old release
 saves between the repair and promotion is stale again until its next save, the
 next deploy or a manual run. Version 2 (a toggle list's title link) is the first bump that makes
 every document stale, not only those with a title link; until it has run, the UI

@@ -8,6 +8,8 @@ on:
       - compose.self-hosted.yaml
       - scripts/self-host*.sh
       - scripts/test/self-host*
+      - scripts/db/reindex-document-links.ts
+      - Makefile
       - .github/workflows/container.yml
       - next.config.ts
       - package*.json
@@ -56,6 +58,8 @@ jobs:
           KH_COMPACT_URLS_ENABLED=false node scripts/test/self-host.mjs "$path"
           bash scripts/self-host.sh up --no-build --pull never
           node scripts/test/self-host.mjs "$path"
+      - name: Repair stale link rows with the bundled self-host CLI
+        run: node scripts/test/self-host-reindex.mjs
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)
