@@ -44,9 +44,12 @@ the development `make db-reindex-links` target against self-hosted Compose; see
 A manual repair succeeded only when it exits 0 and prints `Link index up to date: ...` with no
 `failed and still stale` count; rerun it after fixing any reported error.
 
-Steps 1 and 2 can run before the new release is deployed; the old release
-neither reads nor writes the tables, so documents saved by it in that window
-are simply found stale by the next pass.
+On the first rollout, before any release reads the index, steps 1 and 2 can
+run before the new release is deployed; a release that predates the tables
+neither reads nor writes them, so documents saved by it in that window are
+simply found stale by the next pass. For a later `LINK_EXTRACTOR_VERSION` bump
+the old release does read and write the tables under the old version; see
+[When the extraction rules change](#when-the-extraction-rules-change).
 
 ## The repair script
 
@@ -87,10 +90,31 @@ existing row then reads as stale, and the same script brings them up to date.
 Run the repair script in the same release window as the deploy, not as a later
 cleanup; on Vercel the production build does this, and on self-hosted Compose
 `make upgrade` does it after the new app is healthy (direct `self-host.sh up`
-installs must run `make reindex-links` manually). A document the old release
-saves between the repair and promotion is stale again until its next save, the
-next deploy or a manual run. Version 2 (a toggle list's title link) is the first bump that makes
-every document stale, not only those with a title link; until it has run, the UI
+installs must run `make reindex-links` manually).
+
+During the overlap between the old and new runtimes:
+
+- Old readers only accept rows at the old version. Rows the prepromotion repair
+  has already rewritten with the new version are temporarily excluded by those
+  old readers (shown as stale/updating), until the new release is active.
+- Old writers stamp saved documents with the old version and old extraction
+  rules. A save by an old writer after the prepromotion repair can therefore
+  make a row stale again between that repair and activation.
+
+After promotion, wait for old writers to drain, then verify with the new
+runtime's CLI from the same release (`make reindex-links`, or
+`node /app/reindex.mjs` inside the self-hosted app container; on Vercel run the
+release's `npm run db:reindex-document-links` with `KM_DB_URL`). A successful
+check prints `Link index up to date: ...` and no `failed and still stale`
+count. If it indexes documents, the earlier repair was incomplete or old writers
+made rows stale again; repeat the check after draining them until it reports
+`0 document(s) indexed` with nothing stale. The Vercel build-time repair keeps
+its existing nonblocking policy: a failed build repair warns and does not block
+the release, so use the post-promotion check to find and repair anything left
+stale.
+
+Version 2 (a toggle list's title link) is the first bump that makes every
+document stale, not only those with a title link; until it has run, the UI
 says "Link index is updating (N documents)" rather than showing an empty list as
 a fact (`docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md`,
 decision 5).
@@ -104,8 +128,11 @@ its document shows as stale — but it is still a defect.
 
 ## Rollback
 
-Drop nothing. Older releases ignore the tables, and the repair script is safe to
-run again after a later release. If the tables must go, they hold no data that
+Drop nothing. Releases before migration 012 ignore the tables. Releases that
+read the index exclude rows at a different extractor version; if rolling back
+to a compatible application, use that release’s repair script. Follow database
+migration recovery instructions and never point an incompatible old binary
+at a migrated schema. If the tables must go, they hold no data that
 cannot be regenerated: `DROP TABLE knowledge_document_links; DROP TABLE
 knowledge_link_index;` (in that order) and remove version 12 from
 `schema_migrations`.

@@ -54,26 +54,28 @@ const WIKI_LINK = /(?<!!)\[\[([^[\]\n]+?)\]\]/g;
 const URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 /**
  * A necessary condition, checked before the (costly) parse: a link to another
- * document needs `[[`, or a URL that ends in a Markdown extension. Parsing is
- * about 1.7 ms per KB and most of an extraction's cost, and a document with
- * neither cannot have a link, so it skips the parse altogether. Deliberately a
- * superset — `.md` also matches `.mdx`, `%2e` and `.%6d` catch an escaped dot or
- * letter that `decodeURI` would undo, and an HTML character reference or
- * percent escape can spell any character of `.md`/`.markdown` (the parser
- * decodes references before `parseDocumentHref` tests the extension) — because
- * a false positive only costs a parse, while a false negative would be a link
+ * document needs `[[`, a URL that ends in a Markdown extension, or a link with
+ * an HTML character reference or percent escape that the parser decodes into
+ * one. Parsing is about 1.7 ms per KB and most of an extraction's cost, so a
+ * document with no hint at all skips the parse.
+ *
+ * Deliberately a superset: the fast literal shortcut keeps the original
+ * `/\[\[|\.md|\.markdown/i` check, and otherwise a valid entity or percent
+ * escape only counts beside a literal `[` or the exact `<a href=` context the
+ * toggle-summary reader needs. This can parse a false positive (prose with an
+ * entity and a bracket), while still skipping ordinary prose with entities or
+ * percent signs, and it catches mixed forms such as `b&#37;2Emd` (CommonMark
+ * decodes the entity first and `parseDocumentHref` decodes the percent escape
+ * next). A false positive only costs a parse; a false negative would be a link
  * the index never sees.
  */
-const HTML_CHARACTER_REFERENCE = String.raw`&(?:#[0-9]{1,7}|#[xX][0-9a-f]{1,6}|[a-z][a-z0-9]{0,30});`;
-const ENCODED_URL_CHARACTER = String.raw`(?:%[0-9a-f]{2}|${HTML_CHARACTER_REFERENCE})`;
-const encodedExtension = (extension: string) =>
-  `(?:\\.|${ENCODED_URL_CHARACTER})` +
-  [...extension].map((letter) => `(?:${letter}|${ENCODED_URL_CHARACTER})`).join("");
-const MARKDOWN_EXTENSION = `${encodedExtension("md")}|${encodedExtension("markdown")}`;
-export const MAY_LINK_TO_A_DOCUMENT = new RegExp(
-  String.raw`\[\[|\.md|\.markdown|%2e|\.%[46]d|${MARKDOWN_EXTENSION}`,
-  "i",
-);
+const LITERAL_LINK_HINT = /\[\[|\.md|\.markdown/i;
+const ENCODED_CHARACTER_INDICATOR = /&(?:#[0-9]{1,7}|#[xX][0-9a-f]{1,6}|[a-z][a-z0-9]{0,30});|%[0-9a-f]{2}/i;
+export function mayLinkToADocument(markdown: string): boolean {
+  if (LITERAL_LINK_HINT.test(markdown)) return true;
+  if (!markdown.includes("[") && !markdown.includes("<a href=")) return false;
+  return ENCODED_CHARACTER_INDICATOR.test(markdown);
+}
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
 
 function truncate(value: string, maxCodePoints: number): string {
@@ -232,7 +234,7 @@ function collect(markdown: string, tree: Root, images?: Set<string>): Found[] {
   });
   // An image can require parsing a document the versioned link extractor
   // would skip. Use its same candidate rule when saving and reindexing.
-  if (images && !MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
+  if (images && !mayLinkToADocument(markdown)) return [];
 
   const addPathLink = (node: Link | LinkReference, url: string) => {
     const parsed = parseDocumentHref(url);
@@ -301,7 +303,7 @@ function collect(markdown: string, tree: Root, images?: Set<string>): Found[] {
  * a reader sees as a link.
  */
 export function extractDocumentLinks(markdown: string, readTree?: typeof parseMarkdown): ExtractedLink[] {
-  if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
+  if (!mayLinkToADocument(markdown)) return [];
   return extractReferences(markdown, readTree);
 }
 

@@ -103,9 +103,9 @@ describe("db:reindex-document-links (graph spec §7.4)", () => {
     expect(Number(rows[0].extractor_version)).toBe(LINK_EXTRACTOR_VERSION);
   });
 
-  it("repairs a version-2 row that missed an entity-encoded Markdown link, then stays idempotent", async () => {
+  it.each(["notes/b&#46;md#top", "notes/b&#37;2Emd#top", "notes/b.m%6&#52;#top"])("repairs a version-2 row that missed %s, then stays idempotent", async (href) => {
     const scope = await setupLinkScope(pool);
-    const { documentId, revisionId } = await hubDocument(pool, scope, "Encoded link", "See [note](notes/b&#46;md#top).");
+    const { documentId, revisionId } = await hubDocument(pool, scope, "Encoded link", `See [note](${href}).`);
     // Under extractor version 2 the prefilter skipped this document and stored no edge.
     await pool.query("DELETE FROM knowledge_document_links WHERE document_id = ?", [documentId]);
     await pool.query("UPDATE knowledge_link_index SET extractor_version = 2, link_count = 0 WHERE document_id = ?", [documentId]);

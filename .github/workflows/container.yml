@@ -9,6 +9,8 @@ on:
       - scripts/self-host*.sh
       - scripts/test/self-host*
       - scripts/db/reindex-document-links.ts
+      - src/modules/knowledge/domain/document-links.ts
+      - src/infrastructure/database/mariadb/repositories/document-links.ts
       - Makefile
       - .github/workflows/container.yml
       - next.config.ts
@@ -81,7 +83,9 @@ jobs:
             node scripts/test/self-host.mjs "$path"
             if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
             grep -F 'no app container' error.log
+            reindex_document=$(node scripts/test/self-host-reindex.mjs --prepare)
             KH_IMAGE=knowledge-hub:local make upgrade
+            node scripts/test/self-host-reindex.mjs --verify "$reindex_document"
             node scripts/test/self-host.mjs "$path"
           )
           node scripts/test/self-host.mjs "$path"

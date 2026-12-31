@@ -45,10 +45,32 @@ describe("self-hosted link index repair", () => {
       workflow.indexOf("Exercise backup, safe recovery and upgrade on disposable data"),
     );
     const script = read("scripts/test/self-host-reindex.mjs");
-    expect(script).toContain("See [note](notes/b&#46;md#top).");
+    expect(script).toContain("See [note](notes/b&#37;2Emd#top).");
     expect(script).toContain("extractor_version = 2, link_count = 0");
     expect(script).toContain("0\\tPATH\\tnotes/b.md\\ttop\\tnote\\t1");
     expect(script).toContain("indexed, 0 skipped");
+    expect(script).toContain("async function manualRepair()");
+  });
+
+  it("prepares an independently stale document and verifies upgrade repairs it automatically", () => {
+    const workflow = read(".github/workflows/container.yml");
+    const lines = workflow.split("\n");
+    const upgradeLine = lines.findIndex((line) => line.trim() === "KH_IMAGE=knowledge-hub:local make upgrade");
+    expect(upgradeLine).toBeGreaterThan(-1);
+    expect(lines[upgradeLine - 1]?.trim()).toBe("reindex_document=$(node scripts/test/self-host-reindex.mjs --prepare)");
+    expect(lines[upgradeLine + 1]?.trim()).toBe('node scripts/test/self-host-reindex.mjs --verify "$reindex_document"');
+
+    const restoredStart = workflow.indexOf("export COMPOSE_PROJECT_NAME=kh-restore-test");
+    const upgradeAt = workflow.indexOf("KH_IMAGE=knowledge-hub:local make upgrade", restoredStart);
+    expect(restoredStart).toBeGreaterThan(-1);
+    expect(upgradeAt).toBeGreaterThan(restoredStart);
+    expect(workflow.slice(restoredStart, upgradeAt)).not.toContain("make reindex-links");
+
+    const script = read("scripts/test/self-host-reindex.mjs");
+    expect(script).toContain("--prepare");
+    expect(script).toContain("--verify");
+    expect(script).toMatch(/mode === "--prepare"\) \{\n  const documentId = await prepareStaleDocument\(\);\n  console\.log\(documentId\);\n\}/);
+    expect(script).toContain("verifyRepaired(documentIdArg)");
   });
 
   it("documents the self-hosted and Vercel operator paths in both languages", () => {

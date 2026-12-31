@@ -3,8 +3,8 @@ import { LINK_MARKDOWN_FIXTURES, linkFixture } from "../fixtures/link-markdown";
 import {
   extractDocumentLinks,
   extractRevisionReferences,
-  MAY_LINK_TO_A_DOCUMENT,
   MAX_LINKS_PER_DOCUMENT,
+  mayLinkToADocument,
   parseDocumentHref,
   parseWikiLinkBody,
 } from "@/modules/knowledge/domain/document-links";
@@ -139,12 +139,52 @@ describe("extractDocumentLinks", () => {
       }
     });
 
+    it("finds Markdown extensions that mix HTML references and percent escapes", () => {
+      for (const markdown of [
+        "[a](b&#37;2Emd)",
+        "[a](b%&#50;Emd)",
+        "[a](b.&#37;6Dd)",
+        "[a](b&#37;&#50;&#69;md)",
+      ]) {
+        expect(mayLinkToADocument(markdown), markdown).toBe(true);
+        expect(links(markdown), markdown).toEqual([
+          { kind: "PATH", target: "b.md", fragment: null, display: "a" },
+        ]);
+      }
+    });
+
+    it("finds encoded extensions after escaped percents", () => {
+      for (const [markdown, target] of [
+        ["[a](100%25%2Emd#top)", "100%.md"],
+        ["[a](100&#37;.md#top)", "100%.md"],
+        ["[a](100&#37;2Emd#top)", "100.md"],
+      ]) {
+        expect(mayLinkToADocument(markdown), markdown).toBe(true);
+        expect(links(markdown), markdown).toEqual([
+          { kind: "PATH", target, fragment: "top", display: "a" },
+        ]);
+      }
+    });
+
+    it("finds encoded Markdown extensions in link references", () => {
+      for (const [markdown, target] of [
+        ["[a][r]\n\n[r]: notes/b&#37;2Emd#top", "notes/b.md"],
+        ["[a][r]\n\n[r]: notes/b&#46;md#top", "notes/b.md"],
+      ]) {
+        expect(mayLinkToADocument(markdown), markdown).toBe(true);
+        expect(links(markdown), markdown).toEqual([
+          { kind: "PATH", target, fragment: "top", display: "a" },
+        ]);
+      }
+    });
+
     it("uses the same entity-aware candidate rule for saved revision references", () => {
       for (const markdown of [
         "See [note](notes/b&#46;md#top).",
         "See [note](notes/b&period;&#x6E;ote&#46;md#top).",
         "![pic](pic.png) See [note](notes/b&#x2E;md#top).",
         "![pic](pic.png) See [note](notes/b.m%64#top).",
+        "![pic](pic.png) See [note](notes/b&#37;2Emd#top).",
       ]) {
         expect(revisionLinks(markdown), markdown).toEqual(links(markdown));
         expect(revisionLinks(markdown), markdown).not.toEqual([]);
@@ -152,17 +192,35 @@ describe("extractDocumentLinks", () => {
       }
     });
 
+    it("finds the link and image of a revision with an encoded link and a managed image", () => {
+      const image = "0199f000-0000-7000-8000-000000000011";
+      const markdown = `![pic](/api/assets/${image}) See [note](notes/b&#37;2Emd#top).`;
+      const { links: found, imageIds } = extractRevisionReferences(markdown);
+      expect(found.map(({ kind, target, fragment, display }) => ({ kind, target, fragment, display }))).toEqual([
+        { kind: "PATH", target: "notes/b.md", fragment: "top", display: "note" },
+      ]);
+      expect(found).toEqual(extractDocumentLinks(markdown));
+      expect(imageIds).toEqual([image]);
+    });
+
     it("never creates edges for code, images, embeds, external targets or non-Markdown destinations", () => {
       for (const markdown of [
         "See [note](notes/b&#46;png).",
+        "See [note](notes/b&#37;2Epng).",
         "See [note](notes/b&#46md).",
         "See [note](notes/b&amp;md).",
         "See `[note](notes/b&#46;md)`.",
+        "See `[note](notes/b&#37;2Emd)`.",
         "```\n[note](notes/b&#46;md)\n```",
+        "```\n[note](notes/b&#37;2Emd)\n```",
         "![pic](notes/b&#46;md)",
+        "![pic](notes/b&#37;2Emd)",
         "![[notes/b&#46;md]]",
+        "![[notes/b&#37;2Emd]]",
         "See [site](https://example.com/b&#46;md).",
+        "See [site](https://example.com/b&#37;2Emd).",
         "See [site](//example.com/b&#46;md).",
+        "See [site](//example.com/b&#37;2Emd).",
         "See [anchor](&#35;top).",
       ]) {
         expect(links(markdown), markdown).toEqual([]);
@@ -174,14 +232,21 @@ describe("extractDocumentLinks", () => {
       expect(extractDocumentLinks("# Title\n\n- [ ] a task\n- [x] done\n\n[site](https://example.com) and [pic](a.png) and `code`.")).toEqual([]);
     });
 
-    it("does not widen the candidate check to ordinary ampersands or percent signs", () => {
+    it("does not widen the candidate check to ordinary prose with ampersands or percent signs", () => {
       for (const markdown of [
         "R&D and 100% done.",
         "A &amp; B &period; not a link %20",
         "Cost is $5 &mdash; cheap.",
       ]) {
-        expect(MAY_LINK_TO_A_DOCUMENT.test(markdown), markdown).toBe(false);
+        expect(mayLinkToADocument(markdown), markdown).toBe(false);
+        expect(extractDocumentLinks(markdown), markdown).toEqual([]);
       }
+    });
+
+    it("may parse prose with a bracket and an entity, but still finds no edge", () => {
+      const markdown = "[not a link] A &amp; B";
+      expect(mayLinkToADocument(markdown)).toBe(true);
+      expect(extractDocumentLinks(markdown)).toEqual([]);
     });
   });
 
@@ -244,7 +309,7 @@ describe("a link in a toggle list's summary", () => {
   it("does not make an edge of an external address, an unsafe scheme, or a protocol-relative one", () => {
     for (const href of ["https://example.com", "javascript:alert(1)", "//evil.example/x"]) {
       // A `.md` link in the same document puts the parse (and the wiki walk) on the path that would read
-      // the summary's raw HTML; without it `MAY_LINK_TO_A_DOCUMENT` skips the parse and the assertion is vacuous.
+      // the summary's raw HTML; without it `mayLinkToADocument` skips the parse and the assertion is vacuous.
       const markdown = `<details open>\n<summary>See <a href="${href}">words</a></summary>\n\nBody [other](other.md)\n\n</details>\n`;
       expect(linksAt(markdown).map(({ target }) => target), href).toEqual(["other.md"]);
     }

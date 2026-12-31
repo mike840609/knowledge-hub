@@ -47,3 +47,12 @@ it("falls back in time for paragraph actions when worker startup stalls", async 
   expect(await job).toContain("Page");
   expect(terminate).toHaveBeenCalledOnce();
 });
+
+it("keeps the editor link signature for mixed entity and percent encoded extensions", async () => {
+  vi.useFakeTimers();
+  const signal = new AbortController().signal;
+  const plain = await savedLinks("[other](notes/b.md#top)", signal);
+  expect(plain).toContain("notes/b.md");
+  expect(await savedLinks("[other](notes/b&#37;2Emd#top)", signal)).toEqual(plain);
+  expect(await savedLinks("[other](notes/b%&#50;Emd#top)", signal)).toEqual(plain);
+});

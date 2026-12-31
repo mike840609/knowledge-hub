@@ -20,7 +20,11 @@ Migration 012 新增 `knowledge_link_index` 與 `knowledge_document_links` 兩�
 
 在 Vercel 上，production build 會在 build 成功後依序自行執行步驟 1、2（`scripts/vercel-build.mjs`；`KM_REINDEX_ON_BUILD=0` 可關閉步驟 2）。步驟 2 失敗只會警告、不會阻擋發布，此時請手動執行（[deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)）。
 
-步驟 1、2 可在部署新版前執行。舊版不讀寫這些表，因此在此期間由舊版儲存的文件，會在下一次修復時被判為 stale。
+請在 production build log 確認出現 `vercel-build: repairing the link index.`，接著顯示 `Link index up to date: N document(s) indexed, 0 skipped.`。出現 `link index repair did not finish` 或 `failed and still stale` 不代表修復完成；排除錯誤後使用該發布版本在安全的環境中設定 `KM_DB_URL="<direct URL>"`，執行 `npm run db:reindex-document-links`，確認結束狀態為 0。
+
+自架 Compose 請執行 `make upgrade`：新版應用健康後，會在應用容器內執行連結索引修復。若直接使用 `bash scripts/self-host.sh up` 升級，請在新版健康後手動執行 `make reindex-links`；不要對 Compose 安裝使用本機開發的 `make db-reindex-links`。請參閱[單人自架的備份、復原與升級](self-hosting.zh-TW.md#修復連結索引)。修復指令須以 0 結束、顯示 `Link index up to date: ...`，且無 `failed and still stale`，才算成功。
+
+初次上線 migration 012 時，步驟 1、2 可在部署新版前執行，因為 migration 012 之前的版本不讀寫這些表；抽取規則版本更新時則有下方說明的版本過渡時段。
 
 ## 修復腳本
 
@@ -39,7 +43,9 @@ Backlinks 與 graph 只讀**有效** index rows。腳本執行前，缺少索引
 
 ## 抽取規則變更
 
-同一變更需增加 `src/modules/knowledge/domain/document-links.ts` 的 `LINK_EXTRACTOR_VERSION`。所有既有 rows 會讀為 stale，再由同一腳本更新。請在部署的同一發布時段執行，不要留作事後清理；在 Vercel 上由 production build 執行。修復與 promotion 之間由舊版儲存的文件會再次成為 stale，直到下次儲存、下次部署或手動執行。
+同一變更需增加 `src/modules/knowledge/domain/document-links.ts` 的 `LINK_EXTRACTOR_VERSION`。所有舊版本 rows 會被新版讀為 stale，再由同一腳本更新。請在部署的同一發布時段執行，不要留作事後清理；Vercel 由 production build 執行，自架 Compose 由 `make upgrade` 在新版健康後執行（直接以 `self-host.sh up` 升級則須手動執行 `make reindex-links`）。
+
+Vercel 在 promotion 前重建的新版索引，可能暫時被仍提供流量的舊版讀為 stale；舊版在修復與 promotion 之間儲存的文件也可能再次寫入舊版索引。待新版啟用、舊版 writers 停止後，使用同一發布版本重跑修復並確認成功，必要時再重跑，直到沒有 stale rows。此過渡只影響衍生索引，不影響文件內容或存取權。
 
 ## 新增寫入 revision 的路徑
 
@@ -47,4 +53,4 @@ Backlinks 與 graph 只讀**有效** index rows。腳本執行前，缺少索引
 
 ## 回滾
 
-不需刪表。舊版忽略這些表，後續新版仍可安全重跑修復腳本。若必須移除，所有資料皆可重建：依序執行 `DROP TABLE knowledge_document_links; DROP TABLE knowledge_link_index;`，並從 `schema_migrations` 移除 version 12。
+不需刪表。Migration 012 之前的版本忽略這些表；已使用索引的舊版會排除不同規則版本的資料列，若回滾應用需對實際啟用的版本執行其修復腳本。資料庫 migration 回滾請遵守部署手冊，不要讓舊版應用直接連上不相容的 schema。若必須移除，所有資料皆可重建：依序執行 `DROP TABLE knowledge_document_links; DROP TABLE knowledge_link_index;`，並從 `schema_migrations` 移除 version 12。
