@@ -3,14 +3,12 @@ import { expect, test, type Page } from "./fixtures/test";
 import { chooseDisplay } from "./fixtures/select-menu";
 import { expectBrowserMenu } from "./fixtures/context-menu";
 import { openPalette } from "./fixtures/palette";
-import { showMarkdown } from "./composer-helpers";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 
 /**
  * Creates documents in the E2E user's own My Space, and the specs share one
  * database and run in file-name order. phase2.5-routing.spec.ts asserts that a
- * fresh My Space is empty, so this file must sort after it — which is why it is
- * named `reading-…` and not `document-…`. share-link.spec.ts relies on the same
- * ordering for the same reason.
+ * fresh My Space is empty, so this file must sort after it.
  */
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURE_IDS (Playwright cannot resolve `@/` aliases).
@@ -19,19 +17,14 @@ const RESTRICTED_WORKSPACE = "0199f110-0000-7000-8000-000000000003";
 // Same budget and reasoning as phase5-authoring.spec.ts.
 const ROUND_TRIP = { timeout: 15_000 };
 
-async function createMySpaceDocument(page: Page, title: string, body: string): Promise<{ workspaceId: string; url: string; documentId: string }> {
-  await page.goto("/");
-  await page.waitForURL(/\/w\/[^/]+\/home/);
-  const workspaceId = new URL(page.url()).pathname.split("/")[2];
-  await page.goto(`/w/${workspaceId}/knowledge/new?compose`);
-  // The composer opens in rendered editing; exact Markdown is typed in its source view (composer-helpers).
-  const form = page.locator("main");
-  await form.getByLabel("Title", { exact: true }).fill(title);
-  await (await showMarkdown(form)).fill(body);
-  await expect(page.getByRole("button", { name: "Create document", exact: true })).toBeEnabled(ROUND_TRIP);
-  await page.getByRole("button", { name: "Create document", exact: true }).click();
-  await expect(page.locator("article").first()).toBeVisible(ROUND_TRIP);
-  return { workspaceId, url: page.url(), documentId: new URL(page.url()).pathname.split("/").at(-1)! };
+// Use the normal write and link-indexing path without loading the editor
+// three times before the graph assertions start.
+async function createMySpaceDocument(page: Page, title: string, markdown: string) {
+  const workspaceId = await personalWorkspaceId(page);
+  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title, markdown } });
+  expect(response.ok()).toBe(true);
+  const doc = await response.json() as { sourceId: string; documentId: string };
+  return { workspaceId, url: mySpacePaths(workspaceId).document(doc), documentId: doc.documentId };
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
