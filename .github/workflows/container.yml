@@ -8,6 +8,10 @@ on:
       - compose.self-hosted.yaml
       - scripts/self-host*.sh
       - scripts/test/self-host*
+      - scripts/db/reindex-document-links.ts
+      - src/modules/knowledge/domain/document-links.ts
+      - src/infrastructure/database/mariadb/repositories/document-links.ts
+      - Makefile
       - .github/workflows/container.yml
       - next.config.ts
       - package*.json
@@ -63,6 +67,8 @@ jobs:
           KH_COMPACT_URLS_ENABLED=false node scripts/test/self-host.mjs "$path"
           bash scripts/self-host.sh up --no-build --pull never
           node scripts/test/self-host.mjs "$path"
+      - name: Repair stale link rows with the bundled self-host CLI
+        run: node scripts/test/self-host-reindex.mjs
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)
@@ -88,7 +94,9 @@ jobs:
             node tests/fixtures/self-host-image-restore.mjs --verify "$image"
             if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
             grep -F 'no app container' error.log
+            reindex_document=$(node scripts/test/self-host-reindex.mjs --prepare)
             KH_IMAGE=knowledge-hub:local make upgrade
+            node scripts/test/self-host-reindex.mjs --verify "$reindex_document"
             node scripts/test/self-host.mjs "$path"
             node tests/fixtures/self-host-image-restore.mjs --verify "$image"
           )

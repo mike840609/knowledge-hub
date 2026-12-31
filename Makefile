@@ -134,6 +134,10 @@ db-reset: ## DANGER: wipe the dev database volume, then re-migrate + reseed.
 	$(RUN) run db:migrate
 	$(RUN) run db:seed
 
+.PHONY: reindex-links
+reindex-links: ## Repair the self-hosted Compose link index using the app container and its private database.
+	@bash scripts/self-host-ops.sh reindex-links
+
 .PHONY: backup restore upgrade doctor
 backup: ## Back up the single-operator Compose database.
 	@bash scripts/self-host-ops.sh backup
@@ -141,7 +145,7 @@ backup: ## Back up the single-operator Compose database.
 restore: ## Populate an empty Compose database from BACKUP=backups/...
 	@bash scripts/self-host-ops.sh restore "$${BACKUP:-}"
 
-upgrade: ## Build or pull the selected app, back up and migrate.
+upgrade: ## Build or pull the selected app, back up, migrate and repair the link index.
 	@bash scripts/self-host-ops.sh upgrade
 
 doctor: ## Check Compose, schema, database and workspace access.

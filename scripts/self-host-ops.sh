@@ -92,6 +92,12 @@ doctor() {
   echo "Schema $version applied. Database, site password and workspace access verified."
 }
 
+reindex_links() {
+  # The bundled CLI runs inside the app container against its private database
+  # configuration; no database port is published to the host.
+  compose exec -T app node reindex.mjs
+}
+
 upgrade() {
   local images
   doctor
@@ -109,13 +115,22 @@ upgrade() {
     fail "Backup failed. Aborted before migrating."
   fi
   compose up -d --wait --wait-timeout 180 --no-build --pull never
+  # Extraction-rule bumps make every older index row stale. Repair after the new
+  # runtime is healthy; a failure leaves the upgraded app running and is rerunnable.
+  if ! reindex_links; then
+    fail "Link index repair failed. The upgraded app is running; do not roll back or downgrade it. Fix the error above, then rerun 'make reindex-links' (or 'bash scripts/self-host-ops.sh reindex-links'). Repaired documents are kept; the rest stay stale."
+  fi
   doctor
 }
 
 case "${1:-}" in
   backup) backup ;;
   restore) restore "${2:-}" ;;
+  reindex-links)
+    reindex_links ||
+      fail "Link index repair failed. The app stays running; fix the error above and rerun 'make reindex-links' (or 'bash scripts/self-host-ops.sh reindex-links'). Repaired documents are kept; the rest stay stale."
+    ;;
   doctor) doctor ;;
   upgrade) upgrade ;;
-  *) fail "Usage: bash scripts/self-host-ops.sh backup | restore DIRECTORY | doctor | upgrade" ;;
+  *) fail "Usage: bash scripts/self-host-ops.sh backup | restore DIRECTORY | reindex-links | doctor | upgrade" ;;
 esac

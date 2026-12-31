@@ -15,11 +15,13 @@ import { remarkHtmlSubset, TOGGLE_LIST_SUMMARY } from "@/shared/markdown/remark-
  *
  * Version 2 reads `<a href>` inside a toggle list's `<summary>`
  * (docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md,
- * decision 5). Every version-1 row is excluded by the read joins, so
+ * decision 5). Version 3 finds relative Markdown links whose extension uses
+ * an HTML character reference or percent escape, which version-2 rows missed
+ * before parsing. Every earlier row is excluded by the read joins, so
  * `db:reindex-document-links` (or `make db-reindex-links`) is a deploy step,
  * not a later cleanup.
  */
-export const LINK_EXTRACTOR_VERSION = 2;
+export const LINK_EXTRACTOR_VERSION = 3;
 
 /** Data-volume guards, not semantics: a document that hits them is not a document, it is a dump. */
 export const MAX_LINKS_PER_DOCUMENT = 2000;
@@ -52,14 +54,28 @@ const WIKI_LINK = /(?<!!)\[\[([^[\]\n]+?)\]\]/g;
 const URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 /**
  * A necessary condition, checked before the (costly) parse: a link to another
- * document needs `[[`, or a URL that ends in a Markdown extension. Parsing is
- * about 1.7 ms per KB and most of an extraction's cost, and a document with
- * neither cannot have a link, so it skips the parse altogether. Deliberately a
- * superset — `.md` also matches `.mdx`, `%2e` and `.%6d` catch an escaped dot or
- * letter that `decodeURI` would undo — because a false positive only costs a
- * parse, while a false negative would be a link the index never sees.
+ * document needs `[[`, a URL that ends in a Markdown extension, or a link with
+ * an HTML character reference or percent escape that the parser decodes into
+ * one. Parsing is about 1.7 ms per KB and most of an extraction's cost, so a
+ * document with no hint at all skips the parse.
+ *
+ * Deliberately a superset: the fast literal shortcut keeps the original
+ * `/\[\[|\.md|\.markdown/i` check, and otherwise a valid entity or percent
+ * escape only counts beside a literal `[` or the exact `<a href=` context the
+ * toggle-summary reader needs. This can parse a false positive (prose with an
+ * entity and a bracket), while still skipping ordinary prose with entities or
+ * percent signs, and it catches mixed forms such as `b&#37;2Emd` (CommonMark
+ * decodes the entity first and `parseDocumentHref` decodes the percent escape
+ * next). A false positive only costs a parse; a false negative would be a link
+ * the index never sees.
  */
-export const MAY_LINK_TO_A_DOCUMENT = /\[\[|\.md|\.markdown|%2e|\.%[46]d/i;
+const LITERAL_LINK_HINT = /\[\[|\.md|\.markdown/i;
+const ENCODED_CHARACTER_INDICATOR = /&(?:#[0-9]{1,7}|#[xX][0-9a-f]{1,6}|[a-z][a-z0-9]{0,30});|%[0-9a-f]{2}/i;
+export function mayLinkToADocument(markdown: string): boolean {
+  if (LITERAL_LINK_HINT.test(markdown)) return true;
+  if (!markdown.includes("[") && !markdown.includes("<a href=")) return false;
+  return ENCODED_CHARACTER_INDICATOR.test(markdown);
+}
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
 
 function truncate(value: string, maxCodePoints: number): string {
@@ -218,7 +234,7 @@ function collect(markdown: string, tree: Root, images?: Set<string>): Found[] {
   });
   // An image can require parsing a document the versioned link extractor
   // would skip. Use its same candidate rule when saving and reindexing.
-  if (images && !MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
+  if (images && !mayLinkToADocument(markdown)) return [];
 
   const addPathLink = (node: Link | LinkReference, url: string) => {
     const parsed = parseDocumentHref(url);
@@ -287,7 +303,7 @@ function collect(markdown: string, tree: Root, images?: Set<string>): Found[] {
  * a reader sees as a link.
  */
 export function extractDocumentLinks(markdown: string, readTree?: typeof parseMarkdown): ExtractedLink[] {
-  if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
+  if (!mayLinkToADocument(markdown)) return [];
   return extractReferences(markdown, readTree);
 }
 

@@ -1,5 +1,5 @@
 import { linkSignature } from "./link-signature";
-import { MAY_LINK_TO_A_DOCUMENT } from "@/modules/knowledge/domain/document-links";
+import { mayLinkToADocument } from "@/modules/knowledge/domain/document-links";
 import type { CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import type { OutlineEntry } from "@/shared/markdown/outline";
 import type { PreviewSections } from "@/components/search/preview-sections";
@@ -50,6 +50,6 @@ export function analyze<K extends keyof Results>(kind: K, markdown: string, sign
 }
 
 export async function savedLinks(markdown: string, signal: AbortSignal) {
-  if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return "[]";
+  if (!mayLinkToADocument(markdown)) return "[]";
   return await analyze("links", markdown, signal) ?? (signal.aborted ? "[]" : linkSignature(markdown));
 }
