@@ -108,9 +108,11 @@ test("backlinks and inspector links point at the linked document, leaving articl
 });
 
 test("Insights article rows have document actions", async ({ page }) => {
-  const { paths, note } = await pair(page);
-  await page.goto(paths.base + "/profile/articles");
-  await copyFrom(page.locator("main li a").filter({ hasText: note.title }), note.href);
+  const { paths, note, plan } = await pair(page);
+  // Insights is paged by document ID. Other specs may have filled the first page.
+  const [previous, target] = note.id < plan.id ? [note, plan] : [plan, note];
+  await page.goto(paths.base + "/profile/articles?after=" + previous.id);
+  await copyFrom(page.locator("main li a").filter({ hasText: target.title }), target.href);
 });
 
 test("graph nodes and list rows act on the same document and retain ordinary navigation", async ({ page }) => {
@@ -373,6 +375,12 @@ for (const entry of ["card", "context", "list button", "list context"] as const)
     const orphan = link(documentId);
     const remaining = link(plan.id);
     await expect(orphan).toBeAttached();
+    // Let the initial favorites transition settle before suspending the
+    // route transition. Otherwise React can batch the two behind our gate.
+    await orphan.press("Shift+F10");
+    await expectReadingActions(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     await page.route(url => url.pathname.endsWith("/graph") && url.searchParams.get("orphans") === "0",

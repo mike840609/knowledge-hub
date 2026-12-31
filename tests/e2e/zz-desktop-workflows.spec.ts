@@ -52,7 +52,12 @@ test("the last hit stays in view while reading, then returns to its previous pos
   const results = page.getByRole("list", { name: "Search results" });
   const archivedRow = results.getByRole("listitem").filter({ hasText: `${key} draft` });
   await expect(archivedRow).toContainText("Archived");
-  await expect(archivedRow.getByRole("button")).toHaveCount(0);
+  // Archived hits keep their scoped link actions, without a preview button.
+  await expect(archivedRow.getByRole("button")).toHaveAccessibleName(`Actions for ${key} draft`);
+  await archivedRow.getByRole("button").click();
+  await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(["Open in new tab", "Copy private link"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(archivedRow.getByRole("link")).toHaveAttribute("href", /includeArchived=true/);
   await expect(page.getByRole("search")).toHaveAttribute("data-live-search-ready", "true");
   const last = results.getByRole("link").last();
