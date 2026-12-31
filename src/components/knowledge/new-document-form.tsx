@@ -96,6 +96,7 @@ export function NewDocumentForm({
     <DocumentComposer
       key={recoveryId}
       workspaceId={workspaceId}
+      parentId={folder?.id}
       draftKey={draftKey}
       standIn={standIn}
       location={[{ label: "My Space", href: homeHref }, ...(folder?.label ? [{ label: folder.label }] : [])]}

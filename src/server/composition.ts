@@ -39,6 +39,7 @@ import { FinalizeFolderImportService } from "@/modules/sources/application/final
 import { GetFolderImportPreviewService } from "@/modules/sources/application/get-folder-import-preview";
 import { UploadFolderImportEntriesService } from "@/modules/sources/application/upload-folder-import-entries";
 import { SourceApplicationService } from "@/modules/sources/application/source-version-guard";
+import { NoteImageService } from "@/modules/sources/application/note-image-service";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import {
@@ -158,6 +159,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     taskResults: new TaskResultReadService(taskKnowledgeUnitOfWork),
     taskLifecycle: new TaskLifecycleService(taskKnowledgeUnitOfWork),
     personalProfile: new PersonalProfileService(unitOfWork),
+    images: new NoteImageService(unitOfWork),
     agentContext: new AgentContextService(unitOfWork),
     agentDocuments: new AgentDocumentService(unitOfWork),
     importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork, personalStore), updatesRead: new UpdatesReadService(personalPreferences), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, titleLinks, shares, savedShares, reviews, sources, workspaces, search, imports };
@@ -174,7 +176,7 @@ export function applicationServices() {
  * which throws when Company SSO has no session reader, and the reader of a
  * share link has no identity at all. Only the unit of work is needed.
  */
-export function shareReadService(): Pick<DocumentShareService, "readShared" | "readSharedTarget"> {
+export function shareReadService(): Pick<DocumentShareService, "readShared" | "readSharedImage" | "readSharedTarget"> {
   return new DocumentShareService(new MariaDbUnitOfWork(getDatabasePool()), new RandomShareTokenIssuer());
 }
 

@@ -27,6 +27,14 @@
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
 
+### Images in editable notes
+
+Place the cursor in a paragraph and choose **Insert image**, paste a screenshot or drop files into the editor. On a phone, open **Document actions** to find **Insert image** in an existing note. Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
+
+In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
+
+Markdown and ZIP downloads keep the links. Viewing the images still requires access to this Hub. Back up the image tables with the database. Removing a link or discarding a draft does not automatically free storage.
+
 ### Private and shared addresses
 
 In the default personal setup, Home is `/`, a new note starts at `/new`, and
@@ -63,7 +71,7 @@ A preview is a fixed, staged snapshot. Resolve blocking diagnostics before apply
 
 ### Current limitations and future direction
 
-- Assets store metadata and references only; there is no binary attachment storage yet. Local images and attachments are not guaranteed to open online.
+- Folder Sync keeps references to local images and attachments. To upload an image, use **Insert image** in a Hub-managed note.
 - ZIP exports include the latest saved versions of archived documents, but exclude drafts, revision history, and attachment bytes. The limit is 64 MiB / 9,999 documents.
 - Documents use archive and restore for their lifecycle; there is no general end-user permanent deletion.
 - Search is keyword-based. An MCP server, semantic/hybrid retrieval, and advanced agent memory are future directions, not shipped features.

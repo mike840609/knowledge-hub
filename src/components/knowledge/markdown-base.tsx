@@ -16,6 +16,7 @@ import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
 import { remarkReviewPaths } from "@/shared/markdown/remark-review-paths";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
+import { imageSource, type SharedImages } from "@/lib/note-images";
 import { MarkdownQuote } from "./markdown-callout";
 import { MarkdownDetails, MarkdownKbd, MarkdownMark, MarkdownSummary } from "./markdown-html";
 import { ScrollablePre } from "./scrollable-pre";
@@ -283,6 +284,7 @@ function MarkdownLink(props: DetailedHTMLProps<AnchorHTMLAttributes<HTMLAnchorEl
 export function MarkdownBase({
   markdown,
   links,
+  sharedImages,
   unresolvedAsText,
   fragmentLinksOnly = false,
   remarkPlugins = [],
@@ -292,6 +294,7 @@ export function MarkdownBase({
 }: {
   markdown: string;
   links?: RenderedLinks;
+  sharedImages?: SharedImages;
   unresolvedAsText?: boolean;
   /** In a browser-only workspace, allow local fragments and resolved wikilinks, never fetched media or raw URLs. */
   fragmentLinksOnly?: boolean;
@@ -325,7 +328,7 @@ export function MarkdownBase({
           // Links (MarkdownLink above) are unaffected by design: clicking a
           // link is explicit user action, <img> fetches automatically.
           img: ({ src, alt }: DetailedHTMLProps<ImgHTMLAttributes<HTMLImageElement>, HTMLImageElement>) => (
-            <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? src : undefined} alt={alt} />
+            <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined} alt={alt} />
           ),
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.

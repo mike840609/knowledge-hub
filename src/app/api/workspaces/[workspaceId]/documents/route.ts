@@ -7,9 +7,7 @@ export async function POST(request: Request, context: WorkspaceRouteContext) {
     const { workspaceId } = await context.params;
     const input = parseCreateDocumentInput(await request.json().catch(() => null));
     const sourceId = await sourceForNewDocument(services.unitOfWork, caller, workspaceId, input.parentId);
-    const created = await services.hub.createDocument(caller, {
-      sourceId, parentId: input.parentId, title: input.title, markdown: input.markdown, metadata: input.metadata,
-    });
+    const created = await services.hub.createDocument(caller, { ...input, sourceId });
     return { documentId: created.documentId, sourceId, revisionId: created.revisionId };
   }, 201);
 }

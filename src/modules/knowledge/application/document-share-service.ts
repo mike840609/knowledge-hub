@@ -117,9 +117,8 @@ export const SHARE_PROPOSAL_DECLINED_EVENT = "DOCUMENT_SHARE_PROPOSAL_DECLINED";
 
 /**
  * Document share links (share-link spec). `create`, `list` and `revoke` are
- * ordinary caller-scoped operations for a My Space owner. `readShared` is the
- * one exception the spec records in CLAUDE.md: it takes no caller and never
- * consults membership, because holding the token is the grant.
+ * ordinary caller-scoped operations for a My Space owner. The public reader
+ * and its images are scoped to a live grant on the current document.
  */
 export class DocumentShareService {
   constructor(
@@ -482,7 +481,7 @@ export class DocumentShareService {
   }
 
   /**
-   * The single caller-less content read (spec §6.1). Every failure is the
+   * The caller-less document read (spec §6.1). Every failure is the
    * same ShareLinkNotFoundError so no response distinguishes a link that
    * once worked from one that never existed. `recordView: false` judges the
    * link without counting a read, for a page that only passes through it.
@@ -499,10 +498,11 @@ export class DocumentShareService {
     if (!isShareToken(token)) throw new ShareLinkNotFoundError();
     // A malformed id would make MariaDB's UUID column raise rather than match nothing.
     if (documentId !== undefined && !isUuid(documentId)) throw new ShareLinkNotFoundError();
-    const now = this.clock();
     const { linkId, view } = await this.unitOfWork.run(async (repositories): Promise<{ linkId: string; view: SharedView }> => {
       const link = await repositories.shareLinks.findByToken(token);
       if (!link) throw new ShareLinkNotFoundError();
+      // Acquiring a connection may take us past expiry. Check the clock after loading the grant.
+      const now = this.clock();
       if (link.target.kind === "SOURCE") return { linkId: link.id, view: await readSharedSource(repositories, link, link.target.sourceId, documentId, now, viewerId) };
       if (link.target.kind === "FOLDER") return { linkId: link.id, view: await readSharedFolder(repositories, link, link.target.folderNodeId, documentId, now, viewerId) };
       if (documentId !== undefined) throw new ShareLinkNotFoundError();
@@ -516,17 +516,36 @@ export class DocumentShareService {
         linkId: link.id,
         view: { kind: "DOCUMENT", revisionId: revision.id, title: revision.title, markdown: revision.markdown, metadata: revision.metadata, pageIcon: document.pageIcon ?? null, sharedByName: creator.name, updatedAt: revision.createdAt, expiresAt: link.expiresAt, audience: link.audience },
       };
-    });
+    }, { readOnlySnapshot: true });
     if (view.audience === "NAMED") view.linkId = linkId;
     if (!recordView) return view;
     try {
       // Separate transaction: the count is a statistic, not an audit record,
       // so failing to write it must not stop the reader (spec A5).
-      await this.unitOfWork.run((repositories) => repositories.shareLinks.recordView(linkId, now));
+      await this.unitOfWork.run((repositories) => repositories.shareLinks.recordView(linkId, this.clock()));
     } catch {
       console.warn("Share link view count was not recorded.");
     }
     return view;
+  }
+
+  /**
+   * One image of the page being read. Only the trusted Hub reader supplies a viewer id.
+   * Never count an image as a view or substitute another document if this one is gone.
+   */
+  async readSharedImage(token: string, assetId: string, documentId?: string, viewerId?: string | null): Promise<Uint8Array> {
+    if (!isShareToken(token) || !isUuid(assetId) || (documentId !== undefined && !isUuid(documentId))) {
+      throw new ShareLinkNotFoundError();
+    }
+    return this.unitOfWork.run(async repositories => {
+      const target = await this.resolveSharedTarget(repositories, token, documentId, viewerId ?? null, "exact");
+      if (!target.documentId || !await repositories.imageReferences.hasCurrentReference(assetId, target.documentId)) {
+        throw new ShareLinkNotFoundError();
+      }
+      const bytes = await repositories.assetStorage.get(assetId);
+      if (!bytes) throw new ShareLinkNotFoundError();
+      return bytes;
+    }, { readOnlySnapshot: true });
   }
 
   /**
@@ -538,42 +557,56 @@ export class DocumentShareService {
   async readSharedTarget(token: string, { documentId, viewerId = null }: { documentId?: string; viewerId?: string | null } = {}): Promise<SharedTargetView> {
     if (!isShareToken(token)) throw new ShareLinkNotFoundError();
     if (documentId !== undefined && !isUuid(documentId)) throw new ShareLinkNotFoundError();
+    return this.unitOfWork.run(
+      repositories => this.resolveSharedTarget(repositories, token, documentId, viewerId, "allowLanding"),
+      { readOnlySnapshot: true },
+    );
+  }
+
+  /** Only /open may fall back to the landing page. Images must name the page even on the first visit. */
+  private async resolveSharedTarget(
+    repositories: KnowledgeRepositories,
+    token: string,
+    documentId: string | undefined,
+    viewerId: string | null,
+    selection: "exact" | "allowLanding",
+  ): Promise<SharedTargetView> {
+    const link = await repositories.shareLinks.findByToken(token);
+    if (!link) throw new ShareLinkNotFoundError();
     const now = this.clock();
-    return this.unitOfWork.run(async (repositories): Promise<SharedTargetView> => {
-      const link = await repositories.shareLinks.findByToken(token);
-      if (!link) throw new ShareLinkNotFoundError();
-      if (link.target.kind === "DOCUMENT") {
-        if (documentId !== undefined) throw new ShareLinkNotFoundError();
-        const document = await repositories.documents.findById(link.target.documentId);
-        if (!document) throw new ShareLinkNotFoundError();
-        await requireOpenLink(repositories, link, document, now, viewerId);
-        return { kind: "DOCUMENT", documentId: document.id, audience: link.audience };
-      }
-      if (link.target.kind === "SOURCE") {
-        const source = await repositories.sourcePolicy.findById(link.target.sourceId);
-        if (!source) throw new ShareLinkNotFoundError();
-        await requireOpenLink(repositories, link, { sourceId: source.id, status: source.status }, now, viewerId);
-        if (documentId !== undefined) {
-          const document = await repositories.documents.findById(documentId);
-          if (document && document.currentRevisionId !== null && await reachableChainForSource(repositories, source, document)) {
-            return { kind: "SOURCE", documentId: document.id, audience: link.audience };
-          }
-        }
-        const tree = sharedForest(await repositories.tree.listBySource(source.id), SHARED_TREE_MAX_DEPTH);
-        return { kind: "SOURCE", documentId: tree.find((node) => node.documentId !== null)?.documentId ?? null, audience: link.audience };
-      }
-      const folder = await repositories.tree.findById(link.target.folderNodeId);
-      if (!folder || folder.nodeType !== "FOLDER") throw new ShareLinkNotFoundError();
-      await requireOpenLink(repositories, link, folder, now, viewerId);
+    if (link.target.kind === "DOCUMENT") {
+      if (documentId !== undefined) throw new ShareLinkNotFoundError();
+      const document = await repositories.documents.findById(link.target.documentId);
+      if (!document) throw new ShareLinkNotFoundError();
+      await requireOpenLink(repositories, link, document, now, viewerId);
+      return { kind: "DOCUMENT", documentId: document.id, audience: link.audience };
+    }
+    if (link.target.kind === "SOURCE") {
+      const source = await repositories.sourcePolicy.findById(link.target.sourceId);
+      if (!source) throw new ShareLinkNotFoundError();
+      await requireOpenLink(repositories, link, { sourceId: source.id, status: source.status }, now, viewerId);
       if (documentId !== undefined) {
         const document = await repositories.documents.findById(documentId);
-        if (document && document.currentRevisionId !== null && await reachableChain(repositories, folder, document)) {
-          return { kind: "FOLDER", documentId: document.id, audience: link.audience };
+        if (document && document.currentRevisionId !== null && await reachableChainForSource(repositories, source, document)) {
+          return { kind: "SOURCE", documentId: document.id, audience: link.audience };
         }
       }
-      const tree = sharedSubtree(await repositories.tree.listSubtree(folder.sourceId, folder.id), folder.id);
-      return { kind: "FOLDER", documentId: tree.find((node) => node.documentId !== null)?.documentId ?? null, audience: link.audience };
-    });
+      if (selection === "exact") throw new ShareLinkNotFoundError();
+      const tree = sharedForest(await repositories.tree.listBySource(source.id), SHARED_TREE_MAX_DEPTH);
+      return { kind: "SOURCE", documentId: tree.find((node) => node.documentId !== null)?.documentId ?? null, audience: link.audience };
+    }
+    const folder = await repositories.tree.findById(link.target.folderNodeId);
+    if (!folder || folder.nodeType !== "FOLDER") throw new ShareLinkNotFoundError();
+    await requireOpenLink(repositories, link, folder, now, viewerId);
+    if (documentId !== undefined) {
+      const document = await repositories.documents.findById(documentId);
+      if (document && document.currentRevisionId !== null && await reachableChain(repositories, folder, document)) {
+        return { kind: "FOLDER", documentId: document.id, audience: link.audience };
+      }
+    }
+    if (selection === "exact") throw new ShareLinkNotFoundError();
+    const tree = sharedSubtree(await repositories.tree.listSubtree(folder.sourceId, folder.id), folder.id);
+    return { kind: "FOLDER", documentId: tree.find((node) => node.documentId !== null)?.documentId ?? null, audience: link.audience };
   }
 }
 

@@ -141,7 +141,7 @@ test("uploading from the form leaves no draft behind", async ({ page }) => {
   const drafted = page.waitForResponse(response => response.url().includes("/personal") && response.request().method() === "PUT" && response.ok());
   await title(page).fill(unique("Draft"));
   await drafted;
-  await main(page).locator('input[type="file"]').setInputFiles({ name: "up.md", mimeType: "text/markdown", buffer: Buffer.from("Uploaded.") });
+  await main(page).locator('input[type="file"][accept=".md,.markdown"]').setInputFiles({ name: "up.md", mimeType: "text/markdown", buffer: Buffer.from("Uploaded.") });
   await expect(content(page)).toContainText("Uploaded.", ROUND_TRIP);
   await page.goto(compose);
   await expect(page.getByRole("button", { name: "Upload .md" })).toBeEnabled(ROUND_TRIP);

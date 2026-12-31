@@ -239,7 +239,7 @@ test("an upload in flight disables Create, so the two cannot race", async ({ pag
     await route.continue();
   });
 
-  await page.setInputFiles('input[type="file"]', {
+  await page.setInputFiles('input[type="file"][accept*=".md"]', {
     name: "held.md",
     mimeType: "text/markdown",
     buffer: Buffer.from(`# ${title}\n\nbody`, "utf8"),

@@ -77,7 +77,7 @@ export default async function HubSharePage(props: HubSharePageProps) {
     <div className="kh-share-page min-h-full bg-kh-bg">
       <SharedSkipLink />
       <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signInHref} named={shared.audience === "NAMED"} actions={<><SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} />{shared.audience === "NAMED" ? null : <SaveShareButton token={token} signInHref={signInHref} />}</>}>
-        <SharedReading document={shared} contentId={SHARED_CONTENT_ID} />
+        <SharedReading document={shared} sharedImages={{ token, named: shared.audience === "NAMED" }} contentId={SHARED_CONTENT_ID} />
       </SharedReviewPanel>
     </div>
   );

@@ -57,6 +57,20 @@ it("keeps a source caret on a heading marker in the heading", async () => {
   expect(view.state.selection.$head.parent.textContent).toBe("Heading");
 });
 
+it.each([
+  ["![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)", ""],
+  ["![Chart][pic]", "\n\n[pic]: /chart.png"],
+])("maps both sides of %s between editing modes, including repeated alt text", async (image, definition) => {
+  const markdown = image + "Chart" + image + definition;
+  const { view } = await open(markdown);
+  for (const [pos, offset] of [[1, 0], [2, image.length], [7, image.length + 5], [8, image.length * 2 + 5]]) {
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    expect(editor.sourceOffset(markdown)).toBe(offset);
+    editor.restoreSourceCaret(markdown, offset);
+    expect(view.state.selection.head).toBe(pos);
+  }
+});
+
 it("preserves the editor document on a source round trip unless either side changed", async () => {
   const markdown = "Original **body**";
   const { view } = await open(markdown);

@@ -3,6 +3,7 @@ import { decodeUrlId } from "@/shared/ids/url-id";
 import { isShareReaderPath, readerReturnTarget, SHARED_DOCUMENT_ID, sharedDocumentParam } from "./share-paths";
 
 const SHARED_READ = /^\/s\/[A-Za-z0-9_-]{1,128}$/;
+const SHARED_IMAGE = new RegExp(`^/s/[A-Za-z0-9_-]{1,128}/assets/${SHARED_DOCUMENT_ID}$`);
 const FOLDER_QUERY = `d=(?:${SHARED_DOCUMENT_ID}|[A-Za-z0-9_-]{22})(?:&thread=${SHARED_DOCUMENT_ID})?`;
 const SHARED_RETURN = new RegExp(
   `^/s/[A-Za-z0-9_-]{1,128}(?:/open)?(?:\\?(?:${FOLDER_QUERY}|thread=${SHARED_DOCUMENT_ID}))?$`,
@@ -28,7 +29,7 @@ export function isGooglePublicPath(pathname: string): boolean {
   if (pathname.startsWith("/api/auth/")) return true;
   if (pathname.startsWith("/api/share-review/")) return true;
   if (pathname.startsWith("/sample-wiki/")) return true;
-  return SHARED_READ.test(pathname);
+  return SHARED_READ.test(pathname) || SHARED_IMAGE.test(pathname);
 }
 
 /** Whether a sign-in may continue to this shared page or its opening route. */

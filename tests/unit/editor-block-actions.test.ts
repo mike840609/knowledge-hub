@@ -77,6 +77,17 @@ it("turns a paragraph into a heading and back as one undo step", async () => {
   expect(view.state.doc.firstChild?.type.name).toBe('paragraph');
 });
 
+it.each(["", "> ", "- "])("does not flatten an image into a code block (prefix %j)", async prefix => {
+  const { editor, view, changed } = await open(prefix + "Diagram ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)");
+  const original = editor.getMarkdown();
+  expect(canTurnInto(view.state.doc.firstChild!, "code")).toBe(false);
+  expect(turnBlockInto(view, 0, "code")).toBe(false);
+  expect(editor.getMarkdown()).toBe(original);
+  expect(changed).not.toHaveBeenCalled();
+  expect(turnBlockInto(view, 0, "h2")).toBe(true);
+  expect(editor.getMarkdown()).toContain("![Chart](/api/assets/");
+});
+
 it("turns a paragraph into a list, a quote and a code block without losing its text", async () => {
   const { view } = await open('A thought with **weight**');
   const pos = 0;

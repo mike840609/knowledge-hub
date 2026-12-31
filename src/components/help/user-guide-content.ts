@@ -55,7 +55,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"文章找不到、連結或圖片無法開啟",items:[
           "先確認搜尋來源、原始路徑與封存項目。封存不會刪除本機檔案。",
           "同步文章：修正本機文件或排除規則，再檢查並 Apply。個人筆記：從封存檢視還原。",
-          "連結或圖片問題：查看來源頁面的 Source health、匯入警告與相對路徑。附件目前以參照與 metadata 為主，不保證本機圖片或附件能在線上開啟。",
+          "Folder Sync 只保留本機圖片與附件的參照。若連結無法開啟，請查看來源頁面的 Source health、匯入警告與相對路徑。",
         ]},
         {title:"Insights 無法載入",items:[
           "選 Try again 或 Refresh。仍可從 Home、Knowledge 與 Sources 閱讀與操作；統計載入失敗不代表文章遺失。",
@@ -66,6 +66,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "在文件列的 ⋯ 選單選 Add to favorites 收藏（Home 列表也可點星號）；回 Home 的 Drafts 繼續寫作、Recent 繼續閱讀。",
         "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本；封存的文件仍可用原本的網址開啟，標題上方有 Restore。",
       ],[{title:"接續工作與快捷操作",items:[
+        "選 Insert image、貼上截圖，或將圖片拖進內文。手機上編輯既有筆記時，請從 Document actions 選單插入圖片。支援靜態 PNG、JPEG、WebP，每張上限 4 MiB、2,400 萬像素。",
+        "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。匯出只保留連結，仍須有原本站台的存取權限。",
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
         "在 Focus settings 開啟 Remember mode for this note，讓這篇筆記下次沿用離開前的模式。窄欄、寬鬆行距與工具列常駐設定會套用到此瀏覽器的所有專注模式筆記。",
@@ -216,7 +218,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         {title:"Missing articles, unresolved links or images",items:[
           "Check the source, original path and archived items. Archiving does not delete local files.",
           "For synced articles, correct local files or exclusions and Apply a fresh preview. Restore personal notes through the archived view.",
-          "For links or images, inspect Source health on the source page, import warnings and relative paths. Attachments currently retain references and metadata; local images and attachments are not guaranteed to open online.",
+          "Folder Sync keeps references to local images and attachments. For broken links, inspect Source health on the source page, import warnings and relative paths.",
         ]},
         {title:"Insights unavailable",items:[
           "Use Try again or Refresh. Home, Knowledge and Sources remain available for reading and operations; a failed statistics request does not mean articles were lost.",
@@ -227,6 +229,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Save a favorite with Add to favorites in a document row's ⋯ menu (on Home, the star does the same); Drafts holds unfinished writing and Recent picks up where you left off.",
         "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history. An archived article still opens at its own address, with Restore above its title.",
       ],[{title:"Resume work and use shortcuts",items:[
+        "Choose Insert image, paste a screenshot or drag files into the text. On a phone, look in Document actions when editing a saved note. Use still PNG, JPEG or WebP images up to 4 MiB and 24 megapixels each.",
+        "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision. Exports keep links that require access to this Hub.",
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
         "In Focus settings, choose Remember mode for this note to reopen it in the mode you left it in. Narrow column, Relaxed spacing and Always show toolbar apply across notes in focus mode on this browser.",

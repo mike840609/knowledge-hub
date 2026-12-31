@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { PanelRight } from "lucide-react";
+import { FileCode2, PanelRight } from "lucide-react";
 import { PersistentDraft, type DraftStatus } from "@/lib/persistent-draft";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { DocumentPane } from "./document-pane";
@@ -33,6 +33,7 @@ import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flus
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import type { MarkdownEditor } from "./editor/editor-core";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
+import { useImageUpload } from "./use-image-upload";
 import { useFormKeys } from "./use-form-keys";
 import { useCodeRendering } from "./editor/use-code-rendering";
 
@@ -130,6 +131,7 @@ export function ComposerDraftMeta({ untitled, metadataTitle, renameTarget, durab
  */
 export function DocumentComposer({
   workspaceId,
+  parentId,
   draftKey,
   standIn,
   initialOutline = NO_OUTLINE,
@@ -150,6 +152,8 @@ export function DocumentComposer({
 }: {
   /** Where `[[` looks for documents to link to. */
   workspaceId: string;
+  /** A new note's images belong to the same Hub source as its destination folder. */
+  parentId?: string;
   draftKey: DraftKey;
   /**
    * What stands in for the rendered editor while it loads, rendered on the
@@ -185,7 +189,7 @@ export function DocumentComposer({
   footer?: (state: { busy: boolean; clearDrafts: () => Promise<void> }) => ReactNode;
 }) {
   const showToast = useToast();
-  useRefusedFiles((message) => showToast({ message, tone: "danger" }));
+  const titleEvents = useRefusedFiles((message) => showToast({ message, tone: "danger" }));
   const router = useRouter();
   const pathname = usePathname();
   const paneRef = useRef<HTMLDivElement>(null);
@@ -282,6 +286,17 @@ export function DocumentComposer({
   const ready = interactive && (showing === "source" || editorReady);
   // The Markdown text takes typing once the editor has loaded, or failed and left the source in charge (spec §11.5).
   const sourceReady = editorReady || editorFailed;
+  const images = useImageUpload({
+    workspaceId,
+    documentId: draftKey.kind === "edit" ? draftKey.documentId : undefined,
+    parentId: draftKey.kind === "new" ? parentId : undefined,
+    enabled: ready && sourceReady && confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED" && !confirmingDiscard,
+    source: showing === "source",
+    editor: editorRef,
+    textarea: textareaRef,
+    onSourceChange: applyMarkdown,
+  });
+  const { uploadFlight } = images;
   const mountEditor = hydrated && restoreChecked && !editorFailed;
   const initial = { title: initialTitle, markdown: initialMarkdown };
 
@@ -331,13 +346,18 @@ export function DocumentComposer({
     const flushForAction = (event: Event) => {
       const request = (event as CustomEvent<DocumentFlushRequest>).detail;
       const draft = persistent.current;
-      if (request.documentId !== undefined || !draft || leaving.current) return;
-      flushRef.current();
-      request.wait(draft.flush().then(() => { if (draft.unsaved) throw new Error("The draft is not in the account."); }));
+      if (request.documentId !== undefined || leaving.current || (!draft && !uploadFlight.current)) return;
+      const save = async () => {
+        if (uploadFlight.current) await uploadFlight.current;
+        flushRef.current();
+        await draft?.flush();
+        if (draft?.unsaved) throw new Error("The draft is not in the account.");
+      };
+      request.wait(save());
     };
     window.addEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
     return () => window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
-  }, []);
+  }, [uploadFlight]);
 
   // First focus: an empty title field when one is shown, else the start of the
   // text. Later: the surface a mode switch shows. Each waits until its surface can
@@ -568,7 +588,7 @@ export function DocumentComposer({
   }
 
   async function save() {
-    if (busy || !confirmed || !ready) return;
+    if (busy || images.uploading || !confirmed || !ready) return;
     // What was typed a moment ago has not reached `markdown` yet; save what is there.
     const snapshot = flush();
     const final = resolveAuthoredTitle({ metadataTitle, markdown: snapshot.markdown, typedTitle: snapshot.title });
@@ -595,7 +615,7 @@ export function DocumentComposer({
   }
 
   function toggleMode() {
-    if (editorFailed) return;
+    if (editorFailed || images.uploading) return;
     // Going to the source: what is in the editor becomes `markdown` first.
     // Coming back, the effect above brings the editor up to date.
     if (showing === "rendered") flush();
@@ -630,7 +650,7 @@ export function DocumentComposer({
     };
   }, []);
 
-  const formKeys = useFormKeys({ dirty, busy, onCancel: cancel, mode: { toggle: toggleMode } });
+  const formKeys = useFormKeys({ dirty, busy: busy || images.uploading, onCancel: cancel, mode: { toggle: toggleMode } });
 
   // Esc on a document reverted inside the output debounce: the form keys read
   // a stale `touched` and stay silent. Flush-compare first; when the flushed
@@ -639,7 +659,7 @@ export function DocumentComposer({
   function onKeyDown(event: KeyboardEvent<HTMLFormElement>) {
     if (
       event.key === "Escape" &&
-      !busy &&
+      !busy && !images.uploading &&
       !event.nativeEvent.isComposing &&
       event.keyCode !== 229 &&
       matchesInitial(flush(), initial)
@@ -687,10 +707,10 @@ export function DocumentComposer({
             muted line under it, then the article. What the composer has to say takes the reader's
             "Updated" line, so nothing moves between reading and editing. */}
         <div data-pinned={scrolled || undefined} className="kh-fade-below sticky top-0 z-10 bg-kh-bg">
-          <div className="kh-reading-column flex min-h-12 min-w-0 items-center justify-between gap-3 py-2">
+          <div className="kh-reading-column flex min-h-12 min-w-0 items-center justify-between gap-3 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1">
             <DocumentBreadcrumb segments={[...location, { label: resolved.title || untitledLabel }]} />
-            {/* Four controls fit a 320px phone only at the narrower gap. */}
-            <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
+              {images.button}
               {/* A disabled button shows no tooltip; the failed-editor notice below says why instead. */}
               <Tooltip label="Show Markdown source" shortcut="Meta+/ Control+/">
                 <Button
@@ -699,14 +719,15 @@ export function DocumentComposer({
                   aria-pressed={showing === "source"}
                   aria-keyshortcuts="Meta+/ Control+/"
                   className="aria-pressed:bg-kh-bg-selected aria-pressed:text-kh-text"
-                  disabled={!hydrated || editorFailed}
+                  disabled={!hydrated || editorFailed || images.uploading}
                   onClick={toggleMode}
                 >
-                  Markdown
+                  <FileCode2 className="h-4 w-4 sm:hidden" aria-hidden="true" />
+                  <span className="max-sm:sr-only">Markdown</span>
                 </Button>
               </Tooltip>
               <Tooltip label="Cancel" keys="Esc">
-                <Button type="button" variant="secondary" disabled={busy || blocked} onClick={cancel}>
+                <Button type="button" variant="secondary" disabled={busy || blocked || images.uploading} onClick={cancel}>
                   Cancel
                 </Button>
               </Tooltip>
@@ -714,9 +735,12 @@ export function DocumentComposer({
                 <Button
                   type="submit"
                   aria-describedby={untitled ? "composer-untitled-hint" : undefined}
-                  disabled={!ready || !confirmed || untitled}
+                  aria-label={busy ? busyLabel : submitLabel}
+                  disabled={!ready || !confirmed || untitled || images.uploading}
                 >
-                  {busy ? busyLabel : submitLabel}
+                  {busy ? busyLabel : draftKey.kind === "new" ? (
+                    <><span className="sm:hidden">Create</span><span className="max-sm:hidden">{submitLabel}</span></>
+                  ) : submitLabel}
                 </Button>
               </Tooltip>
               {/* The reader's Details, in the reader's place. No ⌘I here: in the editor it is italic. */}
@@ -734,6 +758,7 @@ export function DocumentComposer({
           {resolved.source === "TYPED" || (resolved.source === "H1" && titleFocused) ? (
             <input
               ref={titleRef}
+              {...titleEvents}
               name="title"
               aria-label="Title"
               spellCheck={false}
@@ -768,7 +793,8 @@ export function DocumentComposer({
           </div>
         </header>
         <OutlineDisclosure entries={outline} activeSlug={null} />
-        <div className="kh-reading-column py-6">
+        <div className="kh-reading-column py-6" {...images.events}>
+          {images.feedback}
           {/* The live region stays mounted while empty: a region created together with its text is
               often not announced. Empty it is `sr-only` — still in the accessibility tree, but with
               no footprint. The restore effect fills it a commit after hydration, so the announcement fires. */}
@@ -776,20 +802,20 @@ export function DocumentComposer({
             {restored ? (
               <>
                 {restored === "stale" ? "The document changed while you were away. Your unsaved changes were restored." : "Your unsaved changes were restored."}
-                <Button type="button" variant="link" onClick={discardDraft}>Discard draft</Button>
+                <Button type="button" variant="link" disabled={images.uploading} onClick={discardDraft}>Discard draft</Button>
               </>
             ) : null}
           </p>
           {editorFailed ? (
             <p role="status" className="mb-4 rounded-md border border-kh-border bg-kh-bg-subtle px-3 py-2 text-body text-kh-text">
               Rendered editing is unavailable for this document. Your text is available in Markdown mode.
-              <Button type="button" variant="link" className="ml-2" onClick={retryRenderedEditor}>Retry rendered editing</Button>
+              <Button type="button" variant="link" className="ml-2" disabled={images.uploading} onClick={retryRenderedEditor}>Retry rendered editing</Button>
             </p>
           ) : null}
           {conflict ? (
             <div role="alert" className="mb-4 rounded-md border border-kh-warning-border bg-kh-warning-bg px-3 py-2 text-body text-kh-text">
               Someone updated this document. Your changes are still here.
-              <Button type="button" variant="link" className="ml-2" onClick={loadLatest}>Load latest version (discard your changes)</Button>
+              <Button type="button" variant="link" className="ml-2" disabled={images.uploading} onClick={loadLatest}>Load latest version (discard your changes)</Button>
             </div>
           ) : (
             <div className="mb-4 empty:hidden"><GovernanceError error={error} /></div>
@@ -820,6 +846,7 @@ export function DocumentComposer({
                 onFail={handleEditorFail}
                 onUserEdit={handleUserEdit}
                 onNotice={(message) => showToast({ message, tone: "danger" })}
+                onImageRejected={images.onImageRejected}
                 onMarkdown={handleEditorMarkdown}
                 renderCode={renderCode}
                 renderCorner={renderCorner}
@@ -853,7 +880,7 @@ export function DocumentComposer({
         cancelLabel="Keep editing"
         onConfirm={leaveDiscarding}
       />
-      {footer ? <div className="kh-reading-column pb-6">{footer({ busy, clearDrafts })}</div> : null}
+      {footer ? <div className="kh-reading-column pb-6">{footer({ busy: busy || images.uploading, clearDrafts })}</div> : null}
     </DocumentPane>
   );
 }

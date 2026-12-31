@@ -4,11 +4,12 @@ import { Editor, defaultValueCtx, editorStateTimerCtx, ParserReady, editorViewCt
 import { createTimer, type Ctx, type MilkdownPlugin } from "@milkdown/kit/ctx";
 import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
-import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, paragraphSchema, syncHeadingIdPlugin } from "@milkdown/kit/preset/commonmark";
+import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, inlineCodeSchema, paragraphSchema, syncHeadingIdPlugin } from "@milkdown/kit/preset/commonmark";
 import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule } from "@milkdown/kit/preset/gfm";
+import { closeHistory } from "@milkdown/kit/prose/history";
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
-import { $ctx, $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
+import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { sourceBounds, sourceCaret } from "./source-caret";
 import { mergeSelection } from "./merge-selection";
 import { detailsPlugins, detailsRemark } from "./details-node";
@@ -17,6 +18,7 @@ import { endStaleComposition } from "./stale-composition";
 import { formatMark, configureFormatStringify } from "./format-mark";
 import { headingIds } from "./heading-ids";
 import { readerHints } from "./reader-hints";
+import { keepsImagesInCodeConversion } from "./block-actions";
 import { codeBlockBackspace, liftAtDocumentStart, liftFirstListItem, liftListItemOverNested } from "./block-backspace";
 import { flipNearestDetails, handleDetailsDeleteKey, inToggleTitle } from "./details-toggle";
 import { handleCalloutBackspace } from "./reader-hints";
@@ -26,11 +28,13 @@ import { flipToggleAtTitle, notionKeys, tickTodo } from "./notion-keys";
 import { pasteHtml } from "./paste-html";
 import { pasteLinks } from "./paste-links";
 import { UNRECORDED_EDIT } from "./unrecorded-edit";
-import { markdownPastePlugins } from "./markdown-paste";
+import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
+import type { InsertImages } from "@/lib/note-images";
+import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
 /** The editor could not make a document of this Markdown; the caller should fall back to the source. */
 export class EditorParseError extends Error {
@@ -48,9 +52,6 @@ export function parsedIntact(markdown: string, output: string): boolean {
   return markdown.trim() === "" || output.trim() !== "";
 }
 
-// Per editor, through the context, because the plugin list below is shared.
-const imagePolicyCtx = $ctx<(src: string) => boolean, "khImagePolicy">(() => false, "khImagePolicy");
-
 /**
  * The reader never lets `<img>` fetch a source its policy refuses; neither may
  * the editor. The document keeps the URL — only the element loses its `src`.
@@ -61,31 +62,48 @@ const imagePolicyCtx = $ctx<(src: string) => boolean, "khImagePolicy">(() => fal
  */
 const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
   const spec = previous(ctx);
-  const allow = ctx.get(imagePolicyCtx.key);
+  const { allowImage, onImageRejected } = ctx.get(imagePolicyCtx.key);
   const toDOM = spec.toDOM;
   if (!toDOM) return spec;
   return {
     ...spec,
-    // Milkdown's own rule, except that `src` reads `data-kh-src` first.
     parseDOM: [
       {
         tag: "img[src]",
-        getAttrs: (dom) => ({
-          src: dom.getAttribute("data-kh-src") ?? dom.getAttribute("src") ?? "",
-          alt: dom.getAttribute("alt") || "",
-          title: dom.getAttribute("title") || dom.getAttribute("alt") || "",
-        }),
+        getAttrs: (dom) => {
+          const src = pastedImageSource(dom.getAttribute("data-kh-src") ?? dom.getAttribute("src") ?? "");
+          if (src === null) {
+            onImageRejected?.();
+            return false;
+          }
+          const alt = dom.getAttribute("alt") || "";
+          return { src, alt, title: dom.getAttribute("title") || alt };
+        },
       },
     ],
     toDOM: (node) => {
       const [tag, attrs] = toDOM(node) as [string, Record<string, unknown>];
       const source = String(node.attrs.src ?? "");
-      return [tag, { ...attrs, src: allow(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) }];
+      return [tag, { ...attrs, src: allowImage(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) }];
+    },
+  };
+});
+// Inline code consumes node.text instead of visiting the node. An image
+// between two code spans must still run its own Markdown serializer.
+const safeInlineCode = inlineCodeSchema.extendSchema(previous => ctx => {
+  const spec = previous(ctx);
+  return {
+    ...spec,
+    toMarkdown: {
+      ...spec.toMarkdown,
+      runner: (state, mark, node) => node.type.name === "image" ? false : spec.toMarkdown.runner(state, mark, node),
     },
   };
 });
 const commonmarkWithLocalSchemas = commonmark.flatMap(plugin => {
   if (plugin === imageSchema[0] || plugin === imageSchema[1]) return [];
+  if (plugin === inlineCodeSchema[0]) return [safeInlineCode[0]];
+  if (plugin === inlineCodeSchema[1]) return [safeInlineCode[1]];
   if (plugin === blockquoteSchema[0]) return [linkedQuote[0]];
   if (plugin === blockquoteSchema[1]) return [linkedQuote[1]];
   if (plugin === paragraphSchema[0]) return [linkedParagraph[0]];
@@ -219,13 +237,18 @@ export type EditorOptions = {
    * does not cancel a pending emission; the settled value still arrives once, equal to what it returned.
    */
   onMarkdown?: (markdown: string) => void;
-  allowImage: (src: string) => boolean;
+  allowImage: ImagePolicy["allowImage"];
+  onImageRejected?: () => void;
   extraPlugins?: MilkdownPlugin[];
   /** Runs with the editor context while it is being configured — for the extra plugins' settings. */
   configure?: (ctx: Ctx) => void;
 };
 
 export type MarkdownEditor = {
+  /** Whether a plain-text paste here goes through the Markdown image filter. */
+  canPasteMarkdown?: (clipboard: DataTransfer) => boolean;
+  /** Keep the intended position while the upload runs, without storing a temporary URL. */
+  prepareImageInsertion: (point?: { left: number; top: number }) => InsertImages | null;
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
   /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
@@ -283,12 +306,30 @@ function rememberOpening(key: string, markdown: string, view: EditorView) {
 
 export async function createMarkdownEditor(options: EditorOptions): Promise<MarkdownEditor> {
   let editable = options.editable;
+  let pendingImage: { pos: number; doc: EditorView["state"]["doc"] } | null = null;
+  let rejectedImage = false;
   const editWatcher = $prose(
     () =>
       new Plugin({
+        filterTransaction: keepsImagesInCodeConversion,
         state: {
           init: () => null,
           apply: (transaction) => {
+            if (pendingImage && pendingImage.doc !== transaction.before) pendingImage = null;
+            if (pendingImage && transaction.docChanged) {
+              // Keep text typed at the drop point after the new image.
+              const { mapping } = transaction;
+              const at = transaction.before.resolve(pendingImage.pos);
+              const mapped = mapping.mapResult(at.pos, -1);
+              // Replacing a paragraph's entire contents also deletes its
+              // two edge carets, which deletedAcross alone does not detect.
+              const replaced = at.parent.content.size > 0 && mapping.mapResult(at.start()).deleted && mapping.mapResult(at.end(), -1).deleted;
+              if (mapped.deletedAcross || replaced) pendingImage = null;
+              else {
+                pendingImage.pos = mapped.pos;
+                pendingImage.doc = transaction.doc;
+              }
+            }
             if (transaction.docChanged && (transaction.getMeta("addToHistory") !== false || transaction.getMeta(UNRECORDED_EDIT))) options.onUserEdit();
             return null;
           },
@@ -332,7 +373,17 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .config((ctx) => {
       ctx.set(rootCtx, options.root);
       ctx.set(defaultValueCtx, opening ? { type: "json", value: opening.json } : options.markdown);
-      ctx.set(imagePolicyCtx.key, options.allowImage);
+      ctx.set(imagePolicyCtx.key, {
+        allowImage: options.allowImage,
+        onImageRejected: () => {
+          // The DOM parser and handlePaste run synchronously in the same event.
+          // Clear the flag even for a drop, which has no handlePaste call.
+          if (rejectedImage) return;
+          rejectedImage = true;
+          queueMicrotask(() => { rejectedImage = false; });
+          options.onImageRejected?.();
+        },
+      });
       // Milkdown's defaults are `*` and `***`; most documents here use `-` and `---`.
       ctx.update(remarkStringifyOptionsCtx, (previous) => ({ ...previous, bullet: "-" as const, rule: "-" as const }));
       // A `[[wikilink]]` is a node here, and has to be written back as it was: both halves are needed, and
@@ -356,6 +407,12 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
                 event.key !== "Process" && event.key !== "Dead") return true;
             return previous.handleDOMEvents?.keydown?.(view, event);
           },
+        },
+        handlePaste: (view, event, slice) => {
+          // An empty slice would replace the selection. Ignore empty wrappers
+          // left by refused images, but keep any text or other inline nodes.
+          if (rejectedImage && emptyAfterImageRejection(slice.content)) return true;
+          return Boolean(previous.handlePaste?.(view, event, slice));
         },
         // ⌘/Ctrl Enter saves; the form handles it as the key bubbles out. ProseMirror would first
         // "exit" a code block or table on it, inserting an empty paragraph (written as `<br />`).
@@ -471,6 +528,40 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // identity also catches a concurrent replacement in the hidden editor.
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
+    canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
+    prepareImageInsertion: point => editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      if (!view.editable || view.composing) return null;
+      const { state } = view;
+      const hit = point && view.posAtCoords(point);
+      if (point && !hit) return null;
+      const pos = hit ? Selection.near(state.doc.resolve(hit.pos)).to : state.selection.to;
+      const anchor = { pos, doc: state.doc };
+      const canInsert = () => {
+        if (view.state.doc !== anchor.doc) return false;
+        const place = view.state.doc.resolve(anchor.pos);
+        const index = place.index();
+        return place.parent.canReplaceWith(index, index, state.schema.nodes.image);
+      };
+      if (!canInsert()) return null;
+      pendingImage = anchor;
+      view.focus();
+      return (images => {
+        if (pendingImage !== anchor) return false;
+        pendingImage = null;
+        if (!images.length || view.isDestroyed || !view.editable || !canInsert()) return false;
+        const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
+        const tr = view.state.tr.insert(anchor.pos, nodes);
+        if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {
+          tr.setSelection(TextSelection.create(tr.doc, anchor.pos + nodes.length));
+          tr.scrollIntoView();
+        }
+        // A fast upload must not undo adjacent typing with the image batch.
+        view.dispatch(closeHistory(tr));
+        view.dispatch(closeHistory(view.state.tr));
+        return true;
+      }) satisfies InsertImages;
+    }),
     getMarkdown: () => editor.action(read),
     prepareSnapshot: key ? current => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
@@ -497,6 +588,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         const view = ctx.get(editorViewCtx);
         return { selection: view.state.selection, focused: view.hasFocus() };
       }) : null;
+      pendingImage = null;
       editor.action(replaceAll(markdown, true));
       if (!parsedIntact(markdown, editor.action(getMarkdown()))) {
         throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
@@ -527,6 +619,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       });
     },
     setEditable: (next) => {
+      if (!next) pendingImage = null;
       editable = next;
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
@@ -555,6 +648,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       }),
     action: (fn) => editor.action(fn),
     destroy: async () => {
+      pendingImage = null;
       await editor.destroy();
     },
   };

@@ -122,4 +122,4 @@ The test runner manages its own mode and required servers. Reports are written t
 
 The application currently provides the personal workspace (Home, Inbox with the selected discussion beside the list at wide widths, drafts, favorites, recent documents), folder import and sync, search and the command palette, wikilinks and backlinks, the knowledge graph, rendered and Markdown-source editing, revision history, sharing and discussions, saved shares, export, Copy for Agent.
 
-Known limits are listed in the [Features](../features.md#current-limitations-and-future-direction). In particular, attachments are metadata-only, search is keyword-based, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.
+See [Features](../features.md#current-limitations-and-future-direction) for current limits. Uploaded note images use MariaDB. Folder Sync keeps only references to local attachments. Search is keyword-based, and discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`.

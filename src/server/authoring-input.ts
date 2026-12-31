@@ -162,13 +162,17 @@ export function parseTreeNodePatchInput(body: unknown): TreeNodePatch {
   return { kind: "reorder", position: readPosition(record) };
 }
 
-export function parseCreateDocumentInput(body: unknown): { title: string; markdown: string; metadata: KnowledgeMetadata; parentId: string | null } {
+export function parseCreateDocumentInput(body: unknown): { title: string; markdown: string; metadata: KnowledgeMetadata; parentId: string | null; recoverImages?: true } {
   const record = readObject(body);
   const parentId = readOptionalParentId(record);
   const hasTitle = record.title !== undefined;
   const hasFilename = record.filename !== undefined;
   if (hasTitle === hasFilename) invalid("Provide exactly one of title or filename.");
-  if (hasFilename) return { ...parseUploadedMarkdown(record), parentId };
+  if (hasFilename) {
+    const parsed = parseUploadedMarkdown(record);
+    const recovery = isRecoveryFilename(readString(record, "filename")) && parsed.markdown.includes("![");
+    return { ...parsed, parentId, ...(recovery ? { recoverImages: true } : {}) };
+  }
   const markdown = readMarkdown(record);
   return { title: checkedTitle(readString(record, "title")), markdown, metadata: {}, parentId };
 }

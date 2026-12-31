@@ -87,6 +87,18 @@ const KINDS: Kind[] = [
   { id: "code", label: "Code", alias: "code", keys: [{ key: "8", init: { ctrlKey: true, altKey: true, keyCode: 56 } }] },
 ];
 
+it.each(["", "- "])("keeps an unselected image when turning selected words into code (prefix %j)", async prefix => {
+  const { editor, view } = await open(prefix + "Caption ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)");
+  const before = editor.getMarkdown();
+  const { from, to } = find(view, "Caption");
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, to)));
+  document.querySelector<HTMLButtonElement>('.kh-selection-toolbar button[aria-haspopup="menu"]')!.click();
+  const code = items("menuitemradio").find(entry => entry.textContent === "Code");
+  expect(code?.disabled).toBe(true);
+  press(view, "8", { ctrlKey: true, altKey: true, keyCode: 56 });
+  expect(editor.getMarkdown()).toBe(before);
+});
+
 /** Grip → Turn into → the kind, with the caret in the item. */
 async function byGrip(markdown: string, text: string, kind: Kind) {
   const { editor, view } = await open(markdown);

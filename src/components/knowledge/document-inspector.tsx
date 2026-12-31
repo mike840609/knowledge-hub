@@ -37,7 +37,7 @@ import { Check, Copy, X } from "lucide-react";
 import type { RevisionSummary } from "@/server/knowledge-read";
 import { Drawer } from "@/components/ui/drawer";
 import { TabsList, TabsPanel, TabsRoot, TabsTab } from "@/components/ui/tabs";
-import { DocumentHeader, type MarkdownSource } from "./document-header";
+import { DocumentHeader, type EditorActions, type MarkdownSource } from "./document-header";
 import { PageIconPicker } from "./page-icon-picker";
 import { DocumentPane } from "./document-pane";
 import type { DocumentBreadcrumbSegment } from "./document-breadcrumb";
@@ -360,7 +360,7 @@ export function DocumentDetailClient({
   onKeepVersion,
 }: {
   titleControl?: ReactNode;
-  editorActions?: ReactNode;
+  editorActions?: EditorActions;
   markdownSource?: MarkdownSource;
   editHint?: ReactNode;
   wordCount?: number;

@@ -8,7 +8,9 @@ import { bufferTyping, takeTyped } from "@/components/knowledge/typing-ahead";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const navigation = vi.hoisted(() => ({ replace: vi.fn() }));
+const toast = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: navigation.replace }) }));
+vi.mock("@/components/ui/toast", () => ({ useToast: () => toast }));
 vi.mock("@/components/shell/refresh-on-arrival", () => ({ refreshOnArrival: vi.fn() }));
 
 let host: HTMLDivElement;
@@ -17,6 +19,7 @@ let root: Root | null = null;
 beforeEach(() => {
   host = document.body.appendChild(document.createElement("div"));
   navigation.replace.mockClear();
+  toast.mockClear();
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ documentId: "doc-1", sourceId: "src-1" }), { status: 200, headers: { "content-type": "application/json" } })));
 });
 
@@ -46,6 +49,25 @@ it("disables browser spell checking on the title and body while the new note ope
   for (const field of ["Title", "Content"]) {
     expect(host.querySelector(`textarea[aria-label="${field}"]`)?.getAttribute("spellcheck")).toBe("false");
   }
+});
+
+it.each(["Title", "Content"])("refuses shared thumbnail addresses and files in %s while the note opens", async field => {
+  await start("Keep this");
+  const textarea = host.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${field}"]`)!;
+  for (const [kind, type, value] of [
+    ["paste", "text/plain", "https://example.com/s/secret/assets/photo"],
+    ["drop", "text/uri-list", "/api/shares/secret/assets/photo"],
+    ["paste", "Files", ""],
+  ]) {
+    const transfer = { files: { length: Number(type === "Files") }, types: [type], getData: (key: string) => key === type ? value : "" };
+    const event = new Event(kind, { bubbles: true, cancelable: true });
+    Object.assign(event, kind === "paste" ? { clipboardData: transfer } : { dataTransfer: transfer });
+    textarea.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(toast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringContaining("Insert image"), survivesNavigation: true }));
+    toast.mockClear();
+  }
+  expect(takeNewNote("doc-1")).toMatchObject({ text: "Keep this", body: "" });
 });
 
 it("hands the starter's fields to the editor once, then forgets them", async () => {
