@@ -70,6 +70,8 @@ export function imageActions(show: (target: ImageTarget | null) => void) {
     props: {
       handleDOMEvents: {
         pointerover(view, event) {
+          // A keyboard user can move the pointer without moving focus.
+          if (view.dom.ownerDocument.activeElement?.hasAttribute("data-image-actions")) return false;
           const image = event.target;
           if (view.editable && image instanceof HTMLImageElement && image.hasAttribute("data-kh-src")) {
             const pos = view.posAtDOM(image, 0);
@@ -94,10 +96,10 @@ export function imageActions(show: (target: ImageTarget | null) => void) {
 
 export type ReplaceImage = (file: File, insert: InsertImages) => void;
 
-export function ImageActions({ target: hovered, onReplace, onDismiss }: {
+export function ImageActions({ target: hovered, onReplace, onTargetChange }: {
   target: ImageTarget;
   onReplace: ReplaceImage;
-  onDismiss: (target: ImageTarget | null) => void;
+  onTargetChange: (target: ImageTarget | null) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -132,16 +134,18 @@ export function ImageActions({ target: hovered, onReplace, onDismiss }: {
     };
     const stop = autoUpdate(element, button, position);
     const onTab = (event: KeyboardEvent) => {
-      if (!button.hidden && event.key === "Tab" && !event.shiftKey && !event.isComposing && selectedImage(view.state.selection) && view.state.selection.from === pos) {
-        event.preventDefault();
-        event.stopPropagation();
-        button.focus();
-      }
+      if (button.hidden || event.key !== "Tab" || event.shiftKey || event.isComposing) return;
+      const selected = target.selectionTarget();
+      if (!selected) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (selected.element !== element) onTargetChange(selected);
+      button.focus();
     };
     const leave = (event: PointerEvent) => {
       if (menu || editing || button.contains(event.target as Node) || document.activeElement === button) return;
       if (event.target instanceof HTMLImageElement && view.dom.contains(event.target) && event.target.hasAttribute("data-kh-src")) return;
-      if (!selectedImage(view.state.selection) || view.state.selection.from !== pos) onDismiss(target.selectionTarget());
+      if (!selectedImage(view.state.selection) || view.state.selection.from !== pos) onTargetChange(target.selectionTarget());
     };
     view.dom.addEventListener("keydown", onTab, true);
     document.addEventListener("pointerover", leave);
@@ -150,14 +154,14 @@ export function ImageActions({ target: hovered, onReplace, onDismiss }: {
       view.dom.removeEventListener("keydown", onTab, true);
       document.removeEventListener("pointerover", leave);
     };
-  }, [view, element, pos, target, menu, editing, onDismiss]);
+  }, [view, element, pos, target, menu, editing, onTargetChange]);
 
   return <div onKeyDown={event => event.stopPropagation()}>
     <MenuRoot open={!!menu} onOpenChange={(open, details) => {
       setMenu(open ? target : null);
       if (!open && details.reason === "escape-key") requestAnimationFrame(() => trigger.current?.focus());
     }}>
-      <MenuTrigger ref={trigger} aria-label="Image actions" className={buttonClasses({ variant: "secondary", icon: true, className: "fixed z-20" })}
+      <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions" className={buttonClasses({ variant: "secondary", icon: true, className: "fixed z-20" })}
         onKeyDown={event => {
           if (event.key === "Escape" && !menu) { event.preventDefault(); event.stopPropagation(); view.focus(); }
         }}>

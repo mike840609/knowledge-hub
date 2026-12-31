@@ -849,7 +849,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       return { update(_view, previous) {
         if (dragging && view.state.doc !== dragging.doc) cancelDrag();
         if (!view.editable) { cancelDrag(); hide(); return; }
-        if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) active = selectedBlock();
+        if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) {
+          // Uploads and other transactions can finish while a menu is open on a
+          // different block from the caret. Never retarget a visible command.
+          const restore = popupOpen() && controlsHaveFocus();
+          closeMenu();
+          active = selectedBlock();
+          if (restore) view.focus();
+        }
         if (!toolbar.hidden || !menu.hidden || (usesTouch() && view.hasFocus())) position();
       }, destroy() {
         dismissTransfer?.();

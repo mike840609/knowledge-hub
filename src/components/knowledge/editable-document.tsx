@@ -1038,12 +1038,20 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     </div>}
     {((error && !waiting) || recovery) && resolved.title ? <p className="mb-3 text-caption text-kh-text-muted">Keep the .kh-recovery.md filename ending when uploading this draft to restore it accurately.</p> : null}
     {failed && <p role="status" className="mb-3 text-body-sm">Rendered editing is unavailable. You can continue in Markdown.</p>}
-    <div ref={pressArea} data-tab-stays="" {...images.events} onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={() => { composing.current = true; writer?.pause(true); }} onCompositionEnd={() => {
+    <div ref={pressArea} data-tab-stays="" {...images.events} onPointerDownCapture={() => { dismissEditHint(); if (!ready) standInPressed.current = true; }} onFocusCapture={dismissEditHint} onCompositionStart={event => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
+      composing.current = true;
+      writer?.pause(true);
+    }} onCompositionEnd={event => {
+      if (!event.currentTarget.contains(event.target as Node)) return;
       composing.current = false;
       flushEditor();
       writer?.pause(!writable || !!recovery);
       settleRef.current?.();
     }} onBlur={() => flushEditor()} onKeyDownCapture={event => {
+      // The image dialog is a React descendant through a portal. Its fields
+      // own their shortcuts and composition, independently of the document.
+      if (!event.currentTarget.contains(event.target as Node)) return;
       // The page-level listener may have taken this key already; its preventDefault alone would not
       // stop this React capture listener.
       if (event.defaultPrevented || composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;

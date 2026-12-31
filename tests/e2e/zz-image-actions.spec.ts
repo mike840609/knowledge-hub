@@ -109,6 +109,9 @@ test("replacement follows edits before the photo and preserves the existing desc
   const { editor, images, url, workspaceId, documentId } = await openNote(page, baseURL!);
   const release = await holdReplacement(page, images.first(), workspaceId, documentId);
   try {
+    await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+    await images.last().hover();
+    await expect(actions(page)).toHaveCount(0);
     await editor.locator("p").first().click();
     await page.keyboard.press("Home");
     await page.keyboard.type("Latest ");
@@ -159,4 +162,43 @@ test.describe("on a touch screen", () => {
     await expect(page.getByRole("menuitem", { name: "Edit alt text" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Remove from document" })).toBeVisible();
   });
+});
+
+test("keyboard image actions keep their target as the pointer crosses another occurrence", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!);
+  await images.first().click();
+  await page.keyboard.press("Tab");
+  await expect(actions(page)).toBeFocused();
+  await images.last().hover();
+  await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Remove from document" }).click();
+  await expect(images).toHaveCount(1);
+  await expect(images.first()).toHaveAttribute("alt", "Two");
+});
+
+test("editor shortcuts in the alt dialog cannot switch mode and discard the draft", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!);
+  await (await imageMenu(images.first())).getByRole("menuitem", { name: "Edit alt text" }).click();
+  const field = page.getByRole("textbox", { name: "Alt text" });
+  await field.fill("Keep this description");
+  await field.press("ControlOrMeta+/");
+  await expect(field).toHaveValue("Keep this description");
+  await page.getByRole("dialog", { name: "Edit alt text" }).getByRole("button", { name: "Save" }).click();
+  await expect(images.first()).toHaveAttribute("alt", "Keep this description");
+});
+
+test("an upload completing during a block menu never retargets Delete to the caret", async ({ page, baseURL }) => {
+  const { editor, images, workspaceId, documentId } = await openNote(page, baseURL!);
+  const release = await holdReplacement(page, images.first(), workspaceId, documentId);
+  const remove = page.getByRole("menuitem", { name: "Delete", exact: true });
+  try {
+    await editor.getByText("Before", { exact: true }).click();
+    await editor.getByText("After", { exact: true }).hover();
+    await page.getByRole("button", { name: "Move block", exact: true }).click({ button: "right" });
+    await expect(remove).toBeVisible();
+  } finally { release(); }
+  await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
+  await expect(remove).toBeHidden();
+  await expect(editor).toContainText("Before");
+  await expect(editor).toContainText("After");
 });
