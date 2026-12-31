@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { sharedDocumentParam, shareTokenParam } from "@/lib/share-paths";
 import type { SharedTargetView, SharedView } from "@/modules/knowledge/application/document-share-service";
 import { ShareLinkNotFoundError } from "@/modules/knowledge/domain/document-share-link";
 import { noConnection } from "@/infrastructure/database/mariadb/no-connection";
@@ -10,7 +11,7 @@ import { shareReadService } from "./composition";
  * shows one state for every unusable link (§6.3), except that no database
  * connection could be had: that is `SharedUnavailableError`, the same for every token. `documentId` is the
  * folder page's `?d=`: navigation, judged again by the service on every read.
- * A viewer id, where a function takes one, is handed in by a page that already
+ * A viewer id, where a function takes one, is handed in by a route that already
  * established its trusted caller; this module never resolves identity itself.
  *
  * Cached per request because the page and its metadata both ask, and each
@@ -24,6 +25,21 @@ export const getShared = cache((token: string, documentId?: string) => read(toke
  * id, never a request parameter; a LINK reads as it does for anyone.
  */
 export const getSharedForViewer = cache((token: string, viewerId: string, documentId?: string) => read(token, documentId, true, viewerId));
+
+/** Check each image afresh. Only the signed-in Hub route may supply a viewer id. */
+export async function getSharedImage(token: string, assetId: string, query: URLSearchParams, viewerId?: string) {
+  const values = query.getAll("d");
+  const documentId = sharedDocumentParam(values.length > 1 ? values : values[0]);
+  if (documentId === null) return null;
+  try {
+    return await shareReadService().readSharedImage(shareTokenParam(token), assetId, documentId, viewerId ?? null);
+  } catch (error) {
+    if (!(error instanceof ShareLinkNotFoundError)) {
+      console.error("Shared image could not be read.", error instanceof Error ? error.name : "UnknownError");
+    }
+    return null;
+  }
+}
 
 /** Whether the link opens now, without counting a view. */
 export const isSharedAvailable = async (token: string, documentId?: string): Promise<boolean> => (await read(token, documentId, false, null)) !== null;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { editorViewCtx, remarkPluginsCtx, serializerCtx } from "@milkdown/kit/core";
 import { listenerCtx } from "@milkdown/kit/plugin/listener";
+import { undo } from "@milkdown/kit/prose/history";
 import { DOMParser as ProseDOMParser, DOMSerializer, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -165,6 +166,51 @@ describe("parsedIntact", () => {
 });
 
 describe("images follow the reader's policy", () => {
+  it("matches the reader's anchors for image headings and their duplicates", async () => {
+    const { root } = await open("## Results ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)\n\n## Results Chart\n");
+    expect([...root.querySelectorAll("h2")].map(heading => heading.id)).toEqual(["results-chart", "results-chart-1"]);
+  });
+
+  it("does not steal a later heading's anchor when an image follows a wikilink", async () => {
+    const { root } = await open("## [[Intro]] ![Chart](/ok.png)\n\n## Chart\n");
+    expect([...root.querySelectorAll("h2")].map(heading => heading.id)).toEqual(["intro-chart", "chart"]);
+  });
+
+  it.each(["block", "multiple blocks", "fence", "inline", "backticks"])("retains images through code formatting (%s)", async kind => {
+    const image = "![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)";
+    const { editor } = await open("Start\n\nCaption " + image + " end\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const start = view.state.doc.firstChild!.nodeSize + 1;
+    const end = view.state.doc.content.size - 1;
+    if (kind === "fence" || kind === "backticks") {
+      const fence = kind === "fence";
+      view.dispatch(view.state.tr.insertText(fence ? "```" : "`", start));
+      const at = fence ? start + 3 : end + 1;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at)));
+      const text = fence ? " " : "`";
+      const typed = () => view.state.tr.insertText(text, at);
+      if (!view.someProp("handleTextInput", handler => handler(view, at, at, text, typed))) view.dispatch(typed());
+    } else {
+      const inline = kind === "inline";
+      const from = kind === "multiple blocks" ? 1 : start;
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, from, kind === "block" ? from : end)));
+      view.dom.dispatchEvent(new KeyboardEvent("keydown", {
+        key: inline ? "e" : "c", ctrlKey: true, altKey: !inline, bubbles: true, cancelable: true,
+      }));
+    }
+    expect(editor.getMarkdown()).toContain(image);
+    expect(editor.getMarkdown()).toContain("Caption");
+  });
+
+  it("still allows code shortcut conversions in text-only blocks", async () => {
+    const { editor } = await open("Plain\n\n![Chart](/ok.png)\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1)));
+    view.dom.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+    expect(view.state.doc.firstChild!.type.name).toBe("code_block");
+    expect(editor.getMarkdown()).toContain("![Chart](/ok.png)");
+  });
+
   it("gives a refused source an empty src, keeps an allowed one, and never edits the document", async () => {
     const markdown = "![x](https://evil.example/a.png) ![y](/ok.png)\n";
     const { root, editor } = await open(markdown);
@@ -194,6 +240,43 @@ describe("images follow the reader's policy", () => {
     holder.innerHTML = '<p><img src="/plain.png" alt="a"></p>';
     const [image] = pastedImages(editor, holder);
     expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a" });
+  });
+
+  it("keeps surrounding text when pasted HTML includes grant URLs and embedded images", async () => {
+    const { editor } = await open("text\n");
+    const asset = "0199f000-0000-7000-8000-000000000011";
+    const grant = "/s/7c2f36f0-70a5-47bb-8772-b751510b7d88/assets/" + asset;
+    const holder = document.createElement("div");
+    holder.innerHTML = `<p>Before<img src="${grant}"><img src="${location.origin}${grant}?d=${asset}">
+      <img src="" data-kh-src="data:image/png;base64,iVBORw0KGgo="><img src="blob:${location.origin}/photo">After</p>`;
+    editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      const pasted = ProseDOMParser.fromSchema(view.state.schema).parse(holder);
+      view.dispatch(view.state.tr.replaceWith(0, view.state.doc.content.size, pasted.content));
+    });
+    expect(editor.getMarkdown().trim()).toMatch(/^Before\s*After$/);
+  });
+
+  it("restores the canonical asset path when a browser absolutizes the clipboard URL", async () => {
+    const { editor } = await open("text\n");
+    const path = "/api/assets/0199f000-0000-7000-8000-000000000011";
+    const holder = document.createElement("div");
+    holder.innerHTML = `<p><img src="${location.origin}${path}"><img src="https://elsewhere.invalid${path}"></p>`;
+    expect(pastedImages(editor, holder).map(node => node.attrs.src)).toEqual([path, `https://elsewhere.invalid${path}`]);
+  });
+
+  it.each([
+    '<img src="data:image/png;base64,AAAA">',
+    '<p><img src="data:image/png;base64,AAAA"></p><p><img src="data:image/png;base64,BBBB"></p>',
+    '<p><img src="/s/7c2f36f0-70a5-47bb-8772-b751510b7d88/assets/0199f000-0000-7000-8000-000000000011"></p>',
+  ])("does not delete the selection when the only pasted image is refused (%s)", async html => {
+    const { editor } = await open("Keep this paragraph.\n");
+    editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 10)));
+      view.pasteHTML(html, new Event("paste") as ClipboardEvent);
+    });
+    expect(editor.getMarkdown()).toBe("Keep this paragraph.\n");
   });
 });
 
@@ -751,5 +834,79 @@ describe("incremental autosave snapshots", () => {
     serialize.mockClear();
     expect(editor.getMarkdown()).toBe(full());
     expect(serialize).not.toHaveBeenCalled();
+  });
+});
+
+describe("asynchronous image insertion", () => {
+  const image = { url: "/api/assets/0199f000-0000-7000-8000-000000000011", alt: "Overview" };
+  it("refuses a drop without a valid hit instead of using a previous selection", async () => {
+    const { editor } = await open("Before\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    vi.spyOn(view, "posAtCoords").mockReturnValue(null);
+    expect(editor.prepareImageInsertion({ left: -10, top: -10 })).toBeNull();
+  });
+
+  it.each([1, 4, 7])("drops a pending insertion at %i if the entire paragraph is replaced", async pos => {
+    const { editor } = await open("Before\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)));
+    const insert = editor.prepareImageInsertion();
+    view.dispatch(view.state.tr.insertText("After", 1, 7));
+    expect(insert?.([image])).toBe(false);
+    expect(editor.getMarkdown()).toBe("After\n");
+  });
+
+  it("keeps the insertion point across typing and preserves wikilinks, including after a round trip", async () => {
+    const { editor, root } = await open("a b [[Destination]]\n");
+    editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)));
+    });
+    const insert = editor.prepareImageInsertion();
+    expect(insert).toBeTypeOf("function");
+    type(editor, "prefix ");
+    editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      view.dispatch(view.state.tr.insertText("typed "));
+    });
+    expect(insert?.([image])).toBe(true);
+    const saved = editor.getMarkdown();
+    expect(saved).toBe(`prefix a ![Overview](${image.url})typed b [[Destination]]\n`);
+    expect(root.querySelector("img")?.getAttribute("src")).toBe(image.url);
+    editor.replaceMarkdown(saved);
+    expect(editor.getMarkdown()).toBe(saved);
+  });
+
+  it("undoes the upload separately from typing just before and after it", async () => {
+    const { editor } = await open("");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true }); // jsdom has no layout.
+    view.dispatch(view.state.tr.insertText("Intro"));
+    const insert = editor.prepareImageInsertion();
+    expect(insert?.([image, image])).toBe(true);
+    view.dispatch(view.state.tr.insertText("End"));
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).toBe(`Intro![Overview](${image.url})![Overview](${image.url})\n`);
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).toBe("Intro\n");
+  });
+
+  it("never injects into code or a replaced, disabled or destroyed editor", async () => {
+    const code = await open("~~~\ncommand\n~~~\n");
+    expect(code.editor.prepareImageInsertion()).toBeNull();
+    const { editor } = await open("Before\n");
+    const stale = editor.prepareImageInsertion();
+    editor.replaceMarkdown("After\n");
+    expect(stale?.([image])).toBe(false);
+    const disabled = editor.prepareImageInsertion();
+    editor.setEditable(false);
+    expect(disabled?.([image])).toBe(false);
+    expect(editor.prepareImageInsertion()).toBeNull();
+    editor.setEditable(true);
+    expect(editor.getMarkdown()).toBe("After\n");
+    const late = editor.prepareImageInsertion();
+    await editor.destroy();
+    opened.splice(opened.indexOf(editor), 1);
+    expect(late?.([image])).toBe(false);
   });
 });

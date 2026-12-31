@@ -6,7 +6,7 @@ import { personalWorkspaceId as mySpace } from "./fixtures/my-space";
 
 /** What is typed, pasted, dropped or imported is checked, or refused aloud (2026-12-27-operation-gaps-design.md, part 3). */
 const ROUND_TRIP = { timeout: 15_000 };
-const REFUSED = "Images and files can't be added to a page. Only text is kept here.";
+const REFUSED = "This field doesn’t accept files.";
 const unique = (name: string) => `${name} ${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 async function openNote(page: Page) {
@@ -38,14 +38,14 @@ test("a title pasted over several lines becomes one, with the caret kept", async
   expect((await peek(page, documentId)).title).toBe("Plan for Q3 xReview");
 });
 
-test("a pasted picture and a dropped file are refused aloud, and leave the page as it was", async ({ page }) => {
+test("an unsupported file pasted or dropped on the note is refused aloud and leaves the page as it was", async ({ page }) => {
   const { documentId, href, editor } = await openNote(page);
   await editor.click();
-  const said = page.getByRole("status").filter({ hasText: REFUSED });
+  const said = page.getByRole("alert").filter({ hasText: "PNG, JPEG or WebP" });
   for (const kind of ["paste", "drop"] as const) {
     const handled = await editor.evaluate((element, kind) => {
       const data = new DataTransfer();
-      data.items.add(new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" }));
+      data.items.add(new File(["file contents"], "report.pdf", { type: "application/pdf" }));
       const event = kind === "paste"
         ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
         : new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
@@ -74,6 +74,7 @@ test("words copied beside a picture are still pasted", async ({ page }) => {
   });
   await expect(editor).toContainText("Settled wording. and pasted words");
   await expect(page.getByRole("status").filter({ hasText: REFUSED })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "PNG, JPEG or WebP" })).toHaveCount(0);
 });
 
 async function preview(page: Page, name: string, files: Record<string, string>) {

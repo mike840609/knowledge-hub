@@ -3,9 +3,10 @@ import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
+import { uuidv7 } from "@/shared/ids/uuidv7";
 
-// The unit of work no longer sets the isolation level before each transaction;
-// it relies on every pooled connection already being READ COMMITTED.
+// Ordinary transactions rely on the pool's READ COMMITTED default. Public
+// reads can request a snapshot scoped to a single transaction.
 let pool: Pool;
 
 beforeAll(() => {
@@ -38,6 +39,21 @@ describe("pooled connections", () => {
     const unitOfWork = new MariaDbUnitOfWork(pool);
     await unitOfWork.run(async () => undefined);
     await expect(unitOfWork.run(async () => { throw new Error("rolled back"); })).rejects.toThrow();
+    expect(await isolationInsideTransaction()).toBe("READ-COMMITTED");
+  });
+
+  it("restores ordinary writes after both a committed and a rolled back read-only snapshot", async () => {
+    const uow = new MariaDbUnitOfWork(pool);
+    const id = uuidv7();
+    const identity = { id, emp_id: "POOL-" + id, name: "Snapshot test", org_code: "POOL" };
+    const snapshot = { readOnlySnapshot: true } as const;
+    await expect(uow.run(r => r.users.findById(id), snapshot)).resolves.toBeNull();
+    await uow.run(r => r.users.upsertIdentity(identity));
+    const update = { ...identity, name: "After rollback" };
+    await expect(uow.run(r => r.users.upsertIdentity(update), snapshot))
+      .rejects.toMatchObject({ cause: { code: "ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION" } });
+    await uow.run(r => r.users.upsertIdentity(update));
+    await expect(uow.run(r => r.users.findById(id))).resolves.toEqual(update);
     expect(await isolationInsideTransaction()).toBe("READ-COMMITTED");
   });
 });

@@ -3,6 +3,7 @@ import type { Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
 import { Fragment } from "@milkdown/kit/prose/model";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { NodeSelection, Selection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
+import { ReplaceAroundStep } from "@milkdown/kit/prose/transform";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { calloutKind } from "@/shared/markdown/remark-callouts";
 import { htmlAsText } from "@/shared/markdown/remark-known-html";
@@ -128,6 +129,33 @@ export function blockKind(node: ProseNode): BlockKind {
   }
 }
 
+/** Text-only conversions cannot preserve inline images, even inside a quote or list. */
+function hasImage(node: ProseNode): boolean {
+  let found = false;
+  node.descendants(child => {
+    if (child.type.name === "image") found = true;
+    return !found;
+  });
+  return found;
+}
+
+/**
+ * The CommonMark shortcut and fence input rule both use setBlockType.
+ * ProseMirror deletes incompatible children before changing the wrapper to
+ * code, so inspect the original block, even for a multi-block conversion.
+ */
+export function keepsImagesInCodeConversion(tr: Transaction): boolean {
+  return tr.steps.every((step, index) => {
+    if (!(step instanceof ReplaceAroundStep) || step.slice.content.firstChild?.type.name !== "code_block") return true;
+    let originalPos = step.from;
+    for (let i = index - 1; i >= 0; i--) {
+      originalPos = tr.mapping.maps[i].invert().map(originalPos);
+    }
+    const original = tr.before.nodeAt(originalPos);
+    return !original?.isTextblock || !hasImage(original);
+  });
+}
+
 /**
  * A conversion that would drop content is not offered. A list of several
  * items can become paragraphs (one each) or another list, but not a single
@@ -136,6 +164,7 @@ export function blockKind(node: ProseNode): BlockKind {
 export function canTurnInto(node: ProseNode, target: BlockKind): boolean {
   const current = blockKind(node);
   if (current === "other" || current === target) return false;
+  if (target === "code" && hasImage(node)) return false;
   // A toggle holds a summary and a body; no single block conversion can keep both. A toggle heading
   // can only change its level, which keeps both.
   if (node.type.name === "details") return TOGGLE_HEADING_KINDS.has(current) && TOGGLE_HEADING_KINDS.has(target);

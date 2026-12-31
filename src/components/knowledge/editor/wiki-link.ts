@@ -81,7 +81,8 @@ export const keepsAsText = (mark: Mark) => mark.type.spec.code === true || mark.
 /** Typing the closing `]]` of `[[…]]` makes it a node. */
 const wikiLinkInputRule = $inputRule(
   (ctx) =>
-    new InputRule(/(?<![!\\])\[\[[^[\]\n]+\]\]$/, (state, match, start, end) => {
+    // U+FFFC represents an inline node. Never replace an image with its placeholder.
+    new InputRule(/(?<![!\\])\[\[[^[\]\n\ufffc]+\]\]$/, (state, match, start, end) => {
       const raw = match[0];
       if (findWikiLinks({ value: raw }, "").length !== 1) return null;
       if (state.doc.resolve(start).marks().some(keepsAsText)) return null;

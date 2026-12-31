@@ -21,11 +21,18 @@ function fire(kind: "paste" | "drop" | "dragover", held: Held, target: string) {
   host.querySelector(target)!.dispatchEvent(event);
   return event;
 }
-const SAID = "Images and files can't be added to a page. Only text is kept here.";
+const SAID = "This field doesn’t accept files. To add a picture, use Insert image in the note.";
 
 describe("a pasted file", () => {
   it.each(["#editor", "textarea"])("in %s says so, and puts nothing in", (target) => {
     expect(fire("paste", { files: 1, types: ["Files"] }, target).defaultPrevented).toBe(true);
+    expect(say).toHaveBeenCalledExactlyOnceWith(SAID);
+  });
+  it("lets an editable note handle a screenshot itself, but protects neighboring fields", () => {
+    host.querySelector("#editor")!.setAttribute("data-image-upload", "");
+    expect(fire("paste", { files: 1, types: ["Files"] }, "#editor").defaultPrevented).toBe(false);
+    expect(say).not.toHaveBeenCalled();
+    expect(fire("paste", { files: 1, types: ["Files"] }, "textarea").defaultPrevented).toBe(true);
     expect(say).toHaveBeenCalledExactlyOnceWith(SAID);
   });
   it("beside its text (a table from a spreadsheet, a picture from a page) is pasted as before", () => {

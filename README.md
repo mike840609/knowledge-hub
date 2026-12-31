@@ -59,6 +59,7 @@ If any step fails, see [Troubleshooting](docs/troubleshooting.md).
 ## Highlights
 
 - **Write and revise.** Use Notion-style slash commands, switch to Markdown source, or enter focus mode with optional paragraph highlighting and typewriter scrolling.
+- **Add images.** [Paste a screenshot, drop a file or choose Insert image](docs/features.md#images-in-editable-notes) in either editor mode. The Hub stores images in MariaDB.
 - **Connect your notes.** Type `[[` to link a document. Follow Obsidian-style backlinks or explore the graph to find a related idea.
 - **Discuss a passage.** Send a revocable read-only link. When review writes are enabled, readers can discuss individual passages.
 - **Keep your Markdown.** Import a folder, review changes before applying them and export notes as Markdown. Synced files stay read-only in the app.

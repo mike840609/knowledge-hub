@@ -4,7 +4,7 @@ import { lockWorkspaceForMutation } from "@/modules/workspaces/application/works
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { fingerprintRevisionContent, type RevisionContentInput } from "../../domain/content";
 import { applyAgentDocumentsRules } from "../../domain/agent-document";
-import { extractDocumentLinks } from "../../domain/document-links";
+import { extractRevisionReferences } from "../../domain/document-links";
 import { SourceArchivedError, SourceNotFoundError, SourceReadOnlyError } from "../../domain/errors";
 import { normalizeTreePosition } from "../../domain/tree-rules";
 import type { KnowledgeRepositories } from "../../ports/unit-of-work";
@@ -61,7 +61,9 @@ export async function createDocumentInTransaction(
   await repositories.documents.setCurrentRevision(documentId, revisionId, caller.identity.id);
   // Same transaction as the revision: an index row exists for every current
   // revision, which is what lets "no links" and "not indexed yet" differ.
-  await repositories.links.replaceForDocument({ documentId, revisionId, links: extractDocumentLinks(content.markdown) });
+  const { links, imageIds } = extractRevisionReferences(content.markdown);
+  await repositories.links.replaceForDocument({ documentId, revisionId, links });
+  if (imageIds.length) await repositories.imageReferences.attach(revisionId, source.id, caller.identity.id, imageIds);
   await repositories.tree.insert({
     id: treeNodeId, sourceId: source.id, parentId: input.parentId, nodeType: "DOCUMENT",
     name: null, documentId, position: index, status: "ACTIVE",

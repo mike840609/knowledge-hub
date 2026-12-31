@@ -90,7 +90,7 @@ export default async function SharedPage(props: SharedPageProps) {
       <SharedReviewPanel token={token} revisionId={shared.revisionId} markdown={shared.markdown} signInHref={signIn}
         brand={<span className="shrink-0 text-body font-semibold text-kh-text">Knowledge Hub</span>}
         actions={<><SharedDownloadButton title={shared.title} markdown={shared.markdown} metadata={shared.metadata} /><SaveShareButton token={token} signInHref={signIn} /><span aria-hidden="true" className="mx-1 h-4 w-px bg-kh-border max-sm:hidden" /><a href={entry} className={buttonClasses({ variant: "ghost" })}><ExternalLink className="size-4" aria-hidden="true" /><span className="max-sm:sr-only">Open<span className="sr-only"> in Knowledge Hub</span></span></a></>}>
-        <SharedReading document={shared} contentId={SHARED_CONTENT_ID} />
+        <SharedReading document={shared} sharedImages={{ token }} contentId={SHARED_CONTENT_ID} />
       </SharedReviewPanel>
       <SharedFooter platformEntry={entry} />
     </main>

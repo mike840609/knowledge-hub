@@ -317,8 +317,8 @@ test("a frontmatter title survives editing the H1", async ({ page }) => {
   const title = unique("Frontmatter Title");
   await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
   // Enabled once hydrated and authorized.
-  await expect(page.locator('input[type="file"]')).toBeEnabled(ROUND_TRIP);
-  await page.setInputFiles('input[type="file"]', {
+  await expect(page.locator('input[type="file"][accept*=".md"]')).toBeEnabled(ROUND_TRIP);
+  await page.setInputFiles('input[type="file"][accept*=".md"]', {
     name: "fm.md",
     mimeType: "text/markdown",
     buffer: Buffer.from(`---\ntitle: ${title}\n---\n\n# A different heading\n\ntext\n`, "utf8"),

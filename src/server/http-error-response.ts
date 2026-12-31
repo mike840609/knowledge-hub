@@ -29,6 +29,7 @@ const WORKSPACE_HIDDEN_NOT_FOUND = new Set([
   "TREE_NODE_NOT_FOUND",
   "REVISION_NOT_FOUND",
   "DOCUMENT_NOT_FOUND",
+  "ASSET_NOT_FOUND",
   "SOURCE_NOT_FOUND",
   "SHARE_LINK_NOT_FOUND",
   "SAVED_SHARE_NOT_FOUND",
@@ -82,6 +83,9 @@ export function toImportErrorResponse(error: unknown): ImportHttpError {
 export type ApiErrorBody = { error: { code: string; message: string; field?: string } };
 export function toWorkspaceErrorResponse(error: unknown): { status: number; body: ApiErrorBody } {
   if (error instanceof DomainError) {
+    if (error.code === "IMAGE_TOO_LARGE" || error.code === "INVALID_IMAGE") {
+      return { status: error.code === "IMAGE_TOO_LARGE" ? 413 : 415, body: { error: { code: error.code, message: error.message } } };
+    }
     if (["AUTH_REQUIRED", "AUTH_UNAVAILABLE", "REVIEW_ORIGIN_DENIED", "REVIEW_RATE_LIMIT", "FEEDBACK_RATE_LIMITED", "REVIEW_WRITES_DISABLED"].includes(error.code)) {
       const status = error.code === "AUTH_REQUIRED" ? 401 : error.code === "AUTH_UNAVAILABLE" ? 503 : ["REVIEW_RATE_LIMIT", "FEEDBACK_RATE_LIMITED"].includes(error.code) ? 429 : 403;
       return { status, body: { error: { code: error.code, message: error.message } } };
@@ -94,7 +98,7 @@ export function toWorkspaceErrorResponse(error: unknown): { status: number; body
     if (error.code === "CONTENT_TOO_LARGE") return { status: 413, body: { error: { code: error.code, message: error.message } } };
     const status = ["WORKSPACE_ARCHIVED", "WORKSPACE_LIFECYCLE_VIOLATION",
          "PERSONAL_ITEM_CONFLICT", "REVISION_CONFLICT", "SOURCE_MANAGED_READ_ONLY", "SOURCE_ARCHIVED", "DOCUMENT_ARCHIVED", "DOCUMENT_LOCKED",
-         "SHARE_LINK_NOT_PERSONAL", "SHARE_LINK_LIMIT_REACHED", "SHARE_ACCESS_CHANGED",
+         "SHARE_LINK_NOT_PERSONAL", "SHARE_LINK_LIMIT_REACHED", "SHARE_ACCESS_CHANGED", "IMAGE_SOURCE_CHANGED",
          // The tree and folder commands: each is a state the reader can act on, so none is a 500.
          "FOLDER_NOT_EMPTY", "TREE_CYCLE", "INVALID_PARENT", "CROSS_SOURCE_MOVE", "HUB_MANAGED_OPERATION_REQUIRED"].includes(error.code) ? 409
       : ["INVALID_REQUEST", "DRAFT_TOO_LARGE",

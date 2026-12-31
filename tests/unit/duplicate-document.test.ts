@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { duplicateMarkdown, duplicateTitle } from "@/lib/duplicate-document";
+import { resolveAuthoredTitle } from "@/lib/authored-title";
+import { extractRevisionReferences } from "@/modules/knowledge/domain/document-links";
+import { parseMarkdown } from "@/shared/markdown/parse";
+import { visit } from "unist-util-visit";
 
 describe("duplicating a document", () => {
   it("names the copy so it can be told apart in the tree", () => {
@@ -20,6 +24,32 @@ describe("duplicating a document", () => {
 
   it("renames an opening H1, because that is the title the reader sees", () => {
     expect(duplicateMarkdown({ title: "Onboarding", markdown: "# Onboarding\n\nBody." }, "Onboarding copy")).toBe("# Onboarding copy\n\nBody.");
+  });
+
+  it("keeps the opening heading's images, including linked and reference images, with the renamed copy", () => {
+    const chart = '[![Chart](/api/assets/0199f000-0000-7000-8000-000000000011 "View")](chart.md)';
+    const input = `# Report ${chart} ![Icon][logo] \`![example](/unused)\`\n\nBody.\n\n[logo]: /logo.png`;
+    expect(duplicateMarkdown({ title: resolveAuthoredTitle({ markdown: input, typedTitle: "", metadataTitle: null }).title, markdown: input }, "Report copy")).toBe(`# Report copy\n\n${chart} ![Icon][logo]\n\nBody.\n\n[logo]: /logo.png`);
+  });
+
+  it("does not convert an image example in an H1 into a live image when duplicating", () => {
+    const markdown = "# Example `![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)`";
+    const original = resolveAuthoredTitle({ markdown, typedTitle: "", metadataTitle: null });
+    const copied = duplicateMarkdown({ title: original.title, markdown }, duplicateTitle(original.title));
+    expect(extractRevisionReferences(copied).imageIds).toEqual([]);
+    expect(resolveAuthoredTitle({ markdown: copied, typedTitle: "", metadataTitle: null }).title)
+      .toBe("Example ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011) copy");
+  });
+
+  it("does not render a reference image twice when the title was inferred from the first line", () => {
+    const markdown = "# Report ![Chart][img]\n\n[img]: /api/assets/0199f000-0000-7000-8000-000000000011";
+    const original = resolveAuthoredTitle({ markdown, typedTitle: "", metadataTitle: null });
+    const copied = duplicateMarkdown({ title: original.title, markdown }, duplicateTitle(original.title));
+    const images: string[] = [];
+    visit(parseMarkdown(copied), node => {
+      if (node.type === "image" || node.type === "imageReference") images.push(node.alt ?? "");
+    });
+    expect(images).toEqual(["Chart"]);
   });
 
   it("leaves content alone when the title is not the opening H1", () => {

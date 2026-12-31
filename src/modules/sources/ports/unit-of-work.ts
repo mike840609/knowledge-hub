@@ -1,7 +1,7 @@
 import type { PersonalProfileRepository } from "@/modules/personal/ports/personal-profile-repository";
 import type { SyncRunChangeRepository } from "./sync-run-change-repository";
 import type { DocumentReadProgressRepository } from "@/modules/personal/ports/document-read-progress-repository";
-import type { KnowledgeRepositories } from "@/modules/knowledge/ports/unit-of-work";
+import type { KnowledgeRepositories, TransactionOptions } from "@/modules/knowledge/ports/unit-of-work";
 import type { AssetRepository } from "./asset-repository";
 import type { EntryRepository } from "./entry-repository";
 import type { SourceRepository } from "./source-repository";
@@ -33,7 +33,7 @@ export type SourceRepositories = KnowledgeRepositories & {
 };
 
 export interface SourceUnitOfWork {
-  run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T>;
+  run<T>(work: (repositories: SourceRepositories) => Promise<T>, options?: TransactionOptions): Promise<T>;
   /** SELECT-only work, without the BEGIN/COMMIT of `run`. */
   read<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T>;
   /**

@@ -1,5 +1,5 @@
 import type { Pool } from "mariadb";
-import type { KnowledgeUnitOfWork } from "@/modules/knowledge/ports/unit-of-work";
+import type { KnowledgeUnitOfWork, TransactionOptions } from "@/modules/knowledge/ports/unit-of-work";
 import type { SourceUnitOfWork, SourceRepositories } from "@/modules/sources/ports/unit-of-work";
 import type { HubIdentityUnitOfWork } from "@/modules/identity/application/hub-identity-resolver";
 import { DomainError } from "@/modules/knowledge/domain/errors";
@@ -11,9 +11,14 @@ import { mapDatabaseError } from "./repositories/shared";
 export class MariaDbUnitOfWork implements KnowledgeUnitOfWork, SourceUnitOfWork, HubIdentityUnitOfWork {
   constructor(private readonly pool: Pool) {}
 
-  async run<T>(work: (repositories: SourceRepositories) => Promise<T>): Promise<T> {
+  async run<T>(work: (repositories: SourceRepositories) => Promise<T>, options?: TransactionOptions): Promise<T> {
     const connection = await this.pool.getConnection();
     try {
+      // Apply only to the next transaction. Writers must still re-read the
+      // latest committed grants after locking, even on a reused connection.
+      if (options?.readOnlySnapshot) {
+        await connection.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+      }
       await connection.beginTransaction();
       const repositories = createRepositories(connection);
       const result = await work(repositories);

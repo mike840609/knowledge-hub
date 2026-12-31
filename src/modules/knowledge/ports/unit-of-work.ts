@@ -1,5 +1,6 @@
 import type { ShareProposalRepository } from "./share-proposal-repository";
 import type { SavedShareRepository } from "./saved-share-repository";
+import type { AssetStorage, ImageReferenceRepository } from "./asset-storage";
 import type { ShareCommentEventRepository } from "./share-comment-event-repository";
 import type { ReviewFollowRepository } from "./review-follow-repository";
 import type { ReviewMentionRepository } from "./review-mention-repository";
@@ -21,6 +22,8 @@ import type { WorkspaceRepository } from "@/modules/workspaces/ports/workspace-r
 import type { WorkspaceAuditEventRepository } from "@/modules/workspaces/ports/workspace-audit-event-repository";
 
 export type KnowledgeRepositories = {
+  assetStorage: AssetStorage;
+  imageReferences: ImageReferenceRepository;
   reviewThreads: DocumentReviewThreadRepository;
   reviewComments: DocumentReviewCommentRepository;
   reviewWriteLedger: DocumentReviewWriteLedger;
@@ -58,8 +61,11 @@ export type KnowledgeRepositories = {
   auditEvents: WorkspaceAuditEventRepository;
 };
 
+/** Use one committed view for the grant, its scope and the protected content. */
+export type TransactionOptions = { readOnlySnapshot: true };
+
 export interface KnowledgeUnitOfWork {
-  run<T>(work: (repositories: KnowledgeRepositories) => Promise<T>): Promise<T>;
+  run<T>(work: (repositories: KnowledgeRepositories) => Promise<T>, options?: TransactionOptions): Promise<T>;
   /** SELECT-only work, without the BEGIN/COMMIT of `run`. */
   read<T>(work: (repositories: KnowledgeRepositories) => Promise<T>): Promise<T>;
 }

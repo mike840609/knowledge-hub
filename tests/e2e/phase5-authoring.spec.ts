@@ -104,7 +104,7 @@ test("after a save, the sidebar names the document by its new title", async ({ p
 
 test("uploads a markdown file and takes its title from frontmatter", async ({ page }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
-  await page.setInputFiles('input[type="file"]', {
+  await page.setInputFiles('input[type="file"][accept*=".md"]', {
     name: "leave.md",
     mimeType: "text/markdown",
     buffer: Buffer.from("---\ntitle: 請假流程 Uploaded\n---\n\n內容\n", "utf8"),
@@ -194,7 +194,7 @@ test("the editor cannot accept changes before hydration", async ({ page, browser
 // upload must reject malformed UTF-8 too rather than storing U+FFFD replacements.
 test("rejects a malformed UTF-8 upload instead of storing replacement characters", async ({ page }) => {
   await gotoKnowledgeReadyToUpload(page, QUERY_MASTER_WORKSPACE);
-  await page.setInputFiles('input[type="file"]', {
+  await page.setInputFiles('input[type="file"][accept*=".md"]', {
     name: "broken.md",
     mimeType: "text/markdown",
     buffer: Buffer.from([0x23, 0x20, 0xff, 0xfe, 0x0a]), // "# " then lone invalid bytes

@@ -8,6 +8,7 @@ function mapAsset(row: DbRow): KnowledgeAsset {
   return {
     id: String(row.id),
     sourceId: String(row.source_id),
+    ...(row.uploaded_by ? { uploadedBy: String(row.uploaded_by) } : {}),
     sourcePath: String(row.source_path),
     sourcePathHash: String(row.source_path_hash),
     mimeType: row.mime_type === null ? null : String(row.mime_type),
@@ -29,13 +30,21 @@ export class MariaDbAssetRepository implements AssetRepository {
 
   async insert(asset: KnowledgeAsset): Promise<void> {
     await this.connection.query(
-      "INSERT INTO knowledge_assets (id, source_id, source_path, source_path_hash, mime_type, content_hash, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      [asset.id, asset.sourceId, asset.sourcePath, pathHash(asset), asset.mimeType, asset.contentHash, JSON.stringify(asset.metadata), asset.createdAt, updatedAt(asset)],
+      "INSERT INTO knowledge_assets (id, source_id, source_path, source_path_hash, mime_type, content_hash, metadata, created_at, updated_at, uploaded_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      [asset.id, asset.sourceId, asset.sourcePath, pathHash(asset), asset.mimeType, asset.contentHash, JSON.stringify(asset.metadata), asset.createdAt, updatedAt(asset), asset.uploadedBy ?? null],
     );
   }
 
   async findById(assetId: string): Promise<KnowledgeAsset | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM knowledge_assets WHERE id = ?", [assetId]);
+    return rows[0] ? mapAsset(rows[0]) : null;
+  }
+
+  async findBySourcePath(sourceId: string, sourcePath: string): Promise<KnowledgeAsset | null> {
+    const rows = await this.connection.query<DbRow[]>(
+      "SELECT * FROM knowledge_assets WHERE source_id = ? AND source_path_hash = ?",
+      [sourceId, createHash("sha256").update(sourcePath, "utf8").digest("hex")],
+    );
     return rows[0] ? mapAsset(rows[0]) : null;
   }
 

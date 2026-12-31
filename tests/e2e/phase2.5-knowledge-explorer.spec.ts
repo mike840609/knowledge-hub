@@ -94,7 +94,7 @@ test("reading navigation separates collections from authoring and source managem
   await page.goto(`/w/${WORKSPACE}/knowledge/new?compose`);
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("New document");
   await expect(page.locator("main").getByRole("textbox", { name: "Content" })).toBeVisible();
-  await expect(page.locator('input[type="file"]')).toBeAttached();
+  await expect(page.locator('input[type="file"][accept*=".md"]')).toBeAttached();
   await expect(page.getByText("Upload .md")).toBeVisible();
 });
 

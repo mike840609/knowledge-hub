@@ -22,6 +22,7 @@ vi.mock("next/navigation", () => ({
 }));
 import HubSharePage, { generateMetadata } from "@/app/w/[workspaceId]/shares/[token]/page";
 import { SharedFolderPage } from "@/app/s/[token]/shared-folder-page";
+import { SharedReading } from "@/components/knowledge/shared-reading";
 import { SharedDownloadButton } from "@/components/knowledge/shared-download-button";
 import { SaveShareButton } from "@/components/knowledge/save-share-button";
 
@@ -106,6 +107,19 @@ describe("/w/:ws/shares/:token", () => {
     const thread = "0192f3a4-5b6c-7d8e-9f01-abcdef012345";
     const page = await HubSharePage({ ...props(), searchParams: Promise.resolve({ d: inFolder, thread }) });
     expect((page as ReactElement).props).toMatchObject({ signInHref: `/w/mine/shares/tok?d=${urlCode(inFolder)}&thread=${thread}` });
+  });
+
+  it.each(["NAMED", "LINK"] as const)("scopes %s images to the grant and the document actually shown", async audience => {
+    fixture.read.mockResolvedValue({ ...documentView, audience });
+    const document = await HubSharePage(props());
+    const images = { token: "tok", named: audience === "NAMED" };
+    expect(elements(document).find(element => element.type === SharedReading)?.props).toMatchObject({ sharedImages: images });
+    for (const kind of ["FOLDER", "SOURCE"] as const) {
+      const tree = SharedFolderPage({ token: "tok", shared: { ...folderView, kind, audience }, platformEntry: null, signInHref: "/" });
+      expect(elements(tree).find(element => element.type === SharedReading)?.props).toMatchObject({
+        sharedImages: { ...images, documentId: inFolder },
+      });
+    }
   });
 
   it("offers Download Markdown, and no Save, on a named document", async () => {

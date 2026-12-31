@@ -8,13 +8,20 @@ import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 const paneScopes = ["article", ".kh-editor"];
 const pageScopes = ["[data-document-pane] article", ".kh-share-page article[data-review-document]", "[data-document-pane] .kh-editor"];
 
-// The composer does not carry the reader's ids. Assign slugs in reading order
-// (including repeats), after giving explicit ids priority.
+// A newly mounted editor may not have its heading ids yet. Fall back to
+// the same labels as the editor's headingText, including image alt text
+// and the written form of a wikilink rather than its display label.
 function* editorHeadings(root: ParentNode) {
   const editor = root === document ? "[data-document-pane] .kh-editor" : ".kh-editor";
   const slugger = new HeadingSlugger();
   for (const heading of root.querySelectorAll<HTMLElement>(`${editor} :is(h1, h2, h3, h4, h5, h6)`)) {
-    yield [slugger.slug((heading.textContent ?? "").trim()), heading] as const;
+    let label = heading;
+    if (heading.querySelector("img, [data-kh-wiki-raw]")) {
+      label = heading.cloneNode(true) as HTMLElement;
+      for (const image of label.querySelectorAll("img")) image.replaceWith(image.alt);
+      for (const wiki of label.querySelectorAll("[data-kh-wiki-raw]")) wiki.replaceWith(wiki.getAttribute("data-kh-wiki-raw")!);
+    }
+    yield [slugger.slug(label.textContent.trim()), heading] as const;
   }
 }
 

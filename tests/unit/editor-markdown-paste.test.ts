@@ -18,12 +18,12 @@ Range.prototype.getBoundingClientRect = () => rect;
 const opened: MarkdownEditor[] = [];
 afterEach(async () => { for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; });
 
-async function open(markdown: string) {
+async function open(markdown: string, onImageRejected?: () => void) {
   const root = document.body.appendChild(document.createElement("div"));
   const toolbar = selectionToolbar(undefined, () => undefined);
   const editor = await createMarkdownEditor({
     root, markdown, className: "kh-editor", ariaLabel: "Content", editable: true, onUserEdit: () => {}, onMarkdown: () => {}, allowImage: () => false,
-    extraPlugins: toolbar.plugins, configure: toolbar.configure,
+    extraPlugins: toolbar.plugins, configure: toolbar.configure, onImageRejected,
   });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx));
@@ -56,6 +56,64 @@ async function roundTrip(editor: MarkdownEditor) {
 }
 
 describe("Markdown text pastes as Markdown (1)", () => {
+  it("only accepts plain Markdown image transfers where the Markdown image filter runs", async () => {
+    const { editor, view } = await open("Paragraph\n\n`word`\n\n~~~\ncommand\n~~~\n\n| A | B |\n| - | - |\n| x | y |");
+    const accepts = (text: string, extra: Record<string, string> = {}) => {
+      const values: Record<string, string> = { "text/plain": text, ...extra };
+      return editor.canPasteMarkdown?.({
+        files: [], types: Object.keys(values), getData: (type: string) => values[type] ?? "",
+      } as unknown as DataTransfer);
+    };
+    const image = "![](/s/token/assets/pic)";
+    expect(accepts(image)).toBe(true);
+    expect(accepts("![alt][picture]\n\n[picture]: /s/token/assets/pic")).toBe(true);
+    expect(accepts("/s/token/assets/pic")).toBe(false);
+    expect(accepts(image + "\tsecond")).toBe(false);
+    for (const type of ["text/html", "text/uri-list", "vscode-editor-data"]) {
+      expect(accepts(image, { [type]: "clipboard" })).toBe(false);
+    }
+    for (const block of ["word", "command", "x"]) {
+      caretAt(view, endOf(view, block) - 1);
+      expect(accepts(image)).toBe(false);
+    }
+    caretAt(view, 1);
+    editor.setEditable(false);
+    expect(accepts(image)).toBe(false);
+  });
+
+  it("removes a shared thumbnail address from pasted links while keeping their labels", async () => {
+    const rejected = vi.fn();
+    const { editor, view } = await open("", rejected);
+    const text = "![Chart](/safe.png) [reference](/s/token/assets/pic) [Guide](guide.md)";
+    paste(view, { "text/plain": text });
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(editor.getMarkdown()).toBe("![Chart](/safe.png) reference [Guide](guide.md)\n");
+  });
+
+  it("keeps ordinary content and canonical images without offering to restore a pasted grant or embedded bytes", async () => {
+    const rejected = vi.fn();
+    const { editor, view } = await open("", rejected);
+    const id = "0199f000-0000-7000-8000-000000000011";
+    const path = "/api/assets/" + id;
+    const text = `Before![private](/api/shares/token/assets/${id})![bytes](data:image/png;base64,AAAA)![Chart](${location.origin}${path})After`;
+    expect(paste(view, { "text/plain": text }).defaultPrevented).toBe(true);
+    await Promise.resolve();
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(document.querySelector('[aria-label="Paste options"]')).toBeNull();
+    expect(await roundTrip(editor)).toBe(`Before![Chart](${path})After\n`);
+  });
+
+  it("keeps selected text when every pasted Markdown image is refused", async () => {
+    const rejected = vi.fn();
+    const { editor, view } = await open("Keep this.", rejected);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 1, 5)));
+    const text = "![shared](/s/token/assets/0199f000-0000-7000-8000-000000000011)\n\n![photo](blob:https://example.test/photo)";
+    expect(paste(view, { "text/plain": text }).defaultPrevented).toBe(true);
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(editor.getMarkdown()).toBe("Keep this.\n");
+    expect(view.state.selection).toMatchObject({ from: 1, to: 5 });
+  });
+
   it("makes headings, lists, marks and code of it", async () => {
     const { editor, view } = await open("Start.\n\n\n");
     caretAtEnd(view);
@@ -242,6 +300,17 @@ describe("typed links (3, 4)", () => {
     const second = after.editor.getMarkdown();
     expect(second).not.toContain("\ufffc");
     expect(second).toBe("see https\\://x.com/[[Page]]abc z\n");
+  });
+
+  it("does not turn an image between typed double brackets into a wikilink placeholder", async () => {
+    const image = "![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)";
+    const { editor, view } = await open(image);
+    caretAt(view, 1);
+    type(view, "[[");
+    caretAtEnd(view);
+    type(view, "]]");
+    expect(editor.getMarkdown()).toContain(image);
+    expect(editor.getMarkdown()).not.toContain("\ufffc");
   });
 
   it("links an address typed straight after a line break", async () => {
@@ -726,6 +795,20 @@ describe("background Markdown paste", () => {
     expect(undo(view.state, view.dispatch)).toBe(true);
     expect(view.state.doc.eq(original)).toBe(true);
     expect(worker.terminate).toHaveBeenCalledOnce();
+  });
+
+  it("filters referenced images in a worker-parsed paste without changing code examples", async () => {
+    const { parseMarkdown } = await import("@/shared/markdown/parse");
+    const rejected = vi.fn();
+    const { view, editor } = await open("", rejected);
+    const worker = mockWorker();
+    const pasted = text + "![hidden][grant] and `![example](/s/demo/assets/example)`\n\n[grant]: /s/token/assets/private";
+    paste(view, { "text/plain": pasted });
+    worker.deliver(parseMarkdown(pasted));
+    await vi.waitFor(() => expect(view.state.doc.textContent).toContain("Pasted"));
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(editor.getMarkdown()).not.toContain("/s/token/");
+    expect(editor.getMarkdown()).toContain("`![example](/s/demo/assets/example)`");
   });
 
   it("cancels with Escape and ignores a late result", async () => {

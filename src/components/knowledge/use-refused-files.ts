@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-const REFUSED = "Images and files can't be added to a page. Only text is kept here.";
+const REFUSED = "This field doesn’t accept files. To add a picture, use Insert image in the note.";
 
 /**
  * A picture dragged from a web page brings its address: a field takes that, as it takes text pasted beside a file. One
@@ -17,8 +17,8 @@ function takesWords(target: EventTarget | null, types: readonly string[]): boole
 }
 
 /**
- * While a page is open for editing, a file pasted or dropped on it is refused aloud (operation gaps design, part 3). A
- * page keeps text only; without this a pasted picture did nothing, and a dropped file opened over or beside the page.
+ * Outside a note's image upload area, refuse files aloud (operation gaps design, part 3).
+ * Without this a pasted picture does nothing, and a dropped file opens over or beside the page.
  */
 export function useRefusedFiles(say: (message: string) => void): void {
   const latest = useRef(say);
@@ -30,6 +30,8 @@ export function useRefusedFiles(say: (message: string) => void): void {
     };
     const paste = (event: ClipboardEvent) => {
       const data = event.clipboardData;
+      // The note handles its own files during React capture, including unsupported formats.
+      if (event.target instanceof Element && event.target.closest("[data-image-upload]")) return;
       // A spreadsheet or a web page puts a picture beside the text it copies: the text is what is pasted.
       if (event.defaultPrevented || !data?.files.length || data.types.includes("text/html") || data.getData("text/plain")) return;
       event.preventDefault();

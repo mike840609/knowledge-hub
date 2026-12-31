@@ -60,7 +60,7 @@ export function DocumentHeader({
   metaAfterTitle?: boolean;
   /** Above the title: the page's icon, when there is one to show. */
   beforeTitle?: ReactNode;
-  /** The editor's own: its save status, before the page's actions. */
+  /** The editor's save status and Insert image button, before the page's actions. */
   editorActions?: ReactNode;
   markdownSource?: MarkdownSource;
   writingTools?: boolean;

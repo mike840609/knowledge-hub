@@ -1,6 +1,7 @@
 import type { Definition, Link, LinkReference, Nodes, Root, Text } from "mdast";
 import { toString } from "mdast-util-to-string";
 import { visit } from "unist-util-visit";
+import { imageAssetId } from "@/lib/note-images";
 import { parseMarkdown } from "@/shared/markdown/parse";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
@@ -200,13 +201,24 @@ export function findWikiLinks(node: Pick<Text, "value" | "position">, markdown: 
 
 type Found = { offset: number; link: Omit<ExtractedLink, "ordinal"> };
 
-function collect(markdown: string, tree: Root): Found[] {
+function collect(markdown: string, tree: Root, images?: Set<string>): Found[] {
   const found: Found[] = [];
 
   const definitions = new Map<string, string>();
   visit(tree, "definition", (node: Definition) => {
     if (!definitions.has(node.identifier)) definitions.set(node.identifier, node.url);
   });
+
+  // Only actual image nodes grant access. Images inside a link count too.
+  if (images) visit(tree, node => {
+    const url = node.type === "image" ? node.url
+      : node.type === "imageReference" ? definitions.get(node.identifier) : undefined;
+    const id = url && imageAssetId(url);
+    if (id) images.add(id);
+  });
+  // An image can require parsing a document the versioned link extractor
+  // would skip. Use its same candidate rule when saving and reindexing.
+  if (images && !MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
 
   const addPathLink = (node: Link | LinkReference, url: string) => {
     const parsed = parseDocumentHref(url);
@@ -276,6 +288,18 @@ function collect(markdown: string, tree: Root): Found[] {
  */
 export function extractDocumentLinks(markdown: string, readTree?: typeof parseMarkdown): ExtractedLink[] {
   if (!MAY_LINK_TO_A_DOCUMENT.test(markdown)) return [];
+  return extractReferences(markdown, readTree);
+}
+
+/** One parse and one definition map for links and pictures in a saved revision. */
+export function extractRevisionReferences(markdown: string): { links: ExtractedLink[]; imageIds: string[] } {
+  if (!markdown.includes("![")) return { links: extractDocumentLinks(markdown), imageIds: [] };
+  const images = new Set<string>();
+  const links = extractReferences(markdown, undefined, images);
+  return { links, imageIds: [...images] };
+}
+
+function extractReferences(markdown: string, readTree?: typeof parseMarkdown, images?: Set<string>): ExtractedLink[] {
   // The reader's own recognizers, in the reader's order, so exactly the summaries the page draws
   // exist here as `khElement` nodes — including the pairing rules and the HTML a comment removes.
   let tree = (readTree ?? parseMarkdown)(markdown);
@@ -287,7 +311,7 @@ export function extractDocumentLinks(markdown: string, readTree?: typeof parseMa
     remarkKnownHtml()(tree);
     remarkHtmlSubset()(tree);
   }
-  const found = collect(markdown, tree);
+  const found = collect(markdown, tree, images);
   found.sort((left, right) => left.offset - right.offset);
   return found.slice(0, MAX_LINKS_PER_DOCUMENT).map(({ link }, ordinal) => ({ ...link, ordinal }));
 }
