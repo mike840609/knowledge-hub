@@ -41,8 +41,17 @@ function changeImage(view: EditorView, pos: number, node: ProseNode, change: { a
 
 /** One control for the whole editor. Never put a button inside an image's Markdown link
  * or turn a ProseMirror separator, diagram or code preview into an editable image. */
-export function imageActions(show: (target: ImageTarget | null) => void) {
+export function imageActions(onTargetChange: (target: ImageTarget | null) => void) {
   let pending: { pos: number; node: ProseNode } | null = null;
+  // Text edits update the view on every keystroke. Notify React only when
+  // there is an image to show or a previous target to clear.
+  let hadTarget = false;
+  function show(next: ImageTarget | null) {
+    if (!next && !hadTarget) return;
+    hadTarget = !!next;
+    onTargetChange(next);
+  }
+
   function track(tr: Transaction) {
     if (!pending || !tr.docChanged) return;
     const mapped = tr.mapping.mapResult(pending.pos, 1);
