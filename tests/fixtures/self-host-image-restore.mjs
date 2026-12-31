@@ -1,9 +1,10 @@
 // Disposable container gate for migration 042 note images: run against a fresh or restored self-hosted stack.
 // No credentials are logged. First run creates a synthetic note with an uploaded image, an active share link
-// and a revoked share link; later runs (same bookmark) verify restored bytes, rendering, access and revocation.
+// and a revoked share link; later runs verify the original bytes, external bookmarks, access and revocation.
+// A mode-0600 temporary evidence file outside the database keeps the original URLs independent of restore.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 
 const { KH_SITE_PASSWORD, KH_COMPACT_URLS_ENABLED } = parseEnv(readFileSync(".env.self-hosted", "utf8"));
@@ -94,7 +95,8 @@ async function createImageNote(workspaceId) {
   assert.ok(active?.id && revoked?.id);
   const revoke = await fetch(origin + `/api/share-links/${revoked.id}/revoke`, { method: "POST", headers });
   assert.equal(revoke.status, 204);
-  return `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`;
+  return { bookmark: `/w/${workspaceId}/knowledge/${sourceId}/${documentId}`, imageUrl: image.url, sha256: digest, size: bytes.length,
+    active: { id: active.id, path: active.path }, revoked: { id: revoked.id, path: revoked.path } };
 }
 
 assert.equal((await fetch(origin + "/api/health")).status, 200);
@@ -104,13 +106,17 @@ const workspaces = await get("/api/workspaces");
 assert.equal(workspaces.status, 200);
 const personal = (await workspaces.json()).items.find((item) => item.type === "PERSONAL");
 assert.ok(personal?.id);
-let bookmark = process.argv[2];
-if (!bookmark) bookmark = await createImageNote(personal.id);
-
+const [mode, fixture] = process.argv.slice(2);
+assert.ok((mode === "--capture" || mode === "--verify") && fixture, "Usage: self-host-image-restore.mjs --capture|--verify EVIDENCE_FILE");
+const original = mode === "--capture" ? await createImageNote(personal.id) : JSON.parse(readFileSync(fixture, "utf8"));
+const bookmark = original.bookmark;
 const documentId = bookmark.split("/").at(-1);
 const compact = "/d/" + Buffer.from(documentId.replaceAll("-", ""), "hex").toString("base64url");
 const legacy = ["false", "shares"].includes(process.env.KH_COMPACT_URLS_ENABLED ?? KH_COMPACT_URLS_ENABLED);
 const evidence = await readDocumentEvidence(documentId);
+assert.equal(evidence.imageUrl, original.imageUrl);
+assert.equal(evidence.sha256, original.sha256);
+assert.equal(evidence.size, original.size);
 for (const path of [bookmark, compact]) {
   assert.equal((await fetch(origin + path, { redirect: "manual" })).status, 401);
   const note = await get(path);
@@ -133,13 +139,17 @@ const active = links.find((link) => link.label === ACTIVE_LABEL && link.active &
 const revoked = links.find((link) => link.label === REVOKED_LABEL && !link.active && link.revokedAt !== null);
 assert.ok(active, "the active image share link should survive restore and upgrade");
 assert.ok(revoked, "the revoked image share link should remain revoked after restore and upgrade");
-const sharedImagePath = active.path + evidence.imageUrl.slice(4);
-const sharedPage = await fetch(origin + active.path);
+// Match the original identifiers and bookmarks, rather than rediscovering a
+// newly generated share token from the restored DB. Never print these tokens.
+assert.ok(active.id === original.active.id && active.path === original.active.path, "the original active share bookmark must survive");
+assert.ok(revoked.id === original.revoked.id && revoked.path === original.revoked.path, "the original revoked share bookmark must survive");
+const sharedImagePath = original.active.path + evidence.imageUrl.slice(4);
+const sharedPage = await fetch(origin + original.active.path);
 assert.equal(sharedPage.status, 200);
 assert.ok((await sharedPage.text()).includes(sharedImagePath), "the shared page should render the image through its live link");
 await assertImageResponse(await fetch(origin + sharedImagePath), evidence);
-assert.equal((await fetch(origin + revoked.path + evidence.imageUrl.slice(4))).status, 404);
-assert.equal((await fetch(origin + revoked.path)).status, 404);
+assert.equal((await fetch(origin + original.revoked.path + evidence.imageUrl.slice(4))).status, 404);
+assert.equal((await fetch(origin + original.revoked.path)).status, 404);
 await assertImageResponse(await get(evidence.imageUrl), evidence);
 
-if (!process.argv[2]) console.log(bookmark);
+if (mode === "--capture") writeFileSync(fixture, JSON.stringify(original), { mode: 0o600 });

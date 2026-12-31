@@ -8,11 +8,16 @@ on:
       - compose.self-hosted.yaml
       - scripts/self-host*.sh
       - scripts/test/self-host*
-      - tests/fixtures/note-image-restore.base64
-      - tests/fixtures/self-host-image-restore.mjs
       - .github/workflows/container.yml
       - next.config.ts
       - package*.json
+      - tests/fixtures/note-image-restore.base64
+      - tests/fixtures/self-host-image-restore.mjs
+      - src/infrastructure/database/mariadb/migrations/040-notes-source-role.ts
+      - src/infrastructure/database/mariadb/migrations/041-task-search-codex.ts
+      - src/infrastructure/database/mariadb/migrations/042-note-images.ts
+      - src/modules/sources/application/note-image-service.ts
+      - src/modules/knowledge/application/document-share-service.ts
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -61,7 +66,9 @@ jobs:
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)
-          image=$(node tests/fixtures/self-host-image-restore.mjs)
+          image=$(mktemp)
+          trap 'rm -f "$image"' EXIT
+          node tests/fixtures/self-host-image-restore.mjs --capture "$image"
           make doctor
           snapshot=$(make -s backup)
           test "$(stat -c '%a' "$snapshot/database.sql.gz")" = 600
@@ -78,15 +85,15 @@ jobs:
             bash scripts/self-host.sh up --no-build --pull never
             make doctor
             node scripts/test/self-host.mjs "$path"
-            node tests/fixtures/self-host-image-restore.mjs "$image"
+            node tests/fixtures/self-host-image-restore.mjs --verify "$image"
             if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
             grep -F 'no app container' error.log
             KH_IMAGE=knowledge-hub:local make upgrade
             node scripts/test/self-host.mjs "$path"
-            node tests/fixtures/self-host-image-restore.mjs "$image"
+            node tests/fixtures/self-host-image-restore.mjs --verify "$image"
           )
           node scripts/test/self-host.mjs "$path"
-          node tests/fixtures/self-host-image-restore.mjs "$image"
+          node tests/fixtures/self-host-image-restore.mjs --verify "$image"
       - name: Publish the tested main image
         if: github.event_name == 'workflow_run'
         env:
