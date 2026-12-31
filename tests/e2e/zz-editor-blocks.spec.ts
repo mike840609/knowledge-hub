@@ -48,6 +48,23 @@ async function save(page: Page) {
 }
 
 test.describe("blocks in the rendered editor", () => {
+  test("grip context menu targets the hovered block without starting a move", async ({ page }) => {
+    const url = await createNote(page, await mySpace(page), unique("Grip"), "First\n\nSecond\n\nThird");
+    const editor = await openEditor(page, url);
+    const paragraphs = editor.locator("p");
+    const grip = page.getByRole("button", { name: "Move block", exact: true });
+    await paragraphs.nth(1).hover({ position: { x: 8, y: 8 } });
+    await grip.click({ button: "right" });
+    const duplicate = page.getByRole("menuitem", { name: "Duplicate", exact: true });
+    await expect(duplicate).toBeVisible();
+    await expect(paragraphs).toHaveText(["First", "Second", "Third"]);
+    await page.keyboard.press("Escape");
+    await expect(grip).toBeFocused();
+    await page.keyboard.press("Shift+F10");
+    await duplicate.click();
+    await expect(paragraphs).toHaveText(["First", "Second", "Second", "Third"]);
+  });
+
   test("slash Duplicate copies the paragraph and undoes without restoring the query", async ({ page }) => {
     const url = await createNote(page, await mySpace(page), unique("Duplicate"), "Original paragraph");
     const surface = await openEditor(page, url);

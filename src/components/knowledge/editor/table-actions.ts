@@ -462,6 +462,11 @@ export function tableActions() {
       const gripListeners: Array<() => void> = [];
       for (const [grip, kind] of [[rowGrip, "row"], [colGrip, "column"]] as const) {
         const onClick = () => { if (suppressClick) { suppressClick = false; return; } toggle(grip, kind); };
+        const onContextMenu = (event: MouseEvent) => {
+          if (!view.editable || view.composing || drag || !targetCell()) return;
+          event.preventDefault();
+          if (menuGrip !== grip) { closeMenu(); openMenu(grip, kind); }
+        };
         const onPointerDown = (event: PointerEvent) => startDrag(kind, event);
         const onDown = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };
         const onKey = (event: KeyboardEvent) => {
@@ -471,10 +476,12 @@ export function tableActions() {
         const onEnter = () => { pointerInside = true; };
         grip.addEventListener("click", onClick); grip.addEventListener("mousedown", onDown);
         grip.addEventListener("keydown", onKey); grip.addEventListener("pointerenter", onEnter);
+        grip.addEventListener("contextmenu", onContextMenu);
         grip.addEventListener("pointerdown", onPointerDown);
         gripListeners.push(() => {
           grip.removeEventListener("pointerdown", onPointerDown); grip.removeEventListener("click", onClick); grip.removeEventListener("mousedown", onDown);
           grip.removeEventListener("keydown", onKey); grip.removeEventListener("pointerenter", onEnter);
+          grip.removeEventListener("contextmenu", onContextMenu);
         });
       }
       for (const [bar, act] of [[addRowBar, addRow], [addColumnBar, addColumn]] as const) {

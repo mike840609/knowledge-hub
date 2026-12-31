@@ -571,6 +571,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         searchField.focus();
         return true;
       };
+      function openActions(showGrip: boolean) {
+        renderMain();
+        closeSearch();
+        menu.hidden = false;
+        grip.setAttribute("aria-expanded", "true");
+        position(undefined, showGrip);
+        focusFirst();
+      }
       // The phone bar's "Block actions" button: its 44px target replaces the gutter's controls, which
       // are not drawn on a coarse pointer because they covered the first characters of every line.
       const openActionsAtCaret = () => {
@@ -578,12 +586,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         active = selectedBlock();
         if (active === null) return false;
         blockElement(active)?.scrollIntoView?.({ block: "nearest" });
-        renderMain();
-        closeSearch();
-        menu.hidden = false;
-        grip.setAttribute("aria-expanded", "true");
-        position(undefined, false);
-        focusFirst();
+        openActions(false);
         return true;
       };
       dom.addEventListener("kh:block-actions", openActionsAtCaret);
@@ -722,9 +725,13 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         // Shift-click: the range runs from the chosen block (or the caret's) to this one; the menu stays shut (2026-11-26 spec).
         if (event.shiftKey && active !== null && !onBodyParagraph() && view.editable && extendRangeTo(view, active, true)) { closeMenu(); view.focus(); return; }
         if (!menu.hidden) { closeMenu(); return; }
-        renderMain();
-        closeSearch(); menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
-        focusFirst();
+        openActions(!usesTouch());
+      });
+      // Browsers dispatch contextmenu for both a secondary click and the keyboard menu key.
+      grip.addEventListener("contextmenu", event => {
+        if (!view.editable || view.composing || dragging || active === null) return;
+        event.preventDefault();
+        openActions(!usesTouch());
       });
       grip.addEventListener("keydown", event => {
         if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); moveBy(event.key === "ArrowUp" ? -1 : 1); }

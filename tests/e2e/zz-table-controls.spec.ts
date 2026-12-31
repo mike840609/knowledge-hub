@@ -28,6 +28,24 @@ async function openNote(page: Page, markdown: string) {
 const SMALL = "| A | B |\n| --- | --- |\n| 1 | 2 |\n| 3 | 4 |\n\nAfter the table.\n";
 
 test.describe("table edge controls", () => {
+  test("grip context menu keeps row and column actions separate", async ({ page }) => {
+    const { surface } = await openNote(page, SMALL);
+    const cell = surface.locator("tbody td").nth(1);
+    await cell.click();
+    await page.getByRole("button", { name: "Row 2 actions" }).click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Insert row above" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(surface).toBeFocused();
+    const column = page.getByRole("button", { name: "Column 2 actions" });
+    await column.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Insert column left" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(surface.locator("tbody td")).toHaveText(["1", "2", "3", "4"]);
+    await column.press("Shift+F10");
+    await page.getByRole("menuitem", { name: "Delete column" }).click();
+    await expect(surface.locator("tbody td")).toHaveText(["1", "3"]);
+  });
+
   test("the paragraph above a table stays clickable", async ({ page }) => {
     const sentence = "Every character of this sentence has to stay reachable by the pointer while the table below it shows its controls, ".repeat(3).slice(0, 300).trimEnd();
     expect(sentence.length).toBeGreaterThanOrEqual(295);
