@@ -7,6 +7,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { MoreHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { DialogCloseButton } from "@/components/ui/dialog-close";
@@ -24,8 +25,12 @@ export type ImageTarget = {
   selectionTarget: () => ImageTarget | null;
 };
 
+function currentImage(view: EditorView, pos: number, node: ProseNode) {
+  return !view.isDestroyed && view.editable && pos <= view.state.doc.content.size && view.state.doc.nodeAt(pos) === node;
+}
+
 function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | null) {
-  if (view.isDestroyed || !view.editable || view.composing || pos > view.state.doc.content.size || view.state.doc.nodeAt(pos) !== node) return false;
+  if (!currentImage(view, pos, node) || view.composing) return false;
   const tr = view.state.tr;
   if (change) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...change }, node.marks);
   else tr.delete(pos, pos + node.nodeSize);
@@ -96,19 +101,35 @@ export function imageActions(show: (target: ImageTarget | null) => void) {
 
 export type ReplaceImage = (file: File, insert: InsertImages) => void;
 
-export function ImageActions({ target: hovered, onReplace, onTargetChange }: {
-  target: ImageTarget;
+type ImageHandlers = {
   onReplace: ReplaceImage;
   onTargetChange: (target: ImageTarget | null) => void;
+};
+
+/** A passive refresh (for example a save in a second tab) can clear the
+ * hover target. Keep a draft mounted until its author saves or dismisses it. */
+export function ImageActions({ target, ...handlers }: ImageHandlers & { target: ImageTarget | null }) {
+  const [editing, setEditing] = useState<ImageTarget | null>(null);
+  const active = editing ?? target;
+  return active && createPortal(
+    <ImageControls {...handlers} hovered={active} editing={!!editing} setEditing={setEditing} />,
+    document.body,
+  );
+}
+
+function ImageControls({ hovered, onReplace, onTargetChange, editing, setEditing }: ImageHandlers & {
+  hovered: ImageTarget;
+  editing: boolean;
+  setEditing: (target: ImageTarget | null) => void;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const replacement = useRef<InsertImages | null>(null);
   const [menu, setMenu] = useState<ImageTarget | null>(null);
-  const [editing, setEditing] = useState<ImageTarget | null>(null);
-  // Moving the pointer while a menu or dialog is open cannot retarget it.
-  const target = editing ?? menu ?? hovered;
+  const [saveFailed, setSaveFailed] = useState(false);
+  const target = menu ?? hovered;
   const { view, element, pos, node } = target;
+  const stale = editing && (saveFailed || !currentImage(view, pos, node));
 
   function finishEdit() {
     // The menu or modal still owns focus during the click. Its trigger can
@@ -172,7 +193,7 @@ export function ImageActions({ target: hovered, onReplace, onTargetChange }: {
           replacement.current = target.prepareReplacement();
           picker.current?.click();
         }}>Replace image</MenuItem>
-        <MenuItem onClick={() => setEditing(target)}>Edit alt text</MenuItem>
+        <MenuItem onClick={() => { setSaveFailed(false); setEditing(target); }}>Edit alt text</MenuItem>
         <MenuItem onClick={() => { changeImage(view, pos, node, null); finishEdit(); }}>Remove from document</MenuItem>
       </MenuContent>
     </MenuRoot>
@@ -183,7 +204,7 @@ export function ImageActions({ target: hovered, onReplace, onTargetChange }: {
       replacement.current = null;
       if (file && insert) onReplace(file, insert);
     }} />
-    <Dialog.Root open={!!editing} onOpenChange={open => { if (!open) setEditing(null); }}>
+    <Dialog.Root open={editing} onOpenChange={open => { if (!open) setEditing(null); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClasses()} />
         <Dialog.Popup className={dialogPopupClasses("w-[min(26rem,92vw)]")}>
@@ -192,15 +213,20 @@ export function ImageActions({ target: hovered, onReplace, onTargetChange }: {
           <form className="mt-4 space-y-4" onSubmit={event => {
             event.preventDefault();
             event.stopPropagation();
+            if (stale) return;
             const alt = String(new FormData(event.currentTarget).get("alt") ?? "");
+            if (alt !== node.attrs.alt && !changeImage(view, pos, node, { alt })) {
+              setSaveFailed(true);
+              return;
+            }
             setEditing(null);
-            if (alt !== node.attrs.alt) changeImage(view, pos, node, { alt });
             finishEdit();
           }}>
             <Input aria-label="Alt text" name="alt" defaultValue={node.attrs.alt ?? ""} />
+            {stale && <p role="alert" className="text-body-sm text-kh-danger">The document changed. Copy your description, then reopen the image to edit it.</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-              <Button type="submit" variant="primary">Save</Button>
+              <Button type="submit" variant="primary" disabled={stale}>Save</Button>
             </div>
           </form>
           <DialogCloseButton />

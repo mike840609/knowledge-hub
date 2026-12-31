@@ -187,6 +187,37 @@ test("editor shortcuts in the alt dialog cannot switch mode and discard the draf
   await expect(images.first()).toHaveAttribute("alt", "Keep this description");
 });
 
+test("an edit in another tab keeps the alt draft available without overwriting the new revision", async ({ page, baseURL }) => {
+  const { editor, images } = await openNote(page, baseURL!);
+  await editor.locator("p").first().click();
+  await page.keyboard.press("ArrowLeft");
+  await (await imageMenu(images.first())).getByRole("menuitem", { name: "Edit alt text" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit alt text" });
+  const field = dialog.getByRole("textbox", { name: "Alt text" });
+  await field.fill("My draft description");
+  const other = await page.context().newPage();
+  try {
+    await other.goto(page.url());
+    const otherEditor = other.locator('main .ProseMirror[aria-label="Content"]');
+    await expect(otherEditor).toBeEditable({ timeout: 15_000 });
+    await otherEditor.locator("p").last().click();
+    await other.keyboard.press("End");
+    await other.keyboard.insertText(" from another tab");
+    await expect(otherEditor).toContainText("After from another tab");
+    await expect(other.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", { timeout: 15_000 });
+  } finally {
+    await other.close();
+    await page.bringToFront();
+  }
+  await expect(editor).toContainText("After from another tab", { timeout: 15_000 });
+  await expect(field).toHaveValue("My draft description");
+  await expect(dialog.getByRole("alert")).toContainText("document changed");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(images.first()).toHaveAttribute("alt", "One");
+  await expect(editor).toContainText("After from another tab");
+});
+
 test("an upload completing during a block menu never retargets Delete to the caret", async ({ page, baseURL }) => {
   const { editor, images, workspaceId, documentId } = await openNote(page, baseURL!);
   const release = await holdReplacement(page, images.first(), workspaceId, documentId);

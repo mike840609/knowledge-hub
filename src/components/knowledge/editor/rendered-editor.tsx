@@ -479,8 +479,8 @@ export function RenderedEditor(props: RenderedEditorProps) {
   }
 
   return <><div ref={containerRef} onClick={followLinkOnModifierClick} />
-    {image && props.editable && props.onReplaceImage && createPortal(
-      <ImageActions target={image} onReplace={props.onReplaceImage} onTargetChange={setImage} />, document.body,
+    {props.editable && props.onReplaceImage && (
+      <ImageActions target={image} onReplace={props.onReplaceImage} onTargetChange={setImage} />
     )}
     {wikiViews.map(({ key, dom, raw }) => {
     const parts = parseWikiLinkParts(raw.slice(2, -2));
