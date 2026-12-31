@@ -9,6 +9,7 @@ import { MoreHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
+import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { Input } from "@/components/ui/input";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
@@ -192,12 +193,13 @@ export function ImageActions({ target: hovered, onReplace, onDismiss }: {
             if (alt !== node.attrs.alt) changeImage(view, pos, node, { alt });
             finishEdit();
           }}>
-            <Input aria-label="Alt text" name="alt" defaultValue={node.attrs.alt} />
+            <Input aria-label="Alt text" name="alt" defaultValue={node.attrs.alt ?? ""} />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
               <Button type="submit" variant="primary">Save</Button>
             </div>
           </form>
+          <DialogCloseButton />
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>

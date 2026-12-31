@@ -46,6 +46,19 @@ test.describe("table edge controls", () => {
     await expect(surface.locator("tbody td")).toHaveText(["1", "3"]);
   });
 
+  test("a macOS Control-click can open the menu during the primary press", async ({ page }) => {
+    const { surface } = await openNote(page, SMALL);
+    await surface.locator("tbody td").nth(1).click();
+    const row = page.getByRole("button", { name: "Row 2 actions" });
+    // On macOS the context menu can arrive before pointerup, with a primary pointer still down.
+    await row.dispatchEvent("pointerdown", { pointerId: 42, button: 0, ctrlKey: true });
+    await row.dispatchEvent("contextmenu", { button: 2, ctrlKey: true });
+    await row.dispatchEvent("pointerup", { pointerId: 42, button: 0, ctrlKey: true });
+    await expect(page.getByRole("menuitem", { name: "Insert row above" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(surface.locator("tbody td")).toHaveText(["1", "2", "3", "4"]);
+  });
+
   test("the paragraph above a table stays clickable", async ({ page }) => {
     const sentence = "Every character of this sentence has to stay reachable by the pointer while the table below it shows its controls, ".repeat(3).slice(0, 300).trimEnd();
     expect(sentence.length).toBeGreaterThanOrEqual(295);

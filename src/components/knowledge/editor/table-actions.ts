@@ -442,7 +442,8 @@ export function tableActions() {
         cancelDrag();
       }
       function startDrag(kind: "row" | "column", event: PointerEvent) {
-        if (event.button !== 0 || !view.editable || view.composing || drag) return;
+        // A Control-click starts with the primary button on macOS, ahead of contextmenu.
+        if (event.button !== 0 || event.ctrlKey || !view.editable || view.composing || drag) return;
         const target = targetCell();
         // The header row stays the header: its grip opens a menu and nothing more.
         if (!target || (kind === "row" && target.row === 0)) return;
@@ -465,7 +466,8 @@ export function tableActions() {
         const onContextMenu = (event: MouseEvent) => {
           if (!view.editable || view.composing || drag || !targetCell()) return;
           event.preventDefault();
-          if (menuGrip !== grip) { closeMenu(); openMenu(grip, kind); }
+          closeMenu();
+          openMenu(grip, kind);
         };
         const onPointerDown = (event: PointerEvent) => startDrag(kind, event);
         const onDown = (event: MouseEvent) => { if (event.button === 0) event.preventDefault(); };

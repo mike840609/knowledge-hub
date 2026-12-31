@@ -64,6 +64,12 @@ test("editing alt text and removing an image affect just that occurrence and sup
   await (await imageMenu(images.first())).getByRole("menuitem", { name: "Edit alt text" }).click();
   const dialog = page.getByRole("dialog", { name: "Edit alt text" });
   const field = dialog.getByRole("textbox", { name: "Alt text" });
+  await expect(field).toBeFocused();
+  await field.fill("Do not save this edit");
+  await dialog.getByRole("button", { name: "Close dialog" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(images.first()).toHaveAttribute("alt", "One");
+  await (await imageMenu(images.first())).getByRole("menuitem", { name: "Edit alt text" }).click();
   await expect(field).toHaveValue("One");
   await field.fill("Team [plan] 進度");
   await dialog.getByRole("button", { name: "Save" }).click();
