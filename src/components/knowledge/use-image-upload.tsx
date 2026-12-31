@@ -98,7 +98,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     showToast({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
   }
 
-  function upload(files: File[], point?: ImageDropPoint) {
+  function upload(files: File[], point?: ImageDropPoint, replacement?: InsertImages) {
     if (!files.length) return;
     if (!enabled) return setError("Image upload is unavailable. Check your access to this document.");
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
@@ -107,9 +107,9 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       return setError(IMAGE_FORMAT_HINT);
     }
     const controller = new AbortController();
-    const insert = source
+    const insert = replacement ?? (source
       ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, controller.signal, point)
-      : editor.current?.prepareImageInsertion(point);
+      : editor.current?.prepareImageInsertion(point));
     if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
     active.current = controller;
     window.addEventListener("click", guardNavigation, { capture: true, signal: controller.signal });
@@ -165,6 +165,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   }
 
   function previewDrop(event: DragEvent<HTMLElement>) {
+    if (!event.currentTarget.contains(event.target as Node)) return;
     const transfer = event.dataTransfer;
     if (!transfer.types.includes("Files")) return clearDropLine();
     event.preventDefault();
@@ -185,6 +186,8 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const events = {
     "data-image-upload": enabled ? "" : undefined,
     onPasteCapture(event: ClipboardEvent<HTMLElement>) {
+      // A dialog in a React portal has its own inputs outside the editor.
+      if (!event.currentTarget.contains(event.target as Node)) return;
       const { clipboardData } = event;
       // A spreadsheet also supplies a bitmap of the selected cells. Keep the
       // text paste in that case, and use the file for a screenshot or thumbnail.
@@ -201,6 +204,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       clearDropLine();
     },
     onDropCapture(event: DragEvent<HTMLElement>) {
+      if (!event.currentTarget.contains(event.target as Node)) return;
       const { dataTransfer } = event;
       if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer, tools)) return;
       event.preventDefault();
@@ -240,5 +244,6 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function onImageRejected() {
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
-  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload };
+  const replace = disabled || source ? undefined : (file: File, insert: InsertImages) => upload([file], undefined, insert);
+  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace };
 }

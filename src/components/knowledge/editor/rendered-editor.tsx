@@ -14,6 +14,7 @@ import type { TransferHost } from "./block-transfer";
 import { blockGutter } from "./block-gutter";
 import { mobileFormatBar } from "./mobile-format-bar";
 import { tableActions } from "./table-actions";
+import { imageActions, ImageActions, type ImageTarget, type ReplaceImage } from "./image-actions";
 import { slashCommands } from "./slash-commands";
 import { atMentionSuggest } from "./at-mention-suggest";
 import { emojiSuggest } from "./emoji-suggest";
@@ -85,6 +86,7 @@ export type RenderedEditorProps = {
   onFail: () => void;
   onUserEdit: () => void;
   onImageRejected?: () => void;
+  onReplaceImage?: ReplaceImage;
   onMarkdown?: (markdown: string) => void;
   /** Where a failure of something the editor does beside editing is said (a page `[[` offered to create). Without it, nothing is. */
   onNotice?: (message: string) => void;
@@ -111,6 +113,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
   const [codeViews, setCodeViews] = useState<{ key: string; dom: HTMLElement; preview: HTMLElement; pre: HTMLElement; code: string; language: string; editing: boolean; setEditing: (value: boolean) => void; setLanguage: (language?: string) => void }[]>([]);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [finder, setFinder] = useState<FindController | null>(null);
+  const [image, setImage] = useState<ImageTarget | null>(null);
   const latest = useRef(props);
   latest.current = props;
 
@@ -353,7 +356,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onImageRejected: () => latest.current.onImageRejected?.(),
       onMarkdown: latest.current.onMarkdown ? markdown => latest.current.onMarkdown?.(markdown) : undefined,
       allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
-      extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox()],
+      extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox(), imageActions(setImage)],
       configure: (ctx) => {
         toolbar.configure(ctx);
         suggest.configure(ctx);
@@ -475,7 +478,11 @@ export function RenderedEditor(props: RenderedEditorProps) {
     if (target && (event.metaKey || event.ctrlKey)) window.open(target, "_blank", "noopener,noreferrer");
   }
 
-  return <><div ref={containerRef} onClick={followLinkOnModifierClick} />{wikiViews.map(({ key, dom, raw }) => {
+  return <><div ref={containerRef} onClick={followLinkOnModifierClick} />
+    {image && props.editable && props.onReplaceImage && createPortal(
+      <ImageActions target={image} onReplace={props.onReplaceImage} onDismiss={setImage} />, document.body,
+    )}
+    {wikiViews.map(({ key, dom, raw }) => {
     const parts = parseWikiLinkParts(raw.slice(2, -2));
     const attributes = parts.target ? { [WIKILINK_TARGET]: parts.target, ...(parts.fragment ? { [WIKILINK_FRAGMENT]: parts.fragment } : {}) } : { [WIKILINK_ANCHOR]: headingSlug(parts.fragment ?? "") };
     return createPortal(<MarkdownAnchor links={props.links} {...attributes}>{parts.alias ?? (parts.target || parts.fragment)}</MarkdownAnchor>, dom, key);

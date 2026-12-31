@@ -1,7 +1,12 @@
 import type { ResolvedPos } from "@milkdown/kit/prose/model";
-import { Selection } from "@milkdown/kit/prose/state";
+import { NodeSelection, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { ImageDropLine, ImageDropPoint } from "@/lib/note-images";
+
+export function selectedImage(selection: Selection) {
+  return (selection instanceof NodeSelection || selection instanceof TextSelection) &&
+    selection.to === selection.from + 1 && selection.$from.nodeAfter?.type.name === "image";
+}
 
 export function acceptsImage(place: ResolvedPos) {
   const index = place.index();

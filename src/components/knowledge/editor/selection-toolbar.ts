@@ -1,4 +1,5 @@
 import { mountStyleMenu } from "./style-menu";
+import { selectedImage } from "./image-insertion";
 import { computePosition, flip, getOverflowAncestors, offset, shift } from "@floating-ui/dom";
 import { commandsCtx } from "@milkdown/kit/core";
 import type { Ctx, MilkdownPlugin } from "@milkdown/kit/ctx";
@@ -934,7 +935,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             // Milkdown's own rule, and none over a whole block chosen with Escape: Notion shows no toolbar there.
             shouldShow: (view) => {
               const { selection, doc } = view.state;
-              if (!view.editable || selection.empty || (selection instanceof NodeSelection && selection.node.isBlock)) return false;
+              if (!view.editable || selection.empty || selectedImage(selection) || (selection instanceof NodeSelection && selection.node.isBlock)) return false;
               if (selection instanceof TextSelection && !doc.textBetween(selection.from, selection.to).length) return false;
               return view.hasFocus() || element.contains(document.activeElement);
             },
@@ -972,7 +973,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
           // Tab can move focus before the browser delivers selectionchange for the
           // last Shift+Arrow key. Capture that final range before leaving the editor.
           const captureSelectionOnTab = (event: KeyboardEvent) => {
-            if (event.key !== "Tab") return;
+            if (event.key !== "Tab" || selectedImage(editorView.state.selection)) return;
             const selection = editorView.dom.ownerDocument.getSelection();
             if (!selection?.anchorNode || !selection.focusNode || !editorView.dom.contains(selection.anchorNode) || !editorView.dom.contains(selection.focusNode)) return;
             const anchor = editorView.posAtDOM(selection.anchorNode, selection.anchorOffset);

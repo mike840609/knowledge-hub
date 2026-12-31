@@ -12,6 +12,7 @@ import { setBlockType } from "@milkdown/kit/prose/commands";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
 import { ChevronLeft, Ellipsis, Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "./block-gutter";
+import { selectedImage } from "./image-insertion";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
@@ -273,7 +274,7 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
 
     const dom = view.dom as HTMLElement;
     let frame = 0;
-    const shouldShow = () => usesTouch() && view.editable && (view.hasFocus() || bar.contains(document.activeElement));
+    const shouldShow = () => usesTouch() && view.editable && !selectedImage(view.state.selection) && (view.hasFocus() || bar.contains(document.activeElement));
     function place() {
       if (bar.hidden) return;
       // The bar wraps when the phone is too narrow for its controls, so its height is read, not assumed;

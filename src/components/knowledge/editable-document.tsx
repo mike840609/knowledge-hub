@@ -1072,6 +1072,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       <Article tabIndex={-1} data-review-document={ready && !source && !failed ? "" : undefined} hidden={source || failed || !ready}>
         {loaded && Editor && !failed && <Editor takeOpening={() => earlyParse.current?.()} caretKey={"kh:caret:" + userId + ":" + detail.inspectorData.documentId} titleMeta onNotice={(message) => showToast({ message, tone: "danger" })} snapshotPending={pending.current} reviewMarkdown={ready && !source && !recovery ? content.markdown : undefined} renderCode={renderCode} renderCorner={renderCorner} colourCode={colourCode} links={links} workspaceId={detail.inspectorData.workspaceId} documentId={detail.inspectorData.documentId} writtenTitle={resolved.title || "Untitled"}
           onImageRejected={images.onImageRejected}
+          onReplaceImage={images.replace}
           transfer={{
             notify: showToast,
             sourceCurrent: id => !!writer && alive.current && authorization.current && !sourceRef.current &&
