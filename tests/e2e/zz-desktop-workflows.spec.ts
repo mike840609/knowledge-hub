@@ -72,6 +72,8 @@ test("the last hit stays in view while reading, then returns to its previous pos
   await expect(preview).toContainText("Decisions for", ROUND_TRIP);
   await expect(last).toBeInViewport({ ratio: 1 });
   await expect(results.locator("[data-peek-origin]")).toContainText(`${key} part`);
+  // Its keyboard tooltip must not consume the Escape meant for the preview.
+  await expect(preview.getByRole("button", { name: "Close preview" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(preview).toHaveCount(0);
   await expect(last).toBeFocused();

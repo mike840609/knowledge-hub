@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useLayoutEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { PeekPane } from "@/components/knowledge/peek-pane";
@@ -45,6 +45,7 @@ vi.mock("@/components/shell/use-workspace-authorization", () => ({
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
   window.history.replaceState(null, "", "/");
@@ -140,6 +141,53 @@ async function renderPane(request: PeekRequest = { documentId: "d1", sourceId: "
   });
   return { host, main, root, onClose };
 }
+
+it("keeps focus in the preview when its opening menu unmounts in the same commit", async () => {
+  stubPeeks({ d1: peekD1 });
+  const opener = document.createElement("button");
+  const host = document.createElement("div");
+  document.body.append(opener, host);
+  const root = createRoot(host);
+  function Menu() {
+    // The menu exit can finish just after the pane mounts. Base UI then
+    // restores focus in a microtask before the browser paints the pane.
+    useLayoutEffect(() => () => queueMicrotask(() => queueMicrotask(() => opener.focus())), []);
+    return null;
+  }
+  try {
+    await act(async () => root.render(<Menu />));
+    await act(async () => root.render(
+      <PeekPane request={{ documentId: "d1", sourceId: "s1", opener }} onClose={vi.fn()} />,
+    ));
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    expect(document.activeElement).toBe(host.querySelector('button[aria-label="Close preview"]'));
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
+
+it.each(["search field", "open menu", "closing menu"])("handles focus moving to a %s before the preview paints", async target => {
+  stubPeeks({ d1: peekD1 });
+  const opener = document.createElement("button");
+  const next = document.createElement(target === "search field" ? "input" : "div");
+  if (target !== "search field") {
+    next.tabIndex = -1;
+    next.setAttribute("role", "menu");
+    if (target === "closing menu") next.setAttribute("data-closed", "");
+  }
+  document.body.append(opener, next);
+  opener.focus();
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  const { root, host } = await renderPane({ documentId: "d1", sourceId: "s1", opener });
+  try {
+    next.focus();
+    await act(async () => { vi.advanceTimersToNextFrame(); });
+    const close = host.querySelector('button[aria-label="Close preview"]');
+    expect(document.activeElement).toBe(target === "closing menu" ? close : next);
+  } finally {
+    await act(async () => root.unmount());
+  }
+});
 
 it("shows the peeked document with header actions from the server fields", async () => {
   stubPeeks({ d1: peekD1 });

@@ -18,10 +18,16 @@ const Grouped = createContext(false);
 
 /** Only one hint can be open at a time. A long list can share the Root,
  * positioning and dismiss handlers, with an independent trigger per row. */
-export function TooltipGroup({ children }: { children: ReactNode }) {
+export function TooltipGroup({ children, bubbleEscape = false }: {
+  children: ReactNode;
+  /** Also let Escape close the surface that owns the focused control. */
+  bubbleEscape?: boolean;
+}) {
   return (
     <Grouped.Provider value={true}>
-      <BaseTooltip.Root<TooltipContent>>
+      <BaseTooltip.Root<TooltipContent> onOpenChange={(_, details) => {
+        if (bubbleEscape && details.reason === "escape-key") details.allowPropagation();
+      }}>
         {({ payload }) => <>{children}{payload && <TooltipPopup {...payload} />}</>}
       </BaseTooltip.Root>
     </Grouped.Provider>

@@ -20,7 +20,7 @@ import {
   type GovernanceFailure,
 } from "@/components/workspaces/governance-error";
 import { buttonClasses } from "@/components/ui/button";
-import { Tooltip } from "@/components/ui/tooltip";
+import { Tooltip, TooltipGroup } from "@/components/ui/tooltip";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { requestShare } from "@/components/actions/action-menu";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -122,10 +122,21 @@ export function PeekPane({
   /** A plain click on "Open as full page"; the link navigates either way. */
   onOpenFullPage?: (path: string) => void;
 }) {
-  // A keyboard request can arrive before this pane's chunk. Focus after the button mounts.
+  // A menu can finish closing in the same frame that mounts the pane.
+  // Let its focus restoration settle before the first paint of the preview.
   const closeButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (request.opener) closeButton.current?.focus({ preventScroll: true });
+    if (!request.opener) return;
+    const previous = document.activeElement;
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      // A shared popup can briefly regain focus as its items unmount.
+      // Respect a new field or open menu, but let the closing one go.
+      const moved = active !== previous && active !== request.opener && active !== document.body;
+      if (moved && !active?.closest('[role="menu"][data-closed]')) return;
+      closeButton.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
   }, [request]);
   const [documentId, setDocumentId] = useState(request.documentId);
   const [peek, setPeek] = useState<PeekResult | null>(null);
@@ -294,63 +305,65 @@ export function PeekPane({
       data-peek-pane
       className="flex h-full min-h-0 flex-col bg-kh-bg"
     >
-      <div
-        role="toolbar"
-        aria-label="Preview actions"
-        className="flex shrink-0 items-center justify-between px-4 py-2"
-      >
-        <div className="flex items-center gap-2">
-          <Tooltip label="Close preview">
-            <button
-              type="button"
-              onClick={onClose}
-              ref={closeButton}
-              aria-label="Close preview"
-              className={buttonClasses({ variant: "ghost", icon: true })}
-            >
-              <ChevronsRight className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </Tooltip>
-          {canonicalHref ? (
-            <Tooltip label="Open as full page">
-              <Link
-                href={canonicalHref}
-                aria-label="Open as full page"
-                onClick={(event) => { if (leavesPeek(event)) onOpenFullPage(canonicalHref.split("?")[0]); }}
-                className={buttonClasses({ variant: "ghost", icon: true })}
-              >
-                <ActionIcon name="expand" className="h-4 w-4" />
-              </Link>
-            </Tooltip>
-          ) : null}
-        </div>
-        <div className="flex items-center gap-2">
-          {peek?.editHref ? (
-            <Tooltip label="Edit">
-              <Link
-                href={peek.editHref}
-                aria-label="Edit"
-                onClick={(event) => { if (leavesPeek(event)) onClose(); }}
-                className={buttonClasses({ variant: "ghost", icon: true })}
-              >
-                <ActionIcon name="edit" className="h-4 w-4" />
-              </Link>
-            </Tooltip>
-          ) : null}
-          {peek?.canShare ? (
-            <Tooltip label="Share link…">
+      <TooltipGroup bubbleEscape>
+        <div
+          role="toolbar"
+          aria-label="Preview actions"
+          className="flex shrink-0 items-center justify-between px-4 py-2"
+        >
+          <div className="flex items-center gap-2">
+            <Tooltip label="Close preview">
               <button
                 type="button"
-                onClick={() => peek && requestShare({ documentId: peek.documentId })}
-                aria-label="Share link…"
+                onClick={onClose}
+                ref={closeButton}
+                aria-label="Close preview"
                 className={buttonClasses({ variant: "ghost", icon: true })}
               >
-                <ActionIcon name="share" className="h-4 w-4" />
+                <ChevronsRight className="h-4 w-4" aria-hidden="true" />
               </button>
             </Tooltip>
-          ) : null}
+            {canonicalHref ? (
+              <Tooltip label="Open as full page">
+                <Link
+                  href={canonicalHref}
+                  aria-label="Open as full page"
+                  onClick={(event) => { if (leavesPeek(event)) onOpenFullPage(canonicalHref.split("?")[0]); }}
+                  className={buttonClasses({ variant: "ghost", icon: true })}
+                >
+                  <ActionIcon name="expand" className="h-4 w-4" />
+                </Link>
+              </Tooltip>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2">
+            {peek?.editHref ? (
+              <Tooltip label="Edit">
+                <Link
+                  href={peek.editHref}
+                  aria-label="Edit"
+                  onClick={(event) => { if (leavesPeek(event)) onClose(); }}
+                  className={buttonClasses({ variant: "ghost", icon: true })}
+                >
+                  <ActionIcon name="edit" className="h-4 w-4" />
+                </Link>
+              </Tooltip>
+            ) : null}
+            {peek?.canShare ? (
+              <Tooltip label="Share link…">
+                <button
+                  type="button"
+                  onClick={() => peek && requestShare({ documentId: peek.documentId })}
+                  aria-label="Share link…"
+                  className={buttonClasses({ variant: "ghost", icon: true })}
+                >
+                  <ActionIcon name="share" className="h-4 w-4" />
+                </button>
+              </Tooltip>
+            ) : null}
+          </div>
         </div>
-      </div>
+      </TooltipGroup>
       <div className="min-h-0 flex-1">
         <DocumentPane
           contentRef={contentRef}
