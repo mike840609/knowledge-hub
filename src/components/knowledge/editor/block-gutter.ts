@@ -852,8 +852,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) {
           // Uploads and other transactions can finish while a menu is open on a
           // different block from the caret. Never retarget a visible command.
-          const restore = popupOpen() && controlsHaveFocus();
-          closeMenu();
+          const open = popupOpen();
+          const restore = open && controlsHaveFocus();
+          if (open) closeMenu();
           active = selectedBlock();
           if (restore) view.focus();
         }
