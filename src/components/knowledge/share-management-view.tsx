@@ -36,6 +36,37 @@ import type { ManagedShareLink, ShareManagementQuery, ShareManagementStatus } fr
 const labels: Record<ShareManagementStatus, string> = { active: "Active", expired: "Expired", revoked: "Revoked", unavailable: "Unavailable" };
 /** What a holder is given: a named share opens through the sign-in-aware route. */
 const sharePath = (item: ManagedShareLink) => shareAddress(item.path, item.audience);
+
+function shareStatus(item: ManagedShareLink, revoked: ReadonlySet<string>, now: number): ShareManagementStatus {
+  if (revoked.has(item.id)) return "revoked";
+  if (item.status === "active" && item.expiresAt && item.expiresAt.getTime() <= now) return "expired";
+  return item.status;
+}
+
+/** One timer for the entire page, including menus that are already open. */
+function useShareClock(items: readonly ManagedShareLink[]) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const deadlines = items.flatMap(item => item.status === "active" && item.expiresAt ? [item.expiresAt.getTime()] : []);
+    if (!deadlines.length) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      const next = Math.min(...deadlines.filter(expiry => expiry > time));
+      if (Number.isFinite(next)) timer = setTimeout(refresh, Math.min(next - time, 2_147_483_647));
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [items]);
+  return now;
+}
+
 export type ShareManagementModel = { query: ShareManagementQuery; items: ManagedShareLink[]; hasNext: boolean };
 export function ShareManagementView({ workspaceId, model, filterError, hasDocuments = true, discussionsUnread = 0 }: { workspaceId: string; model: ShareManagementModel; filterError?: string; hasDocuments?: boolean; discussionsUnread?: number }) {
   const router = useRouter(), toast = useToast();
@@ -49,6 +80,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [revoked, setRevoked] = useState<Set<string>>(new Set());
+  const now = useShareClock(model.items);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [manualCopy, setManualCopy] = useState<{ id: string } | null>(null);
@@ -107,7 +139,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     finally { pending.current = false; setBusy(null); }
   }
   async function copy(item: ManagedShareLink) {
-    if (!canManage || item.status !== "active" || revoked.has(item.id) || pending.current) return;
+    if (!canManage || shareStatus(item, revoked, Date.now()) !== "active" || pending.current) return;
     if (await writeLinkToClipboard(sharePath(item))) { toast({ message: "Link copied." }); setError(null); }
     else { setDetails(item.id); setManualCopy({ id: item.id }); setError({ code: "COPY_FAILED", message: "Clipboard unavailable. The link is selected; copy it manually." }); }
   }
@@ -131,7 +163,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     {model.items.length > 0 ? <div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] items-center gap-3 border-b border-kh-border px-3 py-2 text-caption text-kh-text-muted md:grid"><span>Shared item / link</span><span>Status</span><span>Expires</span><span className="text-right">Views</span><span /></div> : null}
     <ul aria-label="Share links" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:mt-0 md:space-y-0">
       {model.items.map(item => {
-        const status = revoked.has(item.id) ? "revoked" : item.status;
+        const status = shareStatus(item, revoked, now);
         const folder = item.kind === "FOLDER";
         const source = item.kind === "SOURCE";
         // Spoken names say "folder", so a document and a folder of one name are told apart.

@@ -219,3 +219,33 @@ it("drops a pending revocation when workspace authorization is lost", async () =
     host.remove();
   }
 });
+
+it("removes copying from the open menu and details when a share expires on screen", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch", async () => Response.json({ counts: [] }));
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const item = { ...folderItem, expiresAt: new Date(Date.now() + 1_000) };
+  const actions = () => host.querySelector<HTMLButtonElement>('[aria-label^="Share actions for"]')!;
+  const menuItems = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+  try {
+    await act(async () => root.render(<ShareManagementView workspaceId="ws"
+      model={{ items: [item], query: { q: "", status: "all", page: 1 }, hasNext: false }} />));
+    await act(async () => actions().click());
+    await act(async () => menuItems().find(el => el.textContent === "Show details")!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(300); });
+    expect(host.querySelector('input[readonly]')).not.toBeNull();
+    await act(async () => actions().click());
+    expect(menuItems().map(el => el.textContent)).toContain("Copy share link");
+    await act(async () => { await vi.advanceTimersByTimeAsync(700); });
+    expect(host.textContent).toContain("Expired");
+    expect(host.querySelector('input[readonly]')).toBeNull();
+    expect(host.querySelector('[aria-label^="Copy share link"]')).toBeNull();
+    expect(menuItems().map(el => el.textContent)).toEqual(["Hide details", "Revoke"]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+    vi.useRealTimers();
+  }
+});
