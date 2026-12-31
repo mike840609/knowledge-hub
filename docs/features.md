@@ -29,7 +29,9 @@ With system high contrast enabled, checkmarks show which items are selected. A s
 
 ### Images in editable notes
 
-Place the cursor in a paragraph and choose **Insert image**, paste a screenshot or drop files into the editor. On a phone, open **Document actions** to find **Insert image** in an existing note. Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
+Drag an image into the editor. A line shows where the image will go. Release it to upload and insert it there. You can also place the cursor in a paragraph and paste a screenshot or choose **Insert image** from **⋯ (Document actions)**. In focus mode, use the image button on the toolbar.
+
+Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 
 In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
 

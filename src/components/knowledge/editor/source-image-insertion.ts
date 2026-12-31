@@ -1,7 +1,9 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
-import type { Definition, Image } from "mdast";
+import type { Definition, Image, RootContent } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
-import { isSharedOrEmbeddedImage, type InsertImages } from "@/lib/note-images";
+import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
+import { analyze } from "./document-analysis";
+import { fallbackImageContext, type imageContext } from "./source-image-context";
 
 /**
  * The rendered editor can remove pasted Markdown images and keep nearby words.
@@ -44,11 +46,13 @@ export function onlyImageDestinations(markdown: string, offsets: readonly number
 }
 
 /** Find an insertion point that produces an actual image, not a code or URL fragment. */
-function imagePosition(markdown: string, offset: number): number | null {
+function imagePosition(markdown: string, offset: number, previewBlocks?: RootContent[]): number | null {
   const bom = markdown.startsWith("\uFEFF") ? 1 : 0;
   const source = markdown.slice(bom);
   let point = Math.max(0, offset - bom);
-  if (source.includes("[")) visit(parseMarkdown(source), node => {
+  const block = previewBlocks?.find(({ position }) =>
+    position?.start.offset !== undefined && position.end.offset !== undefined && position.start.offset <= point && point <= position.end.offset);
+  if (source.includes("[") && (!previewBlocks || block)) visit(block ?? parseMarkdown(source), node => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined || point <= start || point >= end) return;
@@ -68,26 +72,161 @@ function imagePosition(markdown: string, offset: number): number | null {
   // Use the reader's GFM grammar. In particular a bare link can absorb the
   // start of the image. Only an image at the exact probe span is valid.
   const probe = "![Image](/api/assets/probe)";
-  const trial = source.slice(0, point) + probe + source.slice(point);
+  // Keep surrounding blocks for gaps. A blank line can continue a list or
+  // terminate an HTML block, which changes what happens when it is filled.
+  const from = block ? source.slice(0, block.position?.start.offset).lastIndexOf("\n") + 1 : 0;
+  const newline = block ? source.indexOf("\n", block.position?.end.offset) : -1;
+  const trial = source.slice(from, point) + probe + source.slice(point, newline < 0 ? undefined : newline);
   let found = false;
   visit(parseMarkdown(trial), "image", node => {
-    if (node.position?.start.offset !== point || node.position.end.offset !== point + probe.length) return;
+    if (node.position?.start.offset !== point - from || node.position.end.offset !== point - from + probe.length) return;
     found = true;
     return EXIT;
   });
   return found ? bom + point : null;
 }
 
+function sourceHit(field: HTMLTextAreaElement, point: ImageDropPoint) {
+  const hit = field.ownerDocument.caretPositionFromPoint?.(point.left, point.top);
+  return hit?.offsetNode === field ? hit : null;
+}
+
+// Browsers can return an empty caret rectangle on blank lines. A drop on an existing
+// image can also snap to a different offset. Measure that offset without moving focus.
+function measureCaret(field: HTMLTextAreaElement, offset: number) {
+  const doc = field.ownerDocument;
+  const style = getComputedStyle(field);
+  const box = field.getBoundingClientRect();
+  const mirror = doc.createElement("div");
+  Object.assign(mirror.style, {
+    position: "fixed", visibility: "hidden", pointerEvents: "none", boxSizing: "border-box",
+    left: box.left + field.clientLeft - field.scrollLeft + "px", top: box.top + field.clientTop - field.scrollTop + "px",
+    width: field.clientWidth + "px", padding: style.padding, font: style.font, lineHeight: style.lineHeight,
+    letterSpacing: style.letterSpacing, tabSize: style.tabSize, whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap,
+  });
+  mirror.textContent = field.value.slice(0, offset);
+  const tail = mirror.appendChild(doc.createElement("span"));
+  tail.textContent = field.value.slice(offset) || "\u200b";
+  doc.body.append(mirror);
+  try {
+    return tail.getClientRects()[0];
+  } finally {
+    mirror.remove();
+  }
+}
+
+const sampleLimit = 2048;
+type Ranges = ReturnType<typeof imageContext>;
+type Preview = { start: number; end: number; blocks: RootContent[]; offset: number; position: number | null };
+type Context = { text: string; ranges?: Ranges; controller: AbortController; preview?: Preview };
+const contexts = new WeakMap<HTMLTextAreaElement, Context>();
+
+// A fence, raw HTML or a reference definition can affect a completely
+// different line. Look up these spans once, off the UI thread where available.
+function contextFor(field: HTMLTextAreaElement) {
+  const text = field.value;
+  const previous = contexts.get(field);
+  if (previous?.text === text) return previous;
+  previous?.controller.abort();
+  const context: Context = { text, controller: new AbortController() };
+  contexts.set(field, context);
+  // Ordinary short lines in a long list or table need no document-wide work.
+  const spansLines = /[`<\t]|~~~| {4}|\]:|!\[|\[[^[\]\n]*\n|\]\([^()\n]*\n|(?:^|\n)[^\n]{1024}/;
+  if (text.length <= sampleLimit || !spansLines.test(text)) {
+    context.ranges = [];
+  } else if (typeof Worker === "undefined") {
+    context.ranges = fallbackImageContext(text);
+  } else {
+    const { signal } = context.controller;
+    void analyze("imageContext", text, signal).then(ranges => {
+      if (!signal.aborted) context.ranges = ranges ?? fallbackImageContext(text);
+    });
+  }
+  return context;
+}
+
+export function prepareSourcePreview(field: HTMLTextAreaElement) {
+  let timer: number | undefined;
+  function clear() {
+    window.clearTimeout(timer);
+    contexts.get(field)?.controller.abort();
+    contexts.delete(field);
+  }
+  function edited() {
+    clear();
+    timer = window.setTimeout(() => contextFor(field), 200);
+  }
+  contextFor(field);
+  field.addEventListener("input", edited);
+  return () => {
+    field.removeEventListener("input", edited);
+    clear();
+  };
+}
+
+// A long list or table is one Markdown block. Never parse all its rows for
+// a pointer movement. Keep nearby lines for indentation and blank separators.
+function previewWindow(text: string, offset: number, ranges: Ranges) {
+  if (text.length <= sampleLimit) return { start: 0, end: text.length };
+  const lower = Math.max(0, offset - sampleLimit / 2);
+  const upper = Math.min(text.length, offset + sampleLimit / 2);
+  let start = offset, end = offset;
+  for (let i = 0; i < 4; i++) {
+    const before = text.slice(lower, start).lastIndexOf("\n");
+    const after = text.slice(end, upper).indexOf("\n");
+    start = before < 0 ? lower : lower + before;
+    end = after < 0 ? upper : end + after + 1;
+  }
+  // A closing fence without its opener looks like a new code block. Skip
+  // the clipped construct, keeping text on its far side available.
+  const clipped = ranges.find(range => range.start < start && start < range.end && range.end <= offset);
+  if (clipped) start = clipped.end;
+  // A sample cut mid-paragraph can begin on an indented continuation.
+  // Actual indented code was already excluded by the full-document ranges.
+  if (start > 0) start += text.slice(start, offset).match(/^\n?(?: {4}|\t)[ \t]*/)?.[0].length ?? 0;
+  return { start, end };
+}
+
+// Dragover fires repeatedly at a stationary pointer. Reuse validation, but read fresh
+// screen coordinates on every event and recheck the live value when the file drops.
+export function sourceDropLine(field: HTMLTextAreaElement, point: ImageDropPoint): ImageDropLine | null {
+  const hit = sourceHit(field, point);
+  if (!hit || field.disabled || field.hidden) return null;
+  const context = contextFor(field);
+  const { text, ranges } = context;
+  if (!ranges) return null;
+  let preview = context.preview;
+  if (!preview || preview.offset !== hit.offset) {
+    const range = ranges.find(({ start, end }) => start < hit.offset && hit.offset < end);
+    if (range && !range.image) return null;
+    const offset = !range ? hit.offset : hit.offset - range.start < range.end - hit.offset ? range.start : range.end;
+    const { start, end } = previewWindow(text, offset, ranges);
+    const sample = text.slice(start, end);
+    if (!preview || preview.start !== start || preview.end !== end) {
+      preview = { start, end, blocks: parseMarkdown(sample.replace(/^\uFEFF/, "")).children, offset: -1, position: null };
+      context.preview = preview;
+    }
+    const position = imagePosition(sample, offset - start, preview.blocks);
+    preview.position = position === null ? null : start + position;
+    preview.offset = hit.offset;
+  }
+  if (preview.position === null) return null;
+  const native = preview.position === hit.offset && hit.getClientRect?.();
+  const rect = native && native.height ? native : measureCaret(field, preview.position);
+  if (!rect?.height) return null;
+  return { left: rect.left - 1, top: rect.top, width: 2, height: rect.height };
+}
+
 export function prepareSourceInsertion(
   field: HTMLTextAreaElement,
   change: (markdown: string) => void,
   signal: AbortSignal,
-  point?: { left: number; top: number },
+  point?: ImageDropPoint,
 ): InsertImages | null {
   // Cancelling the native drop also prevents the browser from moving the
   // caret. Hit-test before focus can scroll the textarea or the page.
-  const hit = point && field.ownerDocument.caretPositionFromPoint?.(point.left, point.top);
-  if (point && hit?.offsetNode !== field) return null;
+  const hit = point && sourceHit(field, point);
+  if (point && !hit) return null;
   let previous = field.value;
   let edited = false;
   let position = imagePosition(previous, hit?.offset ?? field.selectionEnd);
@@ -142,6 +281,8 @@ export function prepareSourceInsertion(
     const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
     const atCaret = field.selectionStart === start && field.selectionEnd === start;
     field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
+    // setRangeText does not emit input. Prepare the next drag just as for typing.
+    if (contexts.has(field)) contextFor(field);
     change(field.value);
     return true;
   };
