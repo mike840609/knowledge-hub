@@ -45,6 +45,8 @@ Ten more routes send two or three statements fewer: a shared document, a shared 
 
 The statements of every route were counted again on the finished code: the numbers are the same. Which kinds of entries a reader has can add statements; how many there are of a kind cannot. The databases above hold no proposals to share. Two of them add two statements to Home and to the unread list.
 
+#609 was merged after this. It reads what a share link opens in one read-only snapshot, which takes three statements. With it a shared document sends 13, a shared folder 17 and a share opened in the Hub 23, which is what they sent before this change or one more (12, 17 and 22). The other 53 routes send as many as before that merge, with the busy and with the few data.
+
 ### A whole visit
 
 A page costs more than its own request. The shell asks for the badge, the shortcuts and the tree, and links are fetched in advance. Count from the start of a visit in a new 1440 × 900 window until the browser has been quiet for a second and a half, with the busy data.
@@ -115,7 +117,7 @@ The gzip size of every script a page loads first, from the manifests of the two 
 | Share opened in the Hub | 336 | 340 |
 | Shared page, `/s/` | 278 | 278 |
 
-A document draws with the parser and the discussions, so its page keeps them.
+A document draws with the parser and the discussions, so its page keeps them. #609 was merged after this. Its image upload adds 3 KB to a document and to a new document, and 1 KB to Home.
 
 ### The first opening of a part that is fetched on demand
 
@@ -387,8 +389,13 @@ On the finished code, `43c6e51`:
   - `document-composer-navigation.spec.ts:307`, "Upload .md is a focusable button that opens the file picker", starts to listen for the picker right before it presses Enter. It failed in 6 of 20 runs on the baseline and in 9 of 20 on the change. With the listener 100 ms earlier it failed in none on either.
   - `zz-editor-notion-keys.spec.ts:46`, "a mark ends at its closing delimiter, and typographic replacements undo with one Backspace", failed in the earlier run only. It presses Control+End within 20 ms of focusing the editor, while ProseMirror's own timer is still to set the selection. It failed in 9 of 20 runs on the baseline and in 12 of 20 on the change.
 - **Hidden first children.** The new `space-*` and `divide-*` count a hidden first child as the first. During the last run the pages the tests opened were watched for one: 1,389 page loads began with such lists, and no list had a hidden element first, then or later. A list made for the purpose was reported.
-- The repository's own CI passed all three on `main` at `b29c7a1`. It has not run on this change.
+- The repository's own CI ran on this change at `b6be0e6` and passed: 8,493 unit, 1,444 integration and 899 end-to-end tests. The three cases above are among them.
 - On `aec0739b`, `phase2-import-finalize-races.test.ts`, "serializes a concurrent double-finalize into one READY and one IMPORT_SNAPSHOT_STATE_CONFLICT", failed once in a whole integration run and passed three times by itself. It has not failed on the change.
+
+Then `main` was merged in at `60c1f3c`, with the image uploads of #609:
+
+- **Unit:** 8,619 passed, 3 skipped. **Integration:** 1,473 passed, 1 skipped. Typecheck, lint, `make check-project` and the build end without an error. The end-to-end tests of the merged code run in the CI of the pull request, #608.
+- `list-read-statements.test.ts` now requires that a page behind a share link opens in one snapshot that cannot write. `document-save-parse.test.ts` saves a page with pictures too, and requires one parse for its headings, links and images. Without the shared parse it fails.
 
 ### Commands for a local test database
 
