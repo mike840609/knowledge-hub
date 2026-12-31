@@ -1,6 +1,7 @@
 import { stageReadingFolder } from "./fixtures/folder-reading";
 import { expect, test, type Page } from "./fixtures/test";
 import { chooseDisplay } from "./fixtures/select-menu";
+import { expectBrowserMenu } from "./fixtures/context-menu";
 import { openPalette } from "./fixtures/palette";
 import { showMarkdown } from "./composer-helpers";
 
@@ -83,6 +84,7 @@ test.describe("the workspace graph", () => {
     await chooseDisplay(page, "Unresolved links");
     await expect(page).toHaveURL(/unresolved=1/, ROUND_TRIP);
     await expect(ghost(page, missing)).toHaveAttribute("aria-label", `${missing} (unresolved; click to create it), 1 incoming, 0 outgoing`, ROUND_TRIP);
+    await expectBrowserMenu(ghost(page, missing).locator("[data-dot]"));
     await expect(node(page, a)).toHaveAttribute("aria-label", `${a}, 1 incoming, 2 outgoing`, ROUND_TRIP);
 
     await chooseDisplay(page, "Unlinked documents");
@@ -111,6 +113,7 @@ test.describe("the workspace graph", () => {
     await expect(row.getByRole("cell").nth(1)).toHaveText("1");
     await expect(row.getByRole("cell").nth(2)).toHaveText("2");
     await expect(page.getByRole("row", { name: new RegExp(`${missing}.*Unresolved`) })).toBeVisible();
+    await expectBrowserMenu(page.getByRole("row", { name: new RegExp(missing) }).getByRole("link", { name: /Create a document/ }));
 
     // A node is a real link: it opens its document.
     await (await openKnowledgeDestinations(page)).getByRole("link", { name: "Graph", exact: true }).click();

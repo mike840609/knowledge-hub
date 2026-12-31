@@ -5,11 +5,11 @@ import { toggleFavoriteDocument } from "@/lib/document-shortcuts";
 import { documentShortcutKey, useDocumentShortcuts } from "@/components/knowledge/use-document-shortcuts";
 import { DocumentRowLink } from "@/components/knowledge/document-row-link";
 import { RowActionsTrigger, RowContextMenu, useActionRunner } from "./action-menu";
-import { documentReadingActions, type Action, type ReadingTarget } from "./action-registry";
+import { documentReadingActions, type ReadingTarget } from "./action-registry";
 
 const ReadingActions = createContext<{
   favorites: ReadonlySet<string> | undefined;
-  run: (action: Action) => void;
+  run: ReturnType<typeof useActionRunner>;
 } | null>(null);
 
 /** Subscribe once for the workspace, including when a list has hundreds of links.
@@ -22,6 +22,10 @@ export function DocumentActionsProvider({ workspaceId, children }: { workspaceId
   const run = useActionRunner({ workspaceId, onToggleFavorite });
   const value = useMemo(() => ({ run, favorites: ready ? new Set(shortcuts.favorites) : undefined }), [ready, run, shortcuts.favorites]);
   return <ReadingActions.Provider value={value}>{children}</ReadingActions.Provider>;
+}
+
+export function useReadingActionsEnabled() {
+  return useContext(ReadingActions) !== null;
 }
 
 export function useReadingActions(target: ReadingTarget | null) {

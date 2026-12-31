@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
+import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, graphTargetGroups, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
 import { layoutGraph } from "@/lib/graph/layout";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
@@ -10,6 +10,18 @@ describe("toGraphViewData", () => {
   const nodes = [doc("a", "Alpha"), doc("b", "Beta", "s2"), ghost("unresolved:w:x", "Nowhere")];
   const edges: GraphEdge[] = [{ from: "a", to: "b", count: 1 }, { from: "a", to: "unresolved:w:x", count: 2 }];
   const data = toGraphViewData({ workspaceId: "w1", nodes, edges, sourceNames: new Map([["s1", "Notes"], ["s2", "Vault"]]) });
+
+  it("shares a menu across consecutive documents while preserving the order of create links", () => {
+    const [a, b, missing] = data.nodes;
+    const c = { ...a, id: "c" };
+    const groups = graphTargetGroups([a, b, missing, c]);
+    expect(groups).toEqual([
+      { resolved: true, nodes: [a, b], start: 0 },
+      { resolved: false, nodes: [missing], start: 2 },
+      { resolved: true, nodes: [c], start: 3 },
+    ]);
+    expect(graphTargetGroups([])).toEqual([]);
+  });
 
   it("lays every node out and keeps them in the order it was given", () => {
     expect(data.nodes.map((node) => node.id)).toEqual(["a", "b", "unresolved:w:x"]);

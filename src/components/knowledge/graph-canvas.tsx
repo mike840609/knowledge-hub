@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Maximize2, Minus, Plus } from "lucide-react";
 import { ActionMenuItems, RowActionsTrigger } from "@/components/actions/action-menu";
@@ -9,7 +9,7 @@ import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger } from "@/compo
 import { Tooltip } from "@/components/ui/tooltip";
 import { buttonClasses } from "@/components/ui/button";
 import { createGraphMotion, pulledAlong, type GraphMotion } from "@/lib/graph/motion";
-import { adjacency, edgePaths, edgeSegments, graphDocument, LABEL_PX, matchesQuery, nodeLabel, openingHeight, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
+import { adjacency, edgePaths, edgeSegments, graphDocument, graphTargetGroups, LABEL_PX, matchesQuery, nodeLabel, openingHeight, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
 
 type View = { k: number; x: number; y: number };
 const OPENING: View = { k: 1, x: 0, y: 0 };
@@ -39,17 +39,20 @@ function plainClick(event: MouseEvent): boolean {
 
 /** Only the actions button takes pointer events. The rest of the card must
  * leave nearby links and the surface used to pan the graph accessible. */
-function NodeCard({ node, left, top, below, onEnter, onLeave, onOpenChange }: {
+function NodeCard({ node, left, top, below, onEnter, onLeave, onActiveChange, onFocusChange, getLink }: {
   node: GraphViewNode; left: number; top: number; below: boolean;
-  onEnter: () => void; onLeave: () => void; onOpenChange: (open: boolean) => void;
+  onEnter: () => void; onLeave: () => void; onActiveChange: (active: boolean) => void;
+  getLink: () => SVGAElement | null | undefined;
+  onFocusChange: (id: string | null) => void;
 }) {
   const menu = useReadingActions(graphDocument(node));
   const unresolved = node.kind === "UNRESOLVED";
   return (
     <div
-      data-graph-card
+      data-graph-card={node.id}
       onMouseEnter={onEnter} onMouseLeave={onLeave}
-      onFocus={onEnter} onBlur={onLeave}
+      onFocus={() => { onEnter(); onFocusChange(node.id); }}
+      onBlur={() => { onLeave(); onFocusChange(null); }}
       style={{ left, top }}
       className={`kh-fade-in pointer-events-none absolute z-10 flex max-w-[min(16rem,95%)] items-center gap-2 rounded-lg border border-kh-border bg-kh-bg px-2.5 py-1.5 shadow-popover ${
         below ? "-translate-x-1/2" : "-translate-x-1/2 -translate-y-full"
@@ -71,7 +74,10 @@ function NodeCard({ node, left, top, below, onEnter, onLeave, onOpenChange }: {
           )}
         </p>
       </div>
-      {menu && <RowActionsTrigger {...menu} label={node.title} className="pointer-events-auto shrink-0" onOpenChange={onOpenChange} />}
+      {menu && <RowActionsTrigger
+        actions={menu.actions} onRun={action => menu.onRun(action, getLink() ?? undefined)}
+        label={node.title} className="pointer-events-auto shrink-0" onActiveChange={onActiveChange}
+      />}
     </div>
   );
 }
@@ -118,9 +124,10 @@ export function GraphCanvas({
   const [moved, setMoved] = useState<View | null>(null);
   const [pointed, setPointed] = useState<string | null>(null);
   const [cardMenuId, setCardMenuId] = useState<string | null>(null);
+  const [focusedCard, setFocusedCard] = useState<string | null>(null);
   const [contextId, setContextId] = useState<string | null>(null);
   const contextLink = useRef<SVGAElement | null>(null);
-  const hovered = cardMenuId ?? pointed;
+  const hovered = cardMenuId ?? focusedCard ?? pointed;
   // Bridge the gap between the node and its card without masking other nodes.
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const showCard = useCallback((id: string) => {
@@ -416,6 +423,7 @@ export function GraphCanvas({
   };
 
   const onPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    setFocusedCard(null);
     // One pointer at a time: a second finger neither takes a pull over nor pans the graph under it.
     const busy = pull.current ?? drag.current;
     if (busy && busy.pointerId !== event.pointerId) return;
@@ -480,7 +488,30 @@ export function GraphCanvas({
   // The same three keys the controls advertise; the container hears them from
   // whichever node or button inside it has focus.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!interactive || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.defaultPrevented || cardMenuId) return;
+    const target = event.target;
+    if (!(target instanceof Element) || !event.currentTarget.contains(target) || event.metaKey || event.ctrlKey || event.altKey) return;
+    // The card is painted outside the SVG. Put it immediately after its
+    // document in the Tab order without inserting HTML into the drawing.
+    if (event.key === "Tab" || event.key === "Escape") {
+      const nodeLink = target.closest<SVGAElement>("a[data-node-id]");
+      const card = target.closest<HTMLElement>("[data-graph-card]");
+      let next: HTMLElement | SVGAElement | undefined | null;
+      if (nodeLink && event.key === "Tab" && !event.shiftKey) {
+        const id = nodeLink.getAttribute("data-node-id")!;
+        next = event.currentTarget.querySelector<HTMLButtonElement>(`[data-graph-card="${CSS.escape(id)}"] button`);
+      } else if (card && svgRef.current) {
+        const links = Array.from(svgRef.current.querySelectorAll<SVGAElement>("a[data-node-id]"));
+        const index = links.findIndex(link => link.dataset.nodeId === card.dataset.graphCard);
+        if (index !== -1) next = links[index + (event.shiftKey || event.key === "Escape" ? 0 : 1)];
+      }
+      if (next) {
+        event.preventDefault();
+        next.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (!interactive) return;
     if (event.key === "+" || event.key === "=") zoomAt(null, null, ZOOM_STEP);
     else if (event.key === "-" || event.key === "_") zoomAt(null, null, 1 / ZOOM_STEP);
     else if (event.key === "0") setMoved(null);
@@ -521,7 +552,8 @@ export function GraphCanvas({
     const point = new DOMPoint(node.x * view.k + view.x, node.y * view.k + view.y).matrixTransform(matrix);
     const box = frame.getBoundingClientRect();
     const reach = node.radius * scale + 10;
-    const left = Math.min(Math.max(point.x - box.left, 100), Math.max(box.width - 100, 100));
+    const margin = Math.min(128, box.width * 0.475);
+    const left = Math.min(Math.max(point.x - box.left, margin), box.width - margin);
     const y = point.y - box.top;
     const below = y < 84;
     setCard({ left, top: below ? y + reach : y - reach, below });
@@ -605,9 +637,12 @@ export function GraphCanvas({
         onMouseLeave={leaveCard}
         onFocus={(event) => {
           showCard(node.id);
-          if (interactive && event.currentTarget.matches(":focus-visible")) reveal(node);
+          if (event.currentTarget.matches(":focus-visible")) {
+            setFocusedCard(node.id);
+            if (interactive) reveal(node);
+          }
         }}
-        onBlur={leaveCard}
+        onBlur={() => { setFocusedCard(null); leaveCard(); }}
         onClick={(event) => {
           if (!plainClick(event)) return;
           event.preventDefault();
@@ -633,12 +668,7 @@ export function GraphCanvas({
     );
   }), [data.nodes, focusId, emphasised, emphasisedSet, searching, matches, visibleLabels, labelSize, scale, router, moving, interactive, reveal, showCard, leaveCard]);
 
-  // A single context trigger, even on a graph with thousands of links. Keep
-  // create links and unresolved nodes outside its hit area.
-  const [documents, unresolved] = useMemo(() => [
-    nodeElements.filter((_, index) => data.nodes[index].href),
-    nodeElements.filter((_, index) => !data.nodes[index].href),
-  ], [nodeElements, data.nodes]);
+  const groups = useMemo(() => graphTargetGroups(data.nodes), [data.nodes]);
   const contextMenu = useReadingActions(graphDocument(contextId ? positions.get(contextId) : undefined));
 
   const cardNode = hovered ? positions.get(hovered) : undefined;
@@ -701,18 +731,32 @@ export function GraphCanvas({
             </text>
           ) : null}
 
-          <ContextMenuTrigger render={<g />}>{documents}</ContextMenuTrigger>
-          {unresolved}
+          {groups.map(({ resolved, start, nodes }) => {
+            const elements = nodeElements.slice(start, start + nodes.length);
+            return resolved
+              ? <ContextMenuTrigger key={start} render={<g />}>{elements}</ContextMenuTrigger>
+              : <Fragment key={start}>{elements}</Fragment>;
+          })}
         </g>
       </svg>
-      <ContextMenuContent>{contextMenu && <ActionMenuItems {...contextMenu} />}</ContextMenuContent>
+      <ContextMenuContent>
+        {contextMenu && <ActionMenuItems actions={contextMenu.actions} onRun={action => contextMenu.onRun(action, contextLink.current ?? undefined)} />}
+      </ContextMenuContent>
       </ContextMenuRoot>
 
       {moving ? <canvas ref={overlayRef} aria-hidden="true" data-graph-pull className="pointer-events-none absolute inset-0 h-full w-full" /> : null}
 
       {cardNode && card ? <NodeCard
         node={cardNode} {...card} onEnter={() => showCard(cardNode.id)} onLeave={leaveCard}
-        onOpenChange={open => setCardMenuId(open ? cardNode.id : null)}
+        onFocusChange={setFocusedCard}
+        onActiveChange={active => {
+          setCardMenuId(active ? cardNode.id : null);
+          if (!active) {
+            showCard(cardNode.id);
+            leaveCard();
+          }
+        }}
+        getLink={() => svgRef.current?.querySelector<SVGAElement>(`a[data-node-id="${CSS.escape(cardNode.id)}"]`)}
       /> : null}
 
       {interactive ? (
@@ -728,7 +772,7 @@ export function GraphCanvas({
                 Unresolved
               </span>
             ) : null}
-            <span className="hidden text-kh-text-muted sm:inline">Scroll to zoom · drag to pan or pull a node</span>
+            <span className="hidden text-kh-text-muted sm:[@media(hover:hover)]:inline">Scroll to zoom · drag to pan or pull a node</span>
           </div>
           <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex items-center rounded-md border border-kh-border bg-kh-bg">
             <Tooltip label="Zoom out" keys="−" side="top"><button type="button" aria-label="Zoom out" onClick={() => zoomAt(null, null, 1 / ZOOM_STEP)} className={buttonClasses({ variant: "ghost", icon: true, size: "sm" })}>

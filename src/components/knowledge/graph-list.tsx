@@ -1,12 +1,14 @@
 "use client";
-import { ArrowDown, ArrowUp } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
+import { memo, useRef, useState, type RefObject } from "react";
 import Link from "next/link";
-import { RowActionsTrigger, RowContextMenu } from "@/components/actions/action-menu";
-import { useReadingActions } from "@/components/actions/document-actions";
+import { ActionMenuItems, readingRowOpener } from "@/components/actions/action-menu";
+import { useReadingActions, useReadingActionsEnabled } from "@/components/actions/document-actions";
 import { Badge } from "@/components/ui/badge";
+import { buttonClasses } from "@/components/ui/button";
+import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger, createMenuHandle, MenuContent, MenuRoot, MenuTrigger } from "@/components/ui/menu";
 import { DocumentRowLink } from "./document-row-link";
-import { graphDocument, matchesQuery, type GraphViewData, type GraphViewNode } from "./graph-model";
+import { graphDocument, graphTargetGroups, matchesQuery, type GraphViewData, type GraphViewNode } from "./graph-model";
 
 /**
  * The graph as a table: the same nodes, with what a drawing can only suggest —
@@ -17,7 +19,12 @@ import { graphDocument, matchesQuery, type GraphViewData, type GraphViewNode } f
 export function GraphList({ data, query }: { data: GraphViewData; query: string }) {
   const [sort, setSort] = useState<{key: "title" | "inDegree" | "outDegree"; ascending: boolean}>({key:"title",ascending:true});
   function order(key: typeof sort.key) { setSort(current => ({key, ascending:current.key === key ? !current.ascending : key === "title"})); }
-  const heading = (key: typeof sort.key, label: string) => <button type="button" className="kh-focus-ring inline-flex items-center gap-1 rounded-md" onClick={() => order(key)}>{label}{sort.key === key ? (sort.ascending ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />) : ""}</button>;
+  const heading = (key: typeof sort.key, label: string, short?: string) => (
+    <button type="button" aria-label={label} className="kh-focus-ring inline-flex items-center gap-1 rounded-md" onClick={() => order(key)}>
+      {short ? <><span className="sm:hidden">{short}</span><span className="hidden sm:inline">{label}</span></> : label}
+      {sort.key === key ? (sort.ascending ? <ArrowUp size={12} aria-hidden="true" /> : <ArrowDown size={12} aria-hidden="true" />) : null}
+    </button>
+  );
   const rows = data.nodes.filter((node) => matchesQuery(node, query)).sort((a,b) => {
     const delta = sort.key === "title" ? a.title.localeCompare(b.title) : a[sort.key] - b[sort.key];
     return (sort.ascending ? delta : -delta) || a.id.localeCompare(b.id);
@@ -33,22 +40,68 @@ export function GraphList({ data, query }: { data: GraphViewData; query: string 
           <tr className="text-left text-caption text-kh-text-muted">
             <th scope="col" aria-sort={sort.key === "title" ? (sort.ascending ? "ascending" : "descending") : "none"} className="sticky top-0 border-b border-kh-border bg-kh-bg-subtle px-3 py-2 font-medium">{heading("title", "Document")}</th>
             <th scope="col" className="sticky top-0 hidden border-b border-kh-border bg-kh-bg-subtle px-3 py-2 font-medium sm:table-cell">Source</th>
-            <th scope="col" aria-sort={sort.key === "inDegree" ? (sort.ascending ? "ascending" : "descending") : "none"} className="sticky top-0 border-b border-kh-border bg-kh-bg-subtle px-3 py-2 text-right font-medium">{heading("inDegree", "Links in")}</th>
-            <th scope="col" aria-sort={sort.key === "outDegree" ? (sort.ascending ? "ascending" : "descending") : "none"} className="sticky top-0 border-b border-kh-border bg-kh-bg-subtle px-3 py-2 text-right font-medium">{heading("outDegree", "Links out")}</th>
+            <th scope="col" aria-sort={sort.key === "inDegree" ? (sort.ascending ? "ascending" : "descending") : "none"} className="sticky top-0 w-14 border-b border-kh-border bg-kh-bg-subtle px-2 py-2 text-right font-medium sm:w-auto sm:px-3">{heading("inDegree", "Links in", "In")}</th>
+            <th scope="col" aria-sort={sort.key === "outDegree" ? (sort.ascending ? "ascending" : "descending") : "none"} className="sticky top-0 w-14 border-b border-kh-border bg-kh-bg-subtle px-2 py-2 text-right font-medium sm:w-auto sm:px-3">{heading("outDegree", "Links out", "Out")}</th>
           </tr>
         </thead>
-        <tbody>
-          {rows.map(node => <GraphRow key={node.id} node={node} />)}
-        </tbody>
+        <GraphRows rows={rows} />
       </table>
     </div>
   );
 }
 
-function GraphRow({ node }: { node: GraphViewNode }) {
+type ButtonMenu = ReturnType<typeof createMenuHandle<GraphViewNode>>;
+
+/** The graph may contain thousands of rows. Share a pair of menus across
+ * the table and only resolve favorite state for the document being acted on. */
+function GraphRows({ rows }: { rows: GraphViewNode[] }) {
+  const enabled = useReadingActionsEnabled();
+  const [buttons] = useState(() => createMenuHandle<GraphViewNode>());
+  const [contextId, setContextId] = useState<string | null>(null);
+  const contextLink = useRef<HTMLElement | undefined>(undefined);
+  const button = useRef<HTMLElement | undefined>(undefined);
+  if (!enabled) return <tbody>{rows.map(node => <GraphRow key={node.id} node={node} />)}</tbody>;
+
+  return <>
+    <ContextMenuRoot onOpenChange={(open, details) => {
+      if (!open) return;
+      const target = details.event.target;
+      const id = target instanceof Element ? target.closest<HTMLElement>("[data-graph-document]")?.dataset.graphDocument : undefined;
+      if (!id) return details.cancel();
+      contextLink.current = readingRowOpener(target);
+      setContextId(id);
+    }}>
+      {graphTargetGroups(rows).map(({ resolved, nodes, start }) => resolved ? (
+        <ContextMenuTrigger key={start} render={<tbody />}>
+          {nodes.map(node => <GraphRow key={node.id} node={node} buttons={buttons} />)}
+        </ContextMenuTrigger>
+      ) : (
+        <tbody key={start}>{nodes.map(node => <GraphRow key={node.id} node={node} />)}</tbody>
+      ))}
+      <ContextMenuContent>
+        <GraphMenuItems node={rows.find(node => node.id === contextId)} opener={contextLink} />
+      </ContextMenuContent>
+    </ContextMenuRoot>
+    <MenuRoot handle={buttons} onOpenChange={(open, details) => {
+      if (open) button.current = readingRowOpener(details.trigger ?? details.event.target);
+    }}>
+      {({ payload }) => (
+        <MenuContent align="end" className="w-56">
+          <GraphMenuItems node={payload} opener={button} />
+        </MenuContent>
+      )}
+    </MenuRoot>
+  </>;
+}
+
+function GraphMenuItems({ node, opener }: { node?: GraphViewNode; opener: RefObject<HTMLElement | undefined> }) {
   const menu = useReadingActions(graphDocument(node));
-  const className = "group border-b border-kh-border last:border-b-0 hover:bg-kh-bg-hover";
-  const cells = <>
+  return menu && <ActionMenuItems actions={menu.actions} onRun={action => menu.onRun(action, opener.current)} />;
+}
+
+const GraphRow = memo(function GraphRow({ node, buttons }: { node: GraphViewNode; buttons?: ButtonMenu }) {
+  return <tr data-graph-document={buttons ? node.id : undefined} data-peek-row={buttons ? "" : undefined}
+    className="group border-b border-kh-border hover:bg-kh-bg-hover">
     <th scope="row" className="max-w-[0px] px-3 py-2 text-left font-normal">
       <div className="flex items-center gap-1">
         {node.href ? (
@@ -72,15 +125,17 @@ function GraphRow({ node }: { node: GraphViewNode }) {
             ) : null}
           </span>
         )}
-        {menu && <RowActionsTrigger {...menu} label={node.title} className="kh-row-action shrink-0" />}
+        {buttons && <MenuTrigger
+          handle={buttons} payload={node} aria-label={`Actions for ${node.title}`}
+          className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "kh-row-action shrink-0" })}
+        >
+          <MoreHorizontal size={15} aria-hidden="true" />
+        </MenuTrigger>}
       </div>
       <span className="block truncate text-caption text-kh-text-muted sm:hidden">{node.sourceName ?? "—"}</span>
     </th>
     <td className="hidden px-3 py-2 text-kh-text-muted sm:table-cell">{node.sourceName ?? "—"}</td>
-    <td className="px-3 py-2 text-right tabular-nums text-kh-text">{node.inDegree}</td>
-    <td className="px-3 py-2 text-right tabular-nums text-kh-text">{node.outDegree}</td>
-  </>;
-  return menu
-    ? <RowContextMenu as="tr" className={className} {...menu}>{cells}</RowContextMenu>
-    : <tr className={className}>{cells}</tr>;
-}
+    <td className="px-2 py-2 text-right tabular-nums text-kh-text sm:px-3">{node.inDegree}</td>
+    <td className="px-2 py-2 text-right tabular-nums text-kh-text sm:px-3">{node.outDegree}</td>
+  </tr>;
+});

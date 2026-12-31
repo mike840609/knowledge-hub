@@ -26,6 +26,19 @@ export function graphDocument(node: GraphNodeView | undefined) {
     : null;
 }
 
+/** Only documents get a context trigger. Contiguous runs keep the original
+ * drawing, keyboard and table order, including the links to create a page. */
+export function graphTargetGroups(nodes: readonly GraphViewNode[]) {
+  const groups: { resolved: boolean; nodes: GraphViewNode[]; start: number }[] = [];
+  nodes.forEach((node, start) => {
+    const resolved = graphDocument(node) !== null;
+    const previous = groups.at(-1);
+    if (previous?.resolved === resolved) previous.nodes.push(node);
+    else groups.push({ resolved, nodes: [node], start });
+  });
+  return groups;
+}
+
 export type GraphViewEdge = Pick<GraphEdge, "from" | "to">;
 
 /** A graph that is still to be laid out. */

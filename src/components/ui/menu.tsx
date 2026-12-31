@@ -33,6 +33,7 @@ export const menuRowClasses =
   "data-[highlighted]:bg-kh-bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 
 export const MenuRoot = BaseMenu.Root;
+export const createMenuHandle = BaseMenu.createHandle;
 export const MenuTrigger = BaseMenu.Trigger;
 export const MenuGroup = BaseMenu.Group;
 export const MenuSub = BaseMenu.SubmenuRoot;

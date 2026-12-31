@@ -19,6 +19,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState, startTra
 import { usePathname } from "next/navigation";
 import { DocumentTopbarContext } from "@/components/shell/document-topbar-context";
 import { InspectorContext } from "./inspector-context";
+import { PEEK_REQUEST_EVENT } from "./peek-request";
 import { ReviewEntryProvider } from "./review-entry";
 import { useScrollRestoration } from "./use-scroll-restoration";
 import { useTreeMutations } from "./use-tree-mutations";
@@ -285,6 +286,17 @@ export function DocumentInspector({
   onKeepVersion?: (name: string) => Promise<void>;
 }) {
   const wide = useWideInspector();
+  const yieldingToPreview = useRef(false);
+  useEffect(() => {
+    if (!open || (wide && !floating)) return;
+    yieldingToPreview.current = false;
+    function showPreview() {
+      yieldingToPreview.current = true;
+      onOpenChange(false);
+    }
+    window.addEventListener(PEEK_REQUEST_EVENT, showPreview);
+    return () => window.removeEventListener(PEEK_REQUEST_EVENT, showPreview);
+  }, [open, wide, floating, onOpenChange]);
   if (!open) return null;
   if (wide && !floating) {
     return (
@@ -316,6 +328,7 @@ export function DocumentInspector({
       open={open}
       onOpenChange={onOpenChange}
       modal={false}
+      finalFocus={() => !yieldingToPreview.current}
       title="Document details"
       description={data.sourceName}
       surfaceClassName="bg-kh-bg-raised"

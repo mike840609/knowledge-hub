@@ -47,23 +47,23 @@ export function PeekDialog({
   const [error, setError] = useState<GovernanceFailure | null>(null);
   // A response for any other document — the drawer was closed and reopened
   // elsewhere before it arrived — is dropped rather than shown.
-  const current = useRef<string | null>(null);
+  const latestLoad = useRef(0);
 
   const load = useCallback(async (id: string) => {
-    current.current = id;
+    const loadId = ++latestLoad.current;
     setPeek(null);
     setError(null);
     try {
       const result = await governanceRequest<PeekResult>(`/api/documents/${id}/peek`);
-      if (current.current === id) setPeek(result);
+      if (latestLoad.current === loadId) setPeek(result);
     } catch (failure) {
-      if (current.current === id) setError(governanceFailure(failure));
+      if (latestLoad.current === loadId) setError(governanceFailure(failure));
     }
   }, []);
 
   useEffect(() => {
     if (request) void load(request.documentId);
-    else current.current = null;
+    else latestLoad.current++;
   }, [request, load]);
 
   const [archivedSuffix, setArchivedSuffix] = useState("");
@@ -80,6 +80,13 @@ export function PeekDialog({
     <Drawer
       open={request !== null}
       onOpenChange={onOpenChange}
+      finalFocus={() => {
+        const opener = request?.opener;
+        if (!opener?.isConnected) return true;
+        if (opener instanceof HTMLElement) return opener;
+        opener.focus({ preventScroll: true });
+        return false;
+      }}
       title={peek?.title ?? "Preview"}
       description={
         peek ? (

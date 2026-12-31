@@ -64,6 +64,10 @@ test("search menus share actions, favorite the target, and keep the original sea
   await expect(actions).toBeVisible();
   await actions.click();
   await expectReadingActions(page, true);
+  await page.getByRole("menuitem", { name: "Open in side peek" }).click();
+  const drawer = page.getByRole("dialog", { name: note.title, exact: true });
+  await drawer.getByRole("button", { name: "Close panel" }).click();
+  await expect(actions).toBeFocused();
 });
 
 test("archived search hits retain the scoped address without offering preview", async ({ page }) => {
@@ -109,11 +113,12 @@ test("Insights article rows have document actions", async ({ page }) => {
 });
 
 test("graph nodes and list rows act on the same document and retain ordinary navigation", async ({ page }) => {
-  const { paths, note } = await pair(page);
+  const { paths, note, plan } = await pair(page);
   const main = page.locator("main");
   await page.goto(paths.base + "/graph");
   const link = main.locator(`svg a[data-node-id="${note.id}"]`);
   const dot = link.locator("[data-dot]");
+  await expectBrowserMenu(main.locator('svg[role="group"]').first(), { x: 2, y: 2 });
   await copyFrom(dot, note.href);
   await link.press("Shift+F10");
   await expectReadingActions(page);
@@ -127,7 +132,197 @@ test("graph nodes and list rows act on the same document and retain ordinary nav
   await copyFrom(row.getByRole("link"), note.href);
   await row.getByRole("button", { name: "Actions for " + note.title, exact: true }).click();
   await expectReadingActions(page);
+  await page.getByRole("menuitem", { name: "Add to favorites" }).click();
+  await main.getByRole("button", { name: "Links in" }).click();
+  const other = main.getByRole("row").filter({ hasText: plan.title });
+  await copyFrom(other.getByRole("cell").last(), plan.href);
+  const more = other.getByRole("button", { name: "Actions for " + plan.title, exact: true });
+  await more.press("Enter");
+  await expectReadingActions(page);
   await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await row.getByRole("link").press("Shift+F10");
+  await expectReadingActions(page, true);
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("link")).toBeFocused();
   await row.getByRole("link").click();
   await expect(page).toHaveURL(note.href);
+});
+
+test("search and graph previews restore the link or button that opened the menu", async ({ page }) => {
+  const { paths, plan, note, key } = await pair(page);
+  const main = page.locator("main");
+  const preview = page.getByRole("menuitem", { name: "Open in side peek" });
+  const close = page.getByRole("button", { name: "Close preview" });
+  await page.goto(`${paths.base}/search?q=${key}`);
+  const result = main.locator("[data-search-result]").filter({ hasText: note.title });
+  await result.press("Shift+F10");
+  await preview.click();
+  await expect(main.locator("[data-peek-origin]")).toContainText(note.title);
+  await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(result).toBeFocused();
+  const more = main.getByRole("button", { name: "Actions for " + note.title, exact: true });
+  await more.click();
+  await preview.click();
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(more).toBeFocused();
+
+  await page.goto(paths.base + "/graph");
+  const node = main.locator(`svg a[data-node-id="${plan.id}"]`);
+  await node.press("Shift+F10");
+  await preview.click();
+  await expect(page.getByTestId("side-peek")).toContainText("Quarterly targets");
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(node).toBeFocused();
+  await main.getByRole("link", { name: "List", exact: true }).click();
+  const row = main.getByRole("row").filter({ hasText: plan.title });
+  const actions = row.getByRole("button", { name: "Actions for " + plan.title, exact: true });
+  await actions.click();
+  await preview.click();
+  await expect(main.locator("[data-peek-origin]")).toContainText(plan.title);
+  await expect(close).toBeFocused();
+  await close.click();
+  await expect(actions).toBeFocused();
+});
+
+test("reopening a result after following a preview link returns to the requested document", async ({ page }) => {
+  const { note, plan, paths, key } = await pair(page);
+  await page.goto(paths.base + "/search?q=" + key);
+  const hit = page.locator("main [data-search-result]").filter({ hasText: note.title });
+  const peek = page.getByTestId("side-peek");
+  const preview = async () => {
+    await hit.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open in side peek" }).click();
+  };
+  await preview();
+  await peek.getByRole("link", { name: plan.title, exact: true }).click();
+  await expect(peek).toContainText("Quarterly targets");
+  await preview();
+  await expect(peek.getByRole("link", { name: plan.title, exact: true })).toBeVisible();
+});
+
+test("opening a connected document from a floating inspector yields the pane to the preview", async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 840 });
+  const { note, plan } = await pair(page);
+  await page.goto(note.href);
+  await page.getByRole("button", { name: "Details" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Document details" });
+  await drawer.getByRole("tab", { name: "Links" }).click();
+  await drawer.locator('[data-links-section="outgoing"] a').filter({ hasText: plan.title }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in side peek" }).click();
+  await expect(page.getByTestId("side-peek")).toContainText("Quarterly targets");
+  await expect(drawer).toBeHidden();
+  await expect(page.getByRole("button", { name: "Close preview" })).toBeFocused();
+});
+
+test("Tab reaches each graph card before the next node and keeps a keyboard action on that node", async ({ page }) => {
+  const { paths } = await pair(page);
+  await page.goto(paths.base + "/graph");
+  const nodes = page.locator("main svg a[data-node-id]");
+  const first = nodes.first();
+  const second = nodes.nth(1);
+  await expect(second).toBeVisible();
+  await first.focus();
+  const title = (await first.getAttribute("aria-label"))!.replace(/, \d+ incoming, \d+ outgoing$/, "");
+  const button = page.locator("main [data-graph-card]").getByRole("button", { name: "Actions for " + title, exact: true });
+  await expect(button).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(button).toBeFocused();
+  await second.locator("[data-dot]").hover();
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expectReadingActions(page);
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(first).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(second).toBeFocused();
+});
+
+test.describe("on a touch graph", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test("the list leaves room to identify a document and exposes its menu without hover", async ({ page }) => {
+    const { paths, note } = await pair(page);
+    await page.goto(paths.base + "/graph?view=list");
+    const row = page.getByRole("row").filter({ hasText: note.title });
+    const link = row.getByRole("link");
+    const actions = row.getByRole("button", { name: "Actions for " + note.title, exact: true });
+    await expect(actions).toHaveCSS("opacity", "1");
+    expect((await link.boundingBox())!.width).toBeGreaterThan((await row.boundingBox())!.width * 0.4);
+    await expect(page.getByRole("button", { name: "Links out", exact: true })).toBeVisible();
+    await actions.tap();
+    await expectReadingActions(page);
+    await page.getByRole("menuitem", { name: "Open in side peek" }).tap();
+    await page.getByRole("dialog", { name: note.title }).getByRole("button", { name: "Close panel" }).tap();
+    await expect(actions).toBeFocused();
+  });
+
+  test("press and hold offers actions, a normal tap still opens the document", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Long press needs the DevTools touch API");
+    const { paths, note } = await pair(page);
+    await page.goto(paths.base + "/graph");
+    const dot = page.locator(`main svg a[data-node-id="${note.id}"] [data-dot]`);
+    await expect(dot).toBeVisible();
+    await expect(page.getByText("Touch and hold a document for actions.")).toBeVisible();
+    const url = page.url();
+    const session = await page.context().newCDPSession(page);
+    const box = (await dot.boundingBox())!;
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchStart", touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+    });
+    try {
+      await expectReadingActions(page);
+    } finally {
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.detach();
+    }
+    await expectReadingActions(page);
+    await expect(page).toHaveURL(url);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await dot.tap();
+    await expect(page).toHaveURL(note.href);
+  });
+});
+
+test("a slower first preview cannot overwrite a newer request for the same document", async ({ page }) => {
+  const { paths, note, key } = await pair(page);
+  await page.goto(paths.base + "/search?q=" + key);
+  const result = page.locator("main [data-search-result]").filter({ hasText: note.title });
+  const preview = async () => {
+    await result.click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Open in side peek" }).click();
+  };
+  const endpoint = `/api/documents/${note.id}/peek`;
+  let start!: () => void, release!: () => void;
+  const first = new Promise<void>(resolve => { start = resolve; });
+  const hold = new Promise<void>(resolve => { release = resolve; });
+  await page.route(url => url.pathname === endpoint, async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    start();
+    await hold;
+    await route.fulfill({ response, json: { ...data, title: "Older title" } });
+  }, { times: 1 });
+  const pane = page.getByTestId("side-peek");
+  try {
+    await preview();
+    await first;
+    await preview();
+    await expect(pane.getByRole("heading", { name: note.title, exact: true })).toBeVisible();
+    const late = page.waitForResponse(r => new URL(r.url()).pathname === endpoint);
+    release();
+    await (await late).finished();
+  } finally { release(); }
+  // A following menu opening gives both responses a chance to be rendered.
+  await result.press("Shift+F10");
+  await expectReadingActions(page);
+  await page.keyboard.press("Escape");
+  await expect(pane.getByRole("heading", { name: note.title, exact: true })).toBeVisible();
 });

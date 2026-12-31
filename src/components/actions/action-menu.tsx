@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useCallback } from "react";
+import { Fragment, useCallback, useRef } from "react";
 import { bufferTyping, isNewNoteHref } from "@/components/knowledge/typing-ahead";
 import { useRouter } from "next/navigation";
 import { MoreHorizontal } from "lucide-react";
@@ -20,7 +20,7 @@ import {
 import { onceSaved } from "@/components/knowledge/document-flush";
 import { requestFolderName } from "@/components/knowledge/folder-name-request";
 import { requestMove } from "@/components/knowledge/move-request";
-import { requestPeek } from "@/components/knowledge/peek-request";
+import { requestPeek, type PeekOpener } from "@/components/knowledge/peek-request";
 import { togglePageLock } from "@/components/knowledge/page-lock-request";
 import { requestNavToggle } from "@/components/shell/nav-toggle";
 import { useTreeMutations } from "@/components/knowledge/use-tree-mutations";
@@ -77,7 +77,7 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
   const toast = useToast();
   const mutations = useTreeMutations(workspaceId);
   return useCallback(
-    (action: Action) => {
+    (action: Action, opener?: PeekOpener) => {
       const { effect } = action;
       switch (effect.kind) {
         case "toggle-nav":
@@ -105,7 +105,7 @@ export function useActionRunner({ onToggleFavorite, workspaceId }: ActionHandler
           window.open(effect.href, "_blank", "noopener");
           return;
         case "side-peek":
-          requestPeek({ documentId: effect.documentId, sourceId: effect.sourceId });
+          requestPeek({ documentId: effect.documentId, sourceId: effect.sourceId, opener });
           return;
         case "copy-link":
           void copyLink(effect.href, toast);
@@ -232,20 +232,26 @@ export function RowActionsTrigger({
   label,
   className = "",
   tabIndex,
-  onOpenChange,
+  onActiveChange,
 }: {
   actions: readonly Action[];
-  onRun: (action: Action) => void;
+  onRun: (action: Action, opener?: PeekOpener) => void;
   label: string;
   className?: string;
   /** For a list whose rows share one Tab stop. */
   tabIndex?: number;
-  onOpenChange?: (open: boolean) => void;
+  /** Keep a temporary trigger mounted until the menu finishes giving focus back. */
+  onActiveChange?: (active: boolean) => void;
 }) {
+  const button = useRef<HTMLButtonElement>(null);
   if (actions.length === 0) return null;
   return (
-    <MenuRoot onOpenChange={onOpenChange}>
+    <MenuRoot
+      onOpenChange={open => { if (open) onActiveChange?.(true); }}
+      onOpenChangeComplete={open => { if (!open) onActiveChange?.(false); }}
+    >
       <MenuTrigger
+        ref={button}
         tabIndex={tabIndex}
         aria-label={`Actions for ${label}`}
         className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className })}
@@ -253,7 +259,7 @@ export function RowActionsTrigger({
         <MoreHorizontal size={15} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent align="end" className="w-56">
-        <ActionMenuItems actions={actions} onRun={onRun} />
+        <ActionMenuItems actions={actions} onRun={action => onRun(action, button.current ?? undefined)} />
       </MenuContent>
     </MenuRoot>
   );
@@ -303,24 +309,35 @@ export function RowContextMenu({
   ...rowProps
 }: {
   actions: readonly Action[];
-  onRun: (action: Action) => void;
+  onRun: (action: Action, opener?: PeekOpener) => void;
   children: React.ReactNode;
   /**
    * A folder's own row is the treeitem and holds its children, so the menu goes on its header
    * only — a right-click on a child must open the child's menu, not the folder's.
    */
-  as?: "li" | "div" | "tr";
+  as?: "li" | "div";
 } & RowProps) {
+  const opener = useRef<HTMLElement | undefined>(undefined);
   const Row = as;
   if (actions.length === 0) return <Row {...rowProps}>{children}</Row>;
   return (
-    <ContextMenuRoot>
+    <ContextMenuRoot onOpenChange={(open, details) => {
+      if (open) opener.current = readingRowOpener(details.event.target);
+    }}>
       <ContextMenuTrigger render={<Row />} {...rowProps}>
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ActionMenuItems actions={actions} onRun={onRun} />
+        <ActionMenuItems actions={actions} onRun={action => onRun(action, opener.current)} />
       </ContextMenuContent>
     </ContextMenuRoot>
   );
+}
+
+/** A context click on metadata or padding still belongs to the row’s primary link. */
+export function readingRowOpener(target: EventTarget | null) {
+  if (!(target instanceof Element)) return;
+  const row = target.closest("[data-peek-row]");
+  if (!row) return;
+  return target.closest<HTMLElement>("a[href], button") ?? row.querySelector<HTMLElement>("a[href]") ?? undefined;
 }

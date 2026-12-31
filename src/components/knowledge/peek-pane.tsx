@@ -130,9 +130,8 @@ export function PeekPane({
   const [documentId, setDocumentId] = useState(request.documentId);
   const [peek, setPeek] = useState<PeekResult | null>(null);
   const [error, setError] = useState<GovernanceFailure | null>(null);
-  // A response for any other document — the pane moved on before it arrived —
-  // is dropped rather than shown.
-  const current = useRef<string | null>(null);
+  // Opening the same document twice can still produce two different revisions.
+  const latestLoad = useRef(0);
   const contentRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const [scrolledPast, setScrolledPast] = useState(false);
@@ -141,20 +140,20 @@ export function PeekPane({
   const load = useCallback(async ({ documentId: id, workspaceId, sourceId, fragment = null }: {
     documentId: string; workspaceId?: string; sourceId?: string; fragment?: string | null;
   }) => {
-    current.current = id;
+    const loadId = ++latestLoad.current;
     pendingFragment.current = fragment;
     setPeek(null);
     setError(null);
     try {
       const result = await governanceRequest<PeekResult>(`/api/documents/${id}/peek`);
-      if (current.current !== id) return;
+      if (latestLoad.current !== loadId) return;
       if (result.documentId !== id || (workspaceId && result.workspaceId !== workspaceId) || (sourceId && result.sourceId !== sourceId)) {
         setError({ code: "NOT_FOUND", message: "Document not found." });
         return;
       }
       setPeek(result);
     } catch (failure) {
-      if (current.current === id) setError(governanceFailure(failure));
+      if (latestLoad.current === loadId) setError(governanceFailure(failure));
     }
   }, []);
 
@@ -162,7 +161,8 @@ export function PeekPane({
     setDocumentId(request.documentId);
     void load({ documentId: request.documentId, sourceId: request.sourceId,
       workspaceId: document.getElementById("kh-workspace-main")?.dataset.workspaceId });
-  }, [request.documentId, request.sourceId, load]);
+    // A fresh request for the same row must also undo navigation inside this pane.
+  }, [request, load]);
 
   // A dialog above the pane owns Escape while focus is inside it; this is not
   // a dialog, so it only answers when no dialog does.
