@@ -33,7 +33,8 @@ import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
-import type { InsertImages } from "@/lib/note-images";
+import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
+import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
 /** The editor could not make a document of this Markdown; the caller should fall back to the source. */
@@ -247,8 +248,9 @@ export type EditorOptions = {
 export type MarkdownEditor = {
   /** Whether a plain-text paste here goes through the Markdown image filter. */
   canPasteMarkdown?: (clipboard: DataTransfer) => boolean;
+  imageDropLine: (point: ImageDropPoint) => ImageDropLine | null;
   /** Keep the intended position while the upload runs, without storing a temporary URL. */
-  prepareImageInsertion: (point?: { left: number; top: number }) => InsertImages | null;
+  prepareImageInsertion: (point?: ImageDropPoint) => InsertImages | null;
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
   /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
@@ -529,27 +531,20 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
     canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
+    imageDropLine: point => editor.action(ctx => imageDropLine(ctx.get(editorViewCtx), point)),
     prepareImageInsertion: point => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
-      if (!view.editable || view.composing) return null;
+      const place = imageInsertionPoint(view, point);
+      if (!place) return null;
       const { state } = view;
-      const hit = point && view.posAtCoords(point);
-      if (point && !hit) return null;
-      const pos = hit ? Selection.near(state.doc.resolve(hit.pos)).to : state.selection.to;
-      const anchor = { pos, doc: state.doc };
-      const canInsert = () => {
-        if (view.state.doc !== anchor.doc) return false;
-        const place = view.state.doc.resolve(anchor.pos);
-        const index = place.index();
-        return place.parent.canReplaceWith(index, index, state.schema.nodes.image);
-      };
-      if (!canInsert()) return null;
+      const anchor = { pos: place.pos, doc: state.doc };
       pendingImage = anchor;
       view.focus();
       return (images => {
         if (pendingImage !== anchor) return false;
         pendingImage = null;
-        if (!images.length || view.isDestroyed || !view.editable || !canInsert()) return false;
+        if (!images.length || view.isDestroyed || !view.editable || view.state.doc !== anchor.doc ||
+          !acceptsImage(view.state.doc.resolve(anchor.pos))) return false;
         const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
         const tr = view.state.tr.insert(anchor.pos, nodes);
         if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {

@@ -1,11 +1,192 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { onlyImageDestinations, prepareSourceInsertion } from "@/components/knowledge/editor/source-image-insertion";
+import { onlyImageDestinations, prepareSourceInsertion, prepareSourcePreview, sourceDropLine } from "@/components/knowledge/editor/source-image-insertion";
+import { imageContext } from "@/components/knowledge/editor/source-image-context";
+import type { AnalysisRequest, AnalysisResponse } from "@/components/knowledge/editor/document-analysis";
+import * as parser from "@/shared/markdown/parse";
 
 const image = { alt: "New", url: "/api/assets/0199f000-0000-7000-8000-000000000011" };
 const picture = `![New](${image.url})`;
 
 afterEach(() => { document.body.replaceChildren(); });
+
+function sourceField() {
+  const doc = document.implementation.createHTMLDocument();
+  const field = doc.body.appendChild(doc.createElement("textarea"));
+  Object.defineProperty(doc, "caretPositionFromPoint", { value: (offset: number, top: number) => ({
+    offsetNode: field, offset, getClientRect: () => ({ left: 72, top, height: 18 }),
+  }) });
+  return field;
+}
+
+it("reuses the Markdown block boundaries while dragging and forgets them after an edit", () => {
+  const field = sourceField();
+  const parse = vi.spyOn(parser, "parseMarkdown");
+  field.value = "A paragraph with [a link](/target).\n\n" + "Unrelated text.\n\n".repeat(100);
+  expect(sourceDropLine(field, { left: 2, top: 30 })).toMatchObject({ top: 30 });
+  parse.mockClear();
+  expect(sourceDropLine(field, { left: 3, top: 30 })).toMatchObject({ top: 30 });
+  expect(sourceDropLine(field, { left: 3, top: 60 })).toMatchObject({ top: 60 });
+  expect(parse.mock.calls.some(([text]) => text.includes("Unrelated text"))).toBe(false);
+  field.value = "A `code span`";
+  expect(sourceDropLine(field, { left: 3, top: 60 })).toBeNull();
+});
+
+it.each([
+  ["<br />\n▸\nAnother paragraph", false],
+  ["<details>\n<summary>Title</summary>\n▸\nBody\n\n</details>", false],
+  ["- A\n\n    ▸", true],
+  ["- A\n\n    ▸\n\nAnother paragraph", true],
+  ["First\n▸\nLast", true],
+  ["    code\n\n    ▸", false],
+] as const)("uses the same block context for preview and drop in %j", (marked, allowed) => {
+  const field = sourceField();
+  field.value = marked.replace("▸", "");
+  const point = { left: marked.indexOf("▸"), top: 30 };
+  const preview = sourceDropLine(field, point);
+  const controller = new AbortController();
+  const insert = prepareSourceInsertion(field, () => {}, controller.signal, point);
+  controller.abort();
+  expect(!!insert).toBe(allowed);
+  expect(!!preview).toBe(allowed);
+});
+
+it.each([
+  ["list", "- Outside\n", "- A task with [a link](/docs).\n", "- End"],
+  ["table", "| Outside | Note |\n| - | - |\n", "| A task | [a link](/docs) |\n", "| Last | End |"],
+] as const)("keeps the first and subsequent drag events over a long %s local", (_, start, line, end) => {
+  const field = sourceField();
+  field.value = start + line.repeat(1000) + end;
+  const parse = vi.spyOn(parser, "parseMarkdown");
+  const middle = start.length + line.length * 500;
+  expect(sourceDropLine(field, { left: middle + 4, top: 60 })).toMatchObject({ top: 60 });
+  expect(sourceDropLine(field, { left: middle + 5, top: 80 })).toMatchObject({ top: 80 });
+  expect(sourceDropLine(field, { left: middle + line.indexOf("docs"), top: 80 })).toBeNull();
+  // Parsing the entire list/table on the UI thread stalls pointer movement.
+  expect(parse.mock.calls.some(([text]) => text.includes("Outside") || text.includes("End"))).toBe(false);
+});
+
+const manyLines = "Some long line of text in this note.\n".repeat(100);
+it.each([
+  "~~~ts\nline\nline\nline\nline\n~~~\n▸\nHello",
+  "~~~ts\nline\nline\nline\nline\n~~~\n\nHel▸lo",
+  "Text <em>italic</em>\n▸\nLast",
+  "<!-- closed -->\n▸\nLast",
+])("previews valid text after a closed construct in %j", tail => {
+  const field = sourceField();
+  const marked = manyLines + "\n" + tail;
+  field.value = marked.replace("▸", "");
+  const point = { left: marked.indexOf("▸"), top: 50 };
+  expect(sourceDropLine(field, point)).toMatchObject({ top: 50 });
+  expect(prepareSourceInsertion(field, () => {}, new AbortController().signal, point)).toBeTypeOf("function");
+});
+
+it.each([
+  ["- List item\n\n    ", true],
+  ["Paragraph\n    ", true],
+  ["    ", false],
+] as const)("distinguishes indented continuations from code after %j", (prefix, allowed) => {
+  const field = sourceField();
+  field.value = prefix + manyLines.replaceAll("\n", "\n    ") + "End";
+  const point = { left: field.value.length - 1, top: 50 };
+  expect(!!sourceDropLine(field, point)).toBe(allowed);
+  expect(!!prepareSourceInsertion(field, () => {}, new AbortController().signal, point)).toBe(allowed);
+});
+
+it("does not move a failed worker's full-document parse to the UI thread", async () => {
+  const field = sourceField();
+  field.value = "`example`\n\n" + manyLines.repeat(5) + "\nLast paragraph.";
+  vi.stubGlobal("Worker", class { constructor() { throw new Error("Worker unavailable"); } });
+  const parse = vi.spyOn(parser, "parseMarkdown");
+  const dispose = prepareSourcePreview(field);
+  try {
+    await Promise.resolve();
+    expect(sourceDropLine(field, { left: field.value.length - 2, top: 50 })).toMatchObject({ top: 50 });
+    expect(parse.mock.calls.some(([source]) => source.includes("example"))).toBe(false);
+  } finally {
+    dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  ["~~~", "", ""],
+  ["````", "", ""],
+  ["~~~", "\uFEFF", ""],
+  ["~~~", "", "> "],
+  ["~~~", "", "> > "],
+] as const)("recognizes distant %s fences with prefix %j and quote %j without a worker", (fence, prefix, quote) => {
+  const field = sourceField();
+  const code = prefix + (fence + "ts\n" + manyLines.repeat(2) + "\n```\n" + manyLines.repeat(2)).replace(/^/gm, quote);
+  field.value = code + fence + "\n\nNormal paragraph";
+  const parse = vi.spyOn(parser, "parseMarkdown");
+  expect(sourceDropLine(field, { left: code.length - 20, top: 30 })).toBeNull();
+  expect(sourceDropLine(field, { left: field.value.length - 3, top: 80 })).toMatchObject({ top: 80 });
+  expect(parse.mock.calls.some(([text]) => text.includes(fence + "ts"))).toBe(false);
+});
+
+it("prepares changed Markdown before the first drag after typing or an upload", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("Worker", class {
+    onmessage?: (message: MessageEvent<AnalysisResponse>) => void;
+    postMessage({ id, markdown }: AnalysisRequest) {
+      setTimeout(() => this.onmessage?.(new MessageEvent("message", { data: { id, result: imageContext(markdown) } })), 20);
+    }
+    terminate() {}
+  });
+  const field = sourceField();
+  const dispose = prepareSourcePreview(field);
+  try {
+    field.value = "Plain words\n\n" + manyLines + "\n`code`";
+    field.dispatchEvent(new InputEvent("input"));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sourceDropLine(field, { left: 4, top: 30 })).toMatchObject({ top: 30 });
+    const controller = new AbortController();
+    const insert = prepareSourceInsertion(field, () => {}, controller.signal, { left: 4, top: 30 });
+    expect(insert?.([image])).toBe(true);
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sourceDropLine(field, { left: 2, top: 60 })).toMatchObject({ top: 60 });
+    field.value = "~~~\n" + field.value;
+    field.dispatchEvent(new InputEvent("input"));
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sourceDropLine(field, { left: 9, top: 30 })).toBeNull();
+  } finally {
+    dispose();
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it.each([
+  ["fenced code", "~~~ts\n" + manyLines + "const x = ▸1;\n~~~"],
+  ["inline code", "A `literal " + manyLines + "some▸ code`"],
+  ["HTML", "<details>\n<summary>Title</summary>\n" + manyLines + "▸\n\n</details>"],
+  ["reference destination", "[article][sec▸tion]\n\n" + manyLines + "\n[section]: /read"],
+  ["long link URL", "[go](https://example.org/" + "a".repeat(1200) + "▸" + "b".repeat(1100) + ")"],
+  ["long bare URL", "https://example.org/" + "a".repeat(1200) + "▸" + "b".repeat(1100)],
+])("honors distant %s syntax outside the local hover sample", (_, marked) => {
+  const field = sourceField();
+  field.value = marked.replace("▸", "");
+  const point = { left: marked.indexOf("▸"), top: 30 };
+  expect(sourceDropLine(field, point)).toBeNull();
+  expect(prepareSourceInsertion(field, () => {}, new AbortController().signal, point)).toBeNull();
+});
+
+it("previews the edge of a reference picture with a distant definition", () => {
+  const field = sourceField();
+  field.value = "![Old][section]\n\n" + manyLines + "\n[section]: /picture";
+  // A true hit would put the caret at 72. The snapped edge needs a fresh measurement.
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+    return [new DOMRect((this.previousSibling?.textContent?.length ?? 0) * 10, 10, 0, 18)] as unknown as DOMRectList;
+  });
+  try {
+    expect(sourceDropLine(field, { left: 10, top: 30 })).toMatchObject({ left: 149 });
+  } finally {
+    rects.mockRestore();
+  }
+});
 
 const shared = "/s/token/assets/private";
 const inline = `![private](${shared})`;

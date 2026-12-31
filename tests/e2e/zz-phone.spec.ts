@@ -103,15 +103,15 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
   await expect(details).toHaveCount(0);
   await expect(actions).toBeFocused();
 
-  // From sm up they are buttons again, and not in the menu twice.
+  // Insert image stays in the menu at every width. The other two return to the toolbar.
   await page.setViewportSize({ width: 800, height: 844 });
-  await expect(header.getByRole("button", { name: "Insert image", exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "Insert image", exact: true })).toHaveCount(0);
   await expect(header.getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
   await expect(header.getByRole("button", { name: "Details", exact: true })).toBeVisible();
   await actions.click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Focus mode" })).toBeVisible();
   await expect(source).toBeHidden();
-  await expect(insert).toBeHidden();
+  await expect(insert).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeHidden();
 });
 
@@ -121,7 +121,10 @@ test("in focus mode, which has no menu, both stay in the header", async ({ page 
   await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
   await page.getByRole("menuitemcheckbox", { name: "Focus mode" }).click();
   await expect(page.locator("main").getByRole("button", { name: "Exit focus mode" })).toBeVisible();
-  await expect(page.locator("main").getByRole("button", { name: "Insert image" })).toBeVisible();
+  await expect(page.locator("main").getByRole("button", { name: "Document actions" })).toHaveCount(0);
+  const choose = page.waitForEvent("filechooser");
+  await page.locator("main").getByRole("button", { name: "Insert image" }).click();
+  await (await choose).setFiles([]);
   await expect(page.locator("main").getByRole("button", { name: "Markdown source", exact: true })).toBeVisible();
   await expect(page.locator("main").getByRole("button", { name: "Details", exact: true })).toBeVisible();
 });

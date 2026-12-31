@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
@@ -10,10 +11,19 @@ const markdownToggle = (page: Page) => page.getByRole("button", { name: /^Markdo
 const uploads = (element: Locator) => element.locator('img[src^="/api/assets/"]');
 const png = () => sharp({ create: { width: 80, height: 40, channels: 3, background: "#127753" } }).png().toBuffer();
 
-async function pick(page: Page, buffer: Buffer, name = "Architecture.png") {
+const actions = (page: Page) => page.locator("main").getByRole("button", { name: "Document actions", exact: true });
+const insertImage = (page: Page) => page.getByRole("menuitem", { name: "Insert image", exact: true });
+
+async function chooser(page: Page) {
+  await actions(page).click();
+  await expect(insertImage(page)).toBeEnabled();
   const picker = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Insert image" }).click();
-  await (await picker).setFiles({ name, mimeType: "image/png", buffer });
+  await insertImage(page).click();
+  return picker;
+}
+
+async function pick(page: Page, buffer: Buffer, name = "Architecture.png") {
+  await (await chooser(page)).setFiles({ name, mimeType: "image/png", buffer });
 }
 
 test("uploads in a new note, keeps a wikilink and the image through draft and save, and revokes shared access", async ({ page }) => {
@@ -37,7 +47,7 @@ test("uploads in a new note, keeps a wikilink and the image through draft and sa
   await page.keyboard.type(`See [[${destination}]].`);
   await expect(surface.locator("span.kh-wikilink")).toHaveText(destination);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "Insert image" })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(0);
   const uploading = page.waitForRequest(request => new URL(request.url()).pathname === `/api/workspaces/${workspace}/images`);
   await pick(page, await png());
   expect(new URL((await uploading).url()).searchParams.get("parentId")).toBe(treeNodeId);
@@ -91,6 +101,7 @@ test("an instantly created note waits for the pending image before duplicating t
   await expect(page).toHaveURL(mySpacePaths(workspace).document({ sourceId, documentId }), ROUND_TRIP);
   await expect(editable(page)).toBeEditable(ROUND_TRIP);
   await expect(page.getByRole("button", { name: "Import Markdown file" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(0);
   let release!: () => void;
   const hold = new Promise<void>(resolve => { release = resolve; });
   await page.route(url => url.pathname === `/api/workspaces/${workspace}/images`, async route => {
@@ -108,6 +119,7 @@ test("an instantly created note waits for the pending image before duplicating t
     await expect(editable(page)).toBeVisible();
     expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
     await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+    await expect(insertImage(page)).toBeDisabled();
     await page.getByRole("menuitem", { name: "Duplicate document", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saving your latest changes first" })).toBeVisible();
   } finally {
@@ -139,18 +151,150 @@ test("rejects invalid images, cross-origin writes and oversized uploads without 
   await expect(uploads(editable(page))).toHaveCount(0);
 });
 
-async function transfer(target: Locator, action: "paste" | "drop", name: string) {
-  await target.evaluate((element, { bytes, action, name }) => {
+async function transfer(target: Locator, action: "paste" | "dragenter" | "dragover" | "drop", name: string, point?: { x: number; y: number }) {
+  await target.evaluate((element, { bytes, action, name, point }) => {
     const data = new DataTransfer();
     data.items.add(new File([new Uint8Array(bytes)], name, { type: "image/png" }));
     const rect = (element.querySelector("p") ?? element).getBoundingClientRect();
     const source = element instanceof HTMLTextAreaElement;
     const event = action === "paste"
       ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
-      : new DragEvent("drop", { dataTransfer: data, clientX: rect.x + (source ? 20 : 5), clientY: rect.y + (source ? 24 : 10), bubbles: true, cancelable: true });
+      : new DragEvent(action, { dataTransfer: data, clientX: point?.x ?? rect.x + (source ? 20 : 5), clientY: point?.y ?? rect.y + (source ? 24 : 10), bubbles: true, cancelable: true });
     element.dispatchEvent(event);
-  }, { bytes: [...await png()], action, name });
+  }, { bytes: [...await png()], action, name, point });
 }
+
+test("refused drops have no preview but still reach the editor for an explanation", async ({ page }, testInfo) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Refused%20drop`);
+  const surface = editable(page);
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  const line = page.locator(".kh-image-drop-line");
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/images")) requests.push(request.url());
+  });
+  // Chromium ignores dropEffect assignments on synthetic transfers. Check the
+  // native operation before dispatching drop, which "none" would suppress.
+  async function drop(file: string, point: { x: number; y: number }) {
+    const session = await page.context().newCDPSession(page);
+    const operation = await page.evaluateHandle(() => {
+      const result = { effect: "" };
+      window.addEventListener("dragover", event => { result.effect = event.dataTransfer!.dropEffect; }, { once: true });
+      return result;
+    });
+    const data = { items: [], files: [file], dragOperationsMask: 1 };
+    try {
+      await session.send("Input.dispatchDragEvent", { type: "dragEnter", data, ...point });
+      await session.send("Input.dispatchDragEvent", { type: "dragOver", data, ...point });
+      expect(await operation.jsonValue()).toEqual({ effect: "copy" });
+      await expect(line).toHaveCount(0);
+      await session.send("Input.dispatchDragEvent", { type: "drop", data, ...point });
+    } finally {
+      await operation.dispose();
+      await session.detach();
+    }
+  }
+  const unsupported = testInfo.outputPath("Unsupported.gif");
+  const supported = testInfo.outputPath("Picture.png");
+  await writeFile(supported, await png());
+  await writeFile(unsupported, await sharp(supported).gif().toBuffer());
+  const paragraph = (await surface.locator("p").first().boundingBox())!;
+  await drop(unsupported, { x: paragraph.x + 30, y: paragraph.y + 10 });
+  await expect(page.getByRole("alert").filter({ hasText: "PNG" })).toBeVisible();
+  await markdownToggle(page).click();
+  const field = page.getByRole("textbox", { name: "Markdown" });
+  await field.fill("~~~\nexample\n~~~");
+  const box = (await field.boundingBox())!;
+  await drop(supported, { x: box.x + 42, y: box.y + 48 });
+  await expect(page.getByRole("alert").filter({ hasText: "Drop inside the text" })).toBeVisible();
+  await expect(field).toHaveValue("~~~\nexample\n~~~");
+  expect(requests).toEqual([]);
+});
+
+test("image drag shows the paragraph edge or exact text gap without moving the caret or uploading early", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const response = await page.request.post(`/api/workspaces/${workspace}/documents`, { data: { title: "Drop preview", markdown: "First\n\nLeft Right\n\nLast\n\n~~~\nexample\n~~~" } });
+  const doc = await response.json();
+  await page.goto(mySpacePaths(workspace).document(doc));
+  const surface = editable(page);
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  await surface.locator("p").filter({ hasText: "Last" }).click();
+  await page.keyboard.press("End");
+  const caretPosition = () => page.evaluate(() => {
+    const selection = window.getSelection();
+    return [selection?.anchorNode?.textContent, selection?.anchorOffset, selection?.isCollapsed];
+  });
+  await expect.poll(caretPosition).toEqual(["Last", 4, true]);
+  const uploadsStarted: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.endsWith("/images")) uploadsStarted.push(request.url());
+  });
+  const paragraph = surface.locator("p").filter({ hasText: "Left Right" });
+  const { edge, gap, width } = await paragraph.evaluate(p => {
+    const rect = p.getBoundingClientRect();
+    const range = document.createRange();
+    range.setStart(p.firstChild!, 5);
+    range.collapse(true);
+    const at = range.getBoundingClientRect();
+    return { edge: { x: rect.left + 1, y: rect.top + 1 }, gap: { x: at.left, y: at.top + at.height / 2 }, width: rect.width };
+  });
+  const line = page.locator(".kh-image-drop-line");
+  await transfer(paragraph, "dragover", "Here.png", edge);
+  await expect(line).toBeVisible();
+  await expect(line).toHaveCSS("pointer-events", "none");
+  const boundary = (await line.boundingBox())!;
+  expect(boundary.width).toBeGreaterThan(width * 0.9);
+  expect(Math.abs(boundary.y - edge.y)).toBeLessThan(4);
+  await transfer(paragraph, "dragover", "Here.png", gap);
+  await expect.poll(async () => (await line.boundingBox())?.width).toBe(2);
+  const caret = (await line.boundingBox())!;
+  expect(Math.abs(caret.x - gap.x)).toBeLessThan(3);
+  expect(caret.y).toBeLessThan(gap.y);
+  expect(caret.y + caret.height).toBeGreaterThan(gap.y);
+  expect(await caretPosition()).toEqual(["Last", 4, true]);
+  // Crossing into a new element can deliver dragenter and dragleave without another dragover.
+  const code = surface.locator("pre code");
+  const box = (await code.boundingBox())!;
+  await transfer(code, "dragenter", "Here.png", { x: box.x + 10, y: box.y + box.height / 2 });
+  await expect(line).toBeHidden({ timeout: 750 });
+  await transfer(paragraph, "dragenter", "Here.png", gap);
+  await expect(line).toBeVisible();
+  await paragraph.dispatchEvent("dragleave");
+  await expect(line).toBeHidden({ timeout: 750 });
+  await transfer(paragraph, "dragover", "Here.png", gap);
+  await expect(line).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(line).toBeHidden({ timeout: 750 });
+  await transfer(paragraph, "dragover", "Here.png", gap);
+  await expect(line).toBeVisible();
+  expect(uploadsStarted).toEqual([]);
+  await transfer(paragraph, "drop", "Here.png", gap);
+  await expect(line).toBeHidden({ timeout: 750 });
+  await expect(uploads(surface)).toHaveCount(1);
+  expect(uploadsStarted).toHaveLength(1);
+  await markdownToggle(page).click();
+  await expect(page.getByRole("textbox", { name: "Markdown" })).toHaveValue(/Left !\[Here\]\([^)]+\)Right/);
+});
+
+test("a stationary file keeps its preview until the browser silently cancels the drag", async ({ page }) => {
+  await page.clock.install();
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Cancelled%20drag`);
+  const surface = editable(page);
+  await expect(surface).toBeEditable(ROUND_TRIP);
+  const line = page.locator(".kh-image-drop-line");
+  // A held file produces repeated dragover events, even at identical coordinates.
+  for (let i = 0; i < 4; i++) {
+    await transfer(surface, "dragover", "Held.png");
+    await page.clock.fastForward(600);
+    await expect(line).toHaveCount(1);
+  }
+  // OS file drags have no source element in this tab to receive dragend.
+  await page.clock.fastForward(2500);
+  await expect(line).toHaveCount(0, { timeout: 750 });
+  await expect(uploads(surface)).toHaveCount(0);
+});
 
 test("a sidebar link waits for a pasted screenshot, and Back reports an interrupted upload", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
@@ -361,6 +505,64 @@ test("Markdown rejects an image inside code or a link URL before making an uploa
   expect(requests).toEqual([]);
 });
 
+test("Markdown previews blank lines and image edges but never promises to insert in fenced code", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Markdown%20preview`);
+  await expect(editable(page)).toBeEditable(ROUND_TRIP);
+  await markdownToggle(page).click();
+  const field = page.getByRole("textbox", { name: "Markdown" });
+  const line = page.locator(".kh-image-drop-line");
+  await field.fill("First\n\nLast");
+  await field.scrollIntoViewIfNeeded();
+  const box = (await field.boundingBox())!;
+  const middle = { x: box.x + 42, y: box.y + 48 };
+  await transfer(field, "dragover", "Gap.png", middle);
+  await expect(line).toBeVisible();
+  const blank = (await line.boundingBox())!;
+  expect(Math.abs(blank.y + blank.height / 2 - middle.y)).toBeLessThan(6);
+  await field.fill("~~~\nexample\n~~~");
+  await transfer(field, "dragover", "Gap.png", middle);
+  await expect(line).toBeHidden({ timeout: 750 });
+  const before = "![Old](/old) and more";
+  await field.fill(before);
+  const inside = { x: box.x + 42, y: box.y + 24 };
+  await transfer(field, "dragover", "Edge.png", inside);
+  await expect(line).toBeVisible();
+  expect(Math.abs((await line.boundingBox())!.x - box.x - 17)).toBeLessThan(3);
+  await transfer(field, "drop", "Edge.png", inside);
+  await expect(line).toBeHidden();
+  await expect(field).toHaveValue(/^!\[Edge\]\(\/api\/assets\/[^)]+\)!\[Old\]\(\/old\) and more$/);
+});
+
+test("a long Markdown note keeps list indentation and distant picture references when dragging", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Long%20source`);
+  await expect(editable(page)).toBeEditable(ROUND_TRIP);
+  await markdownToggle(page).click();
+  const field = page.getByRole("textbox", { name: "Markdown" });
+  const line = page.locator(".kh-image-drop-line");
+  const original = "![Old][picture]\n\n" + "- Other task with notes\n".repeat(150) + "\n[picture]: /old";
+  await field.fill(original);
+  await field.press("Control+Home");
+  const box = (await field.boundingBox())!;
+  const inside = { x: box.x + 42, y: box.y + 24 };
+  // Native dragover repeats while a background analysis finishes.
+  await expect.poll(async () => {
+    await transfer(field, "dragover", "Before.png", inside);
+    const marker = await line.boundingBox({ timeout: 500 }).catch(() => null);
+    return marker ? Math.abs(marker.x - box.x - 17) : Infinity;
+  }, ROUND_TRIP).toBeLessThan(3);
+  await transfer(field, "drop", "Before.png", inside);
+  await expect(field).toHaveValue(/^!\[Before\]\(\/api\/assets\/[^)]+\)!\[Old\]\[picture\]/);
+  await field.fill("- Item\n\n    ");
+  const list = (await field.boundingBox())!;
+  const gap = { x: list.x + 80, y: list.y + 72 };
+  await transfer(field, "dragover", "List.png", gap);
+  await expect(line).toBeVisible();
+  await transfer(field, "drop", "List.png", gap);
+  await expect(field).toHaveValue(/^- Item\n\n    !\[List\]\(\/api\/assets\/[^)]+\)$/);
+});
+
 test("a Markdown drop inserts on the pointed line even with the caret on another line", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Drop%20target`);
@@ -370,7 +572,17 @@ test("a Markdown drop inserts on the pointed line even with the caret on another
   await field.fill("First line\n\nOther line");
   await field.press("Control+End");
   await field.scrollIntoViewIfNeeded();
+  const line = page.locator(".kh-image-drop-line");
+  await transfer(field, "dragover", "Here.png");
+  await expect(line).toBeVisible();
+  const marker = (await line.boundingBox())!;
+  const box = (await field.boundingBox())!;
+  expect(marker.y).toBeGreaterThan(box.y);
+  expect(marker.y).toBeLessThan(box.y + 24);
+  expect(marker.height).toBeGreaterThan(8);
+  expect(await field.evaluate((node: HTMLTextAreaElement) => node.selectionStart)).toBe("First line\n\nOther line".length);
   await transfer(field, "drop", "Here.png");
+  await expect(line).toBeHidden();
   await expect(field).toHaveValue(/!\[Here\]\(\/api\/assets\//);
   const [first, blank, last] = (await field.inputValue()).split("\n");
   expect(first).toContain("![Here](");
@@ -399,7 +611,7 @@ test("a pending Markdown image follows edits on both sides but never inserts int
     } finally {
       release();
     }
-    await expect(page.getByRole("button", { name: "Insert image" })).toBeEnabled();
+    await expect(markdownToggle(page)).toBeEnabled();
   }
   await field.fill("Old paragraph");
   await field.press("Control+End");
@@ -453,7 +665,7 @@ test("an in-flight Markdown upload cannot write into a different revision adopte
     release();
   }
   await page.unrouteAll({ behavior: "wait" });
-  await expect(page.getByRole("button", { name: "Insert image" })).toBeEnabled();
+  await expect(markdownToggle(page)).toBeEnabled();
   await expect(field).toHaveValue("Remote revision");
   await expect(page.getByRole("alert").filter({ hasText: "document changed" })).toBeVisible();
 });
@@ -535,14 +747,14 @@ test.describe("touch editor", () => {
     await page.goto(`${mySpacePaths(workspace).newDocument}?compose&title=Mobile%20images`);
     const surface = editable(page);
     const create = page.getByRole("button", { name: "Create document", exact: true });
-    const insert = page.getByRole("button", { name: "Insert image" });
     const pane = page.getByRole("region", { name: "Document content" });
     await expect(surface).toBeEditable(ROUND_TRIP);
     await surface.tap();
     // Touch block actions now live above the keyboard. They must never cover the text or an image.
     await expect(page.locator(".kh-block-gutter")).toBeHidden();
     await expect(page.getByRole("toolbar", { name: "Text formatting" }).getByRole("button", { name: "Block actions" })).toBeVisible();
-    await expect(insert).toBeInViewport({ ratio: 1 });
+    await expect(actions(page)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(0);
     await expect(create).toBeInViewport({ ratio: 1 });
     expect(await pane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const buffer = await png();
@@ -550,9 +762,7 @@ test.describe("touch editor", () => {
     const paused = new Promise<void>(resolve => { resume = resolve; });
     await page.route("**/images", async route => { await paused; await route.continue(); }, { times: 1 });
     await page.keyboard.type("Before");
-    const choosing = page.waitForEvent("filechooser");
-    await insert.click();
-    await (await choosing).setFiles(["One.png", "Two.png"].map(name => ({ name, mimeType: "image/png", buffer })));
+    await (await chooser(page)).setFiles(["One.png", "Two.png"].map(name => ({ name, mimeType: "image/png", buffer })));
     try {
       await expect(create).toBeDisabled();
       await expect(page.getByRole("button", { name: "Upload .md" })).toBeDisabled();
@@ -570,7 +780,7 @@ test.describe("touch editor", () => {
     await expect(page).not.toHaveURL(/\/new\?/);
     await expect(surface).toBeEditable(ROUND_TRIP);
     await expect(uploads(surface)).toHaveCount(2);
-    await expect(insert).toBeHidden();
+    await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(0);
     await surface.press("ControlOrMeta+End");
     await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
     const menuInsert = page.getByRole("menuitem", { name: "Insert image", exact: true });
@@ -603,9 +813,7 @@ test("cancelling a multi-file upload leaves Markdown and new typing intact and p
     } else await route.continue();
   });
   const buffer = await png();
-  const choosing = page.waitForEvent("filechooser");
-  await page.getByRole("button", { name: "Insert image" }).click();
-  await (await choosing).setFiles(["First.png", "Second.png"].map(name => ({ name, mimeType: "image/png", buffer })));
+  await (await chooser(page)).setFiles(["First.png", "Second.png"].map(name => ({ name, mimeType: "image/png", buffer })));
   await expect.poll(() => count).toBe(2);
   await expect(toggle).toBeDisabled();
   await field.pressSequentially(" and last");

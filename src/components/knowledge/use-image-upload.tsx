@@ -4,9 +4,11 @@ import { ImagePlus, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
 import { requestWorkspaceAccessCheck } from "@/components/shell/use-workspace-authorization";
 import { Button } from "@/components/ui/button";
+import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type ImageDropPoint, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
 import { plainClick } from "./typing-ahead";
 import type { MarkdownEditor } from "./editor/editor-core";
@@ -23,8 +25,6 @@ type Options = {
   textarea: RefObject<HTMLTextAreaElement | null>;
   onSourceChange: (markdown: string) => void;
 };
-
-type DropPoint = { left: number; top: number };
 
 const retry = "Could not upload the image. Please try again.";
 
@@ -46,6 +46,12 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const [error, setError] = useState("");
   const uploading = !!status;
   const [tools, setTools] = useState<ImageTools | null>(null);
+  const disabled = !enabled || uploading || (source && !tools);
+  const { show: showDropLine, clear: clearDropLine } = useImageDropLine();
+  useEffect(() => clearDropLine, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
+  useEffect(() => {
+    if (source && tools && textarea.current) return tools.prepareSourcePreview(textarea.current);
+  }, [source, tools, textarea, workspaceId, documentId, parentId]);
   // Load the same parser the reader uses without putting the Markdown stack
   // in the first composer bundle. Until it is ready, refuse ambiguous pastes.
   useEffect(() => {
@@ -92,7 +98,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     showToast({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
   }
 
-  function upload(files: File[], point?: DropPoint) {
+  function upload(files: File[], point?: ImageDropPoint) {
     if (!files.length) return;
     if (!enabled) return setError("Image upload is unavailable. Check your access to this document.");
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
@@ -158,6 +164,23 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     }
   }
 
+  function previewDrop(event: DragEvent<HTMLElement>) {
+    const transfer = event.dataTransfer;
+    if (!transfer.types.includes("Files")) return clearDropLine();
+    event.preventDefault();
+    // File contents and sometimes the MIME type are private until drop.
+    const unsupported = Array.from(transfer.items).some(item => item.kind === "file" && item.type && !IMAGE_TYPES.includes(item.type));
+    const point = { left: event.clientX, top: event.clientY };
+    const line = disabled || unsupported ? null : source
+      ? textarea.current && tools?.sourceDropLine(textarea.current, point)
+      : editor.current?.imageDropLine(point);
+    // Keep receiving drops when idle, even without a marker. Only drop can
+    // read the file and explain why its format or insertion point was refused.
+    transfer.dropEffect = disabled ? "none" : "copy";
+    if (line) showDropLine(line);
+    else clearDropLine();
+  }
+
   // Capture file transfers before the rendered editor can paste a data URL or the browser navigates.
   const events = {
     "data-image-upload": enabled ? "" : undefined,
@@ -171,10 +194,11 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       if (!clipboardData.files.length) return onImageRejected();
       void upload(Array.from(clipboardData.files));
     },
-    onDragOverCapture(event: DragEvent<HTMLElement>) {
-      if (!event.dataTransfer.types.includes("Files")) return;
-      event.preventDefault();
-      event.dataTransfer.dropEffect = enabled && !uploading ? "copy" : "none";
+    onDragEnterCapture: previewDrop,
+    onDragOverCapture: previewDrop,
+    onDragLeaveCapture(event: DragEvent<HTMLElement>) {
+      if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+      clearDropLine();
     },
     onDropCapture(event: DragEvent<HTMLElement>) {
       const { dataTransfer } = event;
@@ -185,21 +209,27 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       void upload(Array.from(dataTransfer.files), { left: event.clientX, top: event.clientY });
     },
   };
-  const disabled = !enabled || uploading || (source && !tools);
   const choose = () => picker.current?.click();
-  const button = <>
+  const button = (
     <Tooltip label="Insert image · PNG, JPEG or WebP up to 4 MiB">
       <Button type="button" variant="ghost" icon aria-label="Insert image" disabled={disabled} onClick={choose}>
         {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ImagePlus className="h-4 w-4" aria-hidden="true" />}
       </Button>
     </Tooltip>
+  );
+  const menuItem = (
+    <MenuItem disabled={disabled} onClick={choose}>
+      <ImagePlus className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">Insert image</span>
+    </MenuItem>
+  );
+  const feedback = <>
+    {/* Keep the picker mounted when the menu closes or focus mode changes. */}
     <input ref={picker} type="file" hidden multiple disabled={disabled} accept={IMAGE_TYPES.join(",")} onChange={event => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = "";
       void upload(files);
     }} />
-  </>;
-  const feedback = <>
     <p aria-live="polite" className={uploading ? "mb-3 text-body-sm text-kh-text-muted" : "sr-only"}>
       {status} {uploading && <Button type="button" variant="link" onClick={() => active.current?.abort()}>Cancel upload</Button>}
     </p>
@@ -210,5 +240,5 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function onImageRejected() {
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
-  return { button, choose, disabled, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload };
+  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload };
 }

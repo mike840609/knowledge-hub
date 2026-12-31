@@ -5,6 +5,7 @@ import { FileCode2, PanelRight } from "lucide-react";
 import { PersistentDraft, type DraftStatus } from "@/lib/persistent-draft";
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
 import { DocumentPane } from "./document-pane";
+import { DocumentActionsMenu } from "./document-actions-menu";
 import { InspectorContext } from "./inspector-context";
 import { OutlineDisclosure, OutlineRail } from "./document-outline";
 import type { OutlineEntry } from "@/shared/markdown/outline";
@@ -710,7 +711,6 @@ export function DocumentComposer({
           <div className="kh-reading-column flex min-h-12 min-w-0 items-center justify-between gap-3 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1">
             <DocumentBreadcrumb segments={[...location, { label: resolved.title || untitledLabel }]} />
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
-              {images.button}
               {/* A disabled button shows no tooltip; the failed-editor notice below says why instead. */}
               <Tooltip label="Show Markdown source" shortcut="Meta+/ Control+/">
                 <Button
@@ -751,6 +751,7 @@ export function DocumentComposer({
                   </Button>
                 </Tooltip>
               ) : null}
+              <DocumentActionsMenu>{images.menuItem}</DocumentActionsMenu>
             </div>
           </div>
         </div>

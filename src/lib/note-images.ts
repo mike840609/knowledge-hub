@@ -6,6 +6,8 @@ export const IMAGE_FORMAT_HINT = "Choose a still PNG, JPEG or WebP image up to 4
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
 export type InsertImages = (images: readonly NoteImage[]) => boolean;
+export type ImageDropPoint = { left: number; top: number };
+export type ImageDropLine = ImageDropPoint & { width: number; height: number };
 
 export function imageSource(src: string, share?: SharedImages) {
   const id = share && imageAssetId(src);

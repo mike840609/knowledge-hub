@@ -4,7 +4,7 @@ import { FocusSettings } from "./focus-settings";
 import type { useFocusMode } from "./use-focus-mode";
 import Link from "next/link";
 import { type Ref, type ReactNode } from "react";
-import { FileCode2, ImagePlus, Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
+import { FileCode2, Minimize2, MessageSquare, MoveHorizontal, PanelRight } from "lucide-react";
 import { toggleFullWidth, useFullWidth } from "./use-full-width";
 import { useIsWide } from "./use-is-wide";
 import { ActionIcon } from "@/components/actions/action-icon";
@@ -12,16 +12,17 @@ import { ActionMenuItems } from "@/components/actions/action-menu";
 import { FOCUS_MODE_SHORTCUT, type Action } from "@/components/actions/action-registry";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { MenuCheckboxItem, MenuContent, MenuItem, MenuRoot, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ArchivedLine } from "./archived-line";
 import { DocumentMeta } from "./document-meta";
+import { DocumentActionsMenu } from "./document-actions-menu";
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { useReviewEntry } from "./review-entry";
 
 /** The editor's two views, and which is on show. */
 export type MarkdownSource = { shown: boolean; disabled: boolean; reason?: string; toggle: () => void };
-export type EditorActions = { status: ReactNode; image: { button: ReactNode; choose: () => void; disabled: boolean } };
+export type EditorActions = { status: ReactNode; image: { button: ReactNode; menuItem: ReactNode } };
 
 export function DocumentHeader({
   breadcrumb,
@@ -61,7 +62,7 @@ export function DocumentHeader({
   metaAfterTitle?: boolean;
   /** Above the title: the page's icon, when there is one to show. */
   beforeTitle?: ReactNode;
-  /** The editor's save status and Insert image button, before the page's actions. */
+  /** The editor's save status and the two placements for Insert image. */
   editorActions?: EditorActions;
   markdownSource?: MarkdownSource;
   writingTools?: boolean;
@@ -107,9 +108,8 @@ export function DocumentHeader({
   const fullWidth = useFullWidth() ?? false;
   const review = useReviewEntry();
   const hasActions = !!actions?.length && !!onRunAction;
-  // Below `sm` the name needs the room, so Insert image, Markdown source and Details are rows of the menu there. In focus
-  // mode, which has no menu, they stay. The rows are left out of a wide menu rather than hidden in it: the arrow keys
-  // stop at a hidden row.
+  // Insert image lives in the menu at every width. Below `sm` Markdown source and Details join it.
+  // Omit unused rows so arrow keys never stop on them. Focus mode has no menu.
   const wide = useIsWide(640);
   const roomy = focusMode?.active ? "" : "max-sm:hidden";
   return (
@@ -133,7 +133,7 @@ export function DocumentHeader({
           : <DocumentBreadcrumb segments={breadcrumb} />}
         <div className="flex shrink-0 items-center gap-1">
           {editorActions?.status}
-          {editorActions && <span className={`inline-flex ${roomy}`}>{editorActions.image.button}</span>}
+          {focusMode?.active && editorActions?.image.button}
           {markdownSource ? (
             <Tooltip label={markdownSource.shown ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
               <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={markdownSource.shown} data-pressed={markdownSource.shown}
@@ -195,36 +195,24 @@ export function DocumentHeader({
             </button>
           </Tooltip>
           ) : null}
-          {!focusMode?.active && <>
-          {hasActions || showFullWidth || focusMode ? (
-            <MenuRoot>
-              <MenuTrigger aria-label="Document actions" className={buttonClasses({ variant: "ghost", icon: true, className: hasActions || focusMode ? "" : "hidden sm:inline-flex" })}>
-                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              </MenuTrigger>
-              <MenuContent align="end" className="w-56">
-                {/* How the page is shown comes first: it changes nothing in the document. Full width is
-                    hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
-                {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
-                {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
-                {!wide && editorActions && (
-                  <MenuItem disabled={editorActions.image.disabled} onClick={editorActions.image.choose}>
-                    <ImagePlus className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">Insert image</span>
-                  </MenuItem>
-                )}
-                {!wide && markdownSource ? <MenuCheckboxItem aria-keyshortcuts="Meta+/ Control+/" checked={markdownSource.shown} disabled={markdownSource.disabled} onCheckedChange={() => markdownSource.toggle()} icon={<FileCode2 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Markdown source</MenuCheckboxItem> : null}
-                {!wide && onDetailsClick ? (
-                  <MenuItem aria-keyshortcuts="Meta+I Control+I" onClick={onDetailsClick}>
-                    <PanelRight className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate">Details</span>
-                  </MenuItem>
-                ) : null}
-                {hasActions && (focusMode || showFullWidth) ? <MenuSeparator className={focusMode ? undefined : "hidden sm:block"} /> : null}
-                {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
-              </MenuContent>
-            </MenuRoot>
+          {!focusMode?.active && (hasActions || showFullWidth || focusMode || editorActions) ? (
+            <DocumentActionsMenu desktopOnly={!hasActions && !focusMode && !editorActions}>
+              {/* How the page is shown comes first: it changes nothing in the document. Full width is
+                  hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
+              {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
+              {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
+              {editorActions?.image.menuItem}
+              {!wide && markdownSource ? <MenuCheckboxItem aria-keyshortcuts="Meta+/ Control+/" checked={markdownSource.shown} disabled={markdownSource.disabled} onCheckedChange={() => markdownSource.toggle()} icon={<FileCode2 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Markdown source</MenuCheckboxItem> : null}
+              {!wide && onDetailsClick ? (
+                <MenuItem aria-keyshortcuts="Meta+I Control+I" onClick={onDetailsClick}>
+                  <PanelRight className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
+                  <span className="min-w-0 flex-1 truncate">Details</span>
+                </MenuItem>
+              ) : null}
+              {hasActions && (focusMode || showFullWidth) ? <MenuSeparator className={focusMode ? undefined : "hidden sm:block"} /> : null}
+              {hasActions ? <ActionMenuItems actions={actions} onRun={onRunAction} /> : null}
+            </DocumentActionsMenu>
           ) : null}
-          </>}
         </div>
       </div>
       </div>
