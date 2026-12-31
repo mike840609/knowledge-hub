@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SourceList } from "@/components/sources/source-list";
+import { SourceLifecycleActions } from "@/components/sources/source-lifecycle-actions";
 import type { runFolderImport } from "@/components/imports/folder-import-form";
 import type { SourceListItemModel } from "@/server/source-read";
 
@@ -311,5 +312,19 @@ it("discards the old archive confirmation if source management access changes", 
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   state.canImport = true;
   await render();
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+});
+
+it("never turns an open archive confirmation into a restore after a refresh", async () => {
+  const show = (status: "ACTIVE" | "ARCHIVED") => act(async () => root.render(
+    <SourceLifecycleActions workspaceId="ws" sourceId="one" sourceName="Source one" status={status} />
+  ));
+  await show("ACTIVE");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Source actions"]')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Archive source")!.click());
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Archive Source one?");
+  await show("ARCHIVED");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  await show("ACTIVE");
   expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 });

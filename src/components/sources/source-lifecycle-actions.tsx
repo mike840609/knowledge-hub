@@ -51,25 +51,25 @@ export function SourceRowActions({ syncable, limits, href, children, ...props }:
 export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, status, label = "Source actions", row }: SourceProps & { row?: Row }) {
   const router = useRouter();
   const { access, confirmed } = useWorkspaceAuthorization();
-  const [confirm, setConfirm] = useState(false);
+  const [archiveId, setArchiveId] = useState<string | null>(null);
   const [renameOpen, setRenameOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const canManage = confirmed && access.workspace.id === workspaceId && access.actions.canImport;
-  useEffect(() => {
-    if (canManage) return;
-    setConfirm(false);
-    setRenameOpen(false);
-  }, [canManage]);
-  if (!canManage && !row) return null;
   const archived = status === "ARCHIVED";
+  const confirmingArchive = canManage && !archived && archiveId === sourceId;
+  useEffect(() => {
+    if (!confirmingArchive) setArchiveId(null);
+    if (!canManage) setRenameOpen(false);
+  }, [canManage, confirmingArchive]);
+  if (!canManage && !row) return null;
 
-  const changeStatus = async () => {
-    if (!canManage || busy) return;
+  const changeStatus = async (operation: "archive" | "restore") => {
+    if (!canManage || busy || (operation === "archive" ? !confirmingArchive : !archived)) return;
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(`/api/sources/${sourceId}/${archived ? "restore" : "archive"}`, { method: "POST" });
+      const response = await fetch(`/api/sources/${sourceId}/${operation}`, { method: "POST" });
       if (!response.ok) {
         const body = await response.json();
         throw new Error(body.message ?? body.error?.message ?? "Could not change source status. Try again.");
@@ -90,7 +90,7 @@ export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, stat
         ? <MenuItem disabled={busy || row.remembered.busy} onClick={() => void row.remembered?.check()}>Check for changes</MenuItem>
         : <MenuItem disabled={busy} onClick={() => router.push(workspacePath(workspaceId, `/sources/${sourceId}/update`))}>Update from folder</MenuItem>)}
       <MenuItem disabled={busy} onClick={() => setRenameOpen(true)}>Rename source</MenuItem>
-      <MenuItem disabled={busy} onClick={() => archived ? void changeStatus() : setConfirm(true)}>{archived ? "Restore source" : "Archive source"}</MenuItem>
+      <MenuItem disabled={busy} onClick={() => archived ? void changeStatus("restore") : setArchiveId(sourceId)}>{archived ? "Restore source" : "Archive source"}</MenuItem>
     </>}
   </>;
   const trigger = <MenuRoot>
@@ -108,7 +108,7 @@ export function SourceLifecycleActions({ workspaceId, sourceId, sourceName, stat
       <ContextMenuContent>{items}</ContextMenuContent>
     </ContextMenuRoot> : trigger}
     {canManage && <>
-      <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={`Archive ${sourceName}?`} description="This source and its documents will be hidden from normal browsing, search and Graph. Documents and import history are retained. You can restore it from Sources → Show archived." confirmLabel="Archive source" tone="primary" onConfirm={() => void changeStatus()} />
+      {!archived && <ConfirmDialog open={confirmingArchive} onOpenChange={open => { if (!open) setArchiveId(null); }} title={`Archive ${sourceName}?`} description="This source and its documents will be hidden from normal browsing, search and Graph. Documents and import history are retained. You can restore it from Sources → Show archived." confirmLabel="Archive source" tone="primary" onConfirm={() => void changeStatus("archive")} />}
       <RenameSourceDialog open={renameOpen} onOpenChange={setRenameOpen} sourceId={sourceId} name={sourceName} />
     </>}
     {error ? <p role="alert" className="col-span-full max-w-[16rem] text-caption text-kh-danger">{error}</p> : null}
