@@ -15,11 +15,13 @@ import { remarkHtmlSubset, TOGGLE_LIST_SUMMARY } from "@/shared/markdown/remark-
  *
  * Version 2 reads `<a href>` inside a toggle list's `<summary>`
  * (docs/superpowers/specs/2026-12-08-toggle-title-link-paste-design.md,
- * decision 5). Every version-1 row is excluded by the read joins, so
+ * decision 5). Version 3 finds relative Markdown links whose extension uses
+ * an HTML character reference or percent escape, which version-2 rows missed
+ * before parsing. Every earlier row is excluded by the read joins, so
  * `db:reindex-document-links` (or `make db-reindex-links`) is a deploy step,
  * not a later cleanup.
  */
-export const LINK_EXTRACTOR_VERSION = 2;
+export const LINK_EXTRACTOR_VERSION = 3;
 
 /** Data-volume guards, not semantics: a document that hits them is not a document, it is a dump. */
 export const MAX_LINKS_PER_DOCUMENT = 2000;
@@ -56,10 +58,22 @@ const URL_SCHEME = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
  * about 1.7 ms per KB and most of an extraction's cost, and a document with
  * neither cannot have a link, so it skips the parse altogether. Deliberately a
  * superset — `.md` also matches `.mdx`, `%2e` and `.%6d` catch an escaped dot or
- * letter that `decodeURI` would undo — because a false positive only costs a
- * parse, while a false negative would be a link the index never sees.
+ * letter that `decodeURI` would undo, and an HTML character reference or
+ * percent escape can spell any character of `.md`/`.markdown` (the parser
+ * decodes references before `parseDocumentHref` tests the extension) — because
+ * a false positive only costs a parse, while a false negative would be a link
+ * the index never sees.
  */
-export const MAY_LINK_TO_A_DOCUMENT = /\[\[|\.md|\.markdown|%2e|\.%[46]d/i;
+const HTML_CHARACTER_REFERENCE = String.raw`&(?:#[0-9]{1,7}|#[xX][0-9a-f]{1,6}|[a-z][a-z0-9]{0,30});`;
+const ENCODED_URL_CHARACTER = String.raw`(?:%[0-9a-f]{2}|${HTML_CHARACTER_REFERENCE})`;
+const encodedExtension = (extension: string) =>
+  `(?:\\.|${ENCODED_URL_CHARACTER})` +
+  [...extension].map((letter) => `(?:${letter}|${ENCODED_URL_CHARACTER})`).join("");
+const MARKDOWN_EXTENSION = `${encodedExtension("md")}|${encodedExtension("markdown")}`;
+export const MAY_LINK_TO_A_DOCUMENT = new RegExp(
+  String.raw`\[\[|\.md|\.markdown|%2e|\.%[46]d|${MARKDOWN_EXTENSION}`,
+  "i",
+);
 const MARKDOWN_FILE = /\.(?:md|markdown)$/i;
 
 function truncate(value: string, maxCodePoints: number): string {

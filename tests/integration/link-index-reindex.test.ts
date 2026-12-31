@@ -103,6 +103,44 @@ describe("db:reindex-document-links (graph spec §7.4)", () => {
     expect(Number(rows[0].extractor_version)).toBe(LINK_EXTRACTOR_VERSION);
   });
 
+  it("repairs a version-2 row that missed an entity-encoded Markdown link, then stays idempotent", async () => {
+    const scope = await setupLinkScope(pool);
+    const { documentId, revisionId } = await hubDocument(pool, scope, "Encoded link", "See [note](notes/b&#46;md#top).");
+    // Under extractor version 2 the prefilter skipped this document and stored no edge.
+    await pool.query("DELETE FROM knowledge_document_links WHERE document_id = ?", [documentId]);
+    await pool.query("UPDATE knowledge_link_index SET extractor_version = 2, link_count = 0 WHERE document_id = ?", [documentId]);
+
+    const result = await reindexDocumentLinks(pool);
+    expect(result.failed).toBe(0);
+    expect(result.indexed).toBeGreaterThanOrEqual(1);
+    const indexRows = await pool.query<Record<string, unknown>[]>(
+      "SELECT revision_id, extractor_version, link_count FROM knowledge_link_index WHERE document_id = ?",
+      [documentId],
+    );
+    expect(indexRows).toHaveLength(1);
+    expect(indexRows[0].revision_id).toBe(revisionId);
+    expect(Number(indexRows[0].extractor_version)).toBe(LINK_EXTRACTOR_VERSION);
+    expect(Number(indexRows[0].link_count)).toBe(1);
+    const edgeRows = await pool.query<Record<string, unknown>[]>(
+      "SELECT ordinal, link_kind, target_text, target_fragment, display_text, line_no FROM knowledge_document_links WHERE document_id = ? ORDER BY ordinal",
+      [documentId],
+    );
+    expect(edgeRows.map((row) => ({
+      ordinal: Number(row.ordinal),
+      kind: row.link_kind,
+      target: row.target_text,
+      fragment: row.target_fragment,
+      display: row.display_text,
+      line: Number(row.line_no),
+    }))).toEqual([
+      { ordinal: 0, kind: "PATH", target: "notes/b.md", fragment: "top", display: "note", line: 1 },
+    ]);
+
+    const beforeSecondRun = await snapshot();
+    expect(await reindexDocumentLinks(pool)).toEqual({ indexed: 0, skipped: 0, failed: 0 });
+    expect(await snapshot()).toEqual(beforeSecondRun);
+  });
+
   it("never leaves an index describing an older revision than the one that is current, even racing a save", async () => {
     const scope = await setupLinkScope(pool);
     const documents = await Promise.all(Array.from({ length: 6 }, (_, index) => hubDocument(pool, scope, `Racing ${index}`, `[[Old ${index}]]`)));

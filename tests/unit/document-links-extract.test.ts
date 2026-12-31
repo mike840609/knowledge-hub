@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import { LINK_MARKDOWN_FIXTURES, linkFixture } from "../fixtures/link-markdown";
 import {
   extractDocumentLinks,
+  extractRevisionReferences,
+  MAY_LINK_TO_A_DOCUMENT,
   MAX_LINKS_PER_DOCUMENT,
   parseDocumentHref,
   parseWikiLinkBody,
 } from "@/modules/knowledge/domain/document-links";
 
 const links = (markdown: string) => extractDocumentLinks(markdown).map(({ kind, target, fragment, display }) => ({ kind, target, fragment, display }));
+const revisionLinks = (markdown: string) => extractRevisionReferences(markdown).links.map(({ kind, target, fragment, display }) => ({ kind, target, fragment, display }));
 
 describe("parseWikiLinkBody", () => {
   it("splits target, heading and alias", () => {
@@ -104,8 +107,81 @@ describe("extractDocumentLinks", () => {
       }
     });
 
+    it("finds a relative Markdown link whose extension holds an HTML character reference", () => {
+      for (const markdown of [
+        "See [note](notes/b&#46;md#top).",
+        "See [note](notes/b&#x2E;md#top).",
+        "See [note](notes/b&#X2E;md#top).",
+        "See [note](notes/b&period;md#top).",
+        "See [note](notes/b&#46;&#109;d#top).",
+        "See [note](notes/b&period;&#x6D;&#100;#top).",
+      ]) {
+        expect(links(markdown), markdown).toEqual([
+          { kind: "PATH", target: "notes/b.md", fragment: "top", display: "note" },
+        ]);
+      }
+      expect(links("See [note](notes/b.mark&#100;own#top).")).toEqual([
+        { kind: "PATH", target: "notes/b.markdown", fragment: "top", display: "note" },
+      ]);
+    });
+
+    it("still finds percent-escaped Markdown extensions in every supported position", () => {
+      for (const [markdown, target] of [
+        ["[a](b%2Emd)", "b.md"],
+        ["[a](b.%6Dd)", "b.md"],
+        ["[a](b.m%64)", "b.md"],
+        ["[a](b%2E%6D%64)", "b.md"],
+        ["[a](b&#46;m%64)", "b.md"],
+      ]) {
+        expect(links(markdown), markdown).toEqual([
+          { kind: "PATH", target, fragment: null, display: "a" },
+        ]);
+      }
+    });
+
+    it("uses the same entity-aware candidate rule for saved revision references", () => {
+      for (const markdown of [
+        "See [note](notes/b&#46;md#top).",
+        "See [note](notes/b&period;&#x6E;ote&#46;md#top).",
+        "![pic](pic.png) See [note](notes/b&#x2E;md#top).",
+        "![pic](pic.png) See [note](notes/b.m%64#top).",
+      ]) {
+        expect(revisionLinks(markdown), markdown).toEqual(links(markdown));
+        expect(revisionLinks(markdown), markdown).not.toEqual([]);
+        expect(extractRevisionReferences(markdown).links, markdown).toEqual(extractDocumentLinks(markdown));
+      }
+    });
+
+    it("never creates edges for code, images, embeds, external targets or non-Markdown destinations", () => {
+      for (const markdown of [
+        "See [note](notes/b&#46;png).",
+        "See [note](notes/b&#46md).",
+        "See [note](notes/b&amp;md).",
+        "See `[note](notes/b&#46;md)`.",
+        "```\n[note](notes/b&#46;md)\n```",
+        "![pic](notes/b&#46;md)",
+        "![[notes/b&#46;md]]",
+        "See [site](https://example.com/b&#46;md).",
+        "See [site](//example.com/b&#46;md).",
+        "See [anchor](&#35;top).",
+      ]) {
+        expect(links(markdown), markdown).toEqual([]);
+        expect(revisionLinks(markdown), markdown).toEqual([]);
+      }
+    });
+
     it("finds nothing, and does not need to look, in a document with no [[ and no .md", () => {
       expect(extractDocumentLinks("# Title\n\n- [ ] a task\n- [x] done\n\n[site](https://example.com) and [pic](a.png) and `code`.")).toEqual([]);
+    });
+
+    it("does not widen the candidate check to ordinary ampersands or percent signs", () => {
+      for (const markdown of [
+        "R&D and 100% done.",
+        "A &amp; B &period; not a link %20",
+        "Cost is $5 &mdash; cheap.",
+      ]) {
+        expect(MAY_LINK_TO_A_DOCUMENT.test(markdown), markdown).toBe(false);
+      }
     });
   });
 
@@ -199,8 +275,8 @@ describe("a link in a toggle list's summary", () => {
     expect(extractDocumentLinks(heading).map(({ kind, target }) => [kind, target])).toEqual([["WIKI", "Page"]]);
   });
 
-  it("pins the extractor version at 2", async () => {
+  it("pins the extractor version at 3", async () => {
     const { LINK_EXTRACTOR_VERSION } = await import("@/modules/knowledge/domain/document-links");
-    expect(LINK_EXTRACTOR_VERSION).toBe(2);
+    expect(LINK_EXTRACTOR_VERSION).toBe(3);
   });
 });
