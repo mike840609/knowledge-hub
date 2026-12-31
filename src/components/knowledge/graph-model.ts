@@ -39,6 +39,38 @@ export function graphTargetGroups(nodes: readonly GraphViewNode[]) {
   return groups;
 }
 
+/** Only the button intercepts clicks. Try the opposite end of the card,
+ * then the other side of the node, before covering a neighbouring dot. */
+export function graphCardPosition(
+  anchor: GraphViewNode,
+  nodes: readonly GraphViewNode[],
+  frame: { x: number; y: number; width: number; height: number; scale: number },
+  card: { width: number; height: number; buttonWidth: number; inset: number },
+) {
+  const { x, y, width, height, scale } = frame;
+  const margin = Math.min(width / 2, card.width / 2 + 4);
+  const left = Math.min(Math.max(x, margin), width - margin);
+  const reach = anchor.radius * scale + 10;
+  const preferBelow = y - reach < card.height && y < height / 2;
+  const half = card.buttonWidth / 2;
+  const offset = card.width / 2 - card.inset - half;
+  for (const below of [preferBelow, !preferBelow]) {
+    const top = below ? y + reach : y - reach;
+    if (below ? top + card.height > height : top < card.height) continue;
+    const buttonY = top + (below ? 1 : -1) * card.height / 2;
+    for (const reverse of [false, true]) {
+      const buttonX = left + (reverse ? -offset : offset);
+      const blocked = half && nodes.some(node => {
+        const limit = node.radius * scale + half + 2;
+        return Math.abs(buttonX - x - (node.x - anchor.x) * scale) < limit &&
+          Math.abs(buttonY - y - (node.y - anchor.y) * scale) < limit;
+      });
+      if (!blocked) return { left, top, below, reverse };
+    }
+  }
+  return { left, top: preferBelow ? y + reach : y - reach, below: preferBelow, reverse: false };
+}
+
 export type GraphViewEdge = Pick<GraphEdge, "from" | "to">;
 
 /** A graph that is still to be laid out. */

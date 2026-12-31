@@ -9,7 +9,7 @@ import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger } from "@/compo
 import { Tooltip } from "@/components/ui/tooltip";
 import { buttonClasses } from "@/components/ui/button";
 import { createGraphMotion, pulledAlong, type GraphMotion } from "@/lib/graph/motion";
-import { adjacency, edgePaths, edgeSegments, graphDocument, graphTargetGroups, LABEL_PX, matchesQuery, nodeLabel, openingHeight, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
+import { adjacency, edgePaths, edgeSegments, graphCardPosition, graphDocument, graphTargetGroups, LABEL_PX, matchesQuery, nodeLabel, openingHeight, selectVisibleLabels, type GraphViewData, type GraphViewNode } from "./graph-model";
 
 type View = { k: number; x: number; y: number };
 const OPENING: View = { k: 1, x: 0, y: 0 };
@@ -39,8 +39,8 @@ function plainClick(event: MouseEvent): boolean {
 
 /** Only the actions button takes pointer events. The rest of the card must
  * leave nearby links and the surface used to pan the graph accessible. */
-function NodeCard({ node, left, top, below, onEnter, onLeave, onActiveChange, onFocusChange, getLink }: {
-  node: GraphViewNode; left: number; top: number; below: boolean;
+function NodeCard({ node, left, top, below, reverse, onEnter, onLeave, onActiveChange, onFocusChange, getLink }: ReturnType<typeof graphCardPosition> & {
+  node: GraphViewNode;
   onEnter: () => void; onLeave: () => void; onActiveChange: (active: boolean) => void;
   getLink: () => SVGAElement | null | undefined;
   onFocusChange: (id: string | null) => void;
@@ -54,7 +54,7 @@ function NodeCard({ node, left, top, below, onEnter, onLeave, onActiveChange, on
       onFocus={() => { onEnter(); onFocusChange(node.id); }}
       onBlur={() => { onLeave(); onFocusChange(null); }}
       style={{ left, top }}
-      className={`kh-fade-in pointer-events-none absolute z-10 flex max-w-[min(16rem,95%)] items-center gap-2 rounded-lg border border-kh-border bg-kh-bg px-2.5 py-1.5 shadow-popover ${
+      className={`kh-fade-in pointer-events-none absolute z-10 flex w-max max-w-[min(16rem,95%)] items-center gap-2 rounded-lg border border-kh-border bg-kh-bg px-2.5 py-1.5 shadow-popover ${reverse ? "flex-row-reverse" : ""} ${
         below ? "-translate-x-1/2" : "-translate-x-1/2 -translate-y-full"
       }`}
     >
@@ -140,7 +140,7 @@ export function GraphCanvas({
   }, []);
   useEffect(() => () => clearTimeout(leaveTimer.current), []);
   const [pxPerUnit, setPxPerUnit] = useState<number | null>(null);
-  const [card, setCard] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const [card, setCard] = useState<ReturnType<typeof graphCardPosition> | null>(null);
   const drag = useRef<{ pointerId: number; last: { x: number; y: number } } | null>(null);
   const pull = useRef<{ pointerId: number; id: string; x: number; y: number; started: boolean } | null>(null);
   const pulled = useRef(false);
@@ -188,6 +188,12 @@ export function GraphCanvas({
   if (movedIn !== drawing) {
     setMovedIn(drawing);
     setMoved(null);
+    // Filtering can unmount the card while its menu is open. In that case
+    // the menu never gets a close callback to release its keyboard target.
+    setCardMenuId(null);
+    setFocusedCard(null);
+    setPointed(null);
+    setContextId(null);
   }
   const view = moved ?? home;
   // Zooming out keeps the middle in place, so it takes half the zoom that fits the whole drawing to bring in its foot.
@@ -539,6 +545,7 @@ export function GraphCanvas({
   // Where the card goes: on screen, beside the hovered node, wherever pan and
   // zoom have put it. Read from the DOM after layout, so it is never a frame behind.
   // None during a pull: the node is not where it would point.
+  const cardMounted = card !== null;
   useLayoutEffect(() => {
     const frame = frameRef.current;
     const svg = svgRef.current;
@@ -551,13 +558,17 @@ export function GraphCanvas({
     if (!matrix) return;
     const point = new DOMPoint(node.x * view.k + view.x, node.y * view.k + view.y).matrixTransform(matrix);
     const box = frame.getBoundingClientRect();
-    const reach = node.radius * scale + 10;
-    const margin = Math.min(128, box.width * 0.475);
-    const left = Math.min(Math.max(point.x - box.left, margin), box.width - margin);
-    const y = point.y - box.top;
-    const below = y < 84;
-    setCard({ left, top: below ? y + reach : y - reach, below });
-  }, [hovered, moving, positions, view, scale]);
+    // Once mounted, measure the actual card and button before the first paint.
+    const panel = cardMounted ? frame.querySelector<HTMLElement>("[data-graph-card]") : null;
+    const button = panel?.querySelector("button");
+    setCard(graphCardPosition(node, data.nodes, {
+      x: point.x - box.left, y: point.y - box.top, width: box.width, height: box.height, scale,
+    }, {
+      width: panel?.offsetWidth ?? 0, height: panel?.offsetHeight ?? 0,
+      buttonWidth: button?.offsetWidth ?? 0,
+      inset: panel ? panel.clientLeft + parseFloat(getComputedStyle(panel).paddingRight) : 0,
+    }));
+  }, [cardMounted, hovered, moving, positions, view, scale, data.nodes]);
 
   const segments = useMemo(() => edgeSegments(moving ? data.edges.filter((edge) => !moving.has(edge.from) && !moving.has(edge.to)) : data.edges, positions), [data.edges, positions, moving]);
   const { restPath, litPath } = useMemo(
@@ -675,17 +686,23 @@ export function GraphCanvas({
 
   return (
     <div ref={frameRef} className="relative h-full w-full" onKeyDown={onKeyDown}>
-      <ContextMenuRoot onOpenChange={(open, details) => {
+      <ContextMenuRoot open={contextMenu !== null} onOpenChange={(open, details) => {
         if (open) {
+          // The graph measures radial movement. A diagonal pull can start
+          // before either axis trips the context trigger's long-press limit.
+          if (pull.current?.started || drag.current) return details.cancel();
           const target = details.event.target;
           const link = target instanceof Element ? target.closest<SVGAElement>("a[data-node-id]") : null;
           const id = link?.getAttribute("data-node-id");
           if (!id || !positions.has(id)) return details.cancel();
           contextLink.current = link;
           setContextId(id);
-        } else if (details.reason === "escape-key") {
-          const link = contextLink.current;
-          requestAnimationFrame(() => link?.focus({ preventScroll: true }));
+        } else {
+          setContextId(null);
+          if (details.reason === "escape-key") {
+            const link = contextLink.current;
+            requestAnimationFrame(() => link?.focus({ preventScroll: true }));
+          }
         }
       }}>
       <svg

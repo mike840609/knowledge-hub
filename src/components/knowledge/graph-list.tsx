@@ -1,6 +1,6 @@
 "use client";
 import { ArrowDown, ArrowUp, MoreHorizontal } from "lucide-react";
-import { memo, useRef, useState, type RefObject } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { ActionMenuItems, readingRowOpener } from "@/components/actions/action-menu";
 import { useReadingActions, useReadingActionsEnabled } from "@/components/actions/document-actions";
@@ -50,27 +50,39 @@ export function GraphList({ data, query }: { data: GraphViewData; query: string 
   );
 }
 
-type ButtonMenu = ReturnType<typeof createMenuHandle<GraphViewNode>>;
+type ButtonMenu = ReturnType<typeof createMenuHandle>;
 
 /** The graph may contain thousands of rows. Share a pair of menus across
  * the table and only resolve favorite state for the document being acted on. */
 function GraphRows({ rows }: { rows: GraphViewNode[] }) {
   const enabled = useReadingActionsEnabled();
-  const [buttons] = useState(() => createMenuHandle<GraphViewNode>());
-  const [contextId, setContextId] = useState<string | null>(null);
-  const contextLink = useRef<HTMLElement | undefined>(undefined);
-  const button = useRef<HTMLElement | undefined>(undefined);
+  const [buttons] = useState(() => createMenuHandle());
+  type Opening = "button" | "context";
+  const [active, setActive] = useState<{ kind: Opening; id: string; opener?: HTMLElement } | null>(null);
+  const node = active ? rows.find(row => row.id === active.id) : undefined;
+  const menu = useReadingActions(graphDocument(node));
+  // A pending filter can finish after a menu opens. Closing both surfaces
+  // prevents an action on a hidden row, even if that row later reappears.
+  if (active && !menu) setActive(null);
   if (!enabled) return <tbody>{rows.map(node => <GraphRow key={node.id} node={node} />)}</tbody>;
 
+  function control(kind: Opening) {
+    return {
+      open: !!menu && active?.kind === kind,
+      onOpenChange(open: boolean, details: { event: Event; trigger?: Element }) {
+        if (!open) {
+          setActive(current => current?.kind === kind ? null : current);
+          return;
+        }
+        const target = kind === "button" ? details.trigger ?? details.event.target : details.event.target;
+        const id = target instanceof Element ? target.closest<HTMLElement>("[data-graph-document]")?.dataset.graphDocument : undefined;
+        if (id) setActive({ kind, id, opener: readingRowOpener(target) });
+      },
+    };
+  }
+  const items = menu && <ActionMenuItems actions={menu.actions} onRun={action => menu.onRun(action, active?.opener)} />;
   return <>
-    <ContextMenuRoot onOpenChange={(open, details) => {
-      if (!open) return;
-      const target = details.event.target;
-      const id = target instanceof Element ? target.closest<HTMLElement>("[data-graph-document]")?.dataset.graphDocument : undefined;
-      if (!id) return details.cancel();
-      contextLink.current = readingRowOpener(target);
-      setContextId(id);
-    }}>
+    <ContextMenuRoot {...control("context")}>
       {graphTargetGroups(rows).map(({ resolved, nodes, start }) => resolved ? (
         <ContextMenuTrigger key={start} render={<tbody />}>
           {nodes.map(node => <GraphRow key={node.id} node={node} buttons={buttons} />)}
@@ -78,25 +90,12 @@ function GraphRows({ rows }: { rows: GraphViewNode[] }) {
       ) : (
         <tbody key={start}>{nodes.map(node => <GraphRow key={node.id} node={node} />)}</tbody>
       ))}
-      <ContextMenuContent>
-        <GraphMenuItems node={rows.find(node => node.id === contextId)} opener={contextLink} />
-      </ContextMenuContent>
+      <ContextMenuContent>{items}</ContextMenuContent>
     </ContextMenuRoot>
-    <MenuRoot handle={buttons} onOpenChange={(open, details) => {
-      if (open) button.current = readingRowOpener(details.trigger ?? details.event.target);
-    }}>
-      {({ payload }) => (
-        <MenuContent align="end" className="w-56">
-          <GraphMenuItems node={payload} opener={button} />
-        </MenuContent>
-      )}
+    <MenuRoot handle={buttons} {...control("button")}>
+      <MenuContent align="end" className="w-56">{items}</MenuContent>
     </MenuRoot>
   </>;
-}
-
-function GraphMenuItems({ node, opener }: { node?: GraphViewNode; opener: RefObject<HTMLElement | undefined> }) {
-  const menu = useReadingActions(graphDocument(node));
-  return menu && <ActionMenuItems actions={menu.actions} onRun={action => menu.onRun(action, opener.current)} />;
 }
 
 const GraphRow = memo(function GraphRow({ node, buttons }: { node: GraphViewNode; buttons?: ButtonMenu }) {
@@ -126,7 +125,7 @@ const GraphRow = memo(function GraphRow({ node, buttons }: { node: GraphViewNode
           </span>
         )}
         {buttons && <MenuTrigger
-          handle={buttons} payload={node} aria-label={`Actions for ${node.title}`}
+          handle={buttons} aria-label={`Actions for ${node.title}`}
           className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "kh-row-action shrink-0" })}
         >
           <MoreHorizontal size={15} aria-hidden="true" />

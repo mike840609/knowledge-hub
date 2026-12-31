@@ -178,10 +178,7 @@ function ImageControls({ hovered, onReplace, onTargetChange, editing, setEditing
   }, [view, element, pos, target, menu, editing, onTargetChange]);
 
   return <div onKeyDown={event => event.stopPropagation()}>
-    <MenuRoot open={!!menu} onOpenChange={(open, details) => {
-      setMenu(open ? target : null);
-      if (!open && details.reason === "escape-key") requestAnimationFrame(() => trigger.current?.focus());
-    }}>
+    <MenuRoot open={!!menu} onOpenChange={open => setMenu(open ? target : null)}>
       <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions" className={buttonClasses({ variant: "secondary", icon: true, className: "fixed z-20" })}
         onKeyDown={event => {
           if (event.key === "Escape" && !menu) { event.preventDefault(); event.stopPropagation(); view.focus(); }

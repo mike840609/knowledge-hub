@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 import { expectBrowserMenu } from "./fixtures/context-menu";
+import { chooseDisplay } from "./fixtures/select-menu";
 
 async function pair(page: Page) {
   const workspaceId = await personalWorkspaceId(page);
@@ -14,7 +15,7 @@ async function pair(page: Page) {
   const key = "Atlas" + Date.now().toString(36);
   const plan = await create(`${key} plan`, "Quarterly targets");
   const note = await create(`${key} note`, `See [[${plan.title}]] for details.\n`);
-  return { paths, plan, note, key };
+  return { paths, plan, note, key, workspaceId };
 }
 
 async function expectReadingActions(page: Page, favorite = false) {
@@ -139,6 +140,7 @@ test("graph nodes and list rows act on the same document and retain ordinary nav
   const more = other.getByRole("button", { name: "Actions for " + plan.title, exact: true });
   await more.press("Enter");
   await expectReadingActions(page);
+  await page.getByRole("menuitem", { name: "Copy private link" }).hover();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   await row.getByRole("link").press("Shift+F10");
@@ -220,14 +222,18 @@ test("opening a connected document from a floating inspector yields the pane to 
 });
 
 test("Tab reaches each graph card before the next node and keeps a keyboard action on that node", async ({ page }) => {
-  const { paths } = await pair(page);
+  const { paths, note, plan } = await pair(page);
   await page.goto(paths.base + "/graph");
   const nodes = page.locator("main svg a[data-node-id]");
-  const first = nodes.first();
-  const second = nodes.nth(1);
+  // Earlier tests can favorite other documents. Start at the first of our
+  // two new nodes so it has both a known favorite state and a Tab successor.
+  const first = page.locator(`main svg a:is([data-node-id="${note.id}"], [data-node-id="${plan.id}"])`).first();
+  const id = await first.getAttribute("data-node-id");
+  const index = await nodes.evaluateAll((links, id) => links.findIndex(link => link.getAttribute("data-node-id") === id), id);
+  const second = nodes.nth(index + 1);
   await expect(second).toBeVisible();
   await first.focus();
-  const title = (await first.getAttribute("aria-label"))!.replace(/, \d+ incoming, \d+ outgoing$/, "");
+  const title = id === note.id ? note.title : plan.title;
   const button = page.locator("main [data-graph-card]").getByRole("button", { name: "Actions for " + title, exact: true });
   await expect(button).toBeVisible();
   await page.keyboard.press("Tab");
@@ -236,6 +242,8 @@ test("Tab reaches each graph card before the next node and keeps a keyboard acti
   await expect(button).toBeFocused();
   await page.keyboard.press("Enter");
   await expectReadingActions(page);
+  // Closing under a stationary pointer also emits mouseleave from the popup.
+  await page.getByRole("menuitem", { name: "Open in side peek" }).hover();
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
   await page.keyboard.press("Shift+Tab");
@@ -247,6 +255,29 @@ test("Tab reaches each graph card before the next node and keeps a keyboard acti
 
 test.describe("on a touch graph", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  test("a small diagonal pull held beyond the long-press threshold never opens the menu", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "Dragging a held touch needs the DevTools touch API");
+    const { paths, note } = await pair(page);
+    await page.goto(paths.base + "/graph");
+    const dot = page.locator(`main svg a[data-node-id="${note.id}"] [data-dot]`);
+    await expect(dot).toBeVisible();
+    const box = (await dot.boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    try {
+      // A diagonal crosses the graph's 10px radius before either axis reaches 10px.
+      await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + 8, y: y + 8 }] });
+      await expect(page.locator("[data-graph-pull]")).toBeVisible();
+      await page.waitForTimeout(650); // Keep the finger down through Base UI's 500ms long press.
+      await expect(page.getByRole("menu")).toHaveCount(0);
+    } finally {
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await session.detach();
+    }
+    await expect(page).toHaveURL(paths.base + "/graph");
+  });
+
   test("the list leaves room to identify a document and exposes its menu without hover", async ({ page }) => {
     const { paths, note } = await pair(page);
     await page.goto(paths.base + "/graph?view=list");
@@ -326,3 +357,47 @@ test("a slower first preview cannot overwrite a newer request for the same docum
   await page.keyboard.press("Escape");
   await expect(pane.getByRole("heading", { name: note.title, exact: true })).toBeVisible();
 });
+
+for (const entry of ["card", "context", "list button", "list context"] as const) {
+  test(`a late filter removes an obsolete graph ${entry} menu without blocking the next document`, async ({ page }) => {
+    const { paths, plan, key, workspaceId } = await pair(page);
+    const list = entry.startsWith("list");
+    const removed = await page.request.post(`/api/workspaces/${workspaceId}/documents`, {
+      data: { title: key + " isolated", markdown: "No links here." },
+    });
+    expect(removed.ok()).toBe(true);
+    const { documentId } = await removed.json();
+    await page.goto(paths.base + (list ? "/graph?view=list" : "/graph"));
+    const main = page.locator("main");
+    const link = (id: string) => main.locator(list ? `tr[data-graph-document="${id}"] a` : `svg a[data-node-id="${id}"]`);
+    const orphan = link(documentId);
+    const remaining = link(plan.id);
+    await expect(orphan).toBeAttached();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    await page.route(url => url.pathname.endsWith("/graph") && url.searchParams.get("orphans") === "0",
+      async route => { await gate; await route.continue(); });
+    try {
+      await chooseDisplay(page, "Unlinked documents");
+      await expect(main.locator('[aria-busy="true"]').filter({ has: page.locator(list ? 'table' : 'svg[role="group"]') })).toBeVisible();
+      await orphan.focus();
+      if (entry === "card" || entry === "list button") {
+        await main.getByRole("button", { name: "Actions for " + key + " isolated", exact: true }).click();
+      } else {
+        await orphan.press("Shift+F10");
+      }
+      await expectReadingActions(page);
+    } finally { release(); }
+    await expect(orphan).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await remaining.focus();
+    await expect(main.getByRole("button", { name: "Actions for " + plan.title, exact: true })).toBeVisible();
+    if (list) {
+      await remaining.press("Shift+F10");
+      await expectReadingActions(page);
+    } else {
+      await page.keyboard.press("=");
+      await expect(main.getByRole("group", { name: "Zoom" })).toContainText("130%");
+    }
+  });
+}

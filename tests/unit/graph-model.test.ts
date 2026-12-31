@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, graphTargetGroups, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
+import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, graphCardPosition, graphTargetGroups, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
 import { layoutGraph } from "@/lib/graph/layout";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
@@ -28,6 +28,21 @@ describe("toGraphViewData", () => {
     expect(data.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y) && node.radius > 0)).toBe(true);
     expect(data.width).toBeGreaterThan(0);
     expect(data.height).toBeGreaterThan(0);
+  });
+
+  it("places the card button away from nearby nodes and inside the drawing", () => {
+    const [a, b, c] = data.nodes;
+    const anchor = { ...a, x: 0, y: 0, radius: 5 };
+    const right = { ...b, x: 78, y: -45, radius: 5 };
+    const left = { ...c, x: -78, y: -45, radius: 5 };
+    const frame = { x: 200, y: 150, width: 400, height: 300, scale: 1 };
+    const card = { width: 200, height: 60, buttonWidth: 24, inset: 10 };
+    expect(graphCardPosition(anchor, [anchor], frame, card)).toMatchObject({ below: false, reverse: false });
+    expect(graphCardPosition(anchor, [anchor, right], frame, card)).toMatchObject({ below: false, reverse: true });
+    expect(graphCardPosition(anchor, [right, left], frame, card)).toMatchObject({ below: true, reverse: false });
+    const corner = graphCardPosition(anchor, [anchor], { ...frame, x: 395, y: 15 }, card);
+    expect(corner.below).toBe(true);
+    expect(corner.left + card.width / 2).toBeLessThanOrEqual(frame.width);
   });
 
   it("opens a document at its own page, and gives a target that is not there no page at all", () => {
