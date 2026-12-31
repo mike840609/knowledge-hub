@@ -8,6 +8,8 @@ on:
       - compose.self-hosted.yaml
       - scripts/self-host*.sh
       - scripts/test/self-host*
+      - tests/fixtures/note-image-restore.base64
+      - tests/fixtures/self-host-image-restore.mjs
       - .github/workflows/container.yml
       - next.config.ts
       - package*.json
@@ -59,6 +61,7 @@ jobs:
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)
+          image=$(node tests/fixtures/self-host-image-restore.mjs)
           make doctor
           snapshot=$(make -s backup)
           test "$(stat -c '%a' "$snapshot/database.sql.gz")" = 600
@@ -75,12 +78,15 @@ jobs:
             bash scripts/self-host.sh up --no-build --pull never
             make doctor
             node scripts/test/self-host.mjs "$path"
+            node tests/fixtures/self-host-image-restore.mjs "$image"
             if make restore BACKUP="$snapshot" >error.log 2>&1; then exit 1; fi
             grep -F 'no app container' error.log
             KH_IMAGE=knowledge-hub:local make upgrade
             node scripts/test/self-host.mjs "$path"
+            node tests/fixtures/self-host-image-restore.mjs "$image"
           )
           node scripts/test/self-host.mjs "$path"
+          node tests/fixtures/self-host-image-restore.mjs "$image"
       - name: Publish the tested main image
         if: github.event_name == 'workflow_run'
         env:
