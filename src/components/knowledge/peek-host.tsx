@@ -51,6 +51,12 @@ export function PeekHost({ children }: { children: ReactNode }) {
 
   const contentRef = useRef<HTMLDivElement>(null);
 
+  // Switching to the narrow layout unmounts the pane, cancelling its exit
+  // animation. Finish the close instead of reopening the same request as a dialog.
+  useLayoutEffect(() => {
+    if (leaving && !isWide) finishLeaving();
+  }, [leaving, isWide, finishLeaving]);
+
   // Splitting the page can wrap every result above the opener onto another
   // line, moving the very row being read out of view. Only undo our own scroll.
   useLayoutEffect(() => {
@@ -133,7 +139,7 @@ export function PeekHost({ children }: { children: ReactNode }) {
           </div>
         ) : null}
       </div>
-      {request && !isWide ? (
+      {request && !isWide && !leaving ? (
         <PeekDialog
           request={request}
           onOpenChange={(next) => {

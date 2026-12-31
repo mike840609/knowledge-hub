@@ -1,4 +1,5 @@
 import { documentPath } from "@/lib/hub-paths";
+import { DocumentActionRow } from "@/components/actions/document-actions";
 import { DocumentRowLink } from "@/components/knowledge/document-row-link";
 import { FileText } from "lucide-react";
 import { HighlightedSearchText } from "./highlighted-search-text";
@@ -33,7 +34,10 @@ export function SearchResultRow({
   const archived = hit.status === "ARCHIVED" || archivedSource;
   const location = hit.folderPath ?? hit.sourcePath;
   return (
-    <li data-peek-row className="kh-interactive-row group flex items-start">
+    <DocumentActionRow
+      title={hit.title} href={href} sourceId={hit.sourceId} documentId={hit.documentId} archived={archived}
+      className="kh-interactive-row group flex items-start"
+    >
       {/* Metadata is one group that changes layout rather than two that hide
           each other: `hidden` drops content from the accessibility tree, so a
           narrow-viewport reader would lose the source and date entirely.
@@ -70,7 +74,7 @@ export function SearchResultRow({
           </span>
         </span>
       </DocumentRowLink>
-      <span className="mr-2 mt-1.5 hidden w-6 shrink-0 lg:block">
+      <span className="mt-1.5 hidden w-6 shrink-0 lg:block">
         {!archived && <RowPreviewButton
           withShortcut
           actions={[sidePeekAction(hit)]}
@@ -78,6 +82,6 @@ export function SearchResultRow({
           className="kh-row-action flex"
         />}
       </span>
-    </li>
+    </DocumentActionRow>
   );
 }

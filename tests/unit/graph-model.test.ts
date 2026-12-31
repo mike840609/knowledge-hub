@@ -25,6 +25,7 @@ describe("toGraphViewData", () => {
   });
 
   it("names the source of a document, and none for an unresolved target", () => {
+    expect(data.nodes.map((node) => node.sourceId)).toEqual(["s1", "s2", null]);
     expect(data.nodes.map((node) => node.sourceName)).toEqual(["Notes", "Vault", null]);
   });
 
@@ -60,7 +61,7 @@ describe("a graph on its way to the browser", () => {
   it("can be described first and laid out later, and is then the same drawing", () => {
     const described = describeGraph(input);
     expect(described.nodes[0]).toEqual({
-      id: "a", kind: "DOCUMENT", title: "Alpha", href: "/w/w1/knowledge/s1/a", createHref: null, sourceName: "Notes", inDegree: 1, outDegree: 1,
+      id: "a", kind: "DOCUMENT", title: "Alpha", href: "/w/w1/knowledge/s1/a", createHref: null, sourceId: "s1", sourceName: "Notes", inDegree: 1, outDegree: 1,
     });
     expect(placeGraph(described, layoutGraph(described.nodes, described.edges))).toEqual(toGraphViewData(input));
   });

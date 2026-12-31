@@ -4,6 +4,7 @@ import {
   actionsFor,
   availableActions,
   groupActions,
+  documentReadingActions,
   matchActions,
   rowMenuSections,
   type Action,
@@ -1007,5 +1008,27 @@ describe("action registry — palette destinations", () => {
 
   it("keeps every destination in the palette only, never on a row or the create menu", () => {
     for (const action of navigation({})) expect(action.surfaces, action.id).toEqual(["palette"]);
+  });
+});
+
+describe("documentReadingActions", () => {
+  const row = { documentId: "another", sourceId: "other", href: "/notes/another?includeArchived=true" };
+
+  it("uses the displayed link and the selected document without disclosing editing commands", () => {
+    const actions = documentReadingActions(row, true);
+    expect(actions.map(action => action.effect)).toEqual([
+      { kind: "side-peek", sourceId: "other", documentId: "another" },
+      { kind: "open-new-tab", href: row.href },
+      { kind: "copy-link", href: row.href },
+      { kind: "command", command: "document.toggle-favorite", sourceId: "other", documentId: "another" },
+    ]);
+    expect(actions.at(-1)?.label).toBe("Remove from favorites");
+    expect(documentReadingActions(row, false).at(-1)?.label).toBe("Add to favorites");
+  });
+
+  it("withholds favorite changes until ready and offers only navigation and copy on archived hits", () => {
+    expect(documentReadingActions(row, undefined).map(action => action.id)).not.toContain("document.favorite");
+    expect(documentReadingActions({ ...row, archived: true }, false).map(action => action.id))
+      .toEqual(["document.open-new-tab", "document.copy-link"]);
   });
 });

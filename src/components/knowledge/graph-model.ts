@@ -14,10 +14,17 @@ export type GraphNodeView = {
   href: string | null;
   /** For a target nothing answers to, where the reader may make the document it names; `null` when they may not, or when no title could be the answer. */
   createHref: string | null;
+  sourceId: string | null;
   sourceName: string | null;
   inDegree: number;
   outDegree: number;
 };
+
+export function graphDocument(node: GraphNodeView | undefined) {
+  return node?.kind === "DOCUMENT" && node.sourceId && node.href
+    ? { documentId: node.id, sourceId: node.sourceId, href: node.href }
+    : null;
+}
 
 export type GraphViewEdge = Pick<GraphEdge, "from" | "to">;
 
@@ -52,6 +59,7 @@ export function describeGraph(input: GraphInput): GraphDescription {
       title: node.title,
       href: node.kind === "DOCUMENT" && node.sourceId ? documentPath(input.workspaceId, node.sourceId, node.id) : null,
       createHref: node.kind === "UNRESOLVED" ? input.createHref?.(node) ?? null : null,
+      sourceId: node.sourceId,
       sourceName: node.sourceId ? input.sourceNames.get(node.sourceId) ?? null : null,
       inDegree: node.inDegree,
       outDegree: node.outDegree,

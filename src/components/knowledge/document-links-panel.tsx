@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DocumentLinkView, OutgoingLinkView } from "@/modules/knowledge/application/knowledge-link-service";
 import { isDocumentWikiTarget } from "@/modules/knowledge/domain/link-resolution";
 import { onDemand } from "@/lib/on-demand";
-import { DocumentRowLink } from "./document-row-link";
+import { DocumentListLink } from "@/components/actions/document-actions";
 import type { PackedGraph } from "./graph-model";
 import { documentPath } from "./rendered-links";
 import { LinkEditing } from "./link-editing";
@@ -111,14 +111,13 @@ function OutgoingRow({ workspaceId, link, createHref }: { workspaceId: string; l
     );
   }
   return (
-    <li>
-      <DocumentRowLink
-        href={documentPath(workspaceId, link.resolution.sourceId, link.resolution.documentId)}
-        className="block truncate rounded-md px-2 py-1.5 text-body-sm text-kh-text hover:bg-kh-bg-hover kh-focus-ring"
-      >
-        {link.resolution.title}
-      </DocumentRowLink>
-    </li>
+    <DocumentListLink
+      documentId={link.resolution.documentId} sourceId={link.resolution.sourceId} title={link.resolution.title}
+      href={documentPath(workspaceId, link.resolution.sourceId, link.resolution.documentId)}
+      className="block truncate rounded-md px-2 py-1.5 text-body-sm text-kh-text kh-focus-ring"
+    >
+      {link.resolution.title}
+    </DocumentListLink>
   );
 }
 
@@ -155,15 +154,15 @@ export function DocumentLinksPanel({
         ) : (
           <ul className="mt-1 space-y-0.5">
             {view.backlinks.map((backlink) => (
-              <li key={backlink.documentId}>
-                <DocumentRowLink
-                  href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
-                  className="block rounded-md px-2 py-1.5 hover:bg-kh-bg-hover kh-focus-ring"
-                >
-                  <span className="block truncate text-body-sm font-medium text-kh-text">{backlink.title}</span>
-                  {backlink.context ? <span className="mt-0.5 block truncate text-caption text-kh-text-muted">{backlink.context}</span> : null}
-                </DocumentRowLink>
-              </li>
+              <DocumentListLink
+                key={backlink.documentId}
+                documentId={backlink.documentId} sourceId={backlink.sourceId} title={backlink.title}
+                href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
+                className="block rounded-md px-2 py-1.5 kh-focus-ring"
+              >
+                <span className="block truncate text-body-sm font-medium text-kh-text">{backlink.title}</span>
+                {backlink.context ? <span className="mt-0.5 block truncate text-caption text-kh-text-muted">{backlink.context}</span> : null}
+              </DocumentListLink>
             ))}
           </ul>
         )}

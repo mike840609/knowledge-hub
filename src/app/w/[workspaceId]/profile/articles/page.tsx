@@ -1,5 +1,6 @@
 import { documentPath, workspaceBase, workspacePath } from "@/lib/hub-paths";
 import Link from "next/link";
+import { DocumentListLink } from "@/components/actions/document-actions";
 import {notFound,redirect} from "next/navigation";
 import {FileText} from "lucide-react";
 import {Timestamp} from "@/components/ui/timestamp";
@@ -24,11 +25,14 @@ export default async function ProfileArticlesPage({params,searchParams}:{params:
  const next=new URLSearchParams({filter,days:String(days)});if(result.nextCursor)next.set("after",result.nextCursor);
  return <div className="kh-page pb-6"><PageHeader location="Insights" locationHref={`${base}/profile?days=${days}`} title={titles[filter]} description={`${result.total} ${result.total===1?"document":"documents"}${period?` with a recorded change in the past ${days} days`:""}`}/>
  {period?<p className="mt-4 text-caption text-kh-text-muted">Each document is counted once in this category. Links open its current saved version.</p>:null}
- <ul className="-mx-3 mt-6 space-y-0.5">{result.items.map(d=><li key={d.documentId} className="kh-interactive-row"><Link className="kh-focus-ring flex min-h-8 min-w-0 items-center gap-3 rounded-md px-3" href={`${documentPath(workspaceId, d.sourceId, d.documentId)}${d.archived?"?includeArchived=true":""}`}>
+ <ul className="-mx-3 mt-6 space-y-0.5">{result.items.map(d=><DocumentListLink
+  key={d.documentId} documentId={d.documentId} sourceId={d.sourceId} title={d.title} archived={d.archived}
+  className="kh-focus-ring flex min-h-8 items-center gap-3 rounded-md px-3"
+  href={`${documentPath(workspaceId, d.sourceId, d.documentId)}${d.archived?"?includeArchived=true":""}`}>
   <FileText size={14} aria-hidden="true" className="shrink-0 text-kh-text-muted"/>
   <span className="min-w-0 flex-1 py-1 sm:flex sm:items-baseline sm:gap-2"><span className="block min-w-0 truncate text-body font-medium text-kh-text">{d.title}</span><span className="block min-w-0 truncate text-caption text-kh-text-muted">{d.sourceName}{d.sourcePath?` · ${d.sourcePath}`:""}</span></span>
   <span className="shrink-0 text-caption tabular-nums text-kh-text-muted">{d.archived?"Archived · ":""}<Timestamp value={d.updatedAt} variant="short" label="Updated"/></span>
- </Link></li>)}</ul>
+ </DocumentListLink>)}</ul>
  {!result.items.length?<p className="mt-6 text-body text-kh-text-muted">No documents match this view.</p>:null}
  {result.nextCursor?<Link className={`${buttonClasses({variant:"secondary"})} mt-6`} href={`?${next}`}>Next page</Link>:null}
  </div>;

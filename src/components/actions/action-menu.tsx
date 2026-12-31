@@ -232,6 +232,7 @@ export function RowActionsTrigger({
   label,
   className = "",
   tabIndex,
+  onOpenChange,
 }: {
   actions: readonly Action[];
   onRun: (action: Action) => void;
@@ -239,10 +240,11 @@ export function RowActionsTrigger({
   className?: string;
   /** For a list whose rows share one Tab stop. */
   tabIndex?: number;
+  onOpenChange?: (open: boolean) => void;
 }) {
   if (actions.length === 0) return null;
   return (
-    <MenuRoot>
+    <MenuRoot onOpenChange={onOpenChange}>
       <MenuTrigger
         tabIndex={tabIndex}
         aria-label={`Actions for ${label}`}
@@ -281,6 +283,7 @@ type RowProps = {
   "aria-current"?: "page";
   "aria-selected"?: boolean;
   "data-node-id"?: string;
+  "data-peek-row"?: string;
   /** The row header a drag starts from, and the id hit-testing finds it by (tree drag spec). */
   draggable?: boolean;
   /** The row's own node id for drag hit-testing, distinct from `data-node-id`, which focus restore uses. */
@@ -306,12 +309,13 @@ export function RowContextMenu({
    * A folder's own row is the treeitem and holds its children, so the menu goes on its header
    * only — a right-click on a child must open the child's menu, not the folder's.
    */
-  as?: "li" | "div";
+  as?: "li" | "div" | "tr";
 } & RowProps) {
-  if (actions.length === 0) return as === "li" ? <li {...rowProps}>{children}</li> : <div {...rowProps}>{children}</div>;
+  const Row = as;
+  if (actions.length === 0) return <Row {...rowProps}>{children}</Row>;
   return (
     <ContextMenuRoot>
-      <ContextMenuTrigger render={as === "li" ? <li /> : <div />} {...rowProps}>
+      <ContextMenuTrigger render={<Row />} {...rowProps}>
         {children}
       </ContextMenuTrigger>
       <ContextMenuContent>
