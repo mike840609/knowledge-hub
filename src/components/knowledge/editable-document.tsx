@@ -1156,7 +1156,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
-    editorActions={<><AutosaveIndicator state={status} attention={attention} />{images.button}</>}
+    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: images }}
     markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
       {...titleEvents}

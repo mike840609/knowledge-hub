@@ -10,7 +10,8 @@ import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type Ins
 import { unsafeImageUrls } from "./use-refused-files";
 import { plainClick } from "./typing-ahead";
 import type { MarkdownEditor } from "./editor/editor-core";
-import { onlyImageDestinations, prepareSourceInsertion } from "./editor/source-image-insertion";
+
+type ImageTools = typeof import("./editor/source-image-insertion");
 
 type Options = {
   workspaceId: string;
@@ -27,12 +28,12 @@ type DropPoint = { left: number; top: number };
 
 const retry = "Could not upload the image. Please try again.";
 
-function hasUnsafeImageUrl(transfer: DataTransfer, editor?: MarkdownEditor | null) {
+function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, editor?: MarkdownEditor | null) {
   if (unsafeImageUrls(transfer.getData("text/uri-list")).length) return true;
   const text = transfer.getData("text/plain");
   const offsets = unsafeImageUrls(text);
   if (!offsets.length) return false;
-  return !editor?.canPasteMarkdown?.(transfer) || !onlyImageDestinations(text, offsets);
+  return !editor?.canPasteMarkdown?.(transfer) || !tools?.onlyImageDestinations(text, offsets);
 }
 
 export function useImageUpload({ workspaceId, documentId, parentId, enabled, source, editor, textarea, onSourceChange }: Options) {
@@ -44,6 +45,19 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const uploading = !!status;
+  const [tools, setTools] = useState<ImageTools | null>(null);
+  // Load the same parser the reader uses without putting the Markdown stack
+  // in the first composer bundle. Until it is ready, refuse ambiguous pastes.
+  useEffect(() => {
+    if (!enabled || tools) return;
+    let current = true;
+    void import("./editor/source-image-insertion").then(module => {
+      if (current) setTools(module);
+    }, () => {
+      if (current) setError("Could not load image tools. Refresh the page to try again.");
+    });
+    return () => { current = false; };
+  }, [enabled, tools]);
 
   const invalidateUpload = useCallback(() => {
     if (!active.current) return;
@@ -82,12 +96,13 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     if (!files.length) return;
     if (!enabled) return setError("Image upload is unavailable. Check your access to this document.");
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
+    if (source && !tools) return setError("Image tools are not ready. Please try again.");
     if (files.some(file => !IMAGE_TYPES.includes(file.type) || !file.size || file.size > MAX_IMAGE_BYTES)) {
       return setError(IMAGE_FORMAT_HINT);
     }
     const controller = new AbortController();
     const insert = source
-      ? textarea.current && prepareSourceInsertion(textarea.current, onSourceChange, controller.signal, point)
+      ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, controller.signal, point)
       : editor.current?.prepareImageInsertion(point);
     if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
     active.current = controller;
@@ -150,7 +165,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       const { clipboardData } = event;
       // A spreadsheet also supplies a bitmap of the selected cells. Keep the
       // text paste in that case, and use the file for a screenshot or thumbnail.
-      if (!hasUnsafeImageUrl(clipboardData, source ? null : editor.current) && (!clipboardData.files.length || clipboardData.getData("text/plain").trim())) return;
+      if (!hasUnsafeImageUrl(clipboardData, tools, source ? null : editor.current) && (!clipboardData.files.length || clipboardData.getData("text/plain").trim())) return;
       event.preventDefault();
       event.stopPropagation();
       if (!clipboardData.files.length) return onImageRejected();
@@ -163,20 +178,22 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     },
     onDropCapture(event: DragEvent<HTMLElement>) {
       const { dataTransfer } = event;
-      if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer)) return;
+      if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer, tools)) return;
       event.preventDefault();
       event.stopPropagation();
       if (!dataTransfer.files.length) return onImageRejected();
       void upload(Array.from(dataTransfer.files), { left: event.clientX, top: event.clientY });
     },
   };
+  const disabled = !enabled || uploading || (source && !tools);
+  const choose = () => picker.current?.click();
   const button = <>
     <Tooltip label="Insert image · PNG, JPEG or WebP up to 4 MiB">
-      <Button type="button" variant="ghost" icon aria-label="Insert image" disabled={!enabled || uploading} onClick={() => picker.current?.click()}>
+      <Button type="button" variant="ghost" icon aria-label="Insert image" disabled={disabled} onClick={choose}>
         {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ImagePlus className="h-4 w-4" aria-hidden="true" />}
       </Button>
     </Tooltip>
-    <input ref={picker} type="file" hidden multiple disabled={!enabled || uploading} accept={IMAGE_TYPES.join(",")} onChange={event => {
+    <input ref={picker} type="file" hidden multiple disabled={disabled} accept={IMAGE_TYPES.join(",")} onChange={event => {
       const files = Array.from(event.target.files ?? []);
       event.target.value = "";
       void upload(files);
@@ -193,5 +210,5 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function onImageRejected() {
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
-  return { button, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload };
+  return { button, choose, disabled, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload };
 }

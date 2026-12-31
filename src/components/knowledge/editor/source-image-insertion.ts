@@ -1,4 +1,4 @@
-import { fromMarkdown } from "mdast-util-from-markdown";
+import { parseMarkdown } from "@/shared/markdown/parse";
 import type { Definition, Image } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
 import { isSharedOrEmbeddedImage, type InsertImages } from "@/lib/note-images";
@@ -33,7 +33,7 @@ export function onlyImageDestinations(markdown: string, offsets: readonly number
       if (isSharedOrEmbeddedImage(new URL(node.url, window.location.origin))) remaining.delete(offset);
     } catch { /* Leave an invalid destination unclaimed. */ }
   };
-  visit(fromMarkdown(source), node => {
+  visit(parseMarkdown(source), node => {
     if (node.type === "image") match(node);
     if (node.type === "imageReference") images.add(node.identifier);
     if (node.type === "linkReference") links.add(node.identifier);
@@ -48,7 +48,7 @@ function imagePosition(markdown: string, offset: number): number | null {
   const bom = markdown.startsWith("\uFEFF") ? 1 : 0;
   const source = markdown.slice(bom);
   let point = Math.max(0, offset - bom);
-  if (source.includes("[")) visit(fromMarkdown(source), node => {
+  if (source.includes("[")) visit(parseMarkdown(source), node => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined || point <= start || point >= end) return;
@@ -65,12 +65,12 @@ function imagePosition(markdown: string, offset: number): number | null {
     }
   });
   if (point < 0) return null;
-  // CommonMark handles nested fences, escaping and inline code. Check the
-  // exact span so an unrelated picture cannot make an invalid point valid.
+  // Use the reader's GFM grammar. In particular a bare link can absorb the
+  // start of the image. Only an image at the exact probe span is valid.
   const probe = "![Image](/api/assets/probe)";
   const trial = source.slice(0, point) + probe + source.slice(point);
   let found = false;
-  visit(fromMarkdown(trial), "image", node => {
+  visit(parseMarkdown(trial), "image", node => {
     if (node.position?.start.offset !== point || node.position.end.offset !== point + probe.length) return;
     found = true;
     return EXIT;

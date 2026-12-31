@@ -51,3 +51,20 @@ The test runs used Node.js 24.19.0, MariaDB 10.11, Chromium and the example conf
 `scripts/test/verify-e2e-shards.mjs` verified the four discovery manifests and reports. Matching test IDs across all runs confirmed a pass for each of the 518 distinct browser cases. The personal-only and screenshot runs reused the local production build with separate databases and servers.
 
 The SSO build still warns about `jose` using `CompressionStream` and `DecompressionStream` on the Edge Runtime. The local SSO identity and workspace governance tests passed. No hosted deployment was tested.
+
+## Integration with personal workspaces
+
+The port to `b29c7a1e` uses migration 042. Tests on MariaDB 10.11 covered fresh databases, upgrading from 041 with existing Folder Sync metadata and running migrations again. All 28 cases in `note-image-migration.test.ts`, `note-images.test.ts` and `pool-isolation.test.ts` passed together. They cover recipients removed during a read, all three share scopes, page locks acquired during decoding, renamed Notes, folder destinations, draft recovery and rollback.
+
+The pre-merge review and browser checks added these regressions.
+
+| Finding | Correction and coverage |
+| --- | --- |
+| A thumbnail grant could become part of a title or the temporary fields of a new note. | Reject sensitive text and URI transfers in those fields. Preserve ordinary URLs, literal percent signs and TypeScript annotations. |
+| A URL beside Markdown image syntax could change whether the destination was actually an image. | Use the reader's GFM parser for clipboard and source positions. Check bare URLs, code, links and intervening edits. Load the parser separately from the initial composer bundle. |
+| A sidebar link could silently cancel a pending insertion. | Keep the note open until the upload finishes or the writer cancels. Notify the writer if browser Back interrupts insertion. |
+| Recovery into Notes could fail on an image from a different source. | Copy only the author's own images within the same workspace and remap actual destinations transactionally. An ordinary save still rejects displaced uploads. |
+| A duplicate could lose live wiki links in its title. | Preserve the original heading markup where possible. Keep complete references below a shortened title. Verify literal examples stay inert. |
+| The phone header lost space for the title. | Keep the file picker in Document actions on narrow screens. Keep the toolbar button in focus mode, which has no such menu. |
+
+The [original editor](../../images/2026-12-31-note-images/editor-before.png) and [editor after upload and reload](../../images/2026-12-31-note-images/editor-after.png) show the same synthetic note in Chromium at 1320 × 930. The uploaded image is the repository's [sample workspace graph](../../../public/sample-wiki/tour/graph.png).

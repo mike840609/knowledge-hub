@@ -233,6 +233,15 @@ test("rich text paste and drop keep the text without copying a shared image gran
   await surface.press("ControlOrMeta+End");
   await surface.evaluate(element => {
     const data = new DataTransfer();
+    data.setData("text/plain", "https://example.test/path![Photo](/s/secret/assets/photo)");
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.getByRole("alert").filter({ hasText: "image file" })).toBeVisible();
+  await expect(surface).not.toContainText("/s/secret/");
+  await page.getByRole("alert").filter({ hasText: "image file" }).getByRole("button", { name: "Dismiss" }).click();
+  await surface.press("ControlOrMeta+End");
+  await surface.evaluate(element => {
+    const data = new DataTransfer();
     data.setData("text/plain", "Before![private](/api/shares/token/assets/photo)![bytes](data:image/png;base64,AAAA)After");
     element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
@@ -244,7 +253,7 @@ test("rich text paste and drop keep the text without copying a shared image gran
   expect(value).toContain("From paste");
   expect(value).toContain("From drop");
   expect(value).toContain("BeforeAfter");
-  expect(value).not.toMatch(/7c2f36f0|\/api\/shares\/|data:image|!\[/);
+  expect(value).not.toMatch(/7c2f36f0|\/s\/secret\/|\/api\/shares\/|data:image|!\[/);
 });
 
 for (const mode of ["composer", "inline editor"]) {
@@ -561,7 +570,16 @@ test.describe("touch editor", () => {
     await expect(page).not.toHaveURL(/\/new\?/);
     await expect(surface).toBeEditable(ROUND_TRIP);
     await expect(uploads(surface)).toHaveCount(2);
-    await expect(insert).toBeInViewport({ ratio: 1 });
+    await expect(insert).toBeHidden();
+    await surface.press("ControlOrMeta+End");
+    await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
+    const menuInsert = page.getByRole("menuitem", { name: "Insert image", exact: true });
+    await expect(menuInsert).toBeInViewport({ ratio: 1 });
+    const fromMenu = page.waitForEvent("filechooser");
+    await menuInsert.click();
+    await (await fromMenu).setFiles({ name: "Three.png", mimeType: "image/png", buffer: await png() });
+    await expect(uploads(surface)).toHaveCount(3);
+    await expect(uploads(surface).last()).toHaveJSProperty("naturalWidth", 80);
     expect(await pane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 });

@@ -4,7 +4,7 @@ import { FocusSettings } from "./focus-settings";
 import type { useFocusMode } from "./use-focus-mode";
 import Link from "next/link";
 import { type Ref, type ReactNode } from "react";
-import { FileCode2, Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
+import { FileCode2, ImagePlus, Minimize2, MessageSquare, MoreHorizontal, MoveHorizontal, PanelRight } from "lucide-react";
 import { toggleFullWidth, useFullWidth } from "./use-full-width";
 import { useIsWide } from "./use-is-wide";
 import { ActionIcon } from "@/components/actions/action-icon";
@@ -21,6 +21,7 @@ import { useReviewEntry } from "./review-entry";
 
 /** The editor's two views, and which is on show. */
 export type MarkdownSource = { shown: boolean; disabled: boolean; reason?: string; toggle: () => void };
+export type EditorActions = { status: ReactNode; image: { button: ReactNode; choose: () => void; disabled: boolean } };
 
 export function DocumentHeader({
   breadcrumb,
@@ -61,7 +62,7 @@ export function DocumentHeader({
   /** Above the title: the page's icon, when there is one to show. */
   beforeTitle?: ReactNode;
   /** The editor's save status and Insert image button, before the page's actions. */
-  editorActions?: ReactNode;
+  editorActions?: EditorActions;
   markdownSource?: MarkdownSource;
   writingTools?: boolean;
   focusMode?: ReturnType<typeof useFocusMode>;
@@ -106,7 +107,7 @@ export function DocumentHeader({
   const fullWidth = useFullWidth() ?? false;
   const review = useReviewEntry();
   const hasActions = !!actions?.length && !!onRunAction;
-  // Below `sm` the document's name needs the room, so Markdown source and Details are rows of the menu there; in focus
+  // Below `sm` the name needs the room, so Insert image, Markdown source and Details are rows of the menu there. In focus
   // mode, which has no menu, they stay. The rows are left out of a wide menu rather than hidden in it: the arrow keys
   // stop at a hidden row.
   const wide = useIsWide(640);
@@ -131,7 +132,8 @@ export function DocumentHeader({
             </Tooltip>
           : <DocumentBreadcrumb segments={breadcrumb} />}
         <div className="flex shrink-0 items-center gap-1">
-          {editorActions}
+          {editorActions?.status}
+          {editorActions && <span className={`inline-flex ${roomy}`}>{editorActions.image.button}</span>}
           {markdownSource ? (
             <Tooltip label={markdownSource.shown ? "Show the rendered editor" : "Show Markdown source"} shortcut="Meta+/ Control+/">
               <Button type="button" variant="ghost" icon aria-label="Markdown source" aria-keyshortcuts="Meta+/ Control+/" aria-pressed={markdownSource.shown} data-pressed={markdownSource.shown}
@@ -204,6 +206,12 @@ export function DocumentHeader({
                     hidden on a phone, so its rule is too unless Focus mode is there to keep it company. */}
                 {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
                 {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
+                {!wide && editorActions && (
+                  <MenuItem disabled={editorActions.image.disabled} onClick={editorActions.image.choose}>
+                    <ImagePlus className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">Insert image</span>
+                  </MenuItem>
+                )}
                 {!wide && markdownSource ? <MenuCheckboxItem aria-keyshortcuts="Meta+/ Control+/" checked={markdownSource.shown} disabled={markdownSource.disabled} onCheckedChange={() => markdownSource.toggle()} icon={<FileCode2 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Markdown source</MenuCheckboxItem> : null}
                 {!wide && onDetailsClick ? (
                   <MenuItem aria-keyshortcuts="Meta+I Control+I" onClick={onDetailsClick}>

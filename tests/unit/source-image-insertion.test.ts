@@ -13,6 +13,7 @@ const reference = `![private][photo]\n\n[photo]: <${shared}>`;
 
 it.each([
   [`Before ${inline} after`, true],
+  [`https://example.test/guide${inline}`, false],
   [`\uFEFF${inline}${inline}`, true],
   [reference, true],
   [`[link][photo] and ${reference}`, false],
@@ -46,6 +47,7 @@ it.each([
   "![Old](/old) `literal ▸example`",
   "\uFEFF`literal ▸example`",
   "[read](https://example.test/pa▸th)",
+  "https://example.test/guide▸",
   "[read](<https://example.test/pa▸th>)",
   "[read](/path \"ti▸tle\")",
   "[read][ref]\n\n[ref]: /pa▸th",
