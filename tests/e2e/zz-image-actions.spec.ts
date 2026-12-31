@@ -188,7 +188,7 @@ test("editor shortcuts in the alt dialog cannot switch mode and discard the draf
 });
 
 test("an edit in another tab keeps the alt draft available without overwriting the new revision", async ({ page, baseURL }) => {
-  const { editor, images } = await openNote(page, baseURL!);
+  const { editor, images, documentId } = await openNote(page, baseURL!);
   await editor.locator("p").first().click();
   await page.keyboard.press("ArrowLeft");
   await (await imageMenu(images.first())).getByRole("menuitem", { name: "Edit alt text" }).click();
@@ -202,7 +202,12 @@ test("an edit in another tab keeps the alt draft available without overwriting t
     await expect(otherEditor).toBeEditable({ timeout: 15_000 });
     await otherEditor.locator("p").last().click();
     await other.keyboard.press("End");
-    await other.keyboard.insertText(" from another tab");
+    // The status can still say "saved" for the initial revision when the DOM changes.
+    const [save] = await Promise.all([
+      other.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/api/documents/${documentId}`)),
+      other.keyboard.insertText(" from another tab"),
+    ]);
+    expect(save.ok()).toBe(true);
     await expect(otherEditor).toContainText("After from another tab");
     await expect(other.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", { timeout: 15_000 });
   } finally {
