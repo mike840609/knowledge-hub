@@ -7,7 +7,7 @@ import { Timestamp } from "@/components/ui/timestamp";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Bell, BellDot, BellOff, Check, ChevronDown, CircleAlert, CircleArrowDown, MoreHorizontal } from "lucide-react";
-import { MenuRoot, MenuTrigger, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
+import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger, MenuRoot, MenuTrigger, MenuContent, MenuGroup, MenuGroupLabel, MenuItem, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "@/components/ui/menu";
 import { buttonClasses } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -320,21 +320,50 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
           // An edit is a write, held to what a reply is; a retraction is not.
           const canEdit = mine && canReply && comment.visibility !== "HIDDEN";
           const hides = !!moderate && (index === 0 || !comment.deleted);
-          // The avatar is a column of its own; name, remark and forms share the column beside it.
-          // Replies are the conversation's next lines, set off from the remark that opened it by a rule.
-          return <li key={comment.id} className={`flex gap-2 text-body-sm ${index === 1 ? "border-t border-kh-border pt-4" : ""}`}>
-          <Avatar name={comment.authorName} />
-          <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-start gap-2">
+          const options = hides || mine || (copies && index === 0);
+          const menuItems = <>
+            {copies && index === 0 && <MenuItem onClick={() => void copyLink(thread.id)}>Copy link to discussion</MenuItem>}
+            {canEdit && <MenuItem disabled={busy} onClick={() => setEditing(comment.id)}>Edit</MenuItem>}
+            {mine && <MenuItem disabled={busy} onClick={() => setPendingDelete({ threadId: thread.id, commentId: comment.id })}>Delete</MenuItem>}
+            {hides && <MenuItem disabled={busy} onClick={() => void act(
+              thread.id, "visibility",
+              (index === 0 ? owner?.visibility : comment.visibility) === "HIDDEN" ? "VISIBLE" : "HIDDEN",
+              index === 0 ? undefined : comment.id,
+            )}>
+              {index === 0
+                ? (owner?.visibility === "HIDDEN" ? "Unhide thread" : "Hide thread")
+                : (comment.visibility === "HIDDEN" ? "Unhide reply" : "Hide reply")}
+            </MenuItem>}
+          </>;
+          const afterMenuChange = (open: boolean) => {
+            if (open || index !== 0 || Date.now() - refusedAt.current > 1000) return;
+            refusedAt.current = 0;
+            focusManual();
+          };
+          const header = <div className="mb-1 flex items-start gap-2">
             {/* Unread sits inside the name's line: it goes when the owner looks, and a line going would move the card's buttons from under a click. */}
             {/* Only the name gives way to a narrow rail: the time and Edited are never cut. The open card's full time is in the short one's tooltip, and spoken. */}
             <p className="flex min-w-0 flex-1 items-baseline gap-1 font-medium leading-6"><span className="truncate">{index === 0 && unreadThreadIds?.has(thread.id) && <><span aria-hidden="true" className="mr-1.5 inline-block size-1.5 rounded-full bg-kh-primary align-middle" /><span className="sr-only">Unread</span></>}{comment.authorName ?? "Company colleague"}{comment.visibility === "HIDDEN" ? " · Hidden" : ""}</span><span className="shrink-0 font-normal text-caption text-kh-text-muted">· <span aria-hidden={compact ? undefined : "true"}><Timestamp value={comment.createdAt} variant="short" /></span>{!compact && <Timestamp value={comment.createdAt} className="sr-only" />}{!compact && comment.editedAt ? " · Edited" : ""}</span></p>
             {/* The row keeps the name's 24px: its 32px buttons overhang it rather than push the remark down. */}
             <div className="-my-1 flex">
             {moderate && index === 0 && <Tooltip label={thread.status === "OPEN" ? "Resolve" : "Reopen"}><Button type="button" variant="ghost" icon aria-label={thread.status === "OPEN" ? "Resolve" : "Reopen"} disabled={busy || !canResolve} onClick={() => void act(thread.id, "resolution", thread.status === "OPEN" ? "RESOLVED" : "OPEN")}><Check className="size-4" aria-hidden="true" /></Button></Tooltip>}
-            {(hides || mine || (copies && index === 0)) && <MenuRoot onOpenChangeComplete={open => { if (open || index !== 0 || Date.now() - refusedAt.current > 1000) return; refusedAt.current = 0; focusManual(); }}><MenuTrigger aria-label={index === 0 ? "Comment options" : "Reply options"} className={buttonClasses({variant:"ghost",icon:true})}><MoreHorizontal className="size-4" aria-hidden="true" /></MenuTrigger><MenuContent align="end">{copies && index === 0 && <MenuItem onClick={() => void copyLink(thread.id)}>Copy link to discussion</MenuItem>}{canEdit && <MenuItem disabled={busy} onClick={() => setEditing(comment.id)}>Edit</MenuItem>}{mine && <MenuItem disabled={busy} onClick={() => setPendingDelete({ threadId: thread.id, commentId: comment.id })}>Delete</MenuItem>}{hides && <MenuItem disabled={busy} onClick={() => void act(thread.id, "visibility", index === 0 ? (owner?.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN") : (comment.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN"), index === 0 ? undefined : comment.id)}>{index === 0 ? (owner?.visibility === "HIDDEN" ? "Unhide thread" : "Hide thread") : comment.visibility === "HIDDEN" ? "Unhide reply" : "Hide reply"}</MenuItem>}</MenuContent></MenuRoot>}
+              {options && <MenuRoot onOpenChangeComplete={afterMenuChange}>
+                <MenuTrigger aria-label={index === 0 ? "Comment options" : "Reply options"} className={buttonClasses({ variant: "ghost", icon: true })}>
+                  <MoreHorizontal className="size-4" aria-hidden="true" />
+                </MenuTrigger>
+                <MenuContent align="end">{menuItems}</MenuContent>
+              </MenuRoot>}
             </div>
-          </div>
+          </div>;
+          // The avatar is a column of its own; name, remark and forms share the column beside it.
+          // Replies are the conversation's next lines, set off from the remark that opened it by a rule.
+          return <li key={comment.id} className={`flex gap-2 text-body-sm ${index === 1 ? "border-t border-kh-border pt-4" : ""}`}>
+          <Avatar name={comment.authorName} />
+          <div className="min-w-0 flex-1">
+          {options ? <ContextMenuRoot onOpenChangeComplete={afterMenuChange}>
+            <ContextMenuTrigger render={header} />
+            <ContextMenuContent>{menuItems}</ContextMenuContent>
+          </ContextMenuRoot> : header}
           {comment.deleted
             ? <p className="text-kh-text-muted">Comment deleted by author</p>
             : editing === comment.id && canEdit && !compact

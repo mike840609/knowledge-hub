@@ -165,6 +165,9 @@ export function GraphExplorer({
               {query.trim() ? ` · ${matches} ${matches === 1 ? "match" : "matches"}` : ""}
               <span className="sr-only">{filters.view === "list" ? " Find filters the rows below." : " Find highlights matching nodes; other nodes remain visible."}</span>
             </span>
+            {filters.view === "graph" && links > 0 ? (
+              <span className="hidden [@media(hover:none)]:block">Touch and hold a document for actions.</span>
+            ) : null}
           </p>
         <div className="flex shrink-0 items-center gap-2">
           {agentContextHref ? <Link href={agentContextHref} prefetch={false} aria-label="Copy for Agent with nearby documents" className={buttonClasses({ variant: "ghost", size: "sm" })}>Copy for Agent</Link> : null}

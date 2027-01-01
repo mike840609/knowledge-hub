@@ -282,6 +282,63 @@ export function sidePeekAction({ documentId, sourceId }: Pick<ActionTarget, "doc
   };
 }
 
+function openInNewTabAction(documentHref: string): Action {
+  return {
+    id: "document.open-new-tab",
+    label: "Open in new tab",
+    group: "document",
+    icon: "new-tab",
+    keywords: ["tab", "window"],
+    section: "open-in",
+    surfaces: ["row"],
+    effect: { kind: "open-new-tab", href: documentHref },
+  };
+}
+
+function copyLinkAction(documentHref: string): Action {
+  return {
+    id: "document.copy-link",
+    label: "Copy private link",
+    group: "document",
+    icon: "copy-link",
+    keywords: ["copy link", "share", "url", "address"],
+    section: "keep",
+    // The palette's target is the document being read, so this is also
+    // "copy a link to this page" — which has no other home.
+    surfaces: ["palette", "row"],
+    effect: { kind: "copy-link", href: documentHref },
+  };
+}
+
+function favoriteAction(target: Pick<ActionTarget, "sourceId" | "documentId">, favorite: boolean): Action {
+  return {
+    id: "document.favorite",
+    label: favorite ? "Remove from favorites" : "Add to favorites",
+    group: "document",
+    icon: "favorite",
+    keywords: ["star", "bookmark"],
+    section: "keep",
+    surfaces: ["palette", "row"],
+    effect: {
+      kind: "command",
+      command: "document.toggle-favorite",
+      documentId: target.documentId,
+      sourceId: target.sourceId,
+    },
+  };
+}
+
+export type ReadingTarget = Pick<ActionTarget, "sourceId" | "documentId"> & { href: string; archived?: boolean };
+
+/** Reading lists know the exact link, but have neither editing grants nor a revision to mutate. */
+export function documentReadingActions(target: ReadingTarget, favorite: boolean | undefined): Action[] {
+  const actions = [openInNewTabAction(target.href), copyLinkAction(target.href)];
+  if (target.archived) return actions;
+  actions.unshift(sidePeekAction(target));
+  if (favorite !== undefined) actions.push(favoriteAction(target, favorite));
+  return actions;
+}
+
 /**
  * Availability has three axes, and conflating them is the mistake this
  * codebase is most exposed to:
@@ -424,28 +481,8 @@ export function availableActions(context: ActionContext): readonly Action[] {
     // replacement has to give them back — a context menu that is poorer than
     // the one it displaced is a regression, however much it adds.
     actions.push(sidePeekAction(target));
-    actions.push({
-      id: "document.open-new-tab",
-      label: "Open in new tab",
-      group: "document",
-      icon: "new-tab",
-      keywords: ["tab", "window"],
-      section: "open-in",
-      surfaces: ["row"],
-      effect: { kind: "open-new-tab", href: documentHref },
-    });
-    actions.push({
-      id: "document.copy-link",
-      label: "Copy private link",
-      group: "document",
-      icon: "copy-link",
-      keywords: ["copy link", "share", "url", "address"],
-      section: "keep",
-      // The palette's target is the document being read, so this is also
-      // "copy a link to this page" — which has no other home.
-      surfaces: ["palette", "row"],
-      effect: { kind: "copy-link", href: documentHref },
-    });
+    actions.push(openInNewTabAction(documentHref));
+    actions.push(copyLinkAction(documentHref));
     // Share-link spec §10.1. Source ownership is deliberately not consulted:
     // sharing is reading, and SOURCE_MANAGED content is as readable as any
     // other. Only the My Space owner may share; the server refuses anyone else. A
@@ -473,21 +510,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
         },
       });
     }
-    actions.push({
-      id: "document.favorite",
-      label: target.favorite ? "Remove from favorites" : "Add to favorites",
-      group: "document",
-      icon: "favorite",
-      keywords: ["star", "bookmark"],
-      section: "keep",
-      surfaces: ["palette", "row"],
-      effect: {
-        kind: "command",
-        command: "document.toggle-favorite",
-        documentId: target.documentId,
-        sourceId: target.sourceId,
-      },
-    });
+    actions.push(favoriteAction(target, target.favorite));
     if (can.canWrite && confirmed && target.ownership === "HUB_MANAGED" && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") {
       actions.push({
         id: "document.duplicate",

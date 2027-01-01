@@ -27,9 +27,19 @@
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
 
+### Context menus
+
+Right-click a [search result](images/2027-01-01-contextual-actions/search-after.png), an article in **Insights**, a backlink or a document in **Graph**. You can preview it, open it in a new tab, copy its private link or change its favorite status. Archived results offer only the new tab and copy actions. You can also use **⋯** or focus the item and press `Shift+F10`. Press `Esc` to close the menu.
+
+- In the editor, right-click a block handle or a table row or column handle. A handle inside a selection of blocks acts on the whole selection.
+- Right-click a source row, the status of a link in **My shares**, or the author or time of a comment or reply. The available actions depend on your permissions and the item's current state.
+- The browser menu stays available on body text, inline links, images and text fields.
+
 ### Images in editable notes
 
 Drag an image into the editor. A line shows where the image will go. Release it to upload and insert it there. You can also place the cursor in a paragraph and paste a screenshot or choose **Insert image** from **⋯ (Document actions)**. In focus mode, use the image button on the toolbar.
+
+Hover over an image or tap it, then open [**⋯ (Image actions)**](images/2027-01-01-contextual-actions/image-after.png) to replace it, edit its alt text or remove it from the note. Each action affects only that occurrence, even if the same image appears elsewhere.
 
 Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 

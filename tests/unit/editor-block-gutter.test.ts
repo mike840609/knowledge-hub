@@ -764,6 +764,19 @@ it("pointer over the text shows the controls", async () => {
   expect(gutterToolbar().style.top).toBe("100px");
 });
 
+it("keeps the keyboard target from Alt+F10 through Tab even if the pointer previews another row", async () => {
+  const { view, editor } = await open();
+  const add = button("Add block below");
+  expect(document.activeElement).toBe(add);
+  await move(view, 25, 190);
+  add.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+  const grip = button("Move block");
+  grip.focus();
+  grip.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  menuItem("Duplicate").click();
+  expect(editor.getMarkdown()).toBe("First\n\nFirst\n\nSecond\n\nThird\n");
+});
+
 it("typing hides them until the pointer moves", async () => {
   const { view } = await openWide();
   await move(view, 300);

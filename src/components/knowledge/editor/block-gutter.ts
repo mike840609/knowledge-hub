@@ -6,7 +6,7 @@ import { HeadingSlugger } from "@/shared/markdown/heading-slug";
 import { isBlockId } from "@/shared/markdown/remark-block-links";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
-import { matchesShortcut } from "@/lib/shortcut-keys";
+import { isContextMenuKey, matchesShortcut } from "@/lib/shortcut-keys";
 import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
@@ -571,6 +571,14 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         searchField.focus();
         return true;
       };
+      function openActions(showGrip: boolean) {
+        renderMain();
+        closeSearch();
+        menu.hidden = false;
+        grip.setAttribute("aria-expanded", "true");
+        position(undefined, showGrip);
+        focusFirst();
+      }
       // The phone bar's "Block actions" button: its 44px target replaces the gutter's controls, which
       // are not drawn on a coarse pointer because they covered the first characters of every line.
       const openActionsAtCaret = () => {
@@ -578,15 +586,20 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         active = selectedBlock();
         if (active === null) return false;
         blockElement(active)?.scrollIntoView?.({ block: "nearest" });
-        renderMain();
-        closeSearch();
-        menu.hidden = false;
-        grip.setAttribute("aria-expanded", "true");
-        position(undefined, false);
-        focusFirst();
+        openActions(false);
         return true;
       };
       dom.addEventListener("kh:block-actions", openActionsAtCaret);
+      // While Add has focus the mouse can still choose a different grip,
+      // including one outside the selected range. Keyboard activation and
+      // Tab into the grip continue from the block that received focus.
+      let addTarget: number | null = null;
+      add.addEventListener("focus", () => { addTarget = active; });
+      add.addEventListener("keydown", event => {
+        if (addTarget === null || !["Tab", "Enter", " "].includes(event.key)) return;
+        cancelAnimationFrame(frame); frame = 0;
+        if (active !== addTarget) { active = addTarget; position(); }
+      });
       focusControls = () => {
         if (!view.editable || usesTouch()) return false;
         cancelAnimationFrame(frame); frame = 0;
@@ -623,7 +636,9 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       }
       const showHoveredBlock = () => {
         frame = 0;
-        if (destroyed || dragging || popupOpen() || !view.editable || held || typed) return;
+        // The focused grip owns its keyboard menu. A closed menu item or
+        // the neighbouring Add button must not pin the pointer's target.
+        if (destroyed || dragging || popupOpen() || document.activeElement === grip || !view.editable || held || typed) return;
         const rect = dom.getBoundingClientRect();
         // Layout may change after mousemove, before the frame and before ResizeObserver notices.
         if (!inHoverTrigger(lastX, rect)) {
@@ -637,7 +652,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const moved = event.clientX !== lastX || event.clientY !== lastY;
         lastX = event.clientX; lastY = event.clientY;
         if (typed && moved) typed = false;
-        if (dragging || popupOpen() || !view.editable) return;
+        if (dragging || popupOpen() || document.activeElement === grip || !view.editable) return;
         if (held || typed || !inHoverTrigger(lastX, dom.getBoundingClientRect())) {
           if (!controlsHaveFocus()) hide();
           return;
@@ -722,11 +737,16 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         // Shift-click: the range runs from the chosen block (or the caret's) to this one; the menu stays shut (2026-11-26 spec).
         if (event.shiftKey && active !== null && !onBodyParagraph() && view.editable && extendRangeTo(view, active, true)) { closeMenu(); view.focus(); return; }
         if (!menu.hidden) { closeMenu(); return; }
-        renderMain();
-        closeSearch(); menu.hidden = false; grip.setAttribute("aria-expanded", "true"); position();
-        focusFirst();
+        openActions(!usesTouch());
       });
+      const openGripMenu = (event: MouseEvent | KeyboardEvent) => {
+        if (event.defaultPrevented || !view.editable || view.composing || dragging || active === null) return;
+        event.preventDefault();
+        openActions(event.type === "keydown" || !usesTouch());
+      };
+      grip.addEventListener("contextmenu", openGripMenu);
       grip.addEventListener("keydown", event => {
+        if (isContextMenuKey(event)) return openGripMenu(event);
         if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); moveBy(event.key === "ArrowUp" ? -1 : 1); }
       });
       menu.addEventListener("keydown", event => {
@@ -842,7 +862,16 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
       return { update(_view, previous) {
         if (dragging && view.state.doc !== dragging.doc) cancelDrag();
         if (!view.editable) { cancelDrag(); hide(); return; }
-        if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) active = selectedBlock();
+        if (!view.state.doc.eq(previous.doc) || !view.state.selection.eq(previous.selection)) {
+          // Uploads and other transactions can finish while a menu is open on a
+          // different block from the caret. Never retarget a visible command.
+          const open = popupOpen();
+          const restore = open && controlsHaveFocus();
+          if (open) closeMenu();
+          active = selectedBlock();
+          addTarget = null;
+          if (restore) view.focus();
+        }
         if (!toolbar.hidden || !menu.hidden || (usesTouch() && view.hasFocus())) position();
       }, destroy() {
         dismissTransfer?.();

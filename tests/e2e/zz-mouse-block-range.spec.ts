@@ -116,6 +116,22 @@ test.describe("a block range chosen with the mouse", () => {
     await expect(surface.locator(".ProseMirror-selectednode")).toHaveCount(0);
   });
 
+  test("the grip context menu duplicates the full range only when the grip belongs to it", async ({ page }) => {
+    const { surface } = await openNote(page, "Alpha\n\nBeta\n\nGamma\n\nDelta\n");
+    const release = await dragFromMargin(page, surface, "Beta", "Gamma");
+    await release();
+    await expect(surface.locator(".kh-block-in-range")).toHaveCount(2);
+    const duplicateAt = async (text: string) => {
+      await surface.getByText(text, { exact: true }).first().hover();
+      await page.getByRole("button", { name: "Move block" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: /Duplicate/ }).click();
+    };
+    await duplicateAt("Beta");
+    await expect(surface.locator("p")).toHaveText(["Alpha", "Beta", "Gamma", "Beta", "Gamma", "Delta"]);
+    await duplicateAt("Delta");
+    await expect(surface.locator("p")).toHaveText(["Alpha", "Beta", "Gamma", "Beta", "Gamma", "Delta", "Delta"]);
+  });
+
   test("Shift-click on a grip extends the chosen block into a range", async ({ page }) => {
     const { surface, documentId } = await openNote(page, "Alpha\n\nBeta\n\nGamma\n\nDelta\n");
     await surface.getByText("Alpha", { exact: true }).click();

@@ -3,11 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SourceList } from "@/components/sources/source-list";
+import { SourceLifecycleActions } from "@/components/sources/source-lifecycle-actions";
 import type { runFolderImport } from "@/components/imports/folder-import-form";
 import type { SourceListItemModel } from "@/server/source-read";
 
 const state = vi.hoisted(() => ({ canImport: true, confirmed: true, supported: true, remembered: true, handleAvailable: true, push: vi.fn(), run: vi.fn<typeof runFolderImport>(async () => "preview-1") }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(window.location.search), useRouter: () => ({ push: state.push }) }));
+vi.mock("@/components/ui/toast", () => ({ useToast: () => vi.fn() }));
 vi.mock("@/components/shell/use-workspace-authorization", () => ({ useWorkspaceAuthorization: () => ({ confirmed: state.confirmed, access: { workspace: { id: "ws", lifecycleState: "ACTIVE" }, actions: { canImport: state.canImport } } }) }));
 vi.mock("@/components/imports/folder-handle-store", () => ({
   isDirectoryPickerSupported: () => state.supported,
@@ -273,4 +275,56 @@ it("shows scanning, upload counts, preview preparation, and the required Apply s
   expect(container.querySelector('li [role="status"]')?.textContent).toContain("Analyzing 6,000 Markdown files and building the preview");
   await act(async () => resolve("preview-1"));
   expect(container.querySelector('li [role="status"]')?.textContent).toContain("select Apply");
+});
+
+async function sourceMenu(id: string) {
+  const link = container.querySelector<HTMLAnchorElement>(`a[data-list-row][href="/w/ws/sources/${id}"]`)!;
+  await act(async () => { link.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 })); });
+  return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+}
+
+it("checks only the remembered folder on the row whose context menu is used", async () => {
+  await render();
+  const menu = await sourceMenu("two");
+  const check = menu.find(item => item.textContent === "Check for changes");
+  expect(check).toBeDefined();
+  await act(async () => check!.click());
+  expect(state.run).toHaveBeenCalledTimes(1);
+  expect(state.run).toHaveBeenCalledWith(expect.objectContaining({ target: expect.objectContaining({ sourceId: "two" }), limits }));
+  expect(state.push).toHaveBeenCalledWith("/w/ws/sources/imports/preview-1");
+});
+
+it.each(["canImport", "confirmed"] as const)("limits the menu to the source address when %s is false", async gate => {
+  state[gate] = false;
+  await render();
+  const menu = await sourceMenu("one");
+  expect(menu.map(item => item.textContent)).toEqual(["Open in new tab", "Copy source link"]);
+  expect(state.run).not.toHaveBeenCalled();
+});
+
+it("discards the old archive confirmation if source management access changes", async () => {
+  await render();
+  const menu = await sourceMenu("one");
+  await act(async () => menu.find(item => item.textContent === "Archive source")!.click());
+  expect(document.querySelector('[role="alertdialog"]')).not.toBeNull();
+  state.canImport = false;
+  await render();
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  state.canImport = true;
+  await render();
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+});
+
+it("never turns an open archive confirmation into a restore after a refresh", async () => {
+  const show = (status: "ACTIVE" | "ARCHIVED") => act(async () => root.render(
+    <SourceLifecycleActions workspaceId="ws" sourceId="one" sourceName="Source one" status={status} />
+  ));
+  await show("ACTIVE");
+  await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Source actions"]')!.click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Archive source")!.click());
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain("Archive Source one?");
+  await show("ARCHIVED");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+  await show("ACTIVE");
+  expect(document.querySelector('[role="alertdialog"]')).toBeNull();
 });

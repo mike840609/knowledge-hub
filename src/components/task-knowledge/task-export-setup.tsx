@@ -140,8 +140,9 @@ export function TaskExportSetup({ workspaceId, bindings, diagram, skills, docume
     setLabel("");
     setError(null);
   }
-  // The first binding's setup line stays in its step until the reader leaves; later ones show above the list.
-  const stepped = bindings.length === 0 || (issued !== null && bindings.length === 1);
+  // While the second binding is being added, the server may still list only
+  // the first. Keep the setup line and its copy feedback in the same layout.
+  const stepped = bindings.length === 0 || (bindings.length === 1 && issued?.bindingId === bindings[0].bindingId);
 
   async function act(work: () => Promise<void>) {
     if (busy) return;

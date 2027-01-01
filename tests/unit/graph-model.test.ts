@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
+import { adjacency, describeGraph, edgePaths, edgeSegments, estimateLabelWidth, graphCardPosition, graphTargetGroups, LABEL_LIMIT, matchesQuery, nodeLabel, openingHeight, packGraph, placeGraph, QUIET_ABOVE, selectVisibleLabels, toGraphViewData, unpackGraph } from "@/components/knowledge/graph-model";
 import { layoutGraph } from "@/lib/graph/layout";
 import type { GraphEdge, GraphNode } from "@/modules/knowledge/domain/link-graph";
 
@@ -11,11 +11,38 @@ describe("toGraphViewData", () => {
   const edges: GraphEdge[] = [{ from: "a", to: "b", count: 1 }, { from: "a", to: "unresolved:w:x", count: 2 }];
   const data = toGraphViewData({ workspaceId: "w1", nodes, edges, sourceNames: new Map([["s1", "Notes"], ["s2", "Vault"]]) });
 
+  it("shares a menu across consecutive documents while preserving the order of create links", () => {
+    const [a, b, missing] = data.nodes;
+    const c = { ...a, id: "c" };
+    const groups = graphTargetGroups([a, b, missing, c]);
+    expect(groups).toEqual([
+      { resolved: true, nodes: [a, b], start: 0 },
+      { resolved: false, nodes: [missing], start: 2 },
+      { resolved: true, nodes: [c], start: 3 },
+    ]);
+    expect(graphTargetGroups([])).toEqual([]);
+  });
+
   it("lays every node out and keeps them in the order it was given", () => {
     expect(data.nodes.map((node) => node.id)).toEqual(["a", "b", "unresolved:w:x"]);
     expect(data.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y) && node.radius > 0)).toBe(true);
     expect(data.width).toBeGreaterThan(0);
     expect(data.height).toBeGreaterThan(0);
+  });
+
+  it("places the card button away from nearby nodes and inside the drawing", () => {
+    const [a, b, c] = data.nodes;
+    const anchor = { ...a, x: 0, y: 0, radius: 5 };
+    const right = { ...b, x: 78, y: -45, radius: 5 };
+    const left = { ...c, x: -78, y: -45, radius: 5 };
+    const frame = { x: 200, y: 150, width: 400, height: 300, scale: 1 };
+    const card = { width: 200, height: 60, buttonWidth: 24, inset: 10 };
+    expect(graphCardPosition(anchor, [anchor], frame, card)).toMatchObject({ below: false, reverse: false });
+    expect(graphCardPosition(anchor, [anchor, right], frame, card)).toMatchObject({ below: false, reverse: true });
+    expect(graphCardPosition(anchor, [right, left], frame, card)).toMatchObject({ below: true, reverse: false });
+    const corner = graphCardPosition(anchor, [anchor], { ...frame, x: 395, y: 15 }, card);
+    expect(corner.below).toBe(true);
+    expect(corner.left + card.width / 2).toBeLessThanOrEqual(frame.width);
   });
 
   it("opens a document at its own page, and gives a target that is not there no page at all", () => {
@@ -25,6 +52,7 @@ describe("toGraphViewData", () => {
   });
 
   it("names the source of a document, and none for an unresolved target", () => {
+    expect(data.nodes.map((node) => node.sourceId)).toEqual(["s1", "s2", null]);
     expect(data.nodes.map((node) => node.sourceName)).toEqual(["Notes", "Vault", null]);
   });
 
@@ -60,7 +88,7 @@ describe("a graph on its way to the browser", () => {
   it("can be described first and laid out later, and is then the same drawing", () => {
     const described = describeGraph(input);
     expect(described.nodes[0]).toEqual({
-      id: "a", kind: "DOCUMENT", title: "Alpha", href: "/w/w1/knowledge/s1/a", createHref: null, sourceName: "Notes", inDegree: 1, outDegree: 1,
+      id: "a", kind: "DOCUMENT", title: "Alpha", href: "/w/w1/knowledge/s1/a", createHref: null, sourceId: "s1", sourceName: "Notes", inDegree: 1, outDegree: 1,
     });
     expect(placeGraph(described, layoutGraph(described.nodes, described.edges))).toEqual(toGraphViewData(input));
   });

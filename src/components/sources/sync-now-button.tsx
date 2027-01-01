@@ -24,7 +24,14 @@ type RememberedMeta = NonNullable<ReturnType<typeof getRememberedFolderMeta>>;
  * caller may import, and a folder is remembered for this source. The existing
  * "Update from folder" link keeps its own gate and is untouched.
  */
-export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compact = false }: { workspaceId: string; sourceId: string; sourceName?: string; limits?: FolderImportClientLimits; compact?: boolean }): React.JSX.Element | null {
+type SyncProps = { workspaceId: string; sourceId: string; sourceName?: string; limits?: FolderImportClientLimits; compact?: boolean };
+
+export function SyncNowButton(props: SyncProps) {
+  return useSyncNowButton(props)?.button ?? null;
+}
+
+/** The row menu and inline button share one in-flight check and its cancellation control. */
+export function useSyncNowButton({ workspaceId, sourceId, sourceName, limits, compact = false }: SyncProps) {
   const router = useRouter();
   const { access, confirmed } = useWorkspaceAuthorization();
   const allowed = confirmed && access.actions.canImport;
@@ -68,7 +75,7 @@ export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compa
   const [failed, setFailed] = useState(false);
 
   async function handleSync(): Promise<void> {
-    if (activeImportRef.current) return;
+    if (!allowedRef.current || activeImportRef.current) return;
     const controller = new AbortController();
     activeImportRef.current = controller;
     setBusy(true);
@@ -121,7 +128,7 @@ export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compa
   if (!meta) return null;
 
   const updateHref = workspacePath(workspaceId, `/sources/${sourceId}/update`);
-  return (
+  const button = (
     <span className={compact ? "contents" : "flex flex-wrap items-center gap-2"}>
       <Tooltip label={compact ? `Check for changes — scan ${meta.rootName}, then preview changes before Apply` : `Check for changes - re-scan ${meta.rootName}`}>
         <Button type="button" variant={compact ? "ghost" : "soft"} className={compact ? "group hover:!bg-kh-bg-selected hover:!text-kh-selected-text focus-visible:!bg-kh-bg-selected focus-visible:!text-kh-selected-text" : undefined} icon={compact} disabled={busy} aria-label={compact ? (sourceName ? `Check for changes: ${sourceName}` : "Check for changes") : undefined} onClick={() => void handleSync()}>
@@ -150,4 +157,5 @@ export function SyncNowButton({ workspaceId, sourceId, sourceName, limits, compa
       ) : null}
     </span>
   );
+  return { button, check: handleSync, busy };
 }

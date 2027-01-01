@@ -1,5 +1,5 @@
 import type { DocumentLinkView } from "@/modules/knowledge/application/knowledge-link-service";
-import { DocumentRowLink } from "./document-row-link";
+import { DocumentListLink } from "@/components/actions/document-actions";
 import { documentPath } from "./rendered-links";
 import { LinkIndexNote } from "./link-index-note";
 
@@ -20,19 +20,19 @@ export function BacklinksFooter({ view }: { view: DocumentLinkView }) {
           </h2>
           <ul className="-mx-2 mt-2 space-y-0.5">
             {view.backlinks.map((backlink) => (
-              <li key={backlink.documentId}>
-                <DocumentRowLink
-                  href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
-                  className="block rounded-md px-2 py-2 hover:bg-kh-bg-hover kh-focus-ring"
-                >
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate text-body font-medium text-kh-text">{backlink.title}</span>
-                    <span className="shrink-0 text-caption text-kh-text-muted">{backlink.sourceName}</span>
-                    {backlink.count > 1 ? <span className="shrink-0 text-caption text-kh-text-muted">×{backlink.count}</span> : null}
-                  </span>
-                  {backlink.context ? <span className="mt-0.5 block truncate text-body-sm text-kh-text-muted">{backlink.context}</span> : null}
-                </DocumentRowLink>
-              </li>
+              <DocumentListLink
+                key={backlink.documentId}
+                documentId={backlink.documentId} sourceId={backlink.sourceId} title={backlink.title}
+                href={documentPath(view.workspaceId, backlink.sourceId, backlink.documentId)}
+                className="block rounded-md px-2 py-2 kh-focus-ring"
+              >
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate text-body font-medium text-kh-text">{backlink.title}</span>
+                  <span className="shrink-0 text-caption text-kh-text-muted">{backlink.sourceName}</span>
+                  {backlink.count > 1 ? <span className="shrink-0 text-caption text-kh-text-muted">×{backlink.count}</span> : null}
+                </span>
+                {backlink.context ? <span className="mt-0.5 block truncate text-body-sm text-kh-text-muted">{backlink.context}</span> : null}
+              </DocumentListLink>
             ))}
           </ul>
           {hidden > 0 ? <p className="mt-2 text-caption text-kh-text-muted">and {hidden} more</p> : null}

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { onDemand } from "@/lib/on-demand";
-import { PEEK_REQUEST_EVENT, type PeekRequest } from "./peek-request";
+import { PEEK_REQUEST_EVENT, type PeekOpener, type PeekRequest } from "./peek-request";
 import { useIsWide } from "./use-is-wide";
 
 const PeekPane = onDemand(() => import("./peek-pane").then(module => module.PeekPane));
@@ -25,8 +25,8 @@ export function PeekHost({ children }: { children: ReactNode }) {
   const [expanding, setExpanding] = useState<{ from: string; to: string; grown: boolean } | null>(null);
   // Closing slides the pane out to the right before it goes; focus then returns to what opened it.
   const [leaving, setLeaving] = useState(false);
-  const opener = useRef<HTMLElement | null>(null);
-  const lastFocus = useRef<HTMLElement | null>(null);
+  const opener = useRef<PeekOpener | null>(null);
+  const lastFocus = useRef<PeekOpener | null>(null);
   const close = useCallback(() => {
     setRequest(null);
     setExpanding(null);
@@ -50,6 +50,12 @@ export function PeekHost({ children }: { children: ReactNode }) {
   }, [close]);
 
   const contentRef = useRef<HTMLDivElement>(null);
+
+  // Switching to the narrow layout unmounts the pane, cancelling its exit
+  // animation. Finish the close instead of reopening the same request as a dialog.
+  useLayoutEffect(() => {
+    if (leaving && !isWide) finishLeaving();
+  }, [leaving, isWide, finishLeaving]);
 
   // Splitting the page can wrap every result above the opener onto another
   // line, moving the very row being read out of view. Only undo our own scroll.
@@ -90,7 +96,11 @@ export function PeekHost({ children }: { children: ReactNode }) {
     const open = (event: Event) => {
       const detail = (event as CustomEvent<Partial<PeekRequest>>).detail;
       if (typeof detail?.documentId === "string" && typeof detail?.sourceId === "string") {
-        const trigger = detail.opener instanceof HTMLElement ? detail.opener : undefined;
+        const source = detail.opener;
+        const control = source instanceof HTMLElement || (typeof SVGAElement !== "undefined" && source instanceof SVGAElement) ? source : undefined;
+        // Following another document from within the preview replaces its contents.
+        // Return to the original external control, not a link about to disappear.
+        const trigger = control?.closest('[data-testid="side-peek"]') ? opener.current ?? undefined : control;
         setRequest({ documentId: detail.documentId, sourceId: detail.sourceId, opener: trigger });
         setLeaving(false);
         // The row the menu was opened on is what Close returns to. The menu still holds focus here, and
@@ -133,7 +143,7 @@ export function PeekHost({ children }: { children: ReactNode }) {
           </div>
         ) : null}
       </div>
-      {request && !isWide ? (
+      {request && !isWide && !leaving ? (
         <PeekDialog
           request={request}
           onOpenChange={(next) => {

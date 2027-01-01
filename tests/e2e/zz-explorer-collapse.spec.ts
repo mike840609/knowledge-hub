@@ -1,4 +1,4 @@
-import { expect, test as base } from "./fixtures/test";
+import { expect, test as base, type Locator } from "./fixtures/test";
 import { personalWorkspaceId } from "./fixtures/my-space";
 import { phase3Origin } from "./fixtures/phase3-identities";
 import { createReviewDocument } from "./fixtures/document-review";
@@ -170,13 +170,22 @@ test("the sidebar shortcut moves focus to the rail and retains the Knowledge fil
   await expect(filter).toHaveValue(sidebarNote.title);
 });
 
+// In a populated workspace the tree renders only the visible rows. The
+// fixture's new folder sits at the end of Notes and has no active page yet.
+async function showNewFolder(tree: Locator) {
+  const notes = tree.getByRole("button", { name: "Notes", exact: true });
+  if (await notes.getAttribute("aria-expanded") === "false") await notes.click();
+  const list = tree.locator(`[id="${await notes.getAttribute("aria-controls")}"]`).getByRole("tree");
+  await expect(list).toHaveAttribute("aria-busy", "false", ROUND_TRIP);
+  await list.evaluate(element => element.scrollIntoView({ block: "end" }));
+}
+
 test("the same Knowledge tree and folder state follow navigation across workspace pages", async ({ page, sidebarNote }) => {
   await page.setViewportSize({ width: 1512, height: 900 });
   const workspace = `/w/${sidebarNote.workspaceId}`;
   await page.goto(`${workspace}/home`);
   const tree = page.getByRole("navigation", { name: "Document tree", exact: true });
-  const notes = tree.getByRole("button", { name: "Notes", exact: true });
-  if (await notes.getAttribute("aria-expanded") === "false") await notes.click();
+  await showNewFolder(tree);
   const folder = tree.getByRole("treeitem", { name: sidebarNote.folderName, exact: true });
   const toggleFolder = folder.getByRole("button", { name: sidebarNote.folderName, exact: true });
   const noteRow = folder.getByRole("treeitem", { name: sidebarNote.title, exact: true });
@@ -253,8 +262,7 @@ test("the phone uses one Menu for primary navigation and Knowledge", async ({ pa
   await expect(menu.getByRole("navigation", { name: "Primary", exact: true }).getByRole("link", { name: "Home", exact: true })).toBeVisible();
   await expect(menu.getByRole("navigation", { name: "Document tree", exact: true })).toBeVisible();
   await expect(menu.getByRole("button", { name: /^(Collapse|Expand) navigation$/ })).toHaveCount(0);
-  const notes = tree.getByRole("button", { name: "Notes", exact: true });
-  if (await notes.getAttribute("aria-expanded") === "false") await notes.click();
+  await showNewFolder(tree);
   const note = tree.getByRole("link", { name: sidebarNote.title, exact: true });
 
   // Modified clicks behave like links: no same-page navigation, and the

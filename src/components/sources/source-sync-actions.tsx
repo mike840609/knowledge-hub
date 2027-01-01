@@ -1,20 +1,16 @@
 "use client";
 
 import { workspacePath } from "@/lib/hub-paths";
-import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { FolderUp } from "lucide-react";
 import { WorkspaceImportLink } from "@/components/shell/workspace-import-link";
-import { SyncNowButton } from "@/components/sources/sync-now-button";
+import { useSyncNowButton } from "@/components/sources/sync-now-button";
 import { Tooltip } from "@/components/ui/tooltip";
-import {
-  getRememberedFolderMeta,
-  isDirectoryPickerSupported,
-} from "@/components/imports/folder-handle-store";
 import { buttonClasses } from "@/components/ui/button";
 
 import type { FolderImportClientLimits } from "@/components/imports/folder-import-form";
 
-type RememberedMeta = NonNullable<ReturnType<typeof getRememberedFolderMeta>>;
+export type FolderCheck = { check: () => Promise<void>; busy: boolean };
 
 /**
  * Pairs the "Update from folder" link with the one-click Sync now button.
@@ -30,6 +26,7 @@ export function SourceSyncActions({
   limits,
   sourceName,
   compact = false,
+  renderRow,
 }: {
   workspaceId: string;
   sourceId: string;
@@ -37,20 +34,11 @@ export function SourceSyncActions({
   sourceName?: string;
   /** List rows offer one action: sync the remembered folder, or pick one. */
   compact?: boolean;
+  renderRow?: (remembered: FolderCheck | null) => ReactNode;
 }): React.JSX.Element {
-  const [meta, setMeta] = useState<RememberedMeta | null>(null);
-  const [pickerSupported, setPickerSupported] = useState(false);
-  useEffect(() => {
-    setPickerSupported(isDirectoryPickerSupported());
-    try {
-      setMeta(getRememberedFolderMeta(sourceId));
-    } catch {
-      setMeta(null);
-    }
-  }, [sourceId]);
-  const hasMemory = pickerSupported && meta !== null;
+  const sync = useSyncNowButton({ workspaceId, sourceId, sourceName, limits, compact });
   const updateHref = workspacePath(workspaceId, `/sources/${sourceId}/update`);
-  if (!compact && !hasMemory) return (
+  if (!compact && !sync) return (
     <WorkspaceImportLink href={updateHref} className={buttonClasses({ variant: "primary" })}>
       <FolderUp size={15} aria-hidden="true" />
       Update from folder
@@ -58,8 +46,8 @@ export function SourceSyncActions({
   );
   return (
     <>
-      <SyncNowButton workspaceId={workspaceId} sourceId={sourceId} sourceName={sourceName} limits={limits} compact={compact} />
-      {!compact || !hasMemory ? (
+      {sync?.button}
+      {!compact || !sync ? (
         <Tooltip label={compact ? "Choose a folder to sync — preview changes before Apply" : "Update from folder - pick a different folder"}>
           <WorkspaceImportLink
             href={updateHref}
@@ -70,6 +58,7 @@ export function SourceSyncActions({
           </WorkspaceImportLink>
         </Tooltip>
       ) : null}
+      {renderRow?.(sync)}
     </>
   );
 }

@@ -14,10 +14,62 @@ export type GraphNodeView = {
   href: string | null;
   /** For a target nothing answers to, where the reader may make the document it names; `null` when they may not, or when no title could be the answer. */
   createHref: string | null;
+  sourceId: string | null;
   sourceName: string | null;
   inDegree: number;
   outDegree: number;
 };
+
+export function graphDocument(node: GraphNodeView | undefined) {
+  return node?.kind === "DOCUMENT" && node.sourceId && node.href
+    ? { documentId: node.id, sourceId: node.sourceId, href: node.href }
+    : null;
+}
+
+/** Only documents get a context trigger. Contiguous runs keep the original
+ * drawing, keyboard and table order, including the links to create a page. */
+export function graphTargetGroups(nodes: readonly GraphViewNode[]) {
+  const groups: { resolved: boolean; nodes: GraphViewNode[]; start: number }[] = [];
+  nodes.forEach((node, start) => {
+    const resolved = graphDocument(node) !== null;
+    const previous = groups.at(-1);
+    if (previous?.resolved === resolved) previous.nodes.push(node);
+    else groups.push({ resolved, nodes: [node], start });
+  });
+  return groups;
+}
+
+/** Only the button intercepts clicks. Try the opposite end of the card,
+ * then the other side of the node, before covering a neighbouring dot. */
+export function graphCardPosition(
+  anchor: GraphViewNode,
+  nodes: readonly GraphViewNode[],
+  frame: { x: number; y: number; width: number; height: number; scale: number },
+  card: { width: number; height: number; buttonWidth: number; inset: number },
+) {
+  const { x, y, width, height, scale } = frame;
+  const margin = Math.min(width / 2, card.width / 2 + 4);
+  const left = Math.min(Math.max(x, margin), width - margin);
+  const reach = anchor.radius * scale + 10;
+  const preferBelow = y - reach < card.height && y < height / 2;
+  const half = card.buttonWidth / 2;
+  const offset = card.width / 2 - card.inset - half;
+  for (const below of [preferBelow, !preferBelow]) {
+    const top = below ? y + reach : y - reach;
+    if (below ? top + card.height > height : top < card.height) continue;
+    const buttonY = top + (below ? 1 : -1) * card.height / 2;
+    for (const reverse of [false, true]) {
+      const buttonX = left + (reverse ? -offset : offset);
+      const blocked = half && nodes.some(node => {
+        const limit = node.radius * scale + half + 2;
+        return Math.abs(buttonX - x - (node.x - anchor.x) * scale) < limit &&
+          Math.abs(buttonY - y - (node.y - anchor.y) * scale) < limit;
+      });
+      if (!blocked) return { left, top, below, reverse };
+    }
+  }
+  return { left, top: preferBelow ? y + reach : y - reach, below: preferBelow, reverse: false };
+}
 
 export type GraphViewEdge = Pick<GraphEdge, "from" | "to">;
 
@@ -52,6 +104,7 @@ export function describeGraph(input: GraphInput): GraphDescription {
       title: node.title,
       href: node.kind === "DOCUMENT" && node.sourceId ? documentPath(input.workspaceId, node.sourceId, node.id) : null,
       createHref: node.kind === "UNRESOLVED" ? input.createHref?.(node) ?? null : null,
+      sourceId: node.sourceId,
       sourceName: node.sourceId ? input.sourceNames.get(node.sourceId) ?? null : null,
       inDegree: node.inDegree,
       outDegree: node.outDegree,

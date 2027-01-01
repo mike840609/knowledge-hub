@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { AgentContextBuilder } from "@/components/knowledge/agent-context-builder";
@@ -41,6 +42,36 @@ it("preselects the neighbourhood and says how much of it", async () => {
     await act(async () => root.render(<AgentContextBuilder key="alone" workspaceId="ws" documents={documents} initialDocumentIds={["a"]} nearby={{ selected: 1, total: 1 }} />));
     expect(host.textContent).not.toContain("nearby document");
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it.each([true, false])("reveals the selection after filtering only if still focused (focus retained=%s)", async keepFocus => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  const documents = [{ documentId: "a", sourceId: "s", title: "Note", sourceName: "Wiki", sourcePath: null }];
+  try {
+    await act(async () => root.render(<AgentContextBuilder workspaceId="ws" documents={documents} initialDocumentIds={["a"]} />));
+    const query = host.querySelector<HTMLInputElement>("#context-search")!;
+    const list = host.querySelector('[aria-label="Documents for Agent"]')!;
+    const view = [...host.querySelectorAll("button")].find(button => button.textContent?.startsWith("View selected"))!;
+    const heading = host.querySelector<HTMLHeadingElement>('aside[aria-label="Selected documents"] h2')!;
+    const rowsWhenScrolled: number[] = [];
+    heading.scrollIntoView = () => { rowsWhenScrolled.push(list.childElementCount); };
+    await act(async () => {
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(query, "No matches");
+        query.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      expect(list.getAttribute("aria-busy")).toBe("true");
+      view.click();
+      if (!keepFocus) query.focus();
+    });
+    expect(document.activeElement).toBe(keepFocus ? heading : query);
+    expect(rowsWhenScrolled).toEqual(keepFocus ? [0] : []);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
 });
 
 it("navigates selectable boxes from the query and skips disabled rows at the limit", async () => {

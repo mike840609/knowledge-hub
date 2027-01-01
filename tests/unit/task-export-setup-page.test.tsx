@@ -33,10 +33,17 @@ const slots = { diagram: createElement("figure", { "data-slot": "diagram" }), sk
 const render = (bindings: typeof binding[]) => act(() => root.render(createElement(TaskExportSetup, { workspaceId: "w1", bindings, ...slots })));
 
 async function issueToken() {
-  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId: "b1", token: "khx_secret" }), { status: 201 })));
   render([]);
+  await submitBinding(binding);
+}
+
+async function submitBinding({ bindingId, label }: typeof binding) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId, token: "khx_secret" }), { status: 201 })));
   const input = container.querySelector("input")!;
-  await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "work laptop"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, label);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
   await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 }
 
@@ -255,6 +262,19 @@ describe("the Task export setup page", () => {
       expect(container.querySelector("form")).toBeNull();
       expect(document.activeElement).toBe(named("Add a machine"));
     });
+    it("keeps the second machine's copy result when the refreshed binding list arrives", async () => {
+      const second = { ...binding, bindingId: "b2", label: "second machine" };
+      vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => {}) } });
+      await open();
+      await submitBinding(second);
+      const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy setup line"]')!;
+      await act(async () => { copy.click(); });
+      expect(container.textContent).toContain("Copied");
+      render([binding, second]);
+      expect(container.textContent).toContain("Copied");
+      expect(copy.isConnected).toBe(true);
+    });
+
     it("does not take the focus, or offer Cancel, where the form is the first step of the page", () => {
       render([]);
       expect(document.activeElement).toBe(document.body);
@@ -263,11 +283,7 @@ describe("the Task export setup page", () => {
   });
 
   it("keeps the first binding's setup line in its step after the page refreshes with that binding", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ bindingId: "b1", token: "khx_secret" }), { status: 201 })));
-    render([]);
-    const input = container.querySelector("input")!;
-    await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "work laptop"); input.dispatchEvent(new Event("input", { bubbles: true })); });
-    await act(async () => { container.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+    await issueToken();
     render([binding]);
     expect(container.querySelector("ol > li pre")!.textContent).toContain("--token khx_••••••••cret");
   });

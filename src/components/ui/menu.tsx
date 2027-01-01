@@ -3,7 +3,8 @@
 import { ContextMenu as BaseContextMenu } from "@base-ui-components/react/context-menu";
 import { Menu as BaseMenu } from "@base-ui-components/react/menu";
 import { Check, ChevronRight } from "lucide-react";
-import type { ComponentProps, ReactNode } from "react";
+import { useRef, type ComponentProps, type ReactNode } from "react";
+import { isContextMenuKey } from "@/lib/shortcut-keys";
 
 /**
  * Menus, built on the same library that already owns Dialog, Tabs and Button.
@@ -32,7 +33,36 @@ export const menuRowClasses =
   "kh-control flex min-h-8 w-full cursor-default select-none items-center gap-2 rounded-md px-2 text-body text-kh-text outline-none " +
   "data-[highlighted]:bg-kh-bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-50";
 
-export const MenuRoot = BaseMenu.Root;
+/** Escape under a stationary pointer can be followed by a second close
+ * (mouseleave) during the exit animation. Base UI then skips returning
+ * focus. Keep the original trigger unless focus has moved elsewhere. */
+export function MenuRoot<Payload = unknown>({ onOpenChange, onOpenChangeComplete, ...props }: BaseMenu.Root.Props<Payload>) {
+  const escape = useRef<{ trigger: HTMLElement; popup: Element | null } | null>(null);
+  return (
+    <BaseMenu.Root {...props}
+      onOpenChange={(open, details) => {
+        onOpenChange?.(open, details);
+        if (details.isCanceled || (!open && details.reason === "trigger-hover")) return;
+        const { trigger, event } = details;
+        escape.current = !open && details.reason === "escape-key" && trigger instanceof HTMLElement
+          ? { trigger, popup: event.target instanceof Element ? event.target.closest('[role="menu"]') : null }
+          : null;
+      }}
+      onOpenChangeComplete={open => {
+        if (!open && escape.current) {
+          const { trigger, popup } = escape.current;
+          escape.current = null;
+          const doc = trigger.ownerDocument;
+          if (trigger.isConnected && (doc.activeElement === doc.body || popup?.contains(doc.activeElement))) {
+            trigger.focus({ preventScroll: true });
+          }
+        }
+        onOpenChangeComplete?.(open);
+      }}
+    />
+  );
+}
+export const createMenuHandle = BaseMenu.createHandle;
 export const MenuTrigger = BaseMenu.Trigger;
 export const MenuGroup = BaseMenu.Group;
 export const MenuSub = BaseMenu.SubmenuRoot;
@@ -72,7 +102,25 @@ export function MenuItem({ className = "", ...props }: ComponentProps<typeof Bas
  * rather than a `contextmenu` listener of our own.
  */
 export const ContextMenuRoot = BaseContextMenu.Root;
-export const ContextMenuTrigger = BaseContextMenu.Trigger;
+
+/** Some browsers send only keydown for Shift+F10 and the menu key.
+ * Give Base UI the same target it would receive on right-click, including
+ * the specific link within a table or SVG. Ignore events from portals. */
+export function ContextMenuTrigger({ onKeyDown, ...props }: ComponentProps<typeof BaseContextMenu.Trigger>) {
+  return <BaseContextMenu.Trigger {...props} onKeyDown={event => {
+    onKeyDown?.(event);
+    const target = event.target;
+    if (event.defaultPrevented || !isContextMenuKey(event.nativeEvent) ||
+        !(target instanceof Element) || !event.currentTarget.contains(target)) return;
+    const rect = target.getBoundingClientRect();
+    const menu = new MouseEvent("contextmenu", {
+      bubbles: true, cancelable: true, button: 2,
+      clientX: rect.left + rect.width / 2, clientY: rect.bottom,
+    });
+    // Suppress the native follow-up only if a menu handled this event.
+    if (!target.dispatchEvent(menu)) event.preventDefault();
+  }} />;
+}
 
 export function ContextMenuContent({
   children,

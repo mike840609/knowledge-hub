@@ -14,7 +14,8 @@ import { useEffect, useRef, useState } from "react";
 import { reviewRequest } from "./review-request";
 import Link from "next/link";
 import { Copy, Database, Folder, MoreHorizontal, Search } from "lucide-react";
-import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
+import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
+import { ContextMenuContent, ContextMenuRoot, ContextMenuTrigger, MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { buttonClasses } from "@/components/ui/button";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
@@ -35,9 +36,42 @@ import type { ManagedShareLink, ShareManagementQuery, ShareManagementStatus } fr
 const labels: Record<ShareManagementStatus, string> = { active: "Active", expired: "Expired", revoked: "Revoked", unavailable: "Unavailable" };
 /** What a holder is given: a named share opens through the sign-in-aware route. */
 const sharePath = (item: ManagedShareLink) => shareAddress(item.path, item.audience);
+
+function shareStatus(item: ManagedShareLink, revoked: ReadonlySet<string>, now: number): ShareManagementStatus {
+  if (revoked.has(item.id)) return "revoked";
+  if (item.status === "active" && item.expiresAt && item.expiresAt.getTime() <= now) return "expired";
+  return item.status;
+}
+
+/** One timer for the entire page, including menus that are already open. */
+function useShareClock(items: readonly ManagedShareLink[]) {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const deadlines = items.flatMap(item => item.status === "active" && item.expiresAt ? [item.expiresAt.getTime()] : []);
+    if (!deadlines.length) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function refresh() {
+      clearTimeout(timer);
+      const time = Date.now();
+      setNow(time);
+      const next = Math.min(...deadlines.filter(expiry => expiry > time));
+      if (Number.isFinite(next)) timer = setTimeout(refresh, Math.min(next - time, 2_147_483_647));
+    }
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [items]);
+  return now;
+}
+
 export type ShareManagementModel = { query: ShareManagementQuery; items: ManagedShareLink[]; hasNext: boolean };
 export function ShareManagementView({ workspaceId, model, filterError, hasDocuments = true, discussionsUnread = 0 }: { workspaceId: string; model: ShareManagementModel; filterError?: string; hasDocuments?: boolean; discussionsUnread?: number }) {
   const router = useRouter(), toast = useToast();
+  const { confirmed, access } = useWorkspaceAuthorization();
+  const canManage = confirmed && access.workspace.id === workspaceId && access.workspace.type === "PERSONAL" && access.isPersonalOwner;
   const [origin, setOrigin] = useState("");
   const [status, setStatus] = useState<string>(model.query.status);
   const filterForm = useRef<HTMLFormElement>(null);
@@ -46,6 +80,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [revoked, setRevoked] = useState<Set<string>>(new Set());
+  const now = useShareClock(model.items);
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const [details, setDetails] = useState<string | null>(null);
   const [manualCopy, setManualCopy] = useState<{ id: string } | null>(null);
@@ -81,12 +116,18 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
   }, [manualCopy]);
   // Comments are new on the link they came through, never on another link of the same document.
   const unreadByLink = new Map(unreadCounts.map(count => [count.shareLinkId, count]));
-  const confirmedItem = model.items.find(item => item.id === confirming);
+  const confirmedItem = canManage
+    ? model.items.find(item => item.id === confirming && item.status !== "revoked" && !revoked.has(item.id))
+    : undefined;
+  useEffect(() => {
+    if (!confirmedItem) setConfirming(null);
+    if (!canManage) setManualCopy(null);
+  }, [confirmedItem, canManage]);
   const filtered = !!model.query.q || model.query.status !== "all" || model.query.page > 1;
   const href = (page: number) => workspacePath(workspaceId, `/shares?${new URLSearchParams({ q: model.query.q, status: model.query.status, page: String(page) })}`);
   async function revoke(id: string) {
-    if (pending.current) return;
-    const revokedKind = model.items.find(item => item.id === id)?.kind.toLowerCase() ?? "document";
+    if (pending.current || confirmedItem?.id !== id) return;
+    const revokedKind = confirmedItem.kind.toLowerCase();
     pending.current = true; setBusy(id); setError(null);
     try {
       await governanceRequest<null>(`/api/share-links/${id}/revoke`, "POST");
@@ -98,6 +139,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     finally { pending.current = false; setBusy(null); }
   }
   async function copy(item: ManagedShareLink) {
+    if (!canManage || shareStatus(item, revoked, Date.now()) !== "active" || pending.current) return;
     if (await writeLinkToClipboard(sharePath(item))) { toast({ message: "Link copied." }); setError(null); }
     else { setDetails(item.id); setManualCopy({ id: item.id }); setError({ code: "COPY_FAILED", message: "Clipboard unavailable. The link is selected; copy it manually." }); }
   }
@@ -121,7 +163,7 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
     {model.items.length > 0 ? <div aria-hidden="true" className="mt-4 hidden grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] items-center gap-3 border-b border-kh-border px-3 py-2 text-caption text-kh-text-muted md:grid"><span>Shared item / link</span><span>Status</span><span>Expires</span><span className="text-right">Views</span><span /></div> : null}
     <ul aria-label="Share links" onKeyDown={navigateListRows} className="mt-4 space-y-2 md:mt-0 md:space-y-0">
       {model.items.map(item => {
-        const status = revoked.has(item.id) ? "revoked" : item.status;
+        const status = shareStatus(item, revoked, now);
         const folder = item.kind === "FOLDER";
         const source = item.kind === "SOURCE";
         // Spoken names say "folder", so a document and a folder of one name are told apart.
@@ -130,42 +172,49 @@ export function ShareManagementView({ workspaceId, model, filterError, hasDocume
         const actionLabel = `Share actions for ${linkName}`;
         const notice = unreadByLink.get(item.id);
         const ItemLink = item.kind === "DOCUMENT" ? DocumentRowLink : Link;
+        const menuItems = <>
+          {canManage && status === "active" && <MenuItem disabled={busy !== null} onClick={() => void copy(item)}>Copy share link</MenuItem>}
+          <MenuItem disabled={busy !== null} onClick={() => {
+            setManualCopy(null);
+            setDetails(current => current === item.id ? null : item.id);
+          }}>{details === item.id ? "Hide details" : "Show details"}</MenuItem>
+          {canManage && status !== "revoked" && <MenuItem disabled={busy !== null} onClick={() => setConfirming(item.id)}>Revoke</MenuItem>}
+        </>;
         return <li key={item.id} className="group rounded-md border border-kh-border bg-kh-bg p-3 hover:bg-kh-bg-hover focus-within:bg-kh-bg-hover md:rounded-none md:border-x-0 md:border-t-0 md:py-0.5">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] md:gap-y-0">
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-2">
-                <ItemLink data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? workspacePath(workspaceId, `/knowledge/${item.sourceId}`) : `${documentPath(workspaceId, item.sourceId, item.documentId)}?includeArchived=true`}>
-                  {source ? <><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Source </span></> : folder ? <><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Folder </span></> : null}
-                  <span className="min-w-0 truncate">{item.title}</span>
-                </ItemLink>
-                {notice ? <DocumentRowLink
-                  href={ownerDiscussionPath(workspaceId, item.sourceId, notice.documentId, notice.latestThreadId, notice.includeArchived)}
-                  aria-label={`Open ${notice.unreadCount} unread comments for ${named}`}
-                  className="kh-focus-ring shrink-0 rounded-full bg-kh-bg-selected px-2 py-0.5 text-caption font-semibold text-kh-selected-text hover:bg-kh-highlight"
-                >{notice.unreadCount} new</DocumentRowLink> : null}
+          <ContextMenuRoot>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_6rem_7rem_4rem_6rem] md:gap-y-0">
+              <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-2">
+                  <ItemLink data-list-row className="kh-focus-ring flex min-w-0 flex-1 items-center gap-1.5 rounded-md text-body font-medium text-kh-text hover:text-kh-link" href={item.kind !== "DOCUMENT" ? workspacePath(workspaceId, `/knowledge/${item.sourceId}`) : `${documentPath(workspaceId, item.sourceId, item.documentId)}?includeArchived=true`}>
+                    {source ? <><Database size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Source </span></> : folder ? <><Folder size={15} aria-hidden="true" className="shrink-0 text-kh-text-muted" /><span className="sr-only">Folder </span></> : null}
+                    <span className="min-w-0 truncate">{item.title}</span>
+                  </ItemLink>
+                  {notice ? <DocumentRowLink
+                    href={ownerDiscussionPath(workspaceId, item.sourceId, notice.documentId, notice.latestThreadId, notice.includeArchived)}
+                    aria-label={`Open ${notice.unreadCount} unread comments for ${named}`}
+                    className="kh-focus-ring shrink-0 rounded-full bg-kh-bg-selected px-2 py-0.5 text-caption font-semibold text-kh-selected-text hover:bg-kh-highlight"
+                  >{notice.unreadCount} new</DocumentRowLink> : null}
+                </div>
+                <ContextMenuTrigger render={<p />} className="truncate text-caption text-kh-text-muted" title={`${source ? "" : `${item.sourceName} · `}${item.label ?? "Untitled link"}`}>{!source && <>{item.sourceName} · </>}{item.label ?? "Untitled link"}{item.recipientCount === null ? "" : ` · ${peopleCount(item.recipientCount)}`}</ContextMenuTrigger>
               </div>
-              <p className="truncate text-caption text-kh-text-muted" title={`${source ? "" : `${item.sourceName} · `}${item.label ?? "Untitled link"}`}>{!source && <>{item.sourceName} · </>}{item.label ?? "Untitled link"}{item.recipientCount === null ? "" : ` · ${peopleCount(item.recipientCount)}`}</p>
+              <ContextMenuTrigger render={<span />} className="row-start-2 text-caption text-kh-text-muted md:row-auto"><Status kind={status === "active" ? "active" : "none"}>{labels[status]}</Status></ContextMenuTrigger>
+              <ContextMenuTrigger render={<span />} className="col-span-2 text-caption text-kh-text-muted md:col-span-1"><span className="md:sr-only">Expires </span>{item.expiresAt ? <Timestamp value={item.expiresAt} variant="date" /> : "No expiry"}</ContextMenuTrigger>
+              <ContextMenuTrigger render={<span />} title={item.kind !== "DOCUMENT" ? "Documents opened through this link" : undefined} className="col-start-2 row-start-2 whitespace-nowrap text-right text-caption tabular-nums text-kh-text-muted md:col-auto md:row-auto">{item.totalViews.toLocaleString()}<span className="md:sr-only"> {item.totalViews === 1 ? "view" : "views"}</span></ContextMenuTrigger>
+              <ContextMenuTrigger className="col-start-2 row-start-1 flex items-center gap-1 justify-self-end md:col-auto md:row-auto">
+                {canManage && status === "active" ? <Button variant="ghost" size="sm" icon aria-label={`Copy share link for ${linkName}`} disabled={busy !== null} onClick={() => void copy(item)}><Copy size={15} aria-hidden="true" /></Button> : null}
+                <MenuRoot>
+                  <MenuTrigger aria-label={actionLabel} disabled={busy !== null} className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "kh-row-action" })}><MoreHorizontal size={15} aria-hidden="true" /></MenuTrigger>
+                  <MenuContent align="end" className="min-w-40">{menuItems}</MenuContent>
+                </MenuRoot>
+              </ContextMenuTrigger>
             </div>
-            <span className="row-start-2 text-caption text-kh-text-muted md:row-auto"><Status kind={status === "active" ? "active" : "none"}>{labels[status]}</Status></span>
-            <span className="col-span-2 text-caption text-kh-text-muted md:col-span-1"><span className="md:sr-only">Expires </span>{item.expiresAt ? <Timestamp value={item.expiresAt} variant="date" /> : "No expiry"}</span>
-            <span title={item.kind !== "DOCUMENT" ? "Documents opened through this link" : undefined} className="col-start-2 row-start-2 whitespace-nowrap text-right text-caption tabular-nums text-kh-text-muted md:col-auto md:row-auto">{item.totalViews.toLocaleString()}<span className="md:sr-only"> {item.totalViews === 1 ? "view" : "views"}</span></span>
-            <div className="col-start-2 row-start-1 flex items-center gap-1 justify-self-end md:col-auto md:row-auto">
-              {status === "active" ? <Button variant="ghost" size="sm" icon aria-label={`Copy share link for ${linkName}`} disabled={busy !== null} onClick={() => void copy(item)}><Copy size={15} aria-hidden="true" /></Button> : null}
-              <MenuRoot>
-                <MenuTrigger aria-label={actionLabel} disabled={busy !== null} className={buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "kh-row-action" })}><MoreHorizontal size={15} aria-hidden="true" /></MenuTrigger>
-                <MenuContent align="end" className="min-w-40">
-                  {status === "active" ? <MenuItem onClick={() => void copy(item)}>Copy share link</MenuItem> : null}
-                  <MenuItem onClick={() => { setManualCopy(null); setDetails(current => current === item.id ? null : item.id); }}>{details === item.id ? "Hide details" : "Show details"}</MenuItem>
-                  {status !== "revoked" ? <MenuItem onClick={() => setConfirming(item.id)}>Revoke</MenuItem> : null}
-                </MenuContent>
-              </MenuRoot>
-            </div>
-          </div>
+            <ContextMenuContent>{menuItems}</ContextMenuContent>
+          </ContextMenuRoot>
           {details === item.id ? <div className="mt-3 space-y-2 border-t border-kh-border pt-3">
             <p className="break-words text-caption text-kh-text-muted">{!source && <>{item.sourceName} · </>}{item.label ?? "Untitled link"}{item.recipientCount === null ? "" : ` · ${peopleCount(item.recipientCount)}`}</p>
             <p className="text-caption text-kh-text-muted">Created <Timestamp value={item.createdAt} /> · {item.expiresAt ? <>Expires <Timestamp value={item.expiresAt} /></> : "No expiry"}{item.lastViewedAt ? <> · Last viewed <Timestamp value={item.lastViewedAt} /></> : " · Not viewed yet"}</p>
             {status === "unavailable" ? <p className="text-caption text-kh-text-muted">Sharing is paused. Restoring the {source ? "source" : folder ? "folder or its source" : "document or its source"} may reactivate this link until expiry. Revoke it to end sharing permanently.</p> : null}
-            {status === "active" ? <div ref={field => { if (field) fields.current.set(item.id, field); else fields.current.delete(item.id); }}><Input readOnly size="sm" aria-label={`Share URL for ${linkName}`} value={`${origin}${sharePath(item)}`} onFocus={event => event.currentTarget.select()} /></div> : null}
+            {canManage && status === "active" ? <div ref={field => { if (field) fields.current.set(item.id, field); else fields.current.delete(item.id); }}><Input readOnly size="sm" aria-label={`Share URL for ${linkName}`} value={`${origin}${sharePath(item)}`} onFocus={event => event.currentTarget.select()} /></div> : null}
           </div> : null}
 
         </li>;

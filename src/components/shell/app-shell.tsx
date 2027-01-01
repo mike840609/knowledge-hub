@@ -8,6 +8,7 @@ import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import type { SourceView } from "@/modules/knowledge/application/knowledge-query-service";
 import type { WorkspaceShellModel } from "@/server/knowledge-read";
 import { NAV_TOGGLE_SHORTCUT } from "@/components/actions/action-registry";
+import { DocumentActionsProvider } from "@/components/actions/document-actions";
 import { PeekHost } from "@/components/knowledge/peek-host";
 import { PEEK_REQUEST_EVENT } from "@/components/knowledge/peek-request";
 import { plainClick } from "@/components/knowledge/typing-ahead";
@@ -284,7 +285,7 @@ function ShellContent({ model, sources, children }: ShellProps) {
                   <WorkspaceSidebarContent model={model} knowledgeSlot={setDesktopKnowledgeSlot} compact={compact} inboxUnread={compact ? inboxUnread : undefined} id={desktopNavId} />
                   {compact ? null : <NavWidthHandle navId={desktopNavId} />}
                 </aside>
-                {authorization.revoked ? content : <PeekHost>{content}</PeekHost>}
+                {authorization.revoked ? content : <DocumentActionsProvider workspaceId={workspaceId}><PeekHost>{content}</PeekHost></DocumentActionsProvider>}
               </div>
               <Drawer
                 id={drawerId}

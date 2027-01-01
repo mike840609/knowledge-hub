@@ -5,10 +5,12 @@
  */
 export const PEEK_REQUEST_EVENT = "kh:request-peek";
 
+export type PeekOpener = HTMLElement | SVGAElement;
+
 export type PeekRequest = {
   documentId: string;
   sourceId: string;
-  opener?: HTMLElement;
+  opener?: PeekOpener;
 };
 
 export function requestPeek(request: PeekRequest): void {
