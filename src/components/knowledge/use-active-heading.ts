@@ -18,6 +18,7 @@ function* editorHeadings(root: ParentNode) {
     let label = heading;
     if (heading.querySelector("img, [data-kh-wiki-raw]")) {
       label = heading.cloneNode(true) as HTMLElement;
+      for (const caption of label.querySelectorAll("[data-kh-caption-text]")) caption.remove();
       for (const image of label.querySelectorAll("img")) image.replaceWith(image.alt);
       for (const wiki of label.querySelectorAll("[data-kh-wiki-raw]")) wiki.replaceWith(wiki.getAttribute("data-kh-wiki-raw")!);
     }
