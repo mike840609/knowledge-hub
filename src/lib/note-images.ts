@@ -3,6 +3,16 @@ export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const IMAGE_FORMAT_HINT = "Choose a still PNG, JPEG or WebP image up to 4 MiB and 24 megapixels.";
 
+/**
+ * What a writer can choose where the browser can prepare a picture first (image upload design). The endpoint's limits
+ * above stay what they are. The ceilings are for the tab: a decoded picture takes four bytes a pixel.
+ */
+export const MAX_IMAGE_PIXELS = 24_000_000;
+export const MAX_SOURCE_BYTES = 50 * 1024 * 1024;
+export const MAX_SOURCE_PIXELS = 120_000_000;
+/** Before Safari 16.4 and Firefox 105 a browser lacks these, and sends a picture as it is. */
+export const canPrepareImages = () => typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
+
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
 export type InsertImages = (images: readonly NoteImage[]) => boolean;
