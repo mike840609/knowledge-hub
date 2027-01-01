@@ -1,4 +1,4 @@
-import type { AssetStorage, ImageReferenceRepository } from "@/modules/knowledge/ports/asset-storage";
+import type { AssetStorage, ImageCopy, ImageReferenceRepository } from "@/modules/knowledge/ports/asset-storage";
 import { DomainError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { affectedRows, type QueryConnection, type DbRow } from "./shared";
@@ -10,7 +10,20 @@ export class MariaDbAssetStorage implements AssetStorage {
     await this.connection.query("INSERT INTO knowledge_asset_blobs (asset_id, data) VALUES (?, ?)", [assetId, Buffer.from(bytes)]);
   }
 
-  async get(assetId: string): Promise<Uint8Array | null> {
+  async putCopies(assetId: string, copies: readonly ImageCopy[]): Promise<void> {
+    for (const { width, height, bytes } of copies) {
+      await this.connection.query(
+        `INSERT INTO knowledge_asset_copies (asset_id, width, height, size_bytes, data) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE asset_id = asset_id`, [assetId, width, height, bytes.byteLength, Buffer.from(bytes)],
+      );
+    }
+  }
+
+  async get(assetId: string, width?: number): Promise<Uint8Array | null> {
+    if (width !== undefined) {
+      const copies = await this.connection.query<{ data: Buffer }[]>("SELECT data FROM knowledge_asset_copies WHERE asset_id = ? AND width = ?", [assetId, width]);
+      if (copies[0]) return copies[0].data;
+    }
     const rows = await this.connection.query<{ data: Buffer }[]>("SELECT data FROM knowledge_asset_blobs WHERE asset_id = ?", [assetId]);
     return rows[0]?.data ?? null;
   }
@@ -50,6 +63,10 @@ export class MariaDbImageReferences implements ImageReferenceRepository {
             "INSERT INTO knowledge_asset_blobs (asset_id, data) SELECT ?, data FROM knowledge_asset_blobs WHERE asset_id = ?", [id, row.id],
           );
           if (!affectedRows(result)) throw new DomainError("ASSET_NOT_FOUND", "Image unavailable.");
+          await this.connection.query(
+            `INSERT INTO knowledge_asset_copies (asset_id, width, height, size_bytes, data)
+             SELECT ?, width, height, size_bytes, data FROM knowledge_asset_copies WHERE asset_id = ?`, [id, row.id],
+          );
           copied.set(row.source_path_hash, id);
         }
         replacements.set(row.id, id);

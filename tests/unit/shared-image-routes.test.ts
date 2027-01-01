@@ -31,7 +31,7 @@ beforeEach(() => {
 it("the public route never supplies an identity, including with an existing session or a forged viewer", async () => {
   const response = await get(anonymous, `?d=${urlCode(documentId)}&viewerId=${viewer}`, urlCode(token));
   expect(mocks.establishTrustedCaller).not.toHaveBeenCalled();
-  expect(mocks.readSharedImage).toHaveBeenCalledWith(token, assetId, documentId, null);
+  expect(mocks.readSharedImage).toHaveBeenCalledWith(token, assetId, documentId, null, undefined);
   expect(response.headers.get("Content-Type")).toBe("image/webp");
   expect(response.headers.get("Cache-Control")).toBe("private, no-store");
   expect(response.headers.get("Cross-Origin-Resource-Policy")).toBe("same-origin");
@@ -41,7 +41,7 @@ it("the public route never supplies an identity, including with an existing sess
 it("the Hub route uses the signed-in viewer and rechecks access on every request", async () => {
   const forged = `?viewerId=${documentId}`;
   expect((await get(signedIn, forged)).status).toBe(200);
-  expect(mocks.readSharedImage).toHaveBeenCalledWith(token, assetId, undefined, viewer);
+  expect(mocks.readSharedImage).toHaveBeenCalledWith(token, assetId, undefined, viewer, undefined);
   mocks.readSharedImage.mockRejectedValue(new ShareLinkNotFoundError());
   const removed = await get(signedIn, forged);
   expect(removed.status).toBe(404);
@@ -62,4 +62,19 @@ it.each([
 it.each(["?d=", "?d=invalid", `?d=${documentId}&d=${urlCode(documentId)}`])("refuses invalid or repeated selection %s before looking up the link", async query => {
   for (const route of [anonymous, signedIn]) expect((await get(route, query)).status).toBe(404);
   expect(mocks.readSharedImage).not.toHaveBeenCalled();
+});
+
+it("passes one exactly written size on, and asks for the original for anything else", async () => {
+  for (const route of [anonymous, signedIn]) {
+    const person = route === anonymous ? null : viewer;
+    mocks.readSharedImage.mockClear();
+    await get(route, `?d=${urlCode(documentId)}&w=320`);
+    expect(mocks.readSharedImage).toHaveBeenLastCalledWith(token, assetId, documentId, person, 320);
+    for (const query of ["?w=321", "?w=0320", "?w=", "?w=320&w=320", "?w=320&w=99999"]) {
+      const response = await get(route, query);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+      expect(mocks.readSharedImage).toHaveBeenLastCalledWith(token, assetId, undefined, person, undefined);
+    }
+  }
 });

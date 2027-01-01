@@ -5,6 +5,7 @@ import { requireHubManagedSource } from "@/modules/knowledge/application/interna
 import { assertActiveFolderAncestry } from "@/modules/knowledge/application/tree-validation";
 import { assertDocumentUnlocked } from "@/modules/knowledge/domain/document-lock";
 import { DocumentArchivedError, DocumentNotFoundError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
+import type { ImageCopy } from "@/modules/knowledge/ports/asset-storage";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
@@ -12,7 +13,7 @@ import type { SourceRepositories, SourceUnitOfWork } from "../ports/unit-of-work
 import { ensureDefaultHubSource } from "./ensure-default-hub-source";
 
 type Destination = { workspaceId: string; documentId?: string; parentId?: string };
-type NormalizedImage = { bytes: Uint8Array; width: number; height: number };
+type NormalizedImage = { bytes: Uint8Array; width: number; height: number; copies?: readonly ImageCopy[] };
 const notFound = () => new DomainError("ASSET_NOT_FOUND", "Image unavailable.");
 
 /** Lock the same Source → Workspace → Document chain as a revision write. */
@@ -53,7 +54,7 @@ export class NoteImageService {
       await lockWorkspaceForMutation(r, caller, workspaceId, "content-write");
       return null;
     });
-    const { bytes, width, height } = await decode();
+    const { bytes, width, height, copies = [] } = await decode();
     const sourceId = existing ?? await ensureDefaultHubSource(this.uow, caller, workspaceId);
     const contentHash = createHash("sha256").update(bytes).digest("hex");
     const uploadedBy = caller.identity.id;
@@ -73,12 +74,13 @@ export class NoteImageService {
         });
         await r.assetStorage.put(id, bytes);
       }
+      await r.assetStorage.putCopies(id, copies);
       return { id, url: `/api/assets/${id}`, width, height, sizeBytes: bytes.byteLength };
     });
   }
 
-  /** The owner can read retained history and their own unpublished uploads. */
-  async read(caller: CallerContext, assetId: string): Promise<Uint8Array> {
+  /** The owner can read retained history and their own unpublished uploads. A width is a choice of size, never of access. */
+  async read(caller: CallerContext, assetId: string, width?: number): Promise<Uint8Array> {
     if (!isUuid(assetId)) throw notFound();
     return this.uow.run(async r => {
       const asset = await r.assets.findById(assetId);
@@ -87,7 +89,7 @@ export class NoteImageService {
       if (!source || source.ownership !== "HUB_MANAGED") throw notFound();
       await r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId);
       if (asset.uploadedBy !== caller.identity.id && !await r.imageReferences.hasSavedReference(assetId)) throw notFound();
-      const bytes = await r.assetStorage.get(assetId);
+      const bytes = await r.assetStorage.get(assetId, width);
       if (!bytes) throw notFound();
       return bytes;
     }, { readOnlySnapshot: true });

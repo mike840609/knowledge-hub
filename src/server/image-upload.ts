@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/note-images";
 import { DomainError } from "@/shared/domain/errors";
+import { imageCopies } from "./image-copies";
 
 const invalidImage = () => new DomainError("INVALID_IMAGE", "Use a readable, still PNG, JPEG or WebP image up to 24 megapixels.");
 const tooLarge = () => new DomainError("IMAGE_TOO_LARGE", IMAGE_FORMAT_HINT);
@@ -58,7 +59,7 @@ export async function readImageUpload(request: Request) {
       .webp({ quality: 86 })
       .toBuffer({ resolveWithObject: true });
     if (data.byteLength > MAX_IMAGE_BYTES) throw tooLarge();
-    return { bytes: data, width: info.width, height: info.height };
+    return { bytes: data, width: info.width, height: info.height, copies: await imageCopies(data) };
   } catch (error) {
     if (error instanceof DomainError) throw error;
     throw invalidImage();

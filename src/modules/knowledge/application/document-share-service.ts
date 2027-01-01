@@ -533,7 +533,7 @@ export class DocumentShareService {
    * One image of the page being read. Only the trusted Hub reader supplies a viewer id.
    * Never count an image as a view or substitute another document if this one is gone.
    */
-  async readSharedImage(token: string, assetId: string, documentId?: string, viewerId?: string | null): Promise<Uint8Array> {
+  async readSharedImage(token: string, assetId: string, documentId?: string, viewerId?: string | null, width?: number): Promise<Uint8Array> {
     if (!isShareToken(token) || !isUuid(assetId) || (documentId !== undefined && !isUuid(documentId))) {
       throw new ShareLinkNotFoundError();
     }
@@ -542,7 +542,7 @@ export class DocumentShareService {
       if (!target.documentId || !await repositories.imageReferences.hasCurrentReference(assetId, target.documentId)) {
         throw new ShareLinkNotFoundError();
       }
-      const bytes = await repositories.assetStorage.get(assetId);
+      const bytes = await repositories.assetStorage.get(assetId, width);
       if (!bytes) throw new ShareLinkNotFoundError();
       return bytes;
     }, { readOnlySnapshot: true });

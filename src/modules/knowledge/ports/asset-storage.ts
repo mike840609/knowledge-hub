@@ -1,7 +1,13 @@
+/** A smaller version of a stored image. `width` is its real width. */
+export type ImageCopy = { width: number; height: number; bytes: Uint8Array };
+
 /** Opaque image bytes. Callers must check access before fetching them. */
 export interface AssetStorage {
   put(assetId: string, bytes: Uint8Array): Promise<void>;
-  get(assetId: string): Promise<Uint8Array | null>;
+  /** Kept beside the original. One that is there already stays. */
+  putCopies(assetId: string, copies: readonly ImageCopy[]): Promise<void>;
+  /** The copy of this width, or the original where none was asked for or kept. */
+  get(assetId: string, width?: number): Promise<Uint8Array | null>;
 }
 
 export interface ImageReferenceRepository {
