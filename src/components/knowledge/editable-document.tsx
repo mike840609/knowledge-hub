@@ -44,7 +44,7 @@ import { isListKey } from "@/lib/form-keys";
 import { moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
 import { UNTITLED } from "@/lib/untitled";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
-import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
+import { MARKDOWN_SOURCE_FIELD, pasteImageAddress } from "./markdown-source";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { countWords } from "@/shared/markdown/word-count";
@@ -1127,7 +1127,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       </Article>
       {(source || failed) && <textarea ref={sourceTextarea} aria-label="Markdown" value={content.markdown} disabled={!editable}
         spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Write in Markdown. Start with # to name the document."
-        onChange={event => applyMarkdown(event.target.value)} className={MARKDOWN_SOURCE_FIELD} />}
+        onChange={event => applyMarkdown(event.target.value)} onPaste={pasteImageAddress} className={MARKDOWN_SOURCE_FIELD} />}
     </div>
     {ready && !recovery && !failed && !source && !images.uploading && (importing || (editable && !content.markdown)) && (
       // One quiet list under the prompt. Pulled out by the buttons' padding, so their icons stand on the text's edge.

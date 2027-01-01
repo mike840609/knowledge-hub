@@ -39,14 +39,14 @@ A page reads the real width and height of the images its revision refers to, and
 - `sizes` is `auto` followed by a list. With `loading="lazy"`, Chromium measures the box the image really gets, which covers tables, a side pane and Full width. Browsers without `auto` skip that word and use the list: 812 px, or the viewport less its padding, times the image's own width setting. An image set to 50% therefore loads the size for half a column.
 - The list describes the standard column, so in a browser without `auto` an image on a Full width page can be softer than it could be. It is never drawn at the wrong size.
 - `src` stays the original. The viewer, Open original, selection copy and paste read it.
-- Right-click or a long press drops `srcset` from that image first, so that the browser's **Copy image address**, **Save image as** and **Open image in new tab** act on the original as they did.
+- Right-click or a long press drops `srcset` from that image first, so that the browser's **Copy image address**, **Save image as** and **Open image in new tab** act on the original as they did. Safari on a phone sends no such event, so its menu acts on the size on screen.
 
-A sized address could still arrive by another way (a drag, a phone's copy). Pasting one into the rendered editor or the Markdown field stores the canonical address. Code is left as it was written.
+A sized address can therefore still be copied, or dragged. Pasting one into the rendered editor or the Markdown field stores the canonical address. In the rendered editor code is left as it was written; the Markdown field does not know code from text, so there the whole paste loses the size.
 
 ### Not sized
 
 - The editor loads originals. Its size and alignment controls read the image's natural width, which `srcset` changes. A person's own unlocked page opens in the editor, so what is drawn while it loads is drawn with the original too, or the page would load both.
-- Quick previews, the Inbox and side peeks.
+- Quick previews and the Inbox. A side peek is the document page in a narrow pane, and is sized.
 
 ### Older images
 
@@ -128,7 +128,7 @@ Shared pages still download Markdown only, made in the reader's browser from wha
 Migration 043:
 
 - `knowledge_asset_copies` (`asset_id`, `width`, `height`, `size_bytes`, `data`), keyed by asset and width, cascading from the asset.
-- `knowledge_assets.last_used_at`, set to the time of the migration for existing uploads.
+- `knowledge_assets.last_used_at`, never empty, by default the time the row is written. Existing uploads get the time of the migration, and so do those the previous release stores while the two run side by side.
 - An index on `knowledge_assets (uploaded_by, created_at, id)` for the library's pages.
 
 Assets without `uploaded_by` belong to folder sync. No query here reads, counts or deletes them.

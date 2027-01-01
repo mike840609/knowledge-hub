@@ -19,6 +19,7 @@ import type { Mark, Node as ProseNode } from "@milkdown/kit/prose/model";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { buttonClasses } from "@/components/ui/button";
 import { fieldClasses } from "@/components/ui/field";
+import { withoutImageWidth } from "@/lib/image-sizes";
 import { blockKind, codeText, type BlockKind, type EditorBlock } from "./block-actions";
 import { TURN_OPTIONS, turnEntry } from "./block-gutter";
 import { blocksTouched, turnBlocks } from "./block-sequence";
@@ -647,7 +648,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
            * written, and a document link edited to another document address (`other.md#sec`) stays a document link.
            */
           function fieldHref(value: string): string {
-            const typed = value.trim();
+            const typed = withoutImageWidth(value.trim());
             if (!editingLink) return withScheme(typed);
             const original = String(editingLink.mark.attrs.href ?? "").trim();
             if (typed === original || (parseDocumentHref(original) && parseDocumentHref(typed))) return typed;

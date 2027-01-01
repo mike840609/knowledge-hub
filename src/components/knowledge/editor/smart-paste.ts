@@ -4,6 +4,7 @@ import { Plugin, TextSelection, type EditorState, type Transaction } from "@milk
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { shortDocumentId } from "@/lib/hub-paths";
+import { withoutImageWidth } from "@/lib/image-sizes";
 import { editorWorkspaceId, inPersonalEditor } from "./editor-location";
 import { isUuid } from "@/shared/ids/uuid";
 import { pastedUrl } from "./paste-url";
@@ -163,7 +164,7 @@ export const smartPaste = (markdown: RegExp) => $prose(() => new Plugin({
       if (!view.editable || view.composing || !data || !(selection instanceof TextSelection) || !selection.empty ||
           selection.$from.depth !== 1 || selection.$from.parent.type !== before.schema.nodes.paragraph ||
           (before.storedMarks ?? selection.$from.marks()).some(m => m.type.spec.code || m.type.name === "inlineCode")) return;
-      const text = data.getData("text/plain");
+      const text = withoutImageWidth(data.getData("text/plain"));
       const address = pastedUrl(text);
       if (!address && (data.getData("text/html") || data.getData("vscode-editor-data") || text.includes("\t") ||
           (!markdown.test(text) && !text.trim().includes("\n")))) return;

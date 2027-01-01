@@ -25,7 +25,7 @@ import { moveTitle, resolveAuthoredTitle } from "@/lib/authored-title";
 import { matchesInitial } from "@/lib/composer-output";
 import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
-import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
+import { MARKDOWN_SOURCE_FIELD, pasteImageAddress } from "./markdown-source";
 import { MAX_MARKDOWN_BYTES, markdownBytes } from "@/lib/markdown-limits";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
@@ -868,6 +868,7 @@ export function DocumentComposer({
             autoCapitalize="off"
             autoCorrect="off"
             onChange={(event) => applyMarkdown(event.target.value)}
+            onPaste={pasteImageAddress}
             className={MARKDOWN_SOURCE_FIELD}
           />
         </div>
