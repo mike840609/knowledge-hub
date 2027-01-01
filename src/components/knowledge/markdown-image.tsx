@@ -68,7 +68,8 @@ export function MarkdownImage({ src, alt, title, layout, size }: { src?: string;
       style={linked ? (size && !layout?.width ? { ...style, width: undefined } : style) : layout?.width ? { width: "100%" } : undefined}
       onContextMenu={size && showOriginal}
       onError={() => setFailed(true)} onLoad={event => setNaturalWidth(size?.width ?? event.currentTarget.naturalWidth)}
-      className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
+      // The `width` attribute counts the border of a border box, which would shrink every pixel of a screenshot a little.
+      className={`${linked ? "my-4 " : ""}h-auto ${size && !layout?.width ? "box-content max-w-[calc(100%-2px)]" : "max-w-full"} rounded-md border border-kh-border`} />
   );
   if (linked) return thumbnail;
   return (
