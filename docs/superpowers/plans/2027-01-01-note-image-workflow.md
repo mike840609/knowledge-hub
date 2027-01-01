@@ -36,4 +36,4 @@
 
 - [x] Update both feature guides and the design language. Inspect desktop and touch layouts and cross-browser behavior.
 - [x] Review the entire branch independently. Reproduce and fix material findings with regression tests.
-- [ ] Run type, lint, unit, integration, build, browser and project checks. Record verification.
+- [x] Run type, lint, unit, integration, build, browser and project checks. Record verification.
