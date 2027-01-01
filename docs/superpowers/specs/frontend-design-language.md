@@ -638,6 +638,13 @@ keeps that link and is not a button — one destination per image. A blocked or
 missing image is the placeholder it was, and opens nothing. No token was added;
 the dialog sits at `z-[90]`/`z-[100]`, above the page's other layers.
 
+In an editable note, hover or select an image to show two side grips and
+**Image actions**. Only the grips capture a resize gesture. Keep the browser's
+context menu on the image. The **Size and alignment** panel offers equivalent
+single-tap and keyboard controls. A percentage refers to the surrounding
+content column. The reader applies it to the thumbnail and keeps full-size
+zoom independent (see [image layout](2027-01-01-image-layout-design.md)).
+
 A table is shown whole, in the reader and in the editor alike (`.kh-markdown-table`).
 It never scrolls up and down in a box of its own: a reader sees every row without
 hunting for a hidden scrollbar (amended 2026-11-25; it was a 70vh box that scrolled

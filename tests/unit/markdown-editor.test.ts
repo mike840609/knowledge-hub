@@ -4,7 +4,10 @@ import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { undo } from "@milkdown/kit/prose/history";
 import { DOMParser as ProseDOMParser, DOMSerializer, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { MarkdownBase } from "@/components/knowledge/markdown-base";
 import { createMarkdownEditor, EditorParseError, parsedIntact, type EditorOptions, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { matchesInitial } from "@/lib/composer-output";
@@ -165,6 +168,72 @@ describe("parsedIntact", () => {
   });
 });
 
+describe("per-image layout", () => {
+  const layout = "<!-- kh-image width=60% align=center -->";
+
+  it("preserves the image, layout, surrounding link and wiki links across edits and clipboard", async () => {
+    const first = '![Plan](/a.png "April")' + layout;
+    const markdown = "Notes [[Guide]]\n\n[" + first + "](/plan)\n\n![Small](/a.png)\n";
+    const { root, editor } = await open(markdown);
+    const [plan, small] = root.querySelectorAll<HTMLImageElement>("img[data-kh-src]");
+    expect(plan.style.width).toBe("60%");
+    expect(plan.style.marginLeft).toBe("auto");
+    expect(plan.style.marginRight).toBe("auto");
+    expect(small.style.width).toBe("");
+    expect(plan.closest("a")?.getAttribute("href")).toBe("/plan");
+    const pasted = pastedImages(editor, copy(editor));
+    expect(pasted[0].attrs).toMatchObject({ src: "/a.png", alt: "Plan", title: "April", layout: "width=60% align=center" });
+    expect(pasted[1].attrs).toMatchObject({ src: "/a.png", title: "", layout: "" });
+    type(editor, "New ");
+    expect(editor.getMarkdown()).toBe("New " + markdown);
+    expect(extractDocumentLinks(editor.getMarkdown())).toEqual(extractDocumentLinks(markdown));
+  });
+
+  it("includes the metadata in source caret mapping and resolves image references", async () => {
+    const image = "![Plan][id]" + layout;
+    const markdown = image + "\n\n[id]: /a.png\n";
+    const { editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)));
+    expect(editor.sourceOffset(markdown)).toBe(image.length);
+    expect(editor.getMarkdown()).toBe("![Plan](/a.png)" + layout + "\n");
+  });
+
+  it("keeps neighboring layouts independent in tables, lists and toggles", async () => {
+    const pair = "![Plan](/a.png)" + layout + "![Map](/a.png)<!-- kh-image width=auto align=right -->";
+    const { editor, root } = await open("Intro\n\n| Photo |\n| - |\n| " + pair + " |\n\n- " + pair +
+      "\n\n<details open>\n<summary>Photos</summary>\n\n" + pair + "\n\n</details>\n");
+    type(editor, "New ");
+    expect(editor.getMarkdown().split(pair)).toHaveLength(4);
+    expect(root.querySelectorAll('img[data-kh-layout="width=60% align=center"]')).toHaveLength(3);
+    expect(root.querySelectorAll('img[data-kh-layout="width=auto align=right"]')).toHaveLength(3);
+  });
+
+  it("rejects a pasted style or malformed layout and continues blocking external URLs", async () => {
+    const { editor } = await open("![Plan](https://outside.test/x.png)" + layout + "\n");
+    const holder = copy(editor);
+    const img = holder.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("");
+    img.setAttribute("style", "width:90%;position:fixed");
+    img.setAttribute("data-kh-layout", "width=90% align=center;position:fixed");
+    expect(pastedImages(editor, holder)[0].attrs.layout).toBe("");
+  });
+
+  it("keeps layout and titles when pasting from the reader and rejects shared asset grants", async () => {
+    const { editor } = await open("Draft\n");
+    const src = "/api/assets/0199f000-0000-7000-8000-000000000011";
+    const markdown = '![Plan](' + src + ' "April")' + layout + "\n\n[![Map](" + src + ")" + layout + "](/map)";
+    const holder = document.createElement("div");
+    holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
+    expect(pastedImages(editor, holder).map(image => image.attrs)).toEqual([
+      { src, alt: "Plan", title: "April", layout: "width=60% align=center" },
+      { src, alt: "Map", title: "", layout: "width=60% align=center" },
+    ]);
+    holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown, sharedImages: { token: "shared" } }));
+    expect(pastedImages(editor, holder)).toEqual([]);
+  });
+});
+
 describe("images follow the reader's policy", () => {
   it("matches the reader's anchors for image headings and their duplicates", async () => {
     const { root } = await open("## Results ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)\n\n## Results Chart\n");
@@ -239,7 +308,7 @@ describe("images follow the reader's policy", () => {
     const holder = document.createElement("div");
     holder.innerHTML = '<p><img src="/plain.png" alt="a"></p>';
     const [image] = pastedImages(editor, holder);
-    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a" });
+    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "" });
   });
 
   it("keeps surrounding text when pasted HTML includes grant URLs and embedded images", async () => {

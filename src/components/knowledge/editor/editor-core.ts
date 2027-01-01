@@ -9,6 +9,7 @@ import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule 
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
+import type { Image } from "mdast";
 import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { sourceBounds, sourceCaret } from "./source-caret";
 import { mergeSelection } from "./merge-selection";
@@ -31,6 +32,7 @@ import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
+import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
@@ -68,6 +70,25 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
   if (!toDOM) return spec;
   return {
     ...spec,
+    attrs: { ...spec.attrs, layout: { default: "", validate: "string" } },
+    parseMarkdown: {
+      ...spec.parseMarkdown,
+      runner: (state, node, type) => {
+        const layout = parseImageLayout((node.data as Image["data"])?.hProperties?.["data-kh-layout"]);
+        state.addNode(type, {
+          src: node.url, alt: node.alt, title: node.title,
+          layout: layout ? imageLayoutValue(layout) : "",
+        });
+      },
+    },
+    toMarkdown: {
+      ...spec.toMarkdown,
+      runner: (state, node) => {
+        spec.toMarkdown.runner(state, node);
+        const layout = parseImageLayout(node.attrs.layout);
+        if (layout) state.addNode("html", undefined, imageLayoutComment(layout));
+      },
+    },
     parseDOM: [
       {
         tag: "img[src]",
@@ -78,14 +99,22 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
             return false;
           }
           const alt = dom.getAttribute("alt") || "";
-          return { src, alt, title: dom.getAttribute("title") || alt };
+          const layout = parseImageLayout(dom.getAttribute("data-kh-layout"));
+          return { src, alt, title: dom.getAttribute("title") ?? alt, layout: layout ? imageLayoutValue(layout) : "" };
         },
       },
     ],
     toDOM: (node) => {
       const [tag, attrs] = toDOM(node) as [string, Record<string, unknown>];
       const source = String(node.attrs.src ?? "");
-      return [tag, { ...attrs, src: allowImage(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) }];
+      const layout = parseImageLayout(node.attrs.layout);
+      const dom = { ...attrs, layout: null, src: allowImage(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) };
+      if (!layout) return [tag, dom];
+      const { display, width, marginLeft, marginRight } = imageLayoutStyle(layout);
+      return [tag, {
+        ...dom, "data-kh-layout": imageLayoutValue(layout),
+        style: `display:${display};width:${width};margin-left:${marginLeft};margin-right:${marginRight}`,
+      }];
     },
   };
 });
@@ -396,7 +425,14 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       configureEmptyQuoteStringify(ctx);
       // Milkdown also refuses Shift+Enter in a table, where a break could only be written as a space. Here it has a writing.
       ctx.set(hardbreakFilterNodes.key, ["code_block"]);
-      ctx.update(remarkPluginsCtx, (previous) => [...previous, { plugin: remarkBlockLinks, options: {} }, { plugin: resolveImageReferences, options: {} }, { plugin: fillNullImageTitles, options: {} }, { plugin: remarkCellBreaks, options: {} }] as typeof previous);
+      ctx.update(remarkPluginsCtx, (previous) => [
+        ...previous,
+        { plugin: remarkBlockLinks, options: {} },
+        { plugin: resolveImageReferences, options: {} },
+        { plugin: remarkImageLayout, options: {} },
+        { plugin: fillNullImageTitles, options: {} },
+        { plugin: remarkCellBreaks, options: {} },
+      ] as typeof previous);
       ctx.update(editorViewOptionsCtx, (previous) => ({
         ...previous,
         editable: () => editable,

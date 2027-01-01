@@ -3,7 +3,7 @@ import type { Definition, Image, RootContent } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
 import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
 import { analyze } from "./document-analysis";
-import { fallbackImageContext, type imageContext } from "./source-image-context";
+import { fallbackImageContext, imageRange, nearestImageEdge, type imageContext } from "./source-image-context";
 
 /**
  * The rendered editor can remove pasted Markdown images and keep nearby words.
@@ -52,16 +52,20 @@ function imagePosition(markdown: string, offset: number, previewBlocks?: RootCon
   let point = Math.max(0, offset - bom);
   const block = previewBlocks?.find(({ position }) =>
     position?.start.offset !== undefined && position.end.offset !== undefined && position.start.offset <= point && point <= position.end.offset);
-  if (source.includes("[") && (!previewBlocks || block)) visit(block ?? parseMarkdown(source), node => {
+  if (source.includes("[") && (!previewBlocks || block)) visit(block ?? parseMarkdown(source), (node, index, parent) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
-    if (start === undefined || end === undefined || point <= start || point >= end) return;
+    if (start === undefined || end === undefined || point <= start) return;
     // A drop on an existing picture snaps to the closer edge. A link's
     // label can hold a picture, but its destination and title cannot.
     if (node.type === "image" || node.type === "imageReference") {
-      point = point - start < end - point ? start : end;
+      const next = index === undefined ? undefined : parent?.children[index + 1];
+      const range = imageRange(start, end, next);
+      if (point >= range.end) return;
+      point = nearestImageEdge(range, point);
       return EXIT;
     }
+    if (point >= end) return;
     if (node.type === "definition" || ((node.type === "link" || node.type === "linkReference")
       && point > (node.children.at(-1)?.position?.end.offset ?? start + 1))) {
       point = -1;
@@ -199,7 +203,7 @@ export function sourceDropLine(field: HTMLTextAreaElement, point: ImageDropPoint
   if (!preview || preview.offset !== hit.offset) {
     const range = ranges.find(({ start, end }) => start < hit.offset && hit.offset < end);
     if (range && !range.image) return null;
-    const offset = !range ? hit.offset : hit.offset - range.start < range.end - hit.offset ? range.start : range.end;
+    const offset = range ? nearestImageEdge(range, hit.offset) : hit.offset;
     const { start, end } = previewWindow(text, offset, ranges);
     const sample = text.slice(start, end);
     if (!preview || preview.start !== start || preview.end !== end) {

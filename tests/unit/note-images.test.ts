@@ -59,6 +59,12 @@ describe("saved image references", () => {
   const second = "0199f000-0000-7000-8000-000000000012";
   const path = "/api/assets/" + first;
   const extractImageAssetIds = (markdown: string) => extractRevisionReferences(markdown).imageIds;
+  it("keeps per-occurrence layout across revision indexing and recovery", () => {
+    const markdown = '![Plan](' + path + ' "April")<!-- kh-image width=50% align=right -->\n\n[[Project]]';
+    expect(extractRevisionReferences(markdown)).toMatchObject({ imageIds: [first], links: [{ target: "Project" }] });
+    expect(remapRecoveredImages(markdown, new Map([[first, second]]))).toBe(markdown.replace(first, second));
+  });
+
   it("rewrites a recovered image destination without changing literal URLs or code", () => {
     const source = `\uFEFF![${path}](&#47;api/assets/${first} "${path}")\n\n` +
       `[link](${path}) \`![](${path})\`\n\n[unused]: ${path}`;

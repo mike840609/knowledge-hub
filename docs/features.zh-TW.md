@@ -39,7 +39,11 @@
 
 把圖片拖進編輯器，指示線會標出插入位置。放開後，圖片會自動上傳並插入內文。也可以把游標移到段落，貼上截圖，或從 **⋯（Document actions）** 選 **Insert image**。專注模式下，直接按工具列的圖片按鈕。
 
-將滑鼠移到圖片上或輕點圖片，再開啟 [**⋯（Image actions）**](images/2027-01-01-contextual-actions/image-after.png)，可以替換圖片、編輯替代文字或從筆記移除圖片。同一張圖片在文中出現多次時，只會改動這一處。
+將滑鼠移到圖片上，或在手機上輕點圖片，拖曳[左右任一側的把手](images/2027-01-01-image-layout/grips-zh.png)即可等比例縮放。放開後自動儲存，拖曳中按 Esc 可取消，完成後可用 Ctrl+Z（Mac 用 ⌘Z）復原。
+
+從 [**⋯（Image actions）→ Size and alignment**](images/2027-01-01-image-layout/panel-zh.png) 開啟預覽，用滑桿或預設值將寬度調整為內文可用空間的 25% 到 100%。選擇靠左（Left）、置中（Center）或靠右（Right），再按 **Apply** 套用。**Auto** 會保留對齊方式，並在欄寬內恢復原圖寬度。使用鍵盤時，選取圖片後依序按 Tab、Enter 即可開啟選單。
+
+同一個選單也能替換圖片、編輯替代文字或從筆記移除圖片。同一張圖片在文中出現多次時，只會改動這一處。縮放會保留原檔與網址。在 Markdown 模式下，請讓排版註解緊接在圖片後面，例如 `![示意圖](/api/assets/<id>)<!-- kh-image width=50% align=center -->`。
 
 支援靜態 PNG、JPEG、WebP，每張上限 4 MiB、2,400 萬像素。伺服器會校正方向、移除中繼資料，長邊超過 2,560 像素時等比例縮小，再轉成 WebP 存入 MariaDB，無須另開物件儲存服務。
 

@@ -5,6 +5,7 @@ import { Dialog } from "@base-ui-components/react/dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { ImageOff } from "lucide-react";
+import { imageLayoutStyle, imageLayoutValue, type ImageLayout } from "@/shared/markdown/image-layout";
 import { isAllowedMarkdownImageSrc } from "./markdown-image-policy";
 
 const ImageLinkContext = createContext(false);
@@ -14,7 +15,7 @@ export function LinkedImageScope({ children }: { children: ReactNode }) {
   return <ImageLinkContext.Provider value={true}>{children}</ImageLinkContext.Provider>;
 }
 
-export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
+export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null }) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -49,14 +50,21 @@ export function MarkdownImage({ src, alt }: { src?: string; alt?: string }) {
     );
   }
   // A linked image is the block itself; one that enlarges takes its margin on the button around it.
+  const style = layout ? imageLayoutStyle(layout) : undefined;
+  // Clipboard HTML needs the layout on the image itself. Always copy the
+  // displayed URL so an image reached through a share remains subject to the paste policy.
   const thumbnail = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt ?? ""} loading="lazy" onError={() => setFailed(true)} onLoad={event => setNaturalWidth(event.currentTarget.naturalWidth)} className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
+    <img src={src} alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy"
+      data-kh-layout={layout ? imageLayoutValue(layout) : undefined}
+      style={linked ? style : layout?.width ? { width: "100%" } : undefined}
+      onError={() => setFailed(true)} onLoad={event => setNaturalWidth(event.currentTarget.naturalWidth)}
+      className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
   );
   if (linked) return thumbnail;
   return (
     <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (!value) setZoom(1); }}>
-      <Dialog.Trigger className="my-4 inline-block max-w-full cursor-zoom-in rounded-md kh-focus-ring" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}>
+      <Dialog.Trigger style={style} className="my-4 inline-block max-w-full cursor-zoom-in rounded-md kh-focus-ring" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}>
         {thumbnail}
       </Dialog.Trigger>
       <Dialog.Portal>

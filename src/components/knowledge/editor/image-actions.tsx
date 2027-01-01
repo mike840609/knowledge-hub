@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui-components/react/dialog";
 import { autoUpdate } from "@floating-ui/dom";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
-import { Plugin, type Transaction } from "@milkdown/kit/prose/state";
+import { NodeSelection, Plugin, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { MoreHorizontal } from "lucide-react";
@@ -14,7 +14,9 @@ import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { Input } from "@/components/ui/input";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
+import { imageLayoutValue, parseImageLayout, type ImageLayout } from "@/shared/markdown/image-layout";
 import { selectedImage } from "./image-insertion";
+import { ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
 
 export type ImageTarget = {
   element: HTMLImageElement;
@@ -29,11 +31,12 @@ function currentImage(view: EditorView, pos: number, node: ProseNode) {
   return !view.isDestroyed && view.editable && pos <= view.state.doc.content.size && view.state.doc.nodeAt(pos) === node;
 }
 
-function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | null) {
+function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | { layout: string } | null) {
   if (!currentImage(view, pos, node) || view.composing) return false;
   const tr = view.state.tr;
   if (change) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...change }, node.marks);
   else tr.delete(pos, pos + node.nodeSize);
+  if (change && "layout" in change) tr.setSelection(NodeSelection.create(tr.doc, pos));
   view.dispatch(closeHistory(tr));
   view.dispatch(closeHistory(view.state.tr));
   return true;
@@ -115,54 +118,111 @@ type ImageHandlers = {
   onTargetChange: (target: ImageTarget | null) => void;
 };
 
+type ImageEdit = { target: ImageTarget; kind: "alt" | "layout" };
+
 /** A passive refresh (for example a save in a second tab) can clear the
  * hover target. Keep a draft mounted until its author saves or dismisses it. */
-export function ImageActions({ target, ...handlers }: ImageHandlers & { target: ImageTarget | null }) {
-  const [editing, setEditing] = useState<ImageTarget | null>(null);
-  const active = editing ?? target;
-  return active && createPortal(
-    <ImageControls {...handlers} hovered={active} editing={!!editing} setEditing={setEditing} />,
-    document.body,
-  );
-}
-
-function ImageControls({ hovered, onReplace, onTargetChange, editing, setEditing }: ImageHandlers & {
-  hovered: ImageTarget;
-  editing: boolean;
-  setEditing: (target: ImageTarget | null) => void;
-}) {
-  const trigger = useRef<HTMLButtonElement>(null);
+export function ImageActions({ target, onTargetChange, onReplace }: ImageHandlers & { target: ImageTarget | null }) {
+  const [editing, setEditing] = useState<ImageEdit | null>(null);
+  const active = editing?.target ?? target;
+  // Closing the menu can put the pointer back over the paragraph. Keep
+  // the file input mounted even if that dismisses the hover controls.
   const picker = useRef<HTMLInputElement>(null);
   const replacement = useRef<InsertImages | null>(null);
+  function pick(image: ImageTarget) {
+    replacement.current = image.prepareReplacement();
+    picker.current?.click();
+  }
+  return <>
+    <input ref={picker} type="file" hidden accept={IMAGE_TYPES.join(",")} onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      const insert = replacement.current;
+      replacement.current = null;
+      if (file && insert) onReplace(file, insert);
+    }} />
+    {active && createPortal(
+      <ImageControls hovered={active} onPick={pick} onTargetChange={onTargetChange} editing={editing?.kind} setEditing={setEditing} />,
+      document.body,
+    )}
+  </>;
+}
+
+/** The controls live outside the editor to keep image links and clipboard
+ * HTML intact. Clip them to the same area as the photo in a pane or table. */
+function trackImageControls(image: HTMLImageElement, button: HTMLButtonElement, outline: HTMLDivElement) {
+  const pane = image.closest(".kh-document-pane");
+  const toolbar = pane?.querySelector(".kh-document-toolbar");
+  const table = image.closest(".kh-markdown-table");
+  return autoUpdate(image, button, () => {
+    const box = image.getBoundingClientRect();
+    const bounds = pane?.getBoundingClientRect();
+    const region = table?.getBoundingClientRect();
+    const start = Math.max(bounds?.left ?? 0, region?.left ?? 0, 0);
+    const ceiling = Math.max(bounds?.top ?? 0, toolbar?.getBoundingClientRect().bottom ?? 0, 0);
+    const floor = Math.min(bounds?.bottom ?? innerHeight, innerHeight);
+    const left = Math.max(box.left, start);
+    const right = Math.min(box.right, bounds?.right ?? innerWidth, region?.right ?? innerWidth, innerWidth);
+    const top = Math.max(box.top, ceiling);
+    const bottom = Math.min(box.bottom, floor);
+    button.hidden = outline.hidden = !image.isConnected || right <= left || bottom <= top;
+    if (button.hidden) return;
+    // Keep grips in the visible portion, even on a tall portrait.
+    Object.assign(outline.style, {
+      left: left + "px", top: top + "px", width: (right - left) + "px", height: (bottom - top) + "px",
+    });
+    // Keep the center and the right grip clear of the menu. For a small
+    // thumbnail the button can move above or below the image.
+    const inset = (bottom - top) / 2 < button.offsetHeight + 26 ? 24 : 4;
+    const outside = right - left <= 2 * (button.offsetWidth + inset);
+    const above = top - button.offsetHeight;
+    const y = outside ? (above >= ceiling ? above : bottom) : top + 4;
+    button.style.left = Math.max(start, right - button.offsetWidth - (outside ? 0 : inset)) + "px";
+    button.style.top = Math.max(ceiling, Math.min(y, floor - button.offsetHeight)) + "px";
+  });
+}
+
+function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }: {
+  hovered: ImageTarget;
+  onPick: (target: ImageTarget) => void;
+  onTargetChange: ImageHandlers["onTargetChange"];
+  editing?: ImageEdit["kind"];
+  setEditing: (edit: ImageEdit | null) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<ImageTarget | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const target = menu ?? hovered;
   const { view, element, pos, node } = target;
-  const stale = editing && (saveFailed || !currentImage(view, pos, node));
+  const stale = !!editing && (saveFailed || !currentImage(view, pos, node));
+  const initial: ImageLayout = parseImageLayout(node.attrs.layout) ?? { width: null, align: "left" };
 
-  function finishEdit() {
-    // The menu or modal still owns focus during the click. Its trigger can
-    // disappear with the image, so return to the editor after it closes.
+  function finishEdit(dragFocus?: Element | null) {
+    // Closing a popup restores the trigger if it survived the edit. Give
+    // focus back to the editor unless the user already moved elsewhere.
+    const button = trigger.current;
     requestAnimationFrame(() => {
-      if (!view.isDestroyed && view.editable && document.activeElement === document.body) view.focus();
+      if (view.isDestroyed || !view.editable) return;
+      const current = document.activeElement;
+      if (current === document.body || current === button || current === dragFocus) view.focus();
     });
+  }
+
+  function applyLayout(layout: ImageLayout, dragFocus?: Element | null) {
+    const changed = layout.width !== initial.width || layout.align !== initial.align;
+    if (changed && !changeImage(view, pos, node, { layout: imageLayoutValue(layout) })) {
+      setSaveFailed(true);
+      return;
+    }
+    setEditing(null);
+    finishEdit(dragFocus);
   }
 
   useLayoutEffect(() => {
     const button = trigger.current!;
-    const pane = element.closest(".kh-document-pane");
-    const position = () => {
-      const box = element.getBoundingClientRect();
-      const bounds = pane?.getBoundingClientRect();
-      const top = Math.max(box.top, bounds?.top ?? 0, 0);
-      const right = Math.min(box.right, bounds?.right ?? innerWidth, innerWidth);
-      const edge = Math.min(bounds?.right ?? innerWidth, innerWidth);
-      button.hidden = !element.isConnected || !box.width || right <= box.left || top >= Math.min(box.bottom, bounds?.bottom ?? innerHeight, innerHeight);
-      const left = box.width < 2 * button.offsetWidth ? Math.min(right - 2, edge - button.offsetWidth) : right - button.offsetWidth - 4;
-      button.style.left = Math.max(0, left) + "px";
-      button.style.top = (top + 4) + "px";
-    };
-    const stop = autoUpdate(element, button, position);
+    const outline = frame.current!;
+    const stop = trackImageControls(element, button, outline);
     const onTab = (event: KeyboardEvent) => {
       if (button.hidden || event.key !== "Tab" || event.shiftKey || event.isComposing) return;
       const selected = target.selectionTarget();
@@ -173,7 +233,7 @@ function ImageControls({ hovered, onReplace, onTargetChange, editing, setEditing
       button.focus();
     };
     const leave = (event: PointerEvent) => {
-      if (menu || editing || button.contains(event.target as Node) || document.activeElement === button) return;
+      if (menu || editing || button.contains(event.target as Node) || outline.contains(event.target as Node) || document.activeElement === button) return;
       if (event.target instanceof HTMLImageElement && view.dom.contains(event.target) && event.target.hasAttribute("data-kh-src")) return;
       if (!selectedImage(view.state.selection) || view.state.selection.from !== pos) onTargetChange(target.selectionTarget());
     };
@@ -187,30 +247,33 @@ function ImageControls({ hovered, onReplace, onTargetChange, editing, setEditing
   }, [view, element, pos, target, menu, editing, onTargetChange]);
 
   return <div onKeyDown={event => event.stopPropagation()}>
+    <div ref={frame} className="pointer-events-none fixed z-20 rounded-md">
+      {!menu && !editing && element.getAttribute("src") && <>
+        <div className="absolute inset-0 rounded-md outline outline-1 outline-kh-primary" />
+        <ImageResizeGrips element={element} initial={initial} onApply={applyLayout} />
+      </>}
+    </div>
     <MenuRoot open={!!menu} onOpenChange={open => setMenu(open ? target : null)}>
-      <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions" className={buttonClasses({ variant: "secondary", icon: true, className: "fixed z-20" })}
+      <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions"
+        className={buttonClasses({ variant: "secondary", icon: true, className: editing === "layout" ? "invisible fixed z-20" : "fixed z-20" })}
         onKeyDown={event => {
           if (event.key === "Escape" && !menu) { event.preventDefault(); event.stopPropagation(); view.focus(); }
         }}>
         <MoreHorizontal size={16} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent align="end">
-        <MenuItem onClick={() => {
-          replacement.current = target.prepareReplacement();
-          picker.current?.click();
-        }}>Replace image</MenuItem>
-        <MenuItem onClick={() => { setSaveFailed(false); setEditing(target); }}>Edit alt text</MenuItem>
+        {element.getAttribute("src") && <MenuItem onClick={() => {
+          setSaveFailed(false);
+          setEditing({ target, kind: "layout" });
+        }}>Size and alignment</MenuItem>}
+        <MenuItem onClick={() => onPick(target)}>Replace image</MenuItem>
+        <MenuItem onClick={() => { setSaveFailed(false); setEditing({ target, kind: "alt" }); }}>Edit alt text</MenuItem>
         <MenuItem onClick={() => { changeImage(view, pos, node, null); finishEdit(); }}>Remove from document</MenuItem>
       </MenuContent>
     </MenuRoot>
-    <input ref={picker} type="file" hidden accept={IMAGE_TYPES.join(",")} onChange={event => {
-      const file = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      const insert = replacement.current;
-      replacement.current = null;
-      if (file && insert) onReplace(file, insert);
-    }} />
-    <Dialog.Root open={editing} onOpenChange={open => { if (!open) setEditing(null); }}>
+    {editing === "layout" && <ImageLayoutPanel element={element} initial={initial} stale={stale}
+      onApply={applyLayout} onCancel={() => { setEditing(null); finishEdit(); }} />}
+    <Dialog.Root open={editing === "alt"} onOpenChange={open => { if (!open) setEditing(null); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClasses()} />
         <Dialog.Popup className={dialogPopupClasses("w-[min(26rem,92vw)]")}>
