@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -168,4 +168,30 @@ describe("optional workspace tools", () => {
       for (const name of deferred) expect(initial).not.toContain(name);
     });
   }
+});
+
+describe("what a writer who never picks an image is not sent", () => {
+  const images = path.join("src", "components", "knowledge", "image-upload");
+
+  it.each(["document-composer", "editable-document"])("is what recognises, prepares and sends one, from %s", (entry) => {
+    const names = (dynamic: boolean) => [...reachable(path.join("src", "components", "knowledge", `${entry}.tsx`), dynamic).files].map((file) => path.basename(file));
+    const pipeline = ["prepare-image.ts", "inspect-image.ts", "send-image.ts"];
+    expect(names(true)).toEqual(expect.arrayContaining(pipeline));
+    const initial = names(false);
+    for (const name of pipeline) expect(initial).not.toContain(name);
+  });
+
+  it("is the HEIC decoder: one worker knows its address, one module starts that worker, and nothing imports either", () => {
+    // `new URL(…, import.meta.url)` is no import. The bundler puts such a file beside the others, as it is, and leaves
+    // only its address. An import would compile the decoder into a script of ours, where nobody could put another
+    // version in its place, as its licence lets them.
+    const sources = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((file) => /\.(ts|tsx|css)$/.test(file)).map((file) => path.join("src", file));
+    const naming = (text: string) => sources.filter((file) => readFileSync(file, "utf8").includes(text));
+    const worker = path.join(images, "prepare.worker.ts");
+    expect(naming("libheif-js")).toEqual([worker]);
+    expect(naming("prepare.worker")).toEqual([path.join(images, "prepare-image.ts")]);
+    expect([...reachable(worker).packages]).toEqual([]);
+    expect([...readFileSync(worker, "utf8").matchAll(/new URL\("(libheif-js[^"]*)", import\.meta\.url\)/g)].map((match) => match[1]))
+      .toEqual(["libheif-js/libheif-wasm/libheif.js", "libheif-js/libheif-wasm/libheif.wasm"]);
+  });
 });

@@ -39,7 +39,7 @@ function run(request: PrepareRequest, signal: AbortSignal, onThumbnail: (thumbna
     const fail = (reason: string, retry: boolean) => end(() => reject(new UploadFailure(reason, retry)));
     const cancel = () => end(() => reject(signal.reason));
     const unloaded = () => fail("Could not load the image converter. Check your connection, then try again.", true);
-    const timer = setTimeout(() => fail("This picture took too long to prepare. Save it as a smaller JPEG and insert that.", false), LONGEST);
+    const timer = setTimeout(() => fail("This image took too long to prepare. Save it as a smaller JPEG and insert that.", false), LONGEST);
     signal.addEventListener("abort", cancel);
     worker.onerror = worker.onmessageerror = unloaded;
     worker.onmessage = ({ data }: MessageEvent<PrepareAnswer>) => {
@@ -48,7 +48,7 @@ function run(request: PrepareRequest, signal: AbortSignal, onThumbnail: (thumbna
         onThumbnail(data.thumbnail);
         if (request.thumbnailOnly) end(() => resolve(null));
       } else if (data.failed === "decoder") unloaded();
-      else fail("Could not read this picture. Save it as a JPEG and insert that.", false);
+      else fail("Could not read this image. Save it as a JPEG and insert that.", false);
     };
     worker.postMessage(request);
   }));

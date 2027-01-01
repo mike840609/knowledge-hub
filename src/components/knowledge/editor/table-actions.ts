@@ -635,6 +635,9 @@ export function tableActions() {
       view.dom.addEventListener("focusout", onFocus);
       window.addEventListener("scroll", position, true);
       window.addEventListener("resize", position);
+      // An image in a cell, or the card of one on its way, takes its room after the edit that put it there.
+      const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => position());
+      resized?.observe(view.dom);
       focusRowGrip = () => { hovered = null; position(); if (rowGrip.hidden) return false; rowGrip.focus(); return document.activeElement === rowGrip; };
       position();
       return {
@@ -659,6 +662,7 @@ export function tableActions() {
           view.dom.removeEventListener("focusout", onFocus);
           window.removeEventListener("scroll", position, true);
           window.removeEventListener("resize", position);
+          resized?.disconnect();
           for (const control of controls) control.remove();
           menu.remove();
         },

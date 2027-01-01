@@ -95,14 +95,15 @@ function UploadCard({ upload, onLeave, children }: { upload: Upload; onLeave: ()
         style={thumbnail ? { backgroundImage: `url("${thumbnail}")` } : undefined}>
         {!thumbnail && <ImageIcon className="size-5" />}
       </span>
-      <span className="min-w-0 flex-1 basis-28">
+      {/* A reason needs the room more than the buttons, which then go under it on a phone. */}
+      <span className={"min-w-0 flex-1 " + (failure ? "basis-48" : "basis-24")}>
         <span className="block truncate" title={name}>{name}</span>
         {failure
           ? <span role="alert" className="block text-kh-danger"><span className="sr-only">{name}: </span>{failure.code === "AUTH_REQUIRED" ? <SignInAgain /> : failure.message}</span>
           : <>
             <span className="block text-caption tabular-nums text-kh-text-muted">{doing(upload)}</span>
             {/* Without a value it says that something is going on, and not how far it is. */}
-            <progress aria-label={"Upload of " + name} max={100} value={state === "uploading" ? progress : state === "waiting" ? 0 : undefined} className="block h-1 w-full" />
+            <progress aria-label={"Upload of " + name} max={100} value={state === "uploading" ? progress : state === "waiting" ? 0 : undefined} className="kh-upload-progress" />
           </>}
       </span>
       <span className="ml-auto flex shrink-0 items-center gap-1">{children}</span>
