@@ -17,12 +17,16 @@ import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
 import { imageLayoutValue, parseImageLayout, type ImageLayout } from "@/shared/markdown/image-layout";
 import { selectedImage } from "./image-insertion";
 import { ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
+import { isImageRow } from "./image-row";
+import { imageRowActions, type ImageChange } from "./image-row-actions";
 
 export type ImageTarget = {
   element: HTMLImageElement;
   view: EditorView;
   pos: number;
   node: ProseNode;
+  /** One of two or three side by side, where its own width and alignment wait. */
+  inRow: boolean;
   prepareReplacement: () => InsertImages;
   selectionTarget: () => ImageTarget | null;
 };
@@ -31,11 +35,12 @@ function currentImage(view: EditorView, pos: number, node: ProseNode) {
   return !view.isDestroyed && view.editable && pos <= view.state.doc.content.size && view.state.doc.nodeAt(pos) === node;
 }
 
-function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | { layout: string } | null) {
+function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | { layout: string } | ImageChange | null) {
   if (!currentImage(view, pos, node) || view.composing) return false;
-  const tr = view.state.tr;
-  if (change) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...change }, node.marks);
-  else tr.delete(pos, pos + node.nodeSize);
+  const tr = typeof change === "function" ? change(view.state) : view.state.tr;
+  if (!tr) return false;
+  if (!change) tr.delete(pos, pos + node.nodeSize);
+  else if (typeof change !== "function") tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...change }, node.marks);
   if (change && "layout" in change) tr.setSelection(NodeSelection.create(tr.doc, pos));
   view.dispatch(closeHistory(tr));
   view.dispatch(closeHistory(view.state.tr));
@@ -67,7 +72,7 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
     const element = view.nodeDOM(pos);
     if (!view.editable || node?.type.name !== "image" || !(element instanceof HTMLImageElement)) return null;
     return {
-      view, pos, element, node,
+      view, pos, element, node, inRow: isImageRow(view.state.doc.resolve(pos).parent),
       selectionTarget: () => selectedImage(view.state.selection) ? target(view, view.state.selection.from) : null,
       prepareReplacement(): InsertImages {
         // Follow changes before this occurrence, even if the same asset appears elsewhere.
@@ -119,6 +124,7 @@ type ImageHandlers = {
 };
 
 type ImageEdit = { target: ImageTarget; kind: "alt" | "layout" };
+type ImageAction = { label: string; run: () => void };
 
 /** A passive refresh (for example a save in a second tab) can clear the
  * hover target. Keep a draft mounted until its author saves or dismisses it. */
@@ -192,6 +198,7 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
   const trigger = useRef<HTMLButtonElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<ImageTarget | null>(null);
+  const [actions, setActions] = useState<ImageAction[]>([]);
   const [saveFailed, setSaveFailed] = useState(false);
   const target = menu ?? hovered;
   const { view, element, pos, node } = target;
@@ -205,7 +212,8 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
     requestAnimationFrame(() => {
       if (view.isDestroyed || !view.editable) return;
       const current = document.activeElement;
-      if (current === document.body || current === button || current === dragFocus) view.focus();
+      // The menu can still hold it while it fades out.
+      if (current === document.body || current === button || current === dragFocus || current?.closest('[role="menu"]')) view.focus();
     });
   }
 
@@ -217,6 +225,19 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
     }
     setEditing(null);
     finishEdit(dragFocus);
+  }
+
+  /** What can be done with this picture. Read once, as the menu opens, so that it does not change while it closes. */
+  function offer(): ImageAction[] {
+    const edit = (kind: ImageEdit["kind"]) => () => { setSaveFailed(false); setEditing({ target, kind }); };
+    const change = (to: Parameters<typeof changeImage>[3]) => () => { changeImage(view, pos, node, to); finishEdit(); };
+    return [
+      ...(element.getAttribute("src") && !target.inRow ? [{ label: "Size and alignment", run: edit("layout") }] : []),
+      ...(currentImage(view, pos, node) ? imageRowActions(view, pos) : []).map(({ label, change: to }) => ({ label, run: change(to) })),
+      { label: "Replace image", run: () => onPick(target) },
+      { label: "Edit alt text", run: edit("alt") },
+      { label: "Remove from document", run: change(null) },
+    ];
   }
 
   useLayoutEffect(() => {
@@ -250,10 +271,13 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
     <div ref={frame} className="pointer-events-none fixed z-20 rounded-md">
       {!menu && !editing && element.getAttribute("src") && <>
         <div className="absolute inset-0 rounded-md outline outline-1 outline-kh-primary" />
-        <ImageResizeGrips element={element} initial={initial} onApply={applyLayout} />
+        {!target.inRow && <ImageResizeGrips element={element} initial={initial} onApply={applyLayout} />}
       </>}
     </div>
-    <MenuRoot open={!!menu} onOpenChange={open => setMenu(open ? target : null)}>
+    <MenuRoot open={!!menu} onOpenChange={open => {
+      if (open) setActions(offer());
+      setMenu(open ? target : null);
+    }}>
       <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions"
         className={buttonClasses({ variant: "secondary", icon: true, className: editing === "layout" ? "invisible fixed z-20" : "fixed z-20" })}
         onKeyDown={event => {
@@ -262,13 +286,7 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
         <MoreHorizontal size={16} aria-hidden="true" />
       </MenuTrigger>
       <MenuContent align="end">
-        {element.getAttribute("src") && <MenuItem onClick={() => {
-          setSaveFailed(false);
-          setEditing({ target, kind: "layout" });
-        }}>Size and alignment</MenuItem>}
-        <MenuItem onClick={() => onPick(target)}>Replace image</MenuItem>
-        <MenuItem onClick={() => { setSaveFailed(false); setEditing({ target, kind: "alt" }); }}>Edit alt text</MenuItem>
-        <MenuItem onClick={() => { changeImage(view, pos, node, null); finishEdit(); }}>Remove from document</MenuItem>
+        {actions.map(({ label, run }) => <MenuItem key={label} onClick={run}>{label}</MenuItem>)}
       </MenuContent>
     </MenuRoot>
     {editing === "layout" && <ImageLayoutPanel element={element} initial={initial} stale={stale}
