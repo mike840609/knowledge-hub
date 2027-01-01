@@ -15,6 +15,7 @@ import { remarkHeadingIds } from "@/shared/markdown/remark-heading-ids";
 import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
 import { remarkReviewPaths } from "@/shared/markdown/remark-review-paths";
 import { parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { remarkImageRow } from "@/shared/markdown/image-row";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { imageSource, type SharedImages } from "@/lib/note-images";
@@ -312,7 +313,7 @@ export function MarkdownBase({
     <div className={MARKDOWN_PROSE} lang={contentLanguage(markdown)}>
       <ReactMarkdown
         // Record review paths after removing block metadata, as the server does in projectReviewBlocks.
-        remarkPlugins={[remarkGfm, remarkBlockLinks, remarkImageLayout, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
+        remarkPlugins={[remarkGfm, remarkBlockLinks, remarkImageLayout, remarkImageRow, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
         rehypePlugins={[...(rehypePlugins ?? []), rehypeReaderGroups]}
         components={{
           ...groupComponents,

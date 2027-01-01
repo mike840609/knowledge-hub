@@ -1562,6 +1562,45 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 .kh-markdown-table :is(th, td) > p { margin: 0; }
 .kh-markdown-table :is(th, td) > p:has(img[data-kh-layout], img[data-kh-image-preview]) { max-width: none; }
 
+/* Two or three pictures side by side (image rows spec §3). The reader's element sits inside the paragraph, the
+   editor's is the paragraph. It measures its own column, never the window: an open panel or a list narrows it.
+   Padding, because a single picture's margin adds to its paragraph's. A picture's own width and alignment are
+   inline styles, which wait here until it leaves the row. */
+[data-kh-image-row] {
+  container: kh-image-row / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: theme("spacing.3");
+  padding-block: theme("spacing.4");
+}
+[data-kh-image-row] > * {
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0 !important;
+}
+[data-kh-image-row] img:not(.ProseMirror-separator) {
+  display: block;
+  width: 100% !important;
+  margin: 0 !important;
+}
+@container kh-image-row (min-width: 26rem) {
+  [data-kh-image-row] > * {
+    flex: 1 1 40%;
+    max-width: calc(50% - 0.375rem) !important;
+  }
+}
+@container kh-image-row (min-width: 36rem) {
+  [data-kh-image-row="3"] > * {
+    flex-basis: 30%;
+    max-width: none !important;
+  }
+}
+/* A line end between the pictures, and ProseMirror's own after them, takes no column. */
+.kh-editor [data-kh-image-row] > :is(br, [data-type="hardbreak"]) { display: none; }
+/* A row's comment where it does not fit: kept, and no more shown than in the reader. */
+.kh-editor [data-type="html"][data-value^="<!-- kh-image-row"] { display: none; }
+
 /* Override the action button's inline-flex while its image is offscreen. */
 [data-image-actions][hidden] { display: none; }
 
