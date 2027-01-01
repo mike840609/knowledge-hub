@@ -165,6 +165,48 @@ describe("parsedIntact", () => {
   });
 });
 
+describe("per-image layout", () => {
+  const layout = "<!-- kh-image width=60% align=center -->";
+
+  it("preserves the image, layout, surrounding link and wiki links across edits and clipboard", async () => {
+    const first = '![Plan](/a.png "April")' + layout;
+    const markdown = "Notes [[Guide]]\n\n[" + first + "](/plan)\n\n![Small](/a.png)\n";
+    const { root, editor } = await open(markdown);
+    const [plan, small] = root.querySelectorAll<HTMLImageElement>("img[data-kh-src]");
+    expect(plan.style.width).toBe("60%");
+    expect(plan.style.marginLeft).toBe("auto");
+    expect(plan.style.marginRight).toBe("auto");
+    expect(small.style.width).toBe("");
+    expect(plan.closest("a")?.getAttribute("href")).toBe("/plan");
+    const pasted = pastedImages(editor, copy(editor));
+    expect(pasted[0].attrs).toMatchObject({ src: "/a.png", alt: "Plan", title: "April", layout: "width=60% align=center" });
+    expect(pasted[1].attrs).toMatchObject({ src: "/a.png", title: "", layout: "" });
+    type(editor, "New ");
+    expect(editor.getMarkdown()).toBe("New " + markdown);
+    expect(extractDocumentLinks(editor.getMarkdown())).toEqual(extractDocumentLinks(markdown));
+  });
+
+  it("includes the metadata in source caret mapping and resolves image references", async () => {
+    const image = "![Plan][id]" + layout;
+    const markdown = image + "\n\n[id]: /a.png\n";
+    const { editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2)));
+    expect(editor.sourceOffset(markdown)).toBe(image.length);
+    expect(editor.getMarkdown()).toBe("![Plan](/a.png)" + layout + "\n");
+  });
+
+  it("rejects a pasted style or malformed layout and continues blocking external URLs", async () => {
+    const { editor } = await open("![Plan](https://outside.test/x.png)" + layout + "\n");
+    const holder = copy(editor);
+    const img = holder.querySelector("img")!;
+    expect(img.getAttribute("src")).toBe("");
+    img.setAttribute("style", "width:90%;position:fixed");
+    img.setAttribute("data-kh-layout", "width=90% align=center;position:fixed");
+    expect(pastedImages(editor, holder)[0].attrs.layout).toBe("");
+  });
+});
+
 describe("images follow the reader's policy", () => {
   it("matches the reader's anchors for image headings and their duplicates", async () => {
     const { root } = await open("## Results ![Chart](/api/assets/0199f000-0000-7000-8000-000000000011)\n\n## Results Chart\n");
@@ -239,7 +281,7 @@ describe("images follow the reader's policy", () => {
     const holder = document.createElement("div");
     holder.innerHTML = '<p><img src="/plain.png" alt="a"></p>';
     const [image] = pastedImages(editor, holder);
-    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a" });
+    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "" });
   });
 
   it("keeps surrounding text when pasted HTML includes grant URLs and embedded images", async () => {

@@ -16,6 +16,34 @@ const shape = (markdown: string) =>
     .trim();
 const tags = (html: string) => new Set([...html.matchAll(/<([a-z][a-z0-9]*)/gi)].map((match) => match[1].toLowerCase()));
 
+describe("image layout comments", () => {
+  const id = "0199f000-0000-7000-8000-000000000011";
+  const image = "![Plan](/api/assets/" + id + ")";
+
+  it("sizes the preview button and the linked image and keeps shared URLs", () => {
+    const markdown = image + "<!-- kh-image width=75% align=right -->\n\n[![Map][pic]<!-- kh-image width=auto align=center -->](/plan)\n\n[pic]: /map.png";
+    const html = renderToStaticMarkup(<MarkdownBase markdown={markdown} sharedImages={{ token: "share" }} />);
+    expect(html).toContain('/s/share/assets/' + id);
+    expect(html).toMatch(/<button [^>]*style="[^"]*width:75%[^"]*"/);
+    expect(html).toMatch(/<img [^>]*alt="Map"[^>]*style="[^"]*margin-left:auto[^"]*margin-right:auto/);
+    expect(html).not.toContain("kh-image");
+  });
+
+  it.each(["width=24% align=center", "width=101% align=right", "width=2.5% align=left",
+    "width=50% align=top", 'width=75% align=center" onload="alert(1)', "width=50%;position:fixed align=center",
+  ])("rejects invalid layout %s", value => {
+    const html = render(image + "<!-- kh-image " + value + " -->");
+    expect(html).not.toMatch(/style=|onload=|kh-image/);
+  });
+
+  it("ignores nonadjacent markers and never unblocks images", () => {
+    const layout = "<!-- kh-image width=50% align=left -->";
+    expect(render(image + " " + layout)).not.toContain("width:50%");
+    expect(render("![Plan](https://outside.test/plan)" + layout)).not.toContain("<img");
+    expect(render("`" + image + layout + "`")).toContain("&lt;!-- kh-image");
+  });
+});
+
 /**
  * The HTML the reader understands beyond `<br>` and comments
  * (docs/superpowers/specs/2026-10-12-reader-html-subset-design.md): seven tags, written bare. What

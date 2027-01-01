@@ -6,9 +6,9 @@
 
 ## 1. Document model and reader
 
-- [ ] Exercise valid and malformed markers, Markdown round trips, clipboard, wiki links, same-file occurrences, asset references and source insertion.
-- [ ] Extend the editor image schema and the reader in markdown-base and markdown-image with shared parsing and sizing. Cover linked images, old notes and the shared image URL policy.
-- [ ] Run focused Vitest checks for parsing, editing and rendering.
+- [x] Exercise valid and malformed markers, Markdown round trips, clipboard, wiki links, same-file occurrences, asset references and source insertion.
+- [x] Extend the editor image schema and the reader in markdown-base and markdown-image with shared parsing and sizing. Cover linked images, old notes and the shared image URL policy.
+- [x] Run focused Vitest checks for parsing, editing and rendering.
 
 ## 2. Author controls
 

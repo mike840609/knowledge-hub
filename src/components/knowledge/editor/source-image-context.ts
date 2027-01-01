@@ -1,4 +1,5 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
+import { applyImageLayouts } from "@/shared/markdown/image-layout";
 import { visit } from "unist-util-visit";
 
 type ImageRange = { start: number; end: number; image: boolean };
@@ -37,7 +38,9 @@ export function fallbackImageContext(markdown: string): ImageRange[] {
 export function imageContext(markdown: string) {
   const bom = markdown.startsWith("\uFEFF") ? 1 : 0;
   const ranges: ImageRange[] = [];
-  visit(parseMarkdown(markdown.slice(bom)), (node, _, parent) => {
+  const tree = parseMarkdown(markdown.slice(bom));
+  if (markdown.includes("<!-- kh-image ")) applyImageLayouts(tree);
+  visit(tree, (node, _, parent) => {
     let start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) return;

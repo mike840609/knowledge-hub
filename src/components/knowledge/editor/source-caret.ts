@@ -1,10 +1,12 @@
 import type { Nodes, Root } from "mdast";
+import { applyImageLayouts } from "@/shared/markdown/image-layout";
 import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 
 type Span = { source: number; editor: number; length: number };
 type Bounds = { start: number; end: number };
 
 export function sourceBounds(tree: Root) {
+  applyImageLayouts(tree);
   const bounds: Bounds[] = [];
   const images: Bounds[] = [];
   function visit(node: Nodes) {
