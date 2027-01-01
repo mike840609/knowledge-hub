@@ -55,6 +55,7 @@ export function createUploadQueue(work: UploadWork) {
   let preparing = false;
   let sending = false;
   let finished = () => {};
+  let added = 0;
   const flight: { current: Promise<void> | null } = { current: null };
   const listeners = new Set<() => void>();
 
@@ -63,8 +64,12 @@ export function createUploadQueue(work: UploadWork) {
 
   function changed() {
     snapshot = entries.map(({ upload }) => upload);
-    if (entries.some(onItsWay)) flight.current ??= new Promise(resolve => { finished = resolve; });
-    else if (flight.current) {
+    if (entries.some(onItsWay)) {
+      if (!flight.current) {
+        added = 0;
+        flight.current = new Promise(resolve => { finished = resolve; });
+      }
+    } else if (flight.current) {
       flight.current = null;
       finished();
     }
@@ -173,8 +178,10 @@ export function createUploadQueue(work: UploadWork) {
       await work.quiet();
       if (signal.aborted) return;
       const place = entry.upload.place!;
-      if (place.insert({ url: entry.stored!, alt: altOf(entry.file.name) })) drop([entry]);
-      else {
+      if (place.insert({ url: entry.stored!, alt: altOf(entry.file.name) })) {
+        added++;
+        drop([entry]);
+      } else {
         place.release();
         lose(entry);
       }
@@ -198,23 +205,30 @@ export function createUploadQueue(work: UploadWork) {
     busy: () => flight.current !== null,
     /** Settles when no picture is on its way, and is null then. */
     flight,
-    /** `unplaced`: what to say of a file that has no place in the text. */
-    add(files: { file: File; place: ImagePlace | null }[], unplaced: string) {
-      const batch = files.map(({ file, place }) => {
-        const entry: Entry = { file, controller: new AbortController(), upload: { id: String(++sequence), name: file.name, state: "checking", progress: 0, place } };
-        hold(entry, place);
+    /** How many went into the text since the first of those on their way was chosen. */
+    added: () => added,
+    /** `places`: one for each file, or the reason there are none. */
+    add(files: readonly File[], places: readonly ImagePlace[] | string) {
+      const batch = files.map((file, index) => {
+        const entry: Entry = { file, controller: new AbortController(), upload: { id: String(++sequence), name: file.name, state: "checking", progress: 0, place: null } };
+        if (typeof places !== "string") entry.upload = { ...entry.upload, place: hold(entry, places[index]) };
         return entry;
       });
       entries = [...entries, ...batch];
       changed();
-      void check(batch, unplaced);
+      void check(batch, typeof places === "string" ? places : "");
     },
-    /** Goes on from what it had reached. A picture that lost its place needs another one. */
-    retry(id: string, place?: ImagePlace) {
+    /** Goes on from what it had reached. `claim` is asked for a place if it has none any more. */
+    retry(id: string, claim: () => readonly ImagePlace[] | string) {
       const entry = find(id);
-      if (!entry || onItsWay(entry) || !(place ?? entry.upload.place)) return place?.release();
+      if (!entry || onItsWay(entry)) return;
+      if (!entry.upload.place) {
+        const places = claim();
+        if (typeof places === "string") return fail(entry, new UploadFailure(places, true));
+        entry.upload = { ...entry.upload, place: hold(entry, places[0]) };
+      }
       entry.controller = new AbortController();
-      update(entry, { state: entry.facts ? "waiting" : "checking", failure: undefined, place: place ? hold(entry, place) : entry.upload.place });
+      update(entry, { state: entry.facts ? "waiting" : "checking", failure: undefined });
       if (!entry.facts) void check([entry], "");
       else if (entry.stored) void insert(entry);
       else go();

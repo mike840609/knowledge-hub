@@ -35,9 +35,11 @@ function bench(checks: (name: string) => ImageFacts | null = () => facts) {
     queue, work, text, preparing, sending, refused, place,
     hold: () => { let release!: () => void; quiet = new Promise(resolve => { release = resolve; }); return release; },
     add: (names: string[], places = names.map(name => place(name))) => {
-      queue.add(names.map((name, index) => ({ file: file(name), place: places[index] })), "Place the cursor.");
+      queue.add(names.map(file), places);
       return places;
     },
+    retry: (name: string, claim: () => ImagePlace[] | string = () => "Place the cursor.") =>
+      queue.retry(queue.getSnapshot().find(upload => upload.name === name)!.id, claim),
     /** As the writer sees it: name, state, and the reason of a failure. */
     cards: () => queue.getSnapshot().map(({ name, state, progress, failure }) => [name, state === "uploading" ? `${progress}%` : state, ...(failure ? [failure.message] : [])].join(" ")),
     id: (name: string) => queue.getSnapshot().find(upload => upload.name === name)!.id,
@@ -164,9 +166,11 @@ describe("a failure", () => {
   });
 
   it("is retried by itself, with the picture that was prepared and at its own place", async () => {
-    const { cards, id, places, queue, sent, text, work } = await failing(new UploadFailure("No connection.", true));
+    const { cards, places, retry, sent, text, work } = await failing(new UploadFailure("No connection.", true));
     await sent("b.jpg");
-    queue.retry(id("a.jpg"));
+    const claim = vi.fn(() => "Not asked.");
+    retry("a.jpg", claim);
+    expect(claim).not.toHaveBeenCalled();
     expect(cards()).toEqual(["a.jpg 0%"]);
     await settle();
     await sent("a.jpg");
@@ -186,17 +190,17 @@ describe("a failure", () => {
     all.add(["a.jpg"]);
     await settle();
     expect(all.cards()).toEqual(["a.jpg failed Could not upload the image. Please try again."]);
-    all.queue.retry(all.id("a.jpg"));
+    all.retry("a.jpg");
     await settle();
     expect(all.cards()).toEqual(["a.jpg preparing"]);
   });
 
   it("is not retried while it is on its way, and does nothing for a card that is gone", async () => {
-    const { add, queue, id, work } = bench();
+    const { add, queue, retry, work } = bench();
     add(["a.jpg"]);
     await settle();
-    queue.retry(id("a.jpg"));
-    queue.retry("gone");
+    retry("a.jpg");
+    queue.retry("gone", () => "Not asked.");
     queue.cancel("gone");
     await settle();
     expect(work.prepare).toHaveBeenCalledOnce();
@@ -205,13 +209,16 @@ describe("a failure", () => {
 
 describe("a place", () => {
   it("that was never there makes a card that can be tried again at another one", async () => {
-    const { queue, cards, id, place, prepared, sent, text, work } = bench();
-    queue.add([{ file: file("a.jpg"), place: null }], "Place the cursor.");
+    const { queue, cards, place, prepared, retry, sent, text, work } = bench();
+    queue.add([file("a.jpg")], "Drop inside the text.");
     await settle();
-    expect(cards()).toEqual(["a.jpg failed Place the cursor."]);
+    expect(cards()).toEqual(["a.jpg failed Drop inside the text."]);
     expect([queue.getSnapshot()[0].failure!.retry, queue.getSnapshot()[0].place]).toEqual([true, null]);
+    retry("a.jpg");
+    expect(cards()).toEqual(["a.jpg failed Place the cursor."]);
+    expect(queue.flight.current).toBeNull();
     expect(work.prepare).not.toHaveBeenCalled();
-    queue.retry(id("a.jpg"), place("a.jpg"));
+    retry("a.jpg", () => [place("a.jpg")]);
     await settle();
     await prepared("a.jpg");
     await sent("a.jpg");
@@ -219,7 +226,7 @@ describe("a place", () => {
   });
 
   it("that is gone stops its request at once, and the next try needs another place", async () => {
-    const { add, cards, id, place, prepared, queue, sending, sent, text, work } = bench();
+    const { add, cards, place, prepared, queue, retry, sending, sent, text, work } = bench();
     const [first] = add(["a.jpg", "b.jpg"]);
     await settle();
     await prepared("a.jpg");
@@ -229,7 +236,7 @@ describe("a place", () => {
     expect(queue.getSnapshot()[0].place).toBeNull();
     await prepared("b.jpg");
     await sent("b.jpg");
-    queue.retry(id("a.jpg"), place("a.jpg"));
+    retry("a.jpg", () => [place("a.jpg")]);
     await settle();
     await sent("a.jpg");
     expect(text).toEqual(["b=/b.jpg", "a=/a.jpg"]);
@@ -237,13 +244,13 @@ describe("a place", () => {
   });
 
   it("that refuses the stored image needs no second upload", async () => {
-    const { add, cards, id, place, prepared, queue, sent, text, work } = bench();
+    const { add, cards, place, prepared, retry, sent, text, work } = bench();
     add(["a.jpg"], [place("a.jpg", false)]);
     await settle();
     await prepared("a.jpg");
     await sent("a.jpg");
     expect(cards()).toEqual(["a.jpg failed The insertion point changed. Place the cursor and retry."]);
-    queue.retry(id("a.jpg"), place("a.jpg"));
+    retry("a.jpg", () => [place("a.jpg")]);
     await settle();
     expect(text).toEqual(["a=/a.jpg"]);
     expect(work.send).toHaveBeenCalledOnce();
@@ -299,7 +306,7 @@ describe("another view of the same text", () => {
   it("has the cards at their places there, and without one where it has none", async () => {
     const { place } = bench();
     const here = [place("0"), place("1")];
-    const { cards, id, queue, sent, text } = await failed(...here);
+    const { cards, queue, retry, sent, text } = await failed(...here);
     const there = { ...here[0], insert: vi.fn(image => text.push("there " + image.url) > 0), release: vi.fn() };
     queue.carry(from => from === here[0] ? there : null);
     expect(here.map(({ release }) => vi.mocked(release).mock.calls.length)).toEqual([1, 1]);
@@ -308,7 +315,7 @@ describe("another view of the same text", () => {
     // The old view tells nobody any more, and the new one does.
     here[0].onLost!();
     expect(queue.getSnapshot()[0].place).toBe(there);
-    queue.retry(id("0.jpg"));
+    retry("0.jpg");
     await settle();
     await sent("0.jpg");
     expect(text).toEqual(["there /0.jpg"]);
@@ -385,7 +392,7 @@ describe("thumbnails", () => {
 
 describe("what saving waits for", () => {
   it("is one promise until nothing is on its way, whatever failed meanwhile", async () => {
-    const { add, id, prepared, queue, sending, sent, text } = bench();
+    const { add, prepared, queue, retry, sending, sent, text } = bench();
     expect(queue.flight.current).toBeNull();
     add(["a.jpg", "b.jpg"]);
     const flight = queue.flight.current!;
@@ -399,9 +406,10 @@ describe("what saving waits for", () => {
     expect([queue.flight.current === flight, queue.busy(), done.mock.calls.length]).toEqual([true, true, 0]);
     await sent("b.jpg");
     expect(done).toHaveBeenCalledOnce();
-    expect(queue.busy()).toBe(false);
-    queue.retry(id("a.jpg"));
+    expect([queue.busy(), queue.added()]).toEqual([false, 1]);
+    retry("a.jpg");
     expect(queue.flight.current).not.toBeNull();
+    expect(queue.added()).toBe(0);
     queue.cancelAll();
     expect(queue.flight.current).toBeNull();
   });
