@@ -122,4 +122,4 @@ Knowledge Hub 目前為 v0.1.1，仍在開發中。搜尋採用關鍵字，匯�
 
 ## 授權
 
-Knowledge Hub 以 [MIT License](LICENSE) 授權，可使用、修改與散布。再散布時請保留原始版權與授權聲明。第三方依賴保留各自的授權條款。
+Knowledge Hub 以 [MIT License](LICENSE) 授權，可使用、修改與散布。再散布時請保留原始版權與授權聲明。第三方依賴保留各自的授權條款，詳見[第三方授權聲明](THIRD_PARTY_NOTICES.md)。
