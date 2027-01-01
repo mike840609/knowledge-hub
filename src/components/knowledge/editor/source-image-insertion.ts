@@ -1,10 +1,9 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
-import { imageLayoutAfter } from "@/shared/markdown/image-layout";
 import type { Definition, Image, RootContent } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
 import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
 import { analyze } from "./document-analysis";
-import { fallbackImageContext, type imageContext } from "./source-image-context";
+import { fallbackImageContext, imageRange, nearestImageEdge, type imageContext } from "./source-image-context";
 
 /**
  * The rendered editor can remove pasted Markdown images and keep nearby words.
@@ -61,9 +60,9 @@ function imagePosition(markdown: string, offset: number, previewBlocks?: RootCon
     // label can hold a picture, but its destination and title cannot.
     if (node.type === "image" || node.type === "imageReference") {
       const next = index === undefined ? undefined : parent?.children[index + 1];
-      const after = imageLayoutAfter(next) ? next?.position?.end.offset ?? end : end;
-      if (point >= after) return;
-      point = point - start < end - point ? start : after;
+      const range = imageRange(start, end, next);
+      if (point >= range.end) return;
+      point = nearestImageEdge(range, point);
       return EXIT;
     }
     if (point >= end) return;
@@ -204,7 +203,7 @@ export function sourceDropLine(field: HTMLTextAreaElement, point: ImageDropPoint
   if (!preview || preview.offset !== hit.offset) {
     const range = ranges.find(({ start, end }) => start < hit.offset && hit.offset < end);
     if (range && !range.image) return null;
-    const offset = !range ? hit.offset : hit.offset - range.start < range.end - hit.offset ? range.start : range.end;
+    const offset = range ? nearestImageEdge(range, hit.offset) : hit.offset;
     const { start, end } = previewWindow(text, offset, ranges);
     const sample = text.slice(start, end);
     if (!preview || preview.start !== start || preview.end !== end) {

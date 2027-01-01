@@ -174,6 +174,26 @@ it.each([
   expect(prepareSourceInsertion(field, () => {}, new AbortController().signal, point)).toBeNull();
 });
 
+it.each(["", "\uFEFF"])("previews the same edge as a drop on a sized image in a long document, prefix %j", prefix => {
+  const field = sourceField();
+  const old = "![Old](" + image.url + ")";
+  const sized = prefix + old + "<!-- kh-image width=50% align=center -->";
+  field.value = sized + "\n\n" + manyLines;
+  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+    return [new DOMRect(this.previousSibling?.textContent?.length ?? 0, 10, 0, 18)] as unknown as DOMRectList;
+  });
+  try {
+    const point = { left: prefix.length + Math.ceil(old.length / 2), top: 30 };
+    expect(sourceDropLine(field, point)?.left).toBe(sized.length - 1);
+    const change = vi.fn();
+    const insert = prepareSourceInsertion(field, change, new AbortController().signal, point);
+    expect(insert?.([image])).toBe(true);
+    expect(change).toHaveBeenCalledWith(sized + picture + "\n\n" + manyLines);
+  } finally {
+    rects.mockRestore();
+  }
+});
+
 it("previews the edge of a reference picture with a distant definition", () => {
   const field = sourceField();
   field.value = "![Old][section]\n\n" + manyLines + "\n[section]: /picture";
@@ -295,7 +315,7 @@ it.each([
 it("keeps the old layout attached when dropping on an image boundary or its comment", () => {
   const old = "![Old](/old.png)";
   const original = old + "<!-- kh-image width=50% align=center -->";
-  expect(imageContext(original)).toEqual([{ start: 0, end: original.length, image: true }]);
+  expect(imageContext(original)).toEqual([{ start: 0, end: original.length, imageEnd: old.length, image: true }]);
   for (const offset of [old.length, old.length + 8, original.length - 1]) {
     const { change, finish } = begin(original, offset);
     expect(finish()).toBe(true);
