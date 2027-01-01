@@ -4,7 +4,7 @@ import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { Plugin, PluginKey, Selection, type EditorState } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import { CalendarDays, Code, Copy, Heading1, Heading2, Heading3, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
+import { CalendarDays, Code, Copy, Heading1, Heading2, Heading3, ImagePlus, Info, Link2, List, ListCollapse, ListOrdered, ListTodo, Minus, Network, Quote, Table, Type, type LucideIcon } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { blockKind, canTurnInto, codeText, dispatchBlockAction, duplicateBlock, insertAfterListItem, replaceListItem, turnInto, type BlockKind } from "./block-actions";
@@ -38,6 +38,7 @@ const commands = [
   { id: "callout", label: "Callout", hint: "A highlighted note", words: "callout note 提示 標註", aliases: ["callout"], group: "Blocks", Icon: Info },
   // A fenced `mermaid` block: the reader and the code preview already draw it.
   { id: "diagram", label: "Diagram", hint: "A Mermaid diagram", words: "mermaid flowchart chart 圖表 流程圖", aliases: ["mermaid"], group: "Blocks", Icon: Network },
+  { id: "image", label: "Image", hint: "Upload a photo or screenshot", words: "photo picture 圖片 照片", aliases: ["image", "圖片"], group: "Blocks", Icon: ImagePlus },
   { id: "date", label: "Today's date", hint: "Writes today's date", words: "today now 日期 今天", aliases: ["date", "today"], group: "Basic blocks", Icon: CalendarDays },
   { id: "link", label: "Page link", hint: "Another page in this workspace", words: "link to page document wiki 連結 頁面", aliases: ["page"], group: "Links", Icon: Link2 },
   { id: "toc", label: "Table of contents", hint: "Insert links to current headings", words: "目錄", aliases: ["toc"], group: "Links", Icon: List },
@@ -373,7 +374,7 @@ function sideways(cells: readonly Cell[], active: number, step: 1 | -1): number 
   return best;
 }
 
-export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: Ctx) => void } {
+export function slashCommands(imagePicker?: () => (() => void) | undefined): { plugins: MilkdownPlugin[]; configure: (ctx: Ctx) => void } {
   let visible = false;
   let shown: readonly Command[] = [];
   /** Set while the list is in columns, one per row of `shown`; null for the single column. */
@@ -389,6 +390,18 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   function choose(view: EditorView, command: Command) {
     const trigger = key.getState(view.state)?.trigger;
     if (!view.editable || !trigger) return;
+    if (command.id === "image") {
+      const chooseFiles = imagePicker?.();
+      if (!chooseFiles) return;
+      rememberCommand(command);
+      // The picker needs this user activation. Clear just the query first,
+      // so the usual upload path can capture the caret and undo the insert
+      // without bringing back the slash command.
+      const tr = view.state.tr.delete(trigger.from, view.state.selection.from);
+      view.dispatch(tr.setMeta("addToHistory", false).setMeta(UNRECORDED_EDIT, true));
+      chooseFiles();
+      return;
+    }
     rememberCommand(command);
     const { nodes } = view.state.schema;
     const current = view.state.doc.nodeAt(trigger.pos)!;
@@ -629,9 +642,11 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         const state = key.getState(view.state);
         if (!view.editable || !view.hasFocus() || !state?.trigger || state.dismissed === state.trigger.from || view.composing) { close(); return; }
         const block = view.state.doc.nodeAt(state.trigger.item ?? state.trigger.pos)!;
-        const matches = matchingCommands(state.trigger.query, block).filter(command =>
-          command.id !== "toc" || (!state.trigger!.inline && state.trigger!.item === null &&
-            sections(view.state.doc).some(h => h.depth <= 4 && h.text)));
+        const matches = matchingCommands(state.trigger.query, block).filter(command => {
+          if (command.id === "image") return !!imagePicker?.();
+          return command.id !== "toc" || (!state.trigger!.inline && state.trigger!.item === null &&
+            sections(view.state.doc).some(h => h.depth <= 4 && h.text));
+        });
         const recent = state.trigger.query ? [] : recentCommands().filter(command => matches.includes(command));
         const grouped = sectionsOf([...recent, ...matches.filter(command => !recent.includes(command))], recent.length);
         // Columns only for a "/" alone on its line with the caret right after it (not after spaces, which the query trims):

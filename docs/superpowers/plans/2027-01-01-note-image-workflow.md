@@ -29,8 +29,8 @@
 
 ## 6. Image slash command
 
-- [ ] Cover matching, chooser activation, cancel, inline insertion and undo.
-- [ ] Wire the existing picker into the rendered editor's command list for both note entry points. Recheck slash navigation.
+- [x] Cover matching, chooser activation, cancel, inline insertion and undo.
+- [x] Wire the existing picker into the rendered editor's command list for both note entry points. Recheck slash navigation.
 
 ## 7. Review and verification
 

@@ -848,6 +848,7 @@ export function DocumentComposer({
                 onUserEdit={handleUserEdit}
                 onNotice={(message) => showToast({ message, tone: "danger" })}
                 onImageRejected={images.onImageRejected}
+                onInsertImage={images.choose}
                 onReplaceImage={images.replace}
                 onMarkdown={handleEditorMarkdown}
                 renderCode={renderCode}

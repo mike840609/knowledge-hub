@@ -338,5 +338,5 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
   const replace = disabled || source ? undefined : (file: File, insert: InsertImages) => upload([file], undefined, insert);
-  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace };
+  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace, choose: disabled || source ? undefined : choose };
 }

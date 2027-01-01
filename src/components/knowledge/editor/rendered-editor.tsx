@@ -87,6 +87,7 @@ export type RenderedEditorProps = {
   onFail: () => void;
   onUserEdit: () => void;
   onImageRejected?: () => void;
+  onInsertImage?: () => void;
   onReplaceImage?: ReplaceImage;
   onMarkdown?: (markdown: string) => void;
   /** Where a failure of something the editor does beside editing is said (a page `[[` offered to create). Without it, nothing is. */
@@ -163,7 +164,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       createPage: async (title) => { await governanceRequest(`/api/workspaces/${latest.current.workspaceId}/documents`, "POST", { title, markdown: "" }); },
       onCreateFailed: (title) => latest.current.onNotice?.(`Couldn't create the document "${title}". The link is kept.`),
     });
-    const slash = slashCommands();
+    const slash = slashCommands(() => latest.current.onInsertImage);
     const gutter = blockGutter({
       available: (view, pos) => {
         const markdown = latest.current.reviewMarkdown;
