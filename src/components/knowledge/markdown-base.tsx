@@ -328,9 +328,9 @@ export function MarkdownBase({
           // schemes render a safe blocked placeholder and never reach <img>.
           // Links (MarkdownLink above) are unaffected by design: clicking a
           // link is explicit user action, <img> fetches automatically.
-          img: ({ src, alt, node }: ComponentProps<"img"> & ExtraProps) => (
+          img: ({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
             <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-              alt={alt} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
+              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
           ),
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.

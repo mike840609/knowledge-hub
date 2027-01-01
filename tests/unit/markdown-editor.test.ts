@@ -4,7 +4,10 @@ import { listenerCtx } from "@milkdown/kit/plugin/listener";
 import { undo } from "@milkdown/kit/prose/history";
 import { DOMParser as ProseDOMParser, DOMSerializer, type Node as ProseNode } from "@milkdown/kit/prose/model";
 import { TextSelection } from "@milkdown/kit/prose/state";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { MarkdownBase } from "@/components/knowledge/markdown-base";
 import { createMarkdownEditor, EditorParseError, parsedIntact, type EditorOptions, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
 import { matchesInitial } from "@/lib/composer-output";
@@ -214,6 +217,20 @@ describe("per-image layout", () => {
     img.setAttribute("style", "width:90%;position:fixed");
     img.setAttribute("data-kh-layout", "width=90% align=center;position:fixed");
     expect(pastedImages(editor, holder)[0].attrs.layout).toBe("");
+  });
+
+  it("keeps layout and titles when pasting from the reader and rejects shared asset grants", async () => {
+    const { editor } = await open("Draft\n");
+    const src = "/api/assets/0199f000-0000-7000-8000-000000000011";
+    const markdown = '![Plan](' + src + ' "April")' + layout + "\n\n[![Map](" + src + ")" + layout + "](/map)";
+    const holder = document.createElement("div");
+    holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
+    expect(pastedImages(editor, holder).map(image => image.attrs)).toEqual([
+      { src, alt: "Plan", title: "April", layout: "width=60% align=center" },
+      { src, alt: "Map", title: "", layout: "width=60% align=center" },
+    ]);
+    holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown, sharedImages: { token: "shared" } }));
+    expect(pastedImages(editor, holder)).toEqual([]);
   });
 });
 
