@@ -35,7 +35,7 @@ The three image routes take `w=320`, `w=1080` or `w=1680`. Anything else (anothe
 
 A page reads the real width and height of the images its revision refers to, and which copies exist, in one query through `knowledge_revision_assets`, and only when its Markdown mentions an upload. The reader and shared pages then write `srcset`, `sizes`, `width` and `height`. An image without that information (an address in another form, an external path, a preview) is drawn as before.
 
-- `width` and `height` are the original's. Without them `sizes` would stretch a 600 px image to the column, which a test holds. They also reserve the space before the image arrives.
+- `width` and `height` are the original's. Without them `sizes` would stretch a 600 px image to the column, which a test holds. They also reserve the space before the image arrives. They describe the image without its 1 px border, which therefore stands outside them: counted in, it drew a 600 px image at 598 px and blurred it.
 - `sizes` is `auto` followed by a list. With `loading="lazy"`, Chromium measures the box the image really gets, which covers tables, a side pane and Full width. Browsers without `auto` skip that word and use the list: 812 px, or the viewport less its padding, times the image's own width setting. An image set to 50% therefore loads the size for half a column.
 - The list describes the standard column, so in a browser without `auto` an image on a Full width page can be softer than it could be. It is never drawn at the wrong size.
 - `src` stays the original. The viewer, Open original, selection copy and paste read it.
@@ -58,9 +58,10 @@ A sized address can therefore still be copied, or dragged. Pasting one into the 
 
 - Only the caller's own uploads, and only for someone who may write in that workspace. The list, the thumbnails and the insertion each check it. An id proves nothing.
 - The same image uploaded to two Sources is listed once.
-- An image in another Source cannot be attached to this document. Insert asks the server first: under the usual Source → Workspace → Document locks it copies the image into the destination's Source, or finds the identical one already there, and answers the canonical address. All of the chosen images are answered, or none.
-- **Alt text.** A reused image takes the description it has in the newest saved revision that shows it, without the characters that are Markdown. One that no saved revision shows gets "Image", as an upload without a usable file name does. The same text is its label in the dialog. File names are not kept, and the editor's Edit alt text changes it afterwards.
-- `useImageUpload` gives `prepareInsertion()`, which takes the place before the dialog takes the focus. Called with no images, it lets the place go.
+- An image in another Source cannot be attached to this document. Insert asks the server first: under the usual Source → Workspace → Document locks it copies the image into the destination's Source, or finds the identical one already there, and answers the canonical address. All of the chosen images are answered, or none, and at most 50 at once.
+- **Alt text.** A reused image takes the description it has in the newest saved revision that refers to it, up to 200 characters, without those that could end the alt text early. One that no saved revision refers to, or that is written as a reference (`![text][name]`), gets "Image", as an upload without a usable file name does. The same text is its label in the dialog. File names are not kept, and the editor's Edit alt text changes it afterwards.
+- The grid is one Tab stop: arrow keys, Home and End go through the images and Space chooses. A chosen image shows its number in the order. After Insert the focus is in the text behind the images. Every other way out returns it to the menu button and changes nothing.
+- `useImageUpload` gives `prepareInsertion()`, which takes the place before the dialog takes the focus. Called with no images, it lets the place go. If the place is gone by the time of Insert (the document was replaced meanwhile), the page says so where it does for an upload.
 
 ## 3. Unused images
 
@@ -72,7 +73,9 @@ Only the owner of a My Space, only images that person uploaded there. Nothing is
 
 ### What keeps an image
 
-1. **It was used in the last 30 days.** `knowledge_assets.last_used_at` is set when the image is uploaded or uploaded again, reused or copied, shown by `/api/assets/:id`, and when a revision that referred to it is pruned. While a revision refers to it the reference itself protects it, so saving does not write it. It is written at most once a day per image, and the limit is 31 days, so never less than 30. Thumbnails in the library and on the storage page do not count, and shared pages need not: what they show is referred to by a current revision. Existing uploads start at the migration.
+1. **It was used in the last 30 days.** `knowledge_assets.last_used_at` is set when the image is uploaded or uploaded again, reused or copied, when a save records it for a revision, and when `/api/assets/:id` shows it. It is written at most twice a day per image, and the limit is 31 days, so never less than 30. Thumbnails in the library and on the storage page do not count, and shared pages need not: what they show is referred to by a current revision. Existing uploads start at the migration.
+
+   An image taken out of a document needs no mark of its own. Its last save with the image set one, and as long as a revision of that save is kept, the reference protects it too. A revision thinned out of the history is at most about two minutes older than the save that replaced it.
 2. **A kept revision refers to it**, in `knowledge_revision_assets`. The foreign key refuses the deletion as well.
 3. **Its id stands anywhere in kept text**, in any case and any form of address, for any document, workspace or person:
 

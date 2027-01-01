@@ -5,6 +5,7 @@ import { documentViewPath } from "@/lib/hub-paths";
 import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
+import { useImageLibrary } from "./use-image-library";
 import { useImageUpload } from "./use-image-upload";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
@@ -783,14 +784,21 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const dirty = !!writer?.dirty || pending.current;
   const writable = loaded && authorization.current;
   const editable = writable && !lockedOut && !archivedOut && !importing;
+  const imagesEnabled = editable && (ready || source || failed) && !recovery && !discarding && !comparison;
   const images = useImageUpload({
     workspaceId: detail.inspectorData.workspaceId,
     documentId: detail.inspectorData.documentId,
-    enabled: editable && (ready || source || failed) && !recovery && !discarding && !comparison,
+    enabled: imagesEnabled,
     source: source || failed,
     editor,
     textarea: sourceTextarea,
     onSourceChange: applyMarkdown,
+  });
+  const library = useImageLibrary({
+    workspaceId: detail.inspectorData.workspaceId,
+    documentId: detail.inspectorData.documentId,
+    disabled: !imagesEnabled || images.uploading,
+    prepareInsertion: images.prepareInsertion,
   });
   const { uploadFlight, invalidateUpload } = images;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
@@ -1166,7 +1174,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
-    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: images }}
+    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: { button: images.button, menuItem: <>{images.menuItem}{library.menuItem}</> } }}
     markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
       {...titleEvents}
@@ -1191,6 +1199,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     {comparison && <RecoveryComparison documentId={detail.inspectorData.documentId} workspaceId={detail.inspectorData.workspaceId}
       draft={!!recovery} mine={comparison} metadata={currentMetadata.current} writable={writable} onSaved={loadSavedVersion}
       onClose={() => { comparing.current = false; setComparison(null); }} />}
+    {library.dialog}
     <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard your unsaved changes?"
       description="Download your changes first if you want to keep them. Loading the latest version will discard the text in this editor."
       confirmLabel="Discard and load latest" cancelLabel="Keep editing" onConfirm={loadSavedVersion} />

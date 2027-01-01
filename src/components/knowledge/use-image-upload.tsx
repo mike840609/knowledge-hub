@@ -245,5 +245,29 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
   const replace = disabled || source ? undefined : (file: File, insert: InsertImages) => upload([file], undefined, insert);
-  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace };
+  /**
+   * The place for images that are already uploaded: the caret, which takes the focus here. Call it before a dialog
+   * does. What it answers is called once, with the images or with none to let the place go.
+   */
+  function prepareInsertion(): InsertImages | null {
+    const controller = new AbortController();
+    const insert = source
+      ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, controller.signal)
+      : editor.current?.prepareImageInsertion();
+    if (!insert) {
+      setError(source && !tools ? "Image tools are not ready. Please try again." : "Place the cursor in a paragraph to insert an image.");
+      return null;
+    }
+    setError("");
+    return images => {
+      try {
+        const inserted = insert(images);
+        if (!inserted && images.length) setError("The insertion point changed. Insert the image again.");
+        return inserted;
+      } finally {
+        controller.abort(); // Release the temporary textarea listeners.
+      }
+    };
+  }
+  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace, prepareInsertion };
 }

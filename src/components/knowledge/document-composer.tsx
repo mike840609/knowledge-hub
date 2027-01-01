@@ -34,6 +34,7 @@ import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flus
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import type { MarkdownEditor } from "./editor/editor-core";
 import type { RenderedEditorProps } from "./editor/rendered-editor";
+import { useImageLibrary } from "./use-image-library";
 import { useImageUpload } from "./use-image-upload";
 import { useFormKeys } from "./use-form-keys";
 import { useCodeRendering } from "./editor/use-code-rendering";
@@ -287,15 +288,23 @@ export function DocumentComposer({
   const ready = interactive && (showing === "source" || editorReady);
   // The Markdown text takes typing once the editor has loaded, or failed and left the source in charge (spec §11.5).
   const sourceReady = editorReady || editorFailed;
+  const imagesEnabled = ready && sourceReady && confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED" && !confirmingDiscard;
   const images = useImageUpload({
     workspaceId,
     documentId: draftKey.kind === "edit" ? draftKey.documentId : undefined,
     parentId: draftKey.kind === "new" ? parentId : undefined,
-    enabled: ready && sourceReady && confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED" && !confirmingDiscard,
+    enabled: imagesEnabled,
     source: showing === "source",
     editor: editorRef,
     textarea: textareaRef,
     onSourceChange: applyMarkdown,
+  });
+  const library = useImageLibrary({
+    workspaceId,
+    documentId: draftKey.kind === "edit" ? draftKey.documentId : undefined,
+    parentId: draftKey.kind === "new" ? parentId : undefined,
+    disabled: !imagesEnabled || images.uploading,
+    prepareInsertion: images.prepareInsertion,
   });
   const { uploadFlight } = images;
   const mountEditor = hydrated && restoreChecked && !editorFailed;
@@ -751,7 +760,7 @@ export function DocumentComposer({
                   </Button>
                 </Tooltip>
               ) : null}
-              <DocumentActionsMenu>{images.menuItem}</DocumentActionsMenu>
+              <DocumentActionsMenu>{images.menuItem}{library.menuItem}</DocumentActionsMenu>
             </div>
           </div>
         </div>
@@ -874,6 +883,7 @@ export function DocumentComposer({
         </div>
       </form>
       {/* Outside the form: a portal's events bubble to the component that rendered it, and the form's keys are not the dialog's. */}
+      {library.dialog}
       <ConfirmDialog
         open={confirmingDiscard}
         onOpenChange={setConfirmingDiscard}
