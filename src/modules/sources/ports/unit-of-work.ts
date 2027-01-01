@@ -3,6 +3,7 @@ import type { SyncRunChangeRepository } from "./sync-run-change-repository";
 import type { DocumentReadProgressRepository } from "@/modules/personal/ports/document-read-progress-repository";
 import type { KnowledgeRepositories, TransactionOptions } from "@/modules/knowledge/ports/unit-of-work";
 import type { AssetRepository } from "./asset-repository";
+import type { OwnImageRepository } from "./own-image-repository";
 import type { EntryRepository } from "./entry-repository";
 import type { SourceRepository } from "./source-repository";
 import type { SyncRunRepository } from "./sync-run-repository";
@@ -19,6 +20,7 @@ export type SourceRepositories = KnowledgeRepositories & {
   sources: SourceRepository;
   entries: EntryRepository;
   assets: AssetRepository;
+  ownImages: OwnImageRepository;
   syncRuns: SyncRunRepository;
   syncRunChanges: SyncRunChangeRepository;
   documentReadProgress: DocumentReadProgressRepository;

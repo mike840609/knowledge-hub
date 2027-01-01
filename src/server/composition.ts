@@ -39,6 +39,7 @@ import { FinalizeFolderImportService } from "@/modules/sources/application/final
 import { GetFolderImportPreviewService } from "@/modules/sources/application/get-folder-import-preview";
 import { UploadFolderImportEntriesService } from "@/modules/sources/application/upload-folder-import-entries";
 import { SourceApplicationService } from "@/modules/sources/application/source-version-guard";
+import { ImageLibraryService } from "@/modules/sources/application/image-library-service";
 import { NoteImageService } from "@/modules/sources/application/note-image-service";
 import { WorkspaceQueryService } from "@/modules/workspaces/application/workspace-query-service";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
@@ -160,6 +161,7 @@ export function buildApplicationServices(databasePool: Pool, options: {
     taskLifecycle: new TaskLifecycleService(taskKnowledgeUnitOfWork),
     personalProfile: new PersonalProfileService(unitOfWork),
     images: new NoteImageService(unitOfWork),
+    imageLibrary: new ImageLibraryService(unitOfWork),
     agentContext: new AgentContextService(unitOfWork),
     agentDocuments: new AgentDocumentService(unitOfWork),
     importScope: new GetImportScopeService(unitOfWork), sourceHealth:new GetSourceHealthService(unitOfWork), folderUpdates:new ListFolderUpdatesService(unitOfWork, personalStore), updatesRead: new UpdatesReadService(personalPreferences), syncReading: new GetSyncRunDetailService(unitOfWork), documentReadProgress, personal, personalPreferences, feedbackReports, feedbackIssues, workspaceAccess, reviewReadAvailable: true, verifyProductionReadiness: verifyReadiness, identityProvider, unitOfWork, resolver, personalWorkspaces, establishTrustedCaller, hub, queries, links, titleLinks, shares, savedShares, reviews, sources, workspaces, search, imports };

@@ -4,6 +4,9 @@ import { DomainError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { affectedRows, type QueryConnection, type DbRow } from "./shared";
 
+/** The days an unused image is kept are counted from its last use, so noting that twice a day is enough. */
+const USED_RECENTLY = "NOW(6) - INTERVAL 12 HOUR";
+
 export class MariaDbAssetStorage implements AssetStorage {
   constructor(private readonly connection: QueryConnection) {}
 
@@ -104,6 +107,20 @@ export class MariaDbImageReferences implements ImageReferenceRepository {
         throw new DomainError("IMAGE_SOURCE_CHANGED",
           "An image belongs to a different source. Remove it and insert the image file again before saving.");
       }
+    }
+    // Only what was attached: an id written into a note says nothing about an image its author may not see.
+    if (assetIds.length) await this.connection.query(
+      `UPDATE knowledge_assets a JOIN knowledge_revision_assets ra ON ra.asset_id = a.id AND ra.revision_id = ?
+       SET a.last_used_at = NOW(6) WHERE a.last_used_at < ${USED_RECENTLY}`, [revisionId]);
+  }
+
+  async markUsed(assetIds: readonly string[]) {
+    for (let start = 0; start < assetIds.length; start += 500) {
+      const batch = assetIds.slice(start, start + 500);
+      await this.connection.query(
+        `UPDATE knowledge_assets SET last_used_at = NOW(6)
+         WHERE id IN (${batch.map(() => "?").join(", ")}) AND uploaded_by IS NOT NULL AND last_used_at < ${USED_RECENTLY}`, batch,
+      );
     }
   }
 

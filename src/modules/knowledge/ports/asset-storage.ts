@@ -15,8 +15,10 @@ export interface AssetStorage {
 export interface ImageReferenceRepository {
   /** For a recovery copy, clone only the caller's own images in this workspace. */
   copyOwnedUploads(sourceId: string, authorId: string, assetIds: readonly string[]): Promise<Map<string, string>>;
-  /** Only images belonging to this source and readable by the author. */
+  /** Only images belonging to this source and readable by the author. They count as used. */
   attach(revisionId: string, sourceId: string, authorId: string, assetIds: readonly string[]): Promise<void>;
+  /** Uploads count as used now (image storage design §3). Written at most twice a day for each. */
+  markUsed(assetIds: readonly string[]): Promise<void>;
   hasSavedReference(assetId: string): Promise<boolean>;
   hasCurrentReference(assetId: string, documentId: string): Promise<boolean>;
   /** The images a revision refers to, by id: their real size and the copies kept. */

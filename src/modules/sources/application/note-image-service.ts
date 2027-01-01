@@ -1,54 +1,30 @@
 import { createHash } from "node:crypto";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import { syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
-import { requireHubManagedSource } from "@/modules/knowledge/application/internal/tree-transaction";
-import { assertActiveFolderAncestry } from "@/modules/knowledge/application/tree-validation";
-import { assertDocumentUnlocked } from "@/modules/knowledge/domain/document-lock";
-import { DocumentArchivedError, DocumentNotFoundError, IntegrityViolationError } from "@/modules/knowledge/domain/errors";
+import { IntegrityViolationError } from "@/modules/knowledge/domain/errors";
 import type { ImageCopy } from "@/modules/knowledge/ports/asset-storage";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
-import type { SourceRepositories, SourceUnitOfWork } from "../ports/unit-of-work";
+import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import { ensureDefaultHubSource } from "./ensure-default-hub-source";
+import { assertDestination, findDestinationSource, requireDestination, type ImageDestination } from "./image-destination";
 
-type Destination = { workspaceId: string; documentId?: string; parentId?: string };
 type NormalizedImage = { bytes: Uint8Array; width: number; height: number; copies?: readonly ImageCopy[] };
 const notFound = () => new DomainError("ASSET_NOT_FOUND", "Image unavailable.");
-
-/** Lock the same Source → Workspace → Document chain as a revision write. */
-async function requireDestination(r: SourceRepositories, caller: CallerContext, target: Destination, sourceId: string) {
-  const source = await requireHubManagedSource(r, caller, sourceId);
-  if (source.workspaceId !== target.workspaceId) throw new DocumentNotFoundError();
-  if (target.documentId) {
-    const document = await r.documents.lockById(target.documentId);
-    if (!document || document.sourceId !== source.id) throw new DocumentNotFoundError();
-    if (document.status !== "ACTIVE") throw new DocumentArchivedError();
-    assertDocumentUnlocked(document);
-  } else if (target.parentId) {
-    await assertActiveFolderAncestry(r, source.id, target.parentId);
-  }
-}
 
 export class NoteImageService {
   constructor(private readonly uow: SourceUnitOfWork) {}
 
-  async upload(caller: CallerContext, target: Destination, decode: () => Promise<NormalizedImage>) {
+  async upload(caller: CallerContext, target: ImageDestination, decode: () => Promise<NormalizedImage>) {
+    assertDestination(target);
     const { workspaceId, documentId, parentId } = target;
-    if (!isUuid(workspaceId) || (documentId !== undefined && !isUuid(documentId)) ||
-      (parentId !== undefined && !isUuid(parentId))) throw new DocumentNotFoundError();
     // Don't hold a database connection or any row locks while streaming and decoding.
     const existing = await this.uow.run(async r => {
       if (documentId || parentId) {
-        // A new page in a folder belongs to that folder's source. Resolve the
-        // source without disclosing the state of another owner's document.
-        await r.workspaceAccess.requireWorkspaceRead(caller, workspaceId);
-        const destination = documentId ? await r.documents.findById(documentId) : await r.tree.findById(parentId!);
-        if (!destination || (await r.sourcePolicy.findById(destination.sourceId))?.workspaceId !== workspaceId) {
-          throw new DocumentNotFoundError();
-        }
-        await requireDestination(r, caller, target, destination.sourceId);
-        return destination.sourceId;
+        const sourceId = await findDestinationSource(r, caller, target);
+        await requireDestination(r, caller, target, sourceId);
+        return sourceId;
       }
       await syncCallerIdentity(r.users, caller);
       await lockWorkspaceForMutation(r, caller, workspaceId, "content-write");
@@ -75,6 +51,7 @@ export class NoteImageService {
         await r.assetStorage.put(id, bytes);
       }
       await r.assetStorage.putCopies(id, copies);
+      if (previous) await r.imageReferences.markUsed([id]);
       return { id, url: `/api/assets/${id}`, width, height, sizeBytes: bytes.byteLength };
     });
   }
