@@ -1,3 +1,4 @@
+import type { ImageSizes } from "@/lib/image-sizes";
 import type { AssetStorage, ImageCopy, ImageReferenceRepository } from "@/modules/knowledge/ports/asset-storage";
 import { DomainError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
@@ -109,6 +110,25 @@ export class MariaDbImageReferences implements ImageReferenceRepository {
   async hasSavedReference(assetId: string) {
     const rows = await this.connection.query<DbRow[]>("SELECT 1 FROM knowledge_revision_assets WHERE asset_id = ? LIMIT 1", [assetId]);
     return rows.length > 0;
+  }
+
+  async listSizes(revisionId: string) {
+    const rows = await this.connection.query<{ id: string; width: string | null; height: string | null; copy: number | null }[]>(
+      `SELECT a.id, JSON_VALUE(a.metadata, '$.width') AS width, JSON_VALUE(a.metadata, '$.height') AS height, c.width AS copy
+       FROM knowledge_revision_assets ra
+       JOIN knowledge_assets a ON a.id = ra.asset_id
+       LEFT JOIN knowledge_asset_copies c ON c.asset_id = a.id
+       WHERE ra.revision_id = ? ORDER BY a.id, c.width`, [revisionId],
+    );
+    const sizes: ImageSizes = {};
+    for (const row of rows) {
+      const width = Number(row.width), height = Number(row.height);
+      // Without its real size an image is drawn as if nothing were known about it.
+      if (!(width > 0 && height > 0)) continue;
+      const size = sizes[row.id] ??= { width, height, copies: [] };
+      if (row.copy !== null) size.copies = [...size.copies, row.copy];
+    }
+    return sizes;
   }
 
   async hasCurrentReference(assetId: string, documentId: string) {

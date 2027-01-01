@@ -17,7 +17,8 @@ import { remarkReviewPaths } from "@/shared/markdown/remark-review-paths";
 import { parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
-import { imageSource, type SharedImages } from "@/lib/note-images";
+import type { ImageSizes } from "@/lib/image-sizes";
+import { imageAssetId, imageSource, type SharedImages } from "@/lib/note-images";
 import { MarkdownQuote } from "./markdown-callout";
 import { MarkdownDetails, MarkdownKbd, MarkdownMark, MarkdownSummary } from "./markdown-html";
 import { ScrollablePre } from "./scrollable-pre";
@@ -286,6 +287,7 @@ export function MarkdownBase({
   markdown,
   links,
   sharedImages,
+  imageSizes,
   unresolvedAsText,
   fragmentLinksOnly = false,
   remarkPlugins = [],
@@ -296,6 +298,8 @@ export function MarkdownBase({
   markdown: string;
   links?: RenderedLinks;
   sharedImages?: SharedImages;
+  /** The uploads this page can offer in a size that fits. Any other image loads as it is. */
+  imageSizes?: ImageSizes;
   unresolvedAsText?: boolean;
   /** In a browser-only workspace, allow local fragments and resolved wikilinks, never fetched media or raw URLs. */
   fragmentLinksOnly?: boolean;
@@ -330,7 +334,8 @@ export function MarkdownBase({
           // link is explicit user action, <img> fetches automatically.
           img: ({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
             <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
+              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])}
+              size={typeof src === "string" ? imageSizes?.[imageAssetId(src) ?? ""] : undefined} />
           ),
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.

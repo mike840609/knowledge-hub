@@ -24,7 +24,7 @@ export function DocumentViewer({
   const displayed = selectedRevision ?? view.currentRevision;
   return (
     <article tabIndex={-1} data-review-document className={MARKDOWN_ARTICLE}>
-      <MarkdownRenderer readerParser={readerParser} markdown={displayed.markdown} links={links} afterTitle={metaAfterTitle ? <DocumentMetaSlot /> : undefined} />
+      <MarkdownRenderer readerParser={readerParser} markdown={displayed.markdown} imageSizes={displayed.imageSizes} links={links} afterTitle={metaAfterTitle ? <DocumentMetaSlot /> : undefined} />
     </article>
   );
 }

@@ -1,3 +1,5 @@
+import type { ImageSizes } from "@/lib/image-sizes";
+
 /** A smaller version of a stored image. `width` is its real width. */
 export type ImageCopy = { width: number; height: number; bytes: Uint8Array };
 
@@ -17,4 +19,6 @@ export interface ImageReferenceRepository {
   attach(revisionId: string, sourceId: string, authorId: string, assetIds: readonly string[]): Promise<void>;
   hasSavedReference(assetId: string): Promise<boolean>;
   hasCurrentReference(assetId: string, documentId: string): Promise<boolean>;
+  /** The images a revision refers to, by id: their real size and the copies kept. */
+  listSizes(revisionId: string): Promise<ImageSizes>;
 }

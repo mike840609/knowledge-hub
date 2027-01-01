@@ -1,3 +1,4 @@
+import { mentionsUpload, type ImageSizes } from "@/lib/image-sizes";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import { parseShareManagementQuery, SHARE_MANAGEMENT_PAGE_SIZE, type ShareManagementInput } from "../domain/share-management";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
@@ -61,6 +62,8 @@ export type SharedDocumentView = {
   sharedByName: string;
   updatedAt: Date;
   expiresAt: Date | null;
+  /** The real size and copies of this revision's own uploads, the images the same link serves. */
+  imageSizes?: ImageSizes;
 };
 
 /** One node of a shared folder's or Source's tree: names and icons only, never a body. */
@@ -514,7 +517,7 @@ export class DocumentShareService {
       const creator = await requireCreator(repositories, link);
       return {
         linkId: link.id,
-        view: { kind: "DOCUMENT", revisionId: revision.id, title: revision.title, markdown: revision.markdown, metadata: revision.metadata, pageIcon: document.pageIcon ?? null, sharedByName: creator.name, updatedAt: revision.createdAt, expiresAt: link.expiresAt, audience: link.audience },
+        view: { kind: "DOCUMENT", revisionId: revision.id, title: revision.title, markdown: revision.markdown, metadata: revision.metadata, pageIcon: document.pageIcon ?? null, sharedByName: creator.name, updatedAt: revision.createdAt, expiresAt: link.expiresAt, audience: link.audience, ...await ownImageSizes(repositories, revision) },
       };
     }, { readOnlySnapshot: true });
     if (view.audience === "NAMED") view.linkId = linkId;
@@ -675,6 +678,11 @@ async function requireCreator(repositories: KnowledgeRepositories, link: Documen
   return creator;
 }
 
+/** The revision's own uploads, which the same link serves. Ids it merely mentions are not among them. */
+async function ownImageSizes(repositories: KnowledgeRepositories, revision: { id: string; markdown: string }): Promise<{ imageSizes?: ImageSizes }> {
+  return mentionsUpload(revision.markdown) ? { imageSizes: await repositories.imageReferences.listSizes(revision.id) } : {};
+}
+
 /**
  * A folder link's view (folder share spec §2, §3, §5), called only from
  * readShared. The tree is the folder's ACTIVE subtree as it is now; the
@@ -723,6 +731,7 @@ async function readSharedFolder(
       expiresAt: link.expiresAt,
       path: between.reverse().map((ancestor) => ({ id: ancestor.id, name: names.get(ancestor.id) ?? "" })),
       links: await reachableLinks(repositories, workspaceId, document, revision.markdown, reachable),
+      ...await ownImageSizes(repositories, revision),
     },
   };
 }
@@ -776,6 +785,7 @@ async function readSharedSource(
       // The Source itself is not in `path` (the page adds its name); ancestors run from the root down.
       path: chain.slice(1).reverse().map((ancestor) => ({ id: ancestor.id, name: names.get(ancestor.id) ?? "" })),
       links: await reachableLinks(repositories, workspaceId, document, revision.markdown, reachable),
+      ...await ownImageSizes(repositories, revision),
     },
   };
 }

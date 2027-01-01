@@ -29,7 +29,9 @@ export async function GET(request: Request, context: { params: Promise<{ documen
       return { title, ...metadataTitle(metadata), markdown, revisionId: id };
     }
     const brief = query.has("brief") && !query.has("paste");
-    const view = brief ? await services.queries.getDocument(caller, documentId, { includeArchived: true }) : await services.queries.getDocument(caller, documentId);
+    const view = brief ? await services.queries.getDocument(caller, documentId, { includeArchived: true })
+      : query.has("paste") ? await services.queries.getDocument(caller, documentId)
+      : await services.queries.getDocument(caller, documentId, { imageSizes: true });
     const source = brief ? await services.queries.getSource(caller, view.sourceId, { includeArchived: true }) : await services.queries.getSource(caller, view.sourceId);
     if (query.has("paste")) {
       // Keep the URL when a title alone cannot safely identify this document.
@@ -78,6 +80,7 @@ export async function GET(request: Request, context: { params: Promise<{ documen
       title,
       ...metadataTitle(view.currentRevision.metadata),
       markdown: view.currentRevision.markdown,
+      imageSizes: view.currentRevision.imageSizes,
       revisionId: view.currentRevision.id,
       ownership: source.ownership,
       workspaceId: view.workspaceId,

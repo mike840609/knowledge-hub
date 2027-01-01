@@ -1,10 +1,11 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { Dialog } from "@base-ui-components/react/dialog";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { ImageOff } from "lucide-react";
+import { inlineImageAttributes, type ImageSize } from "@/lib/image-sizes";
 import { imageLayoutStyle, imageLayoutValue, type ImageLayout } from "@/shared/markdown/image-layout";
 import { isAllowedMarkdownImageSrc } from "./markdown-image-policy";
 
@@ -15,7 +16,13 @@ export function LinkedImageScope({ children }: { children: ReactNode }) {
   return <ImageLinkContext.Provider value={true}>{children}</ImageLinkContext.Provider>;
 }
 
-export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null }) {
+/** Save, copy its address and open in a new tab are the browser's, and act on what the image shows. Give them the original. */
+function showOriginal({ currentTarget: image }: MouseEvent<HTMLImageElement>) {
+  image.removeAttribute("srcset");
+  image.removeAttribute("sizes");
+}
+
+export function MarkdownImage({ src, alt, title, layout, size }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null; size?: ImageSize }) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -55,10 +62,12 @@ export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?:
   // displayed URL so an image reached through a share remains subject to the paste policy.
   const thumbnail = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy"
+    <img alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy" {...(size && inlineImageAttributes(src, size, layout))} src={src}
       data-kh-layout={layout ? imageLayoutValue(layout) : undefined}
-      style={linked ? style : layout?.width ? { width: "100%" } : undefined}
-      onError={() => setFailed(true)} onLoad={event => setNaturalWidth(event.currentTarget.naturalWidth)}
+      // With `srcset`, `fit-content` and `naturalWidth` mean the size that was loaded. The `width` attribute is the image's own.
+      style={linked ? (size && !layout?.width ? { ...style, width: undefined } : style) : layout?.width ? { width: "100%" } : undefined}
+      onContextMenu={size && showOriginal}
+      onError={() => setFailed(true)} onLoad={event => setNaturalWidth(size?.width ?? event.currentTarget.naturalWidth)}
       className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
   );
   if (linked) return thumbnail;

@@ -7,6 +7,7 @@ import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-t
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
+import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { ensureDefaultHubSource } from "@/modules/sources/application/ensure-default-hub-source";
 import { NoteImageService } from "@/modules/sources/application/note-image-service";
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
@@ -100,4 +101,31 @@ it("judges a size exactly as the original, in the Hub and through a link, and ne
   await hub.createRevision(caller, { documentId, expectedCurrentRevisionId: revisionId, title: "Photo", markdown: "Removed", metadata: {} });
   await expect(shares.readSharedImage(token, image.id, undefined, null, 320)).rejects.toMatchObject({ code: "SHARE_LINK_NOT_FOUND" });
   same(await images.read(caller, image.id, 320), thumbnail);
+});
+
+it("reads the size of a revision's images with the document, for its reader and for a link's", async () => {
+  const { caller, workspaceId } = await personal();
+  const queries = new KnowledgeQueryServiceImpl(uow);
+  const sourceId = await ensureDefaultHubSource(uow, caller, workspaceId);
+  const { treeNodeId: parentId } = await hub.createFolder(caller, { sourceId, parentId: null, name: "Folder" });
+  const first = await images.upload(caller, { workspaceId }, async () => photo);
+  const second = await images.upload(caller, { workspaceId }, async () => ({ ...photo, bytes: await detailedImage(1200, 300, { shift: 9 }), copies: [] }));
+  const unused = await images.upload(caller, { workspaceId }, async () => ({ ...photo, bytes: await detailedImage(1200, 300, { shift: 11 }) }));
+  // A plain link and an id of nobody's are no images of this revision.
+  const markdown = `![](${first.url}) ![](${first.url}) ![](${second.url}) [file](${unused.url}) ![](/api/assets/${uuidv7()})`;
+  const { documentId, revisionId } = await hub.createDocument(caller, { title: "Photos", markdown, metadata: {}, sourceId, parentId });
+  const expected = { [first.id]: { width: 1200, height: 300, copies: [320, 1080] }, [second.id]: { width: 1200, height: 300, copies: [] } };
+  expect((await queries.getDocument(caller, documentId, { imageSizes: true })).currentRevision.imageSizes).toEqual(expected);
+  // Nobody else pays for it.
+  expect((await queries.getDocument(caller, documentId)).currentRevision).not.toHaveProperty("imageSizes");
+
+  await hub.createRevision(caller, { documentId, expectedCurrentRevisionId: revisionId, title: "Photos", markdown: `![](${first.url})`, metadata: {} });
+  expect((await queries.getRevision(caller, documentId, 1, { imageSizes: true })).imageSizes).toEqual(expected);
+  const current = { [first.id]: expected[first.id] };
+  for (const link of [await shares.create(caller, { documentId }), await shares.createForFolder(caller, { folderNodeId: parentId }), await shares.createForSource(caller, { sourceId })]) {
+    const view = await shares.readShared(link.path.slice(3));
+    expect((view.kind === "DOCUMENT" ? view : view.document)?.imageSizes).toEqual(current);
+  }
+  const plain = await hub.createDocument(caller, { title: "Words", markdown: "No image", metadata: {}, sourceId, parentId: null });
+  expect((await queries.getDocument(caller, plain.documentId, { imageSizes: true })).currentRevision.imageSizes).toBeUndefined();
 });

@@ -14,6 +14,9 @@ export type ImageSize = { width: number; height: number; copies: readonly number
 /** By asset id. */
 export type ImageSizes = Record<string, ImageSize>;
 
+/** Whether a text can show an upload at all: one that cannot is spared the question of their sizes. */
+export const mentionsUpload = (markdown: string) => markdown.includes("/api/assets/");
+
 /** One of the sizes, written exactly, once. Anything else asks for the original. */
 export function imageWidth(query: URLSearchParams): ImageWidth | undefined {
   const values = query.getAll("w");

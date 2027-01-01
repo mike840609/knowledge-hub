@@ -132,7 +132,8 @@ async function KnowledgeDocument({ params, searchParams }: DocumentPageProps) {
     const { outline, standIn } = await editorOpening(selectedRevision.markdown);
     return <EditableDocument key={documentId} markdown={selectedRevision.markdown} metadata={selectedRevision.metadata}
       revisionId={selectedRevision.id} userId={shell.identityId} personal={shell.workspace.type === "PERSONAL"} reviewArrival={reviewArrival}
-      standIn={viewer({ ...selectedRevision, markdown: standIn })} partialStandIn={standIn !== selectedRevision.markdown} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
+      // The editor loads the originals. A smaller size drawn before it would be one more download.
+      standIn={viewer({ ...selectedRevision, markdown: standIn, imageSizes: undefined })} partialStandIn={standIn !== selectedRevision.markdown} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} backlinks={linkView ? <BacklinksFooter view={linkView} /> : null}
       detail={{ initialNow, breadcrumb, title: selectedRevision.title, status: view.status, pageIcon: view.pageIcon, updatedAt: selectedRevision.createdAt,
         revisionBanner: null, inspectorData, sourceStatus: explorer.source.status, readOnly: false,
         syncHref: null, ownership: explorer.source.ownership, contentOwnsTitle, outline }} />;

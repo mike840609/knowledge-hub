@@ -100,7 +100,7 @@ it("returns full markdown plus server-derived ownership and scope without cachin
   const response = await request();
   const body = await response.json();
   expect(response.status).toBe(200);
-  expect(injected.getDocument).toHaveBeenCalledWith(injected.caller, "d1");
+  expect(injected.getDocument).toHaveBeenCalledWith(injected.caller, "d1", { imageSizes: true });
   // Scope is derived server-side from the document, never trusted from the client.
   expect(injected.getSource).toHaveBeenCalledWith(injected.caller, "s1");
   expect(injected.getDocumentLinks).toHaveBeenCalledWith(injected.caller, "d1");

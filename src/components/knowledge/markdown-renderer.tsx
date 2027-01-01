@@ -6,6 +6,7 @@ import { codeHighlightPlugins, rehypeCodeHighlight } from "./code-highlight";
 import { diagramHintId, estimateDiagramHeight } from "./diagram-estimate";
 import { CodeBlock } from "./code-block";
 import { MarkdownBase } from "./markdown-base";
+import type { ImageSizes } from "@/lib/image-sizes";
 import type { SharedImages } from "@/lib/note-images";
 import { MermaidBlock } from "./mermaid-block";
 import type { RenderedLinks } from "./rendered-links";
@@ -48,12 +49,13 @@ const readerRemarkPlugins = [remarkCallouts, remarkHtmlSubset];
  * `MarkdownBase`. `links` and `unresolvedAsText` are as there — a document link's shared page
  * passes no links, a folder page only those that land inside the folder.
  */
-export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText, sharedImages, quickPreview = false, readerParser }: {
+export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText, sharedImages, imageSizes, quickPreview = false, readerParser }: {
   markdown: string;
   links?: RenderedLinks;
   afterTitle?: ReactNode;
   unresolvedAsText?: boolean;
   sharedImages?: SharedImages;
+  imageSizes?: ImageSizes;
   quickPreview?: boolean;
   readerParser?: Plugin;
 }) {
@@ -62,6 +64,7 @@ export function MarkdownRenderer({ markdown, links, afterTitle, unresolvedAsText
     links={links}
     unresolvedAsText={unresolvedAsText}
     sharedImages={sharedImages}
+    imageSizes={imageSizes}
     remarkPlugins={readerParser ? [readerParser, ...readerRemarkPlugins] : readerRemarkPlugins}
     rehypePlugins={quickPreview ? [[rehypeCodeHighlight, { maxBlockChars: 1800, maxDocumentChars: 3600 }]] : codeHighlightPlugins}
     pre={quickPreview ? PreviewPre : ReadingPre}
