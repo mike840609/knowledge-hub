@@ -18,7 +18,8 @@ test("a visible caption is independent of alt and title, follows layout, and can
   const box = (await image.boundingBox())!;
   expect((await field.boundingBox())!.y).toBeGreaterThanOrEqual(box.y + box.height);
   const text = "山上日出 🌄 | 100% --> <b> [[East]]";
-  await field.fill(text);
+  // A row pasted from a spreadsheet can contain a tab between cells.
+  await field.fill(text.replace(" 🌄", "\t🌄"));
   const save = page.waitForResponse(r => r.request().method() === "PATCH" && r.url().endsWith("/api/documents/" + documentId));
   await field.press("Enter");
   await expect(field).toBeHidden();

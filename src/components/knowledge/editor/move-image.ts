@@ -38,6 +38,9 @@ export function prepareImageMove(view: EditorView, element: EventTarget | null) 
       return target && imageLineAt(view, target.place);
     },
     drop(point: ImageDropPoint, copy: boolean) {
+      // Capture bypasses ProseMirror's drop handler. Moving the source can
+      // detach it before dragend, leaving the old slice for a later drop.
+      view.dragging = null;
       const target = destination(point, copy);
       if (!target) return false;
       const tr = view.state.tr;

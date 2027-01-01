@@ -27,7 +27,7 @@ export function ImageCaptionPanel({ element, initial, stale, onSave, onCancel }:
     };
   });
   function save() {
-    if (!stale && input.current) onSave(input.current.value.trim());
+    if (!stale && input.current) onSave(input.current.value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim());
   }
 
   return <Popover.Root open modal="trap-focus" onOpenChange={(open, { reason }) => {

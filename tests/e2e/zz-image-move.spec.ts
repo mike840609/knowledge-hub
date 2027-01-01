@@ -38,6 +38,19 @@ test("dragging a linked image past a second occurrence previews its final edge, 
   await page.keyboard.press("ControlOrMeta+z");
   await expect(images.first()).toHaveAttribute("alt", "One");
   await expect(images).toHaveCount(2);
+
+  // The moved DOM node was removed before dragend. A subsequent external
+  // text drop must use its own contents, never the previous drag's image.
+  await editor.locator("p").first().evaluate(p => {
+    const box = p.getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    dataTransfer.setData("text/plain", "external words");
+    p.dispatchEvent(new DragEvent("drop", {
+      dataTransfer, bubbles: true, cancelable: true, clientX: box.left + 10, clientY: box.top + 6,
+    }));
+  });
+  await expect(editor.locator("p").first()).toContainText("external words");
+  await expect(images).toHaveCount(2);
 });
 
 test("an inline image moves at the indicated character gap and cannot land in code", async ({ page, baseURL }) => {
