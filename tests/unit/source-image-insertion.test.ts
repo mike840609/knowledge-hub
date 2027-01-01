@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
-import { onlyImageDestinations, prepareSourceInsertion, prepareSourcePreview, sourceDropLine } from "@/components/knowledge/editor/source-image-insertion";
+import { claimSourcePlaces, onlyImageDestinations, prepareSourceInsertion, prepareSourcePreview, sourceDropLine } from "@/components/knowledge/editor/source-image-insertion";
 import { imageContext } from "@/components/knowledge/editor/source-image-context";
 import type { AnalysisRequest, AnalysisResponse } from "@/components/knowledge/editor/document-analysis";
 import * as parser from "@/shared/markdown/parse";
@@ -355,4 +355,100 @@ it.each(["abort", "replaced", "replaced without beforeinput", "crossed"])("skips
   expect(finish()).toBe(false);
   expect(field.value).toBe(current);
   expect(change).not.toHaveBeenCalled();
+});
+
+/** What the browser does for a writer: the two events around a change, with the selection it replaces. */
+function write(field: HTMLTextAreaElement, text: string, from = field.selectionStart, to = field.selectionEnd) {
+  field.setSelectionRange(from, to);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText(text, from, to, "end");
+  field.dispatchEvent(new InputEvent("input"));
+}
+function claim(value: string, position: number, count: number) {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.value = value;
+  field.setSelectionRange(position, position);
+  const change = vi.fn();
+  const places = claimSourcePlaces(field, change, count)!;
+  const lost = places.map(place => (place.onLost = vi.fn()));
+  return { field, change, places, lost };
+}
+const numbered = (number: number) => ({ alt: String(number), url: image.url });
+const writtenAs = (...numbers: number[]) => numbers.map(number => `![${number}](${image.url})`).join("");
+const told = () => new Promise(resolve => setTimeout(resolve));
+
+it("puts images on their way in the order they were chosen, whichever is ready first, before what is typed meanwhile", () => {
+  const { field, change, places } = claim("Before after", 7, 3);
+  write(field, "typed ");
+  expect(places[2].insert(numbered(3))).toBe(true);
+  write(field, "More. ", 0, 0);
+  expect(places[0].insert(numbered(1))).toBe(true);
+  expect(places[1].insert(numbered(2))).toBe(true);
+  expect(change).toHaveBeenLastCalledWith(`More. Before ${writtenAs(1, 2, 3)}typed after`);
+  // Each image goes in once.
+  expect(places[1].insert(numbered(2))).toBe(false);
+});
+
+it("leaves a caret that has not moved behind all the images", () => {
+  const { field, places } = claim("Before", 6, 2);
+  places[1].insert(numbered(2));
+  places[0].insert(numbered(1));
+  write(field, " after");
+  expect(field.value).toBe(`Before${writtenAs(1, 2)} after`);
+});
+
+it("puts an image that is stored already behind those on their way at the same place", () => {
+  const { field, places } = claim("Text", 4, 1);
+  prepareSourceInsertion(field, () => {}, new AbortController().signal)!([numbered(9)]);
+  places[0].insert(numbered(1));
+  expect(field.value).toBe(`Text${writtenAs(1, 9)}`);
+});
+
+it("tells each place whose text is gone, once, and keeps the others", async () => {
+  const { field, places, lost } = claim("One two three", 5, 1);
+  field.setSelectionRange(13, 13);
+  const [kept] = claimSourcePlaces(field, () => {}, 1)!;
+  kept.onLost = vi.fn();
+  write(field, "", 4, 8);
+  expect(lost[0]).not.toHaveBeenCalled(); // Not from inside the event.
+  write(field, "!", 0, 0);
+  await told();
+  expect(lost[0]).toHaveBeenCalledOnce();
+  expect(places[0].insert(image)).toBe(false);
+  expect(kept.onLost).not.toHaveBeenCalled();
+  expect(kept.insert(numbered(1))).toBe(true);
+  expect(field.value).toBe(`!One three${writtenAs(1)}`);
+});
+
+it("tells every place when the text is replaced without an event, as soon as there is a new one", async () => {
+  const { field, places, lost } = claim("Text", 4, 2);
+  places[1].release();
+  field.value = "Another revision";
+  expect(places[0].insert(image)).toBe(false);
+  expect(claimSourcePlaces(field, () => {}, 1)).toHaveLength(1);
+  await told();
+  expect(lost.map(({ mock }) => mock.calls.length)).toEqual([1, 0]);
+});
+
+it("does not claim a place in code", () => {
+  const field = document.body.appendChild(document.createElement("textarea"));
+  field.value = "`code`";
+  field.setSelectionRange(3, 3);
+  expect(claimSourcePlaces(field, () => {}, 2)).toBeNull();
+});
+
+it("takes a place over from the rendered editor and gives it back, without the caret or the focus", () => {
+  const { field, places } = claim("Before after", 7, 1);
+  write(field, "Well. ", 0, 0);
+  const point = places[0].inSource!(field.value)!;
+  expect(point).toEqual({ markdown: "Well. Before after", offset: 13 });
+  places[0].release();
+  expect(places[0].inSource!(field.value)).toBeNull();
+  field.setSelectionRange(2, 2);
+  field.blur();
+  const [back] = claimSourcePlaces(field, () => {}, 1, point)!;
+  expect([document.activeElement === field, field.selectionStart]).toEqual([false, 2]);
+  expect(back.inSource!(field.value)).toEqual(point);
+  // The text it was in is not the one in the field.
+  expect(claimSourcePlaces(field, () => {}, 1, { markdown: "Other", offset: 1 })).toBeNull();
 });

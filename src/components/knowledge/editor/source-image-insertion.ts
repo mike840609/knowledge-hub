@@ -1,7 +1,7 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
 import type { Definition, Image, RootContent } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
-import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
+import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type ImagePlace, type InsertImages, type NoteImage, type SourcePoint } from "@/lib/note-images";
 import { analyze } from "./document-analysis";
 import { fallbackImageContext, imageRange, nearestImageEdge, type imageContext } from "./source-image-context";
 
@@ -221,25 +221,51 @@ export function sourceDropLine(field: HTMLTextAreaElement, point: ImageDropPoint
   return { left: rect.left - 1, top: rect.top, width: 2, height: rect.height };
 }
 
-export function prepareSourceInsertion(
-  field: HTMLTextAreaElement,
-  change: (markdown: string) => void,
-  signal: AbortSignal,
-  point?: ImageDropPoint,
-): InsertImages | null {
-  // Cancelling the native drop also prevents the browser from moving the
-  // caret. Hit-test before focus can scroll the textarea or the page.
-  const hit = point && sourceHit(field, point);
-  if (point && !hit) return null;
-  let previous = field.value;
-  let edited = false;
-  let position = imagePosition(previous, hit?.offset ?? field.selectionEnd);
-  if (position === null) return null;
-  field.focus({ preventScroll: true });
-  if (hit) field.setSelectionRange(position, position);
+/** Where an image goes, in a field whose text is still being edited. Those at one place go in by `order`. */
+type Mark = { order: number; position: number; edited: boolean; lost?: () => void };
+type Follower = { text: string; marks: Set<Mark>; stop: AbortController };
+const followers = new WeakMap<HTMLTextAreaElement, Follower>();
+let order = 0;
 
-  // Follow each edit, not just a diff at completion. Typing on both sides of
-  // the anchor can change both the original prefix and suffix during a request.
+function forget(field: HTMLTextAreaElement, mark: Mark) {
+  const follower = followers.get(field);
+  if (!follower?.marks.delete(mark) || follower.marks.size) return;
+  follower.stop.abort();
+  followers.delete(field);
+}
+
+function lose(field: HTMLTextAreaElement, mark: Mark) {
+  forget(field, mark);
+  // The holder can want to change the page, and this can be in the middle of an edit.
+  queueMicrotask(() => mark.lost?.());
+}
+
+/** Where a position is after an edit, or null when what was around it is gone. */
+function moved(position: number, previous: string, value: string, edit: { from: number; to: number } | null) {
+  const delta = value.length - previous.length;
+  // Some replacements have no beforeinput. Only follow a verifiably
+  // unchanged, nonempty side. An empty suffix matches any replacement.
+  if (!edit) {
+    if (position > 0 && value.startsWith(previous.slice(0, position))) return position;
+    if (position < previous.length && value.endsWith(previous.slice(position))) return position && position + delta;
+    return null;
+  }
+  const { from, to } = edit;
+  if ((from === 0 && to === previous.length && previous.length > 0) || (from < position && to > position)) return null;
+  if (from < position && value.endsWith(previous.slice(position))) return position + delta;
+  return value.startsWith(previous.slice(0, position)) ? position : null;
+}
+
+// Follow each edit, not just a diff at completion. Typing on both sides of
+// the anchor can change both the original prefix and suffix during a request.
+function followerOf(field: HTMLTextAreaElement): Follower {
+  const known = followers.get(field);
+  if (known?.text === field.value) return known;
+  // The text was set from outside, and nothing says where its words went.
+  if (known) for (const mark of [...known.marks]) lose(field, mark);
+  const follower: Follower = { text: field.value, marks: new Set(), stop: new AbortController() };
+  followers.set(field, follower);
+  const { signal } = follower.stop;
   let selection: { from: number; to: number } | undefined;
   field.addEventListener("beforeinput", () => {
     selection = { from: field.selectionStart, to: field.selectionEnd };
@@ -247,47 +273,97 @@ export function prepareSourceInsertion(
   field.addEventListener("input", () => {
     const range = selection;
     selection = undefined;
+    const previous = follower.text;
     const value = field.value;
-    if (position === null || value === previous) return;
-    edited = true;
-    const delta = value.length - previous.length;
-    // Some replacements have no beforeinput. Only follow a verifiably
-    // unchanged, nonempty side. An empty suffix matches any replacement.
-    if (!range && previous.length) {
-      const left = position > 0 && value.startsWith(previous.slice(0, position));
-      const right = position < previous.length && value.endsWith(previous.slice(position));
-      if (!left && !right) position = null;
-      else if (!left && position) position += delta;
-      previous = value;
-      return;
-    }
+    if (value === previous) return;
+    follower.text = value;
     // The caret after a native edit is at the end of the inserted text.
     // Backspace/delete can remove text even when the old selection was empty.
-    const end = field.selectionEnd - delta;
-    const from = Math.min(range?.from ?? end, field.selectionStart, end);
-    const to = Math.max(range?.to ?? end, end);
-    if ((from === 0 && to === previous.length && previous.length > 0) || (from < position && to > position)) {
-      position = null;
-    } else if (from < position && value.endsWith(previous.slice(position))) {
-      position += delta;
-    } else if (!value.startsWith(previous.slice(0, position))) {
-      position = null;
+    const end = field.selectionEnd - (value.length - previous.length);
+    const edit = range || !previous.length
+      ? { from: Math.min(range?.from ?? end, field.selectionStart, end), to: Math.max(range?.to ?? end, end) }
+      : null;
+    for (const mark of [...follower.marks]) {
+      const next = moved(mark.position, previous, value, edit);
+      if (next === null) lose(field, mark);
+      else Object.assign(mark, { position: next, edited: true });
     }
-    previous = value;
   }, { signal });
+  return follower;
+}
 
-  return images => {
-    if (!images.length || signal.aborted || !field.isConnected || field.hidden || field.disabled) return false;
-    if (position === null || field.value !== previous) return false;
-    const start = edited ? imagePosition(previous, position) : position;
-    if (start === null) return false;
-    // Keep the batch in the same heading, list item or table cell as the caret.
-    const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
-    const atCaret = field.selectionStart === start && field.selectionEnd === start;
-    field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
-    // setRangeText does not emit input. Prepare the next drag just as for typing.
-    if (contexts.has(field)) contextFor(field);
-    change(field.value);
-    return true;
-  };
+/** Marks at the caret, under a pointer, or where a place was in this same text. Only the last leaves caret and focus alone. */
+function claimMarks(field: HTMLTextAreaElement, count: number, at?: ImageDropPoint | SourcePoint): Mark[] | null {
+  const carried = at && "markdown" in at ? at : undefined;
+  // Cancelling the native drop also prevents the browser from moving the
+  // caret. Hit-test before focus can scroll the textarea or the page.
+  const hit = at && "left" in at ? sourceHit(field, at) : undefined;
+  if (hit === null || (carried && carried.markdown !== field.value)) return null;
+  const position = imagePosition(field.value, carried?.offset ?? hit?.offset ?? field.selectionEnd);
+  if (position === null) return null;
+  if (!carried) field.focus({ preventScroll: true });
+  if (hit) field.setSelectionRange(position, position);
+  const { marks } = followerOf(field);
+  return Array.from({ length: count }, () => {
+    const added: Mark = { order: ++order, position, edited: false };
+    marks.add(added);
+    return added;
+  });
+}
+
+function insertAt(field: HTMLTextAreaElement, mark: Mark, images: readonly NoteImage[], change: (markdown: string) => void) {
+  const follower = followers.get(field);
+  if (!follower?.marks.has(mark) || !field.isConnected || field.hidden || field.disabled || field.value !== follower.text) return false;
+  const start = mark.edited ? imagePosition(follower.text, mark.position) : mark.position;
+  if (start === null) return false;
+  // Keep the batch in the same heading, list item or table cell as the caret.
+  const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
+  const atCaret = field.selectionStart === start && field.selectionEnd === start;
+  field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
+  follower.text = field.value;
+  for (const other of follower.marks) {
+    if (other.position > start || (other.position === start && other.order > mark.order)) other.position += markdown.length;
+  }
+  forget(field, mark);
+  // setRangeText does not emit input. Prepare the next drag just as for typing.
+  if (contexts.has(field)) contextFor(field);
+  change(field.value);
+  return true;
+}
+
+/** Keeps the intended place for images that are stored already, and inserts them together. */
+export function prepareSourceInsertion(
+  field: HTMLTextAreaElement,
+  change: (markdown: string) => void,
+  signal: AbortSignal,
+  point?: ImageDropPoint,
+): InsertImages | null {
+  const place = claimMarks(field, 1, point)?.[0];
+  if (!place) return null;
+  signal.addEventListener("abort", () => forget(field, place), { once: true });
+  return images => images.length > 0 && !signal.aborted && insertAt(field, place, images, change);
+}
+
+/**
+ * Places for images on their way, as `claimImagePlaces` gives them in the rendered editor. A field can hold no card, so
+ * these have no element for one.
+ */
+export function claimSourcePlaces(
+  field: HTMLTextAreaElement,
+  change: (markdown: string) => void,
+  count: number,
+  at?: ImageDropPoint | SourcePoint,
+): ImagePlace[] | null {
+  return claimMarks(field, count, at)?.map(claimed => {
+    const place: ImagePlace = {
+      insert: image => insertAt(field, claimed, [image], change),
+      release: () => forget(field, claimed),
+      inSource: () => {
+        const follower = followers.get(field);
+        return follower?.marks.has(claimed) ? { markdown: follower.text, offset: claimed.position } : null;
+      },
+    };
+    claimed.lost = () => place.onLost?.();
+    return place;
+  }) ?? null;
 }

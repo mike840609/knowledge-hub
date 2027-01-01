@@ -77,7 +77,7 @@ export function createUploadQueue(work: UploadWork) {
   }
 
   function hold(entry: Entry, place: ImagePlace | null) {
-    if (place) place.onLost = () => lose(entry);
+    if (place) place.onLost = () => { if (entry.upload.place === place) lose(entry); };
     return place;
   }
 
@@ -97,12 +97,12 @@ export function createUploadQueue(work: UploadWork) {
     update(entry, { state: "failed", failure: error instanceof UploadFailure ? error : unexplained() });
   }
 
-  /** Ends a picture on its way to a place that is gone. One that had failed already keeps its reason. */
+  /** Ends a picture on its way to a place that is gone. One that had failed keeps its reason, while another try can help. */
   function lose(entry: Entry, failure?: UploadFailure) {
     const { place } = entry.upload;
     if (!place || !entries.includes(entry)) return;
     entry.upload = { ...entry.upload, place: null };
-    if (!onItsWay(entry)) return changed();
+    if (!onItsWay(entry) && !place.replaces) return changed();
     entry.controller.abort();
     fail(entry, failure ?? placeGone(place));
   }
@@ -235,8 +235,20 @@ export function createUploadQueue(work: UploadWork) {
     /** The text was replaced as a whole. */
     loseAll(reason: string) {
       for (const entry of [...entries]) {
-        entry.upload.place?.release();
-        lose(entry, new UploadFailure(reason, true));
+        const { place } = entry.upload;
+        place?.release();
+        lose(entry, place?.replaces ? undefined : new UploadFailure(reason, true));
+      }
+    },
+    /** The same text is shown another way now. `to` finds a place in it again. */
+    carry(to: (place: ImagePlace) => ImagePlace | null) {
+      for (const entry of [...entries]) {
+        const { place } = entry.upload;
+        if (!place) continue;
+        const next = to(place);
+        place.release();
+        if (next) update(entry, { place: hold(entry, next) });
+        else lose(entry, place.replaces ? new UploadFailure("Nothing was replaced. Select the image and choose Replace image again.", false) : undefined);
       }
     },
     clear() {

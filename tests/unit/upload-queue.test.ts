@@ -269,6 +269,58 @@ describe("a place", () => {
     await sent("a.jpg");
     expect(queue.getSnapshot()[0].failure).toMatchObject({ retry: false, message: expect.stringContaining("changed") });
   });
+
+  it("that replaces an image offers no retry once that image is gone, whatever had failed before", async () => {
+    const { add, place, prepared, queue, sending } = bench();
+    const [only] = add(["a.jpg"], [{ ...place("a.jpg"), replaces: true }]);
+    await settle();
+    await prepared("a.jpg");
+    sending[0].fail(new UploadFailure("No connection.", true));
+    await settle();
+    expect(queue.getSnapshot()[0].failure!.retry).toBe(true);
+    only.onLost!();
+    expect(queue.getSnapshot()[0].failure).toMatchObject({ retry: false, message: expect.stringContaining("changed") });
+  });
+});
+
+describe("another view of the same text", () => {
+  async function failed(...places: ImagePlace[]) {
+    const all = bench();
+    all.add(places.map((_, index) => index + ".jpg"), places);
+    await settle();
+    for (const index of places.keys()) await all.prepared(index + ".jpg");
+    for (const index of places.keys()) {
+      all.sending[index].fail(new UploadFailure("No connection.", true));
+      await settle();
+    }
+    return all;
+  }
+
+  it("has the cards at their places there, and without one where it has none", async () => {
+    const { place } = bench();
+    const here = [place("0"), place("1")];
+    const { cards, id, queue, sent, text } = await failed(...here);
+    const there = { ...here[0], insert: vi.fn(image => text.push("there " + image.url) > 0), release: vi.fn() };
+    queue.carry(from => from === here[0] ? there : null);
+    expect(here.map(({ release }) => vi.mocked(release).mock.calls.length)).toEqual([1, 1]);
+    expect(queue.getSnapshot().map(upload => upload.place)).toEqual([there, null]);
+    expect(cards()).toEqual(["0.jpg failed No connection.", "1.jpg failed No connection."]);
+    // The old view tells nobody any more, and the new one does.
+    here[0].onLost!();
+    expect(queue.getSnapshot()[0].place).toBe(there);
+    queue.retry(id("0.jpg"));
+    await settle();
+    await sent("0.jpg");
+    expect(text).toEqual(["there /0.jpg"]);
+  });
+
+  it("has no image to replace, so a card for that can only be removed", async () => {
+    const { place } = bench();
+    const { cards, queue } = await failed({ ...place("0"), replaces: true });
+    queue.carry(() => null);
+    expect(cards()).toEqual(["0.jpg failed Nothing was replaced. Select the image and choose Replace image again."]);
+    expect(queue.getSnapshot()[0].failure!.retry).toBe(false);
+  });
 });
 
 describe("cancelling", () => {
