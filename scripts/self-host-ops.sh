@@ -98,6 +98,11 @@ reindex_links() {
   compose exec -T app node reindex.mjs
 }
 
+make_image_copies() {
+  # As above: bundled, and run where the private database can be reached.
+  compose exec -T app node image-copies.mjs "$@"
+}
+
 upgrade() {
   local images
   doctor
@@ -130,7 +135,12 @@ case "${1:-}" in
     reindex_links ||
       fail "Link index repair failed. The app stays running; fix the error above and rerun 'make reindex-links' (or 'bash scripts/self-host-ops.sh reindex-links'). Repaired documents are kept; the rest stay stale."
     ;;
+  image-copies)
+    shift
+    make_image_copies "$@" ||
+      fail "Some images have no smaller copies yet. They load at full size. Fix the error above and rerun 'make image-copies'."
+    ;;
   doctor) doctor ;;
   upgrade) upgrade ;;
-  *) fail "Usage: bash scripts/self-host-ops.sh backup | restore DIRECTORY | reindex-links | doctor | upgrade" ;;
+  *) fail "Usage: bash scripts/self-host-ops.sh backup | restore DIRECTORY | reindex-links | image-copies [--dry-run] | doctor | upgrade" ;;
 esac

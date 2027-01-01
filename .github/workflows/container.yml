@@ -9,6 +9,8 @@ on:
       - scripts/self-host*.sh
       - scripts/test/self-host*
       - scripts/db/reindex-document-links.ts
+      - scripts/db/make-image-copies.ts
+      - src/server/image-copies.ts
       - src/modules/knowledge/domain/document-links.ts
       - src/infrastructure/database/mariadb/repositories/document-links.ts
       - Makefile
@@ -20,6 +22,7 @@ on:
       - src/infrastructure/database/mariadb/migrations/040-notes-source-role.ts
       - src/infrastructure/database/mariadb/migrations/041-task-search-codex.ts
       - src/infrastructure/database/mariadb/migrations/042-note-images.ts
+      - src/infrastructure/database/mariadb/migrations/043-image-storage.ts
       - src/modules/sources/application/note-image-service.ts
       - src/modules/knowledge/application/document-share-service.ts
   workflow_run:
@@ -69,6 +72,8 @@ jobs:
           node scripts/test/self-host.mjs "$path"
       - name: Repair stale link rows with the bundled self-host CLI
         run: node scripts/test/self-host-reindex.mjs
+      - name: Start the bundled script for older images, which needs the image's own sharp
+        run: bash scripts/self-host-ops.sh image-copies --dry-run
       - name: Exercise backup, safe recovery and upgrade on disposable data
         run: |
           path=$(node scripts/test/self-host.mjs)

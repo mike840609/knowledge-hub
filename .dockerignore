@@ -18,6 +18,7 @@ scripts/**
 scripts/db/**
 !scripts/db/migrate.ts
 !scripts/db/reindex-document-links.ts
+!scripts/db/make-image-copies.ts
 !tools/
 tools/**
 !tools/knowledge-hub/

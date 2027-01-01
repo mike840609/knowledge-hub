@@ -58,6 +58,10 @@ db-migrate: db-up ## Apply schema migrations to the dev database.
 db-reindex-links: db-up ## Index document links (backfill after migration 012, or repair). Idempotent.
 	$(RUN) run db:reindex-document-links
 
+.PHONY: db-image-copies
+db-image-copies: db-up ## Make smaller copies of images uploaded before migration 043. Safe to stop and rerun.
+	$(RUN) run db:make-image-copies
+
 .PHONY: db-report-escaped-wikilinks
 db-report-escaped-wikilinks: db-up ## List documents that may have lost wikilinks to the old editor (read-only; changes nothing).
 	$(RUN) run db:report-escaped-wikilinks
@@ -137,6 +141,10 @@ db-reset: ## DANGER: wipe the dev database volume, then re-migrate + reseed.
 .PHONY: reindex-links
 reindex-links: ## Repair the self-hosted Compose link index using the app container and its private database.
 	@bash scripts/self-host-ops.sh reindex-links
+
+.PHONY: image-copies
+image-copies: ## Make smaller copies of images uploaded to the self-hosted Compose stack before migration 043.
+	@bash scripts/self-host-ops.sh image-copies
 
 .PHONY: backup restore upgrade doctor
 backup: ## Back up the single-operator Compose database.
