@@ -1,4 +1,4 @@
-import type { Nodes, Parent, PhrasingContent, Root } from "mdast";
+import type { Nodes, Paragraph, Parent, PhrasingContent, Root } from "mdast";
 import type {} from "mdast-util-to-hast";
 
 /** Two or three pictures side by side. It ends the paragraph that holds them, and says nothing else. */
@@ -34,6 +34,15 @@ function sizeOf(children: PhrasingContent[]): ImageRowSize | null {
   return imageRowSize(pictures);
 }
 
+/** The pictures a paragraph puts side by side, or null where its comment is missing or does not fit. */
+export function imageRowIn(paragraph: Paragraph) {
+  const last = paragraph.children.at(-1);
+  if (last?.type !== "html" || last.value !== IMAGE_ROW_MARKER) return null;
+  const children = paragraph.children.slice(0, -1);
+  const size = sizeOf(children);
+  return size && { size, children };
+}
+
 /**
  * Put the pictures of a marked paragraph in an element of their own. The paragraph cannot carry the
  * mark itself: a tight list has no `<p>`, and a to-do's checkbox is drawn inside it.
@@ -43,11 +52,8 @@ export function applyImageRows(tree: Root) {
   function walk(node: Nodes) {
     if (!("children" in node)) return;
     if (node.type !== "paragraph") return node.children.forEach(walk);
-    const last = node.children.at(-1);
-    if (last?.type !== "html" || last.value !== IMAGE_ROW_MARKER) return;
-    const children = node.children.slice(0, -1);
-    const size = sizeOf(children);
-    if (size) node.children = [{ type: "imageRow", children, data: { hName: "span", hProperties: { "data-kh-image-row": String(size) } } }];
+    const row = imageRowIn(node);
+    if (row) node.children = [{ type: "imageRow", children: row.children, data: { hName: "span", hProperties: { "data-kh-image-row": String(row.size) } } }];
   }
   walk(tree);
 }

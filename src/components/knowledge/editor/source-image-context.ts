@@ -1,5 +1,6 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
 import { imageLayoutAfter } from "@/shared/markdown/image-layout";
+import { imageRowIn } from "@/shared/markdown/image-row";
 import type { Nodes } from "mdast";
 import { visit } from "unist-util-visit";
 
@@ -63,6 +64,8 @@ export function imageContext(markdown: string) {
       // Do not also treat an attached marker as a separate HTML span.
       return range.imageEnd !== undefined && index !== undefined ? index + 2 : undefined;
     }
+    // A drop on a row's comment goes under the row, as one on its pictures does.
+    if (node.type === "html" && parent?.type === "paragraph" && node === parent.children.at(-1) && imageRowIn(parent)) return;
     const bare = node.type === "link" && markdown[bom + start] !== "[";
     if (!bare && (node.type === "link" || node.type === "linkReference")) {
       start = node.children.at(-1)?.position?.end.offset ?? start + 1;

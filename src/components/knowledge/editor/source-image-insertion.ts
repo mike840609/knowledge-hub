@@ -4,6 +4,7 @@ import { EXIT, visit } from "unist-util-visit";
 import { isSharedOrEmbeddedImage, type ImageDropLine, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
 import { analyze } from "./document-analysis";
 import { fallbackImageContext, imageRange, nearestImageEdge, type imageContext } from "./source-image-context";
+import { sourceImageRow, underImageRow } from "./source-image-row";
 
 /**
  * The rendered editor can remove pasted Markdown images and keep nearby words.
@@ -52,7 +53,10 @@ function imagePosition(markdown: string, offset: number, previewBlocks?: RootCon
   let point = Math.max(0, offset - bom);
   const block = previewBlocks?.find(({ position }) =>
     position?.start.offset !== undefined && position.end.offset !== undefined && position.start.offset <= point && point <= position.end.offset);
-  if (source.includes("[") && (!previewBlocks || block)) visit(block ?? parseMarkdown(source), (node, index, parent) => {
+  const tree = source.includes("[") && (!previewBlocks || block) ? block ?? parseMarkdown(source) : null;
+  const row = tree && sourceImageRow(tree, point);
+  if (row) return bom + row.end;
+  if (tree) visit(tree, (node, index, parent) => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined || point <= start) return;
@@ -282,8 +286,9 @@ export function prepareSourceInsertion(
     const start = edited ? imagePosition(previous, position) : position;
     if (start === null) return false;
     // Keep the batch in the same heading, list item or table cell as the caret.
-    const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
-    const atCaret = field.selectionStart === start && field.selectionEnd === start;
+    const row = underImageRow(previous, start);
+    const markdown = (row?.before ?? "") + images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
+    const atCaret = field.selectionStart >= (row?.start ?? start) && field.selectionEnd <= start;
     field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
     // setRangeText does not emit input. Prepare the next drag just as for typing.
     if (contexts.has(field)) contextFor(field);
