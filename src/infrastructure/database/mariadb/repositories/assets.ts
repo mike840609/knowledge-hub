@@ -8,7 +8,7 @@ function mapAsset(row: DbRow): KnowledgeAsset {
   return {
     id: String(row.id),
     sourceId: String(row.source_id),
-    ...(row.uploaded_by ? { uploadedBy: String(row.uploaded_by) } : {}),
+    ...(row.uploaded_by ? { uploadedBy: String(row.uploaded_by), lastUsedAt: asDate(row.last_used_at) } : {}),
     sourcePath: String(row.source_path),
     sourcePathHash: String(row.source_path_hash),
     mimeType: row.mime_type === null ? null : String(row.mime_type),

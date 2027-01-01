@@ -1,13 +1,12 @@
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
-import { WorkspaceAccessDeniedError, WorkspaceArchivedError, WorkspaceNotFoundError } from "@/modules/workspaces/domain/errors";
-import { readWorkspaceAccess } from "@/modules/workspaces/application/workspace-authorization";
 import { THUMBNAIL_WIDTH } from "@/lib/image-sizes";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid } from "@/shared/ids/uuidv7";
 import { imageDescription, UNNAMED_IMAGE } from "../domain/image-description";
-import type { SourceRepositories, SourceUnitOfWork } from "../ports/unit-of-work";
+import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import { ensureDefaultHubSource } from "./ensure-default-hub-source";
 import { assertDestination, findDestinationSource, requireDestination, type ImageDestination } from "./image-destination";
+import { requireImageOwner } from "./image-owner";
 
 const PAGE = 24;
 const MOST_AT_ONCE = 50;
@@ -20,8 +19,7 @@ export class ImageLibraryService {
   async list(caller: CallerContext, workspaceId: string, cursor?: string) {
     const after = cursor === undefined ? null : readCursor(cursor);
     return this.uow.read(async r => {
-      await requireWriter(r, caller, workspaceId);
-      const { images, next } = await r.ownImages.page({ workspaceId, userId: caller.identity.id }, after, PAGE);
+      const { images, next } = await r.ownImages.page(await requireImageOwner(r, caller, workspaceId), after, PAGE);
       const passages = await r.ownImages.passages(images.map(({ id }) => id));
       return {
         images: images.map(image => {
@@ -37,8 +35,7 @@ export class ImageLibraryService {
   async thumbnail(caller: CallerContext, workspaceId: string, assetId: string): Promise<Uint8Array> {
     if (!isUuid(assetId)) throw notFound();
     return this.uow.read(async r => {
-      await requireWriter(r, caller, workspaceId);
-      const own = await r.ownImages.findSources({ workspaceId, userId: caller.identity.id }, [assetId]);
+      const own = await r.ownImages.findSources(await requireImageOwner(r, caller, workspaceId), [assetId]);
       const bytes = own.has(assetId) && await r.assetStorage.get(assetId, THUMBNAIL_WIDTH);
       if (!bytes) throw notFound();
       return bytes;
@@ -73,14 +70,6 @@ export class ImageLibraryService {
   }
 }
 
-async function requireWriter(r: SourceRepositories, caller: CallerContext, workspaceId: string) {
-  const { workspace, capabilities } = await readWorkspaceAccess(r.workspaces, caller, { workspaceId });
-  if (!workspace || !capabilities.has("workspace.discover")) throw new WorkspaceNotFoundError();
-  if (!capabilities.has("document.write")) throw new WorkspaceAccessDeniedError();
-  if (workspace.lifecycleState === "ARCHIVED") throw new WorkspaceArchivedError();
-}
-
-/** Where a page ended: microseconds and id, so that two uploads of one moment are neither skipped nor repeated. */
 function readCursor(cursor: string) {
   const [, at, id] = /^(\d{1,16})~([0-9a-f-]{36})$/.exec(cursor) ?? [];
   if (!at || !isUuid(id)) throw new DomainError("INVALID_REQUEST", "Invalid page of images.");

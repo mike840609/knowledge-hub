@@ -69,13 +69,13 @@ Deleting is for good, so every doubt keeps the image.
 
 ### Who and when
 
-Only the owner of a My Space, only images that person uploaded there. Nothing is deleted on a schedule or as a side effect. The person sees the images, their number and size, can leave any of them out, and confirms.
+Only the owner of a My Space, only images that person uploaded there, in archived Sources too. Nothing is deleted on a schedule or as a side effect. The person sees the images, their number and size, can leave any of them out, and confirms.
 
 ### What keeps an image
 
-1. **It was used in the last 30 days.** `knowledge_assets.last_used_at` is set when the image is uploaded or uploaded again, reused or copied, when a save records it for a revision, and when `/api/assets/:id` shows it. It is written at most twice a day per image, and the limit is 31 days, so never less than 30. Thumbnails in the library and on the storage page do not count, and shared pages need not: what they show is referred to by a current revision. Existing uploads start at the migration.
+1. **It was used in the last 30 days.** `knowledge_assets.last_used_at` is set when the image is uploaded or uploaded again, reused or copied, when a save records it for a revision, and when `/api/assets/:id` shows it. It is written at most twice a day per image, and the limit is 31 days, so never less than 30. Showing an image never waits for the mark and does not fail without it. Thumbnails in the library and on the storage page do not count, and shared pages need not: what they show is referred to by a current revision. Existing uploads start at the migration.
 
-   An image taken out of a document needs no mark of its own. Its last save with the image set one, and as long as a revision of that save is kept, the reference protects it too. A revision thinned out of the history is at most about two minutes older than the save that replaced it.
+   An image taken out of a document needs no mark of its own. Its last save with the image set one, and as long as a revision of that save is kept, the reference protects it too. A revision that is thinned out of the history had been replaced within about two minutes of being saved.
 2. **A kept revision refers to it**, in `knowledge_revision_assets`. The foreign key refuses the deletion as well.
 3. **Its id stands anywhere in kept text**, in any case and any form of address, for any document, workspace or person:
 
@@ -88,21 +88,32 @@ Only the owner of a My Space, only images that person uploaded there. Nothing is
 | `document_review_comments.body`, `document_review_threads.anchor_json` | Comments and the passages they quote |
 | `feedback_reports.description` | Feedback reports |
 
-4. **This browser mentions it.** The page sends the ids it finds in its own `localStorage` and `sessionStorage`: drafts, recovery copies, comment drafts and note templates.
+4. **This browser mentions it.** The page sends every id it finds in its own `localStorage` and `sessionStorage`: drafts, recovery copies, comment drafts and note templates.
 
-The remaining text columns are not searched. They hold names, paths, messages and counts, or are derived from a column above (`knowledge_document_links`, `task_result_search`). `tests/integration/image-cleanup.test.ts` lists them with the reason and fails when a migration adds a text column that is in neither list.
+The remaining columns long enough to hold an id are not searched. They hold names, paths, hashes, messages and counts, or are derived from a column above (`knowledge_document_links`, `task_result_search`). `tests/integration/image-cleanup.test.ts` lists them with the reason and fails when a migration adds a column that is in neither list.
 
 ### How
 
-The preview takes at most 200 images, those unused the longest first. It applies rules 1, 2 and 4 by key and then searches the text, one statement per place.
+**Searching the text.** One pass through each place, in the order of its primary key, with one pattern that holds all of the ids. Each statement stops at the first text that holds one; the next starts at the same text without that id, because a text can hold several. A text MariaDB cannot search counts as holding all of them. 274 MB took 0.2 to 0.45 s with the pages in memory, up to 1.9 s without.
 
-Deleting takes at most 100 of the previewed ids per request and one transaction per Source: lock the Source, then the Workspace exclusively, then the images and the person's drafts, then check rules 1 to 4 again, then delete. Every save, upload and folder Apply in that workspace takes the same Source → Workspace order, so either its reference is there when the check runs, or it waits and finds the image gone. Deleting the asset takes its bytes and copies with it.
+**The preview** takes the 200 images unused the longest, applies rules 1, 2 and 4 and then searches the text. If that keeps all of them it goes on with the next 200, so that old images somebody still links to do not hide the ones behind them. It answers how many were kept because they may still be in use. It does not say which text holds an id: that may be another person's.
 
-The search has a time limit (20 s in the preview, 10 s under the locks). If it runs out, or anything else fails, that transaction deletes nothing and the page says so.
+**Deleting** takes at most 100 of the shown images per request, in one transaction:
+
+1. Lock the Sources the images are in, then the person's drafts in this Workspace, then the Workspace exclusively, then the images.
+2. Check rules 1 to 4 again, each in a statement that starts after the locks are held.
+3. Delete what is still unused. The bytes and smaller copies go with the image, and the foreign key of a saved reference would refuse the whole statement. One audit event, `IMAGES_DELETED`, keeps the ids and the size, because no other content can be deleted for good.
+
+Every save, upload and folder Apply in that Workspace takes its Source and then the Workspace, so either its reference is there when the check runs, or it waits and finds the image gone. Drafts come before the Workspace because a new draft holds its own row while it waits for the Workspace's; the other way round the two would wait for each other.
+
+The search has a time limit: 20 s in the preview, 10 s under the locks, when saves in that Workspace wait. If it runs out, or anything else fails, nothing is deleted and the page says so.
 
 ### What it cannot see
 
-A draft kept only in another browser, an editor left open for over a month whose Undo would bring the image back, and Markdown outside the Hub (a download, a file an agent holds). The 30 days are for the first two.
+- A draft kept only in another browser or another tab, and an editor left open for over a month whose Undo would bring the image back. The 30 days are for these. Every editor and page that shows an image counts as a use on the day it loads it.
+- Text that is being written in the same second where the deletion holds no lock: another Workspace, a folder preview, a comment, a task result. An image unused for a month would have to be mentioned there in that second.
+- A plain link that spells the id with character references or percent signs. An image written that way is found by its reference.
+- Markdown outside the Hub: a download, a file an agent holds.
 
 ## 4. Image storage
 

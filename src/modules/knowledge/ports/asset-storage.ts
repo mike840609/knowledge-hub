@@ -19,6 +19,8 @@ export interface ImageReferenceRepository {
   attach(revisionId: string, sourceId: string, authorId: string, assetIds: readonly string[]): Promise<void>;
   /** Uploads count as used now (image storage design §3). Written at most twice a day for each. */
   markUsed(assetIds: readonly string[]): Promise<void>;
+  /** The same for an image somebody is looking at, which must not wait: rejects where another transaction holds the image. */
+  markShown(assetId: string): Promise<void>;
   hasSavedReference(assetId: string): Promise<boolean>;
   hasCurrentReference(assetId: string, documentId: string): Promise<boolean>;
   /** The images a revision refers to, by id: their real size and the copies kept. */

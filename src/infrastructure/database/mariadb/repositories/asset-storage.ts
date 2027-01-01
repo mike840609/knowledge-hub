@@ -1,11 +1,12 @@
 import type { ImageSizes } from "@/lib/image-sizes";
 import type { AssetStorage, ImageCopy, ImageReferenceRepository } from "@/modules/knowledge/ports/asset-storage";
+import { USE_NOTED_HOURS } from "@/modules/sources/domain/image-use";
 import { DomainError } from "@/shared/domain/errors";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { affectedRows, type QueryConnection, type DbRow } from "./shared";
 
 /** The days an unused image is kept are counted from its last use, so noting that twice a day is enough. */
-const USED_RECENTLY = "NOW(6) - INTERVAL 12 HOUR";
+const USED_RECENTLY = `NOW(6) - INTERVAL ${USE_NOTED_HOURS} HOUR`;
 
 export class MariaDbAssetStorage implements AssetStorage {
   constructor(private readonly connection: QueryConnection) {}
@@ -122,6 +123,13 @@ export class MariaDbImageReferences implements ImageReferenceRepository {
          WHERE id IN (${batch.map(() => "?").join(", ")}) AND uploaded_by IS NOT NULL AND last_used_at < ${USED_RECENTLY}`, batch,
       );
     }
+  }
+
+  async markShown(assetId: string) {
+    // Only a deletion or another mark holds the row for longer than a moment. Whoever wants to see the image waits for neither.
+    await this.connection.query(
+      `SET STATEMENT innodb_lock_wait_timeout=0 FOR
+       UPDATE knowledge_assets SET last_used_at = NOW(6) WHERE id = ? AND last_used_at < ${USED_RECENTLY}`, [assetId]);
   }
 
   async hasSavedReference(assetId: string) {

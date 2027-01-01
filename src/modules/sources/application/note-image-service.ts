@@ -6,6 +6,7 @@ import type { ImageCopy } from "@/modules/knowledge/ports/asset-storage";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
+import { USE_NOTED_HOURS } from "../domain/image-use";
 import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import { ensureDefaultHubSource } from "./ensure-default-hub-source";
 import { assertDestination, findDestinationSource, requireDestination, type ImageDestination } from "./image-destination";
@@ -59,7 +60,7 @@ export class NoteImageService {
   /** The owner can read retained history and their own unpublished uploads. A width is a choice of size, never of access. */
   async read(caller: CallerContext, assetId: string, width?: number): Promise<Uint8Array> {
     if (!isUuid(assetId)) throw notFound();
-    return this.uow.run(async r => {
+    const { bytes, lastUsedAt } = await this.uow.run(async r => {
       const asset = await r.assets.findById(assetId);
       if (!asset?.uploadedBy || asset.mimeType !== "image/webp") throw notFound();
       const source = await r.sourcePolicy.findById(asset.sourceId);
@@ -68,7 +69,12 @@ export class NoteImageService {
       if (asset.uploadedBy !== caller.identity.id && !await r.imageReferences.hasSavedReference(assetId)) throw notFound();
       const bytes = await r.assetStorage.get(assetId, width);
       if (!bytes) throw notFound();
-      return bytes;
+      return { bytes, lastUsedAt: asset.lastUsedAt };
     }, { readOnlySnapshot: true });
+    // Showing an image is a use of it. That it could not be written down is no reason to withhold the image.
+    if (!lastUsedAt || Date.now() - lastUsedAt.getTime() > USE_NOTED_HOURS * 3_600_000) {
+      await this.uow.run(r => r.imageReferences.markShown(assetId)).catch(() => undefined);
+    }
+    return bytes;
   }
 }
