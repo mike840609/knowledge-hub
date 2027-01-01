@@ -7,6 +7,7 @@ import { isBlockId } from "@/shared/markdown/remark-block-links";
 import { closeHistory } from "@milkdown/kit/prose/history";
 import { fieldClasses } from "@/components/ui/field";
 import { isContextMenuKey, matchesShortcut } from "@/lib/shortcut-keys";
+import { usesTouch } from "../use-touch";
 import { openBlockList } from "./slash-commands";
 import { blockKind, canTurnInto, canTurnToggleParagraphInto, headingText, deleteBlock, dispatchBlockAction, duplicateBlock, insertBlockBelow, isToggleBodyParagraph, moveBlock, siblingBlocks, topLevelBlocks, turnBlockInto, type BlockKind, type EditorBlock } from "./block-actions";
 import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } from "./block-range";
@@ -80,9 +81,6 @@ const OTHER_LISTS = ".kh-slash-menu:not([hidden]), .kh-emoji-menu:not([hidden]),
 let searchSequence = 0;
 /** One action of the block menu: the grip's buttons and the search's options are both built from these. */
 type BlockAction = { label: string; run: () => void; disabled?: boolean };
-
-/** A touch device without hover: where the controls follow the caret, and the phone formatting bar shows. */
-export const usesTouch = () => window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
 export function blockGutter(comment?: { available: (view: EditorView, pos: number) => boolean; run: (view: EditorView, pos: number) => void }, linkTo?: () => string | undefined, transfer?: () => TransferHost | undefined) {
   // The blocks being dragged: one, or every block of the range (2026-11-21 block-unit spec, decision 6).

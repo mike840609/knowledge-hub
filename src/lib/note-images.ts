@@ -13,6 +13,22 @@ export const MAX_SOURCE_PIXELS = 120_000_000;
 /** Before Safari 16.4 and Firefox 105 a browser lacks these, and sends a picture as it is. */
 export const canPrepareImages = () => typeof Worker !== "undefined" && typeof OffscreenCanvas !== "undefined";
 
+/** Windows knows no type for these, and a picker filters by extension there. */
+const HEIC = ["image/heic", "image/heif", ".heic", ".heif"];
+export const isImageType = (type: string) => IMAGE_TYPES.includes(type) || (canPrepareImages() && HEIC.includes(type));
+/**
+ * What a file picker offers. An iPhone or iPad gives a page that does not ask for HEIC a JPEG of its own making, sooner
+ * than one could be made here, so there it is not asked for.
+ */
+export function imageAccept() {
+  const iPhone = navigator.vendor?.startsWith("Apple") && navigator.maxTouchPoints > 1;
+  return (canPrepareImages() && !iPhone ? [...IMAGE_TYPES, ...HEIC] : IMAGE_TYPES).join(",");
+}
+export const imageFormats = () => canPrepareImages() ? "PNG, JPEG, WebP or HEIC up to 50 MiB" : "PNG, JPEG or WebP up to 4 MiB";
+export const imageHint = () => canPrepareImages()
+  ? "Choose a still PNG, JPEG, WebP or HEIC image up to 50 MiB and 120 megapixels. Anything over 4 MiB or 24 megapixels is made smaller first."
+  : IMAGE_FORMAT_HINT;
+
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
 export type InsertImages = (images: readonly NoteImage[]) => boolean;
@@ -32,6 +48,8 @@ export type ImagePlace = {
   replaces?: boolean;
 };
 export type SourcePoint = { markdown: string; offset: number };
+/** Puts a stored image in the place of another one. `position` is where that stands now, or null when it is gone. */
+export type ImageReplacement = InsertImages & { position: () => number | null };
 export type ImageDropPoint = { left: number; top: number };
 export type ImageDropLine = ImageDropPoint & { width: number; height: number };
 

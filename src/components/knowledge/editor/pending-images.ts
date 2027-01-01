@@ -97,6 +97,12 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
       const element = view.dom.ownerDocument.createElement("span");
       element.className = UPLOAD_SLOT;
       const current = () => view.isDestroyed ? undefined : key.getState(view.state)?.anchors.find(anchor => anchor.order === mine);
+      /** Takes the card away. The focus on one of its buttons would go with it, so the text gets it. */
+      function remove(tr: Transaction) {
+        const focused = element.contains(element.ownerDocument.activeElement);
+        view.dispatch(tr.setMeta(key, { remove: mine } satisfies Change));
+        if (focused) view.focus();
+      }
       const place: ImagePlace = {
         element,
         insert({ url, alt }) {
@@ -104,18 +110,18 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
           if (!anchor || !view.editable) return false;
           const { schema, selection, tr } = view.state;
           live.delete(mine);
-          tr.insert(anchor.pos, schema.nodes.image.create({ src: url, alt, title: "" })).setMeta(key, { remove: mine } satisfies Change);
+          tr.insert(anchor.pos, schema.nodes.image.create({ src: url, alt, title: "" }));
           // Keep a caret that waits behind the card in view. One that has moved on is left alone.
           const card = element.getBoundingClientRect();
           if (selection.empty && selection.from === anchor.pos && card.bottom > 0 && card.top < window.innerHeight) tr.scrollIntoView();
           // One undo takes back this image, and none of the typing before or after it.
-          view.dispatch(closeHistory(tr));
+          remove(closeHistory(tr));
           view.dispatch(closeHistory(view.state.tr));
           return true;
         },
         release() {
           live.delete(mine);
-          if (current()) view.dispatch(view.state.tr.setMeta(key, { remove: mine } satisfies Change).setMeta("addToHistory", false));
+          if (current()) remove(view.state.tr.setMeta("addToHistory", false));
         },
         inSource(markdown) {
           const anchor = current();

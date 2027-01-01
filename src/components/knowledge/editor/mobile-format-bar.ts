@@ -10,9 +10,9 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { setBlockType } from "@milkdown/kit/prose/commands";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
-import { ChevronLeft, Ellipsis, Heading2, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
-import { usesTouch } from "./block-gutter";
-import { selectedImage } from "./image-insertion";
+import { ChevronLeft, Ellipsis, Heading2, ImagePlus, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
+import { usesTouch } from "../use-touch";
+import { acceptsImage, selectedImage } from "./image-insertion";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
@@ -43,7 +43,7 @@ type Button = {
   run: (ctx: Ctx, view: EditorView) => void;
   pressed?: (view: EditorView) => boolean;
   disabled?: (view: EditorView) => boolean;
-  /** The press leaves the text without focus on purpose: Block actions hands it to its menu, Hide keyboard puts it away. */
+  /** The press leaves the text without focus on purpose: Block actions hands it to its menu, Insert image to the phone's picker, Hide keyboard puts it away. */
   noRefocus?: boolean;
 };
 
@@ -75,8 +75,8 @@ function heading(view: EditorView) {
   return active ? setBlockType(schema.nodes.paragraph) : setBlockType(schema.nodes.heading, { level: 2 });
 }
 
-// Two rows at 320px leave room for nine frequent commands, a pin, Hide keyboard and More.
-const frequent = new Set(["Block commands", "Block actions", "Bold", "Italic", "Heading 2", "Link", "Bulleted list", "To-do list", "Undo"]);
+// Two rows at 320px leave room for ten frequent commands, a pin, Hide keyboard and More.
+const frequent = new Set(["Block commands", "Block actions", "Bold", "Italic", "Heading 2", "Link", "Insert image", "Bulleted list", "To-do list", "Undo"]);
 
 const BUTTONS: (Button | "separator")[] = [
   { label: "Block commands", Icon: Slash, run: (_ctx, view) => { openBlockListAtCaret(view); }, disabled: (view) => !canOpenBlockListAtCaret(view.state) },
@@ -93,6 +93,9 @@ const BUTTONS: (Button | "separator")[] = [
     disabled: view => !heading(view)(view.state) },
   { label: "Link", Icon: Link2, noRefocus: true, run: (_ctx, view) => { view.dom.dispatchEvent(new Event("kh:edit-link")); },
     disabled: view => !canEditSelectedLink(view) },
+  // The page that holds the editor uploads pictures. It opens the picker within this press, as a browser asks for.
+  { label: "Insert image", Icon: ImagePlus, noRefocus: true, run: (_ctx, view) => { view.dom.dispatchEvent(new Event("kh:insert-image", { bubbles: true })); },
+    disabled: view => !acceptsImage(view.state.selection.$to) },
   { label: "Bulleted list", Icon: List, ...list("bullet") },
   { label: "Numbered list", Icon: ListOrdered, ...list("ordered") },
   { label: "To-do list", Icon: ListTodo, ...list("task") },

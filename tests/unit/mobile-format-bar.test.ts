@@ -42,7 +42,7 @@ describe("when the bar shows", () => {
     expect(bar().getAttribute("role")).toBe("toolbar");
     expect(bar().getAttribute("aria-label")).toBe("Text formatting");
     const names = [...bar().querySelectorAll("button")].map((item) => item.getAttribute("aria-label"));
-    expect(names).toEqual(["Block commands", "Block actions", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Pin shortcut", "Hide keyboard"]);
+    expect(names).toEqual(["Block commands", "Block actions", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Insert image", "Bulleted list", "Numbered list", "To-do list", "Outdent", "Indent", "Undo", "Redo", "Pin shortcut", "Hide keyboard"]);
     for (const item of bar().querySelectorAll("button")) expect(item.type).toBe("button");
   });
 
@@ -85,6 +85,17 @@ describe("buttons", () => {
     view.dom.addEventListener("kh:block-actions", seen);
     button("Block actions").click();
     expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks the page for a picture within the press, and not where none can stand", async () => {
+    const { view } = await open("Some text\n\n```\ncode\n```");
+    const seen = vi.fn();
+    document.body.addEventListener("kh:insert-image", seen, { once: true });
+    caretAfter(view, "Some");
+    button("Insert image").click();
+    expect(seen).toHaveBeenCalledTimes(1);
+    caretAfter(view, "code");
+    expect(button("Insert image").disabled).toBe(true);
   });
 
   it("cancels pointerdown and mousedown, so a tap keeps the keyboard and the selection", async () => {
@@ -394,7 +405,7 @@ describe("keyboard", () => {
     const { view } = await open("Some text");
     caretAfter(view, "Some text");
     // Plain text: Outdent, Indent, Undo and Redo are disabled; Block commands, the marks, the lists and Hide keyboard are not.
-    const enabled = ["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Bulleted list", "Numbered list", "To-do list", "Hide keyboard"];
+    const enabled = ["Block commands", "Bold", "Italic", "Strikethrough", "Inline code", "Heading 2", "Link", "Insert image", "Bulleted list", "Numbered list", "To-do list", "Hide keyboard"];
     button("Bold").focus();
     expect(bar().hidden).toBe(false);
     press("ArrowRight");

@@ -13,7 +13,7 @@ import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialo
 import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { Input } from "@/components/ui/input";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
-import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
+import { imageAccept, type ImageReplacement } from "@/lib/note-images";
 import { imageLayoutValue, parseImageLayout, type ImageLayout } from "@/shared/markdown/image-layout";
 import { selectedImage } from "./image-insertion";
 import { ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
@@ -23,7 +23,7 @@ export type ImageTarget = {
   view: EditorView;
   pos: number;
   node: ProseNode;
-  prepareReplacement: () => InsertImages;
+  prepareReplacement: () => ImageReplacement;
   selectionTarget: () => ImageTarget | null;
 };
 
@@ -32,7 +32,8 @@ function currentImage(view: EditorView, pos: number, node: ProseNode) {
 }
 
 function changeImage(view: EditorView, pos: number, node: ProseNode, change: { alt: string } | { src: string } | { layout: string } | null) {
-  if (!currentImage(view, pos, node) || view.composing) return false;
+  // A stored replacement has waited for what was being composed, as long as it was worth waiting.
+  if (!currentImage(view, pos, node) || (view.composing && !(change && "src" in change))) return false;
   const tr = view.state.tr;
   if (change) tr.setNodeMarkup(pos, undefined, { ...node.attrs, ...change }, node.marks);
   else tr.delete(pos, pos + node.nodeSize);
@@ -45,7 +46,8 @@ function changeImage(view: EditorView, pos: number, node: ProseNode, change: { a
 /** One control for the whole editor. Never put a button inside an image's Markdown link
  * or turn a ProseMirror separator, diagram or code preview into an editable image. */
 export function imageActions(onTargetChange: (target: ImageTarget | null) => void) {
-  let pending: { pos: number; node: ProseNode } | null = null;
+  // The images new ones are on their way for. A failed one can be retried after another was chosen.
+  const pending = new Set<{ pos: number; node: ProseNode }>();
   // Text edits update the view on every keystroke. Notify React only when
   // there is an image to show or a previous target to clear.
   let hadTarget = false;
@@ -56,10 +58,12 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
   }
 
   function track(tr: Transaction) {
-    if (!pending || !tr.docChanged) return;
-    const mapped = tr.mapping.mapResult(pending.pos, 1);
-    if (mapped.deleted || tr.doc.nodeAt(mapped.pos) !== pending.node) pending = null;
-    else pending.pos = mapped.pos;
+    if (!tr.docChanged) return;
+    for (const anchor of pending) {
+      const mapped = tr.mapping.mapResult(anchor.pos, 1);
+      if (mapped.deleted || tr.doc.nodeAt(mapped.pos) !== anchor.node) pending.delete(anchor);
+      else anchor.pos = mapped.pos;
+    }
   }
 
   function target(view: EditorView, pos: number): ImageTarget | null {
@@ -69,15 +73,14 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
     return {
       view, pos, element, node,
       selectionTarget: () => selectedImage(view.state.selection) ? target(view, view.state.selection.from) : null,
-      prepareReplacement(): InsertImages {
+      prepareReplacement(): ImageReplacement {
         // Follow changes before this occurrence, even if the same asset appears elsewhere.
         const anchor = { pos, node };
-        pending = anchor;
-        return images => {
-          if (pending !== anchor) return false;
-          pending = null;
-          return images.length === 1 && changeImage(view, anchor.pos, node, { src: images[0].url });
-        };
+        pending.add(anchor);
+        return Object.assign((images: readonly { url: string }[]) =>
+          pending.delete(anchor) && images.length === 1 && changeImage(view, anchor.pos, node, { src: images[0].url }), {
+          position: () => pending.has(anchor) ? anchor.pos : null,
+        });
       },
     };
   }
@@ -105,13 +108,13 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
           if (doc === previous.doc && selection.eq(previous.selection)) return;
           show(selectedImage(selection) ? target(view, selection.from) : null);
         },
-        destroy() { pending = null; },
+        destroy() { pending.clear(); },
       };
     },
   }));
 }
 
-export type ReplaceImage = (file: File, insert: InsertImages) => void;
+export type ReplaceImage = (file: File, replacement: ImageReplacement) => void;
 
 type ImageHandlers = {
   onReplace: ReplaceImage;
@@ -128,18 +131,20 @@ export function ImageActions({ target, onTargetChange, onReplace }: ImageHandler
   // Closing the menu can put the pointer back over the paragraph. Keep
   // the file input mounted even if that dismisses the hover controls.
   const picker = useRef<HTMLInputElement>(null);
-  const replacement = useRef<InsertImages | null>(null);
+  const replacement = useRef<ImageReplacement | null>(null);
   function pick(image: ImageTarget) {
     replacement.current = image.prepareReplacement();
-    picker.current?.click();
+    if (!picker.current) return;
+    picker.current.accept = imageAccept();
+    picker.current.click();
   }
   return <>
-    <input ref={picker} type="file" hidden accept={IMAGE_TYPES.join(",")} onChange={event => {
+    <input ref={picker} type="file" hidden onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
-      const insert = replacement.current;
+      const chosen = replacement.current;
       replacement.current = null;
-      if (file && insert) onReplace(file, insert);
+      if (file && chosen) onReplace(file, chosen);
     }} />
     {active && createPortal(
       <ImageControls hovered={active} onPick={pick} onTargetChange={onTargetChange} editing={editing?.kind} setEditing={setEditing} />,

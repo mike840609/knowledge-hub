@@ -87,6 +87,8 @@ export type RenderedEditorProps = {
   onUserEdit: () => void;
   onImageRejected?: () => void;
   onReplaceImage?: ReplaceImage;
+  /** Opens the picker for the phone formatting bar's Insert image. */
+  onInsertImage?: () => void;
   onMarkdown?: (markdown: string) => void;
   /** Where a failure of something the editor does beside editing is said (a page `[[` offered to create). Without it, nothing is. */
   onNotice?: (message: string) => void;
@@ -130,6 +132,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     // Its own host, so the two editors a Strict Mode double-mount briefly
     // builds never share a node, and the loser leaves nothing behind.
     const host = document.createElement("div");
+    host.addEventListener("kh:insert-image", () => latest.current.onInsertImage?.());
     container.appendChild(host);
     let cancelled = false;
     const toolbar = selectionToolbar({

@@ -109,6 +109,23 @@ describe("cards in the rendered editor", () => {
     expect(editor.getMarkdown()).toBe(`One${written(1)} two!\n`);
   });
 
+  it.each([
+    ["the image is in", (place: ImagePlace) => place.insert(image(1))],
+    ["it is taken away", (place: ImagePlace) => place.release()],
+  ])("give the focus back to the text when %s", async (_, end) => {
+    const { editor, view } = await open("One\n");
+    caret(view, 4);
+    const [first, second] = editor.claimImagePlaces(2)!;
+    const field = document.body.appendChild(document.createElement("input"));
+    field.focus();
+    end(second);
+    expect(document.activeElement).toBe(field);
+    first.element!.appendChild(document.createElement("button")).focus();
+    expect(document.activeElement).not.toBe(view.dom);
+    end(first);
+    expect(document.activeElement).toBe(view.dom);
+  });
+
   it("are undone one image at a time, apart from the typing around them", async () => {
     const { editor, view } = await open("\n");
     type(view, "Intro");

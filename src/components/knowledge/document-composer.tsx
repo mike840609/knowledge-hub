@@ -794,7 +794,7 @@ export function DocumentComposer({
           </div>
         </header>
         <OutlineDisclosure entries={outline} activeSlug={null} />
-        <div className="kh-reading-column py-6" {...images.events}>
+        <div className="kh-reading-column py-6 [--kh-pinned:5.5rem] sm:[--kh-pinned:3rem]" {...images.events}>
           {images.feedback}
           {/* The live region stays mounted while empty: a region created together with its text is
               often not announced. Empty it is `sr-only` — still in the accessibility tree, but with
@@ -849,6 +849,7 @@ export function DocumentComposer({
                 onNotice={(message) => showToast({ message, tone: "danger" })}
                 onImageRejected={images.onImageRejected}
                 onReplaceImage={images.replace}
+                onInsertImage={images.choose}
                 onMarkdown={handleEditorMarkdown}
                 renderCode={renderCode}
                 renderCorner={renderCorner}

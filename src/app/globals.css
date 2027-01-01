@@ -596,9 +596,16 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   }
   /* An empty paragraph the caret is in says which key opens the commands. Not in an empty
      document, which has the sentence above. */
-  .kh-editor[contenteditable="true"] > p[data-placeholder]:not(:first-child:last-child)::before {
+  .kh-editor[contenteditable="true"] > p[data-placeholder]:not(:first-child:last-child, :has(> .kh-upload-slot))::before {
     content: attr(data-placeholder);
     @apply pointer-events-none float-left h-0 text-kh-text-muted;
+  }
+  /* The card of an image on its way, on lines of its own where the image will stand (image upload design). */
+  .kh-upload-slot {
+    @apply block;
+  }
+  .kh-upload-slot:empty {
+    @apply hidden;
   }
 
   /* The toolbar over a selection. Milkdown's tooltip sets `left`/`top` and `data-show`. */
@@ -1666,6 +1673,9 @@ body[data-turn-menu-open] :is(.kh-block-gutter, .kh-table-grip, .kh-table-col-gr
 .kh-find-anchor { position: sticky; top: 0.75rem; z-index: 20; height: 0; }
 @media (min-width: theme("screens.lg")) { .kh-find-anchor { top: 4.5rem; } }
 .kh-find-anchor[hidden] { display: none; }
+/* The cards with no place in the text, over its first lines as it scrolls. Only the composer pins a toolbar below lg. */
+.kh-upload-list { position: sticky; top: calc(var(--kh-pinned, 0px) + 0.5rem); z-index: 5; max-height: 40vh; overflow-y: auto; @apply mb-3 rounded-md bg-kh-bg; }
+@media (min-width: theme("screens.lg")) { .kh-upload-list { --kh-pinned: 3rem; } }
 .kh-find-bar { position: absolute; top: 0; right: 0; max-width: 100%; @apply flex flex-col gap-1 rounded-lg border border-kh-border bg-kh-bg-raised p-1.5 shadow-popover; }
 .kh-find-row { @apply flex flex-wrap items-center gap-1; }
 .kh-find-bar .kh-find-field { width: auto; flex: 1 1 8rem; min-width: 0; }
@@ -1673,7 +1683,7 @@ body[data-turn-menu-open] :is(.kh-block-gutter, .kh-table-grip, .kh-table-col-gr
 .kh-editor .kh-find-match { background-color: var(--kh-highlight); color: var(--kh-text); text-decoration: underline 2px var(--kh-primary); border-radius: theme("borderRadius.sm"); }
 .kh-editor ::highlight(kh-find-results) { background-color: var(--kh-highlight); color: var(--kh-text); text-decoration: underline 2px var(--kh-primary); }
 .kh-editor .kh-find-current { background-color: var(--kh-primary); color: var(--kh-on-primary); text-decoration: none; }
-@media print { .kh-find-anchor { display: none; } }
+@media print { .kh-find-anchor, .kh-upload-list, .kh-upload-slot { display: none; } }
 .kh-tree-drop-line, .kh-block-drop-line { position: fixed; z-index: 50; height: 2px; background: var(--kh-primary); pointer-events: none; }
 .kh-block-is-dragging { cursor: grabbing; }
 @media print { .kh-block-gutter, .kh-block-move-menu, .kh-slash-menu, .kh-block-drop-line, .kh-tree-drop-line, .kh-table-grip, .kh-table-col-grip, .kh-table-add { display: none; } }
