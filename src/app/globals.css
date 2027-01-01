@@ -1560,13 +1560,14 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    its preview uses the entire cell, as in the reader. Other paragraphs
    retain the document's normal reading width. */
 .kh-markdown-table :is(th, td) > p { margin: 0; }
-.kh-markdown-table :is(th, td) > p:has(img[data-kh-layout], img[data-kh-image-preview]) { max-width: none; }
+.kh-markdown-table :is(th, td) > p:has(img[data-kh-layout], [data-kh-image-preview]) { max-width: none; }
 
 [data-kh-figure] {
   @apply my-4 max-w-full;
 }
 [data-kh-figure] > button,
-[data-kh-figure] img {
+[data-kh-figure] img,
+.kh-editor [data-kh-figure] img {
   @apply my-0 block w-full;
 }
 [data-kh-caption-text] {
@@ -1576,8 +1577,9 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   overflow-wrap: anywhere;
 }
 
-/* Override the action button's inline-flex while its image is offscreen. */
-[data-image-actions][hidden] { display: none; }
+/* A caption opens in place. The image itself remains draggable. */
+.kh-editor [data-kh-caption-text] { cursor: text; }
+[data-image-toolbar][hidden] { display: none; }
 
 /* Block controls have a gutter of their own, inside the editor's left edge; prose stays selectable.
    It hangs left of the text, so the text sits where the reader puts it; in a pane with less room than

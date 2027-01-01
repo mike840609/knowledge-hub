@@ -9,8 +9,8 @@
 
 ## 2. Author controls and preview
 
-- [ ] Reproduce missing caption editing, quick alignment and zoom in Playwright.
-- [ ] Reuse the reader preview and the editor's image targeting, placement, history and menu. Verify keyboard, pointer, touch, resizing and persistence.
+- [x] Reproduce missing caption editing, quick alignment and zoom in Playwright.
+- [x] Reuse the reader preview and the editor's image targeting, placement, history and menu. Verify keyboard, pointer, touch, resizing and persistence.
 
 ## 3. Moving an image
 

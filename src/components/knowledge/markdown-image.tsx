@@ -19,8 +19,6 @@ export function MarkdownImage({ src, alt, title, layout, caption }: {
   src?: string; alt?: string; title?: string; layout?: ImageLayout | null; caption?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [zoom, setZoom] = useState(1);
   const [naturalWidth, setNaturalWidth] = useState<number>();
   const linked = useContext(ImageLinkContext);
   const withCaption = (image: ReactNode) => caption ? (
@@ -72,13 +70,29 @@ export function MarkdownImage({ src, alt, title, layout, caption }: {
   );
   if (linked) return withCaption(thumbnail);
   return withCaption(
-    <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (!value) setZoom(1); }}>
+    <ImagePreview src={src} alt={alt} naturalWidth={naturalWidth}>
       <Dialog.Trigger style={style} className="my-4 inline-block max-w-full cursor-zoom-in rounded-md kh-focus-ring" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}>
         {thumbnail}
       </Dialog.Trigger>
+    </ImagePreview>
+  );
+}
+
+/** Both readers and editors pass the same policy-checked URL displayed on the page. */
+export function ImagePreview({ src, alt, naturalWidth, children, onClose }: {
+  src: string; alt?: string; naturalWidth?: number; children?: ReactNode; onClose?: () => void;
+}) {
+  const [open, setOpen] = useState(!children);
+  const [zoom, setZoom] = useState(1);
+  return (
+    <Dialog.Root open={open} onOpenChange={value => {
+      setOpen(value);
+      if (!value) { setZoom(1); onClose?.(); }
+    }}>
+      {children}
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClasses("z-[90]")} />
-        <Dialog.Popup className={dialogPopupClasses("!z-[100] flex max-h-[94dvh] w-[94vw] flex-col")}>
+        <Dialog.Popup finalFocus={onClose ? false : undefined} className={dialogPopupClasses("!z-[100] flex max-h-[94dvh] w-[94vw] flex-col")}>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <Dialog.Title className="min-w-0 break-words text-title font-semibold">{alt || "Image preview"}</Dialog.Title>
             <div className="flex flex-wrap items-center gap-2">

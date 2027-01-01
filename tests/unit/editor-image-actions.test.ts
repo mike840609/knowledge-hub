@@ -3,7 +3,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import { expect, it, vi } from "vitest";
 import { createMarkdownEditor } from "@/components/knowledge/editor/editor-core";
-import { imageActions } from "@/components/knowledge/editor/image-actions";
+import { imageActions } from "@/components/knowledge/editor/image-target";
 
 it("keeps ordinary typing out of the image UI and clears an active target once", async () => {
   const root = document.body.appendChild(document.createElement("div"));
