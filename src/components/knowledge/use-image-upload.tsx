@@ -248,7 +248,14 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     // ProseMirror writes the native clipboard data first. Mark only drags
     // originating at one image in this editor, preserving ordinary text drags.
     onDragStart(event: DragEvent<HTMLElement>) {
-      moving.current = !source && !disabled ? editor.current?.prepareImageMove(event.target) ?? null : null;
+      let origin = event.target;
+      // Firefox reports the anchor for a linked photo. Only claim the
+      // image under the pointer, never a drag from text in the same link.
+      if (origin instanceof HTMLAnchorElement) {
+        const hit = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+        if (hit instanceof HTMLImageElement && origin.contains(hit)) origin = hit;
+      }
+      moving.current = !source && !disabled ? editor.current?.prepareImageMove(origin) ?? null : null;
       if (moving.current) event.dataTransfer.setData(movingImageType, "1");
     },
     onDragEnd() {

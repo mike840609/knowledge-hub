@@ -53,6 +53,28 @@ test("dragging a linked image past a second occurrence previews its final edge, 
   await expect(images).toHaveCount(2);
 });
 
+test("a drag reported on a link previews an image move only when it starts on the photo", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!, {
+    content: (first, second) => `Before\n\n[Map${first}](/map)\n\n${second}\n`,
+  });
+  const previews = await images.evaluateAll(([image, other]) => {
+    const link = image.closest("a")!;
+    const word = document.createRange();
+    word.selectNodeContents(link.firstChild!);
+    const to = other.getBoundingClientRect();
+    return [word.getBoundingClientRect(), image.getBoundingClientRect()].map(from => {
+      const init = { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true };
+      // Firefox can send dragstart to the surrounding anchor.
+      link.dispatchEvent(new DragEvent("dragstart", { ...init, clientX: from.left + 4, clientY: from.top + 6 }));
+      other.dispatchEvent(new DragEvent("dragover", { ...init, clientX: to.left + 10, clientY: to.bottom - 6 }));
+      const preview = !!document.querySelector(".kh-image-drop-line");
+      link.dispatchEvent(new DragEvent("dragend", init));
+      return preview;
+    });
+  });
+  expect(previews).toEqual([false, true]);
+});
+
 test("an inline image moves at the indicated character gap and cannot land in code", async ({ page, baseURL }) => {
   const { editor, images } = await openNote(page, baseURL!, {
     data: await png(230),
