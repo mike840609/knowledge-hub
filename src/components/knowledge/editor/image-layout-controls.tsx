@@ -8,7 +8,7 @@ import { imageLayoutStyle, MIN_IMAGE_WIDTH, type ImageLayout } from "@/shared/ma
 type LayoutProps = {
   element: HTMLImageElement;
   initial: ImageLayout;
-  onApply: (layout: ImageLayout) => void;
+  onApply: (layout: ImageLayout, dragFocus?: Element | null) => void;
 };
 
 function columnWidth(element: HTMLImageElement) {
@@ -45,6 +45,7 @@ export function ImageResizeGrips({ element, initial, onApply }: LayoutProps) {
     if (column <= 0 || !element.isConnected) return;
     event.preventDefault();
     event.stopPropagation();
+    const dragFocus = element.ownerDocument.activeElement;
     const handle: HTMLDivElement = event.currentTarget;
     const { pointerId, clientX } = event;
     handle.setPointerCapture(pointerId);
@@ -81,7 +82,7 @@ export function ImageResizeGrips({ element, initial, onApply }: LayoutProps) {
     handle.addEventListener("pointerup", e => {
       if (e.pointerId !== pointerId) return;
       stop();
-      if (width !== null && width !== initial.width) onApply({ ...initial, width });
+      if (width !== null && width !== initial.width) onApply({ ...initial, width }, dragFocus);
     }, { signal });
     for (const type of ["pointercancel", "lostpointercapture"] as const) {
       handle.addEventListener(type, e => { if (e.pointerId === pointerId) stop(); }, { signal });
@@ -95,8 +96,9 @@ export function ImageResizeGrips({ element, initial, onApply }: LayoutProps) {
     }, { capture: true, signal });
   }
 
-  // Keyboard and single-tap equivalents live in Size and alignment.
-  return <>
+  // For icons, space the grips far enough apart to leave the center
+  // selectable. Keyboard and tap equivalents live in Size and alignment.
+  return <div className="absolute inset-y-0 left-1/2 w-full min-w-[60px] -translate-x-1/2">
     {(["left", "right"] as const).map(edge => (
       <div key={edge} aria-hidden="true" data-image-resize={edge} onPointerDown={event => begin(event, edge)}
         className={`pointer-events-auto absolute top-1/2 flex h-11 w-11 -translate-y-1/2 touch-none cursor-ew-resize select-none items-center justify-center ${edge === "left" ? "left-0 -translate-x-1/2" : "right-0 translate-x-1/2"}`}>
@@ -104,7 +106,7 @@ export function ImageResizeGrips({ element, initial, onApply }: LayoutProps) {
       </div>
     ))}
     <span hidden ref={badge} className="absolute left-1/2 top-1 -translate-x-1/2 rounded-md border border-kh-border bg-kh-bg-raised px-2 py-1 text-caption font-medium tabular-nums text-kh-text shadow-popover" />
-  </>;
+  </div>;
 }
 
 const alignments = [
@@ -157,7 +159,6 @@ export function ImageLayoutPanel({ element, initial, onApply, onCancel, stale }:
             </div>
             <Input ref={slider} type="range" aria-label="Image width" min={MIN_IMAGE_WIDTH} max={100} step={1}
               value={layout.width ?? autoWidth} aria-valuetext={layout.width === null ? "Auto" : layout.width + "%"}
-              className="cursor-pointer !border-0 !bg-transparent !px-0 accent-kh-primary"
               onChange={event => setLayout({ ...layout, width: event.currentTarget.valueAsNumber })} />
             <div className="grid grid-cols-5 gap-1">
               {([25, 50, 75, 100, null] as const).map(width => (

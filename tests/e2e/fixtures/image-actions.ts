@@ -5,14 +5,20 @@ import { mySpacePaths, personalWorkspaceId } from "./my-space";
 export const png = (width: number, height = 88) => sharp({ create: { width, height, channels: 3, background: "#127753" } }).png().toBuffer();
 export const actions = (page: Page) => page.getByRole("button", { name: "Image actions", exact: true });
 
-export async function openNote(page: Page, origin: string, layout = "", data?: Buffer) {
+export async function openNote(page: Page, origin: string, { layout = "", data, content }: {
+  layout?: string;
+  data?: Buffer;
+  content?: (first: string, second: string) => string;
+} = {}) {
   const workspaceId = await personalWorkspaceId(page);
   const upload = await page.request.post(`/api/workspaces/${workspaceId}/images`, {
     data: data ?? await png(160), headers: { origin, "Content-Type": "image/png" },
   });
   expect(upload.ok()).toBeTruthy();
   const { url } = await upload.json();
-  const markdown = `Before\n\n![One](${url} "Caption")${layout}\n\nBetween [[Photo guide]]\n\n![Two](${url})\n\nAfter\n`;
+  const first = `![One](${url} "Caption")${layout}`;
+  const second = `![Two](${url})`;
+  const markdown = content?.(first, second) ?? `Before\n\n${first}\n\nBetween [[Photo guide]]\n\n${second}\n\nAfter\n`;
   const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: "Image actions " + Date.now(), markdown } });
   expect(response.ok()).toBeTruthy();
   const doc = await response.json() as { documentId: string; sourceId: string };

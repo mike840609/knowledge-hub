@@ -20,5 +20,5 @@
 ## 3. Review and release checks
 
 - [x] Update both feature guides. Inspect at phone and desktop sizes in both themes.
-- [ ] Review the branch independently against the design, reproduce issues and verify fixes.
+- [x] Review the branch independently against the design, reproduce issues and verify fixes.
 - [ ] Run unit, integration, browser, type, lint and project checks and record the results.

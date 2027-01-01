@@ -148,6 +148,40 @@ export function ImageActions({ target, onTargetChange, onReplace }: ImageHandler
   </>;
 }
 
+/** The controls live outside the editor to keep image links and clipboard
+ * HTML intact. Clip them to the same area as the photo in a pane or table. */
+function trackImageControls(image: HTMLImageElement, button: HTMLButtonElement, outline: HTMLDivElement) {
+  const pane = image.closest(".kh-document-pane");
+  const toolbar = pane?.querySelector(".kh-document-toolbar");
+  const table = image.closest(".kh-markdown-table");
+  return autoUpdate(image, button, () => {
+    const box = image.getBoundingClientRect();
+    const bounds = pane?.getBoundingClientRect();
+    const region = table?.getBoundingClientRect();
+    const start = Math.max(bounds?.left ?? 0, region?.left ?? 0, 0);
+    const ceiling = Math.max(bounds?.top ?? 0, toolbar?.getBoundingClientRect().bottom ?? 0, 0);
+    const floor = Math.min(bounds?.bottom ?? innerHeight, innerHeight);
+    const left = Math.max(box.left, start);
+    const right = Math.min(box.right, bounds?.right ?? innerWidth, region?.right ?? innerWidth, innerWidth);
+    const top = Math.max(box.top, ceiling);
+    const bottom = Math.min(box.bottom, floor);
+    button.hidden = outline.hidden = !image.isConnected || right <= left || bottom <= top;
+    if (button.hidden) return;
+    // Keep grips in the visible portion, even on a tall portrait.
+    Object.assign(outline.style, {
+      left: left + "px", top: top + "px", width: (right - left) + "px", height: (bottom - top) + "px",
+    });
+    // Keep the center and the right grip clear of the menu. For a small
+    // thumbnail the button can move above or below the image.
+    const inset = (bottom - top) / 2 < button.offsetHeight + 26 ? 24 : 4;
+    const outside = right - left <= 2 * (button.offsetWidth + inset);
+    const above = top - button.offsetHeight;
+    const y = outside ? (above >= ceiling ? above : bottom) : top + 4;
+    button.style.left = Math.max(start, right - button.offsetWidth - (outside ? 0 : inset)) + "px";
+    button.style.top = Math.max(ceiling, Math.min(y, floor - button.offsetHeight)) + "px";
+  });
+}
+
 function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }: {
   hovered: ImageTarget;
   onPick: (target: ImageTarget) => void;
@@ -164,50 +198,31 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
   const stale = !!editing && (saveFailed || !currentImage(view, pos, node));
   const initial: ImageLayout = parseImageLayout(node.attrs.layout) ?? { width: null, align: "left" };
 
-  function finishEdit() {
+  function finishEdit(dragFocus?: Element | null) {
     // Closing a popup restores the trigger if it survived the edit. Give
     // focus back to the editor unless the user already moved elsewhere.
     const button = trigger.current;
     requestAnimationFrame(() => {
-      if (!view.isDestroyed && view.editable && (document.activeElement === document.body || document.activeElement === button)) view.focus();
+      if (view.isDestroyed || !view.editable) return;
+      const current = document.activeElement;
+      if (current === document.body || current === button || current === dragFocus) view.focus();
     });
   }
 
-  function applyLayout(layout: ImageLayout) {
+  function applyLayout(layout: ImageLayout, dragFocus?: Element | null) {
     const changed = layout.width !== initial.width || layout.align !== initial.align;
     if (changed && !changeImage(view, pos, node, { layout: imageLayoutValue(layout) })) {
       setSaveFailed(true);
       return;
     }
     setEditing(null);
-    finishEdit();
+    finishEdit(dragFocus);
   }
 
   useLayoutEffect(() => {
     const button = trigger.current!;
     const outline = frame.current!;
-    const pane = element.closest(".kh-document-pane");
-    const position = () => {
-      const box = element.getBoundingClientRect();
-      const bounds = pane?.getBoundingClientRect();
-      const top = Math.max(box.top, bounds?.top ?? 0, 0);
-      const bottom = Math.min(box.bottom, bounds?.bottom ?? innerHeight, innerHeight);
-      const right = Math.min(box.right, bounds?.right ?? innerWidth, innerWidth);
-      button.hidden = !element.isConnected || right <= Math.max(bounds?.left ?? 0, 0, box.left) || top >= bottom;
-      // Center the grips in the visible part of a long portrait photo.
-      outline.hidden = button.hidden || box.width < 60 || bottom - top < 16;
-      Object.assign(outline.style, {
-        left: box.left + "px", top: top + "px", width: box.width + "px", height: (bottom - top) + "px",
-      });
-      // Keep the right grip clear of the menu, even on short thumbnails.
-      const inset = (bottom - top) / 2 < button.offsetHeight + 26 ? 24 : 4;
-      const outside = box.width <= 2 * (button.offsetWidth + inset);
-      const above = top - button.offsetHeight;
-      const outsideTop = above >= Math.max(0, bounds?.top ?? 0) ? above : box.bottom;
-      button.style.left = Math.max(bounds?.left ?? 0, 0, right - button.offsetWidth - (outside ? 0 : inset)) + "px";
-      button.style.top = (outside ? outsideTop : top + 4) + "px";
-    };
-    const stop = autoUpdate(element, button, position);
+    const stop = trackImageControls(element, button, outline);
     const onTab = (event: KeyboardEvent) => {
       if (button.hidden || event.key !== "Tab" || event.shiftKey || event.isComposing) return;
       const selected = target.selectionTarget();

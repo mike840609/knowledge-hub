@@ -344,6 +344,10 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   input[type="checkbox"]:disabled {
     @apply cursor-not-allowed opacity-50;
   }
+  input.kh-field[type="range"] {
+    @apply cursor-pointer border-0 bg-transparent px-0;
+    accent-color: var(--kh-primary);
+  }
 
   /* The rendered editor (composer spec §11). The reader's prose classes are on the
      element itself; these are the parts React gives the reader as components. */
@@ -1552,9 +1556,12 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   color: var(--kh-text-secondary);
   font-weight: 500;
 }
-/* ProseMirror wraps cell text in paragraphs; the reader renders it inline.
-   Override the shared prose paragraph margins in both surfaces. */
-.kh-markdown-table :is(th, td) > p { margin: 0; }
+/* ProseMirror wraps cell contents in paragraphs. The reader renders them
+   inline. Both use the entire cell as the containing block for an image. */
+.kh-markdown-table :is(th, td) > p { margin: 0; max-width: none; }
+
+/* Override the action button's inline-flex while its image is offscreen. */
+[data-image-actions][hidden] { display: none; }
 
 /* Block controls have a gutter of their own, inside the editor's left edge; prose stays selectable.
    It hangs left of the text, so the text sits where the reader puts it; in a pane with less room than

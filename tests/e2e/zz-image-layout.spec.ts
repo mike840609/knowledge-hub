@@ -56,7 +56,7 @@ test("save an occurrence's size and alignment with the original image, title and
 });
 
 test("edge dragging previews until release, cancels cleanly and takes one undo step", async ({ page, baseURL }) => {
-  const { images, editor } = await openNote(page, baseURL!, "<!-- kh-image width=50% align=center -->");
+  const { images, editor } = await openNote(page, baseURL!, { layout: "<!-- kh-image width=50% align=center -->" });
   const first = images.first();
   const delta = (await measure(first)).column / 8;
   await startDrag(page, first, "right", delta);
@@ -74,7 +74,7 @@ test("edge dragging previews until release, cancels cleanly and takes one undo s
 });
 
 test("preview is reversible and Auto restores the natural width independently of alignment", async ({ page, baseURL }) => {
-  const { images, url, documentId } = await openNote(page, baseURL!, "<!-- kh-image width=75% align=right -->");
+  const { images, url, documentId } = await openNote(page, baseURL!, { layout: "<!-- kh-image width=75% align=right -->" });
   const first = images.first();
   const changes: string[] = [];
   page.on("request", req => {
@@ -127,7 +127,7 @@ test("one undo reverses an entire panel edit and preserves earlier typing", asyn
 });
 
 test("a shared page and a historical version keep independent layouts and full-size previews", async ({ page, baseURL }) => {
-  const { images, documentId, url } = await openNote(page, baseURL!, "<!-- kh-image width=75% align=right -->");
+  const { images, documentId, url } = await openNote(page, baseURL!, { layout: "<!-- kh-image width=75% align=right -->" });
   const documentUrl = page.url();
   const dialog = await settings(images.first());
   await dialog.getByRole("button", { name: "25%" }).click();
@@ -198,7 +198,7 @@ test("a preview cannot overwrite an edit saved by another tab", async ({ page, b
 });
 
 test("a small thumbnail leaves its center free for image selection and the native menu", async ({ page, baseURL }) => {
-  const { images } = await openNote(page, baseURL!, "", await png(80, 40));
+  const { images } = await openNote(page, baseURL!, { data: await png(80, 40) });
   const first = images.first();
   await first.hover();
   await expect(actions(page)).toBeVisible();
@@ -211,11 +211,115 @@ test("a small thumbnail leaves its center free for image selection and the nativ
   await expect(actions(page)).toBeFocused();
 });
 
+test("a resize after a title edit gives undo back to the article", async ({ page, baseURL }) => {
+  const { images, editor } = await openNote(page, baseURL!);
+  const title = page.getByRole("textbox", { name: "Title", exact: true });
+  await title.fill("Keep this title");
+  await expect(title).toBeFocused();
+  await startDrag(page, images.first(), "right", 128);
+  await page.mouse.up();
+  await expect(images.first()).toHaveAttribute("data-kh-layout", /width=/);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(images.first()).not.toHaveAttribute("data-kh-layout");
+  await expect(title).toHaveValue("Keep this title");
+});
+
+test("a portrait scrolls under the pinned toolbar without taking over its actions", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!, { data: await png(320, 1600) });
+  const first = images.first();
+  await first.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await first.hover();
+  await expect(actions(page)).toBeVisible();
+  const toolbar = (await page.locator("main .kh-document-toolbar").boundingBox())!;
+  expect((await actions(page).boundingBox())!.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height);
+});
+
+test("horizontal scrolling hides actions outside the table's visible area", async ({ page, baseURL }) => {
+  const { images, editor } = await openNote(page, baseURL!, {
+    content: (first, second) => "| Photo | Detail |\n| --- | --- |\n| " + first + " | " + "w".repeat(150) + " |\n\n" + second,
+  });
+  await images.first().click();
+  const table = editor.locator(".kh-editor-table");
+  await expect(actions(page)).toBeVisible();
+  await table.evaluate(el => {
+    const image = el.querySelector("img[data-kh-src]")!;
+    el.scrollLeft = image.getBoundingClientRect().right - el.getBoundingClientRect().left + 4;
+  });
+  await expect(page.locator("[data-image-actions]")).toBeHidden();
+  await table.evaluate(el => { el.scrollLeft = 0; });
+  await expect(actions(page)).toBeVisible();
+});
+
+test("scrolling a selected image offscreen hides its actions until it returns", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!, {
+    content: (first, second) => first + "\n\n" + "Between\n\n".repeat(50) + second,
+  });
+  const first = images.first();
+  await first.click();
+  const trigger = page.locator("[data-image-actions]");
+  await expect(trigger).toBeVisible();
+  await images.last().evaluate(el => el.scrollIntoView({ block: "center" }));
+  await expect(first).not.toBeInViewport();
+  await expect(grip(page, "left")).toBeHidden();
+  await expect(trigger).toBeHidden();
+  await first.evaluate(el => el.scrollIntoView({ block: "center" }));
+  await expect(trigger).toBeInViewport({ ratio: 1 });
+});
+
+test("a narrow portrait keeps its image menu on screen", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!, { data: await png(48, 1600) });
+  await images.first().evaluate(el => el.scrollIntoView({ block: "center" }));
+  await images.first().hover();
+  await expect(actions(page)).toBeInViewport({ ratio: 1 });
+  await actions(page).click();
+  await expect(page.getByRole("menuitem", { name: "Size and alignment" })).toBeVisible();
+});
+
+test("a small icon can be selected or resized from either side", async ({ page, baseURL }) => {
+  const { images } = await openNote(page, baseURL!, { data: await png(32, 32) });
+  const first = images.first();
+  await first.hover();
+  await expect(grip(page, "left")).toBeVisible();
+  await expect(grip(page, "right")).toBeVisible();
+  await first.click();
+  await startDrag(page, first, "right", (await measure(first)).column / 2);
+  await page.mouse.up();
+  await expect(first).toHaveAttribute("data-kh-layout", /width=5\d% align=left/);
+});
+
+test("an image in a wide table uses the whole cell for layout in the editor and reader", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { images, documentId } = await openNote(page, baseURL!, {
+    layout: "<!-- kh-image width=50% align=right -->",
+    content: (first, second) => "| Photo |\n| --- |\n| " + first + " |\n\n" + second,
+  });
+  const cellLayout = (image: Locator) => image.evaluate(el => {
+    const cell = el.closest("td")!;
+    const style = getComputedStyle(cell);
+    const width = cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const box = el.getBoundingClientRect();
+    const end = cell.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+    return { percent: Math.round(100 * box.width / width), rightGap: Math.round(end - box.right) };
+  });
+  await expect.poll(() => cellLayout(images.first())).toEqual({ percent: 50, rightGap: 0 });
+  const share = await page.request.post(`/api/documents/${documentId}/share-links`, { data: {} });
+  const { link } = await share.json();
+  try {
+    await page.goto(link.path);
+    const image = page.getByRole("img", { name: "One" });
+    await expect(image).toHaveJSProperty("naturalWidth", 160);
+    await expect.poll(() => cellLayout(image)).toEqual({ percent: 50, rightGap: 0 });
+  } finally {
+    await page.request.post(`/api/share-links/${link.id}/revoke`);
+  }
+});
+
 test.describe("touch layout", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 360, height: 780 } });
 
   test("a photo taller than the viewport keeps its grips and panel in view", async ({ page, baseURL }) => {
-    const { images } = await openNote(page, baseURL!, "<!-- kh-image width=100% align=center -->", await png(320, 1600));
+    const { images } = await openNote(page, baseURL!, { layout: "<!-- kh-image width=100% align=center -->", data: await png(320, 1600) });
     const first = images.first();
     await first.evaluate(image => image.scrollIntoView({ block: "start" }));
     const box = (await first.boundingBox())!;
@@ -233,7 +337,7 @@ test.describe("touch layout", () => {
 
   test("the smallest right-aligned image leaves both grips reachable and supports real touch resizing", async ({ page, baseURL, browserName }) => {
     await page.setViewportSize({ width: 320, height: 740 });
-    const { images } = await openNote(page, baseURL!, "<!-- kh-image width=25% align=right -->");
+    const { images } = await openNote(page, baseURL!, { layout: "<!-- kh-image width=25% align=right -->" });
     const first = images.first();
     await first.tap();
     for (const edge of ["left", "right"] as const) {
