@@ -16,6 +16,22 @@ export const canPrepareImages = () => typeof Worker !== "undefined" && typeof Of
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
 export type InsertImages = (images: readonly NoteImage[]) => boolean;
+/** Where one image on its way will go. It follows the text around it until the image is in, or that text is gone. */
+export type ImagePlace = {
+  /** False when the image cannot go there any more. */
+  insert: (image: NoteImage) => boolean;
+  /** Gives the place up, if it still is one. */
+  release: () => void;
+  /** Set by whoever holds the place, and called once when the text it stands in is gone. */
+  onLost?: () => void;
+  /** Where its card is drawn, in the rendered editor. */
+  element?: HTMLElement;
+  /** Where that is in the Markdown, for a writer who switches modes. The rendered editor has to be given it. */
+  inSource?: (markdown: string) => SourcePoint | null;
+  /** The image takes the place of another one, and has no use without it. */
+  replaces?: boolean;
+};
+export type SourcePoint = { markdown: string; offset: number };
 export type ImageDropPoint = { left: number; top: number };
 export type ImageDropLine = ImageDropPoint & { width: number; height: number };
 
