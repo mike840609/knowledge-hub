@@ -1598,6 +1598,19 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 }
 /* A line end between the pictures, and ProseMirror's own after them, takes no column. */
 .kh-editor [data-kh-image-row] > :is(br, [data-type="hardbreak"]) { display: none; }
+/* The caret before a row's first picture, which covers the browser's own. */
+.kh-editor.ProseMirror-focused [data-kh-row-caret] { position: relative; caret-color: transparent; }
+.kh-editor.ProseMirror-focused [data-kh-row-caret]::before {
+  content: "";
+  position: absolute;
+  top: theme("spacing.4");
+  left: -3px;
+  width: 1px;
+  height: theme("spacing.6");
+  background: currentColor;
+  animation: kh-row-caret 1.1s steps(1) infinite;
+}
+@keyframes kh-row-caret { 50% { opacity: 0; } }
 /* A row's comment where it does not fit: kept, and no more shown than in the reader. */
 .kh-editor [data-type="html"][data-value^="<!-- kh-image-row"] { display: none; }
 

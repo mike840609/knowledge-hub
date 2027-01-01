@@ -1,7 +1,7 @@
 import { closeHistory, isHistoryTransaction } from "@milkdown/kit/prose/history";
 import { Slice, type Node as ProseNode, type ResolvedPos } from "@milkdown/kit/prose/model";
 import { NodeSelection, Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from "@milkdown/kit/prose/state";
-import type { EditorView } from "@milkdown/kit/prose/view";
+import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import { IMAGE_ROW_MARKER, imageRowSize } from "@/shared/markdown/image-row";
 import { selectedImage } from "./image-insertion";
@@ -82,6 +82,23 @@ function openBeside(view: EditorView): boolean {
   const tr = view.state.tr.insert(at, view.state.schema.nodes.paragraph.create());
   view.dispatch(tr.setSelection(TextSelection.create(tr.doc, at + 1)).scrollIntoView());
   return true;
+}
+
+/**
+ * Chrome writes the first composed character into the new line, but puts the caret where it stood, in characters from
+ * the start of the note, before there was one. ProseMirror would take that for the end of the composition, and the
+ * character would be written twice. So the caret goes back into the line before ProseMirror looks, which is at the
+ * first microtask after this event reaches a listener.
+ */
+function keepComposing(view: EditorView) {
+  const line = view.domAtPos(view.state.selection.from).node;
+  const settle = () => {
+    const selection = view.dom.ownerDocument.getSelection();
+    const text = line.lastChild;
+    if (text instanceof Text && !line.contains(selection?.focusNode ?? null)) selection?.collapse(text, text.length);
+  };
+  window.addEventListener("input", settle, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("input", settle, true));
 }
 
 /** Pastes beside the row the selection is in, in one undo step; false when it is in none. */
@@ -192,6 +209,12 @@ export const imageRowEditing = $prose(() => new Plugin({
     return tr.docChanged || tr.selectionSet ? tr : null;
   },
   props: {
+    /** The stylesheet draws the one caret in a row: the browser's own is under the first picture. */
+    decorations({ doc, selection }) {
+      const { $from } = selection;
+      if (!(selection instanceof TextSelection) || !selection.empty || $from.parentOffset || !isImageRow($from.parent)) return null;
+      return DecorationSet.create(doc, [Decoration.node($from.before(), $from.after(), { "data-kh-row-caret": "" })]);
+    },
     handleKeyDown(view, event) {
       if (!view.editable || event.isComposing || event.keyCode === 229) return false;
       if (keyAtRowEdge(view, event)) return true;
@@ -216,7 +239,10 @@ export const imageRowEditing = $prose(() => new Plugin({
     },
     handleDOMEvents: {
       // An input method writes into the page itself, so the line has to be there first.
-      compositionstart: view => { openBeside(view); return false; },
+      compositionstart: view => {
+        if (openBeside(view)) keepComposing(view);
+        return false;
+      },
     },
     /** A row copied whole is pasted as a row, not as pictures in the line it lands on. */
     transformPasted({ content, openStart, openEnd }) {

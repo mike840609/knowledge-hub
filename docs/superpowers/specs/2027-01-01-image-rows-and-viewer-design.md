@@ -69,7 +69,7 @@ A picture's own width and alignment stay in its Markdown, are not applied in a r
 
 ## 4. Editing around a row
 
-A row has pictures and no text, so there is no text caret between them or after the last one. A click or a key that would put one there selects the nearest picture. The one caret that remains is before the first picture: without it, nobody could write above a row that opens a note.
+A row has pictures and no text, so there is no text caret between them or after the last one. A click or a key that would put one there selects the nearest picture. The one caret that remains is before the first picture: without it, nobody could write above a row that opens a note. The browser paints that caret under the picture, so the stylesheet draws it just left of the picture.
 
 | In a row | With a picture selected | Caret before the first picture |
 | --- | --- | --- |

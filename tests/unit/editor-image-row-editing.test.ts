@@ -84,6 +84,17 @@ describe("the caret in a row of pictures", () => {
     }
   });
 
+  it("has its caret drawn beside the first picture, which would cover the browser's own", async () => {
+    const { view } = await open(`${A}${B}${ROW}\n\n${C}\n`);
+    const marked = () => [...view.dom.children].map(block => block.hasAttribute("data-kh-row-caret"));
+    caret(view, 1);
+    expect(marked()).toEqual([true, false]);
+    pick(view, "a");
+    expect(marked()).toEqual([false, false]);
+    caret(view, picture(view, "c"));
+    expect(marked()).toEqual([false, false]);
+  });
+
   it("selects the nearest picture when spaces or line ends stand between them", async () => {
     const { view } = await open(`${A}\n${B} ${C}${ROW}\n`);
     const row = view.state.doc.firstChild!;
@@ -207,6 +218,21 @@ describe("writing beside a row of pictures", () => {
     view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
     expect(at(view)).toBe("|");
     view.dispatch(view.state.tr.insertText("字"));
+    expect(read()).toBe(`${A}${B}${ROW}\n\n字\n`);
+  });
+
+  it("keeps the composed text's own node when the browser leaves its caret in the row", async () => {
+    const { view, read } = await open(`${A}${B}${ROW}\n`);
+    pick(view, "b");
+    view.dom.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true, data: "" }));
+    // What Chrome does next, in one go: the text goes in the new line, the caret to where it stood before.
+    const [row, line] = view.dom.children;
+    const composed = document.createTextNode("字");
+    line.replaceChildren(composed);
+    getSelection()!.collapse(row, 1);
+    line.dispatchEvent(new InputEvent("input", { bubbles: true, isComposing: true, data: "字", inputType: "insertCompositionText" }));
+    await new Promise(resolve => setTimeout(resolve));
+    expect(view.dom.children[1].firstChild).toBe(composed);
     expect(read()).toBe(`${A}${B}${ROW}\n\n字\n`);
   });
 
