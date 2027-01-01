@@ -236,8 +236,11 @@ function inlineContent(node: ProseNode, schema: EditorView["state"]["schema"]): 
   return found;
 }
 
+/** A paragraph of this block's inline content. Pictures side by side stay a row; the blocks that reach here hold one textblock at most. */
 function paragraphFrom(node: ProseNode, schema: EditorView["state"]["schema"]): ProseNode {
-  return schema.nodes.paragraph.create(null, inlineContent(node, schema));
+  let { imageRow } = node.attrs;
+  node.descendants((child) => { imageRow ??= child.attrs.imageRow; });
+  return schema.nodes.paragraph.create({ imageRow }, inlineContent(node, schema));
 }
 
 function listFrom(node: ProseNode, target: BlockKind, schema: EditorView["state"]["schema"]): ProseNode {
@@ -273,13 +276,13 @@ function leafFrom(node: ProseNode, target: LeafKind, schema: EditorView["state"]
   const inline = inlineContent(node, schema);
   switch (target) {
     case "paragraph":
-      return schema.nodes.paragraph.create(null, inline);
+      return paragraphFrom(node, schema);
     case "h1":
     case "h2":
     case "h3":
       return schema.nodes.heading.create({ level: Number(target.slice(1)) }, inline);
     case "quote":
-      return schema.nodes.blockquote.create(null, schema.nodes.paragraph.create(null, inline));
+      return schema.nodes.blockquote.create(null, paragraphFrom(node, schema));
     case "code": {
       const text = codeText(node);
       return schema.nodes.code_block.create(null, text ? schema.text(text) : undefined);
@@ -304,7 +307,7 @@ function toggleHeadingFrom(node: ProseNode, level: number, schema: EditorView["s
 /** A paragraph or heading becomes a Note callout; the marker is the one the reader recognises. */
 function calloutFrom(node: ProseNode, schema: EditorView["state"]["schema"]): ProseNode {
   const marker = schema.nodes.paragraph.create(null, schema.text("[!NOTE]"));
-  return schema.nodes.blockquote.create(null, [marker, schema.nodes.paragraph.create(null, inlineContent(node, schema))]);
+  return schema.nodes.blockquote.create(null, [marker, paragraphFrom(node, schema)]);
 }
 
 /** The list holding the item at `itemPos` of `tr.doc`: the list, its position, and the item's index in it. */
@@ -442,7 +445,7 @@ export function turnInto(tr: Transaction, pos: number, target: BlockKind): numbe
     const paragraphs: ProseNode[] = [];
     block.node.forEach((child, _offset, index) => {
       if (!callout || index !== 0 || child.type.name !== "paragraph") {
-        paragraphs.push(schema.nodes.paragraph.create(null, child.content));
+        paragraphs.push(paragraphFrom(child, schema));
         return;
       }
       // Drop the marker line only: its text, and the break that ends it. Everything after the

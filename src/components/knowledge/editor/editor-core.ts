@@ -33,6 +33,7 @@ import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
 import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { remarkImageRow } from "@/shared/markdown/image-row";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
@@ -430,6 +431,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         { plugin: remarkBlockLinks, options: {} },
         { plugin: resolveImageReferences, options: {} },
         { plugin: remarkImageLayout, options: {} },
+        { plugin: remarkImageRow, options: {} },
         { plugin: fillNullImageTitles, options: {} },
         { plugin: remarkCellBreaks, options: {} },
       ] as typeof previous);

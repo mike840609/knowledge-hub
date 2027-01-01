@@ -6,6 +6,7 @@ import { Decoration, DecorationSet } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import type { NodeSchema, MarkdownNode } from "@milkdown/kit/transformer";
 import { blockLinkMarker, isBlockId } from "@/shared/markdown/remark-block-links";
+import { closeRow, imageRowParagraph, parsedRow } from "./image-row";
 
 function markdownId(node: MarkdownNode): string | null {
   const id = (node.data as { hProperties?: { id?: unknown } } | undefined)?.hProperties?.id;
@@ -45,11 +46,12 @@ export function linkedTable(spec: NodeSchema): NodeSchema {
 }
 
 export const linkedParagraph = paragraphSchema.extendSchema(previous => ctx => {
-  const spec = previous(ctx);
+  const spec = imageRowParagraph(previous(ctx));
   return anchoredBlock(spec, (state, node, type) => {
     const blockId = markdownId(node);
-    if (!blockId) return spec.parseMarkdown.runner(state, node, type);
-    state.openNode(type, { blockId }).next(node.children).closeNode();
+    const row = parsedRow(node);
+    if (!blockId && !row) return spec.parseMarkdown.runner(state, node, type);
+    state.openNode(type, { blockId, ...row?.attrs }).next(row?.children ?? node.children).closeNode();
   });
 });
 
@@ -95,6 +97,7 @@ export const linkedListItem = extendListItemSchemaForTask.extendSchema(previous 
         state.openNode("paragraph");
         if (content.size) state.next(content);
         else state.addNode("html", undefined, "<br />");
+        closeRow(state, paragraph);
         state.addNode("html", undefined, blockLinkMarker(blockId)).closeNode();
         state.next(node.content.cut(paragraph.nodeSize)).closeNode();
       },
