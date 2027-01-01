@@ -101,7 +101,7 @@ describe("every centred dialog", () => {
     .map((path) => ({ path, text: readFileSync(path, "utf8") }))
     .filter(({ text }) => /<Dialog\.Popup[^>]*dialogPopupClasses\(/.test(text))
     // The image viewer's toolbar ends in its own Close, beside the zoom controls it belongs with.
-    .filter(({ path }) => !path.endsWith("markdown-image.tsx"));
+    .filter(({ path }) => !path.endsWith("image-viewer.tsx"));
 
   it("is found", () => {
     expect(dialogs.length).toBeGreaterThanOrEqual(6);

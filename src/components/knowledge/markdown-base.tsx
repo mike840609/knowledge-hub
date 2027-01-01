@@ -23,6 +23,7 @@ import { MarkdownQuote } from "./markdown-callout";
 import { MarkdownDetails, MarkdownKbd, MarkdownMark, MarkdownSummary } from "./markdown-html";
 import { ScrollablePre } from "./scrollable-pre";
 import { DocumentPreviewLink } from "./document-preview-link";
+import { ARTICLE } from "./article-images";
 import { LinkedImageScope, MarkdownImage } from "./markdown-image";
 import { MARKDOWN_PROSE } from "./markdown-prose";
 import type { RenderedLinks } from "./rendered-links";
@@ -310,7 +311,7 @@ export function MarkdownBase({
 }) {
   const titleLine = afterTitle && markdownOpensWithHeading(markdown) ? markdown.slice(0, markdown.search(/\S/)).split("\n").length : 0;
   return (
-    <div className={MARKDOWN_PROSE} lang={contentLanguage(markdown)}>
+    <div className={`${ARTICLE} ${MARKDOWN_PROSE}`} lang={contentLanguage(markdown)}>
       <ReactMarkdown
         // Record review paths after removing block metadata, as the server does in projectReviewBlocks.
         remarkPlugins={[remarkGfm, remarkBlockLinks, remarkImageLayout, remarkImageRow, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
