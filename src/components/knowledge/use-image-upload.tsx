@@ -46,7 +46,11 @@ function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, edi
 }
 
 export function useImageUpload({ workspaceId, documentId, parentId, enabled, source, editor, textarea, onSourceChange }: Options) {
+  // A new notification callback is not a change of document or access.
+  // Keep the latest one for navigation and cleanup without resetting a batch.
   const showToast = useToast();
+  const notify = useRef(showToast);
+  useEffect(() => { notify.current = showToast; }, [showToast]);
   const picker = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
   // A failed batch outlives the request, never its editor or access scope.
@@ -103,18 +107,18 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
 
   useEffect(() => {
     setStatus("");
-    setIssues([]);
+    setIssues(current => current.length ? [] : current);
     return () => {
       // Back and programmatic navigation can unmount the editor without a
       // click. The shell can still tell the writer the picture was not added.
       if (active.current && !active.current.signal.aborted) {
         active.current.abort();
-        showToast({ message: "The image upload was interrupted. Return to the note and insert the image again.", tone: "danger", survivesNavigation: true });
+        notify.current({ message: "The image upload was interrupted. Return to the note and insert the image again.", tone: "danger", survivesNavigation: true });
       }
       active.current = null;
       releaseBatches();
     };
-  }, [workspaceId, documentId, parentId, source, enabled, showToast, releaseBatches]);
+  }, [workspaceId, documentId, parentId, source, enabled, releaseBatches]);
 
   // Next links change the page without a beforeunload event. Catch an ordinary
   // same-tab navigation before the link handler starts its transition.
@@ -125,7 +129,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     if (link.origin !== window.location.origin || (link.pathname === window.location.pathname && link.search === window.location.search)) return;
     event.preventDefault();
     event.stopPropagation();
-    showToast({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
+    notify.current({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
   }
 
   function updateIssues(batch: Batch) {
