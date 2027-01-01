@@ -8,6 +8,7 @@ import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type ImageDropPoint, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { prepareImageUpload } from "./prepare-image-upload";
 import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
 import { plainClick } from "./typing-ahead";
@@ -110,7 +111,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     if (!enabled) return setError("Image upload is unavailable. Check your access to this document.");
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
     if (source && !tools) return setError("Image tools are not ready. Please try again.");
-    if (files.some(file => !IMAGE_TYPES.includes(file.type) || !file.size || file.size > MAX_IMAGE_BYTES)) {
+    if (files.some(file => !IMAGE_TYPES.includes(file.type) || !file.size)) {
       return setError(IMAGE_FORMAT_HINT);
     }
     const controller = new AbortController();
@@ -135,8 +136,15 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     try {
       // One bounded request per file. Insert successful uploads together, in the original order.
       for (const file of files) {
+        if (file.size > MAX_IMAGE_BYTES) setStatus("Compressing image…");
+        const body = await prepareImageUpload(file, controller.signal);
+        if (controller.signal.aborted) break;
+        if (!body) {
+          setError("Could not compress this image. " + IMAGE_FORMAT_HINT);
+          break;
+        }
         setStatus(files.length === 1 ? "Uploading image…" : "Uploading image " + (uploaded.length + 1) + " of " + files.length + "…");
-        const response = await fetch(endpoint, { method: "POST", body: file, signal: controller.signal });
+        const response = await fetch(endpoint, { method: "POST", body, signal: controller.signal });
         if (controller.signal.aborted) break;
         if (!response.ok) {
           const data = await response.json().catch(() => null);
@@ -249,7 +257,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   };
   const choose = () => picker.current?.click();
   const button = (
-    <Tooltip label="Insert image · PNG, JPEG or WebP up to 4 MiB">
+    <Tooltip label="Insert image · PNG, JPEG or WebP up to 24 megapixels. Large files are compressed.">
       <Button type="button" variant="ghost" icon aria-label="Insert image" disabled={disabled} onClick={choose}>
         {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ImagePlus className="h-4 w-4" aria-hidden="true" />}
       </Button>

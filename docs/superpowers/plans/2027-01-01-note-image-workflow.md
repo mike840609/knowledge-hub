@@ -19,8 +19,8 @@
 
 ## 4. Browser file preparation
 
-- [ ] Test file validation, resizing, cancellation and compression limits before implementation.
-- [ ] Add a bounded file preparation step to the common upload path. Verify a large photo through the real server and recheck server validation.
+- [x] Test file validation, resizing, cancellation and compression limits before implementation.
+- [x] Add a bounded file preparation step to the common upload path. Verify a large photo through the real server and recheck server validation.
 
 ## 5. Batch recovery
 

@@ -1,5 +1,5 @@
 import sharp from "sharp";
-import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES } from "@/lib/note-images";
+import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, MAX_IMAGE_EDGE, MAX_IMAGE_PIXELS } from "@/lib/note-images";
 import { DomainError } from "@/shared/domain/errors";
 
 const invalidImage = () => new DomainError("INVALID_IMAGE", "Use a readable, still PNG, JPEG or WebP image up to 24 megapixels.");
@@ -50,11 +50,11 @@ export async function readImageUpload(request: Request) {
   const input = await readBounded(request);
   if (imageType(input) !== type) throw invalidImage();
   try {
-    const image = sharp(input, { limitInputPixels: 24_000_000, failOn: "warning" });
+    const image = sharp(input, { limitInputPixels: MAX_IMAGE_PIXELS, failOn: "warning" });
     const metadata = await image.metadata();
     if ((metadata.pages ?? 1) !== 1 || metadata.mediaType !== type) throw invalidImage();
     const { data, info } = await image.autoOrient()
-      .resize(2560, 2560, { fit: "inside", withoutEnlargement: true })
+      .resize(MAX_IMAGE_EDGE, MAX_IMAGE_EDGE, { fit: "inside", withoutEnlargement: true })
       .webp({ quality: 86 })
       .toBuffer({ resolveWithObject: true });
     if (data.byteLength > MAX_IMAGE_BYTES) throw tooLarge();
