@@ -2,6 +2,8 @@
 
 The new-note composer and inline editor accept a file, a pasted screenshot or a drop in both editing modes. A successful upload inserts an ordinary Markdown image at a stable same-origin path, `/api/assets/<uuid>`. Writes to the note still use the existing draft, revision and autosave flows. No draft or revision contains the bytes or a share token.
 
+**Amended 2027-01-01.** The browser shrinks a larger picture and converts a HEIC photo before the request below, and each picture of a selection is inserted by itself. See [image upload](2027-01-01-image-upload-design.md).
+
 ## Storage and access
 
 - The browser sends one PNG, JPEG or WebP per request to `POST /api/workspaces/:workspaceId/images`. The body is the file, up to 4 MiB. Existing notes pass `documentId`. A new note in a folder passes `parentId` to select the folder's source. Otherwise use the same default Notes source as document creation, even after a rename.

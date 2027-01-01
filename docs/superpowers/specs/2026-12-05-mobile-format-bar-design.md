@@ -98,6 +98,16 @@ bar does not repeat them.
    so light and dark both resolve. `z-index: 30`, under the `/` list, the emoji and `@` lists and menus (50), which
    may be drawn over it.
 
+### Amended 2027-01-01: Insert image
+
+A writer with the keyboard open had no way to add a picture: the menu that offers it is above the page. The bar gets
+one button more, **Insert image**, after the to-do list. It opens the file picker of the page that hosts the editor,
+which on a phone offers the library and the camera. It is one of the frequent buttons, so a narrow phone shows it too,
+and it is disabled where the caret's block takes no picture (a code block). It is the one button that runs no command
+of the editor: the page owns uploads, so the press is handed to it as `kh:insert-image`, as Block actions is handed to
+the gutter. The two rows at 412 px are now full, so the next button has to replace one
+([image upload](2027-01-01-image-upload-design.md)).
+
 ### Ruling: 44 px targets
 
 The control ladder is 24 / 32 / 40 and the coarse-pointer rule lifts controls to 40 px. The bar's buttons are 44 ×

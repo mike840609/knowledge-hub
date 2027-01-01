@@ -670,6 +670,29 @@ does not scroll (2026-12-06): unlike a table, it is the code's only
 keyboard-scroll affordance, and one stop per block is the cost of not making a
 long line unreachable.
 
+### A picture on its way (2027-01-01)
+
+While a picture is uploaded, a card stands in the text where it will go
+([image upload](2027-01-01-image-upload-design.md)). It is a stand-in for
+content, not a floating surface: `bg-subtle`, a `border`, `rounded-md`, the
+margins of a picture and no elevation.
+
+```text
+thumbnail  48px square, cut to fit, `rounded-sm`; until there is one, an icon on `bg-hover`
+name       the file's, `body-sm`, medium, one line, truncated
+state      `caption`, muted: Waiting, Preparing…, Uploading 45%, Processing…
+progress   4px, `primary` on `border`, a native `<progress>` named after the file
+actions    ghost buttons: Cancel; on a failed card Retry and Remove
+failure    the reason in the state's place, `danger`, `role="alert"`; no progress
+```
+
+The card wraps rather than overflow a table cell or a phone. Its thumbnail is a
+background, so nothing that looks for a document's images finds it. Above the
+first of several stands one row with how many there are and **Cancel uploads**.
+Where a card has no place in the text (the Markdown field, or a place that is
+gone) the same cards stand in a list above the text, which stays in view while
+the text scrolls.
+
 ### A link to a document previews it
 
 A link the reader resolved to a document in this Workspace shows, on hover or
@@ -1336,7 +1359,7 @@ editable and focused, a toolbar (`Text formatting`, `.kh-format-bar` in
 the on-screen keyboard, and the caret is scrolled clear of it. It **wraps onto a
 second row** when the phone cannot hold every 44px control, so nothing sits off
 the right edge (2026-12-06): `/`, Block actions, Bold, Italic, Strikethrough,
-Inline code, the three lists, Outdent, Indent, Undo, Redo, Hide keyboard. The
+Inline code, the three lists, Insert image (2027-01-01), Outdent, Indent, Undo, Redo, Hide keyboard. The
 editor's bottom margin reads the bar's measured height
 (`--kh-format-bar-height`). Every button
 runs a command the keys, the selection toolbar or the `/` list already run;
