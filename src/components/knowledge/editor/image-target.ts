@@ -73,11 +73,13 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
         // Follow changes before this occurrence, even if the same asset appears elsewhere.
         const anchor = { pos, node };
         pending = anchor;
-        return images => {
+        const replace: InsertImages = images => {
           if (pending !== anchor) return false;
           pending = null;
           return images.length === 1 && changeImage(view, anchor.pos, node, { src: images[0].url });
         };
+        replace.valid = () => pending === anchor && currentImage(view, anchor.pos, node);
+        return replace;
       },
     };
   }

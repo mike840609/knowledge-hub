@@ -24,8 +24,8 @@
 
 ## 5. Batch recovery
 
-- [ ] Reproduce a failed middle file, mixed formats, individual retry, cancellation, stale targets and replacement.
-- [ ] Adapt the upload hook and insertion anchors for successful subsets and ordered retries. Verify in both Markdown and rendered modes.
+- [x] Reproduce a failed middle file, mixed formats, individual retry, cancellation, stale targets and replacement.
+- [x] Adapt the upload hook and insertion anchors for successful subsets and ordered retries. Verify in both Markdown and rendered modes.
 
 ## 6. Image slash command
 

@@ -325,6 +325,27 @@ it.each(["width=50% align=center", "caption=Figure 1", "width=50% align=center c
   },
 );
 
+it("inserts a retry between successes in Markdown, following edits before the batch and rejecting intervening changes", () => {
+  const field = sourceField();
+  field.value = "Left Right";
+  field.setSelectionRange(5, 5);
+  const change = vi.fn();
+  const controller = new AbortController();
+  const insert = prepareSourceInsertion(field, change, controller.signal)!;
+  expect(insert([image, image])).toBe(true);
+  field.setSelectionRange(0, 0);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText("Prefix ", 0, 0, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert([{ ...image, alt: "Middle" }], 1)).toBe(true);
+  expect(change).toHaveBeenLastCalledWith(`Prefix Left ${picture}![Middle](${image.url})${picture}Right`);
+  field.value = field.value.replace("Middle", "Replacement");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert([image], 0)).toBe(false);
+  expect(change).toHaveBeenCalledTimes(2);
+  controller.abort();
+});
+
 it("preserves edits on either side, keeps new typing after the anchor and never replaces selected text", () => {
   const { field, change, finish } = begin("Left Right", 5);
   function edit(at: number, remove: number, text: string) {

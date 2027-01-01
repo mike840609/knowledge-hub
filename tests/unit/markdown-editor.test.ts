@@ -1004,6 +1004,41 @@ describe("dragging an image in the rendered note", () => {
 
 describe("asynchronous image insertion", () => {
   const image = { url: "/api/assets/0199f000-0000-7000-8000-000000000011", alt: "Overview" };
+  it("inserts retries at the original ordinal after edits before an uploaded subset", async () => {
+    const { editor } = await open("End\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const live = new AbortController();
+    const insert = editor.prepareImageInsertion(undefined, live.signal)!;
+    const third = { ...image, alt: "Third" };
+    expect(insert([image, third])).toBe(true);
+    type(editor, "Before ");
+    expect(insert([{ ...image, alt: "Middle" }], 1)).toBe(true);
+    expect(insert([{ ...image, alt: "First" }], 0)).toBe(true);
+    expect(editor.getMarkdown()).toBe("Before " + ["First", "Overview", "Middle", "Third"].map(name => `![${name}](${image.url})`).join("") + "End\n");
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).not.toContain("First");
+    expect(editor.getMarkdown()).toContain("Middle");
+    live.abort();
+    expect(insert([image], 1)).toBe(false);
+  });
+
+  it("invalidates a retry after an occurrence was removed and keeps independent batches separate", async () => {
+    const { editor } = await open("End\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const live = new AbortController();
+    const first = editor.prepareImageInsertion(undefined, live.signal)!;
+    expect(first([image, image])).toBe(true);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 6)));
+    const next = editor.prepareImageInsertion(undefined, live.signal)!;
+    view.dispatch(view.state.tr.delete(1, 2));
+    expect(first([image], 1)).toBe(false);
+    expect(next([{ ...image, alt: "Next" }])).toBe(true);
+    expect(editor.getMarkdown()).toBe(`![Overview](${image.url})End![Next](${image.url})\n`);
+    live.abort();
+  });
+
   it("refuses a drop without a valid hit instead of using a previous selection", async () => {
     const { editor } = await open("Before\n");
     const view = editor.action(ctx => ctx.get(editorViewCtx));

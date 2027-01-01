@@ -233,6 +233,7 @@ export function prepareSourceInsertion(
   if (point && !hit) return null;
   let previous = field.value;
   let edited = false;
+  const inserted: string[] = [];
   let position = imagePosition(previous, hit?.offset ?? field.selectionEnd);
   if (position === null) return null;
   field.focus({ preventScroll: true });
@@ -268,7 +269,7 @@ export function prepareSourceInsertion(
     const to = Math.max(range?.to ?? end, end);
     if ((from === 0 && to === previous.length && previous.length > 0) || (from < position && to > position)) {
       position = null;
-    } else if (from < position && value.endsWith(previous.slice(position))) {
+    } else if ((from < position || (inserted.length && from === position)) && value.endsWith(previous.slice(position))) {
       position += delta;
     } else if (!value.startsWith(previous.slice(0, position))) {
       position = null;
@@ -276,18 +277,26 @@ export function prepareSourceInsertion(
     previous = value;
   }, { signal });
 
-  return images => {
-    if (!images.length || signal.aborted || !field.isConnected || field.hidden || field.disabled) return false;
-    if (position === null || field.value !== previous) return false;
-    const start = edited ? imagePosition(previous, position) : position;
-    if (start === null) return false;
+  const valid = () => !signal.aborted && field.isConnected && !field.hidden && !field.disabled &&
+    position !== null && field.value === previous && previous.startsWith(inserted.join(""), position);
+
+  const insert: InsertImages = (images, index = 0) => {
+    if (!valid() || position === null || !images.length || index < 0 || index > inserted.length) return false;
+    const at = position + inserted.slice(0, index).join("").length;
+    const start = edited ? imagePosition(previous, at) : at;
+    if (start === null || (inserted.length && start !== at)) return false;
+    if (!inserted.length) position = start;
     // Keep the batch in the same heading, list item or table cell as the caret.
-    const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
+    const snippets = images.map(({ url, alt }) => "![" + alt + "](" + url + ")");
     const atCaret = field.selectionStart === start && field.selectionEnd === start;
-    field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
+    field.setRangeText(snippets.join(""), start, start, atCaret ? "end" : "preserve");
+    previous = field.value;
+    inserted.splice(index, 0, ...snippets);
     // setRangeText does not emit input. Prepare the next drag just as for typing.
     if (contexts.has(field)) contextFor(field);
     change(field.value);
     return true;
   };
+  insert.valid = valid;
+  return insert;
 }

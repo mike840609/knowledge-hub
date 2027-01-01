@@ -6,7 +6,6 @@ import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, inlineCodeSchema, paragraphSchema, syncHeadingIdPlugin } from "@milkdown/kit/preset/commonmark";
 import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule } from "@milkdown/kit/preset/gfm";
-import { closeHistory } from "@milkdown/kit/prose/history";
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Image } from "mdast";
@@ -37,7 +36,7 @@ import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
 import { prepareImageMove } from "./move-image";
-import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
+import { imageDropLine, trackImageInsertions } from "./image-insertion";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
 /** The editor could not make a document of this Markdown; the caller should fall back to the source. */
@@ -297,7 +296,7 @@ export type MarkdownEditor = {
   prepareImageMove: (target: EventTarget | null) => ReturnType<typeof prepareImageMove>;
   imageDropLine: (point: ImageDropPoint) => ImageDropLine | null;
   /** Keep the intended position while the upload runs, without storing a temporary URL. */
-  prepareImageInsertion: (point?: ImageDropPoint) => InsertImages | null;
+  prepareImageInsertion: (point?: ImageDropPoint, signal?: AbortSignal) => InsertImages | null;
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
   /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
@@ -355,7 +354,7 @@ function rememberOpening(key: string, markdown: string, view: EditorView) {
 
 export async function createMarkdownEditor(options: EditorOptions): Promise<MarkdownEditor> {
   let editable = options.editable;
-  let pendingImage: { pos: number; doc: EditorView["state"]["doc"] } | null = null;
+  const insertions = trackImageInsertions();
   let rejectedImage = false;
   const editWatcher = $prose(
     () =>
@@ -364,21 +363,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         state: {
           init: () => null,
           apply: (transaction) => {
-            if (pendingImage && pendingImage.doc !== transaction.before) pendingImage = null;
-            if (pendingImage && transaction.docChanged) {
-              // Keep text typed at the drop point after the new image.
-              const { mapping } = transaction;
-              const at = transaction.before.resolve(pendingImage.pos);
-              const mapped = mapping.mapResult(at.pos, -1);
-              // Replacing a paragraph's entire contents also deletes its
-              // two edge carets, which deletedAcross alone does not detect.
-              const replaced = at.parent.content.size > 0 && mapping.mapResult(at.start()).deleted && mapping.mapResult(at.end(), -1).deleted;
-              if (mapped.deletedAcross || replaced) pendingImage = null;
-              else {
-                pendingImage.pos = mapped.pos;
-                pendingImage.doc = transaction.doc;
-              }
-            }
+            insertions.track(transaction);
             if (transaction.docChanged && (transaction.getMeta("addToHistory") !== false || transaction.getMeta(UNRECORDED_EDIT))) options.onUserEdit();
             return null;
           },
@@ -587,31 +572,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
     prepareImageMove: element => editor.action(ctx => prepareImageMove(ctx.get(editorViewCtx), element)),
     imageDropLine: point => editor.action(ctx => imageDropLine(ctx.get(editorViewCtx), point)),
-    prepareImageInsertion: point => editor.action(ctx => {
-      const view = ctx.get(editorViewCtx);
-      const place = imageInsertionPoint(view, point);
-      if (!place) return null;
-      const { state } = view;
-      const anchor = { pos: place.pos, doc: state.doc };
-      pendingImage = anchor;
-      view.focus();
-      return (images => {
-        if (pendingImage !== anchor) return false;
-        pendingImage = null;
-        if (!images.length || view.isDestroyed || !view.editable || view.state.doc !== anchor.doc ||
-          !acceptsImage(view.state.doc.resolve(anchor.pos))) return false;
-        const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
-        const tr = view.state.tr.insert(anchor.pos, nodes);
-        if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {
-          tr.setSelection(TextSelection.create(tr.doc, anchor.pos + nodes.length));
-          tr.scrollIntoView();
-        }
-        // A fast upload must not undo adjacent typing with the image batch.
-        view.dispatch(closeHistory(tr));
-        view.dispatch(closeHistory(view.state.tr));
-        return true;
-      }) satisfies InsertImages;
-    }),
+    prepareImageInsertion: (point, signal) => editor.action(ctx => insertions.prepare(ctx.get(editorViewCtx), point, signal)),
     getMarkdown: () => editor.action(read),
     prepareSnapshot: key ? current => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
@@ -638,7 +599,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         const view = ctx.get(editorViewCtx);
         return { selection: view.state.selection, focused: view.hasFocus() };
       }) : null;
-      pendingImage = null;
+      insertions.clear();
       editor.action(replaceAll(markdown, true));
       if (!parsedIntact(markdown, editor.action(getMarkdown()))) {
         throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
@@ -669,7 +630,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       });
     },
     setEditable: (next) => {
-      if (!next) pendingImage = null;
+      if (!next) insertions.clear();
       editable = next;
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
@@ -698,7 +659,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       }),
     action: (fn) => editor.action(fn),
     destroy: async () => {
-      pendingImage = null;
+      insertions.clear();
       await editor.destroy();
     },
   };

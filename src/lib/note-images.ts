@@ -7,7 +7,12 @@ export const IMAGE_FORMAT_HINT = "Choose a still PNG, JPEG or WebP image up to 4
 
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
-export type InsertImages = (images: readonly NoteImage[]) => boolean;
+/** A retry inserts before the successful image at index, or at the end.
+ * A stale batch must be rejected both before and after a new request. */
+export type InsertImages = {
+  (images: readonly NoteImage[], index?: number): boolean;
+  valid?: () => boolean;
+};
 export type ImageDropPoint = { left: number; top: number };
 export type ImageDropLine = ImageDropPoint & { width: number; height: number };
 
