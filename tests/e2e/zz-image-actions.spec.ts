@@ -97,6 +97,33 @@ test("replacement follows edits before the photo and preserves the existing desc
   await expect(editor).toContainText("Latest Before");
 });
 
+test("a photo drag started during replacement cannot restore the old image when the request completes", async ({ page, baseURL }) => {
+  const { editor, images, workspaceId, documentId, url } = await openNote(page, baseURL!);
+  const release = await holdReplacement(page, images.first(), workspaceId, documentId);
+  try {
+    await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+    const point = (await images.last().boundingBox())!;
+    await images.first().hover();
+    await page.mouse.down();
+    await page.mouse.move(point.x + 35, point.y + 60, { steps: 12 });
+    await page.mouse.move(point.x + 36, point.y + 60);
+  } finally {
+    release();
+  }
+  try {
+    await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved");
+  await expect(images).toHaveCount(2);
+  await expect(images.first()).toHaveAttribute("alt", "One");
+  await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
+  await expect(images.last()).toHaveAttribute("alt", "Two");
+  await expect(images.last()).toHaveAttribute("src", url);
+  await expect(editor).toContainText("Between");
+});
+
 test("a failed replacement can still be retried after replacing a different occurrence", async ({ page, baseURL }) => {
   const { images, workspaceId, url } = await openNote(page, baseURL!);
   await page.route(u => u.pathname === `/api/workspaces/${workspaceId}/images`, route => route.fulfill({ status: 503 }), { times: 1 });

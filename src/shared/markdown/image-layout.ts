@@ -30,7 +30,8 @@ const prefix = "<!-- kh-image ";
 const suffix = " -->";
 
 export function imageCaption(value: unknown) {
-  return typeof value === "string" && !/\p{Cc}/u.test(value) ? value.trim() : "";
+  // HTML paste and the caption field must produce the same single line.
+  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim() : "";
 }
 
 // Keep words readable in source, including CJK. Escape ASCII punctuation

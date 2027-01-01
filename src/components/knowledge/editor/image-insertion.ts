@@ -90,16 +90,16 @@ export function trackImageInsertions() {
     pending.add(anchor);
     signal?.addEventListener("abort", () => pending.delete(anchor), { once: true });
     view.focus();
-    function valid() {
+    function valid(index = 0) {
       return pending.has(anchor) && !view.isDestroyed && view.editable && view.state.doc === anchor.doc &&
-        anchor.inserted.every((node, index) => anchor.doc.nodeAt(anchor.pos + index) === node);
+        index >= 0 && index <= anchor.inserted.length &&
+        anchor.inserted.every((node, i) => anchor.doc.nodeAt(anchor.pos + i) === node) &&
+        acceptsImage(anchor.doc.resolve(anchor.pos + index));
     }
     const insert: InsertImages = (images, index = 0) => {
-      if (!valid()) return false;
+      if (!images.length || !valid(index)) return false;
       if (!signal) pending.delete(anchor);
-      if (!images.length || index < 0 || index > anchor.inserted.length) return false;
       const pos = anchor.pos + index;
-      if (!acceptsImage(anchor.doc.resolve(pos))) return false;
       const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
       const tr = view.state.tr.insert(pos, nodes).setMeta("khImageInsertion", anchor);
       if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {

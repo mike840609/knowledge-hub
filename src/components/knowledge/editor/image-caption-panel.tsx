@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip } from "@/components/ui/tooltip";
+import { imageCaption } from "@/shared/markdown/image-layout";
 
 export function ImageCaptionPanel({ element, initial, stale, onSave, onCancel }: {
   element: HTMLImageElement;
@@ -27,7 +28,7 @@ export function ImageCaptionPanel({ element, initial, stale, onSave, onCancel }:
     };
   });
   function save() {
-    if (!stale && input.current) onSave(input.current.value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim());
+    if (!stale && input.current) onSave(imageCaption(input.current.value));
   }
 
   return <Popover.Root open modal="trap-focus" onOpenChange={(open, { reason }) => {

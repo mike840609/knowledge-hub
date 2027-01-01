@@ -135,6 +135,28 @@ test("retrying a replacement keeps the original occurrence and caption after ear
   await expect(images).toHaveCount(2);
 });
 
+test("retry refuses a Markdown position now in a fence before sending the file", async ({ page, baseURL }) => {
+  await openNote(page, baseURL!);
+  await page.getByRole("button", { name: /^Markdown( source)?$/ }).click();
+  const field = page.getByRole("textbox", { name: "Markdown" });
+  await field.fill("Before After");
+  await field.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(7, 7));
+  let requests = 0;
+  await page.route(u => isUpload(u.href), route => {
+    requests++;
+    return route.fulfill({ status: 503 });
+  });
+  await (await picker(page)).setFiles(await picture("Missing"));
+  const retry = page.getByRole("button", { name: "Retry Missing.png" });
+  await expect(retry).toBeEnabled();
+  await field.press("Control+Home");
+  await page.keyboard.insertText("~~~\n");
+  await retry.click();
+  await expect(page.getByRole("alert").filter({ hasText: "insertion point" })).toBeVisible();
+  expect(requests).toBe(1);
+  await expect(field).toHaveValue("~~~\nBefore After");
+});
+
 test("a deleted replacement target refuses a retry without uploading or changing the remaining photo", async ({ page, baseURL }) => {
   const { images, url } = await openNote(page, baseURL!);
   let requests = 0;

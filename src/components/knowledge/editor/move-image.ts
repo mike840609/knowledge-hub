@@ -16,6 +16,7 @@ export function prepareImageMove(view: EditorView, element: EventTarget | null) 
   const source = doc.resolve(from);
   const image = source.nodeAfter!;
   const standalone = source.depth === 1 && source.parent.type.name === "paragraph" && source.parent.childCount === 1;
+  const formatting = image.marks.filter(mark => ["strong", "emphasis", "strike_through"].includes(mark.type.name));
   const start = standalone ? source.before() : from;
   const end = standalone ? source.after() : from + 1;
 
@@ -29,22 +30,40 @@ export function prepareImageMove(view: EditorView, element: EventTarget | null) 
       place.parent.content.size > 0 && (place.parentOffset === 0 || place.parentOffset === place.parent.content.size);
     const pos = separate ? (place.parentOffset === 0 ? place.before() : place.after()) : place.pos;
     if (!copy && pos >= start && pos <= end) return null;
-    return { place, pos, separate };
+    // An inline move would remove the original paragraph, including its
+    // copied block link. Transfer it only to a paragraph with no other id.
+    const blockId = !copy && standalone && !separate && source.parent.attrs.blockId;
+    if (blockId && (place.depth !== 1 || place.parent.type.name !== "paragraph" || place.parent.attrs.blockId)) return null;
+    // Markdown delimiters around an image abut punctuation (! or [ on
+    // the left and ) or > on the right). Next to a word they become text
+    // unless that word is part of the same run of formatting.
+    if (!separate && formatting.length) {
+      const left = place.nodeBefore, right = place.nodeAfter;
+      if (left?.isText && !/[\s\p{P}\p{S}]$/u.test(left.text!) && formatting.some(mark => !mark.isInSet(left.marks))) return null;
+      if (right?.isText && !/^[\s\p{P}\p{S}]/u.test(right.text!) && formatting.some(mark => !mark.isInSet(right.marks))) return null;
+    }
+    return { place, pos, separate, blockId };
+  }
+
+  // Capture bypasses ProseMirror's drop handler. Moving the source can
+  // detach it before dragend, leaving the old slice for a later drop.
+  function cancel() {
+    view.dragging = null;
   }
 
   return {
+    cancel,
     line(point: ImageDropPoint, copy: boolean) {
       const target = destination(point, copy);
       return target && imageLineAt(view, target.place);
     },
     drop(point: ImageDropPoint, copy: boolean) {
-      // Capture bypasses ProseMirror's drop handler. Moving the source can
-      // detach it before dragend, leaving the old slice for a later drop.
-      view.dragging = null;
+      cancel();
       const target = destination(point, copy);
       if (!target) return false;
       const tr = view.state.tr;
       if (!copy) tr.delete(start, end);
+      if (target.blockId) tr.setNodeAttribute(tr.mapping.map(target.place.before()), "blockId", target.blockId);
       const pos = tr.mapping.map(target.pos);
       tr.insert(pos, target.separate ? source.parent : image);
       tr.setSelection(NodeSelection.create(tr.doc, pos + (target.separate ? 1 : 0)));

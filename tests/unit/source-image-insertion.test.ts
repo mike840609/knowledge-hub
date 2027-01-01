@@ -346,6 +346,54 @@ it("inserts a retry between successes in Markdown, following edits before the ba
   controller.abort();
 });
 
+it("refuses to retry before a request if an open code fence now covers the insertion point", () => {
+  const { field, insert, finish } = begin("Before After", 7);
+  field.setSelectionRange(0, 0);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText("~~~\n", 0, 0, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert.valid()).toBe(false);
+  expect(finish()).toBe(false);
+});
+
+it.each(["delete", "replace", "before", "after"])("tracks the exact source occurrence next to a duplicate (%s)", edit => {
+  const { field, insert } = begin("Start " + picture + "End", 6);
+  expect(insert([image])).toBe(true);
+  const from = edit === "after" ? 6 + picture.length : 6;
+  const outside = edit === "before" || edit === "after";
+  const to = outside ? from : from + picture.length;
+  const replacement = edit === "delete" ? "" : edit === "replace" ? picture + "new " : "word ";
+  field.setSelectionRange(from, to);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText(replacement, from, to, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  const unchanged = field.value;
+  expect(insert.valid()).toBe(outside);
+  expect(insert([{ ...image, alt: "Retry" }], 1)).toBe(outside);
+  if (!outside) expect(field.value).toBe(unchanged);
+  else expect(field.value).toBe("Start " + (edit === "before" ? replacement : "") + picture +
+    `![Retry](${image.url})` + (edit === "after" ? replacement : "") + picture + "End");
+});
+
+it("refuses a retry lost among duplicates when a deletion has no beforeinput", () => {
+  const { field, insert } = begin("Start " + picture + "End", 6);
+  expect(insert([image])).toBe(true);
+  field.value = "Start " + picture + "End";
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert.valid()).toBe(false);
+});
+
+it("refuses to reuse another batch's identical image inserted among earlier successes", () => {
+  const { field, insert } = begin("Start End", 6);
+  expect(insert([image, image])).toBe(true);
+  field.setSelectionRange(6 + picture.length, 6 + picture.length);
+  const controller = new AbortController();
+  const another = prepareSourceInsertion(field, vi.fn(), controller.signal)!;
+  expect(another([image])).toBe(true);
+  expect(insert.valid()).toBe(false);
+  controller.abort();
+});
+
 it.each(["before", "after"])("keeps an earlier retry valid when another batch inserts %s it", side => {
   const { field, controller, insert } = begin("Left Right", 5);
   expect(insert([image])).toBe(true);

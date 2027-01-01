@@ -65,6 +65,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const { show: showDropLine, clear: clearDropLine } = useImageDropLine();
   const moving = useRef<ReturnType<MarkdownEditor["prepareImageMove"]>>(null);
   useEffect(() => () => {
+    moving.current?.cancel();
     moving.current = null;
     clearDropLine();
   }, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
@@ -136,7 +137,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   }
 
   function upload(files: File[], point?: ImageDropPoint, replacement?: ImageInsertion) {
-    if (replacement && (!replacement.insert.valid() || !enabled || active.current)) {
+    if (replacement && (!enabled || active.current)) {
       replacement.lifetime.abort();
       return setError(changed);
     }
@@ -156,15 +157,18 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
 
   function retry({ batch, failure }: FailedUpload, file = failure.file) {
     if (disabled || active.current || !batches.current.has(batch) || !batch.failures.includes(failure)) return;
-    if (!batch.insert.valid()) {
-      batch.failures = [];
-      updateIssues(batch);
-      return setError(changed);
-    }
     start(batch, [{ file, index: failure.index }]);
   }
 
   function start(batch: Batch, files: UploadFile[]) {
+    // Check the same slot before sending a retry and at insertion. An edit
+    // can move the old caret into code without deleting the caret itself.
+    const offset = batch.inserted.filter(index => index < files[0].index).length;
+    if (!batch.insert.valid(offset)) {
+      batch.failures = [];
+      updateIssues(batch);
+      return setError(changed);
+    }
     const controller = new AbortController();
     active.current = controller;
     window.addEventListener("click", guardNavigation, { capture: true, signal: controller.signal });
@@ -182,7 +186,6 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       // A retry has one original index. Insert it before the first success
       // that followed it, even if several failures are retried out of order.
       const { uploaded, failed } = result;
-      const offset = batch.inserted.filter(index => index < files[0].index).length;
       if (uploaded.length && !batch.insert(uploaded.map(entry => entry.image), offset)) {
         batch.failures = [];
         setError(changed);
@@ -255,10 +258,20 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
         const hit = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
         if (hit instanceof HTMLImageElement && origin.contains(hit)) origin = hit;
       }
-      moving.current = !source && !disabled ? editor.current?.prepareImageMove(origin) ?? null : null;
-      if (moving.current) event.dataTransfer.setData(movingImageType, "1");
+      moving.current = source ? null : editor.current?.prepareImageMove(origin) ?? null;
+      if (!moving.current) return;
+      // The old photo could be replaced before drop. Prevent ProseMirror
+      // from re-inserting its native slice or deleting the new selection.
+      if (disabled || active.current) {
+        event.preventDefault();
+        moving.current.cancel();
+        moving.current = null;
+        return;
+      }
+      event.dataTransfer.setData(movingImageType, "1");
     },
     onDragEnd() {
+      moving.current?.cancel();
       moving.current = null;
       clearDropLine();
     },
@@ -276,7 +289,8 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
         event.stopPropagation();
         const move = moving.current;
         moving.current = null;
-        if (!disabled) move?.drop({ left: event.clientX, top: event.clientY }, copyImage(event));
+        if (disabled || active.current) move?.cancel();
+        else move?.drop({ left: event.clientX, top: event.clientY }, copyImage(event));
         return;
       }
       if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer, tools)) return;

@@ -11,7 +11,7 @@ export type NoteImage = { url: string; alt: string };
  * A stale batch must be rejected both before and after a new request. */
 export type InsertImages = {
   (images: readonly NoteImage[], index?: number): boolean;
-  valid: () => boolean;
+  valid: (index?: number) => boolean;
 };
 export type ImageInsertion = { insert: InsertImages; lifetime: AbortController };
 export type ImageDropPoint = { left: number; top: number };
