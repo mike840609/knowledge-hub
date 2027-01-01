@@ -14,8 +14,8 @@
 
 ## 3. Moving an image
 
-- [ ] Test position mapping, refusal and undo, and exercise real dragging and the insertion indicator.
-- [ ] Share the upload hit test and draw the line outside the editor. Move one existing node in a single transaction. Verify drags never post an image and text drags still work.
+- [x] Test position mapping, refusal and undo, and exercise real dragging and the insertion indicator.
+- [x] Share the upload hit test and draw the line outside the editor. Move one existing node in a single transaction. Verify drags never post an image and text drags still work.
 
 ## 4. Browser file preparation
 

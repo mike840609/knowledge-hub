@@ -945,6 +945,63 @@ describe("incremental autosave snapshots", () => {
   });
 });
 
+describe("dragging an image in the rendered note", () => {
+  const photo = '[![One](/a.png "May")<!-- kh-image width=50% align=center caption=North -->](/map)';
+  const other = "![Two](/a.png)";
+  const markdown = photo + "\n\nBetween\n\n" + other + "\n";
+
+  it("moves one standalone photo and link after another without leaving an empty paragraph", async () => {
+    const { root, editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const source = root.querySelector("img[alt=One]")!;
+    const end = view.state.doc.content.size - 1;
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: end, inside: end - 1 });
+    const move = editor.prepareImageMove(source);
+    expect(move?.drop({ left: 1, top: 1 }, false)).toBe(true);
+    expect(editor.getMarkdown()).toBe("Between\n\n" + other + "\n\n" + photo + "\n");
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  it("can move an inline image into text in either direction and preserves the original on copy", async () => {
+    const { editor, root } = await open("a" + other + "bc\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const hit = vi.spyOn(view, "posAtCoords");
+    function drop(pos: number, copy = false) {
+      hit.mockReturnValue({ pos, inside: 0 });
+      const move = editor.prepareImageMove(root.querySelector("img[data-kh-src]")!);
+      expect(move?.drop({ left: 10, top: 10 }, copy)).toBe(true);
+    }
+    drop(4);
+    expect(editor.getMarkdown()).toBe("ab" + other + "c\n");
+    drop(1);
+    expect(editor.getMarkdown()).toBe(other + "abc\n");
+    drop(5, true);
+    expect(editor.getMarkdown()).toBe(other + "abc" + other + "\n");
+  });
+
+  it("leaves the document alone if the target is the source, inside code or obsolete", async () => {
+    const { editor, root, calls } = await open("a" + other + "bc\n\n~~~\ncode\n~~~\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const hit = vi.spyOn(view, "posAtCoords");
+    const img = root.querySelector("img")!;
+    for (const pos of [2, 3, 8]) {
+      hit.mockReturnValue({ pos, inside: 0 });
+      const move = editor.prepareImageMove(img)!;
+      expect(move.line({ left: 10, top: 10 }, false)).toBeNull();
+      expect(move.drop({ left: 10, top: 10 }, false)).toBe(false);
+    }
+    expect(calls.edits).toBe(0);
+    const move = editor.prepareImageMove(img)!;
+    hit.mockReturnValue({ pos: 1, inside: 0 });
+    type(editor, "prefix ");
+    expect(move.drop({ left: 10, top: 10 }, false)).toBe(false);
+    expect(editor.getMarkdown()).toContain("prefix a" + other + "bc");
+  });
+});
+
 describe("asynchronous image insertion", () => {
   const image = { url: "/api/assets/0199f000-0000-7000-8000-000000000011", alt: "Overview" };
   it("refuses a drop without a valid hit instead of using a previous selection", async () => {

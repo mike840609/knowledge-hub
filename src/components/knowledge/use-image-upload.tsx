@@ -26,6 +26,9 @@ type Options = {
   onSourceChange: (markdown: string) => void;
 };
 
+const movingImageType = "application/x-kh-note-image";
+const copyImage = (event: DragEvent) => /Mac|iPhone|iPad/.test(navigator.platform) ? event.altKey : event.ctrlKey;
+
 const retry = "Could not upload the image. Please try again.";
 
 function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, editor?: MarkdownEditor | null) {
@@ -48,7 +51,11 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const [tools, setTools] = useState<ImageTools | null>(null);
   const disabled = !enabled || uploading || (source && !tools);
   const { show: showDropLine, clear: clearDropLine } = useImageDropLine();
-  useEffect(() => clearDropLine, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
+  const moving = useRef<ReturnType<MarkdownEditor["prepareImageMove"]>>(null);
+  useEffect(() => () => {
+    moving.current = null;
+    clearDropLine();
+  }, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
   useEffect(() => {
     if (source && tools && textarea.current) return tools.prepareSourcePreview(textarea.current);
   }, [source, tools, textarea, workspaceId, documentId, parentId]);
@@ -167,6 +174,15 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function previewDrop(event: DragEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.target as Node)) return;
     const transfer = event.dataTransfer;
+    if (transfer.types.includes(movingImageType)) {
+      event.preventDefault();
+      const copy = copyImage(event);
+      const line = moving.current?.line({ left: event.clientX, top: event.clientY }, copy);
+      transfer.dropEffect = line ? (copy ? "copy" : "move") : "none";
+      if (line) showDropLine(line);
+      else clearDropLine();
+      return;
+    }
     if (!transfer.types.includes("Files")) return clearDropLine();
     event.preventDefault();
     // File contents and sometimes the MIME type are private until drop.
@@ -197,6 +213,16 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       if (!clipboardData.files.length) return onImageRejected();
       void upload(Array.from(clipboardData.files));
     },
+    // ProseMirror writes the native clipboard data first. Mark only drags
+    // originating at one image in this editor, preserving ordinary text drags.
+    onDragStart(event: DragEvent<HTMLElement>) {
+      moving.current = !source && !disabled ? editor.current?.prepareImageMove(event.target) ?? null : null;
+      if (moving.current) event.dataTransfer.setData(movingImageType, "1");
+    },
+    onDragEnd() {
+      moving.current = null;
+      clearDropLine();
+    },
     onDragEnterCapture: previewDrop,
     onDragOverCapture: previewDrop,
     onDragLeaveCapture(event: DragEvent<HTMLElement>) {
@@ -206,6 +232,14 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     onDropCapture(event: DragEvent<HTMLElement>) {
       if (!event.currentTarget.contains(event.target as Node)) return;
       const { dataTransfer } = event;
+      if (dataTransfer.types.includes(movingImageType)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const move = moving.current;
+        moving.current = null;
+        if (!disabled) move?.drop({ left: event.clientX, top: event.clientY }, copyImage(event));
+        return;
+      }
       if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer, tools)) return;
       event.preventDefault();
       event.stopPropagation();

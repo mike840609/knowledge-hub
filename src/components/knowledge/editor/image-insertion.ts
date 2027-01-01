@@ -19,13 +19,25 @@ export function imageInsertionPoint(view: EditorView, point?: ImageDropPoint) {
   const hit = point && view.posAtCoords(point);
   if (point && !hit) return null;
   const { doc, selection } = view.state;
+  // A block-displayed image has a top and bottom edge. Browsers normally
+  // choose an inline node's left or right edge, independent of pointer height.
+  if (point && hit && hit.inside >= 0 && doc.nodeAt(hit.inside)?.type.name === "image") {
+    const box = (view.nodeDOM(hit.inside) as HTMLElement | null)?.getBoundingClientRect();
+    if (box?.height) {
+      const place = doc.resolve(hit.inside + (point.top < box.top + box.height / 2 ? 0 : 1));
+      return acceptsImage(place) ? place : null;
+    }
+  }
   const place = hit ? Selection.near(doc.resolve(hit.pos)).$to : selection.$to;
   return acceptsImage(place) ? place : null;
 }
 
 export function imageDropLine(view: EditorView, point: ImageDropPoint): ImageDropLine | null {
   const place = imageInsertionPoint(view, point);
-  if (!place) return null;
+  return place && imageLineAt(view, place);
+}
+
+export function imageLineAt(view: EditorView, place: ResolvedPos): ImageDropLine {
   // Images occupy a line in the reader. At a block edge use the same horizontal rule as a
   // block move. Inside a sentence a caret shows the precise gap between characters.
   const start = place.parentOffset === 0;

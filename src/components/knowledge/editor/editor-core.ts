@@ -36,6 +36,7 @@ import { imageCaption, imageComment, imageLayoutStyle, imageLayoutValue, parseIm
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
+import { prepareImageMove } from "./move-image";
 import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
@@ -293,6 +294,7 @@ export type EditorOptions = {
 export type MarkdownEditor = {
   /** Whether a plain-text paste here goes through the Markdown image filter. */
   canPasteMarkdown?: (clipboard: DataTransfer) => boolean;
+  prepareImageMove: (target: EventTarget | null) => ReturnType<typeof prepareImageMove>;
   imageDropLine: (point: ImageDropPoint) => ImageDropLine | null;
   /** Keep the intended position while the upload runs, without storing a temporary URL. */
   prepareImageInsertion: (point?: ImageDropPoint) => InsertImages | null;
@@ -583,6 +585,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
     canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
+    prepareImageMove: element => editor.action(ctx => prepareImageMove(ctx.get(editorViewCtx), element)),
     imageDropLine: point => editor.action(ctx => imageDropLine(ctx.get(editorViewCtx), point)),
     prepareImageInsertion: point => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
