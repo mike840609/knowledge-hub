@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { IMAGE_TYPES, type ImageDropPoint, type ImageInsertion } from "@/lib/note-images";
+import { IMAGE_FORMAT_HINT, IMAGE_TYPES, type ImageDropPoint, type ImageInsertion } from "@/lib/note-images";
 import { uploadImageFiles, uploadUnavailable, type ImageFailure, type UploadFile } from "./image-upload-batch";
+import { isImageUploadCandidate } from "./prepare-image-upload";
 import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
 import { plainClick } from "./typing-ahead";
@@ -153,7 +154,13 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     const insert = replacement?.insert ?? (source
       ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, lifetime.signal, point)
       : editor.current?.prepareImageInsertion(point, lifetime.signal));
-    if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
+    if (!insert) {
+      lifetime.abort();
+      // Moving a PDF to another paragraph won't make it an image. With
+      // a valid target, retain individual failures for Choose another.
+      if (!files.some(isImageUploadCandidate)) return setError(IMAGE_FORMAT_HINT);
+      return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
+    }
     const batch: Batch = { id: nextId.current++, lifetime, insert, inserted: [], failures: [] };
     batches.current.add(batch);
     start(batch, files.map((file, index) => ({ file, index })));

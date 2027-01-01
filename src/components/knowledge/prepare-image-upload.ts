@@ -49,9 +49,13 @@ function canDecode(header: DataView, type: string) {
   return false;
 }
 
+export function isImageUploadCandidate(file: Blob) {
+  return file.size > 0 && IMAGE_TYPES.includes(file.type);
+}
+
 export async function prepareImageUpload(file: File, signal: AbortSignal): Promise<Blob | null> {
   signal.throwIfAborted();
-  if (!IMAGE_TYPES.includes(file.type) || !file.size) return null;
+  if (!isImageUploadCandidate(file)) return null;
   if (file.size <= MAX_IMAGE_BYTES) return file;
   let bitmap: ImageBitmap | undefined;
   let canvas: HTMLCanvasElement | undefined;
@@ -77,7 +81,7 @@ export async function prepareImageUpload(file: File, signal: AbortSignal): Promi
       context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>(resolve => canvas!.toBlob(resolve, type, 0.92));
       signal.throwIfAborted();
-      if (!blob?.size || !IMAGE_TYPES.includes(blob.type)) return null;
+      if (!blob || !isImageUploadCandidate(blob)) return null;
       if (blob.size <= MAX_IMAGE_BYTES) return blob;
       if (edge <= 960) return null;
     }

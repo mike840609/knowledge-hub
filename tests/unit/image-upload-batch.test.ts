@@ -32,6 +32,16 @@ it("continues after malformed responses and an unsupported file, numbering every
   expect(status.mock.calls.flat()).toEqual(["Uploading image 1 of 3…", "Uploading image 2 of 3…", "Uploading image 3 of 3…"]);
 });
 
+it("skips a PDF between two photos without sending it or losing its retry slot", async () => {
+  const send = vi.fn(async () => Response.json({ url }));
+  vi.stubGlobal("fetch", send);
+  const pdf = { index: 1, file: new File(["report"], "report.pdf", { type: "application/pdf" }) };
+  const result = await uploadImageFiles("/images", [files[0], pdf, files[2]], new AbortController().signal, vi.fn());
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(result?.uploaded.map(entry => entry.index)).toEqual([0, 2]);
+  expect(result?.failed).toMatchObject([{ ...pdf, chooseAnother: true }]);
+});
+
 it("does not send another file after a cancellation", async () => {
   const controller = new AbortController();
   const send = vi.fn(async () => {
