@@ -4,8 +4,8 @@
 
 ## 1. Caption storage and display
 
-- [ ] Add failing Markdown round trip, reader, clipboard, hostile text and source insertion cases.
-- [ ] Extend the shared image comment, editor schema and MarkdownImage. Run the focused Vitest suites.
+- [x] Add failing Markdown round trip, reader, clipboard, hostile text and source insertion cases.
+- [x] Extend the shared image comment, editor schema and MarkdownImage. Run the focused Vitest suites.
 
 ## 2. Author controls and preview
 

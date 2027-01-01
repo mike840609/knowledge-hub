@@ -171,6 +171,45 @@ describe("parsedIntact", () => {
 describe("per-image layout", () => {
   const layout = "<!-- kh-image width=60% align=center -->";
 
+  it("keeps captions independent of layout, alt, title and links in source and both clipboards", async () => {
+    const first = '![Plan](/a.png "April")<!-- kh-image width=60% align=center caption=北側 %7C 範例 -->';
+    const next = "![Other](/a.png)<!-- kh-image caption=圖二 -->";
+    const markdown = "[" + first + "](/plan)" + next + "\n";
+    const { root, editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    expect(Array.from(root.querySelectorAll("[data-kh-caption-text]"), el => el.textContent)).toEqual(["北側 | 範例", "圖二"]);
+    const reader = document.createElement("div");
+    reader.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
+    for (const html of [copy(editor), reader]) {
+      expect(pastedImages(editor, html).map(n => n.attrs)).toEqual([
+        { src: "/a.png", alt: "Plan", title: "April", layout: "width=60% align=center", caption: "北側 | 範例" },
+        { src: "/a.png", alt: "Other", title: "", layout: "", caption: "圖二" },
+      ]);
+      expect(ProseDOMParser.fromSchema(view.state.schema).parse(html).textContent).toBe("");
+    }
+    expect(editor.getMarkdown()).toBe(markdown);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)));
+    expect(editor.sourceOffset(markdown)).toBe(markdown.trimEnd().length);
+  });
+
+  it("serializes a caption as inert text, even in a table with a reference image", async () => {
+    const { editor } = await open("| Photo |\n| - |\n| ![A][pic]<!-- kh-image caption=Old --> |\n\n[pic]: /a.png\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const caption = '🚲 --> [[Fake]] <img src=x> | 100% "new"';
+    const tr = view.state.tr;
+    view.state.doc.descendants((node, pos) => {
+      if (node.type.name === "image") tr.setNodeAttribute(pos, "caption", caption);
+    });
+    view.dispatch(tr);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toMatch(/\[\[Fake\]\]|<img|--> .*-->/);
+    expect(extractDocumentLinks(saved)).toEqual([]);
+    const reopened = await open(saved);
+    expect(reopened.root.querySelectorAll("td")).toHaveLength(1);
+    expect(reopened.root.querySelector("[data-kh-caption-text]")?.textContent).toBe(caption);
+    expect(reopened.editor.getMarkdown()).toBe(saved);
+  });
+
   it("preserves the image, layout, surrounding link and wiki links across edits and clipboard", async () => {
     const first = '![Plan](/a.png "April")' + layout;
     const markdown = "Notes [[Guide]]\n\n[" + first + "](/plan)\n\n![Small](/a.png)\n";
@@ -226,8 +265,8 @@ describe("per-image layout", () => {
     const holder = document.createElement("div");
     holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
     expect(pastedImages(editor, holder).map(image => image.attrs)).toEqual([
-      { src, alt: "Plan", title: "April", layout: "width=60% align=center" },
-      { src, alt: "Map", title: "", layout: "width=60% align=center" },
+      { src, alt: "Plan", title: "April", layout: "width=60% align=center", caption: "" },
+      { src, alt: "Map", title: "", layout: "width=60% align=center", caption: "" },
     ]);
     holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown, sharedImages: { token: "shared" } }));
     expect(pastedImages(editor, holder)).toEqual([]);
@@ -308,7 +347,7 @@ describe("images follow the reader's policy", () => {
     const holder = document.createElement("div");
     holder.innerHTML = '<p><img src="/plain.png" alt="a"></p>';
     const [image] = pastedImages(editor, holder);
-    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "" });
+    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "", caption: "" });
   });
 
   it("keeps surrounding text when pasted HTML includes grant URLs and embedded images", async () => {

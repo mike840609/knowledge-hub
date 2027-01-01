@@ -32,7 +32,7 @@ import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
-import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { imageCaption, imageComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
@@ -70,14 +70,20 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
   if (!toDOM) return spec;
   return {
     ...spec,
-    attrs: { ...spec.attrs, layout: { default: "", validate: "string" } },
+    attrs: {
+      ...spec.attrs,
+      layout: { default: "", validate: "string" },
+      caption: { default: "", validate: "string" },
+    },
     parseMarkdown: {
       ...spec.parseMarkdown,
       runner: (state, node, type) => {
-        const layout = parseImageLayout((node.data as Image["data"])?.hProperties?.["data-kh-layout"]);
+        const properties = (node.data as Image["data"])?.hProperties;
+        const layout = parseImageLayout(properties?.["data-kh-layout"]);
         state.addNode(type, {
           src: node.url, alt: node.alt, title: node.title,
           layout: layout ? imageLayoutValue(layout) : "",
+          caption: imageCaption(properties?.["data-kh-caption"]),
         });
       },
     },
@@ -85,11 +91,13 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
       ...spec.toMarkdown,
       runner: (state, node) => {
         spec.toMarkdown.runner(state, node);
-        const layout = parseImageLayout(node.attrs.layout);
-        if (layout) state.addNode("html", undefined, imageLayoutComment(layout));
+        const comment = imageComment(parseImageLayout(node.attrs.layout), imageCaption(node.attrs.caption));
+        if (comment) state.addNode("html", undefined, comment);
       },
     },
     parseDOM: [
+      // The clipboard carries the caption on the img. Do not also paste its visible copy as a paragraph.
+      { tag: "span[data-kh-figure] > span[data-kh-caption-text]", ignore: true },
       {
         tag: "img[src]",
         getAttrs: (dom) => {
@@ -100,7 +108,10 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
           }
           const alt = dom.getAttribute("alt") || "";
           const layout = parseImageLayout(dom.getAttribute("data-kh-layout"));
-          return { src, alt, title: dom.getAttribute("title") ?? alt, layout: layout ? imageLayoutValue(layout) : "" };
+          return {
+            src, alt, title: dom.getAttribute("title") ?? alt, layout: layout ? imageLayoutValue(layout) : "",
+            caption: imageCaption(dom.getAttribute("data-kh-caption")),
+          };
         },
       },
     ],
@@ -108,13 +119,18 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
       const [tag, attrs] = toDOM(node) as [string, Record<string, unknown>];
       const source = String(node.attrs.src ?? "");
       const layout = parseImageLayout(node.attrs.layout);
-      const dom = { ...attrs, layout: null, src: allowImage(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) };
-      if (!layout) return [tag, dom];
-      const { display, width, marginLeft, marginRight } = imageLayoutStyle(layout);
-      return [tag, {
-        ...dom, "data-kh-layout": imageLayoutValue(layout),
-        style: `display:${display};width:${width};margin-left:${marginLeft};margin-right:${marginRight}`,
-      }];
+      const caption = imageCaption(node.attrs.caption);
+      const dom = {
+        ...attrs, layout: null, caption: null, src: allowImage(source) ? attrs.src : "",
+        "data-kh-src": source || null, "data-kh-layout": layout && imageLayoutValue(layout),
+        "data-kh-caption": caption || null,
+      };
+      if (!layout && !caption) return [tag, dom];
+      const { display, width, marginLeft, marginRight } = imageLayoutStyle(layout ?? { width: null, align: "left" });
+      const style = `display:${display};width:${width};margin-left:${marginLeft};margin-right:${marginRight}`;
+      if (!caption) return [tag, { ...dom, style }];
+      return ["span", { "data-kh-figure": "", role: "figure", style },
+        [tag, dom], ["span", { "data-kh-caption-text": "" }, caption]];
     },
   };
 });

@@ -15,12 +15,20 @@ export function LinkedImageScope({ children }: { children: ReactNode }) {
   return <ImageLinkContext.Provider value={true}>{children}</ImageLinkContext.Provider>;
 }
 
-export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null }) {
+export function MarkdownImage({ src, alt, title, layout, caption }: {
+  src?: string; alt?: string; title?: string; layout?: ImageLayout | null; caption?: string;
+}) {
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [naturalWidth, setNaturalWidth] = useState<number>();
   const linked = useContext(ImageLinkContext);
+  const withCaption = (image: ReactNode) => caption ? (
+    <span data-kh-figure="" role="figure" style={imageLayoutStyle(layout ?? { width: null, align: "left" })}>
+      {image}
+      <span data-kh-caption-text="">{caption}</span>
+    </span>
+  ) : image;
   // Issue #20: default-deny remote images. Blocked URLs render a "blocked"
   // placeholder and are never passed to <img>, so the browser issues no
   // request for them. Same-origin absolute URLs need the runtime origin.
@@ -37,7 +45,7 @@ export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?:
       : alt
         ? `Image unavailable: ${alt}`
         : "Image unavailable";
-    return (
+    return withCaption(
       <span
         role="img"
         aria-label={label}
@@ -50,19 +58,20 @@ export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?:
     );
   }
   // A linked image is the block itself; one that enlarges takes its margin on the button around it.
-  const style = layout ? imageLayoutStyle(layout) : undefined;
+  const style = layout && !caption ? imageLayoutStyle(layout) : undefined;
   // Clipboard HTML needs the layout on the image itself. Always copy the
   // displayed URL so an image reached through a share remains subject to the paste policy.
   const thumbnail = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy"
+    <img src={src} alt={alt ?? ""} title={title ?? (layout || caption ? "" : undefined)} loading="lazy"
       data-kh-layout={layout ? imageLayoutValue(layout) : undefined}
+      data-kh-caption={caption || undefined}
       style={linked ? style : layout?.width ? { width: "100%" } : undefined}
       onError={() => setFailed(true)} onLoad={event => setNaturalWidth(event.currentTarget.naturalWidth)}
       className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
   );
-  if (linked) return thumbnail;
-  return (
+  if (linked) return withCaption(thumbnail);
+  return withCaption(
     <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (!value) setZoom(1); }}>
       <Dialog.Trigger style={style} className="my-4 inline-block max-w-full cursor-zoom-in rounded-md kh-focus-ring" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}>
         {thumbnail}

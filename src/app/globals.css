@@ -1562,6 +1562,20 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 .kh-markdown-table :is(th, td) > p { margin: 0; }
 .kh-markdown-table :is(th, td) > p:has(img[data-kh-layout], img[data-kh-image-preview]) { max-width: none; }
 
+[data-kh-figure] {
+  @apply my-4 max-w-full;
+}
+[data-kh-figure] > button,
+[data-kh-figure] img {
+  @apply my-0 block w-full;
+}
+[data-kh-caption-text] {
+  @apply mt-1 block text-center text-caption font-normal text-kh-text-muted;
+  /* Keep an auto-width image at its own size even when its caption wraps. */
+  contain: inline-size;
+  overflow-wrap: anywhere;
+}
+
 /* Override the action button's inline-flex while its image is offscreen. */
 [data-image-actions][hidden] { display: none; }
 

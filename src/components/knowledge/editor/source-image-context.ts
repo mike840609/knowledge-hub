@@ -1,5 +1,5 @@
 import { parseMarkdown } from "@/shared/markdown/parse";
-import { imageLayoutAfter } from "@/shared/markdown/image-layout";
+import { imageMetadataAfter } from "@/shared/markdown/image-layout";
 import type { Nodes } from "mdast";
 import { visit } from "unist-util-visit";
 
@@ -8,7 +8,7 @@ type ImageRange = { start: number; end: number; image: boolean; imageEnd?: numbe
 /** Decide which edge is closer using the picture alone. A drop to its
  * right must clear the layout comment too, even in a short local preview. */
 export function imageRange(start: number, end: number, next: Nodes | undefined, bom = 0): ImageRange {
-  const after = imageLayoutAfter(next) ? next?.position?.end.offset : undefined;
+  const after = imageMetadataAfter(next) ? next?.position?.end.offset : undefined;
   return after === undefined
     ? { start: start + bom, end: end + bom, image: true }
     : { start: start + bom, end: after + bom, imageEnd: end + bom, image: true };

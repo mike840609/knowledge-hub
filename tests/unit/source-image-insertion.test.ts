@@ -312,16 +312,18 @@ it.each([
   expect(change).toHaveBeenCalledWith(where === "before" ? picture + original : original + picture);
 });
 
-it("keeps the old layout attached when dropping on an image boundary or its comment", () => {
-  const old = "![Old](/old.png)";
-  const original = old + "<!-- kh-image width=50% align=center -->";
-  expect(imageContext(original)).toEqual([{ start: 0, end: original.length, imageEnd: old.length, image: true }]);
-  for (const offset of [old.length, old.length + 8, original.length - 1]) {
-    const { change, finish } = begin(original, offset);
-    expect(finish()).toBe(true);
-    expect(change).toHaveBeenCalledWith(original + picture);
-  }
-});
+it.each(["width=50% align=center", "caption=Figure 1", "width=50% align=center caption=圖一"])(
+  "keeps %s attached when dropping on an image boundary or its comment", metadata => {
+    const old = "![Old](/old.png)";
+    const original = old + "<!-- kh-image " + metadata + " -->";
+    expect(imageContext(original)).toEqual([{ start: 0, end: original.length, imageEnd: old.length, image: true }]);
+    for (const offset of [old.length, old.length + 8, original.length - 1]) {
+      const { change, finish } = begin(original, offset);
+      expect(finish()).toBe(true);
+      expect(change).toHaveBeenCalledWith(original + picture);
+    }
+  },
+);
 
 it("preserves edits on either side, keeps new typing after the anchor and never replaces selected text", () => {
   const { field, change, finish } = begin("Left Right", 5);
