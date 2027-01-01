@@ -7,6 +7,8 @@ import { useImageUpload } from "@/components/knowledge/use-image-upload";
 import type { MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { ToastProvider } from "@/components/ui/toast";
 import type { InsertImages } from "@/lib/note-images";
+import { toWorkspaceErrorResponse } from "@/server/http-error-response";
+import { DomainError } from "@/shared/domain/errors";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const workspaceId = "0192f3a4-5b6c-7d8e-9f01-23456789abcd";
@@ -176,7 +178,7 @@ describe("the library", () => {
     await settle();
     expect(alert()).toContain("Please try again");
     expect([insert.mock.calls.length, close.mock.calls.length, boxes()[1].checked]).toEqual([0, 0, true]);
-    reused = { status: 404, body: { error: { code: "ASSET_NOT_FOUND" } } };
+    reused = toWorkspaceErrorResponse(new DomainError("ASSET_NOT_FOUND", "Image unavailable."));
     pages[""] = { images: [image(1, "Release flow")], next: null };
     await press(button("Insert image"));
     await settle();

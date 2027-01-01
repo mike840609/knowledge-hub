@@ -99,12 +99,13 @@ export function ImageLibraryDialog({ open, onClose, workspaceId, target, insert,
       const data = await response.json().catch(() => null) as { urls?: string[]; error?: { code?: string } } | null;
       if (signal.aborted) return;
       if (!response.ok) {
-        if (data?.error?.code === "ASSET_NOT_FOUND") {
-          again();
-          return setProblem("An image you chose is no longer available. This is the list as it is now.");
-        }
         requestWorkspaceAccessCheck(response.status, data?.error?.code);
-        return setProblem([401, 403, 404, 409].includes(response.status)
+        // The server does not say what it was that it did not find.
+        if (response.status === 404) {
+          again();
+          return setProblem("An image you chose, or this document, is no longer available. These are your images now.");
+        }
+        return setProblem([401, 403, 409].includes(response.status)
           ? "You cannot insert images here now. Check your access to this document."
           : "Could not insert the images. Please try again.");
       }
