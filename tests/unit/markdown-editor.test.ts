@@ -196,6 +196,16 @@ describe("per-image layout", () => {
     expect(editor.getMarkdown()).toBe("![Plan](/a.png)" + layout + "\n");
   });
 
+  it("keeps neighboring layouts independent in tables, lists and toggles", async () => {
+    const pair = "![Plan](/a.png)" + layout + "![Map](/a.png)<!-- kh-image width=auto align=right -->";
+    const { editor, root } = await open("Intro\n\n| Photo |\n| - |\n| " + pair + " |\n\n- " + pair +
+      "\n\n<details open>\n<summary>Photos</summary>\n\n" + pair + "\n\n</details>\n");
+    type(editor, "New ");
+    expect(editor.getMarkdown().split(pair)).toHaveLength(4);
+    expect(root.querySelectorAll('img[data-kh-layout="width=60% align=center"]')).toHaveLength(3);
+    expect(root.querySelectorAll('img[data-kh-layout="width=auto align=right"]')).toHaveLength(3);
+  });
+
   it("rejects a pasted style or malformed layout and continues blocking external URLs", async () => {
     const { editor } = await open("![Plan](https://outside.test/x.png)" + layout + "\n");
     const holder = copy(editor);

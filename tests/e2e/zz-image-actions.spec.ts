@@ -1,36 +1,6 @@
-import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { expectBrowserMenu } from "./fixtures/context-menu";
-import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
-
-const png = (width: number) => sharp({ create: { width, height: 88, channels: 3, background: "#127753" } }).png().toBuffer();
-const actions = (page: Page) => page.getByRole("button", { name: "Image actions", exact: true });
-
-async function openNote(page: Page, origin: string) {
-  const workspaceId = await personalWorkspaceId(page);
-  const upload = await page.request.post(`/api/workspaces/${workspaceId}/images`, {
-    data: await png(160), headers: { origin, "Content-Type": "image/png" },
-  });
-  expect(upload.ok()).toBeTruthy();
-  const { url } = await upload.json();
-  const markdown = `Before\n\n![One](${url} "Caption")\n\nBetween\n\n![Two](${url})\n\nAfter\n`;
-  const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: "Image actions " + Date.now(), markdown } });
-  expect(response.ok()).toBeTruthy();
-  const doc = await response.json() as { documentId: string; sourceId: string };
-  await page.goto(mySpacePaths(workspaceId).document(doc));
-  const editor = page.locator('main .ProseMirror[aria-label="Content"]');
-  await expect(editor).toBeEditable({ timeout: 15_000 });
-  const images = editor.locator('img[src^="/api/assets/"]');
-  await expect(images).toHaveCount(2);
-  return { editor, images, url, workspaceId, ...doc };
-}
-
-async function imageMenu(image: Locator) {
-  const page = image.page();
-  await image.hover();
-  await actions(page).click({ timeout: 5000 });
-  return page.getByRole("menu");
-}
+import { actions, editInAnotherTab, imageMenu, openNote, png } from "./fixtures/image-actions";
 
 test("an image keeps its browser menu without opening a text toolbar, including in focus mode", async ({ page, baseURL }) => {
   const { editor, images } = await openNote(page, baseURL!);
@@ -195,26 +165,7 @@ test("an edit in another tab keeps the alt draft available without overwriting t
   const dialog = page.getByRole("dialog", { name: "Edit alt text" });
   const field = dialog.getByRole("textbox", { name: "Alt text" });
   await field.fill("My draft description");
-  const other = await page.context().newPage();
-  try {
-    await other.goto(page.url());
-    const otherEditor = other.locator('main .ProseMirror[aria-label="Content"]');
-    await expect(otherEditor).toBeEditable({ timeout: 15_000 });
-    await otherEditor.locator("p").last().click();
-    await other.keyboard.press("End");
-    // The status can still say "saved" for the initial revision when the DOM changes.
-    const [save] = await Promise.all([
-      other.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith(`/api/documents/${documentId}`)),
-      other.keyboard.insertText(" from another tab"),
-    ]);
-    expect(save.ok()).toBe(true);
-    await expect(otherEditor).toContainText("After from another tab");
-    await expect(other.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved", { timeout: 15_000 });
-  } finally {
-    await other.close();
-    await page.bringToFront();
-  }
-  await expect(editor).toContainText("After from another tab", { timeout: 15_000 });
+  await editInAnotherTab(page, editor, documentId);
   await expect(field).toHaveValue("My draft description");
   await expect(dialog.getByRole("alert")).toContainText("document changed");
   await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();

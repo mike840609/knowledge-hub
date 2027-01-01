@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import sharp from "sharp";
 import { expect, test, type Locator, type Page } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
+import { imageMenu } from "./fixtures/image-actions";
 import { phase3UnconfiguredOrigin } from "./fixtures/phase3-identities";
 
 const ROUND_TRIP = { timeout: 15_000 };
@@ -59,12 +60,18 @@ test("uploads in a new note, keeps a wikilink and the image through draft and sa
   await expect(cursor).toHaveCSS("margin-top", "0px");
   const path = await thumbnail.getAttribute("src");
   expect(path).toMatch(/^\/api\/assets\/[a-f0-9-]{36}$/);
+  await (await imageMenu(thumbnail)).getByRole("menuitem", { name: "Size and alignment" }).click();
+  const layout = page.getByRole("dialog", { name: "Size and alignment" });
+  await layout.getByRole("button", { name: "50%" }).click();
+  await layout.getByRole("button", { name: "Align center" }).click();
+  await layout.getByRole("button", { name: "Apply" }).click();
   await expect.poll(async () => {
     const draft = await page.request.get(`/api/workspaces/${workspace}/personal?key=draft:new`);
     return (await draft.json()).value?.markdown;
-  }).toContain(path);
+  }).toContain(`(${path})<!-- kh-image width=50% align=center -->`);
   await page.reload();
   await expect(uploads(editable(page))).toHaveJSProperty("naturalWidth", 80);
+  await expect(uploads(editable(page))).toHaveAttribute("data-kh-layout", "width=50% align=center");
   const created = page.waitForResponse(r => r.request().method() === "POST" && r.url().endsWith("/documents"));
   await page.getByRole("button", { name: "Create document", exact: true }).click();
   const saved = await created;

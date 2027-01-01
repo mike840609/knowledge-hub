@@ -39,7 +39,11 @@ Right-click a [search result](images/2027-01-01-contextual-actions/search-after.
 
 Drag an image into the editor. A line shows where the image will go. Release it to upload and insert it there. You can also place the cursor in a paragraph and paste a screenshot or choose **Insert image** from **⋯ (Document actions)**. In focus mode, use the image button on the toolbar.
 
-Hover over an image or tap it, then open [**⋯ (Image actions)**](images/2027-01-01-contextual-actions/image-after.png) to replace it, edit its alt text or remove it from the note. Each action affects only that occurrence, even if the same image appears elsewhere.
+Hover over an image or tap it. Drag either [side handle](images/2027-01-01-image-layout/grips-en.png) to resize it and keep its proportions. Release to save, press Esc to cancel a drag, or use Ctrl+Z (⌘Z on Mac) to undo.
+
+Open [**⋯ (Image actions) → Size and alignment**](images/2027-01-01-image-layout/panel-en.png) to preview a width from 25% to 100% of the available space. Use the slider or a preset and choose **Left**, **Center** or **Right**, then **Apply**. **Auto** restores the image's natural width up to the column width and keeps its alignment. Keyboard users can select the image and press Tab, then Enter, to open its menu.
+
+The same menu lets you replace the image, edit its alt text or remove it from the note. Each change affects only that occurrence. Resizing keeps the original file and URL. In Markdown, keep the layout comment next to its image, as in `![Plan](/api/assets/<id>)<!-- kh-image width=50% align=center -->`.
 
 Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 
