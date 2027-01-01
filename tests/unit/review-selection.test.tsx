@@ -123,6 +123,18 @@ describe("a passage that can take a comment", () => {
     expect(reviewAnchorRange(root, markdown, anchor!)?.toString()).toBe(text);
   });
 
+  test.each(["Before", "after"])("adding a photo caption preserves saved and new comments on %s", word => {
+    const original = "Before ![photo](/photo.jpg) after";
+    const saved = choose(page(original), original, "p", word).anchor!;
+    expect(saved.exact).toBe(word);
+    const markdown = original.replace(") after", ")<!-- kh-image caption=On the lake --> after");
+    const root = page(markdown);
+    expect(root.querySelector("[data-kh-caption-text]")?.textContent).toBe("On the lake");
+    expect(choose(root, markdown, "p", word).anchor).toEqual(saved);
+    expect(reviewAnchorRange(root, markdown, saved)?.toString()).toBe(word);
+    expect(choose(root, markdown, "p", "lake").anchor).toBeUndefined();
+  });
+
   test("its place is counted in the Markdown's text, not the page's", () => {
     const markdown = "See [reference](https://example.com) here.";
     // The page adds "(opens in a new tab)" for a screen reader; the Markdown has no such words.
