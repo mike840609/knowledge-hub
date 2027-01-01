@@ -2,15 +2,18 @@ import type { ResolvedPos } from "@milkdown/kit/prose/model";
 import { NodeSelection, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { ImageDropLine, ImageDropPoint } from "@/lib/note-images";
+import { isImageRow } from "./image-row";
 
 export function selectedImage(selection: Selection) {
   return (selection instanceof NodeSelection || selection instanceof TextSelection) &&
     selection.to === selection.from + 1 && selection.$from.nodeAfter?.type.name === "image";
 }
 
+/** Between blocks, which is where a picture beside a row goes, it takes a paragraph of its own. */
 export function acceptsImage(place: ResolvedPos) {
   const index = place.index();
-  return place.parent.canReplaceWith(index, index, place.doc.type.schema.nodes.image);
+  const { image, paragraph } = place.doc.type.schema.nodes;
+  return place.parent.canReplaceWith(index, index, place.parent.inlineContent ? image : paragraph);
 }
 
 /** Preview and drop share this hit test. Hovering must not move the selection or start a pending edit. */
@@ -20,7 +23,8 @@ export function imageInsertionPoint(view: EditorView, point?: ImageDropPoint) {
   if (point && !hit) return null;
   const { doc, selection } = view.state;
   const place = hit ? Selection.near(doc.resolve(hit.pos)).$to : selection.$to;
-  return acceptsImage(place) ? place : null;
+  if (isImageRow(place.parent)) return doc.resolve(place.after());
+  return place.parent.inlineContent && acceptsImage(place) ? place : null;
 }
 
 export function imageDropLine(view: EditorView, point: ImageDropPoint): ImageDropLine | null {
@@ -40,6 +44,11 @@ export function imageDropLine(view: EditorView, point: ImageDropPoint): ImageDro
       const edge = image instanceof HTMLElement ? image.getBoundingClientRect() : box;
       return { left: box.left, top: (beforeImage || start ? edge.top : edge.bottom) - 1, width: box.width, height: 2 };
     }
+  }
+  const row = isImageRow(place.nodeBefore) && view.nodeDOM(place.pos - place.nodeBefore!.nodeSize);
+  if (row instanceof HTMLElement) {
+    const { left, bottom, width } = row.getBoundingClientRect();
+    return { left, top: bottom - 1, width, height: 2 };
   }
   const caret = view.coordsAtPos(place.pos);
   return { left: caret.left - 1, top: caret.top, width: 2, height: caret.bottom - caret.top };

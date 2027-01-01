@@ -77,14 +77,16 @@ A row has pictures and no text, so there is no text caret between them or after 
 | Enter | a new paragraph under the row, or the next list item | an empty paragraph above it |
 | Shift+Enter | a new paragraph under the row, in the same list item | a new paragraph above it |
 | Left, Right | the picture before or after, then the text around the row | Right selects the first picture |
-| Up, Down | the block above or below | as in any paragraph |
+| Up, Down | the picture above or below where the row is stacked, otherwise the block above or below | as in any paragraph |
 | Backspace, Delete | removes the picture | Backspace removes an empty paragraph above, otherwise goes to the end of the text above. Delete removes the first picture |
 
-- Backspace at the start of the text after a row, and Delete at the end of the text before it, select the picture next to the caret, so a row is never broken by joining text to it. An empty paragraph there is removed first.
+- Backspace at the start of the text after a row, and Delete at the end of the text before it, select the picture next to the caret, so a row is never broken by joining text to it. An empty paragraph there is removed first. Where that picture is inside a closed toggle, the toggle is selected instead: nobody sees the picture.
 - A row of three that loses one is a row of two. A row of two that loses one is an ordinary picture with its own width and alignment again.
 - Replacing a picture keeps the row.
 - Inserting, pasting or dropping a picture on a row puts it in a paragraph of its own after the row, never into it. Markdown mode does the same when the caret is in a row's line.
-- Anything else that makes the content no longer fit ends the row, in the same undo step: the paragraph keeps its pictures and shows them as before.
+- A row copied whole is pasted as a row, in a paragraph of its own.
+- Bold, colour and other formatting over a row does nothing to its pictures: they keep a link each at most, which is all the Markdown form allows (§2). Two pictures side by side with a link to the same address get a space between them, because Markdown would otherwise write one link around both, which is no row.
+- Anything else that makes the content no longer fit ends the row, in the same undo step: the paragraph keeps its pictures and shows them as before. The other way round, a comment that did not fit (one picture too many, say) makes a row once what kept it from fitting is deleted, as the reader would show it.
 
 ## 5. Making and changing a row
 

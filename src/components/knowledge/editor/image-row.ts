@@ -25,7 +25,14 @@ export function rowSize(content: Fragment | readonly ProseNode[]): ImageRowSize 
   return fits ? imageRowSize(pictures) : null;
 }
 
-export const isImageRow = (node: ProseNode | null | undefined): node is ProseNode => !!node?.attrs.imageRow && rowSize(node.content) !== null;
+export const isImageRow = (node: ProseNode | null | undefined): boolean => !!node?.attrs.imageRow && rowSize(node.content) !== null;
+
+/** The pictures of the row at `pos`, each with its own position. */
+export function rowPictures(row: ProseNode, pos: number) {
+  const pictures: { node: ProseNode; pos: number }[] = [];
+  row.forEach((node, offset) => { if (node.type.name === "image") pictures.push({ node, pos: pos + 1 + offset }); });
+  return pictures;
+}
 
 /** What ends the paragraph in Markdown, and only while it still is a row: a stale attribute marks nothing. */
 export function closeRow(state: SerializerState, node: ProseNode) {

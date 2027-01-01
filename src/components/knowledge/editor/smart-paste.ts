@@ -6,6 +6,7 @@ import { $prose } from "@milkdown/kit/utils";
 import { shortDocumentId } from "@/lib/hub-paths";
 import { editorWorkspaceId, inPersonalEditor } from "./editor-location";
 import { isUuid } from "@/shared/ids/uuid";
+import { isImageRow } from "./image-row";
 import { pastedUrl } from "./paste-url";
 
 type Target = { workspaceId: string; sourceId: string; documentId: string; title: string; pageIcon: string | null; mention: boolean };
@@ -161,7 +162,7 @@ export const smartPaste = (markdown: RegExp) => $prose(() => new Plugin({
       const before = view.state;
       const { selection } = before;
       if (!view.editable || view.composing || !data || !(selection instanceof TextSelection) || !selection.empty ||
-          selection.$from.depth !== 1 || selection.$from.parent.type !== before.schema.nodes.paragraph ||
+          selection.$from.depth !== 1 || selection.$from.parent.type !== before.schema.nodes.paragraph || isImageRow(selection.$from.parent) ||
           (before.storedMarks ?? selection.$from.marks()).some(m => m.type.spec.code || m.type.name === "inlineCode")) return;
       const text = data.getData("text/plain");
       const address = pastedUrl(text);
