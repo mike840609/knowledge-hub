@@ -645,6 +645,28 @@ single-tap and keyboard controls. A percentage refers to the surrounding
 content column. The reader applies it to the thumbnail and keeps full-size
 zoom independent (see [image layout](2027-01-01-image-layout-design.md)).
 
+**Two or three images can stand in a row** (2027-01-01,
+[image rows](2027-01-01-image-rows-and-viewer-design.md) §3): equal columns, tops
+aligned, each with its own proportions, nothing cropped. The row is its own query
+container, so its column decides and not the window:
+
+```text
+under 26rem            one above the other
+26rem to under 36rem   two across; the third stands below the first, the same size
+36rem and wider        two or three across
+```
+
+The gap is `spacing.3`. The image's own size and alignment are not applied there,
+and the editor and the reader draw the row from the same rules in `globals.css`.
+
+**The image viewer steps through the article** (2027-01-01, §6 and §7 of the same
+document). It keeps one size while stepping and zooming, 94% of the window and the
+whole screen under 40rem, so no button moves under the pointer. Previous, "2 of 7"
+and Next stand under the picture only when there is more than one; the button at an
+end is unavailable and keeps the focus. Only its stage takes touches over
+(`touch-action: none`): two fingers zoom, one moves a zoomed picture, a double tap
+goes to 200% and back, a swipe at 100% steps. Every gesture has a button or a key.
+
 A table is shown whole, in the reader and in the editor alike (`.kh-markdown-table`).
 It never scrolls up and down in a box of its own: a reader sees every row without
 hunting for a hidden scrollbar (amended 2026-11-25; it was a 70vh box that scrolled
@@ -1572,6 +1594,19 @@ dialog is busy. It is the popup's last child so the library's first focus still
 lands on the dialog's first field. A confirmation has none — its two buttons
 are the answers — and the image viewer keeps the Close at the end of its zoom
 toolbar (`tests/unit/dialog-close-button.test.tsx`; 2026-10-27).
+
+**On a phone one control's actions come up from the bottom** (2027-01-01,
+`components/ui/bottom-sheet.tsx`,
+[image rows](2027-01-01-image-rows-and-viewer-design.md) §8). Where
+`(hover: none) and (pointer: coarse)` matches, a menu that belongs to one thing on
+the page may open as a sheet: `bg-raised`, `xl` radius on its two upper corners,
+`modal` elevation, a top border, at most `max-w-panel` and centred, 160ms up from
+the edge. It has a short grabber, a title and the corner × every dialog has. Its rows
+are **44px** high, the phone bar's measure, and are the same list the desktop menu
+reads, never a second one. It closes on Escape, a tap outside, the × and a swipe
+down, and gives the focus back. It stands on the *visual* viewport and keeps clear of
+the safe area, so a field in it stays above the on-screen keyboard. An edit that one
+of its rows starts opens in the same sheet. Only the image's `⋯` uses it.
 
 **A button says what state it is in.** Hover, pressed, and "my menu is open"
 are three states. The neutral variants (`ghost`, `secondary`) take the step
@@ -2594,3 +2629,9 @@ ways in. While they show, the editor keeps 4rem of height instead of 12rem, so t
 template opens a menu, so choosing moves nothing on the page: the built-in templates, then the reader's own under
 `Your templates`, then New template… (a dialog) and Remove template (a submenu, undone from the toast). No token was
 added (`2026-12-22-import-markdown-into-new-note-design.md`).
+
+### Image rows, the stepping viewer and the bottom sheet (2027-01-01)
+
+§8 "Images and tables in a document" gained the row of two or three images and the viewer that steps through an
+article, and §15 the sheet a phone opens for an image's actions (`2027-01-01-image-rows-and-viewer-design.md`). No token
+was added.

@@ -12,4 +12,6 @@ Use the same validation and layout rules in Milkdown, the reader, shared notes a
 
 ## Boundaries
 
+In a picture row the layout stays in the Markdown, is not applied and is not offered. It returns when the picture leaves the row ([image rows](2027-01-01-image-rows-and-viewer-design.md) §3). On a phone the same panel opens in the sheet from the bottom of the screen (§8 there).
+
 No crop, rotation or original file changes. Respect read-only states, blocked URLs, zoom, browser context menus, keyboard access and native scrolling. A resize must never apply to another occurrence after a document change.
