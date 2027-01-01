@@ -21,6 +21,11 @@ it("includes image alt text in editor headings, with the same duplicate numberin
   }
 });
 
+it("leaves the card of an image on its way out of a heading", () => {
+  document.body.innerHTML = '<div data-document-pane><div class="kh-editor"><h2>Setup<span class="kh-upload-slot">photo.heic Cancel</span></h2></div></div>';
+  expect(findHeading("setup")).toBe(document.querySelector("h2"));
+});
+
 it("finds a heading of the reader's article by its id", () => {
   document.body.innerHTML = `<div data-document-pane><article><h2 id="setup">Setup</h2></article></div>`;
   expect(findHeading("setup")?.textContent).toBe("Setup");

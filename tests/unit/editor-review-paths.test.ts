@@ -24,6 +24,19 @@ test("duplicate editor paragraphs keep their canonical paths and UTF-16 offsets"
   expect(readReviewSelection(root, markdown, selection).anchor).toMatchObject({ blockPath: [1], exact: "😀 bold", startUtf16: 2, endUtf16: 9 });
 });
 
+test("the card of an image on its way is no text of its paragraph", () => {
+  const card = '<span class="kh-upload-slot" contenteditable="false"><span>photo.heic</span> <button>Cancel</button></span>';
+  const root = editor(`<p>Before${card} after</p><p>${card}</p>`);
+  document.body.replaceChildren(root);
+  expect(stampEditorReviewPaths(root, "Before after\n")).toBe(true);
+  expect(root.querySelector("p")!.dataset.reviewPath).toBe("0");
+  const selection = window.getSelection()!;
+  const range = document.createRange();
+  range.selectNodeContents(root.querySelector("p")!);
+  selection.removeAllRanges(); selection.addRange(range);
+  expect(readReviewSelection(root, "Before after\n", selection).anchor).toMatchObject({ blockPath: [0], exact: "Before after" });
+});
+
 test("nested list and table leaves receive original AST paths", () => {
   const root = editor("<ul><li><p>Parent</p><ul><li><p>Child</p></li></ul></li></ul><table><tbody><tr><th>Head</th></tr><tr><td>Cell</td></tr></tbody></table>");
   expect(stampEditorReviewPaths(root, "- Parent\n  - Child\n\n| Head |\n| --- |\n| Cell |")).toBe(true);

@@ -35,8 +35,9 @@ import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
 import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
-import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
+import type { ImageDropLine, ImageDropPoint, ImagePlace, InsertImages, SourcePoint } from "@/lib/note-images";
 import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
+import { pendingImages } from "./pending-images";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
 /** The editor could not make a document of this Markdown; the caller should fall back to the source. */
@@ -278,8 +279,15 @@ export type MarkdownEditor = {
   /** Whether a plain-text paste here goes through the Markdown image filter. */
   canPasteMarkdown?: (clipboard: DataTransfer) => boolean;
   imageDropLine: (point: ImageDropPoint) => ImageDropLine | null;
-  /** Keep the intended position while the upload runs, without storing a temporary URL. */
+  /** Keep the intended position for images that are stored already, and insert them together. */
   prepareImageInsertion: (point?: ImageDropPoint) => InsertImages | null;
+  /**
+   * Places for images on their way, each with an element for its card: at the caret, under a pointer, or where a place
+   * was in this Markdown. The caret goes behind the cards, except for a place that is only carried over from Markdown.
+   */
+  claimImagePlaces: (count: number, at?: ImageDropPoint | SourcePoint) => ImagePlace[] | null;
+  /** A place for the card of an image that will take another's. It stands at this position and never takes the caret. */
+  placeImageCard: (pos: number) => ImagePlace;
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
   /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
@@ -339,6 +347,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   let editable = options.editable;
   let pendingImage: { pos: number; doc: EditorView["state"]["doc"] } | null = null;
   let rejectedImage = false;
+  const pending = pendingImages((doc, pos, markdown) => editor.action(ctx => sourceCaret(doc, markdown, boundsIn(ctx, markdown), "editor", pos)));
   const editWatcher = $prose(
     () =>
       new Plugin({
@@ -533,6 +542,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(options.onMarkdown ? [listener] : [])
     .use(prepared ? [prepareOpening] : [])
     .use(editWatcher)
+    .use(pending.plugin)
     .use(endStaleComposition)
     .use(options.extraPlugins ?? [])
     .create();
@@ -565,6 +575,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   // Keep offsets only while the source field is open. The immutable doc
   // identity also catches a concurrent replacement in the hidden editor.
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
+  const boundsIn = (ctx: Ctx, markdown: string) => source?.markdown === markdown ? source.bounds : sourceBounds(ctx.get(remarkCtx).parse(markdown));
   return {
     canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
     imageDropLine: point => editor.action(ctx => imageDropLine(ctx.get(editorViewCtx), point)),
@@ -593,6 +604,17 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         return true;
       }) satisfies InsertImages;
     }),
+    claimImagePlaces: (count, at) => editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      if (!at || "left" in at) {
+        const place = imageInsertionPoint(view, at);
+        return place && pending.claim(view, place.pos, count, true);
+      }
+      const { doc } = view.state;
+      const pos = sourceCaret(doc, at.markdown, boundsIn(ctx, at.markdown), "source", at.offset);
+      return acceptsImage(doc.resolve(pos)) ? pending.claim(view, pos, count, false) : null;
+    }),
+    placeImageCard: pos => editor.action(ctx => pending.claim(ctx.get(editorViewCtx), pos, 1, false)[0]),
     getMarkdown: () => editor.action(read),
     prepareSnapshot: key ? current => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
@@ -608,7 +630,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     restoreSourceCaret: (markdown, offset) => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
       const { doc, tr } = view.state;
-      const bounds = source?.markdown === markdown ? source.bounds : sourceBounds(ctx.get(remarkCtx).parse(markdown));
+      const bounds = boundsIn(ctx, markdown);
       source = undefined;
       const pos = sourceCaret(doc, markdown, bounds, "source", offset);
       view.dispatch(tr.setSelection(Selection.near(doc.resolve(pos))).setMeta("addToHistory", false).scrollIntoView());
@@ -680,6 +702,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     action: (fn) => editor.action(fn),
     destroy: async () => {
       pendingImage = null;
+      pending.loseAll();
       await editor.destroy();
     },
   };

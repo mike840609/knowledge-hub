@@ -1,3 +1,4 @@
+import { UPLOAD_SLOT } from "../not-text";
 import { rememberReviewBlocks } from "../review-selection";
 import { projectReviewBlocks, type CanonicalReviewBlock } from "@/modules/knowledge/domain/review-anchor";
 import { htmlAsText } from "@/shared/markdown/remark-known-html";
@@ -50,7 +51,7 @@ function provePaths(root: HTMLElement, markdown: string, stamp: (element: HTMLEl
     const cached = richText.get(element);
     if (cached?.markup === markup) return cached.value;
     const copy = element.cloneNode(true) as HTMLElement;
-    copy.querySelectorAll('.sr-only,[aria-hidden="true"],.ProseMirror-trailingBreak,.ProseMirror-separator,.kh-callout-marker').forEach(extra => extra.remove());
+    copy.querySelectorAll(`.sr-only,[aria-hidden="true"],.ProseMirror-trailingBreak,.ProseMirror-separator,.kh-callout-marker,.${UPLOAD_SLOT}`).forEach(extra => extra.remove());
     // A hard break reads as the one space the page draws only when something follows it in the
     // block. One that ends the block, or a run of them, is no space: the Markdown parser makes no
     // break there, and the serialiser drops a single one (spec §3c). Without this the fast path

@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type RefObject } from "react";
 import { HeadingSlugger } from "@/shared/markdown/heading-slug";
+import { UPLOAD_SLOT } from "./not-text";
 
 // The pane's scroll root is already inside [data-document-pane]. Shared pages
 // have no pane, so only their reviewed article participates in window lookups.
@@ -10,14 +11,16 @@ const pageScopes = ["[data-document-pane] article", ".kh-share-page article[data
 
 // A newly mounted editor may not have its heading ids yet. Fall back to
 // the same labels as the editor's headingText, including image alt text
-// and the written form of a wikilink rather than its display label.
+// and the written form of a wikilink rather than its display label. The card
+// of an image on its way is no part of a heading.
 function* editorHeadings(root: ParentNode) {
   const editor = root === document ? "[data-document-pane] .kh-editor" : ".kh-editor";
   const slugger = new HeadingSlugger();
   for (const heading of root.querySelectorAll<HTMLElement>(`${editor} :is(h1, h2, h3, h4, h5, h6)`)) {
     let label = heading;
-    if (heading.querySelector("img, [data-kh-wiki-raw]")) {
+    if (heading.querySelector(`img, [data-kh-wiki-raw], .${UPLOAD_SLOT}`)) {
       label = heading.cloneNode(true) as HTMLElement;
+      for (const card of label.querySelectorAll("." + UPLOAD_SLOT)) card.remove();
       for (const image of label.querySelectorAll("img")) image.replaceWith(image.alt);
       for (const wiki of label.querySelectorAll("[data-kh-wiki-raw]")) wiki.replaceWith(wiki.getAttribute("data-kh-wiki-raw")!);
     }
