@@ -21,4 +21,11 @@
 
 - [x] Update both feature guides. Inspect at phone and desktop sizes in both themes.
 - [x] Review the branch independently against the design, reproduce issues and verify fixes.
-- [ ] Run unit, integration, browser, type, lint and project checks and record the results.
+- [x] Run unit, integration, browser, type, lint and project checks and record the results.
+
+## Verification
+
+- Independent review found five issues of medium severity and one of low severity. Regression tests cover reader clipboard data, Markdown drop positions, cell widths, scrolling, undo after a title edit and controls on small or tall images. All six were fixed. The full browser run also caught a regression in the maximum width of table text. Full cell width now applies only to paragraphs with a saved or previewed image layout.
+- All 8,717 unit tests and 1,478 MariaDB integration tests passed, including the opt-in benchmarks. Type checking, lint, the offline production build and project checks passed.
+- Four local CI groups verified 984 distinct browser test IDs. 975 passed without retries and nine were skipped by default. Separate runs covered five compact URL tests, three editor benchmarks and the share section of the manual screenshot generator. Full guide capture exposed an unrelated stale source count and label. A separate test-only patch produced all 24 screenshots in an isolated copy.
+- The 19 image layout tests passed on both Chromium and WebKit. Firefox passed the 16 desktop cases. Touch was emulated. Native menus on physical mobile devices were not verified.
