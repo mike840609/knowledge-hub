@@ -135,6 +135,29 @@ test("retrying a replacement keeps the original occurrence and caption after ear
   await expect(images).toHaveCount(2);
 });
 
+test("a deleted replacement target refuses a retry without uploading or changing the remaining photo", async ({ page, baseURL }) => {
+  const { images, url } = await openNote(page, baseURL!);
+  let requests = 0;
+  await page.route(u => isUpload(u.href), route => {
+    requests++;
+    return route.fulfill({ status: 503 });
+  });
+  const menu = await imageMenu(images.first());
+  const choose = page.waitForEvent("filechooser");
+  await menu.getByRole("menuitem", { name: "Replace image" }).click();
+  await (await choose).setFiles(await picture("Revised"));
+  const retry = page.getByRole("button", { name: "Retry Revised.png" });
+  await expect(retry).toBeEnabled();
+  await images.first().click();
+  await page.keyboard.press("Delete");
+  await expect(images).toHaveCount(1);
+  await retry.click();
+  await expect(page.getByRole("alert").filter({ hasText: "insertion point" })).toBeVisible();
+  await expect(images.first()).toHaveAttribute("alt", "Two");
+  await expect(images.first()).toHaveAttribute("src", url);
+  expect(requests).toBe(1);
+});
+
 test("retrying after the successful subset was deleted never inserts into an unrelated paragraph", async ({ page, baseURL }) => {
   const { editor, images } = await openNote(page, baseURL!);
   await page.route(u => isUpload(u.href), route => route.fulfill({ status: 500 }), { times: 1 });

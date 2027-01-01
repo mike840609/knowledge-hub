@@ -346,6 +346,23 @@ it("inserts a retry between successes in Markdown, following edits before the ba
   controller.abort();
 });
 
+it.each(["before", "after"])("keeps an earlier retry valid when another batch inserts %s it", side => {
+  const { field, controller, insert } = begin("Left Right", 5);
+  expect(insert([image])).toBe(true);
+  const at = side === "before" ? 0 : field.value.length;
+  field.setSelectionRange(at, at);
+  const another = new AbortController();
+  const next = prepareSourceInsertion(field, vi.fn(), another.signal)!;
+  expect(next([{ ...image, alt: "Other" }])).toBe(true);
+  another.abort();
+  expect(insert.valid()).toBe(true);
+  expect(insert([{ ...image, alt: "Retry" }], 0)).toBe(true);
+  const expected = `Left ![Retry](${image.url})${picture}Right`;
+  const other = `![Other](${image.url})`;
+  expect(field.value).toBe(side === "before" ? other + expected : expected + other);
+  controller.abort();
+});
+
 it("preserves edits on either side, keeps new typing after the anchor and never replaces selected text", () => {
   const { field, change, finish } = begin("Left Right", 5);
   function edit(at: number, remove: number, text: string) {

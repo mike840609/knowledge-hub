@@ -26,9 +26,11 @@ test("a visible caption is independent of alt and title, follows layout, and can
   await expect(label).toHaveText(text);
   const { markdown } = (await save).request().postDataJSON();
   expect(markdown).toContain(`![One](${url} "Caption")<!-- kh-image width=50% align=center caption=山上日出`);
+  expect(markdown).toContain("[[Photo guide]]");
   expect(markdown).not.toContain("[[East]]");
   await page.reload();
   await expect(label).toHaveText(text, { timeout: 15000 });
+  await expect(editor.locator("[data-kh-wiki-raw]")).toHaveCount(1);
   await expect(image).toHaveAttribute("alt", "One");
   await expect(image).toHaveAttribute("title", "Caption");
   const size = (await image.boundingBox())!;

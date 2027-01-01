@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { IMAGE_TYPES, type ImageDropPoint, type InsertImages } from "@/lib/note-images";
+import { IMAGE_TYPES, type ImageDropPoint, type ImageInsertion } from "@/lib/note-images";
 import { uploadImageFiles, uploadUnavailable, type ImageFailure, type UploadFile } from "./image-upload-batch";
 import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
@@ -30,10 +30,8 @@ const movingImageType = "application/x-kh-note-image";
 const copyImage = (event: DragEvent) => /Mac|iPhone|iPad/.test(navigator.platform) ? event.altKey : event.ctrlKey;
 
 const changed = "The insertion point changed. Insert the image again.";
-type Batch = {
+type Batch = ImageInsertion & {
   id: number;
-  insert: InsertImages;
-  lifetime: AbortController;
   inserted: number[];
   failures: ImageFailure[];
 };
@@ -137,13 +135,17 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     setIssues(Array.from(batches.current).flatMap(batch => batch.failures.map(failure => ({ batch, failure }))));
   }
 
-  function upload(files: File[], point?: ImageDropPoint, replacement?: InsertImages) {
+  function upload(files: File[], point?: ImageDropPoint, replacement?: ImageInsertion) {
+    if (replacement && (!replacement.insert.valid() || !enabled || active.current)) {
+      replacement.lifetime.abort();
+      return setError(changed);
+    }
     if (!files.length) return;
     if (!enabled) return setError(uploadUnavailable);
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
     if (source && !tools) return setError("Image tools are not ready. Please try again.");
-    const lifetime = new AbortController();
-    const insert = replacement ?? (source
+    const lifetime = replacement?.lifetime ?? new AbortController();
+    const insert = replacement?.insert ?? (source
       ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, lifetime.signal, point)
       : editor.current?.prepareImageInsertion(point, lifetime.signal));
     if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
@@ -154,7 +156,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
 
   function retry({ batch, failure }: FailedUpload, file = failure.file) {
     if (disabled || active.current || !batches.current.has(batch) || !batch.failures.includes(failure)) return;
-    if (batch.insert.valid && !batch.insert.valid()) {
+    if (!batch.insert.valid()) {
       batch.failures = [];
       updateIssues(batch);
       return setError(changed);
@@ -337,6 +339,6 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function onImageRejected() {
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
-  const replace = disabled || source ? undefined : (file: File, insert: InsertImages) => upload([file], undefined, insert);
+  const replace = disabled || source ? undefined : (file: File, target: ImageInsertion) => upload([file], undefined, target);
   return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace, choose: disabled || source ? undefined : choose };
 }

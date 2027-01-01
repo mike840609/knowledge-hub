@@ -9,7 +9,7 @@ import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { Input } from "@/components/ui/input";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { Tooltip, TooltipGroup } from "@/components/ui/tooltip";
-import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
+import { IMAGE_TYPES, type ImageInsertion } from "@/lib/note-images";
 import { imageLayoutValue, parseImageLayout, type ImageLayout } from "@/shared/markdown/image-layout";
 import { selectedImage } from "./image-insertion";
 import { ImagePreview } from "../markdown-image";
@@ -17,7 +17,7 @@ import { ImageCaptionPanel } from "./image-caption-panel";
 import { alignments, ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
 import { changeImage, currentImage, type ImageEdit, type ImageTarget } from "./image-target";
 
-export type ReplaceImage = (file: File, insert: InsertImages) => void;
+export type ReplaceImage = (file: File, replacement: ImageInsertion) => void;
 
 type ImageHandlers = {
   onReplace: ReplaceImage;
@@ -35,8 +35,21 @@ export function ImageActions({ target, onTargetChange, onReplace, editing, setEd
   // Closing the menu can put the pointer back over the paragraph. Keep
   // the file input mounted even if that dismisses the hover controls.
   const picker = useRef<HTMLInputElement>(null);
-  const replacement = useRef<InsertImages | null>(null);
+  const replacement = useRef<ImageInsertion | null>(null);
+  useLayoutEffect(() => {
+    const input = picker.current;
+    function cancel() {
+      replacement.current?.lifetime.abort();
+      replacement.current = null;
+    }
+    input?.addEventListener("cancel", cancel);
+    return () => {
+      input?.removeEventListener("cancel", cancel);
+      cancel();
+    };
+  }, []);
   function pick(image: ImageTarget) {
+    replacement.current?.lifetime.abort();
     replacement.current = image.prepareReplacement();
     picker.current?.click();
   }
@@ -44,9 +57,10 @@ export function ImageActions({ target, onTargetChange, onReplace, editing, setEd
     <input ref={picker} type="file" hidden accept={IMAGE_TYPES.join(",")} onChange={event => {
       const file = event.currentTarget.files?.[0];
       event.currentTarget.value = "";
-      const insert = replacement.current;
+      const pending = replacement.current;
       replacement.current = null;
-      if (file && insert) onReplace(file, insert);
+      if (file && pending) onReplace(file, pending);
+      else pending?.lifetime.abort();
     }} />
     {active && createPortal(
       <ImageControls hovered={active} onPick={pick} onTargetChange={onTargetChange} editing={editing?.kind} setEditing={setEditing} />,

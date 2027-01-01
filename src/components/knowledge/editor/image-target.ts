@@ -3,7 +3,7 @@ import type { Node as ProseNode } from "@milkdown/kit/prose/model";
 import { NodeSelection, Plugin, type Transaction } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
-import type { InsertImages } from "@/lib/note-images";
+import type { ImageInsertion, InsertImages } from "@/lib/note-images";
 import { selectedImage } from "./image-insertion";
 
 export type ImageTarget = {
@@ -11,7 +11,7 @@ export type ImageTarget = {
   view: EditorView;
   pos: number;
   node: ProseNode;
-  prepareReplacement: () => InsertImages;
+  prepareReplacement: () => ImageInsertion;
   selectionTarget: () => ImageTarget | null;
 };
 
@@ -44,7 +44,7 @@ export function imagePosition(view: EditorView, el: EventTarget | null) {
 /** One control for the whole editor. Never put a button inside an image's Markdown link
  * or turn a ProseMirror separator, diagram or code preview into an editable image. */
 export function imageActions(onTargetChange: (target: ImageTarget | null) => void, onEdit?: (edit: ImageEdit) => void) {
-  let pending: { pos: number; node: ProseNode } | null = null;
+  const pending = new Set<{ pos: number; node: ProseNode }>();
   // Text edits update the view on every keystroke. Notify React only when
   // there is an image to show or a previous target to clear.
   let hadTarget = false;
@@ -55,10 +55,12 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
   }
 
   function track(tr: Transaction) {
-    if (!pending || !tr.docChanged) return;
-    const mapped = tr.mapping.mapResult(pending.pos, 1);
-    if (mapped.deleted || tr.doc.nodeAt(mapped.pos) !== pending.node) pending = null;
-    else pending.pos = mapped.pos;
+    if (!tr.docChanged) return;
+    for (const anchor of pending) {
+      const mapped = tr.mapping.mapResult(anchor.pos, 1);
+      if (mapped.deleted || tr.doc.nodeAt(mapped.pos) !== anchor.node) pending.delete(anchor);
+      else anchor.pos = mapped.pos;
+    }
   }
 
   function target(view: EditorView, pos: number): ImageTarget | null {
@@ -69,17 +71,17 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
     return {
       view, pos, element, node,
       selectionTarget: () => selectedImage(view.state.selection) ? target(view, view.state.selection.from) : null,
-      prepareReplacement(): InsertImages {
-        // Follow changes before this occurrence, even if the same asset appears elsewhere.
+      prepareReplacement() {
+        // Each failed replacement remains retryable until this occurrence
+        // changes or its upload is dismissed, independently of later picks.
         const anchor = { pos, node };
-        pending = anchor;
-        const replace: InsertImages = images => {
-          if (pending !== anchor) return false;
-          pending = null;
-          return images.length === 1 && changeImage(view, anchor.pos, node, { src: images[0].url });
-        };
-        replace.valid = () => pending === anchor && currentImage(view, anchor.pos, node);
-        return replace;
+        const lifetime = new AbortController();
+        pending.add(anchor);
+        lifetime.signal.addEventListener("abort", () => pending.delete(anchor), { once: true });
+        const insert: InsertImages = images => pending.delete(anchor) && images.length === 1 &&
+          changeImage(view, anchor.pos, node, { src: images[0].url });
+        insert.valid = () => pending.has(anchor) && currentImage(view, anchor.pos, node);
+        return { insert, lifetime };
       },
     };
   }
@@ -124,7 +126,7 @@ export function imageActions(onTargetChange: (target: ImageTarget | null) => voi
           if (doc === previous.doc && selection.eq(previous.selection)) return;
           show(selectedImage(selection) ? target(view, selection.from) : null);
         },
-        destroy() { pending = null; },
+        destroy() { pending.clear(); },
       };
     },
   }));

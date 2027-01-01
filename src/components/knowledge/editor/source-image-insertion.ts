@@ -277,6 +277,17 @@ export function prepareSourceInsertion(
     previous = value;
   }, { signal });
 
+  // setRangeText does not emit input. An upload in another part of this
+  // same field must also move the anchors of batches still awaiting retry.
+  field.addEventListener("kh:image-inserted", event => {
+    if (position === null || !(event instanceof CustomEvent) || previous !== event.detail?.before) return;
+    const { start } = event.detail;
+    const value = field.value;
+    if (start < position || (start === position && inserted.length)) position += value.length - previous.length;
+    previous = value;
+    edited = true;
+  }, { signal });
+
   const valid = () => !signal.aborted && field.isConnected && !field.hidden && !field.disabled &&
     position !== null && field.value === previous && previous.startsWith(inserted.join(""), position);
 
@@ -289,10 +300,11 @@ export function prepareSourceInsertion(
     // Keep the batch in the same heading, list item or table cell as the caret.
     const snippets = images.map(({ url, alt }) => "![" + alt + "](" + url + ")");
     const atCaret = field.selectionStart === start && field.selectionEnd === start;
+    const before = previous;
     field.setRangeText(snippets.join(""), start, start, atCaret ? "end" : "preserve");
     previous = field.value;
     inserted.splice(index, 0, ...snippets);
-    // setRangeText does not emit input. Prepare the next drag just as for typing.
+    field.dispatchEvent(new CustomEvent("kh:image-inserted", { detail: { start, before } }));
     if (contexts.has(field)) contextFor(field);
     change(field.value);
     return true;
