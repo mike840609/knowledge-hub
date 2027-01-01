@@ -237,15 +237,19 @@ test("a portrait scrolls under the pinned toolbar without taking over its action
 
 test("horizontal scrolling hides actions outside the table's visible area", async ({ page, baseURL }) => {
   const { images, editor } = await openNote(page, baseURL!, {
-    content: (first, second) => "| Photo | Detail |\n| --- | --- |\n| " + first + " | " + "w".repeat(150) + " |\n\n" + second,
+    // Each text cell is capped at the prose measure. Make the table wide
+    // enough for the first column to scroll completely out of view.
+    content: (first, second) => "| Photo | Detail | Notes |\n| --- | --- | --- |\n| " + first + " | " + "w".repeat(150) + " | " + "n".repeat(150) + " |\n\n" + second,
   });
   await images.first().click();
   const table = editor.locator(".kh-editor-table");
   await expect(actions(page)).toBeVisible();
-  await table.evaluate(el => {
+  const offscreen = await table.evaluate(el => {
     const image = el.querySelector("img[data-kh-src]")!;
-    el.scrollLeft = image.getBoundingClientRect().right - el.getBoundingClientRect().left + 4;
+    el.scrollLeft = el.scrollWidth;
+    return image.getBoundingClientRect().right <= el.getBoundingClientRect().left;
   });
+  expect(offscreen).toBe(true);
   await expect(page.locator("[data-image-actions]")).toBeHidden();
   await table.evaluate(el => { el.scrollLeft = 0; });
   await expect(actions(page)).toBeVisible();
@@ -286,6 +290,30 @@ test("a small icon can be selected or resized from either side", async ({ page, 
   await startDrag(page, first, "right", (await measure(first)).column / 2);
   await page.mouse.up();
   await expect(first).toHaveAttribute("data-kh-layout", /width=5\d% align=left/);
+});
+
+test("a wide table keeps its text and untouched image measure before and after a drag preview", async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { images, editor } = await openNote(page, baseURL!, {
+    data: await png(900, 120),
+    content: (first, second) => "| Photo |\n| --- |\n| " + first + " |\n| Description |\n\n" + second,
+  });
+  const image = images.first();
+  await expect(image).toHaveJSProperty("naturalWidth", 900);
+  const cellWidth = await image.evaluate(el => {
+    const cell = el.closest("td")!;
+    const style = getComputedStyle(cell);
+    return cell.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  });
+  expect(cellWidth).toBeGreaterThan(640);
+  await expect.poll(async () => (await image.boundingBox())?.width).toBeCloseTo(640, 0);
+  await startDrag(page, image, "right", cellWidth / 2 - 640);
+  await expect.poll(() => measure(image)).toMatchObject({ width: 50, column: expect.closeTo(cellWidth, 0) });
+  await expect(editor.locator("td p").filter({ hasText: "Description" })).toHaveCSS("max-width", "640px");
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect.poll(async () => (await image.boundingBox())?.width).toBeCloseTo(640, 0);
+  await expect(image).not.toHaveAttribute("data-kh-layout");
 });
 
 test("an image in a wide table uses the whole cell for layout in the editor and reader", async ({ page, baseURL }) => {

@@ -14,7 +14,8 @@ type LayoutProps = {
 function columnWidth(element: HTMLImageElement) {
   // Marks and links can be inline wrappers. Percentages refer to the
   // content box of the surrounding paragraph, list item or table cell.
-  const block = element.closest<HTMLElement>("p, h1, h2, h3, h4, h5, h6, li, td, th, blockquote, .ProseMirror");
+  // The cell's paragraph can still have the reading width until the first preview.
+  const block = element.closest("td, th") ?? element.closest<HTMLElement>("p, h1, h2, h3, h4, h5, h6, li, blockquote, .ProseMirror");
   if (!block) return 0;
   const style = getComputedStyle(block);
   return block.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
@@ -29,8 +30,14 @@ function bounded(value: number) {
 function preview(element: HTMLImageElement) {
   const { display, width, marginLeft, marginRight } = element.style;
   return {
-    show: (layout: ImageLayout) => Object.assign(element.style, imageLayoutStyle(layout)),
-    restore: () => { Object.assign(element.style, { display, width, marginLeft, marginRight }); },
+    show: (layout: ImageLayout) => {
+      element.toggleAttribute("data-kh-image-preview", true);
+      Object.assign(element.style, imageLayoutStyle(layout));
+    },
+    restore: () => {
+      element.removeAttribute("data-kh-image-preview");
+      Object.assign(element.style, { display, width, marginLeft, marginRight });
+    },
   };
 }
 

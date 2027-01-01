@@ -1556,9 +1556,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   color: var(--kh-text-secondary);
   font-weight: 500;
 }
-/* ProseMirror wraps cell contents in paragraphs. The reader renders them
-   inline. Both use the entire cell as the containing block for an image. */
-.kh-markdown-table :is(th, td) > p { margin: 0; max-width: none; }
+/* ProseMirror wraps cell contents in paragraphs. Only a laid-out image or
+   its preview uses the entire cell, as in the reader. Other paragraphs
+   retain the document's normal reading width. */
+.kh-markdown-table :is(th, td) > p { margin: 0; }
+.kh-markdown-table :is(th, td) > p:has(img[data-kh-layout], img[data-kh-image-preview]) { max-width: none; }
 
 /* Override the action button's inline-flex while its image is offscreen. */
 [data-image-actions][hidden] { display: none; }
