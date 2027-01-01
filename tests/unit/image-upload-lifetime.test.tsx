@@ -13,12 +13,12 @@ it("keeps retry targets across a new notification callback, then releases them o
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);
   const released = vi.fn();
-  const editor = {
+  const editor: Pick<MarkdownEditor, "prepareImageInsertion"> = {
     prepareImageInsertion(_point, signal) {
       signal!.addEventListener("abort", released);
       return Object.assign(() => true, { valid: () => true });
     },
-  } satisfies Pick<MarkdownEditor, "prepareImageInsertion">;
+  };
   function Note({ id }: { id: string }) {
     const upload = useImageUpload({
       workspaceId: "workspace", documentId: id, enabled: true, source: false,
