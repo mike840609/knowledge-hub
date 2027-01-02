@@ -1,5 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
+import { StatusIcon } from "@/components/ui/status";
 import { Button } from "@/components/ui/button";
 import { ImportDiagnosticMessage } from "./import-diagnostic-message";
 import type { ImportPreview } from "@/modules/sources/application/reconcile-import-snapshot";
@@ -42,10 +43,11 @@ export function ImportWarningSummary({ preview }: { preview: ImportPreview }): R
       {warnings.length > 0 ? (
         <section
           aria-labelledby="import-warnings-heading"
-          className="rounded-md border border-kh-warning/40 bg-kh-bg p-4"
+          className="rounded-md border border-kh-warning-border bg-kh-warning-bg p-4"
         >
-          <h2 id="import-warnings-heading" className="text-body font-medium text-kh-warning">
-            Warnings ({warnings.length}) — review, then Apply may proceed
+          <h2 id="import-warnings-heading" className="flex items-center gap-2 text-body font-medium text-kh-warning">
+            <StatusIcon kind="pending" />
+            Warnings ({warnings.length}) — these do not block import
           </h2>
           <ul className="mt-2 list-disc pl-5 text-body text-kh-text">
             {warnings.slice(0, visibleWarnings).map((diagnostic, index) => (

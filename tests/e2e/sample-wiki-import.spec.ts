@@ -9,6 +9,8 @@ const ROUND_TRIP = { timeout: 15_000 };
 const SAMPLES = [
   {
     button: "English",
+    listTitle: "Expense rules",
+    firstHeading: "Expense policy (draft)",
     sourceName: "Sample wiki",
     indexTitle: "Team handbook",
     indexLink: "handbook/onboarding",
@@ -19,6 +21,8 @@ const SAMPLES = [
   },
   {
     button: "繁體中文",
+    listTitle: "報帳規則",
+    firstHeading: "報帳政策（草稿）",
     sourceName: "範例知識庫",
     indexTitle: "團隊手冊",
     indexLink: "handbook/onboarding",
@@ -50,6 +54,27 @@ for (const sample of SAMPLES) {
     await expect(warnings).toContainText("handbook/title-mismatch.md");
     await expect(warnings).toContainText("frontmatter.title differs from the first H1");
 
+    const outcome = warnings.getByText(`The list uses “${sample.listTitle}”. The document keeps the heading “${sample.firstHeading}”.`);
+    await expect(outcome).toBeVisible();
+    await expect(page.getByText("No documents will be archived.")).toBeVisible();
+    const original = page.viewportSize()!;
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(outcome).toBeInViewport({ ratio: 1 });
+      // Viewport intersection alone cannot detect text covered by the sticky Apply footer.
+      await expect.poll(() => outcome.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(rect.left + 1, rect.bottom - 1));
+      })).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await page.setViewportSize(original);
+    await warnings.getByText("Technical details").click();
+    await expect(warnings.getByText("TITLE_CONFLICT", { exact: true })).toBeVisible();
+    await expect(warnings.getByText(/frontmatter.title differs from the first H1/)).toBeVisible();
+    await page.getByText(/^Scan details/).click();
+    await expect(page.getByRole("region", { name: "Folder scope" })).toBeVisible();
+
     // Apply, then read the source this run created (by id, not an assumed-empty workspace).
     await page.getByRole("button", { name: "Apply changes" }).click();
     await expect(page).toHaveURL(/\/runs\//, ROUND_TRIP);
@@ -78,6 +103,10 @@ for (const sample of SAMPLES) {
     await article.getByRole("link", { name: sample.anchorLink, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: sample.anchorTargetTitle, exact: true })).toBeVisible(ROUND_TRIP);
     await expect.poll(() => decodeURIComponent(new URL(page.url()).hash)).toBe(sample.anchorHash);
+
+    // The applied source must match the two titles promised in Preview.
+    await tree.getByRole("treeitem", { name: sample.listTitle, exact: true }).locator("a").first().click();
+    await expect(content.getByRole("heading", { level: 1, name: sample.firstHeading, exact: true })).toBeVisible(ROUND_TRIP);
   });
 }
 

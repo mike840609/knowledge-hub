@@ -101,3 +101,102 @@ describe("a source of the same name", () => {
     expect((await resolveImportPreviewNames(failing as never, preview())).sameNameSource).toBeUndefined();
   });
 });
+
+describe("what the preview puts ahead of scan details", () => {
+  const scan = { paths: [], previousPaths: [], excludedCount: 0 };
+  const safety = { previousDocuments: 0, incomingDocuments: 1, matchedDocuments: 0, archivedDocuments: 0, archiveRatio: 0, highRisk: false, reasons: [] };
+  const path = "handbook/expenses.md";
+  const conflict = {
+    code: "TITLE_CONFLICT", severity: "WARNING" as const, sourcePath: path,
+    message: "frontmatter.title differs from the first H1",
+    details: { frontmatterTitle: "報帳規則", h1: "報帳政策（草稿）" },
+  };
+  const change = { kind: "DOCUMENT" as const, sourcePath: path, previousPath: null, labels: [], diagnostics: [conflict] };
+
+  it("explains both titles before the optional scan details without losing the original diagnostic", async () => {
+    const base = preview();
+    await show({ ...base, summary: { ...base.summary, warnings: 1 }, safety, importScope: scan, changes: [change] });
+    const warnings = host.querySelector('[aria-labelledby="import-warnings-heading"]')!;
+    const details = host.querySelector('[aria-label="Folder scope"]')!.closest("details");
+    expect(details?.open).toBe(false);
+    expect(warnings.compareDocumentPosition(details!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...warnings.querySelectorAll("bdi")].map(title => title.textContent)).toEqual(["報帳規則", "報帳政策（草稿）"]);
+    expect(warnings.querySelector("bdi")!.closest("details")).toBeNull();
+    expect(warnings.textContent).toContain("do not block import");
+    expect(warnings.querySelector("details")?.textContent).toContain(conflict.message);
+    expect(warnings.querySelector("details")?.textContent).toContain("TITLE_CONFLICT");
+    expect(host.textContent).toContain("No documents will be archived.");
+    expect(apply().disabled).toBe(false);
+  });
+
+  it("keeps changed exclusions visible and never invites Apply over a blocker", async () => {
+    const blocker = { code: "DUPLICATE_PATH", message: "Duplicate path", severity: "BLOCKING" as const, sourcePath: path };
+    await show(preview({
+      safety, importScope: { ...scan, paths: ["private"], previousPaths: ["old-path"] },
+      summary: { ...preview().summary, warnings: 1, blockers: 1 },
+      hasBlockers: true, changes: [{ ...change, diagnostics: [blocker, { ...conflict, details: undefined }] }],
+    }));
+    const scope = host.querySelector('[aria-label="Import scope"]')!;
+    expect(scope.textContent).toContain("Exclusion rules changed");
+    expect(scope.textContent).toContain("private");
+    expect(scope.textContent).toContain("old-path");
+    expect(scope.closest("details:not([open])")).toBeNull();
+    const blockers = host.querySelector('[aria-labelledby="import-blockers-heading"]')!;
+    expect(scope.compareDocumentPosition(blockers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(blockers.closest("details")).toBeNull();
+    expect(blockers.textContent).toContain("Duplicate path");
+    expect(host.querySelector('[aria-labelledby="import-warnings-heading"]')?.textContent).toContain(conflict.message);
+    expect(host.textContent).not.toContain("No documents will be archived.");
+    expect(host.textContent).not.toContain("Apply may proceed");
+    expect(apply().disabled).toBe(true);
+  });
+
+  it("separates paths containing commas and only asks for archive review when documents will be archived", async () => {
+    const base = preview({ safety, importScope: { ...scan, paths: ["sales, 2026"], previousPaths: ["sales", "2026"] } });
+    await show(base);
+    const scope = host.querySelector('[aria-label="Import scope"]')!;
+    expect(scope.querySelectorAll('[aria-label="Excluded paths"] li')).toHaveLength(1);
+    expect(scope.querySelectorAll('[aria-label="Previously"] li')).toHaveLength(2);
+    expect(scope.textContent).not.toContain("Review archived documents");
+    await show({ ...base, summary: { ...base.summary, documents: { ...documents, archived: 1 } } });
+    expect(scope.textContent).toContain("Review archived documents");
+  });
+
+  it("does not warn when the same rules have only been reordered", async () => {
+    await show(preview({ safety, importScope: { ...scan, paths: ["private", "drafts"], previousPaths: ["drafts", "private"] } }));
+    expect(host.textContent).not.toContain("Exclusion rules changed");
+    expect(host.querySelector('[aria-label="Excluded paths"]')!.closest("details")?.open).toBe(false);
+  });
+
+  it("keeps the archive warning and confirmation outside collapsed details", async () => {
+    const base = preview();
+    await show({
+      ...base, sourceName: "Handbook", sourceId: "s1", basedOnVersion: 4,
+      safety: { ...safety, previousDocuments: 4, archivedDocuments: 4, archiveRatio: 1, highRisk: true },
+      summary: { ...base.summary, documents: { ...documents, archived: 4 } },
+      importScope: { ...scan, excludedCount: 2 },
+    });
+    const risk = host.querySelector('[aria-label="Folder scope"]')!;
+    expect(risk.closest("details")).toBeNull();
+    expect(risk.textContent).toContain("Archive 4 (100%)");
+    expect(host.querySelector("summary")?.textContent).toContain("2 files excluded");
+    expect(host.querySelector('[aria-label="Confirm source name"]')!.closest("details")).toBeNull();
+    expect(host.textContent).not.toContain("No documents will be archived.");
+    expect(apply().disabled).toBe(true);
+  });
+
+  it("keeps empty groups compact and names a new source once if its name is missing", async () => {
+    await show(preview({ proposedSourceName: null, safety }));
+    const summary = host.querySelector('[aria-labelledby="import-summary-heading"]')!;
+    expect(summary.textContent?.match(/New source/g)).toHaveLength(1);
+    expect(summary.textContent).toContain("1 added");
+    expect(summary.textContent).not.toContain("0 added");
+    expect(host.querySelector('[aria-label="Updated"] button')?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it.each(["STALE", "APPLIED", "expired"] as const)("does not invite applying a %s preview", async state => {
+    await show(preview({ safety, ...(state === "expired" ? { expired: true } : { state }) }));
+    expect(apply().disabled).toBe(true);
+    expect(host.textContent).not.toContain("No documents will be archived.");
+  });
+});
