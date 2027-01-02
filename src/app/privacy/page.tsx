@@ -37,14 +37,14 @@ export default async function PrivacyPage({ searchParams }: { searchParams: Prom
   const zh = (await searchParams).lang === "zh-TW";
   const sections = zh ? chinese : english;
   return (
-    <main lang={zh ? "zh-Hant" : "en"} className="mx-auto min-h-dvh w-full max-w-2xl px-5 py-8 text-kh-text sm:py-12">
-      <nav className="mb-8 flex items-center justify-between gap-3 text-body">
+    <main lang={zh ? "zh-Hant" : "en"} className="mx-auto min-h-dvh w-full max-w-measure px-5 py-6 text-kh-text">
+      <nav className="mb-6 flex items-center justify-between gap-3 text-body">
         <Link href="/" prefetch={false} className={link}>Knowledge Hub</Link>
         <a href={zh ? "/privacy" : "/privacy?lang=zh-TW"} hrefLang={zh ? "en" : "zh-TW"} className={link}>{zh ? "English" : "繁體中文"}</a>
       </nav>
       <h1 className="text-display font-semibold">{zh ? "隱私與資料" : "Privacy and data"}</h1>
       <p className="mt-2 text-body text-kh-text-muted">{zh ? "更新於 2027 年 1 月 2 日" : "Updated January 2, 2027"}</p>
-      <div className="mt-7 space-y-7 text-body leading-6">
+      <div className="mt-6 space-y-6 text-body leading-6">
         {sections.map(([title, ...paragraphs]) => (
           <section key={title} className="space-y-2">
             <h2 className="text-title font-semibold">{title}</h2>

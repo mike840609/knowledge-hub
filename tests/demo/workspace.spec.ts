@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { STORAGE_KEY } from "../../src/app/demo/workspace";
+import { placeCaretAtEnd } from "../e2e/fixtures/editor-caret";
 
 const blocks = (page: Page) => page.getByLabel("Content", { exact: true });
 const source = (page: Page) => page.getByLabel("Markdown", { exact: true });
@@ -191,13 +192,11 @@ test("editing stays local even with app URLs, images, unmatched page names and f
   const editor = blocks(page);
   await expect(editor).toContainText("private");
   await expect(editor.locator("a[href], img[src]")).toHaveCount(0);
-  await editor.press("Control+Home");
-  await editor.press("ArrowRight");
+  await editor.getByText("private", { exact: true }).click();
   await expect(page.getByRole("group", { name: "Link", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Open link" })).toHaveCount(0);
   await editor.press("Escape");
-  await editor.getByText("Start here", { exact: true }).click();
-  await editor.press("End");
+  await placeCaretAtEnd(editor.getByText("Start here", { exact: true }));
   await editor.press("Enter");
   await page.keyboard.type("[[Missing note");
   await expect(page.locator("p").filter({ hasText: "No matching documents." })).toBeVisible();
