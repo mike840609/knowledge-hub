@@ -18,6 +18,9 @@ const markdownToggle = (page: Page) => page.getByRole("button", { name: /^Markdo
 const actions = (page: Page) => page.locator("main").getByRole("button", { name: "Document actions", exact: true });
 const exported = async (page: Page, documentId: string) => (await page.request.get(`/api/documents/${documentId}/export`)).text();
 
+/** ProseMirror puts its own selection back just after it gets the focus, and reads one that a key moved a moment later. */
+const settled = (page: Page) => page.waitForTimeout(150);
+
 async function openNote(page: Page, markdown: string) {
   const workspaceId = await personalWorkspaceId(page);
   const response = await page.request.post(`/api/workspaces/${workspaceId}/documents`, { data: { title: `Uploads ${Date.now()}`, markdown } });
@@ -27,7 +30,9 @@ async function openNote(page: Page, markdown: string) {
   const surface = editable(page);
   await expect(surface).toBeEditable(ROUND_TRIP);
   await surface.click();
+  await settled(page);
   await surface.press("ControlOrMeta+End");
+  await settled(page);
   return { surface, documentId: created.documentId };
 }
 
@@ -256,7 +261,7 @@ test("a card in a table cell leaves the table's controls around the table", asyn
   const { surface } = await openNote(page, "| Place | Notes |\n| --- | --- |\n| Harbour | Start |\n");
   await heldUploads(page);
   await surface.getByText("Start", { exact: true }).click();
-  await page.keyboard.press("End");
+  await settled(page);
   await choose(page, ["One.png"]);
   await expect(card(surface, "One.png")).toContainText("Uploading");
   const box = async (locator: Locator) => (await locator.boundingBox())!;
@@ -299,6 +304,7 @@ test.describe("on a phone", () => {
     const { surface, documentId } = await openNote(page, "Before after");
     await page.keyboard.press("Home");
     for (let step = 0; step < "Before".length; step++) await page.keyboard.press("ArrowRight");
+    await settled(page);
     const bar = page.getByRole("toolbar", { name: "Text formatting" });
     const picker = page.waitForEvent("filechooser");
     await bar.getByRole("button", { name: "Insert image" }).tap();
