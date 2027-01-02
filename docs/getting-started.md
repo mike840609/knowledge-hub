@@ -53,11 +53,13 @@ Run `make check-project` after installing dependencies. CI checks the Dev Contai
 
 ## Your first workflow
 
-1. Choose **Create document** to write a note, or **Import folder** to bring in a Markdown folder. The import page links to the folder format guide and offers **Try with a sample wiki**, which imports a ready-made folder (English or Traditional Chinese, from `public/sample-wiki/`) through the normal Preview → Apply flow.
+1. On an empty Home, choose **Create document** to write a note you can edit here, **Import a folder** to bring in local Markdown files, or **Try a sample wiki** to choose a ready-made handbook in English or Traditional Chinese. Folder imports, including the sample, are read-only in the Hub.
 2. For imports, review additions, updates, archives, and diagnostics in Preview before applying.
 3. Use `[[Document title]]` in editable notes to link documents, then choose **Knowledge ▾ → Graph** in the expanded sidebar to explore relationships.
 4. Save a note before creating a read-only share link or downloading its Markdown.
 5. When your local source changes, select the folder again and follow Preview → Apply.
+
+Once you have a document, Home suggests the next step above Drafts and Recent. Select the progress count to review all four steps. **Hide guidance** saves your choice. To bring the guide back, open **Home actions → Show getting started guide**.
 
 ### User guide
 

@@ -360,6 +360,7 @@ export function QuickSearch({
         }
         const result = await response.json() as QuickResponse;
         if (controller.signal.aborted) return;
+        if (!result.timedOut) window.dispatchEvent(new CustomEvent("kh:quick-search-complete", { detail: workspaceId }));
         setAnsweredQuery(trimmed);
         setHits(prioritizePaletteHits(result.hits, ranking.current));
         setMessage(result.tooLong ? "Use at most 200 characters." : result.timedOut ? "Search timed out. Try a shorter query." : "");

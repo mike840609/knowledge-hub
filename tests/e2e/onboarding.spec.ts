@@ -10,27 +10,30 @@ test("first folder guidance persists dismissal and rejects invalid or inaccessib
   expect((await request.put(endpoint, { data: { value: { schemaVersion: 1, dismissed: false }, version: initial.version } })).ok()).toBe(true);
   await page.goto(`/w/${ws}/home`);
   const guide = page.locator("#kh-workspace-main").getByRole("region", { name: "Get started", exact: true });
-  // The full suite shares this workspace: earlier tests may already have imported folders.
-  const emptyFolders = await guide.getByText("Import a Markdown folder to bring your knowledge into My Space.", { exact: false }).isVisible();
   await expect(guide).toBeVisible();
-  if (emptyFolders) await expect(guide.getByRole("link", { name: "Import a folder", exact: true })).toBeVisible();
+  await expect(guide.getByRole("list")).toBeHidden();
   const snapshot = await stageReadingFolder(request, { workspaceId: ws, sourceName: "Onboarding folder", fixture: "reading-flow-v1" });
   await page.goto(`/w/${ws}/sources/imports/${snapshot}`);
   await page.getByRole("button", { name: "Apply changes" }).click();
   await expect(page).toHaveURL(/\/runs\/[0-9a-f-]+$/);
   await page.goto(`/w/${ws}/home`);
   await expect(guide).toBeVisible();
+  // This account may already have completed the next step in another workflow.
+  await guide.locator("summary").click();
   await expect(guide.getByRole("link", { name: "Read your first document" })).toBeVisible();
   await guide.getByRole("link", { name: "Prepare AI context" }).click();
   await expect(page).toHaveURL(/\/agent-context$/);
   await page.goto(`/w/${ws}/home`); await expect(guide).toBeVisible();
   const output = process.env.KM_ONBOARDING_SCREENSHOTS ?? comparisonDir("mvp-onboarding");
   await mkdir(output, { recursive: true });
+  await guide.locator("summary").click();
   await expect(guide.locator("[data-illustration]")).toHaveCount(4);
   await expect(guide.locator('[data-illustration="start"]')).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.screenshot({ path: `${output}/desktop.png`, fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(guide.getByRole("listitem")).toHaveCount(4);
+  await expect(guide.locator('[data-illustration="start"]')).toBeHidden();
   await page.screenshot({ path: `${output}/mobile.png`, fullPage: false });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.setViewportSize({ width: 1440, height: 1000 });

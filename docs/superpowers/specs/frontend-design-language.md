@@ -1877,6 +1877,32 @@ them, it is the one muted line "No documents yet": a choice is offered once per
 screen. Past the first document the explorer keeps importing one click away, as
 an icon in its header.
 
+### Getting started on Home
+
+In an empty My Space the guide puts **Create document**, **Import a folder**
+and **Try a sample wiki** together. The first is the usual Create document
+action (`C`), with one line about editing here. Folder imports are read-only
+here. The sample opens the import page at the language choice and uses the
+same Preview and Apply flow. The guide uses the registry's empty actions for
+availability and addresses. It names the two ways to import separately so a
+reader can start without supplying files.
+
+Once there is work to resume, Create document sits beside search. The guide
+shows the next unfinished step and a disclosure with the saved count.
+A draft or empty document can be resumed before it earns a step. Prefer
+editable work. If only a read-only draft is available, **Recover draft**
+opens its recovery page. A long Drafts list scrolls within 13rem so Recent
+stays in view. It includes every draft in the usual order, including drafts
+of archived documents. In a single column, populated Favorites follow
+Recent, ahead of Discussions. Quick search updates progress on Home as soon
+as the first successful query returns. Completing the guide closes the
+disclosure once. The completed count and Hide share a single line. Open the disclosure or choose
+**Show getting started guide** in Home actions to see all four steps and
+their illustrations. A narrow pane uses a text checklist. Only **Hide
+guidance** saves a dismissal. This updates the first step in
+`2026-12-27-page-homes-design.md` §3 and the guide layout in
+`2026-12-29-desktop-performance-design.md`.
+
 ### One loading idiom, one message shape
 
 A region that is loading shows a skeleton shaped like what is being fetched,

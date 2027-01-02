@@ -53,11 +53,13 @@ pnpm run dev
 
 ## 第一次使用
 
-1. 選擇 **Create document** 建立筆記，或 **Import folder** 匯入 Markdown 資料夾。匯入頁面附有資料夾格式指南，也提供 **Try with a sample wiki**：可匯入一份現成的資料夾（英文或繁體中文，位於 `public/sample-wiki/`），並走一般的 Preview → Apply 流程。
+1. 在空白的 Home 選擇 **Create document**，撰寫可在 Hub 編輯的筆記。也可以選擇 **Import a folder** 匯入本機 Markdown 資料夾，或按 **Try a sample wiki** 試用英文或繁體中文的範例手冊。匯入的資料夾（含範例）在 Hub 中皆為唯讀。
 2. 匯入時檢查 Preview 的新增、更新、封存與診斷，再套用變更。
 3. 在可編輯的筆記中使用 `[[文件標題]]` 連結其他文件，再從展開側欄選擇 **Knowledge ▾ → Graph** 查看關係。
 4. 儲存筆記後才能建立唯讀分享連結或下載 Markdown。
 5. 本機來源有變動時，重新選取資料夾並走 Preview → Apply 流程。
+
+有了文件後，Home 會在 Drafts 和 Recent 上方提示下一步。點選進度即可查看全部四個步驟。按 **Hide guidance** 隱藏指南後，系統會記住選擇。若要重新開啟，請選擇 **Home actions → Show getting started guide**。
 
 ### 使用者操作手冊
 

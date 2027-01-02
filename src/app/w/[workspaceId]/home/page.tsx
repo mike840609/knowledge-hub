@@ -8,7 +8,6 @@ import { documentsForHome } from "@/lib/home-continue";
 import { applicationServices } from "@/server/composition";
 import { PersonalHome } from "@/components/knowledge/personal-home";
 import { notFound } from "next/navigation";
-import { FirstUseGuidance } from "@/components/knowledge/first-use-guidance";
 import { getHomeOnboardingState } from "@/server/onboarding-state";
 import { unreadHomeNotices } from "@/server/home-notices";
 import { latestHomeTasks } from "@/server/home-tasks";
@@ -51,21 +50,15 @@ export default async function PersonalHomePage({ params }: { params: Promise<{ w
   const profile = hasContent ? null : await s.personalProfile.get(caller, workspaceId);
   const onboarding = await getHomeOnboardingState(s.personalPreferences, caller, workspaceId,
     hasContent || Boolean(profile && (profile.counts.archived > 0 || profile.sync.pending > 0)), enrolment);
-  const guidance = (
-    <FirstUseGuidance
-      key={onboarding.version}
-      workspaceId={workspaceId}
-      initial={onboarding}
-      imported={folderIds.size > 0}
-      progress={progress}
-      firstDocumentHref={firstReadableDocument ? documentPath(workspaceId, firstReadableDocument.sourceId, firstReadableDocument.documentId) : undefined}
-    />
-  );
   const sourceNames = new Map(folderModel?.items.map(item => [item.source.id, item.source.name]) ?? []);
   return (
     <PersonalHome
-      guidanceDismissed={onboarding.value.dismissed}
-      slots={{ guidance }}
+      guidance={{
+        initial: onboarding,
+        imported: folderIds.size > 0,
+        progress,
+        firstDocumentHref: firstReadableDocument ? documentPath(workspaceId, firstReadableDocument.sourceId, firstReadableDocument.documentId) : undefined,
+      }}
       workspaceId={workspaceId}
       documents={homeDocuments.map(doc => ({ ...doc, sourceName: sourceNames.get(doc.sourceId) }))}
       drafts={drafts}

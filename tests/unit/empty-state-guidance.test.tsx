@@ -80,39 +80,73 @@ describe("contextual empty-state recovery", () => {
 
 describe("first-use guidance counts any first document", () => {
   const guide = (props: { imported?: boolean; firstDocumentHref?: string; progress?: Partial<Record<"read" | "search" | "context", boolean>> }) => renderToStaticMarkup(
-    <FirstUseGuidance workspaceId="ws" initial={{ value: { schemaVersion: 1, dismissed: false }, version: 0 }} imported={props.imported ?? false} firstDocumentHref={props.firstDocumentHref}
+    <FirstUseGuidance workspaceId="ws" expanded={false} onToggle={() => {}} onDismiss={() => {}} initial={{ value: { schemaVersion: 1, dismissed: false }, version: 0 }} imported={props.imported ?? false} firstDocumentHref={props.firstDocumentHref}
       progress={{ read: false, search: false, context: false, ...props.progress }} />);
-  it("offers a reader with nothing yet both ways in, never the page the guide is on", () => {
+  it("offers direct writing, import and sample actions before the optional checklist", () => {
     const html = guide({});
+    const start = html.slice(0, html.indexOf("<details"));
+    expect(start).toContain("Add your first document");
+    expect(start).toContain('href="/w/ws/knowledge/new"');
+    expect(start).toContain('aria-keyshortcuts="C"');
+    expect(start).toContain("Create document");
+    expect(start).toContain("Write a new note");
+    expect(start).toContain("Read-only here");
+    expect(start).toContain('href="/w/ws/sources/import"');
+    expect(start).toContain('href="/w/ws/sources/import#sample-wiki"');
+    expect(start).toContain("Try a sample wiki");
+    expect(start).not.toContain('href="/w/ws/knowledge"');
+    expect(start).not.toContain("data-illustration");
     expect(html).toContain("0 of 4 steps complete");
-    // Neither way in is presented as the only one, and the first step's drawing shows both.
-    expect(html).toContain("Start your knowledge workspace");
-    expect(html).toContain('data-illustration="start"');
-    expect(html).toContain('href="/w/ws/sources/import">Import a folder</a>, or <a');
-    expect(html).toContain('href="/w/ws/knowledge/new">write one here</a>.');
-    expect(html).not.toMatch(/from your folder|source of truth/);
-    expect(html).not.toContain('href="/w/ws/knowledge"');
-    expect(html).toContain("To do: </span></span><span>Add your first document</span>");
+    expect(html).not.toMatch(/<details[^>]* open/);
   });
-  it("completes the first step for a note-first reader, who never imports", () => {
+
+  it("keeps both ways to import behind the same confirmed workspace capability", () => {
+    auth.canImport = false;
+    expect(guide({})).not.toContain("/sources/import");
+    expect(guide({})).toContain("/knowledge/new");
+    auth.canImport = true;
+    auth.canWrite = false;
+    expect(guide({})).not.toContain("/knowledge/new");
+    expect(guide({})).toContain("/sources/import#sample-wiki");
+    auth.confirmed = false;
+    expect(guide({})).not.toMatch(/sources\/import|knowledge\/new/);
+    auth.confirmed = true;
+    auth.workspaceId = "another";
+    expect(guide({})).not.toMatch(/sources\/import|knowledge\/new/);
+  });
+
+  it("counts a written document and points to it before offering search or context", () => {
     const html = guide({ firstDocumentHref: "/w/ws/knowledge/notes/doc" });
     expect(html).toContain("1 of 4 steps complete");
     expect(html).toContain("Completed: </span></span><span>Add your first document</span>");
-    expect(html).toContain("Get started with your documents");
-    expect(html).toContain('href="/w/ws/knowledge/notes/doc"');
+    const compact = html.slice(0, html.indexOf("<details"));
+    expect(compact).toContain('href="/w/ws/knowledge/notes/doc"');
+    expect(compact).not.toMatch(/sources\/import|knowledge\/new|ws\/search|ws\/agent-context/);
     expect(html).toContain('href="/w/ws/search"');
     expect(html).toContain('href="/w/ws/agent-context"');
   });
-  it("completes the first step for an importer, and tells only an importer where its files change", () => {
+
+  it("offers the sources page after an import with no readable document", () => {
     const html = guide({ imported: true });
-    expect(html).toContain("Your local folder is the source of truth: edit files there, then import again.");
     expect(html).toContain("1 of 4 steps complete");
-    expect(html).toContain("Completed: </span></span><span>Add your first document</span>");
+    expect(html.slice(0, html.indexOf("<details"))).toContain('href="/w/ws/sources"');
+    expect(html).toContain("Read-only here");
   });
-  it("lets a note-first reader finish the guide", () => {
+
+  it("skips steps completed out of order", () => {
+    const html = guide({ imported: true, progress: { read: true, context: true } });
+    expect(html).toContain("3 of 4 steps complete");
+    const compact = html.slice(0, html.indexOf("<details"));
+    expect(compact).toContain('href="/w/ws/search"');
+    expect(compact).not.toContain("/agent-context");
+  });
+
+  it("keeps the finished checklist closed without dismissing the guide", () => {
     const html = guide({ firstDocumentHref: "/w/ws/knowledge/notes/doc", progress: { read: true, search: true, context: true } });
     expect(html).toContain("4 of 4 steps complete");
     expect(html).toContain("Your workspace is ready");
+    expect(html).not.toMatch(/<details[^>]* open/);
+    expect(html.slice(0, html.indexOf("<details"))).not.toContain("<a ");
   });
 });
 
@@ -170,7 +204,7 @@ describe("graph access and update recovery", () => {
 });
 
 it("illustrates all four first-use steps with examples rather than workspace data", () => {
-  const html = renderToStaticMarkup(<FirstUseGuidance workspaceId="ws" initial={{value:{schemaVersion:1,dismissed:false},version:0}} imported={false} progress={{read:false,search:false,context:false}} />);
+  const html = renderToStaticMarkup(<FirstUseGuidance workspaceId="ws" expanded={false} onToggle={() => {}} onDismiss={() => {}} initial={{value:{schemaVersion:1,dismissed:false},version:0}} imported={false} progress={{read:false,search:false,context:false}} />);
   expect([...html.matchAll(/data-illustration="(\w+)"/g)].map(([, kind]) => kind)).toEqual(["start", "reading", "search", "context"]);
   expect(html).not.toContain("Example:");
   expect(html).toContain("0 of 4 steps complete");
