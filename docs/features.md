@@ -29,7 +29,7 @@ With system high contrast enabled, checkmarks show which items are selected. A s
 
 ### Creating and reading documents
 
-On a phone, **Create document** opens a [draft with its location above the controls](images/2027-01-02-document-navigation/compose-390-after.png). A long title wraps as you type. Press Enter to move into the body. On [the narrowest screens](images/2027-01-02-document-navigation/compose-320-after.png), the submit button reads **Create**.
+**Create document** opens a new document directly. When you resume a new-document draft on your phone, [its location appears above the controls](images/2027-01-02-document-navigation/compose-390-after.png). A long title wraps as you type. Press Enter to move into the body. On [the narrowest screens](images/2027-01-02-document-navigation/compose-320-after.png), the submit button reads **Create**.
 
 The [document tree](images/2027-01-02-document-navigation/reader-favorite-after.png) highlights the current location. In Favorites, look for the bold title and star. To update a synced document, edit the original file, then open [**Read only**](images/2027-01-02-document-navigation/reader-update-after.png) and select **update from folder** if available.
 
