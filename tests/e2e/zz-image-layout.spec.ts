@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "./fixtures/test";
+import { expectCaret } from "./fixtures/editor-caret";
 import { actions, editInAnotherTab, imageMenu, openNote, png } from "./fixtures/image-actions";
 
 const panel = (page: Page) => page.getByRole("dialog", { name: "Size and alignment" });
@@ -109,9 +110,12 @@ test("preview is reversible and Auto restores the natural width independently of
 
 test("one undo reverses an entire panel edit and preserves earlier typing", async ({ page, baseURL }) => {
   const { editor, images } = await openNote(page, baseURL!);
-  await editor.locator("p").first().click();
-  await page.keyboard.press("Home");
+  const firstParagraph = editor.locator("p").first();
+  await editor.focus();
+  await page.keyboard.press("ControlOrMeta+Home");
+  await expectCaret(firstParagraph, 0);
   await page.keyboard.insertText("Earlier ");
+  await expect(firstParagraph).toHaveText("Earlier Before");
   const dialog = await settings(images.first());
   await dialog.getByRole("button", { name: "50%" }).click();
   await dialog.getByRole("slider").press("ArrowRight");
@@ -121,7 +125,7 @@ test("one undo reverses an entire panel edit and preserves earlier typing", asyn
   await expect(editor).toBeFocused();
   await page.keyboard.press("ControlOrMeta+z");
   await expect(images.first()).not.toHaveAttribute("data-kh-layout");
-  await expect(editor).toContainText("Earlier Before");
+  await expect(firstParagraph).toHaveText("Earlier Before");
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(images.first()).toHaveAttribute("data-kh-layout", "width=51% align=right");
 });
