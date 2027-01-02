@@ -15,6 +15,9 @@ export type ImageFacts = {
   displayP3?: boolean;
 };
 
+/** Whether the size of a decoded HEIC shows that its decoder turned it upright. Only a quarter turn swaps the sides, and a square has none to swap. */
+export const showsTurning = ({ turned, mirrored, width, height }: ImageFacts) => !mirrored && (!turned || (turned !== 2 && width !== height));
+
 const text = (view: DataView, at: number, length: number) =>
   Array.from({ length }, (_, index) => String.fromCharCode(view.getUint8(at + index))).join("");
 

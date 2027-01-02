@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { inspectImage, recogniseImage, type ImageFacts } from "@/components/knowledge/image-upload/inspect-image";
+import { inspectImage, recogniseImage, showsTurning, type ImageFacts } from "@/components/knowledge/image-upload/inspect-image";
 import { readImageUpload } from "@/server/image-upload";
 import { heic, rebranded } from "../fixtures/heic";
 
@@ -85,6 +85,16 @@ describe("recognising a picture from its bytes", () => {
   it("reads the whole picture of a phone's photo, not one of its tiles", () => {
     expect(inspect(phonePhoto())).toEqual({ type: "image/heic", animated: false, width: 4032, height: 3024, turned: 0, mirrored: false, displayP3: true });
     expect(inspect(phonePhoto({ turn: 3 }))).toEqual({ type: "image/heic", animated: false, width: 3024, height: 4032, turned: 3, mirrored: false, displayP3: true });
+  });
+
+  it.each([
+    ["nothing to turn", { turned: 0 }, true],
+    ["a quarter turn, which swaps the sides", { turned: 1 }, true],
+    ["a quarter turn of a square", { turned: 3, width: 3024 }, false],
+    ["a half turn", { turned: 2 }, false],
+    ["a mirrored picture", { mirrored: true }, false],
+  ])("knows whether a decoder's answer shows that it turned the picture: %s", (_, facts, shows) => {
+    expect(showsTurning({ type: "image/heic", width: 4032, height: 3024, animated: false, ...facts })).toBe(shows);
   });
 
   it.each(["msf1", "hevc", "hevx"])("calls a file of the brand %s a sequence", brand => {

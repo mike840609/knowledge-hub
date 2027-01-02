@@ -1,5 +1,5 @@
 import { encodeWithin, fitInside, uprightTransform, type Size } from "./fit-image";
-import type { ImageFacts } from "./inspect-image";
+import { showsTurning, type ImageFacts } from "./inspect-image";
 import type { PrepareAnswer, PrepareRequest } from "./prepare-image";
 import { takeOrientation } from "./take-orientation";
 import { MAX_IMAGE_BYTES } from "@/lib/note-images";
@@ -42,9 +42,8 @@ async function loadDecoder(): Promise<Libheif> {
 const scaled = (size: Size): ImageBitmapOptions => ({ resizeWidth: size.width, resizeHeight: size.height, resizeQuality: "high" });
 
 async function decodeHeic(file: Blob, facts: ImageFacts, size: Size): Promise<ImageBitmap> {
-  // The browser's own decoder is the quicker one where there is one. Its answer shows whether it turned the picture
-  // only when turning it swaps the sides, so a half turn and a mirrored picture do not go there.
-  if (facts.turned !== 2 && !facts.mirrored) {
+  // The browser's own decoder is the quicker one where there is one, and not every one turns the picture.
+  if (showsTurning(facts)) {
     const own = await createImageBitmap(file).catch(() => null);
     if (own?.width === facts.width && own.height === facts.height) return own;
     own?.close();
