@@ -27,6 +27,7 @@ import { readStored, writeStored } from "@/components/shell/use-persisted-state"
 import { governanceFailure, governanceRequest, GovernanceError, GovernanceRequestError, isSignInExpired, transientSaveFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeSelection } from "./editor/merge-selection";
+import { mentionsUpload } from "@/lib/image-sizes";
 import { mergeText } from "@/lib/merge-text";
 import { onDemand } from "@/lib/on-demand";
 import { NoteTemplates } from "./note-templates";
@@ -1168,7 +1169,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const linkEditing = editable && !recovery && (ready || source || failed)
     ? { markdown: content.markdown, replace: replaceLinks } : null;
   return <LinkEditingContext.Provider value={linkEditing}><DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
-    inspectorData={{ ...detail.inspectorData, headingAliases, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
+    inspectorData={{ ...detail.inspectorData, headingAliases, revisions, showsImages: mentionsUpload(content.markdown), selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
     breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={source || failed ? [] : outline}
     contentOwnsTitle={ownsTitle}
     metaInArticle={ownsTitle && !source && !failed}

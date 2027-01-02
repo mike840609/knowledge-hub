@@ -20,6 +20,7 @@ import { renderedLinksFrom } from "@/components/knowledge/rendered-links";
 import { NotFoundMessage } from "@/components/shell/not-found-message";
 import { PageArrival } from "@/components/shell/page-arrival";
 import { contentOwnsTitle as ownsTitle } from "@/lib/authored-title";
+import { mentionsUpload } from "@/lib/image-sizes";
 import { readHeadingAliases } from "@/shared/markdown/heading-aliases";
 import { readerOutline, remarkReaderParse } from "@/server/reader-markdown";
 
@@ -126,6 +127,7 @@ async function KnowledgeDocument({ params, searchParams }: DocumentPageProps) {
   });
 
   inspectorData.headingAliases = readHeadingAliases(selectedRevision.metadata.khHeadingAliasesV1);
+  inspectorData.showsImages = mentionsUpload(selectedRevision.markdown);
   const initialNow = Date.now();
   const viewer = (revision = selectedRevision) => <DocumentViewer readerParser={remarkReaderParse} metaAfterTitle={contentOwnsTitle} view={view} selectedRevision={revision} links={linkView ? renderedLinksFrom(linkView, inspectorData.createLinks ?? {}) : undefined} />;
   if (canEdit && shell && explorer) {

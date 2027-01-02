@@ -38,6 +38,7 @@ export type ActionId =
   | "create.folder"
   | "create.import"
   | "document.export"
+  | "document.export-images"
   | "document.open-side-peek"
   | "document.open-new-tab"
   | "document.copy-link"
@@ -220,6 +221,8 @@ export type ActionTarget = {
    * do. A tree row does not, so it offers neither Lock nor Unlock, rather than guessing which one is true.
    */
   locked?: boolean;
+  /** Whether the document shows uploaded images, where the surface knows it: again the header and the palette. */
+  showsImages?: boolean;
 };
 
 /**
@@ -469,6 +472,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   if (target) {
     if (can.canSearch && target.status === "ACTIVE" && target.sourceStatus === "ACTIVE" && target.revision === "CURRENT") actions.push({ id: "document.agent-context", label: "Copy for Agent", group: "document", icon: "agent", keywords: ["agent", "context", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "navigate", href: workspacePath(workspaceId, `/agent-context?document=${target.documentId}`), reads: target.documentId } });
     actions.push({ id: "document.export", label: "Download Markdown", group: "document", icon: "open", keywords: ["export", "download", "markdown"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export`, documentId: target.documentId } });
+    if (target.showsImages) actions.push({ id: "document.export-images", label: "Download with images", group: "document", icon: "open", keywords: ["export", "download", "markdown", "pictures", "zip", "offline"], section: "export", surfaces: ["palette", "row"], effect: { kind: "download", href: `/api/documents/${target.documentId}/export?images=1`, documentId: target.documentId } });
     const documentHref = documentViewPath({
       workspaceId,
       sourceId: target.sourceId,

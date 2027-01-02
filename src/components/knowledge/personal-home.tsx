@@ -264,7 +264,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               <MenuItem render={<Link href={workspacePath(workspaceId, "/agent-context")} />}>Copy for Agent</MenuItem>
               <ReopenGuidanceMenuItem workspaceId={workspaceId} />
               <MenuItem render={<a href={`/api/workspaces/${workspaceId}/export`} />}>Export Markdown ZIP</MenuItem>
-              <p className="px-3 py-2 text-caption text-kh-text-muted">Export includes saved and archived notes. Drafts, history and attachments are excluded.</p>
+              <p className="px-3 py-2 text-caption text-kh-text-muted">Export includes saved and archived notes with the images uploaded to them. Drafts, history and files of synced folders are excluded.</p>
             </MenuContent>
           </MenuRoot>
         </>}

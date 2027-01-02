@@ -771,6 +771,19 @@ describe("action registry — the row menu's sections (frontend-design-language 
     ]);
   });
 
+  it("offers a download with images after the one without, where the surface knows that the document shows some", () => {
+    for (const shown of [target({ showsImages: true }), target({ showsImages: true, ownership: "SOURCE_MANAGED", status: "ARCHIVED" })]) {
+      const exports = sectionsOf(context({ target: shown })).find((ids) => ids.includes("document.export"))!;
+      expect(exports.slice(-2)).toEqual(["document.export", "document.export-images"]);
+    }
+    const offered = (surface: "palette" | "row", showsImages?: boolean) =>
+      actionsFor(surface, context({ target: target({ showsImages }) })).find(({ id }) => id === "document.export-images");
+    for (const surface of ["palette", "row"] as const) {
+      expect(offered(surface, true)).toMatchObject({ label: "Download with images", effect: { kind: "download", href: `/api/documents/${target().documentId}/export?images=1`, documentId: target().documentId } });
+      for (const showsImages of [false, undefined]) expect(offered(surface, showsImages)).toBeUndefined();
+    }
+  });
+
   it("puts Lock with the other changes, after export and before Archive", () => {
     const sections = sectionsOf(context({ target: target({ locked: false }) }));
     expect(sections[3]).toEqual(["document.duplicate", "document.move", "document.lock"]);
