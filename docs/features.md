@@ -22,7 +22,7 @@
 | **Knowledge links** | `[[wikilinks]]`, relative `.md` links, backlinks, and workspace and local graphs; picking one of two same-title pages links the page you picked |
 | **Discussions** | Owner discussions beside the passage, comments on shared pages, replies, resolve and hide, unread notifications, and followed discussions |
 | **Sharing** | Anonymous read-only My Space document links with expiry and revocation; permanent links named for chosen signed-in people; recipient-owned saved shares; owner moderation |
-| **Export** | Download a document as Markdown or export My Space as a ZIP with the directory structure and a stable ID/path manifest. With JavaScript off, a document address offers the latest Markdown, even on a revision link. |
+| **Export** | Download a document as Markdown, or as a ZIP with its images. Export My Space as a ZIP with the directory structure, the images and a stable ID/path manifest. With JavaScript off, a document address offers the latest Markdown, even on a revision link. |
 | **Agent context** | Copy for Agent includes discussions. From **Find documents**, use ↓ to reach the list, Space to select a document and `Alt+Enter` to preview it. **View selected** skips to your choices even when filtered out. Review the Markdown before copying it. Workspace-scoped read/context APIs follow the application's access rules |
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
@@ -49,7 +49,15 @@ Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server co
 
 In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
 
-Markdown and ZIP downloads keep the links. Viewing the images still requires access to this Hub. Back up the image tables with the database. Removing a link or discarding a draft does not automatically free storage.
+Choose **Image library** from **⋯ (Document actions)** to use images you uploaded earlier. Pick one or more, and they go in at the cursor in the order you picked them.
+
+For a ZIP of a document and its images, choose **Download with images** from the same menu. The My Space export holds the images too. Both point to the images with relative paths, so they open without this Hub. **Download Markdown** keeps the links, which need access to this Hub.
+
+**Insights → Image storage** shows how many images you uploaded, the space they use and the documents that use the most. **Find unused images** lists those nobody has used for a month and no document, earlier version, draft or comment mentions. Look through them and choose which to delete. Deleting cannot be undone.
+
+A page you only read loads each image at a size that fits, and the original when you open the image. The editor always loads originals. Images uploaded before migration 043 get their smaller sizes when the operator [runs a script once](operations/self-hosting.md#make-smaller-copies-of-older-images).
+
+Back up the image tables with the database. Taking an image out of a note does not free its space.
 
 ### Private and shared addresses
 
@@ -88,8 +96,8 @@ A preview is a fixed, staged snapshot. Resolve blocking diagnostics before apply
 ### Current limitations and future direction
 
 - Folder Sync keeps references to local images and attachments. To upload an image, use **Insert image** in a Hub-managed note.
-- ZIP exports include the latest saved versions of archived documents, but exclude drafts, revision history, and attachment bytes. The limit is 64 MiB / 9,999 documents.
-- Documents use archive and restore for their lifecycle; there is no general end-user permanent deletion.
+- The My Space ZIP includes the latest saved versions of archived documents and the images uploaded to them, but excludes drafts, revision history, and the files of synced folders. The limits are 64 MiB of text, 9,999 documents, and 4 GB for the ZIP.
+- Documents use archive and restore for their lifecycle; there is no general end-user permanent deletion. Unused images are the one exception.
 - Search is keyword-based. An MCP server, semantic/hybrid retrieval, and advanced agent memory are future directions, not shipped features.
 - Each account has one My Space. Sharing a link grants access only to its target.
 - Discussion writes are separately gated by `KM_REVIEW_WRITES_ENABLED`. Existing discussion reads and owner moderation remain available when writes are off.

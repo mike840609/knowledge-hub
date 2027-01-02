@@ -52,6 +52,16 @@ make reindex-links
 
 `make upgrade` 會在新版應用健康後自動執行此修復。若直接執行 `bash scripts/self-host.sh up --build` 或 `bash scripts/self-host.sh up --no-build --pull never` 升級，請先確認新版健康，再手動執行 `make reindex-links`，完成後才視為升級結束。若修復失敗，已升級的應用會繼續執行：排除錯誤後重跑 `make reindex-links`，切勿回滾應用或降級已遷移的資料庫。
 
+## 為較早上傳的圖片產生小尺寸
+
+```bash
+make image-copies
+```
+
+上傳的圖片會附帶較小的尺寸，頁面只載入合適的那一種。套用 migration 043 之前上傳的圖片沒有小尺寸，會一直載入原圖，直到你執行一次這個指令。它會在執行中的應用容器內以 `node /app/image-copies.mjs` 逐張處理，應用照常提供服務，中斷後可以重跑。想先知道會處理多少圖片、增加多少空間，執行 `bash scripts/self-host-ops.sh image-copies --dry-run`。
+
+依實測，照片的小尺寸約多占 45% 空間，螢幕截圖約 63%。小尺寸存在同一個資料庫，也包含在備份中。
+
 ## 升級與回復舊版
 
 1. 記下目前的映像或 commit。執行 `make doctor` 和 `make backup`，並將備份另存到主機以外。閱讀[版本紀錄](../../CHANGELOG.md)中的遷移要求。

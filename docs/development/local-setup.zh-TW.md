@@ -107,6 +107,7 @@ Migration runner 只向前執行。失敗或未知的 ledger row 是硬性錯誤
 | `make db-up`／`make db-down`／`make db-logs` | 啟動、停止與查看資料庫 logs；`db-down` 保留 volume |
 | `make db-migrate`／`make db-seed` | 更新 schema／載入開發 fixtures |
 | `make db-reindex-links` | 回填或修復衍生文件連結索引 |
+| `make db-image-copies` | 為 migration 043 之前上傳的圖片產生小尺寸 |
 | `make test-unit` | 不需資料庫的單元測試 |
 | `make test-integration` | 資料庫整合測試；runner 建立與清除隔離資料庫 |
 | `make browsers` | 首次安裝 E2E 使用的 Chromium |

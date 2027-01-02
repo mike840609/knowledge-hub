@@ -128,6 +128,14 @@ mysql --ssl-mode=REQUIRED -h <host> -P <port> -u <user> -p <database> < "${TMPDI
 
 dump 請放在 repository 之外：它包含整份本機知識庫；`.vercelignore` 與 `.gitignore` 也已排除 `*.sql` 作為第二道防線。dump 後不要再跑 `db:seed`。Vercel 的 `KM_LOCAL_*` 要與 dump 中的使用者相同，否則 workspace membership 會指向不同使用者。
 
+### 筆記中的圖片
+
+圖片存在 MariaDB，備份時請包含 `knowledge_assets`、`knowledge_asset_blobs`、`knowledge_asset_copies` 與 `knowledge_revision_assets`。Migration 043 會為每張圖片增加較小的尺寸，存在 `knowledge_asset_copies`。
+
+Migration 043 之前上傳的圖片會一直載入原圖，直到你在本機執行一次 `KM_DB_URL="<direct URL>" npm run db:make-image-copies`。加上 `-- --dry-run` 可先查看會增加多少空間。
+
+使用者可從 **Insights → Image storage** 刪除沒有使用的圖片。MariaDB 會把釋出的空間留給新資料，但資料庫檔案不會變小。若要歸還空間，請在離峰時段執行 `OPTIMIZE TABLE knowledge_asset_blobs, knowledge_asset_copies`。執行期間需要容納每個資料表完整副本的可用空間。
+
 ## 6. 部署
 
 ```sh
@@ -163,7 +171,8 @@ curl -fsS https://<domain>/api/health      # {"ok":true}
 | TLS 驗證錯誤 | 確認 host。只有在確認端點無法提供公開憑證時才用 `KM_DB_SSL=trust`。 |
 | Migration ledger `FAILED` | migration 中斷。明確修復 schema，只清掉該筆 ledger row；切勿修改 checksum。 |
 | 資料夾匯入 413 | 請求超過 4.5 MB。每個 Markdown 檔要小於 `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES`（此範本為 3,670,016 bytes）；client 會在上傳前擋下。若 manifest 本身過大，調低 `KM_IMPORT_MAX_MANIFEST_ENTRIES`。 |
-| 匯出或超大文件失敗 | Vercel 回應上限 4.5 MB；匯出目前是 buffered。未來可改成 streaming。 |
+| 超大文件失敗 | Vercel 對 buffered 回應的上限是 4.5 MB。請拆分文件。 |
+| 大型匯出中途停止 | 匯出採用 streaming，應不受 4.5 MB 上限影響，但仍須在 function 的時間限制內完成；目前尚未在 Vercel 實測。瀏覽器會顯示下載失敗。可改用 **Download with images** 逐篇下載，或調高 function 的時間限制。 |
 | Preview deployment 顯示 skipped | 正常。只有 production build 會執行。 |
 
 Vercel Hobby 方案僅限非商業用途。此部署為個人使用；商業用途請升級方案。

@@ -243,6 +243,12 @@ pass.
   ID decides identity, and the revision stores title/Markdown/metadata. Moving
   or renaming a file creates no revision; editing the article title does.
 - **Lifecycle is `ACTIVE` / `ARCHIVED` only.** There is no hard delete.
+  One exception: an uploaded image that nothing uses, deleted by its uploader after seeing it
+  (`ImageStorageService.deleteUnused`). Any doubt keeps the image, and every rule is checked
+  again under the locks a save takes. A migration that adds a column long enough to hold an
+  image's id must name it in `tests/integration/image-cleanup.test.ts`, and have it searched
+  if people can write text there
+  (`docs/superpowers/specs/2027-01-01-image-storage-design.md` §3).
 - **The link index is derived, and never decides access.** `knowledge_link_index`
   and `knowledge_document_links` record what each document's *current revision
   wrote* (`[[wikilinks]]`, relative `.md` links); what a link *points at* is

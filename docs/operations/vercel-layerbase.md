@@ -170,6 +170,17 @@ On small plans, monitor storage with
 This counts just the payload bytes. Drafts and historical versions can still use
 earlier uploads, so removing a link does not automatically delete its bytes.
 
+Migration 043 adds smaller copies of each image in `knowledge_asset_copies`. Back up
+that table too, and add `SUM(OCTET_LENGTH(data))` of it to the count above. Images
+uploaded before the migration load at full size until you run
+`KM_DB_URL="<direct URL>" npm run db:make-image-copies` once from your machine. Add
+`-- --dry-run` to see first how much space the copies would take.
+
+People can delete images nobody uses under **Insights → Image storage**. MariaDB uses
+the freed space for new data, but the files of the database do not shrink. To give the
+space back, run `OPTIMIZE TABLE knowledge_asset_blobs, knowledge_asset_copies` at a
+quiet time. It needs free space for a full copy of each table while it runs.
+
 ## 6. Deploy
 
 ```sh
@@ -216,7 +227,8 @@ Then, in a browser:
 | Migration ledger `FAILED` | The migration stopped mid-run. Repair the schema explicitly and clear only that ledger row; never edit checksums. |
 | 413 or 415 from an image upload | Use a still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. Resize or re-encode it if necessary. |
 | 413 from a folder import | A request exceeded 4.5 MB. Keep each Markdown file under `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` (3,670,016 bytes in this template); the client rejects an oversized file before upload. Lower `KM_IMPORT_MAX_MANIFEST_ENTRIES` if the manifest itself is too large. |
-| Export or a huge document fails | Vercel caps responses at 4.5 MB; the export is buffered. Stream it or split the content in a future change. |
+| A huge document fails | Vercel caps buffered responses at 4.5 MB. Split the document. |
+| A large export stops halfway | Exports are streamed, so the 4.5 MB cap should not apply to them, but each one has to finish within the function's time limit. This has not been tried on Vercel yet. The browser reports a failed download. Download documents one at a time with **Download with images**, or raise the function's time limit. |
 | Preview deployment says “skipped” | Expected. Only production builds run. |
 
 Vercel's Hobby plan is for non-commercial use. This deployment is personal; use a paid plan for

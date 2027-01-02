@@ -107,6 +107,7 @@ The test runner manages its own mode and required servers. Reports are written t
 | `make db-up` / `make db-down` / `make db-logs` | Start, stop, or inspect the database; `db-down` preserves the volume |
 | `make db-migrate` / `make db-seed` | Update the schema / load development fixtures |
 | `make db-reindex-links` | Backfill or repair the derived document link index |
+| `make db-image-copies` | Make smaller copies of images uploaded before migration 043 |
 | `make test-unit` | Unit tests without a database |
 | `make test-integration` | Database integration tests; the runner creates and removes isolated databases |
 | `make browsers` | Install Chromium for E2E tests on first use |

@@ -117,7 +117,7 @@ The search has a time limit: 20 s in the preview, 10 s under the locks, when sav
 
 ## 4. Image storage
 
-**Insights › Image storage** (`/profile/images`) holds both the numbers and the clean-up. Insights is where My Space is counted ([page homes](2026-12-27-page-homes-design.md)), and its Images section leads there. It is not a new destination.
+**Insights › Image storage** (`/profile/images`) holds both the numbers and the clean-up. Insights is where My Space is counted, and its Images section leads there, so the sidebar and the palette get no new destination.
 
 - **Images** and **space used**: the person's uploads in My Space, one per stored file. Smaller copies are included in the space and named beside it.
 - **Documents that use the most**: the ten documents whose current version shows the most bytes, each linked, archived ones marked. Older versions are not counted, an image used in two documents counts in both, and the heading says "current version".
@@ -129,14 +129,15 @@ Two queries besides the access check, each limited to the person's uploads; the 
 ## 5. Downloads with images
 
 - **The My Space export** now holds `images/<id>.webp`, once per image, and each document's image addresses become relative (`../../images/<id>.webp`). They only go up and into `images`, so no folder name, in any script, is part of an address.
-- **A document** keeps **Download Markdown** as one `.md`. On a page that shows uploaded images, **Download with images** gives a ZIP of the document, its images and a manifest. The address is the same with `?images=1`, and a document without images answers the `.md`.
-- Only the destination of a real image, or of a definition only images use, is rewritten. Code, look-alikes, links, alt text, titles and layout comments stay.
-- The document is read under today's check and each image as `/api/assets/:id` judges it. An image that cannot be read, or whose address is in another form, keeps its address, and the manifest lists it under the document.
+- **A document** keeps **Download Markdown** as one `.md`. Where the page shows an uploaded image, its menu and the palette also have **Download with images**, a ZIP of the document, its images and a manifest. The header judges by the text being written, so the choice appears with the first image, and like the other download it waits until the page is saved. A tree row does not know what a document shows and offers only the `.md`. The address is the same with `?images=1`, and a document without uploaded images answers the `.md`.
+- Only the destination of a real image, or of a definition an image uses, is rewritten (a link that shares that definition then opens the same file). Code, look-alikes, links, alt text, titles and layout comments stay.
+- The document is read under today's check, and each image under the one of `/api/assets/:id`. An uploaded image that cannot be read, or whose address is not the one the Hub writes, keeps its address, and the manifest lists it under the document as `imagesNotIncluded`. Images from other places keep theirs as well; the manifest's note says so without listing them, which would mean parsing every synced document.
+- File names are those the export has had: the title without the characters Windows or macOS refuse, and the document's id, which also keeps names like `CON` apart from Windows' devices. A title is cut at a whole character.
 - `manifest.json` (format 2) lists the documents, the images with their size, and what was left out.
 
-The archive is streamed. Document text is read first, within today's limits (64 MiB, 9,999 documents), then the images one at a time, each in a short transaction of its own, so neither the images nor a connection is held. The classic ZIP limits are constants: 65,534 files and 4 GiB. The total is known from metadata and refused before the first byte. If a read fails halfway the connection is broken off without the central directory, so neither the browser nor an unzip tool takes the file for complete.
+The archive is streamed. Document text is read first, within today's limits (64 MiB, 9,999 documents), and which images can be read is settled in one short transaction. Then the images follow one at a time, each judged again and read in a short transaction of its own when the one before has been handed over. So neither the images nor a connection is held, and no mark of use is written. The classic ZIP limits are constants: 65,534 files and 4 GiB. The total is known from metadata and refused before the first byte. If a read fails halfway the connection is broken off without the central directory, so neither the browser nor an unzip tool takes the file for complete. Next.js removes a `Content-Length` a route sets, so a browser shows what has arrived but not how much is to come.
 
-Shared pages still download Markdown only, made in the reader's browser from what the page shows.
+Shared pages still download Markdown only, made in the reader's browser from what the page shows, and their button says so.
 
 ## Storage
 
