@@ -27,6 +27,12 @@
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
 
+### Creating and reading documents
+
+On a phone, **Create document** opens a [draft with its location above the controls](images/2027-01-02-document-navigation/compose-390-after.png). A long title wraps as you type. Press Enter to move into the body. On [the narrowest screens](images/2027-01-02-document-navigation/compose-320-after.png), the submit button reads **Create**.
+
+The [document tree](images/2027-01-02-document-navigation/reader-favorite-after.png) highlights the current location. In Favorites, look for the bold title and star. To update a synced document, edit the original file, then open [**Read only**](images/2027-01-02-document-navigation/reader-update-after.png) and select **update from folder** if available.
+
 ### Switching Markdown views
 
 Choose **Markdown source** in the [editor toolbar](images/2027-01-02-markdown-switch/editor.png) or press `Ctrl+/` (`⌘/` on Mac). On a phone, use **⋯ → Markdown source** even after the title scrolls away.

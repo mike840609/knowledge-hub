@@ -64,7 +64,13 @@ test("capture user guide screenshots",async({page,request})=>{
     const tree=page.getByRole("tree",{name:"Knowledge tree"});
     await expect(tree).toHaveAttribute("aria-busy","false",ROUND_TRIP);
     const article=page.getByRole("region",{name:"Document content",exact:true}).getByRole("heading",{level:1}).first();
-    if (wanted("existing")) await capture(page,"reading",page.locator("main"),[tree.getByRole("treeitem",{name:"連結",exact:true}),article],{maxHeight:520,margin:0});
+    if (wanted("existing")) {
+      // The document tree is now in the shell, outside the reader's main element.
+      const selected=tree.getByRole("treeitem",{name:"連結",exact:true});
+      await expect(selected).toBeInViewport(ROUND_TRIP);
+      await expect(article).toBeVisible(ROUND_TRIP);
+      await capture(page,"reading",page.locator("body"),[selected,article],{maxHeight:520,margin:0});
+    }
 
     // Wait for the reader to hydrate before using the shell's share dialog.
     await expect(page.locator("main [data-review-ready]")).toBeVisible(ROUND_TRIP);
