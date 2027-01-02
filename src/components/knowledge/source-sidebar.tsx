@@ -181,10 +181,11 @@ export function SourceSidebar({ workspaceId, source, defaultSourceId, collection
       <MenuItem
         key={key}
         render={<Link href={`${documentPath(workspaceId, document.sourceId, document.documentId)}${showArchived ? "?includeArchived=true" : ""}`} prefetch={selected || !viewportPrefetch ? false : undefined} data-note-prefetch={selected ? undefined : ""} aria-current={selected ? "page" : undefined} aria-describedby={document.ownership === "SOURCE_MANAGED" ? readOnlyDescriptionId : undefined} />}
-        className={selected ? "bg-kh-bg-selected font-medium text-kh-selected-text" : ""}
+        className={selected ? "font-semibold" : ""}
       >
         {document.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{document.pageIcon}</span> : <FileText size={14} className="shrink-0" aria-hidden="true" />}
         <span className="min-w-0 flex-1 truncate" title={document.label}>{document.label}<UntitledHint title={document.label} untitled={document.untitled} /></span>
+        {selected ? <Star size={14} className="shrink-0 fill-current text-kh-text-muted" aria-hidden="true" /> : null}
         <span className="max-w-[40%] shrink-0 truncate text-caption text-kh-text-muted">{document.sourceName}</span>
         {document.ownership === "SOURCE_MANAGED" ? <LockKeyhole size={14} data-read-only-cue="" className="shrink-0 text-kh-text-muted" aria-hidden="true" /> : null}
       </MenuItem>

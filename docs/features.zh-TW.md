@@ -27,6 +27,12 @@
 
 開啟系統高對比模式後，勾號代表已選取的項目。實線框標示鍵盤焦點，虛線框標示正在側邊預覽的文件。
 
+### 建立與閱讀文件
+
+選 **Create document** 會直接建立文件。用手機繼續編輯尚未建立文件的草稿時，[儲存位置會出現在操作列上方](images/2027-01-02-document-navigation/compose-390-after.png)。長標題會自動換行，按 Enter 即可移到內文。[畫面較窄時](images/2027-01-02-document-navigation/compose-320-after.png)，建立按鈕會簡寫為 **Create**。
+
+[文件樹](images/2027-01-02-document-navigation/reader-favorite-after.png)會標示目前位置，收藏清單則用粗體和星號指出目前的文件。要更新同步的文件，請先編輯原始檔案，再開啟 [**Read only**](images/2027-01-02-document-navigation/reader-update-after.png)。如果有 **update from folder** 連結，請點選該連結，再依畫面指示更新。
+
 ### 切換 Markdown 原始碼
 
 在[編輯工具列](images/2027-01-02-markdown-switch/editor.png)點選 **Markdown source**，或按 `Ctrl+/`（Mac 上按 `⌘/`）。手機捲到看不見標題時，仍可從頂部的 **⋯ → Markdown source** 切換。

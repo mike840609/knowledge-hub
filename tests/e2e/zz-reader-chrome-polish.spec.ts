@@ -98,13 +98,17 @@ test.describe("a read-only synced page", () => {
     expect(await noPageScroll(page)).toBe(true);
 
     const badge = meta.getByRole("button", { name: "Read only" });
+    expect((await badge.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await badge.focus();
     await page.keyboard.press("Enter");
     const popup = page.getByRole("dialog").filter({ hasText: "Edit the file in your folder" });
     await expect(popup).toBeVisible();
-    await expect(popup.getByRole("link", { name: "update from folder" })).toBeVisible();
+    const update = popup.getByRole("link", { name: "update from folder" });
+    await expect(update).toBeVisible();
+    await expect(update).toHaveCSS("text-decoration-line", "underline");
     await page.keyboard.press("Escape");
     await expect(popup).toBeHidden();
+    await expect(badge).toBeFocused();
 
     const region = page.getByRole("region", { name: "Table", exact: true });
     await region.scrollIntoViewIfNeeded();
@@ -255,6 +259,17 @@ async function expectPageNameLast(page: Page, title: string) {
 
 test.describe("on a touch phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: PHONE });
+
+  test("the Read only control has a touch target and opens the underlined update link", async ({ page }) => {
+    await page.goto((await syncedPage(page)).url);
+    const badge = page.locator("[data-document-meta]").getByRole("button", { name: "Read only" });
+    await expect(badge).toBeVisible(ROUND_TRIP);
+    expect((await badge.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await badge.tap();
+    const update = page.getByRole("dialog").getByRole("link", { name: "update from folder" });
+    await expect(update).toBeInViewport({ ratio: 1 });
+    await expect(update).toHaveCSS("text-decoration-line", "underline");
+  });
 
   test("the breadcrumb gives way at its first level before the page's name, three levels deep and two", async ({ page }) => {
     const doc = await syncedPage(page);

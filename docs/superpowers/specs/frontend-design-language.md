@@ -1481,7 +1481,12 @@ in `text-caption text-kh-text-muted` after the title (`UntitledHint`). That fiel
 label the sidebar, the palette and `C` share
 (`2026-11-19-creation-flow-design.md`,
 `2026-12-27-new-document-titles-and-places-design.md`). The verb is "Create" and
-the noun "document" wherever one is made.
+the noun "document" wherever one is made. The draft form on a phone keeps the location and “New document”
+on the first line, then Markdown, Cancel, Create document and the actions menu on the second. Below 368px only
+the visible button text shortens to “Create”. All three title fields (starter, draft and editor) wrap visually at
+the same scale and store a single line. Down leaves a draft title only on its last visual line.
+The tree holds the current page’s selection fill. A current favorite keeps its icon, adds a star and uses semibold
+text. The Read only badge has a disclosure chevron and the update link in its popover is always underlined.
 
 ### A source heading's slot
 

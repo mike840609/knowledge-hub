@@ -368,3 +368,90 @@ test("a new note's code block has the corner and is coloured once it names a lan
   const source = await showMarkdown(composer(page));
   await expect(source).toHaveValue(/```js\nconst a = 1; \/\/ ok\n```/);
 });
+
+test.describe("a touch phone in the draft composer", () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 320, height: 844 } });
+
+  test("keeps the path and all actions reachable above a wrapping, single-line title", async ({ page }) => {
+    await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
+    const form = composer(page);
+    const title = form.getByRole("textbox", { name: "Title", exact: true });
+    const body = form.getByRole("textbox", { name: "Content", exact: true });
+    const path = form.getByRole("navigation", { name: "Breadcrumb" });
+    const submit = form.getByRole("button", { name: "Create document", exact: true });
+    await expect(body).toBeEditable(ROUND_TRIP);
+    await title.focus();
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.imeSetComposition", { text: "會", selectionStart: 1, selectionEnd: 1 });
+    await expect(title).toHaveValue("會");
+    await title.dispatchEvent("keydown", { key: "Enter", code: "Enter", keyCode: 229, isComposing: true, bubbles: true });
+    await expect(title).toBeFocused();
+    await cdp.send("Input.insertText", { text: "會議" });
+    await expect(title).toHaveValue("會議");
+    await cdp.detach();
+
+    const name = unique("一月例會筆記 跨部門工作時程與春節值班交接事項");
+    await title.fill(name.replace(" ", "\n"));
+    await expect(title).toHaveValue(name);
+    for (const width of [320, 368, 375, 390, 430]) {
+      await page.setViewportSize({ width, height: 844 });
+      const crumb = (await path.boundingBox())!;
+      await expect(path).toBeInViewport({ ratio: 1 });
+      await expect(path.getByText("New document", { exact: true })).toBeVisible();
+      await path.getByRole("link", { name: "My Space" }).click({ trial: true });
+      expect(await submit.innerText()).toBe(width === 320 ? "Create" : "Create document");
+      const button = (name: string) => form.getByRole("button", { name, exact: true });
+      const controls = [button("Markdown"), button("Cancel"), submit, button("Document actions")];
+      const first = (await controls[0].boundingBox())!;
+      let right = 0;
+      for (const action of controls) {
+        const rect = (await action.boundingBox())!;
+        expect(rect.y).toBeGreaterThanOrEqual(crumb.y + crumb.height);
+        expect(rect.y + rect.height / 2).toBeCloseTo(first.y + first.height / 2, 0);
+        expect(rect.x).toBeGreaterThanOrEqual(right);
+        right = rect.x + rect.width;
+        await action.click({ trial: true });
+        await expect(action).toBeInViewport({ ratio: 1 });
+      }
+      expect(await title.evaluate(field => field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+    await title.focus();
+    await title.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 0));
+    await title.press("ArrowDown");
+    await expect(title).toBeFocused();
+    await title.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(field.value.length, field.value.length));
+    await title.press("ArrowDown");
+    await expect(body).toBeFocused();
+    await body.fill("確認年前排班與代理人。");
+    await submit.click();
+    await expect(page).toHaveURL(/\/knowledge\/[0-9a-f-]+\/[0-9a-f-]+$/, ROUND_TRIP);
+    await page.reload();
+    await expect(title).toHaveValue(name, ROUND_TRIP);
+  });
+
+  test("moves to visible content from a very tall title without native field sizing", async ({ page }) => {
+    await page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (name: string, value?: string) => name === "field-sizing" ? false
+        : value === undefined ? supports(name) : supports(name, value);
+    });
+    await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
+    await page.addStyleTag({ content: "textarea { field-sizing: fixed !important }" });
+    const form = composer(page);
+    const body = form.getByRole("textbox", { name: "Content", exact: true });
+    await expect(body).toBeEditable(ROUND_TRIP);
+    const title = form.getByRole("textbox", { name: "Title", exact: true });
+    await title.fill("會議".repeat(100));
+    await title.evaluate((field: HTMLTextAreaElement) => {
+      field.setSelectionRange(0, 0);
+      field.closest('[aria-label="Document content"]')!.scrollTop = 0;
+    });
+    expect(await title.evaluate(field => field.clientHeight > innerHeight && field.scrollHeight <= field.clientHeight + 1)).toBe(true);
+    await title.press("Enter");
+    await expect(body).toBeFocused();
+    await expect(body.locator("p").first()).toBeInViewport();
+    await form.getByRole("button", { name: "Create document", exact: true }).click();
+    await expect(page).toHaveURL(/\/knowledge\/[0-9a-f-]+\/[0-9a-f-]+$/, ROUND_TRIP);
+  });
+});

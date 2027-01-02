@@ -25,6 +25,8 @@ it("says Read only as a badge and keeps the explanation out of sight until asked
   const { host, root } = await mount(<ReadOnlyBadge syncHref="/w/w1/sources/s1/update" />);
   const badge = host.querySelector("button")!;
   expect(badge.textContent).toBe("Read only");
+  expect(badge.classList.contains("kh-control")).toBe(true);
+  expect(badge.querySelector(".lucide-chevron-down")).not.toBeNull();
   expect(document.body.textContent).not.toContain("Edit the file in your folder");
   await act(async () => root.unmount());
 });
