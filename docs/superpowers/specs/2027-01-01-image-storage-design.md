@@ -16,14 +16,14 @@ Markdown does not change. It holds `/api/assets/<uuid>` and nothing else: no wid
 
 | Width | For | Photos | Screenshots |
 |---|---|---|---|
-| 320 | Library and storage thumbnails, a 25% image at 1x | 9 KB | 5 KB |
-| 1080 | The 812 px column at 1x and 1.25x, half the column at 2x, most phones at 3x | 49 KB | 22 KB |
-| 1680 | The column at 1.5x and 2x | 100 KB | 31 KB |
-| original | The viewer, Open original, the browser's own image menu | 311 KB | 42 KB |
+| 320 | Library and storage thumbnails, a 25% image at 1x | 9 KB | 4 KB |
+| 1080 | The 812 px column at 1x and 1.25x, half the column at 2x, most phones at 3x | 49 KB | 14 KB |
+| 1680 | The column at 1.5x and 2x | 101 KB | 31 KB |
+| original | The viewer, Open original, the browser's own image menu | 338 KB | 42 KB |
 
-The bytes are averages over 16 photographs and 24 screenshots of this product put through the upload pipeline. Together the copies add 45% to photographs (140 KB each) and 63% to screenshots (26 KB each), and about 0.3 s to the upload of a photograph. Two sizes (320 and 1680) would have added 31%, and sent 1x screens and phones twice the bytes. Chromium takes the first candidate that is dense enough, so the largest copy has to reach 812 × 2 = 1624 px. At 1600 a 2x screen would load the original.
+The bytes are averages over 16 photographs and 24 screenshots of this product put through the upload pipeline. Together the copies add 42% to photographs (140 KB each) and 38% to screenshots (16 KB each), and about 0.3 s to the upload of a photograph. Without the 1080 copy they would add about a third less, and 1x screens and phones would load twice the bytes. Chromium takes the first candidate that is dense enough, so the largest copy has to reach 812 × 2 = 1624 px. At 1600 a 2x screen would load the original.
 
-Copies are WebP at quality 80, made from the stored image when it is uploaded. Their width is exactly the named width, which is what a `w` descriptor promises. A copy is kept only if the original is wider and the copy is at most 75% of its bytes.
+Copies are WebP at quality 80, made from the stored image when it is uploaded. Their width is exactly the named width, which is what a `w` descriptor promises. A copy is kept only if the original is wider and the copy is at most half its bytes. A limit of 75% was tried first: an original only a little wider than a copy, a screenshot above all, then took almost twice its space (63% more for the screenshots) to save a reader 5 KB.
 
 `knowledge_asset_copies` holds them and cascades from the asset. Anything that copies an upload (Save a copy, the library) copies them too.
 

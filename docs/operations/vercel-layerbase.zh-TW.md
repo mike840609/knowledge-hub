@@ -132,7 +132,7 @@ dump 請放在 repository 之外：它包含整份本機知識庫；`.verceligno
 
 圖片存在 MariaDB，備份時請包含 `knowledge_assets`、`knowledge_asset_blobs`、`knowledge_asset_copies` 與 `knowledge_revision_assets`。Migration 043 會為每張圖片增加較小的尺寸，存在 `knowledge_asset_copies`。
 
-Migration 043 之前上傳的圖片會一直載入原圖，直到你在本機執行一次 `KM_DB_URL="<direct URL>" npm run db:make-image-copies`。加上 `-- --dry-run` 可先查看會增加多少空間。
+Migration 043 之前上傳的圖片會一直載入原圖，直到你在本機執行一次 `KM_DB_URL="<direct URL>" npm run db:make-image-copies`。加上 `-- --dry-run` 則只計算張數。
 
 使用者可從 **Insights → Image storage** 刪除沒有使用的圖片。MariaDB 會把釋出的空間留給新資料，但資料庫檔案不會變小。若要歸還空間，請在離峰時段執行 `OPTIMIZE TABLE knowledge_asset_blobs, knowledge_asset_copies`。執行期間需要容納每個資料表完整副本的可用空間。
 

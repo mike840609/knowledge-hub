@@ -2,8 +2,8 @@ import sharp from "sharp";
 import { IMAGE_WIDTHS } from "@/lib/image-sizes";
 import type { ImageCopy } from "@/modules/knowledge/ports/asset-storage";
 
-/** A copy this close to the original in bytes would take space and save a reader next to nothing. */
-const WORTH_KEEPING = 0.75;
+/** Of the original's bytes. A larger copy takes its space for good and saves each reader less than half. */
+const WORTH_KEEPING = 0.5;
 
 /**
  * The smaller copies of a stored image. Made once, when it is uploaded, or by

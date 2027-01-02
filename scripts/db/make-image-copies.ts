@@ -15,7 +15,7 @@ import { imageCopies } from "@/server/image-copies";
  */
 export type ImageCopiesResult = { found: number; copied: number; failed: number };
 
-// An image that no copy would make smaller is looked at again each run. There are few, and they are small.
+// A small image, of which no copy is worth keeping, is looked at again each run.
 const WITHOUT_COPIES = `FROM knowledge_assets a
   WHERE a.uploaded_by IS NOT NULL AND a.mime_type = 'image/webp' AND JSON_VALUE(a.metadata, '$.width') > ${THUMBNAIL_WIDTH}
     AND NOT EXISTS (SELECT 1 FROM knowledge_asset_copies c WHERE c.asset_id = a.id)`;

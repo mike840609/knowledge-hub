@@ -28,7 +28,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     expect(response.ok()).toBe(true);
     return (await response.json()).url as string;
   };
-  const [photo, narrow] = [await upload(1900, 950), await upload(600, 300)];
+  const [photo, narrow] = [await upload(2200, 1100), await upload(600, 300)];
   const markdown = [
     "First words", `![Photo](${photo})`, `![Quarter](${photo})<!-- kh-image width=25% align=left -->`, `![Narrow](${narrow})`,
     `| Plan | Picture |\n| --- | --- |\n| A | ![In a table](${photo}) |`, "Last words",
@@ -74,7 +74,7 @@ for (const { name, width, height, scale, photo, quarter } of [
       await image(page, "Photo").click();
       const viewer = page.getByRole("dialog").getByRole("img");
       await expect(viewer).toBeVisible(ROUND_TRIP);
-      await expect(viewer).toHaveJSProperty("naturalWidth", 1900);
+      await expect(viewer).toHaveJSProperty("naturalWidth", 2200);
       expect(new URL(await viewer.evaluate(element => (element as HTMLImageElement).currentSrc)).search).toBe("");
       expect(requested.filter(url => url === path)).toHaveLength(1);
     } finally { await context.close(); }

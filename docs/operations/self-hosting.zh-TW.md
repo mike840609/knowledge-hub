@@ -58,9 +58,9 @@ make reindex-links
 make image-copies
 ```
 
-上傳的圖片會附帶較小的尺寸，頁面只載入合適的那一種。套用 migration 043 之前上傳的圖片沒有小尺寸，會一直載入原圖，直到你執行一次這個指令。它會在執行中的應用容器內以 `node /app/image-copies.mjs` 逐張處理，應用照常提供服務，中斷後可以重跑。想先知道會處理多少圖片、增加多少空間，執行 `bash scripts/self-host-ops.sh image-copies --dry-run`。
+上傳的圖片會附帶較小的尺寸，頁面只載入合適的那一種。套用 migration 043 之前上傳的圖片沒有小尺寸，會一直載入原圖，直到你執行一次這個指令。它會在執行中的應用容器內以 `node /app/image-copies.mjs` 逐張處理，應用照常提供服務，中斷後可以重跑。只想查看還有多少圖片沒有小尺寸，執行 `bash scripts/self-host-ops.sh image-copies --dry-run`。
 
-依實測，照片的小尺寸約多占 45% 空間，螢幕截圖約 63%。小尺寸存在同一個資料庫，也包含在備份中。
+依實測，小尺寸會讓圖片多占約 40% 的空間。小尺寸存在同一個資料庫，也包含在備份中。
 
 ## 升級與回復舊版
 

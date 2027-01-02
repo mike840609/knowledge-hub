@@ -58,9 +58,9 @@ The link index is derived data, and extraction-rule updates make older rows stal
 make image-copies
 ```
 
-An uploaded image is stored with smaller copies, and a page loads the one that fits. Images uploaded before migration 043 have none and load at full size until you run this command once. It runs `node /app/image-copies.mjs` inside the running app container, one image at a time, while the app serves traffic. You can stop it and run it again. To see first how many images it would read and how much the copies would add, use `bash scripts/self-host-ops.sh image-copies --dry-run`.
+An uploaded image is stored with smaller copies, and a page loads the one that fits. Images uploaded before migration 043 have none and load at full size until you run this command once. It runs `node /app/image-copies.mjs` inside the running app container, one image at a time, while the app serves traffic. You can stop it and run it again. To only count the images without copies, use `bash scripts/self-host-ops.sh image-copies --dry-run`.
 
-The copies took about 45% more space for photos and 63% for screenshots when we measured them. They are part of the database and of its backups.
+In our measurements the copies added about 40% to the space of the images. They are part of the database and of its backups.
 
 ## Upgrade and rollback
 

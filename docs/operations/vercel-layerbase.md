@@ -174,7 +174,7 @@ Migration 043 adds smaller copies of each image in `knowledge_asset_copies`. Bac
 that table too, and add `SUM(OCTET_LENGTH(data))` of it to the count above. Images
 uploaded before the migration load at full size until you run
 `KM_DB_URL="<direct URL>" npm run db:make-image-copies` once from your machine. Add
-`-- --dry-run` to see first how much space the copies would take.
+`-- --dry-run` to only count them.
 
 People can delete images nobody uses under **Insights → Image storage**. MariaDB uses
 the freed space for new data, but the files of the database do not shrink. To give the

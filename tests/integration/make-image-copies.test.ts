@@ -34,8 +34,8 @@ it("gives every older upload its copies, once, and can be stopped and run again"
   // Uploaded by the release before: stored without copies.
   const old = async (width: number, shift: number) => images.upload(callerFromIdentity(identity), { workspaceId, parentId }, async () => (
     { bytes: await detailedImage(width, 200, { shift }), width, height: 200 }));
-  const wide = await old(1300, 1);
-  const broken = await old(1300, 2);
+  const wide = await old(1500, 1);
+  const broken = await old(1500, 2);
   const small = await old(700, 3);
   await old(320, 4);
   // A synced attachment has a reference and no bytes, whatever its type.
