@@ -323,9 +323,12 @@ test("Enter opens the matching title ahead of notes that mention it", async ({ p
 test("the block menu duplicates headings without offering workspace-only links or moves", async ({ page }) => {
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   const section = blocks(page).getByRole("heading", { name: "Start exploring" });
-  await section.click();
+  await placeCaretAtEnd(section);
   await page.keyboard.press("Alt+F10");
-  await page.getByRole("button", { name: "Move block", exact: true }).click();
+  await page.keyboard.press("Tab");
+  const actions = page.getByRole("button", { name: "Move block", exact: true });
+  await expect(actions).toBeFocused();
+  await actions.press("Shift+F10");
   const menu = page.getByRole("menu", { name: "Block actions" });
   await expect(menu).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /Copy link|Turn into page|Move to|Copy to|Comment/ })).toHaveCount(0);
