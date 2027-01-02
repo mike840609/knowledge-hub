@@ -24,6 +24,9 @@ async function openNote(page: Page) {
 const peek = async (page: Page, documentId: string) =>
   (await (await page.request.get(`/api/documents/${documentId}/peek?brief`)).json()) as { title: string; markdown: string };
 
+/** In the message about a file that is no image the Hub can take. */
+const IMAGE_FORMATS = "PNG, JPEG, WebP or HEIC";
+
 test("a title pasted over several lines becomes one, with the caret kept", async ({ page }) => {
   const { documentId, main } = await openNote(page);
   const title = page.getByRole("textbox", { name: "Title", exact: true });
@@ -41,7 +44,7 @@ test("a title pasted over several lines becomes one, with the caret kept", async
 test("an unsupported file pasted or dropped on the note is refused aloud and leaves the page as it was", async ({ page }) => {
   const { documentId, href, editor } = await openNote(page);
   await editor.click();
-  const said = page.getByRole("alert").filter({ hasText: "PNG, JPEG or WebP" });
+  const said = page.getByRole("alert").filter({ hasText: IMAGE_FORMATS });
   for (const kind of ["paste", "drop"] as const) {
     const handled = await editor.evaluate((element, kind) => {
       const data = new DataTransfer();
@@ -74,7 +77,7 @@ test("words copied beside a picture are still pasted", async ({ page }) => {
   });
   await expect(editor).toContainText("Settled wording. and pasted words");
   await expect(page.getByRole("status").filter({ hasText: REFUSED })).toHaveCount(0);
-  await expect(page.getByRole("alert").filter({ hasText: "PNG, JPEG or WebP" })).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: IMAGE_FORMATS })).toHaveCount(0);
 });
 
 async function preview(page: Page, name: string, files: Record<string, string>) {
