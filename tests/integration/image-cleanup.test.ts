@@ -273,6 +273,15 @@ describe("what keeps an image", () => {
     expect((await remove(space, all.map(({ id }) => id))).deleted.sort()).toEqual([1, 2, 4, 6, 8].map(i => all[i].id).sort());
   });
 
+  it("searches a long text of addresses that look alike as fast as any other", async () => {
+    const space = await personal();
+    // Uploads of one day begin alike. Comparing each of them at each place took 9 s for this text.
+    const ids = Array.from({ length: 500 }, () => uuidv7());
+    const alike = `![a](/api/assets/${ids[0].slice(0, 13)}-7000-8000-000000000000) `;
+    await note(space, `${alike.repeat(50_000)} ${ids[250].toUpperCase()}`);
+    expect(await uow.read(r => r.unusedImages.mentioned(ids, 3))).toEqual(new Set([ids[250]]));
+  });
+
   it("keeps everything when the text cannot be searched in time", async () => {
     const space = await personal();
     const image = await idle(space, "slow");

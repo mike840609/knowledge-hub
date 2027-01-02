@@ -24,6 +24,19 @@ const SELECT_UNUSED = `SELECT ${image("last_used_at")}, ${BYTES} AS bytes ${OWN}
 const mapUnused = (row: DbRow): UnusedImage => ({ ...mapImage(row), bytes: Number(row.bytes) });
 const places = (ids: readonly string[]) => ids.map(() => "?").join(", ");
 
+/**
+ * A pattern for any of these different ids that spells out what they share only once. Uploads of one time begin alike,
+ * and a list of whole ids would be compared one by one at every place in a text that begins like them.
+ */
+function oneOf(ids: readonly string[], from = 0): string {
+  const [first] = ids;
+  if (ids.length === 1) return first.slice(from);
+  let end = from;
+  while (ids.every(id => id[end] === first[end])) end += 1;
+  const next = [...new Set(ids.map(id => id[end]))];
+  return `${first.slice(from, end)}(?:${next.map(character => oneOf(ids.filter(id => id[end] === character), end)).join("|")})`;
+}
+
 /** `(a, b, c) >= (?, ?, ?)`, in the form that finds its place by the primary key. */
 function startingAt([column, ...rest]: string[]): string {
   return rest.length ? `(${column} > ? OR (${column} = ? AND ${startingAt(rest)}))` : `${column} >= ?`;
@@ -67,7 +80,7 @@ export class MariaDbUnusedImageRepository implements UnusedImageRepository {
   private async firstMention(table: string, key: string[], column: string, ids: string[], from: unknown[] | null, seconds: number) {
     // To MariaDB a limit of 0 means none.
     if (!(seconds >= 0.001)) throw new ImageCheckTimeoutError();
-    const pattern = `(?i)(?:${ids.join("|")})`;
+    const pattern = `(?i)${oneOf(ids)}`;
     try {
       const rows = await this.connection.query<DbRow[]>(
         `SET STATEMENT max_statement_time=${seconds.toFixed(3)} FOR

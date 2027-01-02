@@ -94,7 +94,7 @@ The remaining columns long enough to hold an id are not searched. They hold name
 
 ### How
 
-**Searching the text.** One pass through each place, in the order of its primary key, with one pattern that holds all of the ids. Each statement stops at the first text that holds one; the next starts at the same text without that id, because a text can hold several. A text MariaDB cannot search counts as holding all of them. 274 MB took 0.2 to 0.45 s with the pages in memory, up to 1.9 s without.
+**Searching the text.** One pass through each place, in the order of its primary key, with one pattern that holds all of the ids. The pattern spells out what the ids share only once: uploads of one time begin alike, and a 3 MB text full of such addresses took 9 s with a plain list of 500 ids and 0.06 s like this. That matters for the time limit too, which MariaDB checks between two texts and not within one. Each statement stops at the first text that holds one; the next starts at the same text without that id, because a text can hold several. A text MariaDB cannot search counts as holding all of them. 274 MB took 0.2 to 0.45 s with the pages in memory, up to 1.9 s without.
 
 **The preview** takes the 200 images unused the longest, applies rules 1, 2 and 4 and then searches the text. If that keeps all of them it goes on with the next 200, so that old images somebody still links to do not hide the ones behind them. It answers how many were kept because they may still be in use. It does not say which text holds an id: that may be another person's.
 
