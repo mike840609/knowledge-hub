@@ -280,7 +280,7 @@ describe("another view of the same text", () => {
   it("has no image to replace, so a card for that can only be removed", async () => {
     const { place } = bench();
     const { cards, queue } = await failed({ ...place("0"), replaces: true });
-    queue.carry(() => null);
+    queue.carry(() => place("beside it"));
     expect(cards()).toEqual(["0.jpg failed Nothing was replaced. Select the image and choose Replace image again."]);
     expect(queue.getSnapshot()[0].failure!.retry).toBe(false);
   });

@@ -254,12 +254,12 @@ export function createUploadQueue(work: UploadWork) {
         lose(entry, place?.replaces ? undefined : new UploadFailure(reason, true));
       }
     },
-    /** The same text is shown another way now. `to` finds a place in it again. */
+    /** The same text is shown another way now. `to` finds a place in it again, which is no use to a picture that replaces another. */
     carry(to: (place: ImagePlace) => ImagePlace | null) {
       for (const entry of [...entries]) {
         const { place } = entry.upload;
         if (!place) continue;
-        const next = to(place);
+        const next = place.replaces ? null : to(place);
         place.release();
         if (next) update(entry, { place: hold(entry, next) });
         else lose(entry, place.replaces ? new UploadFailure("Nothing was replaced. Select the image and choose Replace image again.", false) : undefined);

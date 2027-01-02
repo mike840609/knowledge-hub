@@ -285,6 +285,15 @@ describe("replacing an image", () => {
     expect([text(), page.alerts()]).toEqual([old, [expect.stringContaining("changed")]]);
     expect(document.querySelector('[aria-label="Retry new.jpg"]')).toBeNull();
   });
+
+  it("does not become an insertion beside the old picture in the Markdown view", async () => {
+    const page = await open(old + "\n");
+    await page.step(() => images.replace!(file("new.jpg"), replacement()));
+    await refuse(0);
+    await page.draw({ source: true });
+    expect([page.inText(), page.alerts()]).toEqual([[], [expect.stringContaining("Nothing was replaced.")]]);
+    expect(document.querySelector('[aria-label="Retry new.jpg"]')).toBeNull();
+  });
 });
 
 it("does not break up what is being composed", async () => {

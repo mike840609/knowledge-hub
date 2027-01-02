@@ -25,7 +25,7 @@ Decisions:
 
 The server cannot read HEIC, so the browser converts it, in the same single decode, scale and encode as above.
 
-- The browser's own decoder is asked first; Safari has one. Its answer is used only if the picture comes out with the dimensions the file says it should have once turned. A half turn or a mirroring does not show in the dimensions, so such a file skips that decoder. Otherwise the worker loads [`libheif-js`](https://github.com/catdad-experiments/libheif-js) 1.23.7.
+- The browser's own decoder is asked first; Safari has one. Its answer is used only if the picture comes out with the dimensions the file says it should have once turned. A half turn, a mirroring or a turned square does not show in the dimensions, so such a file skips that decoder. Otherwise the worker loads [`libheif-js`](https://github.com/catdad-experiments/libheif-js) 1.23.7.
 - The library is unmodified and in two files of its own beside the other static files: a loader, which the build only minifies, and a 1.4 MB WebAssembly binary. They are fetched when a HEIC needs them and never before. Nothing imports them, in a first load or any other; `tests/unit/composer-bundle.test.ts` checks it.
 - **The page's Content-Security-Policy does not change.** It allows no WebAssembly (`script-src` has no `wasm-unsafe-eval`). A dedicated worker follows the policy of its own file, and static files carry only `img-src` and `media-src`, so the decoder runs there and cannot run in the page. A browser test holds both halves against the production build.
 - A file with several pictures gives its primary one. The decoder applies the turning and mirroring the file asks for (`irot`, `imir`), and the EXIF orientation beside them, which repeats it, is ignored.
@@ -72,7 +72,7 @@ Lost access is still reported with `requestWorkspaceAccessCheck`.
 
 **Where a place is lost.** Editing around a card moves it. Moving its block, or making it another kind of block, takes the card along. Deleting or replacing the text it stands in takes the place away. Adopting another tab's version does, for every card. Switching modes does not: nothing switches while pictures are on their way, and a failed card's place is carried over to the other mode's text. Where the other text has no equivalent, the place is lost.
 
-**Replace image** is the same path with the old picture as the place. The card stands right after the picture, which stays until the new one is stored, and for good if that fails. Replace image is offered while nothing else is on its way, as before.
+**Replace image** is the same path with the old picture as the place. The card stands right after the picture, which stays until the new one is stored, and for good if that fails. Replace image is offered while nothing else is on its way, as before. The Markdown view has no Replace image, so a failed card for one loses its place there: it says so and can only be removed.
 
 ## Undo, saving and leaving
 
@@ -90,6 +90,6 @@ Lost access is still reported with `requestWorkspaceAccessCheck`.
 ## Limits
 
 - Two lossy steps follow each other for a re-encoded picture, here at 0.92 and on the server. The server still makes the stored file.
-- Converting a 12-megapixel HEIC took about 3 seconds and a 48-megapixel one 24 seconds on a desktop, without the browser's own decoder.
+- Converting a 12-megapixel HEIC took about 4 seconds and a 48-megapixel one about 12 on a desktop, without the browser's own decoder. A phone needs longer.
 - An Android phone short of memory can close the page while the camera is open. The draft is kept; the photo is not.
 - Safari's own HEIC decoder, real phones' cameras and real screen readers were not available for verification. The same path without them was.
