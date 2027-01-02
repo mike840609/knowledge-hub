@@ -1,3 +1,4 @@
+import { mentionsUpload, type ImageSizes } from "@/lib/image-sizes";
 import type { UntitledDocument } from "@/lib/untitled-hint";
 import { readAsCaller, syncCallerIdentity } from "@/modules/identity/application/sync-caller-identity";
 import type { CallerContext } from "@/modules/identity/domain/caller-context";
@@ -12,7 +13,7 @@ import type { SourcePolicy, SourceRole } from "../domain/source-policy";
 import { collectAncestors } from "../domain/tree-rules";
 import { requireSourcePolicy, requireVisibleDocument, visibleDocuments } from "./internal/require-visible-document";
 import type { DocumentSummary, DocumentSummaryOptions, TreeViewNode } from "../ports/tree-repository";
-import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
+import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
 export type SourceView = {
   id: string;
@@ -61,6 +62,8 @@ export type KnowledgeRevisionView = {
   createdBy: string;
   createdAt: Date;
   history?: KnowledgeRevision["history"];
+  /** Only where it was asked for and the revision mentions an upload. */
+  imageSizes?: ImageSizes;
 };
 
 /** Who locked a page and when (page lock design); a name, like a revision's author, for the Workspace's readers. */
@@ -83,11 +86,11 @@ export interface KnowledgeQueryService {
     ) => void,
     input?: { includeArchived?: boolean },
   ): Promise<void>;
-  getDocument(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }>;
+  getDocument(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean; imageSizes?: boolean }): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }>;
   /** Where each readable document lives, in one unit of work and without its revision; unreadable IDs are absent. */
   locateDocuments(caller: CallerContext, documentIds: readonly string[], input?: { includeArchived?: boolean }): Promise<Map<string, { sourceId: string; workspaceId: string }>>;
   getCurrentRevision(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionView>;
-  getRevision(caller: CallerContext, documentId: string, revisionNo: number, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionView>;
+  getRevision(caller: CallerContext, documentId: string, revisionNo: number, input?: { includeArchived?: boolean; imageSizes?: boolean }): Promise<KnowledgeRevisionView>;
   listRevisions(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionView[]>;
   listRevisionSummaries(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionSummary[]>;
   getAncestors(caller: CallerContext, nodeId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeTreeItem[]>;
@@ -106,6 +109,12 @@ function toRevisionView(revision: KnowledgeRevision): KnowledgeRevisionView {
     createdAt: revision.createdAt,
     ...(revision.history ? { history: revision.history } : {}),
   };
+}
+
+/** One more query, for a revision that mentions an upload only. */
+async function withImageSizes(repositories: KnowledgeRepositories, revision: KnowledgeRevision): Promise<KnowledgeRevisionView> {
+  const view = toRevisionView(revision);
+  return mentionsUpload(revision.markdown) ? { ...view, imageSizes: await repositories.imageReferences.listSizes(revision.id) } : view;
 }
 
 function toSourceView(policy: SourcePolicy): SourceView {
@@ -266,7 +275,7 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
   async getDocument(
     caller: CallerContext,
     documentId: string,
-    input: { includeArchived?: boolean } = {},
+    input: { includeArchived?: boolean; imageSizes?: boolean } = {},
   ): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }> {
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       const { document, policy } = await requireVisibleDocument(repositories, caller, documentId, input.includeArchived ?? false);
@@ -281,7 +290,7 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
         lock: document.lockedBy && document.lockedAt
           ? { lockedBy: document.lockedBy, lockedByName: (await repositories.users.findById(document.lockedBy))?.name ?? null, lockedAt: document.lockedAt }
           : null,
-        currentRevision: toRevisionView(current),
+        currentRevision: input.imageSizes ? await withImageSizes(repositories, current) : toRevisionView(current),
       };
     });
   }
@@ -303,12 +312,12 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
     });
   }
 
-  async getRevision(caller: CallerContext, documentId: string, revisionNo: number, input: { includeArchived?: boolean } = {}): Promise<KnowledgeRevisionView> {
+  async getRevision(caller: CallerContext, documentId: string, revisionNo: number, input: { includeArchived?: boolean; imageSizes?: boolean } = {}): Promise<KnowledgeRevisionView> {
     return readAsCaller(this.unitOfWork, caller, async (repositories) => {
       const { document } = await requireVisibleDocument(repositories, caller, documentId, input.includeArchived ?? false);
       const revision = await repositories.revisions.findByRevisionNo(document.id, revisionNo);
       if (!revision) throw new RevisionNotFoundError();
-      return toRevisionView(revision);
+      return input.imageSizes ? withImageSizes(repositories, revision) : toRevisionView(revision);
     });
   }
 

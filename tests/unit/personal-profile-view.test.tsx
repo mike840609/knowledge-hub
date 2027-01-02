@@ -61,3 +61,13 @@ it("distributes rounding remainders without changing the document counts", () =>
     expect([...composition.matchAll(/<span>([0-9]+%|—)<\/span>/g)].map(match => match[1])).toEqual(expected);
   }
 });
+
+it("leads to what a person's images take up, once there are any", () => {
+  const images = { images: 128, bytes: 44_354_765, copyBytes: 0, unused: { images: 0, bytes: 0 } };
+  const html = renderToStaticMarkup(<PersonalProfileView profile={profile} images={images}/>);
+  expect(html).toContain('href="/w/ws/profile/images"');
+  expect(html).toContain("128 images · 42.3 MB");
+  for (const none of [undefined, { ...images, images: 0, bytes: 0 }]) {
+    expect(renderToStaticMarkup(<PersonalProfileView profile={profile} images={none}/>)).not.toContain("/profile/images");
+  }
+});

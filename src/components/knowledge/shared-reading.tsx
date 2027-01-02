@@ -47,7 +47,7 @@ export function SharedReading({ document, links, sharedImages, contentId }: { do
           page's own <h1>, so the link never skips the title and byline. The article stays a direct
           child of the panel's reading column either way (its comment-marker gutter depends on that). */}
       <article id={ownsTitle ? contentId : undefined} tabIndex={ownsTitle && contentId ? -1 : undefined} data-review-document className={`kh-reading-column min-w-0 scroll-mt-14 pb-6 ${ownsTitle ? "pt-6" : "pt-3"} [&>div>:first-child]:mt-0`}>
-        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText sharedImages={sharedImages} afterTitle={ownsTitle ? byline : undefined} />
+        <MarkdownRenderer markdown={document.markdown} links={links} unresolvedAsText sharedImages={sharedImages} imageSizes={document.imageSizes} afterTitle={ownsTitle ? byline : undefined} />
       </article>
     </>
   );

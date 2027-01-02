@@ -43,6 +43,9 @@ export function imageRowIn(paragraph: Paragraph) {
   return size && { size, children };
 }
 
+/** Tells a picture how many share its row, so that the reader can load a size that fits. It is not written into the page. */
+export const ROW_PROPERTY = "data-kh-row";
+
 /**
  * Put the pictures of a marked paragraph in an element of their own. The paragraph cannot carry the
  * mark itself: a tight list has no `<p>`, and a to-do's checkbox is drawn inside it.
@@ -53,7 +56,12 @@ export function applyImageRows(tree: Root) {
     if (!("children" in node)) return;
     if (node.type !== "paragraph") return node.children.forEach(walk);
     const row = imageRowIn(node);
-    if (row) node.children = [{ type: "imageRow", children: row.children, data: { hName: "span", hProperties: { "data-kh-image-row": String(row.size) } } }];
+    if (!row) return;
+    for (const child of row.children) {
+      const picture = child.type === "link" || child.type === "linkReference" ? child.children[0] : child;
+      if (isPicture(picture)) picture.data = { ...picture.data, hProperties: { ...picture.data?.hProperties, [ROW_PROPERTY]: String(row.size) } };
+    }
+    node.children = [{ type: "imageRow", children: row.children, data: { hName: "span", hProperties: { "data-kh-image-row": String(row.size) } } }];
   }
   walk(tree);
 }

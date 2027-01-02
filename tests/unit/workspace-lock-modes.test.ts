@@ -4,7 +4,8 @@ import { expect, it } from "vitest";
 
 /**
  * Workspace shared write lock design: writers take the Workspace row shared; only
- * check-then-insert takes it FOR UPDATE. Two writers that each held it shared and then asked
+ * check-then-insert takes it FOR UPDATE, and the deletion of unused images, which has to keep
+ * every save out between its check and its delete. Two writers that each held it shared and then asked
  * for FOR UPDATE would deadlock, so the exclusive lock must stay out of writer paths.
  * Read from the source so a new call site has to be added here on purpose.
  */
@@ -27,8 +28,9 @@ it("takes the Workspace row exclusively only in the guard's exclusive branch", (
   ]);
 });
 
-it("asks the guard for an exclusive lock only where a check-then-insert has no unique key", () => {
+it("asks the guard for an exclusive lock only where a check-then-insert has no unique key, or a check must hold against every save", () => {
   expect(callers(/\{\s*exclusive:\s*true\s*\}/)).toEqual([
     "modules/sources/application/ensure-default-hub-source.ts",
+    "modules/sources/application/image-storage-service.ts",
   ]);
 });

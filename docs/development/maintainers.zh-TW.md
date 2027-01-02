@@ -118,6 +118,7 @@ npx vitest run --config vitest.config.ts tests/unit/composer-bundle.test.ts
 | 圖片並排與圖片檢視 | [規格](../../docs/superpowers/specs/2027-01-01-image-rows-and-viewer-design.md) | [計畫](../../docs/superpowers/plans/2027-01-01-image-rows-and-viewer.md) | 兩張或三張圖片並排及其 Markdown 標記、以按鍵與手勢切換文章中的圖片，以及手機上從底部展開的圖片選單。 |
 | 編輯器的閱讀樣式提示 | [規格](../../docs/superpowers/specs/2026-10-12-editor-reader-hints-design.md) | — | 編輯器以 decoration 提示 callout 與行內 HTML 子集的樣子；標記保留，儲存的 Markdown 不變。 |
 | 文件樹按需載入 | [規格](../../docs/superpowers/specs/2026-10-24-lazy-source-trees-design.md) | [計畫](../../docs/superpowers/plans/2026-10-24-lazy-source-trees.md) | 初始載入目前來源，其餘展開時讀取；支援重試，並與移動對話框共用資料。 |
+| 圖片儲存 | [規格](../../docs/superpowers/specs/2027-01-01-image-storage-design.md) | [計畫](../../docs/superpowers/plans/2027-01-01-image-storage.md) | 依寬度提供較小尺寸的圖片、重複使用先前上傳的圖片、刪除沒有使用的圖片、統計使用空間，以及包含圖片的下載；建立在[筆記圖片](../../docs/superpowers/specs/2026-12-30-note-images-design.md)之上。 |
 | 文件編輯器 | [規格](../../docs/superpowers/specs/2026-09-28-document-composer-design.md) | [計畫](../../docs/superpowers/plans/2026-09-28-document-composer.md) | 渲染編輯與 Markdown 原始碼模式。 |
 | 行內編輯 | [規格](../../docs/superpowers/specs/2026-10-16-inline-editing.md) | — | 在閱讀頁直接編輯，搭配 autosave 與段落討論；checkpoint 歷史是後續政策。 |
 | 知識連結與圖譜 | [規格](../../docs/superpowers/specs/2026-09-29-personal-workspace-knowledge-graph-design.md) | [計畫](../../docs/superpowers/plans/2026-09-29-personal-workspace-knowledge-graph.md) | Wikilinks、反向連結、標題錨點與衍生圖譜資料。 |

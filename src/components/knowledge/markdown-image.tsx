@@ -1,8 +1,10 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { ImageOff } from "lucide-react";
+import { inlineImageAttributes, type ImageSize } from "@/lib/image-sizes";
 import { imageLayoutStyle, imageLayoutValue, type ImageLayout } from "@/shared/markdown/image-layout";
+import type { ImageRowSize } from "@/shared/markdown/image-row";
 import { articleImages, enlarges, type ArticleImages } from "./article-images";
 import { ImageViewer } from "./image-viewer";
 import { isAllowedMarkdownImageSrc } from "./markdown-image-policy";
@@ -14,7 +16,21 @@ export function LinkedImageScope({ children }: { children: ReactNode }) {
   return <ImageLinkContext.Provider value={true}>{children}</ImageLinkContext.Provider>;
 }
 
-export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null }) {
+/** Save, copy its address and open in a new tab are the browser's, and act on what the image shows. Give them the original. */
+function showOriginal({ currentTarget: image }: MouseEvent<HTMLImageElement>) {
+  image.removeAttribute("srcset");
+  image.removeAttribute("sizes");
+}
+
+export function MarkdownImage({ src, alt, title, layout, size, row }: {
+  src?: string;
+  alt?: string;
+  title?: string;
+  layout?: ImageLayout | null;
+  size?: ImageSize;
+  /** How many pictures stand side by side with this one, itself included. */
+  row?: ImageRowSize | null;
+}) {
   const [failed, setFailed] = useState(false);
   /** The article's pictures as they were when this one was enlarged. */
   const [viewing, setViewing] = useState<ArticleImages | null>(null);
@@ -53,11 +69,14 @@ export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?:
   // displayed URL so an image reached through a share remains subject to the paste policy.
   const thumbnail = (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy"
+    <img alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy" {...(size && inlineImageAttributes(src, size, layout, row))} src={src}
       data-kh-layout={layout ? imageLayoutValue(layout) : undefined}
-      style={linked ? style : layout?.width ? { width: "100%" } : undefined}
+      // With `srcset`, `fit-content` and `naturalWidth` mean the size that was loaded. The `width` attribute is the image's own.
+      style={linked ? (size && !layout?.width ? { ...style, width: undefined } : style) : layout?.width ? { width: "100%" } : undefined}
+      onContextMenu={size && showOriginal}
       onError={() => setFailed(true)}
-      className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
+      // The `width` attribute counts the border of a border box, which would shrink every pixel of a screenshot a little.
+      className={`${linked ? "my-4 " : ""}h-auto ${size && !layout?.width ? "box-content max-w-[calc(100%-2px)]" : "max-w-full"} rounded-md border border-kh-border`} />
   );
   if (linked) return thumbnail;
   return (

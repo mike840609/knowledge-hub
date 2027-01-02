@@ -1,4 +1,5 @@
 import { PluginKey, type EditorState } from "@milkdown/kit/prose/state";
+import { withoutImageWidth } from "@/lib/image-sizes";
 import { summaryHrefAllowed } from "@/shared/markdown/summary-html";
 
 const PASTED_URL = /^https?:\/\/\S+$/i;
@@ -12,7 +13,7 @@ export const pasteUrlKey = new PluginKey("khPasteUrlOverSelection");
  * plugin, which leaves such a paste to it, read this one test (2026-12-08 toggle-title paste spec, decision 10).
  */
 export function pastedUrl(text: string): string | null {
-  const trimmed = text.trim();
+  const trimmed = withoutImageWidth(text.trim());
   if (!PASTED_URL.test(trimmed)) return null;
   try { new URL(trimmed); } catch { return null; }
   return trimmed;

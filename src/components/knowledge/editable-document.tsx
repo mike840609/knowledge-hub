@@ -5,6 +5,7 @@ import { documentViewPath } from "@/lib/hub-paths";
 import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
 import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
+import { useImageLibrary } from "./use-image-library";
 import { useImageUpload } from "./use-image-upload";
 import { useToast } from "@/components/ui/toast";
 import { RenameImpact } from "./rename-impact";
@@ -26,6 +27,7 @@ import { readStored, writeStored } from "@/components/shell/use-persisted-state"
 import { governanceFailure, governanceRequest, GovernanceError, GovernanceRequestError, isSignInExpired, transientSaveFailure, type GovernanceFailure } from "@/components/workspaces/governance-error";
 import { DocumentAutosave, type DocumentContent, type SavedRevision } from "@/lib/document-autosave";
 import { mergeSelection } from "./editor/merge-selection";
+import { mentionsUpload } from "@/lib/image-sizes";
 import { mergeText } from "@/lib/merge-text";
 import { onDemand } from "@/lib/on-demand";
 import { NoteTemplates } from "./note-templates";
@@ -44,7 +46,7 @@ import { isListKey } from "@/lib/form-keys";
 import { moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored-title";
 import { UNTITLED } from "@/lib/untitled";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
-import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
+import { MARKDOWN_SOURCE_FIELD, pasteImageAddress } from "./markdown-source";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { countWords } from "@/shared/markdown/word-count";
@@ -783,14 +785,21 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const dirty = !!writer?.dirty || pending.current;
   const writable = loaded && authorization.current;
   const editable = writable && !lockedOut && !archivedOut && !importing;
+  const imagesEnabled = editable && (ready || source || failed) && !recovery && !discarding && !comparison;
   const images = useImageUpload({
     workspaceId: detail.inspectorData.workspaceId,
     documentId: detail.inspectorData.documentId,
-    enabled: editable && (ready || source || failed) && !recovery && !discarding && !comparison,
+    enabled: imagesEnabled,
     source: source || failed,
     editor,
     textarea: sourceTextarea,
     onSourceChange: applyMarkdown,
+  });
+  const library = useImageLibrary({
+    workspaceId: detail.inspectorData.workspaceId,
+    documentId: detail.inspectorData.documentId,
+    disabled: !imagesEnabled || images.uploading,
+    prepareInsertion: images.prepareInsertion,
   });
   const { uploadFlight, invalidateUpload } = images;
   const titleHandoffPending = !ready && !source && !failed && hasNewNoteDraft(detail.inspectorData.documentId);
@@ -1128,7 +1137,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
       </Article>
       {(source || failed) && <textarea ref={sourceTextarea} aria-label="Markdown" value={content.markdown} disabled={!editable}
         spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Write in Markdown. Start with # to name the document."
-        onChange={event => applyMarkdown(event.target.value)} className={MARKDOWN_SOURCE_FIELD} />}
+        onChange={event => applyMarkdown(event.target.value)} onPaste={pasteImageAddress} className={MARKDOWN_SOURCE_FIELD} />}
     </div>
     {ready && !recovery && !failed && !source && !images.uploading && (importing || (editable && !content.markdown)) && (
       // One quiet list under the prompt. Pulled out by the buttons' padding, so their icons stand on the text's edge.
@@ -1161,13 +1170,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const linkEditing = editable && !recovery && (ready || source || failed)
     ? { markdown: content.markdown, replace: replaceLinks } : null;
   return <LinkEditingContext.Provider value={linkEditing}><DocumentDetailClient {...detail} title={displayTitle} updatedAt={savedAt} onInspect={refreshMetadata} onKeepVersion={editable && !recovery ? keepVersion : undefined}
-    inspectorData={{ ...detail.inspectorData, headingAliases, revisions, selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
+    inspectorData={{ ...detail.inspectorData, headingAliases, revisions, showsImages: mentionsUpload(content.markdown), selectedRevisionNo: revisions.find(item => item.id === savedRevision)?.revisionNo ?? detail.inspectorData.selectedRevisionNo }}
     breadcrumb={[...detail.breadcrumb.slice(0, -1), { label: displayTitle }]} outline={source || failed ? [] : outline}
     contentOwnsTitle={ownsTitle}
     metaInArticle={ownsTitle && !source && !failed}
     wordCount={words}
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
-    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: images }}
+    editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: { button: images.button, menuItem: <>{images.menuItem}{library.menuItem}</> } }}
     markdownSource={markdownSource}
     titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
       {...titleEvents}
@@ -1192,6 +1201,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     {comparison && <RecoveryComparison documentId={detail.inspectorData.documentId} workspaceId={detail.inspectorData.workspaceId}
       draft={!!recovery} mine={comparison} metadata={currentMetadata.current} writable={writable} onSaved={loadSavedVersion}
       onClose={() => { comparing.current = false; setComparison(null); }} />}
+    {library.dialog}
     <ConfirmDialog open={discarding} onOpenChange={setDiscarding} title="Discard your unsaved changes?"
       description="Download your changes first if you want to keep them. Loading the latest version will discard the text in this editor."
       confirmLabel="Discard and load latest" cancelLabel="Keep editing" onConfirm={loadSavedVersion} />

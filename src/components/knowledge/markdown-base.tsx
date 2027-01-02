@@ -15,10 +15,11 @@ import { remarkHeadingIds } from "@/shared/markdown/remark-heading-ids";
 import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
 import { remarkReviewPaths } from "@/shared/markdown/remark-review-paths";
 import { parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
-import { remarkImageRow } from "@/shared/markdown/image-row";
+import { imageRowSize, remarkImageRow, ROW_PROPERTY } from "@/shared/markdown/image-row";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
-import { imageSource, type SharedImages } from "@/lib/note-images";
+import type { ImageSizes } from "@/lib/image-sizes";
+import { imageAssetId, imageSource, type SharedImages } from "@/lib/note-images";
 import { MarkdownQuote } from "./markdown-callout";
 import { MarkdownDetails, MarkdownKbd, MarkdownMark, MarkdownSummary } from "./markdown-html";
 import { ScrollablePre } from "./scrollable-pre";
@@ -288,6 +289,7 @@ export function MarkdownBase({
   markdown,
   links,
   sharedImages,
+  imageSizes,
   unresolvedAsText,
   fragmentLinksOnly = false,
   remarkPlugins = [],
@@ -298,6 +300,8 @@ export function MarkdownBase({
   markdown: string;
   links?: RenderedLinks;
   sharedImages?: SharedImages;
+  /** The uploads this page can offer in a size that fits. Any other image loads as it is. */
+  imageSizes?: ImageSizes;
   unresolvedAsText?: boolean;
   /** In a browser-only workspace, allow local fragments and resolved wikilinks, never fetched media or raw URLs. */
   fragmentLinksOnly?: boolean;
@@ -314,8 +318,10 @@ export function MarkdownBase({
   // focus away from a picture whenever the page around it is drawn again, as a peek is when its title scrolls away.
   const picture = useCallback(({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
     <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-      alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
-  ), [fragmentLinksOnly, sharedImages]);
+      alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])}
+      size={typeof src === "string" ? imageSizes?.[imageAssetId(src) ?? ""] : undefined}
+      row={imageRowSize(Number(node?.properties[ROW_PROPERTY]))} />
+  ), [fragmentLinksOnly, sharedImages, imageSizes]);
   return (
     <div className={`${ARTICLE} ${MARKDOWN_PROSE}`} lang={contentLanguage(markdown)}>
       <ReactMarkdown

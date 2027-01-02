@@ -20,6 +20,8 @@ import { MariaDbEntryRepository } from "./entries";
 import { MariaDbLinkedEntryRepository } from "./linked-entries";
 import { MariaDbAssetRepository } from "./assets";
 import { MariaDbAssetStorage, MariaDbImageReferences } from "./asset-storage";
+import { MariaDbOwnImageRepository } from "./own-images";
+import { MariaDbUnusedImageRepository } from "./unused-images";
 import { MariaDbSyncRunRepository } from "./sync-runs";
 import { MariaDbWorkspaceRepository } from "./workspaces";
 import { MariaDbWorkspaceMembershipRepository } from "./workspace-memberships";
@@ -56,6 +58,8 @@ export function createRepositories(connection: DatabaseConnection): SourceReposi
     entries: new MariaDbEntryRepository(connection),
     assets: new MariaDbAssetRepository(connection),
     assetStorage: new MariaDbAssetStorage(connection),
+    ownImages: new MariaDbOwnImageRepository(connection),
+    unusedImages: new MariaDbUnusedImageRepository(connection),
     imageReferences: new MariaDbImageReferences(connection),
     syncRuns: new MariaDbSyncRunRepository(connection),
     syncRunChanges: new MariaDbSyncRunChangeRepository(connection),

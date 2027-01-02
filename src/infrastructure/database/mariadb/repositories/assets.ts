@@ -8,7 +8,7 @@ function mapAsset(row: DbRow): KnowledgeAsset {
   return {
     id: String(row.id),
     sourceId: String(row.source_id),
-    ...(row.uploaded_by ? { uploadedBy: String(row.uploaded_by) } : {}),
+    ...(row.uploaded_by ? { uploadedBy: String(row.uploaded_by), lastUsedAt: asDate(row.last_used_at) } : {}),
     sourcePath: String(row.source_path),
     sourcePathHash: String(row.source_path_hash),
     mimeType: row.mime_type === null ? null : String(row.mime_type),
@@ -38,6 +38,18 @@ export class MariaDbAssetRepository implements AssetRepository {
   async findById(assetId: string): Promise<KnowledgeAsset | null> {
     const rows = await this.connection.query<DbRow[]>("SELECT * FROM knowledge_assets WHERE id = ?", [assetId]);
     return rows[0] ? mapAsset(rows[0]) : null;
+  }
+
+  async findUploads(assetIds: readonly string[]): Promise<KnowledgeAsset[]> {
+    const found: KnowledgeAsset[] = [];
+    for (let at = 0; at < assetIds.length; at += 500) {
+      const rows = await this.connection.query<DbRow[]>(
+        "SELECT a.* FROM knowledge_assets a WHERE a.id IN (?) AND a.uploaded_by IS NOT NULL AND EXISTS (SELECT 1 FROM knowledge_asset_blobs b WHERE b.asset_id = a.id)",
+        [assetIds.slice(at, at + 500)],
+      );
+      found.push(...rows.map(mapAsset));
+    }
+    return found;
   }
 
   async findBySourcePath(sourceId: string, sourcePath: string): Promise<KnowledgeAsset | null> {

@@ -35,7 +35,7 @@ export type RevisionSummary = KnowledgeRevisionSummary;
 export const getRouteDocument = cache(async (documentId: string, includeArchived: boolean | undefined) => {
   const services = applicationServices();
   const { caller } = await services.establishTrustedCaller();
-  return services.queries.getDocument(caller, documentId, { includeArchived });
+  return services.queries.getDocument(caller, documentId, { includeArchived, imageSizes: true });
 });
 
 /** The same read for an address to be settled by: null for a document that is not there, or that this reader may not see. */
@@ -71,7 +71,7 @@ export async function getKnowledgeDocumentModel(
       services.queries.listRevisionSummaries(caller, documentId, { includeArchived: input.includeArchived }),
       input.revisionNo === undefined
         ? view.currentRevision
-        : services.queries.getRevision(caller, documentId, input.revisionNo, { includeArchived: input.includeArchived }),
+        : services.queries.getRevision(caller, documentId, input.revisionNo, { includeArchived: input.includeArchived, imageSizes: true }),
       // Read by id only here, after getDocument has let this caller see the
       // document. A path is a caption: failing to read it must not fail the page.
       services.unitOfWork

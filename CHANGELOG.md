@@ -18,6 +18,10 @@
 - The server goes on answering everybody else while a large folder is imported, a large graph opens or a whole space is exported.
 - With company sign-in, importing a folder no longer holds up your other requests. The stored `last_seen_at` is now accurate to ten minutes.
 - A self-hosted server compresses its large JSON answers, such as the document tree.
+- A page you read loads each image at a size that fits, and the original when you open the image. On a phone a photo takes about a sixth of the data it did. The editor still loads originals. This needs migration `043`. Images uploaded earlier get their smaller sizes from `make db-image-copies`, or `make image-copies` on a self-hosted server.
+- **Image library**, in a document's ⋯ menu, inserts images you uploaded earlier.
+- **Insights → Image storage** shows how many images you uploaded, the space they use and the documents that use the most. It also finds images nobody has used for a month and no document, version, draft or comment mentions, for you to look through and delete.
+- The My Space ZIP holds the images of your documents, and **Download with images** gives the same for one document. Their Markdown points to the files beside it, so both open without the Hub.
 - Install the six Knowledge Hub skills in Codex with `knowledge-hub install-agent --codex`. The Agents page shows their `$` commands. Migration 041 adds Codex to task export and filtering.
 - Read 2–20 selected documents in one request with `knowledge-hub read --batch`. The bundle follows your order and excludes discussions.
 - Add `--json` to `search`, `read`, `feedback`, `doc list` or `status` for machine-readable results, including empty lists.

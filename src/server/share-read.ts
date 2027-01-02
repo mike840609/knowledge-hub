@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { imageWidth } from "@/lib/image-sizes";
 import { sharedDocumentParam, shareTokenParam } from "@/lib/share-paths";
 import type { SharedTargetView, SharedView } from "@/modules/knowledge/application/document-share-service";
 import { ShareLinkNotFoundError } from "@/modules/knowledge/domain/document-share-link";
@@ -32,7 +33,7 @@ export async function getSharedImage(token: string, assetId: string, query: URLS
   const documentId = sharedDocumentParam(values.length > 1 ? values : values[0]);
   if (documentId === null) return null;
   try {
-    return await shareReadService().readSharedImage(shareTokenParam(token), assetId, documentId, viewerId ?? null);
+    return await shareReadService().readSharedImage(shareTokenParam(token), assetId, documentId, viewerId ?? null, imageWidth(query));
   } catch (error) {
     if (!(error instanceof ShareLinkNotFoundError)) {
       console.error("Shared image could not be read.", error instanceof Error ? error.name : "UnknownError");

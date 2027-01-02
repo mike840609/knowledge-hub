@@ -35,6 +35,11 @@ That needs **writers to exclude governance**. It does not need **writers to excl
 other**: ordering within one Source is already protected by the Source row
 `FOR UPDATE`, which every Source-scoped write takes first and this design keeps.
 
+**Amended 2027-01-01:** the deletion of unused images is the one content change that takes the
+exclusive lock ([image storage](2027-01-01-image-storage-design.md) §3). No save in the Workspace
+may add a mention of an image between the search for one and the deletion. It takes its Sources
+first, like every writer, and never holds the shared lock before.
+
 ## Design
 
 `lockWorkspaceForMutation` takes the Workspace row `LOCK IN SHARE MODE` for its two

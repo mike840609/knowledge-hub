@@ -60,7 +60,7 @@ const actions = availableActions({
   can: { canSearch: true, canWrite: true, canImport: true, canInspectSources: true },
   confirmed: true,
   isPersonalOwner: true,
-  target: { documentId: "d1", sourceId: "s1", label: "Plan", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE", revision: "CURRENT", favorite: false },
+  target: { documentId: "d1", sourceId: "s1", label: "Plan", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE", revision: "CURRENT", favorite: false, showsImages: true },
 });
 async function choose(id: ActionId) {
   const action = actions.find(item => item.id === id);
@@ -73,6 +73,7 @@ const CASES: { id: ActionId; done: string; expected: () => void }[] = [
   { id: "document.duplicate", done: "duplicated", expected: () => expect(mocks.request).toHaveBeenCalledWith("/api/documents/d1/duplicate", "POST") },
   { id: "document.archive", done: "archived", expected: () => expect(mocks.request).toHaveBeenCalledWith("/api/documents/d1/archive", "POST") },
   { id: "document.export", done: "downloaded", expected: () => expect(mocks.download).toHaveBeenCalledWith("/api/documents/d1/export") },
+  { id: "document.export-images", done: "downloaded", expected: () => expect(mocks.download).toHaveBeenCalledWith("/api/documents/d1/export?images=1") },
   { id: "document.agent-context", done: "copied for an agent", expected: () => expect(mocks.push).toHaveBeenCalledWith(expect.stringContaining("/agent-context?document=d1")) },
 ];
 describe.each(CASES)("$id on a page with unsaved words", ({ id, done, expected }) => {

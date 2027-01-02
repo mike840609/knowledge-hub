@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { imageAccept, imageFormats, imageHint, isImageType, type ImageDropPoint, type ImagePlace, type ImageReplacement, type NoteImage } from "@/lib/note-images";
+import { imageAccept, imageFormats, imageHint, isImageType, type ImageDropPoint, type ImagePlace, type ImageReplacement, type InsertImages, type NoteImage } from "@/lib/note-images";
 import { UploadCards } from "./image-upload/upload-cards";
 import { createUploadQueue } from "./image-upload/upload-queue";
 import { useImageDropLine } from "./use-image-drop-line";
@@ -266,5 +266,29 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     const card = editor.current.placeImageCard(position + 1);
     queue.add([file], [Object.assign(card, { replaces: true, insert: (image: NoteImage) => replacement([image]) })]);
   };
-  return { button, menuItem, feedback, events, uploading, uploadFlight: queue.flight, onImageRejected, invalidateUpload, replace, choose };
+  /**
+   * The place for images that are already uploaded: the caret, which takes the focus here. Call it before a dialog
+   * does. What it answers is called once, with the images or with none to let the place go.
+   */
+  function prepareInsertion(): InsertImages | null {
+    const controller = new AbortController();
+    const insert = source
+      ? textarea.current && tools?.prepareSourceInsertion(textarea.current, changeSource, controller.signal)
+      : editor.current?.prepareImageInsertion();
+    if (!insert) {
+      setMessage(source && !tools ? "Image tools are not ready. Please try again." : "Place the cursor in a paragraph to insert an image.");
+      return null;
+    }
+    setMessage("");
+    return images => {
+      try {
+        const inserted = insert(images);
+        if (!inserted && images.length) setMessage("The insertion point changed. Insert the image again.");
+        return inserted;
+      } finally {
+        controller.abort(); // Release the temporary textarea listeners.
+      }
+    };
+  }
+  return { button, menuItem, feedback, events, uploading, uploadFlight: queue.flight, onImageRejected, invalidateUpload, replace, choose, prepareInsertion };
 }

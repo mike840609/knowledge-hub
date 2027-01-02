@@ -24,6 +24,7 @@ import { Tooltip, TooltipGroup } from "@/components/ui/tooltip";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { requestShare } from "@/components/actions/action-menu";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ImageSizes } from "@/lib/image-sizes";
 import { extractOutline } from "@/shared/markdown/outline";
 import { contentOwnsTitle } from "@/lib/authored-title";
 import { isCompositionKey } from "@/lib/shortcut-keys";
@@ -43,6 +44,7 @@ type PeekResult = {
   title: string;
   metadataTitle?: string;
   markdown: string;
+  imageSizes?: ImageSizes;
   ownership: "HUB_MANAGED" | "SOURCE_MANAGED";
   workspaceId: string;
   sourceId: string;
@@ -251,6 +253,7 @@ export function PeekPane({
               revisionNo: 1,
               title: peek.title,
               markdown: peek.markdown,
+              imageSizes: peek.imageSizes,
               metadata: {},
               contentHash: "",
               createdBy: "",

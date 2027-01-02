@@ -2665,3 +2665,19 @@ added (`2026-12-22-import-markdown-into-new-note-design.md`).
 §8 "Images and tables in a document" gained the row of two or three images and the viewer that steps through an
 article, and §15 the sheet a phone opens for an image's actions (`2027-01-01-image-rows-and-viewer-design.md`). No token
 was added.
+
+### Image sizes, choosing images and deleting them (2027-01-01)
+
+`2027-01-01-image-storage-design.md`. No token was added.
+
+- **An inline image** in a page that is only read carries `width` and `height` of the stored file, so the text below it
+  keeps its place while it loads, and `srcset` with `sizes`, so the browser takes the smallest copy that fits. The viewer
+  loads the original, and only when it is opened. Its zoom starts from the original's width.
+- **Images to choose from** are `ImageTiles`: a grid of native checkboxes, each the label of its tile and named by what
+  the image shows and when it was uploaded. The thumbnail itself has an empty `alt`. A chosen tile has a primary border,
+  the `kh-bg-selected` fill and its check, and in a list where the order matters its number. The grid is one Tab stop,
+  since it can hold hundreds: arrow keys, Home and End go through it, and Space chooses.
+- **Deleting for good** starts from a search the person asks for. Nothing is chosen in advance. A bar at the foot of the
+  list stays in view with the number and size of what is chosen and the one `danger` button, and a `ConfirmDialog` repeats
+  both. What was deleted, and what stayed after all, is said in a toast. A failure stays beside the button, and the focus
+  goes to what is left.

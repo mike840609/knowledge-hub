@@ -68,9 +68,10 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       ],[{title:"接續工作與快捷操作",items:[
         "將圖片拖進內文，在指示線的位置放開即可插入。也可以貼上截圖，或從 ⋯（Document actions）選 Insert image。專注模式下，直接按工具列的圖片按鈕。",
         "支援靜態 PNG、JPEG、WebP 與 HEIC，太大的圖片會先自動縮小再上傳。在手機或平板上，選 Take photo 可以直接拍照。某張圖片上傳失敗時，其他圖片照常上傳，按卡片上的 Retry 再試一次即可。",
-        "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。匯出只保留連結，仍須有原本站台的存取權限。",
+        "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。",
         "要並排圖片，從圖片的 ⋯（Image actions）選 Put beside previous image 或 Put beside next image，最多三張排成一列。Move left、Move right 調整順序，Take out of row 將圖片移出。欄位較窄或使用手機時，圖片會自動改為上下排列。",
         "閱讀時按一下圖片可放大，再用左右方向鍵或 Previous、Next 切換同一篇文章的圖片。在觸控螢幕上，可以雙指縮放、拖移、點兩下放大，左右滑動切換圖片。按 Esc 關閉。",
+        "要再次使用先前上傳的圖片，從 ⋯（Document actions）選 Image library。可以選多張，圖片會依選取順序插入游標所在位置。",
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
         "在 Focus settings 開啟 Remember mode for this note，讓這篇筆記下次沿用離開前的模式。窄欄、寬鬆行距與工具列常駐設定會套用到此瀏覽器的所有專注模式筆記。",
@@ -118,6 +119,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("insights","Insights 的數字",[
         "從帳號選單開啟 Insights；點 Recent changes 下方 All sources 的數字可開啟對應的文件清單。",
         "用 Refresh 更新統計。Updated 是查詢時間；Last synced 才是成功同步時間。",
+        "從 Images 開啟 Image storage，可查看上傳的圖片張數、使用空間，以及圖片占用最多空間的文件。按 Find unused images 找出一個月以上沒人使用，且文件、舊版本、草稿與留言都沒有提到的圖片，確認後再選擇要刪除哪些。刪除後無法復原。",
       ],[{title:"統計範圍與未讀數的計算",items:[
         "Insights 顯示目前知識組成、未讀更新、來源分布與同步狀態；來源分布也列出各資料夾已開啟過的文件數。",
         "Knowledge、Agent 和 Folder Sync 分別顯示文件數和曾開啟的比例。7 天或 30 天只影響閱讀活動、近期變更和 Agent 寫入統計。",
@@ -167,7 +169,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
         "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Shared with me（別人指名分享給你的，以及你儲存的連結），或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
-        "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，不含草稿、歷史版本或附件，不能當作完整備份。",
+        "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，以及上傳的圖片，不含草稿、歷史版本或同步資料夾的檔案，不能當作完整備份。",
+        "文件中有上傳的圖片時，從 ⋯（Document actions）選 Download with images，可下載含文件與圖片的 ZIP，離線也能開啟。Download Markdown 只保留圖片連結，需有這個站台的存取權限。",
       ],[
         {title:"留言權限與已儲存分享",items:[
           "有效連結可免登入閱讀未隱藏的評論；新增與回覆需要可信登入身分及啟用寫入。公司登入未設定時仍可閱讀評論。",
@@ -234,9 +237,10 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       ],[{title:"Resume work and use shortcuts",items:[
         "Drag an image into the note and release it at the insertion line. You can also paste a screenshot or choose Insert image from ⋯ (Document actions). In focus mode, use the image button on the toolbar.",
         "Use still PNG, JPEG, WebP or HEIC images. Large ones are made smaller before they are uploaded. On a phone or tablet, Take photo opens the camera. If one image fails, the others carry on. Choose Retry on its card to try it again.",
-        "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision. Exports keep links that require access to this Hub.",
+        "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision.",
         "To put images side by side, open ⋯ (Image actions) on one and choose Put beside previous image or Put beside next image. Up to three share a row. Move left, Move right and Take out of row change it. In a narrow column or on a phone, the images stand below one another.",
         "While reading, click an image to enlarge it, then use the Left and Right keys or Previous and Next for the article's other images. On a touch screen, pinch to zoom, drag to move, double-tap to look closer and swipe for another image. Press Escape to close.",
+        "To use images you uploaded earlier, choose Image library from ⋯ (Document actions). Pick one or more, and they go in at the cursor in the order you picked them.",
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
         "In Focus settings, choose Remember mode for this note to reopen it in the mode you left it in. Narrow column, Relaxed spacing and Always show toolbar apply across notes in focus mode on this browser.",
@@ -284,6 +288,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       section("insights","Understand Insights",[
         "Open Insights from the account menu; under Recent changes, select an All sources total to open the matching document list.",
         "Use Refresh for current statistics. Updated is the query time; Last synced is the successful sync time.",
+        "Under Images, open Image storage to see how many images you uploaded, the space they use and the documents that use the most. Find unused images lists those nobody has used for a month and no document, earlier version, draft or comment mentions. Look through them and choose which to delete. Deleting cannot be undone.",
       ],[{title:"Statistics scope and unread counts",items:[
         "Insights shows current knowledge composition, unread updates, source distribution and sync status. Distribution also shows how many documents you have opened in each folder.",
         "Knowledge, Agent and Folder Sync show document totals and lifetime reading coverage. The 7 or 30 day period applies to reading activity, recent changes and agent writes.",
@@ -333,7 +338,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
         "Manage expiry and revocation in Share link. Open Shares for My shares, Shared with me (what others shared with you by name and the links you saved), or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
-        "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",
+        "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes with the images uploaded to them, excluding drafts, revision history and files of synced folders. It is not a full backup.",
+        "For a ZIP of one document and its images that opens offline, choose Download with images from ⋯ (Document actions). Download Markdown keeps the image links, which need access to this Hub.",
       ],[
         {title:"Comment permissions and saved shares",items:[
           "A valid link allows anonymous reading of visible comments. Adding comments and replies requires trusted sign-in and enabled writes. Reading still works without configured company sign-in.",

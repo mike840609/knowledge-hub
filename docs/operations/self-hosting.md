@@ -52,6 +52,16 @@ The link index is derived data, and extraction-rule updates make older rows stal
 
 `make upgrade` runs this repair after the new app is healthy. If you start an update directly with `bash scripts/self-host.sh up --build` or `bash scripts/self-host.sh up --no-build --pull never` instead of `make upgrade`, wait for the new app to be healthy and then run `make reindex-links` manually before treating the upgrade as complete. If the repair fails, the upgraded app remains running: fix the reported error and rerun `make reindex-links`; do not roll the app back or downgrade the migrated database.
 
+## Make smaller copies of older images
+
+```bash
+make image-copies
+```
+
+An uploaded image is stored with smaller copies, and a page loads the one that fits. Images uploaded before migration 043 have none and load at full size until you run this command once. It runs `node /app/image-copies.mjs` inside the running app container, one image at a time, while the app serves traffic. You can stop it and run it again. To only count the images without copies, use `bash scripts/self-host-ops.sh image-copies --dry-run`.
+
+In our measurements the copies added about 40% to the space of the images. They are part of the database and of its backups.
+
 ## Upgrade and rollback
 
 1. Record the running image or commit. Run `make doctor` and `make backup` and keep an off-host copy. Review the [release notes](../../CHANGELOG.md) for migration prerequisites.

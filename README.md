@@ -101,7 +101,7 @@ Bindings can read active documents and task results across My Space. Document wr
 
 <a name="content-ownership"></a><a name="current-limitations-and-future-direction"></a>
 
-Knowledge Hub is under active development (v0.1.1). Search uses keywords and exports omit attachment bytes. [Check current limits](docs/features.md#current-limitations-and-future-direction).
+Knowledge Hub is under active development (v0.1.1). Search uses keywords, and exports leave out the files of synced folders. [Check current limits](docs/features.md#current-limitations-and-future-direction).
 
 | Guide | What you can do |
 | --- | --- |

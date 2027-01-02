@@ -64,6 +64,8 @@ export type DocumentInspectorData = {
   createLinks?: Record<string, string>;
   /** The document's neighbourhood, which the Links tab lays out when it is opened; `null` when there is none to draw. */
   localGraph: LocalGraphData | null;
+  /** Whether the text shows uploaded images, which a download can then hold. */
+  showsImages?: boolean;
 };
 
 /** A request, from outside the pane, for the inspector to open on a particular tab. */
@@ -479,8 +481,9 @@ export function DocumentDetailClient({
       revision: revisionBanner ? ("HISTORICAL" as const) : ("CURRENT" as const),
       // Only a Hub page can be locked; elsewhere nothing is said, and Lock is not offered.
       ...(ownership === "HUB_MANAGED" ? { locked: !!lock } : {}),
+      showsImages: inspectorData.showsImages,
     }),
-    [inspectorData.documentId, inspectorData.sourceId, inspectorData.folder, title, ownership, status, sourceStatus, revisionBanner, lock],
+    [inspectorData.documentId, inspectorData.sourceId, inspectorData.folder, inspectorData.showsImages, title, ownership, status, sourceStatus, revisionBanner, lock],
   );
   // The header asks the registry, like every other surface (action-model
   // spec §4; share-link spec §10.1), rather than re-deriving the rule.

@@ -44,7 +44,7 @@ beforeEach(() => {
 const open = () => WorkspaceLayout({ params: Promise.resolve({ workspaceId: w }), children: null });
 it("forwards a matching old bookmark, preserving the selected revision and archive state", async () => {
   await expect(open()).rejects.toThrow("redirect:/d/AZLzpFtsfY6fASNFZ4mrzQ?revision=2&includeArchived=true&graph=2");
-  expect(state.getDocument).toHaveBeenCalledWith({ personalWorkspaceOnly: w }, d, { includeArchived: true });
+  expect(state.getDocument).toHaveBeenCalledWith({ personalWorkspaceOnly: w }, d, { includeArchived: true, imageSizes: true });
 });
 it.each([{ workspaceId: s, sourceId: s }, { workspaceId: w, sourceId: w }])("refuses a mismatched old scope %j", async scope => {
   state.getDocument.mockResolvedValue({ ...scope, documentId: d });
@@ -245,5 +245,5 @@ it.each([
 ])("checks access for the archive view the address %j asks for", async (search, includeArchived) => {
   state.path = "/d/AZLzpFtsfY6fASNFZ4mrzQ" + search;
   await PersonalDocumentLayout({ params: Promise.resolve({ code: "AZLzpFtsfY6fASNFZ4mrzQ" }), children: null });
-  expect(state.getDocument).toHaveBeenCalledExactlyOnceWith({ personalWorkspaceOnly: w }, d, { includeArchived });
+  expect(state.getDocument).toHaveBeenCalledExactlyOnceWith({ personalWorkspaceOnly: w }, d, { includeArchived, imageSizes: true });
 });

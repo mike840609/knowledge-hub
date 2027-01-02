@@ -23,6 +23,7 @@
     "db:probe": "tsx scripts/db/probe-session.ts",
     "db:backfill-personal-workspaces": "tsx scripts/db/backfill-personal-workspaces.ts",
     "db:reindex-document-links": "tsx scripts/db/reindex-document-links.ts",
+    "db:make-image-copies": "tsx scripts/db/make-image-copies.ts",
     "db:report-escaped-wikilinks": "tsx scripts/db/report-escaped-wikilinks.ts",
     "postinstall": "patch-package",
     "test:e2e:smoke": "KM_E2E_SUITE=legacy-smoke tsx scripts/test/e2e.ts --grep @smoke-legacy",
