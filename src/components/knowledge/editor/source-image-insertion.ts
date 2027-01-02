@@ -236,8 +236,9 @@ function forget(field: HTMLTextAreaElement, mark: Mark) {
 
 function lose(field: HTMLTextAreaElement, mark: Mark) {
   forget(field, mark);
-  // The holder can want to change the page, and this can be in the middle of an edit.
-  queueMicrotask(() => mark.lost?.());
+  // In a task of its own, after the edit. The holder changes the page, and a microtask can run between two listeners
+  // of one event: React would put the old text back before its own listener has read the new one.
+  setTimeout(() => mark.lost?.());
 }
 
 /** Where a position is after an edit, or null when what was around it is gone. */

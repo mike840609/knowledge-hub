@@ -126,7 +126,7 @@ test("an instantly created note waits for the pending image before duplicating t
     await expect(editable(page)).toBeVisible();
     expect(await page.evaluate(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })))).toBe(true);
     await page.locator("main").getByRole("button", { name: "Document actions", exact: true }).click();
-    await expect(insertImage(page)).toBeDisabled();
+    await expect(insertImage(page)).toBeEnabled();
     await page.getByRole("menuitem", { name: "Duplicate document", exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: "Saving your latest changes first" })).toBeVisible();
   } finally {
@@ -504,10 +504,9 @@ test("Markdown rejects an image inside code or a link URL before making an uploa
       node.setSelectionRange(at, at);
     });
     await pick(page, await png());
-    const alert = page.getByRole("alert").filter({ hasText: "Place the cursor" });
-    await expect(alert).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "Place the cursor" })).toBeVisible();
     await expect(field).toHaveValue(text);
-    await alert.getByRole("button", { name: "Dismiss" }).click();
+    await page.getByRole("button", { name: "Remove Architecture.png" }).click();
   }
   expect(requests).toEqual([]);
 });
@@ -761,7 +760,9 @@ test.describe("touch editor", () => {
     await expect(page.locator(".kh-block-gutter")).toBeHidden();
     await expect(page.getByRole("toolbar", { name: "Text formatting" }).getByRole("button", { name: "Block actions" })).toBeVisible();
     await expect(actions(page)).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(0);
+    // Above the keyboard, and nowhere else outside the menu.
+    await expect(page.getByRole("button", { name: "Insert image" })).toHaveCount(1);
+    await expect(page.getByRole("toolbar", { name: "Text formatting" }).getByRole("button", { name: "Insert image" })).toBeVisible();
     await expect(create).toBeInViewport({ ratio: 1 });
     expect(await pane.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     const buffer = await png();
@@ -827,8 +828,8 @@ test("cancelling a multi-file upload leaves Markdown and new typing intact and p
   await page.getByRole("button", { name: "Cancel upload" }).click();
   finish();
   await expect(toggle).toBeEnabled();
-  await expect(field).toHaveValue("First and last");
+  await expect(field).toHaveValue(/^First!\[First\]\(\/api\/assets\/[^)]+\) and last$/);
   await field.press("Control+End");
   await pick(page, buffer, "Retry.png");
-  await expect(field).toHaveValue(/^First and last!\[Retry\]\(\/api\/assets\//);
+  await expect(field).toHaveValue(/^First!\[First\]\([^)]+\) and last!\[Retry\]\(\/api\/assets\//);
 });

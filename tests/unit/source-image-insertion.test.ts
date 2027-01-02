@@ -410,7 +410,10 @@ it("tells each place whose text is gone, once, and keeps the others", async () =
   const [kept] = claimSourcePlaces(field, () => {}, 1)!;
   kept.onLost = vi.fn();
   write(field, "", 4, 8);
-  expect(lost[0]).not.toHaveBeenCalled(); // Not from inside the event.
+  // Not within the event, nor in a microtask, which can run between two of its listeners: React would then put the old
+  // text back into the field before its own listener has read the new one.
+  await Promise.resolve();
+  expect(lost[0]).not.toHaveBeenCalled();
   write(field, "!", 0, 0);
   await told();
   expect(lost[0]).toHaveBeenCalledOnce();
