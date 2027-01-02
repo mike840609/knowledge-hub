@@ -13,7 +13,8 @@ export function useImageDropLine() {
     current.current = null;
   }, []);
 
-  function show(rect: ImageDropLine) {
+  /** `area`: what holds the text. */
+  function show(rect: ImageDropLine, area: Element) {
     if (!current.current) {
       const line = document.createElement("div");
       line.className = "kh-block-drop-line kh-image-drop-line";
@@ -22,9 +23,13 @@ export function useImageDropLine() {
       const listeners = new AbortController();
       current.current = { line, listeners };
       const options = { capture: true, signal: listeners.signal };
-      // A file drag can end outside the editor. Scrolling invalidates the screen
-      // coordinates until the next dragover hit-tests the new content.
-      for (const event of ["dragend", "drop", "scroll", "resize", "pointerdown"]) window.addEventListener(event, clear, options);
+      // A file drag can end outside the editor. Scrolling the text invalidates the screen
+      // coordinates until the next dragover hit-tests the new content. The tree beside it
+      // also scrolls by itself, to the row of the open note.
+      for (const event of ["dragend", "drop", "resize", "pointerdown"]) window.addEventListener(event, clear, options);
+      window.addEventListener("scroll", ({ target }) => {
+        if (target instanceof Node && (target.contains(area) || area.contains(target))) clear();
+      }, options);
       window.addEventListener("blur", clear, { signal: listeners.signal });
       window.addEventListener("keydown", event => { if (event.key === "Escape") clear(); }, options);
     }

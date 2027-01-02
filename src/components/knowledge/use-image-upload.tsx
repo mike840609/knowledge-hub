@@ -167,7 +167,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     // Keep receiving drops when idle, even without a marker. Only drop can
     // read the file and explain why its format or insertion point was refused.
     transfer.dropEffect = disabled ? "none" : "copy";
-    if (line) showDropLine(line);
+    if (line) showDropLine(line, event.currentTarget);
     else clearDropLine();
   }
 
