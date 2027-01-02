@@ -3,7 +3,7 @@
 import { documentPath, draftPath, workspacePath } from "@/lib/hub-paths";
 import { DocumentRowLink } from "./document-row-link";
 import { ArchiveEmptyNote } from "./archive-empty-note";
-import { CreateDocumentLink, FirstUseGuidance, type HomeGuidance } from "./first-use-guidance";
+import { CreateDocumentLink, FirstUseGuidance, type HomeGuidance, type ResumeTarget } from "./first-use-guidance";
 import { bufferTyping } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
@@ -40,9 +40,9 @@ export type HomeTask = { taskResultId: string; title: string; agent: string; com
 /** A section's "Open …" link: caption-sized beside its caption title, one look for every section. */
 const SECTION_LINK = "kh-focus-ring inline-flex min-h-6 items-center rounded-md text-caption text-kh-link";
 
-function Section({ title, count, action, children }: { title: string; count?: number; action?: ReactNode; children: React.ReactNode }) {
+function Section({ title, count, action, className = "", children }: { title: string; count?: number; action?: ReactNode; className?: string; children: React.ReactNode }) {
   return (
-    <section aria-label={title} className="min-w-0">
+    <section aria-label={title} className={`min-w-0 ${className}`}>
       <div className="flex items-baseline justify-between gap-3 px-3 pb-2">
         <h2 className="text-caption font-medium text-kh-text-muted">
           {title}{count ? <span className="ml-1.5 text-kh-selected-text">{count}</span> : null}
@@ -154,6 +154,19 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const canCreate = confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED";
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
+  const awaitingSearch = guidance && !dismissed && !guidance.progress.search;
+  useEffect(() => {
+    if (!awaitingSearch) return;
+    // The palette stays on Home. Read the saved progress once, even if typing
+    // triggers more successful searches before the new snapshot arrives.
+    function refreshProgress(event: Event) {
+      if ((event as CustomEvent<string>).detail !== workspaceId) return;
+      window.removeEventListener("kh:quick-search-complete", refreshProgress);
+      router.refresh();
+    }
+    window.addEventListener("kh:quick-search-complete", refreshProgress);
+    return () => window.removeEventListener("kh:quick-search-complete", refreshProgress);
+  }, [awaitingSearch, router, workspaceId]);
   useEffect(() => {
     if (!canCreate) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -230,12 +243,13 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
     );
   }
 
-  function draftHref(item: DraftItem): string {
-    if (!item.doc) return `${workspacePath(workspaceId, "/knowledge/new")}?compose`;
-    if (item.doc.status === "ACTIVE" && item.doc.sourceStatus === "ACTIVE" && item.doc.ownership === "HUB_MANAGED" && confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED") {
-      return documentPath(workspaceId, item.doc.sourceId, item.doc.documentId);
+  function draftTarget(item: DraftItem): ResumeTarget | undefined {
+    if (!item.doc) return canCreate ? { kind: "write", href: `${newNoteHref}?compose` } : undefined;
+    const doc = item.doc;
+    if (canCreate && doc.status === "ACTIVE" && doc.sourceStatus === "ACTIVE" && doc.ownership === "HUB_MANAGED") {
+      return { kind: "write", href: documentPath(workspaceId, doc.sourceId, doc.documentId) };
     }
-    return draftPath(workspaceId, item.doc.sourceId, item.doc.documentId);
+    return { kind: "recover", href: draftPath(workspaceId, doc.sourceId, doc.documentId) };
   }
 
   function draftProvenance(item: DraftItem): string | undefined {
@@ -246,20 +260,32 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   }
 
   function draftRow(item: DraftItem) {
+    const target = draftTarget(item);
+    const title = item.draft.title || "Untitled draft";
+    if (!target) return <li key={item.id} className="px-3 py-1">
+      <p className="truncate text-body font-medium text-kh-text">{title}</p>
+      <p className="text-caption text-kh-text-muted">Editing access is required to resume this draft.</p>
+    </li>;
     // Draft rows omit document actions. Matching slots align their times with Recent.
     const slot = buttonClasses({ variant: "ghost", icon: true, size: "sm", className: "invisible" });
-    return <Row key={item.id} note={!!item.doc} href={draftHref(item)} icon={<PenLine size={14} aria-hidden="true" />} title={item.draft.title || "Untitled draft"} timestamp={item.at} provenance={draftProvenance(item)}
+    return <Row key={item.id} note={!!item.doc} href={target.href} icon={<PenLine size={14} aria-hidden="true" />} title={title} timestamp={item.at} provenance={draftProvenance(item)}
       trailing={<span aria-hidden="true" className="mr-1 flex shrink-0"><span className={`${slot} hidden lg:inline-flex`} /><span className={slot} /><span className={slot} /></span>} />;
   }
 
-  // A draft or an empty document is work to resume, even before the first step is complete.
-  const firstStep = guidance && !dismissed && !guidance.imported && !guidance.firstDocumentHref;
-  let resumeHref: string | undefined;
-  if (firstStep) {
-    if (lists.drafts.length) resumeHref = draftHref(lists.drafts[0]);
-    else if (emptyNotes.length) resumeHref = documentPath(workspaceId, emptyNotes[0].sourceId, emptyNotes[0].documentId);
+  // Prefer work the reader can edit. An archived draft can still be recovered.
+  function firstStepTarget(): ResumeTarget | undefined {
+    let recovery: ResumeTarget | undefined;
+    for (const item of lists.drafts) {
+      const target = draftTarget(item);
+      if (target?.kind === "write") return target;
+      recovery ??= target;
+    }
+    const empty = canCreate && emptyNotes.find(doc => doc.ownership === "HUB_MANAGED");
+    return empty ? { kind: "write", href: documentPath(workspaceId, empty.sourceId, empty.documentId) } : recovery;
   }
-  const showChoices = firstStep && !resumeHref;
+  const firstStep = guidance && !dismissed && !guidance.imported && !guidance.firstDocumentHref;
+  const resume = firstStep ? firstStepTarget() : undefined;
+  const showChoices = firstStep && !resume;
   const recentDocs = recentShown.map(item => item.doc);
   const recentRow = (item: RecentItem, i: number) => documentRow(item.doc, { timestamp: item.at, eventLabel: item.label, showSource: sourceChanges(recentDocs, i) });
 
@@ -301,7 +327,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           key={guidance.initial.version}
           workspaceId={workspaceId}
           {...guidance}
-          resumeHref={resumeHref}
+          resume={resume}
           expanded={expanded}
           onToggle={setExpanded}
           onDismiss={() => setHiddenVersion(guidance.initial.version)}
@@ -315,7 +341,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
             {/* Keep Recent within reach even with many drafts. Leave room for each link's focus ring. */}
             <ul onKeyDown={navigateListRows} className="-m-0.5 max-h-52 space-y-0.5 overflow-y-auto p-0.5">{lists.drafts.map(draftRow)}</ul>
           </Section> : null}
-          {confirmed && access.actions.canWrite && emptyNotes.length > 0 && (
+          {canCreate && emptyNotes.length > 0 && (
             <details className="px-3 text-body-sm">
               <summary className="kh-focus-ring cursor-pointer text-kh-text-secondary">Empty documents ({emptyNotes.length})</summary>
               <p className="py-2 text-caption text-kh-text-muted">Documents with no text. Open one to write in it, or archive it here.</p>
@@ -337,11 +363,11 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
             </Button> : null}
           </Section>
         </div>
-        <div className="min-w-0 space-y-6">
+        <div className="flex min-w-0 flex-col gap-6 [reading-flow:flex-visual]">
           <Section title="Discussions" count={notices.length} action={<Link className={SECTION_LINK} href={workspacePath(workspaceId, "/inbox")} prefetch={false}>Open Inbox</Link>}>
             {notices.length ? <UnreadDiscussions notices={notices} /> : <EmptyLine>No new comments or replies.</EmptyLine>}
           </Section>
-          <Section title="Favorites">
+          <Section title="Favorites" className={favorites.length ? "order-first pane-lg:order-none" : undefined}>
             {favorites.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{favorites.map((doc, i) => documentRow(doc, { showSource: sourceChanges(favorites, i), stackProvenance: true }))}</ul>
               : <EmptyLine>Star a document to keep it here.</EmptyLine>}
           </Section>

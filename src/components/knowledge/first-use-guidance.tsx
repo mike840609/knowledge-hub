@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Circle, CircleCheck, FolderInput, Plus } from "lucide-react";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { startActions } from "./sidebar-get-started";
 import { bufferTyping, plainClick } from "./typing-ahead";
 
 export type OnboardingState = { value: OnboardingPreference; version: number };
+export type ResumeTarget = { kind: "write" | "recover"; href: string };
 export type HomeGuidance = {
   initial: OnboardingState;
   firstDocumentHref?: string;
@@ -91,10 +92,10 @@ function StepLabel({ step, documentHref }: { step: Step; documentHref?: string }
 }
 
 export function FirstUseGuidance({
-  workspaceId, initial, firstDocumentHref, imported, progress, resumeHref, expanded, onToggle, onDismiss,
+  workspaceId, initial, firstDocumentHref, imported, progress, resume, expanded, onToggle, onDismiss,
 }: HomeGuidance & {
   workspaceId: string;
-  resumeHref?: string;
+  resume?: ResumeTarget;
   expanded: boolean;
   onToggle: (expanded: boolean) => void;
   onDismiss: () => void;
@@ -121,13 +122,15 @@ export function FirstUseGuidance({
   }
 
   const hasContent = imported || Boolean(firstDocumentHref);
-  const starting = !hasContent && !resumeHref;
+  const starting = !hasContent && !resume;
   const steps: Step[] = [
     {
-      kind: "start", complete: hasContent, label: resumeHref ? "Continue writing" : "Add your first document",
-      href: resumeHref,
+      kind: "start", complete: hasContent,
+      label: resume?.kind === "recover" ? "Recover draft" : resume ? "Continue writing" : "Add your first document",
+      href: resume?.href,
       detail: imported ? "Read-only here. Edit files in your local folder and import again."
-        : resumeHref ? "Save a document with text to finish this step." : "Create a document or import a Markdown folder.",
+        : resume?.kind === "recover" ? "Copy or download your draft to keep your changes."
+        : resume ? "Save a document with text to finish this step." : "Create a document or import a Markdown folder.",
     },
     {
       kind: "reading", complete: progress.read,
@@ -148,6 +151,14 @@ export function FirstUseGuidance({
   ];
   const count = steps.filter(step => step.complete).length;
   const next = steps.find(step => !step.complete);
+  // A server refresh can finish the last step while this checklist is open.
+  // Collapse only on that transition so the reader can reopen a finished guide.
+  const complete = !next;
+  const wasComplete = useRef(complete);
+  useEffect(() => {
+    if (complete && !wasComplete.current) onToggle(false);
+    wasComplete.current = complete;
+  }, [complete, onToggle]);
   return (
     <section aria-label="Get started" className="kh-home-guide border-b border-kh-border pb-3">
       <div className="flex items-center justify-between gap-3">

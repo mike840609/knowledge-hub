@@ -123,6 +123,47 @@ it("puts the only Create document shortcut in the guide until there is work to r
   }
 });
 
+describe("the first step when a draft is read-only", () => {
+  const archived = doc("a", { status: "ARCHIVED" });
+  const draft = { key: "draft:a", title: "Doc a", sourceId: "src", updatedAt: "2026-10-03T00:00:00.000Z" };
+  const fresh = { key: "draft:new", title: "Field notes", sourceId: null, updatedAt: "2026-10-02T00:00:00.000Z" };
+  const home = (documents: React.ComponentProps<typeof PersonalHome>["documents"], drafts: React.ComponentProps<typeof PersonalHome>["drafts"]) =>
+    renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={documents} drafts={drafts} guidance={guidance()} />);
+
+  it("prefers an editable draft or an empty document to a newer archived draft", () => {
+    const withDraft = home([archived], [draft, fresh]);
+    expect(withDraft.slice(0, withDraft.indexOf("<details"))).toContain('href="/w/ws/knowledge/new?compose"');
+    const withEmpty = home([archived, doc("empty", { emptyRevisionId: "rev" })], [draft]);
+    expect(withEmpty.slice(0, withEmpty.indexOf("<details"))).toContain('href="/w/ws/knowledge/src/empty"');
+    for (const html of [withDraft, withEmpty]) {
+      expect(html).toContain("Continue writing");
+      expect(html).toContain('href="/w/ws/knowledge/drafts/src/a"');
+    }
+  });
+
+  it("offers recovery and explains how to keep changes if nothing is editable", () => {
+    const html = home([archived], [draft]);
+    const next = html.slice(0, html.indexOf("<details"));
+    expect(next).toContain("Recover draft");
+    expect(next).toContain('href="/w/ws/knowledge/drafts/src/a"');
+    expect(html).toContain("Copy or download your draft");
+    expect(html).not.toContain("Continue writing");
+    expect(html).not.toContain("Save a document");
+  });
+
+  it("keeps new drafts visible without a dead composer link when the reader cannot write", () => {
+    authorization.canWrite = false;
+    const html = home([], [fresh]);
+    expect(html).toContain("Field notes");
+    expect(html).toContain("Editing access is required");
+    expect(html).not.toContain("/knowledge/new");
+    expect(html).not.toContain("Continue writing");
+    const withRecovery = home([archived], [fresh, draft]);
+    expect(withRecovery.slice(0, withRecovery.indexOf("<details"))).toContain("Recover draft");
+    expect(withRecovery).not.toContain("/knowledge/new");
+  });
+});
+
 it("still offers the getting-started guide when every document is archived", () => {
   const html = renderToStaticMarkup(
     <PersonalHome workspaceId="ws" documents={[doc("a", { status: "ARCHIVED" })]} drafts={[]} guidance={guidance(true)} />,

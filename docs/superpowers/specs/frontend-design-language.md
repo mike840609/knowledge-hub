@@ -1889,10 +1889,14 @@ reader can start without supplying files.
 
 Once there is work to resume, Create document sits beside search. The guide
 shows the next unfinished step and a disclosure with the saved count.
-Drafts and empty documents keep their usual links and do not earn a step.
-A long Drafts list scrolls within 13rem so Recent stays in view. It includes
-every draft in the usual order, including drafts of archived documents.
-Completing the guide leaves the disclosure closed. Open it or choose
+A draft or empty document can be resumed before it earns a step. Prefer
+editable work. If only a read-only draft is available, **Recover draft**
+opens its recovery page. A long Drafts list scrolls within 13rem so Recent
+stays in view. It includes every draft in the usual order, including drafts
+of archived documents. In a single column, populated Favorites follow
+Recent, ahead of Discussions. Quick search updates progress on Home as soon
+as the first successful query returns. Completing the guide closes the
+disclosure once. Open it or choose
 **Show getting started guide** in Home actions to see all four steps and
 their illustrations. A narrow pane uses a text checklist. Only **Hide
 guidance** saves a dismissal. This updates the first step in
