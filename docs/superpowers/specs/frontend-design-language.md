@@ -812,6 +812,14 @@ This applies to the knowledge tree, the `⌘K` palette, the search results page
 and **menus** alike. A list that is reachable by mouse and not by keyboard is a
 defect, and both the search results page and every menu shipped that way once.
 
+In the `⌘K` combobox, focus stays in the field. Each row is a single option.
+Arrow keys move `aria-activedescendant`, and a row chosen by keyboard stays
+in view when results arrive above it. Home and End still edit the query.
+Full command labels and exact page keywords take Enter immediately. A keyword
+for an action on the open document, such as “share”, waits for the answer.
+An exact title then puts the documents first. While the answer is pending,
+Enter without an active row opens full search for the text in the field.
+
 ### Shortcuts
 
 `Action.shortcut` in the registry is the one place a shortcut is defined. The

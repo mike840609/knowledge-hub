@@ -63,6 +63,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   document.body.innerHTML = "";
+  localStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -219,6 +220,40 @@ it("does not shift the default document when arrowing before an approximate quer
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain("Recent A");
 });
 
+it("keeps a chosen action in view when document hits arrive above it", async () => {
+  navigation.matches = [
+    { id: "navigate.sources", label: "Go to Sources", keywords: ["sync"], group: "navigate", icon: "sources",
+      surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/sources" } },
+    { id: "navigate.updates", label: "Go to Updates", keywords: ["sync changes"], group: "navigate", icon: "updates",
+      surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/updates" } },
+  ];
+  const input = await openPalette();
+  await type(input, "sync");
+  const updates = document.getElementById("quick-row-1")!;
+  updates.scrollIntoView = vi.fn();
+  await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+  expect(updates.scrollIntoView).toHaveBeenCalledTimes(1);
+  await answer("sync", [hit("doc-a", "Sync report")]);
+  expect(options()).toEqual(["Go to Sources", expect.stringContaining("Sync report"), "Go to Updates"]);
+  expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-2");
+  expect(updates.getAttribute("aria-selected")).toBe("true");
+  expect(updates.scrollIntoView).toHaveBeenCalledTimes(2);
+});
+
+it("starts a new query at the top and ignores mouseenter when results move under the pointer", async () => {
+  const input = await openPalette();
+  await type(input, "pro");
+  await answer("pro", [hit("doc-a", "Probe A"), hit("doc-b", "Probe B")]);
+  const pane = document.getElementById("quick-search-results")!.parentElement!;
+  pane.scrollTop = 128;
+  await type(input, "prob");
+  await answer("prob", [hit("doc-a", "Probe A"), hit("doc-b", "Probe B")]);
+  const second = document.getElementById("quick-row-1")!;
+  await act(async () => { second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+  expect(pane.scrollTop).toBe(0);
+  expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-0");
+});
+
 it("leaves IME candidate selection to the input, including Safari's final Enter", async () => {
   const input = await openPalette();
   await act(async () => { input.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })); });
@@ -232,6 +267,35 @@ it("leaves IME candidate selection to the input, including Safari's final Enter"
   await answer("筆", [hit("note", "筆記")]);
   await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 229, bubbles: true })); });
   expect(navigation.push).not.toHaveBeenCalled();
+});
+
+it("keeps history and an in-progress query inside the signed-in account and workspace", async () => {
+  localStorage.setItem("kh:searches:undefined:ws-1", '["Unscoped"]');
+  localStorage.setItem("kh:searches:me:ws-1", '["Payroll"]');
+  localStorage.setItem("kh:searches:me:ws-2", '["Research"]');
+  localStorage.setItem("kh:searches:you:ws-2", '["Editing"]');
+  const history = () => document.querySelector('[aria-label="Recent searches"]')?.textContent;
+  const open = async (userId: string, workspaceId: string) => {
+    await act(async () => root.render(<QuickSearch userId={userId} workspaceId={workspaceId} />));
+    expect(document.querySelector('[role="combobox"]')).toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
+    return document.querySelector<HTMLInputElement>('[role="combobox"]')!;
+  };
+  await openPalette();
+  expect(history()).toBeUndefined();
+  const input = await open("me", "ws-1");
+  expect(history()).toContain("Payroll");
+  await type(input, "private");
+  await answer("private", [hit("doc-a", "Private draft")]);
+  const otherWorkspace = await open("me", "ws-2");
+  expect(otherWorkspace.value).toBe("");
+  expect(history()).toContain("Research");
+  expect(history()).not.toContain("Payroll");
+  expect(document.body.textContent).not.toContain("Private draft");
+  await open("you", "ws-2");
+  expect(history()).toContain("Editing");
+  expect(history()).not.toContain("Research");
+  expect(localStorage.getItem("kh:searches:me:ws-1")).toBe('["Payroll"]');
 });
 
 it("remembers completed searches per user and allows deleting individual entries", async () => {
