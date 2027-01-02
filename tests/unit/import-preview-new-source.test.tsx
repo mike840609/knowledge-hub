@@ -151,6 +151,23 @@ describe("what the preview puts ahead of scan details", () => {
     expect(apply().disabled).toBe(true);
   });
 
+  it("separates paths containing commas and only asks for archive review when documents will be archived", async () => {
+    const base = preview({ safety, importScope: { ...scan, paths: ["sales, 2026"], previousPaths: ["sales", "2026"] } });
+    await show(base);
+    const scope = host.querySelector('[aria-label="Import scope"]')!;
+    expect(scope.querySelectorAll('[aria-label="Excluded paths"] li')).toHaveLength(1);
+    expect(scope.querySelectorAll('[aria-label="Previously"] li')).toHaveLength(2);
+    expect(scope.textContent).not.toContain("Review archived documents");
+    await show({ ...base, summary: { ...base.summary, documents: { ...documents, archived: 1 } } });
+    expect(scope.textContent).toContain("Review archived documents");
+  });
+
+  it("does not warn when the same rules have only been reordered", async () => {
+    await show(preview({ safety, importScope: { ...scan, paths: ["private", "drafts"], previousPaths: ["drafts", "private"] } }));
+    expect(host.textContent).not.toContain("Exclusion rules changed");
+    expect(host.querySelector('[aria-label="Excluded paths"]')!.closest("details")?.open).toBe(false);
+  });
+
   it("keeps the archive warning and confirmation outside collapsed details", async () => {
     const base = preview();
     await show({

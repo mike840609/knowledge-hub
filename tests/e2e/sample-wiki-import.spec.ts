@@ -54,7 +54,7 @@ for (const sample of SAMPLES) {
     await expect(warnings).toContainText("handbook/title-mismatch.md");
     await expect(warnings).toContainText("frontmatter.title differs from the first H1");
 
-    const outcome = warnings.getByText(`The list uses “${sample.listTitle}”. The first heading stays “${sample.firstHeading}”.`);
+    const outcome = warnings.getByText(`The list uses “${sample.listTitle}”. The document keeps the heading “${sample.firstHeading}”.`);
     await expect(outcome).toBeVisible();
     await expect(page.getByText("No documents will be archived.")).toBeVisible();
     const original = page.viewportSize()!;
@@ -69,6 +69,9 @@ for (const sample of SAMPLES) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
     await page.setViewportSize(original);
+    await warnings.getByText("Technical details").click();
+    await expect(warnings.getByText("TITLE_CONFLICT", { exact: true })).toBeVisible();
+    await expect(warnings.getByText(/frontmatter.title differs from the first H1/)).toBeVisible();
     await page.getByText(/^Scan details/).click();
     await expect(page.getByRole("region", { name: "Folder scope" })).toBeVisible();
 
@@ -100,6 +103,10 @@ for (const sample of SAMPLES) {
     await article.getByRole("link", { name: sample.anchorLink, exact: true }).click();
     await expect(page.getByRole("heading", { level: 1, name: sample.anchorTargetTitle, exact: true })).toBeVisible(ROUND_TRIP);
     await expect.poll(() => decodeURIComponent(new URL(page.url()).hash)).toBe(sample.anchorHash);
+
+    // The applied source must match the two titles promised in Preview.
+    await tree.getByRole("treeitem", { name: sample.listTitle, exact: true }).locator("a").first().click();
+    await expect(content.getByRole("heading", { level: 1, name: sample.firstHeading, exact: true })).toBeVisible(ROUND_TRIP);
   });
 }
 

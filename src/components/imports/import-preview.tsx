@@ -98,7 +98,8 @@ export function ImportPreview({
   );
 
   const scope = preview.importScope;
-  const rulesChanged = !!scope && JSON.stringify(scope.paths) !== JSON.stringify(scope.previousPaths);
+  const rulesChanged = !!scope && (scope.paths.length !== scope.previousPaths.length
+    || scope.paths.some(path => !scope.previousPaths.includes(path)));
 
   return (
     <div className="flex flex-col gap-4 pb-6">
@@ -113,9 +114,11 @@ export function ImportPreview({
       {preview.safety?.highRisk ? <ImportSafetyWarning safety={preview.safety} /> : null}
       {scope && rulesChanged ? (
         <section aria-label="Import scope" className="space-y-1 rounded-md border border-kh-warning-border bg-kh-warning-bg p-3 text-body [overflow-wrap:anywhere]">
-          <p className="font-medium text-kh-warning">Exclusion rules changed. Review archived documents before applying.</p>
-          <p>Excluded paths: {scope.paths.join(", ") || "None"}</p>
-          <p>Previously: {scope.previousPaths.join(", ") || "None"}</p>
+          <p className="font-medium text-kh-warning">
+            Exclusion rules changed.{preview.summary.documents.archived > 0 ? " Review archived documents before applying." : ""}
+          </p>
+          <PathRules label="Excluded paths" paths={scope.paths} />
+          <PathRules label="Previously" paths={scope.previousPaths} />
           <p className="text-body-sm">Applying saves these rules for future syncs on all devices.</p>
         </section>
       ) : null}
@@ -154,6 +157,19 @@ export function ImportPreview({
   );
 }
 
+/** A comma is valid within a path, so separate rules have separate rows. */
+function PathRules({ label, paths }: { label: string; paths: string[] }) {
+  if (!paths.length) return <p>{label}: None</p>;
+  return (
+    <div>
+      <p>{label}</p>
+      <ul aria-label={label} className="list-disc pl-5">
+        {paths.map(path => <li key={path}><bdi>{path}</bdi></li>)}
+      </ul>
+    </div>
+  );
+}
+
 /** Only routine checks fold away. Changed scope and high-risk counts stay ahead of the diagnostic lists. */
 function ScanDetails({ preview: { safety, importScope }, rulesChanged }: { preview: ImportPreview; rulesChanged: boolean }) {
   const routine = safety && !safety.highRisk;
@@ -166,7 +182,7 @@ function ScanDetails({ preview: { safety, importScope }, rulesChanged }: { previ
       </summary>
       {importScope ? (
         <div className="my-2 space-y-1 [overflow-wrap:anywhere]">
-          {!rulesChanged && <p>Excluded paths: {importScope.paths.join(", ") || "None"}</p>}
+          {!rulesChanged && <PathRules label="Excluded paths" paths={importScope.paths} />}
           {excluded === 0 && <p>No files excluded by path rules.</p>}
           <p>Hidden files and folders, node_modules and Thumbs.db are always skipped.</p>
         </div>

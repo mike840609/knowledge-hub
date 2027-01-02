@@ -20,7 +20,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "預覽時展開更新項目查看差異；先解決阻擋問題，再 Apply。大量封存時先確認是否選錯目錄。",
         "成功後從結果頁開啟文章。沒有自己的資料夾？先試 Try with a sample wiki。",
       ],[{title:"預覽檢查與大量封存確認",items:[
-        "掃描與上傳完成後，Import preview 會列出新增、更新、移動與封存。警告需檢查，阻擋問題必須先解決。若清單標題與內文首個標題不同，警告會列出兩者。展開 Scan details 可查看掃描範圍。",
+        "掃描與上傳完成後，Import preview 會列出新增、更新、移動與封存。警告需檢查，阻擋問題必須先解決。若清單標題與內文主標題不同，警告會列出兩者。展開 Scan details 可查看掃描範圍。",
         "大量封存可能要求輸入來源名稱。來源名稱只是顯示名稱，不能用來確認本機資料夾身分。範例 wiki 可在匯入頁選擇語言。",
         "只有 Apply 成功才會套用變更；取消預覽不會套用。結果頁也提供瀏覽來源的入口。",
         "選資料夾後，瀏覽器會讀取並上傳 Markdown 來產生預覽；預覽會過期，Apply 前不會成為文章。本機刪除的檔案在 Apply 後封存，不會永久刪除。",
@@ -183,7 +183,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Expand updated items to inspect differences. Resolve blockers before Apply; check the root if many articles are marked archived.",
         "Open an article from the result page. No folder yet? Try with a sample wiki first.",
       ],[{title:"Preview checks and large-archive confirmation",items:[
-        "After scanning and uploading, Import preview lists added, updated, moved and archived items. Review warnings and resolve blockers. If the list title differs from the first heading, the warning shows both. Open Scan details to check the folder scope.",
+        "After scanning and uploading, Import preview lists added, updated, moved and archived items. Review warnings and resolve blockers. If the list title differs from the main heading, the warning shows both. Open Scan details to check the folder scope.",
         "A large archive may require entering the source name. This is a display name, not proof of folder identity. Sample wikis offer a language choice on the import page.",
         "Only a successful Apply changes your articles; canceling a preview does not apply it. The result page also links to the source.",
         "After you choose a folder, the browser reads it and uploads the Markdown to build the preview; a preview expires, and nothing becomes an article before Apply. Files deleted locally are archived after Apply, never deleted for good.",
