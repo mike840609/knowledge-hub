@@ -161,6 +161,14 @@ describe("stepping", () => {
     await press("ArrowRight");
     expect(count()).toBe("2 of 5: Two");
   });
+
+  it("keeps a finger's movement from the browser, which would lose the next tap on a button as the end of a fling", async () => {
+    await render(<MarkdownRenderer markdown={article} />);
+    await click(enlarge("One"));
+    const moved = new Event("touchmove", { bubbles: true, cancelable: true });
+    region().dispatchEvent(moved);
+    expect(moved.defaultPrevented).toBe(true);
+  });
 });
 
 describe("what it loads", () => {

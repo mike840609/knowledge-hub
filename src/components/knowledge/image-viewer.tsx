@@ -70,8 +70,8 @@ export function ImageViewer({ images, start, onClose, returnFocus }: {
     return () => window.removeEventListener("resize", refit);
   });
 
-  /** React listens for the wheel passively, and the page must not zoom or scroll along. */
-  const wheel = (element: HTMLDivElement) => {
+  /** React listens for the wheel and for touches passively, and the page must not zoom or scroll along. */
+  const listen = (element: HTMLDivElement) => {
     stage.current = element;
     const turn = (event: WheelEvent) => {
       if (!event.ctrlKey && zoom === 1) return;
@@ -79,8 +79,14 @@ export function ImageViewer({ images, start, onClose, returnFocus }: {
       const line = event.deltaMode ? 16 : 1;
       act({ type: "wheel", at: point(event), x: event.deltaX * line, y: event.deltaY * line, ctrl: event.ctrlKey });
     };
+    // A browser would also take a swipe for a fling, and lose the tap on a button after it: that only ends one.
+    const move = (event: TouchEvent) => event.preventDefault();
     element.addEventListener("wheel", turn, { passive: false });
-    return () => element.removeEventListener("wheel", turn);
+    element.addEventListener("touchmove", move, { passive: false });
+    return () => {
+      element.removeEventListener("wheel", turn);
+      element.removeEventListener("touchmove", move);
+    };
   };
 
   function press(event: KeyboardEvent) {
@@ -125,7 +131,7 @@ export function ImageViewer({ images, start, onClose, returnFocus }: {
           <Dialog.Description className="sr-only">
             Use zoom controls to inspect the image.{images.length > 1 && " Left and Right show the other images of this article."} Press Escape to close.
           </Dialog.Description>
-          <div ref={wheel} role="region" aria-label="Image preview" aria-busy={!arrived[index] || undefined} tabIndex={0}
+          <div ref={listen} role="region" aria-label="Image preview" aria-busy={!arrived[index] || undefined} tabIndex={0}
             className={`kh-focus-ring relative min-h-0 flex-1 touch-none select-none overflow-hidden rounded-md bg-kh-bg-subtle ${zoom > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
             // The mouse moves the picture. It neither drags the file out nor takes the arrow keys from the steps.
             onMouseDown={event => event.preventDefault()}

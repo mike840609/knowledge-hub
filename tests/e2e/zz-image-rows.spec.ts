@@ -23,6 +23,13 @@ const choose = async (page: Page, name: string) => {
   await page.getByRole("menuitem", { name, exact: true }).press("Enter");
   await expect(page.getByRole("menu")).toHaveCount(0);
 };
+/** Puts the caret at one end of a text. Keys follow a click here faster than the browser tells the editor about its caret. */
+const caretTo = async (page: Page, text: Locator, key: "Home" | "End") => {
+  await text.click();
+  await page.waitForTimeout(150);
+  await page.keyboard.press(key);
+  await page.waitForTimeout(150);
+};
 const alts = (images: Locator) => images.evaluateAll(all => all.map(image => (image as HTMLImageElement).alt).join(""));
 
 test("a row stands the same in the editor, in a past version and on a shared page, at every width", async ({ page, baseURL }) => {
@@ -115,8 +122,7 @@ test("a row is made, changed and taken apart with the keyboard, each step undone
   expect(await alts(images)).toBe("ACB");
 
   // Typing elsewhere writes the row as it was.
-  await editor.getByText("After").click();
-  await page.keyboard.press("End");
+  await caretTo(page, editor.getByText("After"), "End");
   await page.keyboard.insertText(" all");
   await expect.poll(() => saves.at(-1)).toBe(`Before\n\n![A](${a})![C](${c})![B](${b})${ROW}\n\nAfter all\n`);
 });
@@ -126,11 +132,7 @@ test("keys and an input method around a row leave it whole", async ({ page, base
   const editor = await openEditor(page, note.path);
   const row = editor.locator("p[data-kh-image-row]");
   const texts = () => editor.locator("p").evaluateAll(all => all.map(p => p.querySelector("img") ? "row" : p.textContent));
-  await editor.getByText("After").click();
-  await page.keyboard.press("Home");
-  // Keys follow each other here faster than the browser tells the editor where its caret is.
-  await expect.poll(() => page.evaluate(() => [getSelection()!.anchorNode!.textContent, getSelection()!.anchorOffset])).toEqual(["After", 0]);
-  await page.waitForTimeout(100);
+  await caretTo(page, editor.getByText("After"), "Home");
   // The pictures are stops on the way, and nothing is joined into the row.
   await page.keyboard.press("ArrowLeft");
   await expect(editor.locator("img.ProseMirror-selectednode")).toHaveAttribute("alt", "B");
