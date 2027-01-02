@@ -1,4 +1,5 @@
 import type { Action } from "@/components/actions/action-registry";
+import { exactTitleRank } from "@/modules/knowledge/domain/search-query";
 
 /** Empty palettes serve the current task; typed searches keep all matches. */
 export function prioritizePaletteActions(actions: readonly Action[], pathname: string, query: string): readonly Action[] {
@@ -16,7 +17,10 @@ export function prioritizePaletteActions(actions: readonly Action[], pathname: s
  * document can also be a title ("Share" used to copy a private link).
  * Only give that keyword Enter after a successful search rules the title out.
  */
-export function splitPaletteActions(actions: readonly Action[], query: string, titles: readonly { title: string }[] | null) {
+export function splitPaletteActions(
+  actions: readonly Action[], query: string,
+  titles: readonly { title: string; titleRank?: number }[] | null, terms: readonly string[],
+) {
   const needle = query.toLowerCase();
   const labels: Action[] = [];
   const keywords: Action[] = [];
@@ -27,7 +31,10 @@ export function splitPaletteActions(actions: readonly Action[], query: string, t
     else if (action.keywords.some(keyword => keyword.toLowerCase() === needle)) keywords.push(action);
     else others.push(action);
   }
-  const waitForTitle = !titles || titles.some(hit => hit.title.trim().normalize("NFKC").toLowerCase() === needle);
+  // Only fall back to comparing strings for older responses without a rank.
+  const waitForTitle = !titles || titles.some(hit => hit.titleRank === undefined
+    ? hit.title.trim().normalize("NFKC").toLowerCase() === needle
+    : hit.titleRank === exactTitleRank(terms));
   const before = [...labels, ...keywords.filter(action => !waitForTitle || action.group !== "document")];
   const after = [...keywords.filter(action => waitForTitle && action.group === "document"), ...others];
   return { before, after };

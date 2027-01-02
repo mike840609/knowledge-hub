@@ -247,6 +247,11 @@ test("quick search keeps an exact title ahead of document commands and follows k
   for (let step = 0; step < 10; step++) await field.press("ArrowDown");
   await expect(active).toBeInViewport({ ratio: 1 });
   await expect(list.getByRole("option").first()).not.toBeInViewport();
+  const selected = await active.getAttribute("id");
+  await field.press("Space");
+  await expect(field).toHaveValue(" ");
+  await expect(field).toHaveAttribute("aria-activedescendant", selected!);
+  await expect(active).toBeInViewport({ ratio: 1 });
 
   await field.fill("Share");
   await expect(list.getByRole("option", { name: "Copy private link" })).toBeVisible();
@@ -255,6 +260,29 @@ test("quick search keeps an exact title ahead of document commands and follows k
   await expect(field).toBeFocused();
   await field.press("Enter");
   await expect(page).toHaveURL(paths.document(share), { timeout: 15_000 });
+});
+
+test("quick search keeps the default option visible below long recent searches on short screens", async ({ page }) => {
+  const paths = mySpacePaths(await personalWorkspaceId(page));
+  await page.goto(paths.home);
+  const input = await openPalette(page);
+  const dialog = page.getByRole("dialog", { name: "Search and actions" });
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new CustomEvent("kh:search-used", { detail: `Long recent search for the annual planning meeting ${i}` }));
+    }
+  });
+  const searches = dialog.getByRole("group", { name: "Recent searches" });
+  await expect(searches.getByRole("button", { name: /^Remove search:/ })).toHaveCount(5);
+  const active = dialog.getByRole("option", { selected: true });
+  for (const viewport of [{ width: 390, height: 320 }, { width: 1280, height: 400 }]) {
+    await page.setViewportSize(viewport);
+    await expect(active).toBeInViewport({ ratio: 1 });
+    await input.press("Escape");
+    await expect(dialog).toBeHidden();
+    await openPalette(page);
+    await expect(active).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("a desktop preview leaves the search and keyboard position intact", async ({ page }) => {

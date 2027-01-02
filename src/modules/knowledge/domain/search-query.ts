@@ -6,6 +6,9 @@ export const SEARCH_MAX_QUERY_LENGTH = 200;
 export const SEARCH_MAX_TERMS = 5;
 export const SEARCH_MAX_TERM_LENGTH = 64;
 
+/** Above every partial-title rank. Keep the database's own case, width and accent comparison. */
+export const exactTitleRank = (terms: readonly string[]): number => terms.length + 5;
+
 export type ParsedSearchQuery = { terms: string[]; tooLong: boolean };
 
 /**

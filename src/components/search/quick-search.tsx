@@ -205,8 +205,8 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
   );
   // While a search is in flight the hits on screen answer the previous query: shown, so the list does not
   // blank on every keystroke, but not rows, so Enter can never open a document the current query did not find.
-  const commands = useMemo(() => splitPaletteActions(matched, trimmed, loading || message ? null : hits),
-    [matched, trimmed, loading, message, hits]);
+  const commands = useMemo(() => splitPaletteActions(matched, trimmed, loading || message ? null : hits, terms),
+    [matched, trimmed, loading, message, hits, terms]);
   const commandFirst = commands.before.length > 0;
   const rows = useMemo<PaletteRow[]>(() => {
     if (!trimmed) return [...recentRows, ...matched.map(actionRow)];
@@ -215,9 +215,39 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
     return [...commands.before.map(actionRow), ...results, ...commands.after.map(actionRow), ...(create ? [actionRow(create)] : [])];
   }, [recentRows, matched, hits, loading, message, commandFirst, commands, trimmed, actions]);
   const queryStarted = useRef(false);
+
+  // A failed lookup and a lone offer to create a document both need an explicit choice.
+  const selectedIndex = rows.findIndex(row => rowKey(row) === selection);
+  const activeIndex = Math.max(0, selectedIndex);
+  const unasked = selectedIndex < 0 && rows[0]?.kind === "action" &&
+    (rows[0].action.id === NEW_DOCUMENT_ID || (!!message && !commandFirst));
+  const activeRow = unasked || (loading && !commandFirst) ? undefined : rows[activeIndex];
+  const activeKey = activeRow && rowKey(activeRow);
+
+  // The default option can be below several rows of recent searches. The
+  // portal may mount after the palette's effects, so watch the pane itself.
+  const revealActive = useCallback(() => {
+    if (keyboardScroll.current) {
+      resultPane.current?.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, []);
+  const watchResults = useCallback((pane: HTMLDivElement | null) => {
+    resultPane.current = pane;
+    if (!pane) return;
+    revealActive();
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealActive);
+    size?.observe(pane);
+    return () => {
+      size?.disconnect();
+      resultPane.current = null;
+    };
+  }, [revealActive]);
   useLayoutEffect(() => {
     if (resultPane.current) resultPane.current.scrollTop = 0;
   }, [trimmed, open]);
+  useLayoutEffect(() => {
+    if (open) revealActive();
+  }, [activeIndex, activeKey, selection, open, trimmed, restored, searches, revealActive]);
   useLayoutEffect(() => {
     const saved = restoring.current;
     if (!open || !saved || loading || trimmed !== saved.query) return;
@@ -227,18 +257,6 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
     setSelection(saved.documentId);
     if (resultPane.current) resultPane.current.scrollTop = saved.scrollTop;
   }, [loading, rows, trimmed, open]);
-
-  // A failed lookup and a lone offer to create a document both need an explicit choice.
-  const selectedIndex = rows.findIndex(row => rowKey(row) === selection);
-  const activeIndex = Math.max(0, selectedIndex);
-  const unasked = selectedIndex < 0 && rows[0]?.kind === "action" &&
-    (rows[0].action.id === NEW_DOCUMENT_ID || (!!message && !commandFirst));
-  const activeRow = unasked || (loading && !commandFirst) ? undefined : rows[activeIndex];
-  useLayoutEffect(() => {
-    if (keyboardScroll.current && selectedIndex >= 0) {
-      resultPane.current?.querySelector(`#quick-row-${selectedIndex}`)?.scrollIntoView?.({ block: "nearest" });
-    }
-  }, [selectedIndex]);
 
   // Wide windows split the palette: results on the left, the active document previewed on the right. Narrow
   // ones keep the single list, and never fetch a preview nobody can see. Always split while wide, whether or
@@ -260,6 +278,7 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
     if (lastPointer.current?.x === clientX && lastPointer.current.y === clientY) return;
     lastPointer.current = { x: clientX, y: clientY };
     if (loading && !commandFirst) return;
+    restoring.current = null;
     keyboardScroll.current = false;
     if (rowKey(row) === selection) return;
     setSelection(rowKey(row));
@@ -413,8 +432,11 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
   };
 
   function moveTo(index: number) {
+    restoring.current = null;
     keyboardScroll.current = true;
-    setSelection(rowKey(rows[index]));
+    const next = rowKey(rows[index]);
+    if (next === selection) revealActive();
+    else setSelection(next);
   }
 
   function enter(event: ReactKeyboardEvent) {
@@ -487,11 +509,12 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
                 onFocus={event => { if (restoring.current) event.currentTarget.select(); }}
                 // Reset the active row with the text, before a quick Enter can use the previous selection.
                 onChange={(event) => {
-                  restoring.current = null;
                   const next = event.target.value;
-                  if (next.trim() !== trimmed) setLoading(Boolean(next.trim()));
-                  keyboardScroll.current = true;
                   setQuery(next);
+                  if (next.trim() === trimmed) return;
+                  restoring.current = null;
+                  keyboardScroll.current = true;
+                  setLoading(Boolean(next.trim()));
                   setSelection(null);
                 }}
                 onCompositionStart={() => setComposing(true)}
@@ -529,19 +552,22 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
               </Dialog.Close>
             </div>
             <div className="flex min-h-0 flex-1">
-            <div ref={resultPane} className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
+            <div ref={watchResults}
+              onWheel={() => { keyboardScroll.current = false; }}
+              onPointerDown={() => { keyboardScroll.current = false; }}
+              className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
               {!typing && userId && restored && searches.length > 0 && (
                 <div role="group" aria-label="Recent searches" className="mb-2 flex flex-wrap gap-1 px-2">
                   <span className="w-full px-1 pt-2 text-caption font-semibold text-kh-text-muted" aria-hidden="true">Recent searches</span>
                   {searches.map(value => <div key={value} className="flex max-w-full items-center rounded-md bg-kh-bg-subtle text-caption">
-                    <button className="kh-focus-ring max-w-[10rem] truncate px-2 py-1" type="button" onClick={() => {
+                    <button className="kh-control kh-focus-ring min-h-6 min-w-10 max-w-[10rem] truncate px-2 py-1" type="button" onClick={() => {
                       keyboardScroll.current = true;
                       setQuery(value);
                       setSelection(null);
                       setLoading(true);
                       field.current?.focus();
                     }}>{value}</button>
-                    <button type="button" className="kh-focus-ring p-1" aria-label={"Remove search: " + value} onClick={() => {
+                    <button type="button" className="kh-control kh-icon-control kh-focus-ring grid size-6 shrink-0 place-items-center" aria-label={"Remove search: " + value} onClick={() => {
                       setSearches(items => items.filter(item => item !== value));
                       field.current?.focus();
                     }}><X size={14} /></button>
@@ -564,7 +590,7 @@ function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
                         onMouseDown={event => event.preventDefault()}
                         onClick={() => choose(row)}
                         onMouseMove={event => hoverRow(row, event)}
-                        className={`flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left ${selected ? "bg-kh-bg-selected forced-colors:outline" : "hover:bg-kh-bg-hover"}`}
+                        className={`kh-control flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left ${selected ? "bg-kh-bg-selected forced-colors:outline" : "hover:bg-kh-bg-hover"}`}
                       >
                         {row.kind === "hit" ? documentRow(row.hit, selected) : (
                           <>

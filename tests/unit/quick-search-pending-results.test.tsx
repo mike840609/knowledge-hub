@@ -69,8 +69,8 @@ afterEach(async () => {
 
 const wait = (ms: number) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
 
-async function openPalette() {
-  await act(async () => root.render(<QuickSearch workspaceId="ws-1" />));
+async function openPalette(userId?: string) {
+  await act(async () => root.render(<QuickSearch workspaceId="ws-1" userId={userId} />));
   await act(async () => {
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
   });
@@ -220,13 +220,43 @@ it("does not shift the default document when arrowing before an approximate quer
   expect(document.querySelector('[role="option"][aria-selected="true"]')?.textContent).toContain("Recent A");
 });
 
+const syncActions: Action[] = [
+  { id: "navigate.sources", label: "Go to Sources", keywords: ["sync"], group: "navigate", icon: "sources",
+    surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/sources" } },
+  { id: "navigate.updates", label: "Go to Updates", keywords: ["sync changes"], group: "navigate", icon: "updates",
+    surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/updates" } },
+];
+
+it("reveals the default option when history wraps or the pane resizes, until the reader scrolls", async () => {
+  let resize: (() => void) | undefined;
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(private notify: () => void) {}
+    observe(element: Element) {
+      if (element.querySelector(":scope > #quick-search-results")) resize = this.notify;
+    }
+    unobserve() {}
+    disconnect() {}
+  });
+  navigation.matches = syncActions;
+  await openPalette("me");
+  const first = document.getElementById("quick-row-0")!;
+  first.scrollIntoView = vi.fn();
+  act(() => {
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new CustomEvent("kh:search-used", { detail: `Long recent search for the annual planning meeting ${i}` }));
+    }
+  });
+  expect(first.scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  vi.mocked(first.scrollIntoView).mockClear();
+  resize!();
+  expect(first.scrollIntoView).toHaveBeenCalledTimes(1);
+  act(() => { first.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -100 })); });
+  resize!();
+  expect(first.scrollIntoView).toHaveBeenCalledTimes(1);
+});
+
 it("keeps a chosen action in view when document hits arrive above it", async () => {
-  navigation.matches = [
-    { id: "navigate.sources", label: "Go to Sources", keywords: ["sync"], group: "navigate", icon: "sources",
-      surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/sources" } },
-    { id: "navigate.updates", label: "Go to Updates", keywords: ["sync changes"], group: "navigate", icon: "updates",
-      surfaces: ["palette"], effect: { kind: "navigate", href: "/w/ws-1/updates" } },
-  ];
+  navigation.matches = syncActions;
   const input = await openPalette();
   await type(input, "sync");
   const updates = document.getElementById("quick-row-1")!;
@@ -238,6 +268,42 @@ it("keeps a chosen action in view when document hits arrive above it", async () 
   expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-2");
   expect(updates.getAttribute("aria-selected")).toBe("true");
   expect(updates.scrollIntoView).toHaveBeenCalledTimes(2);
+});
+
+it.each(["keyboard", "pointer"])("honors the newer %s choice while restoring a previous result", async method => {
+  navigation.matches = syncActions;
+  const input = await openPalette();
+  await type(input, "sync");
+  await answer("sync", [hit("doc-a", "Sync report")]);
+  const key = (field: HTMLInputElement, key: string) =>
+    act(() => { field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+  key(input, "ArrowDown");
+  key(input, "Enter");
+  expect(navigation.push).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-a");
+  await wait(100);
+  pending.clear();
+  const reopened = await openPalette();
+  await wait(100);
+  const updates = document.getElementById("quick-row-1")!;
+  if (method === "keyboard") key(reopened, "ArrowDown");
+  else act(() => { updates.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 80, clientY: 200 })); });
+  expect(updates.getAttribute("aria-selected")).toBe("true");
+  await answer("sync", [hit("doc-a", "Sync report")]);
+  expect(updates.getAttribute("aria-selected")).toBe("true");
+  expect(reopened.getAttribute("aria-activedescendant")).toBe("quick-row-2");
+});
+
+it("keeps the chosen document and scroll position on a whitespace-only edit", async () => {
+  const input = await openPalette();
+  await type(input, "pro");
+  await answer("pro", [hit("doc-a", "Probe A"), hit("doc-b", "Probe B")]);
+  act(() => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+  const pane = document.getElementById("quick-search-results")!.parentElement!;
+  pane.scrollTop = 96;
+  await type(input, "pro ");
+  expect(input.getAttribute("aria-activedescendant")).toBe("quick-row-1");
+  expect(pane.scrollTop).toBe(96);
+  expect(fetch).toHaveBeenCalledTimes(1);
 });
 
 it("starts a new query at the top and ignores mouseenter when results move under the pointer", async () => {

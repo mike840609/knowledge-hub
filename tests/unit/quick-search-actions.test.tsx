@@ -119,6 +119,19 @@ it.each(["請假規定", "Share"])("finds the open title %s ahead of partial tit
   expect(ran).not.toHaveBeenCalled();
 });
 
+it("uses the server's exact-title rank for accent-insensitive matches", async () => {
+  vi.mocked(fetch).mockResolvedValue(Response.json({
+    hits: [{ documentId: "ref", sourceId: "src-1", title: "Références", titleRank: 6, sourceName: "Notes", snippet: "" }],
+  }));
+  openPalette(true);
+  await search("references");
+  expect(options()[0].textContent).toContain("Références");
+  expect(options()[1].textContent).toContain("Show backlinks");
+  await press("Enter");
+  expect(pushed).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/ref");
+  expect(ran).not.toHaveBeenCalled();
+});
+
 it("does not let an ambiguous keyword run a document command before results arrive", async () => {
   vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
   openPalette(true);
