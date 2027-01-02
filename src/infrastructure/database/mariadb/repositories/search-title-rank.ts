@@ -1,4 +1,4 @@
-import { toLikePattern } from "@/modules/knowledge/domain/search-query";
+import { exactTitleRank, toLikePattern } from "@/modules/knowledge/domain/search-query";
 
 /**
  * Distinguish API from Capital or Apiary without changing which rows match.
@@ -32,7 +32,7 @@ export function searchTitleRank(column: "r.title" | "p.title", terms: readonly s
     parameters.push(...terms.map(toLikePattern));
   }
   return `CASE WHEN ${title} LIKE ? ESCAPE '!' THEN
-            CASE WHEN ${title} = ? THEN ${terms.length + 5}
+            CASE WHEN ${title} = ? THEN ${exactTitleRank(terms)}
                  ELSE ${terms.length + 1} + (${title} LIKE ? ESCAPE '!')${word ? ` + 2 * (${title} REGEXP ?)` : ""} END
           ELSE ${loose} END`;
 }

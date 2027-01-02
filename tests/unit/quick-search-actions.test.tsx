@@ -68,10 +68,11 @@ afterEach(async () => {
   pushed.mockClear();
 });
 
-function openPalette(isPersonalOwner: boolean) {
+function openPalette(isPersonalOwner: boolean, title = topbar.title) {
   authorization.access.isPersonalOwner = isPersonalOwner;
+  const current = { ...topbar, title, target: { ...topbar.target, label: title } };
   act(() => root.render(
-    <DocumentTopbarContext.Provider value={{ document: topbar, setDocument: () => {} }}>
+    <DocumentTopbarContext.Provider value={{ document: current, setDocument: () => {} }}>
       <QuickSearch workspaceId="ws-1" />
     </DocumentTopbarContext.Provider>,
   ));
@@ -95,6 +96,90 @@ async function search(query: string) {
   await act(async () => { setter.call(field(), query); field().dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
 }
+
+it.each(["請假規定", "Share"])("finds the open title %s ahead of partial titles, passages and incidental commands", async title => {
+  vi.mocked(fetch).mockResolvedValue(Response.json({
+    hits: [
+      { documentId: "body", title: "Team policies", snippet: `See ${title}.`, titleRank: 0 },
+      { documentId: "partial", title: `${title} FAQ`, snippet: "", titleRank: 3 },
+      { documentId: "doc-1", title, snippet: "", titleRank: 6 },
+    ].map(hit => ({ ...hit, sourceId: "src-1", sourceName: "Notes" })),
+  }));
+  openPalette(true, title);
+  await search(title);
+  const rows = options();
+  expect(rows[0].textContent).toContain(title);
+  expect(rows[1].textContent).toContain(`${title} FAQ`);
+  expect(rows[2].textContent).toContain(`See ${title}.`);
+  expect(rows.slice(0, 3).map(row => row.querySelector("mark")?.textContent)).toEqual([title, title, title]);
+  expect(rows[0].getAttribute("aria-selected")).toBe("true");
+  if (title === "Share") expect(rows[3].textContent).toBe("Copy private link");
+  await press("Enter");
+  expect(pushed).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/doc-1");
+  expect(ran).not.toHaveBeenCalled();
+});
+
+it("uses the server's exact-title rank for accent-insensitive matches", async () => {
+  vi.mocked(fetch).mockResolvedValue(Response.json({
+    hits: [{ documentId: "ref", sourceId: "src-1", title: "Références", titleRank: 6, sourceName: "Notes", snippet: "" }],
+  }));
+  openPalette(true);
+  await search("references");
+  expect(options()[0].textContent).toContain("Références");
+  expect(options()[1].textContent).toContain("Show backlinks");
+  await press("Enter");
+  expect(pushed).toHaveBeenCalledWith("/w/ws-1/knowledge/src-1/ref");
+  expect(ran).not.toHaveBeenCalled();
+});
+
+it("does not let an ambiguous keyword run a document command before results arrive", async () => {
+  vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+  openPalette(true);
+  await search("share");
+  expect(document.querySelector('[role="listbox"]')?.getAttribute("aria-busy")).toBe("true");
+  expect(field().hasAttribute("aria-activedescendant")).toBe(false);
+  await press("Enter");
+  expect(ran).not.toHaveBeenCalled();
+  expect(pushed).toHaveBeenCalledWith("/w/ws-1/search?q=share");
+});
+
+it("runs an explicit command label immediately", async () => {
+  vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+  openPalette(true);
+  await search("Copy private link");
+  await press("Enter");
+  expect(ran).toHaveBeenCalledWith(expect.objectContaining({ id: "document.copy-link" }));
+  expect(pushed).not.toHaveBeenCalled();
+});
+
+it("retains a document shortcut once the answer rules out a matching title", async () => {
+  openPalette(true);
+  await search("copy link");
+  await press("Enter");
+  expect(ran).toHaveBeenCalledWith(expect.objectContaining({ id: "document.copy-link" }));
+  expect(pushed).not.toHaveBeenCalled();
+});
+
+it("does not interpret a failed lookup as permission to run the first document action", async () => {
+  vi.mocked(fetch).mockRejectedValue(new Error("offline"));
+  openPalette(true);
+  await search("share");
+  expect(field().hasAttribute("aria-activedescendant")).toBe(false);
+  await press("Enter");
+  expect(ran).not.toHaveBeenCalled();
+  expect(pushed).toHaveBeenCalledWith("/w/ws-1/search?q=share");
+});
+
+it("keeps focus on the combobox and makes each option the sole pointer target", async () => {
+  openPalette(true);
+  expect(document.querySelector('[role="option"] :is(button, a, [tabindex])')).toBeNull();
+  const copy = options().find(row => row.textContent === "Copy private link")!;
+  const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+  act(() => { copy.dispatchEvent(down); });
+  expect(down.defaultPrevented).toBe(true);
+  act(() => { copy.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+  expect(ran).toHaveBeenCalledWith(expect.objectContaining({ id: "document.copy-link" }));
+});
 
 it("offers to create the document a search did not find, but only Enter on that row does it", async () => {
   authorization.access.actions.canWrite = true;

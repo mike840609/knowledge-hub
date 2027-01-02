@@ -22,14 +22,14 @@ import {
   matchActions,
   type Action,
 } from "@/components/actions/action-registry";
-import { prioritizePaletteActions } from "@/lib/palette-actions";
+import { prioritizePaletteActions, splitPaletteActions } from "@/lib/palette-actions";
 import { HighlightedSearchText } from "./highlighted-search-text";
 import { usePersistedJson, isStringArray } from "../shell/use-persisted-state";
 import { requestPeek } from "@/components/knowledge/peek-request";
 import { requestMatch, type SearchHitAnchor } from "./search-arrival";
 import { onDemand } from "@/lib/on-demand";
 import { useIsWide } from "@/components/knowledge/use-is-wide";
-import { parseSearchQuery } from "@/modules/knowledge/domain/search-query";
+import { parseSearchQuery, SEARCH_MAX_QUERY_LENGTH } from "@/modules/knowledge/domain/search-query";
 import { plainSearchSnippet } from "@/lib/search-snippet";
 import { documentIdInPath, prioritizePaletteHits, recentDocumentIds, toggleFavoriteDocument } from "@/lib/document-shortcuts";
 import { buttonClasses } from "@/components/ui/button";
@@ -66,30 +66,34 @@ type QuickResponse = { hits: QuickHit[]; tooLong: boolean; timedOut: boolean };
  */
 type PaletteRow = { kind: "action"; action: Action } | { kind: "hit"; hit: QuickHit };
 
+const rowKey = (row: PaletteRow) => row.kind === "hit" ? row.hit.documentId : row.action.id;
+const actionRow = (action: Action): PaletteRow => ({ kind: "action", action });
+
+const MAX_RECENT_SEARCHES = 5;
+function isSearchHistory(value: unknown): value is string[] {
+  return isStringArray(value) && value.length <= MAX_RECENT_SEARCHES &&
+    value.every(query => query.trim().length > 0 && query.length <= SEARCH_MAX_QUERY_LENGTH);
+}
+
 /** Typing pause that ends a burst. The first character skips it. */
 const SEARCH_DEBOUNCE_MS = 70;
 
 type ReturnSearch = { query: string; documentId: string; scrollTop: number };
 
-/**
- * `⌘K`.
- *
- * It was already a palette in everything but content — a dialog, a filtered
- * list, arrow keys, `aria-activedescendant` — and searched documents only.
- * What it gained is the registry's actions, which is the honest scope of this
- * product's palette: mostly a way to get somewhere, plus the few things a
- * reader can actually do. It does not invent commands that do not exist.
- */
-export function QuickSearch({
-  userId,
-  workspaceId,
-  onOpen,
-}: {
+type QuickSearchProps = {
   workspaceId: string;
   userId?: string;
   /** The navigation drawer's trigger if opening search dismisses that drawer. */
   onOpen?: () => HTMLElement | null;
-}) {
+};
+
+export function QuickSearch(props: QuickSearchProps) {
+  // An open query and its preview belong to the same account and workspace as
+  // the history. Never replay either one into a new scope.
+  return <SearchPalette key={`${props.userId}:${props.workspaceId}`} {...props} />;
+}
+
+function SearchPalette({ userId, workspaceId, onOpen }: QuickSearchProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { access, confirmed } = useWorkspaceAuthorization();
@@ -98,7 +102,7 @@ export function QuickSearch({
   const enabled = confirmed && access.actions.canSearch;
   const [open, setOpen] = useState(false);
   const [searches, setSearches, restored] = usePersistedJson<string[]>(
-    "kh:searches:" + userId + ":" + workspaceId, [], isStringArray,
+    "kh:searches:" + userId + ":" + workspaceId, [], isSearchHistory,
   );
   const field = useRef<HTMLInputElement>(null);
   const [composing, setComposing] = useState(false);
@@ -109,7 +113,9 @@ export function QuickSearch({
   // Which list of recent documents has been answered (or failed), so that "still being asked for" is known at
   // the render that opens the palette, not one effect later.
   const [recentsSettledFor, setRecentsSettledFor] = useState<string | null>(null);
-  const [activeIndex, setActiveIndex] = useState(0);
+  // A deliberate choice follows the row when fresh results are inserted above
+  // it. With no choice, the first result always gets the default.
+  const [selection, setSelection] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState<ReactNode>("");
   const opener = useRef<HTMLElement | null>(null);
@@ -125,18 +131,18 @@ export function QuickSearch({
   const restoring = useRef<ReturnSearch | null>(null);
   useEffect(() => {
     returnTo.current = restoring.current = null;
-  }, [workspaceId, userId, enabled]);
+  }, [enabled]);
   const openPalette = useCallback(() => {
     const active = document.activeElement;
     opener.current = onOpen?.() ?? (active instanceof HTMLElement ? active : null);
-    keyboardScroll.current = false;
+    keyboardScroll.current = true;
     lastPointer.current = null;
     setComposing(false);
     restoring.current = returnTo.current;
     returnTo.current = null;
     setQuery(restoring.current?.query ?? "");
     setLoading(!!restoring.current);
-    setActiveIndex(0);
+    setSelection(null);
     setOpen(true);
   }, [onOpen]);
   const trimmed = query.trim();
@@ -199,49 +205,58 @@ export function QuickSearch({
   );
   // While a search is in flight the hits on screen answer the previous query: shown, so the list does not
   // blank on every keystroke, but not rows, so Enter can never open a document the current query did not find.
-  const queryNeedle = trimmed.toLowerCase();
-  const commandRank = useCallback((action: Action) => {
-    if (action.label.toLowerCase().replace(/…$/, "") === queryNeedle) return 0;
-    return action.keywords.some(keyword => keyword.toLowerCase() === queryNeedle) ? 1 : 2;
-  }, [queryNeedle]);
-  const commandFirst = !trimmed || matched.some(action => commandRank(action) < 2);
+  const commands = useMemo(() => splitPaletteActions(matched, trimmed, loading || message ? null : hits, terms),
+    [matched, trimmed, loading, message, hits, terms]);
+  const commandFirst = commands.before.length > 0;
   const rows = useMemo<PaletteRow[]>(() => {
-    const ordered = commandFirst && trimmed ? [...matched].sort((a, b) => commandRank(a) - commandRank(b)) : matched;
-    const results = trimmed && !loading ? hits.map(hit => ({ kind: "hit" as const, hit })) : [];
-    const commands = ordered.map(action => ({ kind: "action" as const, action }));
+    if (!trimmed) return [...recentRows, ...matched.map(actionRow)];
+    const results = !loading ? hits.map(hit => ({ kind: "hit" as const, hit })) : [];
     const create = !commandFirst && !loading && !message && hits.length === 0 ? newDocumentAction(actions, trimmed) : null;
-    return [...recentRows, ...(commandFirst ? [...commands, ...results] : [...results, ...commands]), ...(create ? [{ kind: "action" as const, action: create }] : [])];
-  }, [recentRows, matched, hits, loading, message, commandFirst, commandRank, trimmed, actions]);
-  // Start on the first row until a saved result is confirmed in the fresh response.
-  useEffect(() => { setActiveIndex(0); setReached(false); }, [trimmed, open]);
-  // The recent documents arrive above the rows that were already there. Someone who has not moved keeps the
-  // first row; someone who has keeps the row they are on, which is now further down.
-  const shownRecents = useRef(0);
+    return [...commands.before.map(actionRow), ...results, ...commands.after.map(actionRow), ...(create ? [actionRow(create)] : [])];
+  }, [recentRows, matched, hits, loading, message, commandFirst, commands, trimmed, actions]);
   const queryStarted = useRef(false);
-  useEffect(() => {
-    const added = recentRows.length - shownRecents.current;
-    shownRecents.current = recentRows.length;
-    if (added !== 0) setActiveIndex((index) => (index === 0 ? 0 : Math.max(0, index + added)));
-  }, [recentRows.length]);
+
+  // A failed lookup and a lone offer to create a document both need an explicit choice.
+  const selectedIndex = rows.findIndex(row => rowKey(row) === selection);
+  const activeIndex = Math.max(0, selectedIndex);
+  const unasked = selectedIndex < 0 && rows[0]?.kind === "action" &&
+    (rows[0].action.id === NEW_DOCUMENT_ID || (!!message && !commandFirst));
+  const activeRow = unasked || (loading && !commandFirst) ? undefined : rows[activeIndex];
+  const activeKey = activeRow && rowKey(activeRow);
+
+  // The default option can be below several rows of recent searches. The
+  // portal may mount after the palette's effects, so watch the pane itself.
+  const revealActive = useCallback(() => {
+    if (keyboardScroll.current) {
+      resultPane.current?.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, []);
+  const watchResults = useCallback((pane: HTMLDivElement | null) => {
+    resultPane.current = pane;
+    if (!pane) return;
+    revealActive();
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(revealActive);
+    size?.observe(pane);
+    return () => {
+      size?.disconnect();
+      resultPane.current = null;
+    };
+  }, [revealActive]);
+  useLayoutEffect(() => {
+    if (resultPane.current) resultPane.current.scrollTop = 0;
+  }, [trimmed, open]);
+  useLayoutEffect(() => {
+    if (open) revealActive();
+  }, [activeIndex, activeKey, selection, open, trimmed, restored, searches, revealActive]);
   useLayoutEffect(() => {
     const saved = restoring.current;
     if (!open || !saved || loading || trimmed !== saved.query) return;
     restoring.current = null;
-    const index = rows.findIndex(row => row.kind === "hit" && row.hit.documentId === saved.documentId);
-    if (index < 0) return;
+    if (!rows.some(row => row.kind === "hit" && row.hit.documentId === saved.documentId)) return;
     keyboardScroll.current = true;
-    setActiveIndex(index);
-    const pane = resultPane.current;
-    if (pane) {
-      pane.scrollTop = saved.scrollTop;
-      pane.querySelector(`#quick-row-${index}`)?.scrollIntoView?.({ block: "nearest" });
-    }
+    setSelection(saved.documentId);
+    if (resultPane.current) resultPane.current.scrollTop = saved.scrollTop;
   }, [loading, rows, trimmed, open]);
-
-  // Alone in the list, the offer to create a document waits to be moved to: Enter after a typo opens the search page.
-  const [reached, setReached] = useState(false);
-  const unasked = !reached && rows[0]?.kind === "action" && rows[0].action.id === NEW_DOCUMENT_ID;
-  const activeRow = unasked || (loading && !commandFirst) ? undefined : rows[activeIndex];
 
   // Wide windows split the palette: results on the left, the active document previewed on the right. Narrow
   // ones keep the single list, and never fetch a preview nobody can see. Always split while wide, whether or
@@ -257,23 +272,17 @@ export function QuickSearch({
     setPreview(previous => previous.id === id ? previous : { id, hovered: false });
   }, [activeRow, loading]);
 
-  function hoverHandlers(select: () => void) {
-    return {
-      onMouseEnter: () => { if (!keyboardScroll.current) select(); },
-      onMouseMove: ({ clientX, clientY }: React.MouseEvent) => {
-        // WebKit also fires mousemove when a row scrolls under a stationary pointer.
-        if (lastPointer.current?.x === clientX && lastPointer.current.y === clientY) return;
-        lastPointer.current = { x: clientX, y: clientY };
-        if (!keyboardScroll.current) return;
-        keyboardScroll.current = false;
-        select();
-      },
-    };
-  }
-
-  function hoverResult(hit: QuickHit, index: number) {
-    setActiveIndex(index);
-    if (split) setPreview({ id: hit.documentId, hovered: true });
+  function hoverRow(row: PaletteRow, { clientX, clientY }: React.MouseEvent) {
+    // Results can move under a stationary mouse. WebKit can even dispatch
+    // mousemove at unchanged coordinates while the keyboard scrolls the list.
+    if (lastPointer.current?.x === clientX && lastPointer.current.y === clientY) return;
+    lastPointer.current = { x: clientX, y: clientY };
+    if (loading && !commandFirst) return;
+    restoring.current = null;
+    keyboardScroll.current = false;
+    if (rowKey(row) === selection) return;
+    setSelection(rowKey(row));
+    if (split && row.kind === "hit") setPreview({ id: row.hit.documentId, hovered: true });
   }
 
   // Page actions use the palette or explicit controls; typing never invokes them.
@@ -316,6 +325,7 @@ export function QuickSearch({
         const response = await fetch(`/api/workspaces/${workspaceId}/recent-documents?ids=${encodeURIComponent(recentIdsKey)}`, { signal: controller.signal, cache: "no-store" });
         if (!response.ok) throw new Error("Recent documents unavailable");
         const result = await response.json() as { hits: Omit<QuickHit, "snippet">[] };
+        if (controller.signal.aborted) return;
         setRecents(result.hits.map((hit) => ({ ...hit, snippet: "" })));
       } catch {
         // A list that could not be had is a list that is not there: the palette is what it was without it.
@@ -379,9 +389,9 @@ export function QuickSearch({
   }, [enabled, open, trimmed, workspaceId, composing]);
 
   const remember = useCallback((value: string) => {
-    if (!value || !userId || value.length > 200) return;
-    setSearches(list => [value, ...list.filter(item => item !== value)].slice(0, 5));
-  }, [userId, setSearches]);
+    if (!value || !userId || !enabled || value.length > SEARCH_MAX_QUERY_LENGTH) return;
+    setSearches(list => [value, ...list.filter(item => item !== value)].slice(0, MAX_RECENT_SEARCHES));
+  }, [userId, enabled, setSearches]);
   useEffect(() => {
     const search = (event: Event) => remember((event as CustomEvent<string>).detail.trim());
     window.addEventListener("kh:search-used", search);
@@ -422,12 +432,11 @@ export function QuickSearch({
   };
 
   function moveTo(index: number) {
-    // Scrolling can send mouseenter under a stationary pointer. Let the
-    // keyboard keep its selection until the pointer actually moves.
+    restoring.current = null;
     keyboardScroll.current = true;
-    setReached(true);
-    setActiveIndex(index);
-    resultPane.current?.querySelector(`#quick-row-${index}`)?.scrollIntoView?.({ block: "nearest" });
+    const next = rowKey(rows[index]);
+    if (next === selection) revealActive();
+    else setSelection(next);
   }
 
   function enter(event: ReactKeyboardEvent) {
@@ -445,28 +454,26 @@ export function QuickSearch({
   // A document, whether it was searched for or remembered: what it is called, and where it is (and, for a
   // search, the line that matched).
   const location = (hit: QuickHit) => [hit.sourceName, hit.folderPath ?? hit.sourcePath].filter(Boolean).join(" › ");
-  const documentRow = (hit: QuickHit, index: number) => (
-    <button type="button" onClick={() => choose({ kind: "hit", hit })} {...hoverHandlers(() => hoverResult(hit, index))} className={`w-full rounded-md px-3 py-2 text-left kh-focus-ring ${index === activeIndex ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}>
-      <span className="flex min-w-0 items-center gap-2">
-        {hit.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate text-body font-medium ${index === activeIndex ? "text-kh-selected-text" : "text-kh-text"}`}><HighlightedSearchText text={hit.title} terms={terms} /><UntitledHint title={hit.title} untitled={hit.untitled} /></span>
-          {/* Split, the matched passage has lines of its own; in the narrow list it stays one line, beside the source. */}
-          {split ? (
-            <>
-              <span className="block truncate text-caption text-kh-text-muted">{location(hit)}</span>
-              {hit.snippet ? <span className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted"><HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></span> : null}
-            </>
-          ) : (
-            <span className="block truncate text-caption text-kh-text-muted">{location(hit)}{hit.snippet ? <> · <HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></> : null}</span>
-          )}
-        </span>
+  const documentRow = (hit: QuickHit, selected: boolean) => (
+    <>
+      {hit.pageIcon ? <span className="shrink-0 text-body leading-none" aria-hidden="true">{hit.pageIcon}</span> : <FileText size={14} className="shrink-0 text-kh-text-muted" aria-hidden="true" />}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-body font-medium ${selected ? "text-kh-selected-text" : "text-kh-text"}`}><HighlightedSearchText text={hit.title} terms={terms} /><UntitledHint title={hit.title} untitled={hit.untitled} /></span>
+        {/* Split, the matched passage has lines of its own; in the narrow list it stays one line, beside the source. */}
+        {split ? (
+          <>
+            <span className="block truncate text-caption text-kh-text-muted">{location(hit)}</span>
+            {hit.snippet ? <span className="mt-0.5 line-clamp-2 text-body-sm text-kh-text-muted"><HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></span> : null}
+          </>
+        ) : (
+          <span className="block truncate text-caption text-kh-text-muted">{location(hit)}{hit.snippet ? <> · <HighlightedSearchText text={plainSearchSnippet(hit.snippet, hit.snippetClipped, terms)} terms={terms} /></> : null}</span>
+        )}
       </span>
-    </button>
+    </>
   );
 
-  let rowIndex = -1;
-  const groupsShown = new Set<string>();
+  const groupLabel = (row: PaletteRow) => row.kind === "action" ? actionGroupLabels[row.action.group]
+    : !typing ? "Recent" : matched.length ? "Documents" : null;
 
   return (
     <>
@@ -497,17 +504,18 @@ export function QuickSearch({
                 autoFocus
                 type="search"
                 value={query}
-                maxLength={200}
+                autoComplete="off"
+                maxLength={SEARCH_MAX_QUERY_LENGTH}
                 onFocus={event => { if (restoring.current) event.currentTarget.select(); }}
-                // Back to the first row in the same update as the text: left to the effect below, an Enter
-                // pressed before it ran chose by the old index — past the end of a shorter list, which is
-                // "see all results" instead of the row on show.
+                // Reset the active row with the text, before a quick Enter can use the previous selection.
                 onChange={(event) => {
-                  restoring.current = null;
                   const next = event.target.value;
-                  if (next.trim() !== trimmed) setLoading(Boolean(next.trim()));
                   setQuery(next);
-                  setActiveIndex(0);
+                  if (next.trim() === trimmed) return;
+                  restoring.current = null;
+                  keyboardScroll.current = true;
+                  setLoading(Boolean(next.trim()));
+                  setSelection(null);
                 }}
                 onCompositionStart={() => setComposing(true)}
                 onCompositionEnd={() => setComposing(false)}
@@ -544,73 +552,55 @@ export function QuickSearch({
               </Dialog.Close>
             </div>
             <div className="flex min-h-0 flex-1">
-            <div ref={resultPane} className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
-              {!typing && restored && searches.length > 0 && (
+            <div ref={watchResults}
+              onWheel={() => { keyboardScroll.current = false; }}
+              onPointerDown={() => { keyboardScroll.current = false; }}
+              className={`min-h-0 overflow-y-auto p-2 ${split ? "w-[400px] shrink-0 border-r border-kh-border" : "flex-1"}`}>
+              {!typing && userId && restored && searches.length > 0 && (
                 <div role="group" aria-label="Recent searches" className="mb-2 flex flex-wrap gap-1 px-2">
+                  <span className="w-full px-1 pt-2 text-caption font-semibold text-kh-text-muted" aria-hidden="true">Recent searches</span>
                   {searches.map(value => <div key={value} className="flex max-w-full items-center rounded-md bg-kh-bg-subtle text-caption">
-                    <button className="kh-focus-ring max-w-[10rem] truncate px-2 py-1" type="button" onClick={() => {
+                    <button className="kh-control kh-focus-ring min-h-6 min-w-10 max-w-[10rem] truncate px-2 py-1" type="button" onClick={() => {
+                      keyboardScroll.current = true;
                       setQuery(value);
-                      setActiveIndex(0);
+                      setSelection(null);
                       setLoading(true);
                       field.current?.focus();
                     }}>{value}</button>
-                    <button type="button" className="kh-focus-ring p-1" aria-label={"Remove search: " + value} onClick={() => {
+                    <button type="button" className="kh-control kh-icon-control kh-focus-ring grid size-6 shrink-0 place-items-center" aria-label={"Remove search: " + value} onClick={() => {
                       setSearches(items => items.filter(item => item !== value));
                       field.current?.focus();
                     }}><X size={14} /></button>
                   </div>)}
                 </div>
               )}
-              <ul id="quick-search-results" role="listbox" aria-label="Actions and documents" aria-busy={recentsPending} className="space-y-0.5">
-                {recentRows.map((row, position) => {
-                  if (row.kind !== "hit") return null;
-                  rowIndex += 1;
-                  const index = rowIndex;
-                  return (
-                    <Fragment key={`recent-${row.hit.documentId}`}>
-                      {position === 0 ? (
-                        <li role="presentation" className="px-3 pb-1 pt-2 text-caption font-semibold text-kh-text-muted">Recent</li>
-                      ) : null}
-                      <li id={`quick-row-${index}`} role="option" aria-selected={index === activeIndex}>
-                        {documentRow(row.hit, index)}
-                      </li>
-                    </Fragment>
-                  );
-                })}
-                {rows.slice(recentRows.length).map((row) => {
-                  rowIndex += 1;
-                  const index = rowIndex;
+              <ul id="quick-search-results" role="listbox" aria-label="Actions and documents" aria-busy={recentsPending || loading} className="space-y-0.5">
+                {rows.map((row, index) => {
                   const selected = activeRow === row;
-                  if (row.kind === "hit") {
-                    return (
-                      <li key={row.hit.documentId} id={`quick-row-${index}`} role="option" aria-selected={selected}>
-                        {documentRow(row.hit, index)}
-                      </li>
-                    );
-                  }
-                  const { action } = row;
-                  const first = !groupsShown.has(action.group);
-                  groupsShown.add(action.group);
+                  const label = groupLabel(row);
                   return (
-                    <Fragment key={action.id}>
-                      {first ? (
-                        <li role="presentation" className="px-3 pb-1 pt-2 text-caption font-semibold text-kh-text-muted">
-                          {actionGroupLabels[action.group]}
-                        </li>
+                    <Fragment key={rowKey(row)}>
+                      {label && (!index || label !== groupLabel(rows[index - 1])) ? (
+                        <li role="presentation" className="px-3 pb-1 pt-2 text-caption font-semibold text-kh-text-muted">{label}</li>
                       ) : null}
-                      <li id={`quick-row-${index}`} role="option" aria-selected={selected}>
-                        <button
-                          type="button"
-                          onClick={() => choose(row)}
-                          {...hoverHandlers(() => { if (!loading || commandFirst) { setReached(true); setActiveIndex(index); } })}
-                          className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left kh-focus-ring ${selected ? "bg-kh-bg-selected" : "hover:bg-kh-bg-hover"}`}
-                        >
-                          <ActionIcon name={action.icon} />
-                          <span className={`min-w-0 flex-1 truncate text-body ${selected ? "text-kh-selected-text" : "text-kh-text"}`}>
-                            {action.label}
-                          </span>
-                          {action.shortcut ? <Kbd className="shrink-0">{shortcutLabel(action.shortcut)}</Kbd> : null}
-                        </button>
+                      <li
+                        id={`quick-row-${index}`}
+                        role="option"
+                        aria-selected={selected}
+                        onMouseDown={event => event.preventDefault()}
+                        onClick={() => choose(row)}
+                        onMouseMove={event => hoverRow(row, event)}
+                        className={`kh-control flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-left ${selected ? "bg-kh-bg-selected forced-colors:outline" : "hover:bg-kh-bg-hover"}`}
+                      >
+                        {row.kind === "hit" ? documentRow(row.hit, selected) : (
+                          <>
+                            <ActionIcon name={row.action.icon} />
+                            <span className={`min-w-0 flex-1 truncate text-body ${selected ? "text-kh-selected-text" : "text-kh-text"}`}>
+                              {row.action.label}
+                            </span>
+                            {row.action.shortcut ? <Kbd className="shrink-0">{shortcutLabel(row.action.shortcut)}</Kbd> : null}
+                          </>
+                        )}
                       </li>
                     </Fragment>
                   );

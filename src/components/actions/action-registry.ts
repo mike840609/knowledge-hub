@@ -361,7 +361,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
   const go = (id: ActionId, label: string, icon: ActionIconName, href: string, keywords: string[]): Action =>
     ({ id, label, group: "navigate", icon, keywords, surfaces: ["palette"], effect: { kind: "navigate", href } });
   const page = (path: string) => workspacePath(workspaceId, `/${path}`);
-  // A keyword typed exactly puts its row above the documents and gives it Enter (quick-search's commandRank), so
+  // A page keyword typed exactly puts its row above the documents and gives it Enter (splitPaletteActions), so
   // a single word is a keyword only when it can mean nothing but that page. Words a document could be about are
   // phrases: still found as you type them, listed after the documents.
   actions.push({ id: "navigate.home", label: "Go to My Space home", group: "navigate", icon: "home", keywords: ["drafts", "favorites", "recent", "export", "browse documents"], surfaces: ["palette"], effect: { kind: "navigate", href: workspacePath(workspaceId, "/home") } });

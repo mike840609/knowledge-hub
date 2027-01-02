@@ -132,11 +132,11 @@ it("lists each result with its matched passage, and previews the first one on a 
 it("previews hovered hits promptly without prefetching navigation routes", async () => {
   stubWidth(true);
   await search("deploy");
-  const second = document.querySelectorAll('[role="option"] button')[1];
+  const second = document.querySelectorAll('[role="option"]')[1];
   vi.useFakeTimers();
   try {
     await act(async () => {
-      second.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+      second.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100, clientY: 200 }));
     });
     await act(async () => vi.advanceTimersByTimeAsync(40));
     expect(preview()?.textContent).toContain("Beta body");
@@ -407,7 +407,7 @@ it("keeps the hovered result highlighted when its Markdown replaces the loading 
   vi.stubGlobal("cancelIdleCallback", () => {});
   stubWidth(true);
   await search("deploy");
-  const next = document.querySelectorAll('[role="option"] button')[1];
+  const next = document.querySelectorAll('[role="option"]')[1];
   let finish!: () => void;
   fetchMock.mockImplementationOnce(() => new Promise(resolve => {
     finish = () => resolve({ ok: true, json: async () => ({ title: "Beta", markdown: "Beta body with Deploy instructions" }) });
@@ -415,7 +415,7 @@ it("keeps the hovered result highlighted when its Markdown replaces the loading 
   vi.useFakeTimers();
   try {
     const before = peeks().length;
-    await act(async () => { next.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); });
+    await act(async () => { next.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100, clientY: 200 })); });
     expect(peeks()).toHaveLength(before);
     expect(preview()?.querySelector("h2")?.textContent).toBe("Beta");
     expect(preview()?.textContent).not.toContain("deploy on Friday");
@@ -474,7 +474,7 @@ it("scrolls the active result and transfers keyboard focus to and from the previ
 it("keeps the keyboard selection when scrolling dispatches a stationary mousemove", async () => {
   stubWidth(true);
   const input = await search("deploy");
-  const first = document.querySelector("#quick-row-0 button")!;
+  const first = document.querySelector("#quick-row-0")!;
   const move = (clientY: number) => act(() => {
     first.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 100, clientY }));
   });

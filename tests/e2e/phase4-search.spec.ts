@@ -1,5 +1,6 @@
 import { expect, test } from "./fixtures/test";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
+import { openPalette } from "./fixtures/palette";
 
 // Mirrors scripts/db/seed.ts BROWSER_FIXTURES / BROWSER_FIXTURE_IDS.
 const QUERY_MASTER_WORKSPACE = "0199f110-0000-7000-8000-000000000001";
@@ -12,7 +13,7 @@ test("finds a mixed Chinese/English document and opens it", async ({ page }) => 
   await page.getByRole("button", { name: "Search ⌘K" }).click();
   await page.getByRole("combobox", { name: "Search documents" }).fill("請假");
 
-  const hit = page.getByRole("button", { name: new RegExp(SEARCH_TITLE) });
+  const hit = page.getByRole("option", { name: new RegExp(SEARCH_TITLE) });
   await expect(hit).toBeVisible();
   await expect(hit.locator("mark").first()).toHaveText("請假");
   await hit.click();
@@ -219,6 +220,69 @@ test("quick search opens a matching document by keyboard and labels copies by fo
   const rows = page.locator("[data-search-result]");
   await expect(rows.filter({ hasText: "Design handbook" })).toBeVisible(roundTrip);
   await expect(rows.filter({ hasText: "Engineering handbook" })).toBeVisible(roundTrip);
+});
+
+test("quick search keeps an exact title ahead of document commands and follows keyboard selection", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  const workspace = await personalWorkspaceId(page);
+  const paths = mySpacePaths(workspace);
+  async function create(title: string) {
+    const response = await page.request.post(`/api/workspaces/${workspace}/documents`, {
+      data: { title, markdown: "A sample policy." },
+    });
+    expect(response.ok()).toBe(true);
+    return await response.json() as { sourceId: string; documentId: string };
+  }
+  const policy = await create("請假規定");
+  const share = await create("Share");
+  await page.goto(paths.document(policy));
+  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue("請假規定");
+  const field = await openPalette(page);
+  const list = page.getByRole("listbox", { name: "Actions and documents" });
+  const active = list.getByRole("option", { selected: true });
+  await field.fill("請假規定");
+  await expect(active.locator("mark").first()).toHaveText("請假規定");
+  await field.clear();
+  await expect(list).toHaveAttribute("aria-busy", "false");
+  for (let step = 0; step < 10; step++) await field.press("ArrowDown");
+  await expect(active).toBeInViewport({ ratio: 1 });
+  await expect(list.getByRole("option").first()).not.toBeInViewport();
+  const selected = await active.getAttribute("id");
+  await field.press("Space");
+  await expect(field).toHaveValue(" ");
+  await expect(field).toHaveAttribute("aria-activedescendant", selected!);
+  await expect(active).toBeInViewport({ ratio: 1 });
+
+  await field.fill("Share");
+  await expect(list.getByRole("option", { name: "Copy private link" })).toBeVisible();
+  await expect(active.locator("mark").first()).toHaveText("Share");
+  await expect(active).toBeInViewport({ ratio: 1 });
+  await expect(field).toBeFocused();
+  await field.press("Enter");
+  await expect(page).toHaveURL(paths.document(share), { timeout: 15_000 });
+});
+
+test("quick search keeps the default option visible below long recent searches on short screens", async ({ page }) => {
+  const paths = mySpacePaths(await personalWorkspaceId(page));
+  await page.goto(paths.home);
+  const input = await openPalette(page);
+  const dialog = page.getByRole("dialog", { name: "Search and actions" });
+  await page.evaluate(() => {
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new CustomEvent("kh:search-used", { detail: `Long recent search for the annual planning meeting ${i}` }));
+    }
+  });
+  const searches = dialog.getByRole("group", { name: "Recent searches" });
+  await expect(searches.getByRole("button", { name: /^Remove search:/ })).toHaveCount(5);
+  const active = dialog.getByRole("option", { selected: true });
+  for (const viewport of [{ width: 390, height: 320 }, { width: 1280, height: 400 }]) {
+    await page.setViewportSize(viewport);
+    await expect(active).toBeInViewport({ ratio: 1 });
+    await input.press("Escape");
+    await expect(dialog).toBeHidden();
+    await openPalette(page);
+    await expect(active).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test("a desktop preview leaves the search and keyboard position intact", async ({ page }) => {
