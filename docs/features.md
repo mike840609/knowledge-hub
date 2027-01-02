@@ -66,6 +66,9 @@ own use. Anyone opening it still needs permission to read the note.
 Open **Share link…** and check the name at the top. Choose **Anyone with
 the link** and an expiry, or **Specific people** and the recipients. Add an
 optional label, then choose **Create share link** and **Copy share link**.
+Creating a document link saves pending edits first. If saving fails, no
+new link is created. You can still copy or revoke existing links.
+
 Anyone who receives a public `/s/<code>` link, even if forwarded, can read
 without signing in until it expires or you revoke it. Named links end in
 `/open`, require sign-in and have no expiry. Only you and listed recipients

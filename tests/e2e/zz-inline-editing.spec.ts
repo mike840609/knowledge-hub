@@ -99,6 +99,28 @@ test("a conflicting frontmatter rename downloads the new title and original meta
   expect(parsed.markdown).toBe("\n# Body heading\n\nBody text.");
 });
 
+test("a conflicting edit prevents a new share link and leaves existing links manageable", async ({ page }) => {
+  const doc = await note(page);
+  const links = `/api/documents/${doc.id}/share-links`;
+  const existing = await page.request.post(links, { data: { label: "Existing review", expiresInDays: 7 } });
+  expect(existing.ok()).toBe(true);
+  await surface(page, doc.url);
+  await page.route(`**/api/documents/${doc.id}`, route => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 409, json: { error: { code: "REVISION_CONFLICT", message: "Another writer saved this document." } } })
+    : route.continue());
+  await page.getByRole("textbox", { name: "Title", exact: true }).fill("Ready for review");
+  await expect(page.getByRole("button", { name: "Download my changes" })).toBeVisible({ timeout: 15_000 });
+  await page.locator("main").getByRole("button", { name: "Share link…" }).click();
+  const dialog = page.getByRole("dialog", { name: /Share link for/ });
+  await dialog.getByRole("button", { name: "Create share link" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("No link was created.");
+  expect((await (await page.request.get(links)).json()).links).toHaveLength(1);
+  await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+  await dialog.getByRole("button", { name: "Confirm revoke" }).click();
+  await expect(dialog.getByText("No active public links")).toBeVisible();
+});
+
 test("conflict recovery keeps an H1 as the title source", async ({ page }) => {
   const workspace = await personalWorkspaceId(page);
   const response = await page.request.post(`/api/workspaces/${workspace}/documents`, { data: { title: "Original heading", markdown: "# Original heading\n\nBody text." } });

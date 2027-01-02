@@ -160,6 +160,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       ],[{target:"tasks",label:"開啟 Tasks"},{target:"taskSetup",label:"設定 Task export"}]),
       section("sharing-export","分享、匯出與使用範圍",[
         "Copy private link 只複製私人網址，不會授權他人閱讀。開啟 Share link…，核對名稱並選好對象後按 Create share link，再按 Copy share link。",
+        "建立文件分享連結前，系統會先儲存編輯中的變更。若儲存失敗，不會建立新連結，仍可複製或撤銷現有連結。",
         "選 Anyone with the link，任何收到連結的人（包括經他人轉傳）都能免登入閱讀，直到連結過期或撤銷。選 Specific people，只有你和指定收件人能在登入後開啟，連結沒有期限。",
         "分享資料夾或來源會涵蓋子資料夾和日後新增的文件。網址中的 ?d= 只指定先開啟哪篇文章。若只想分享一篇，請在該篇文章建立分享連結。",
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
@@ -324,6 +325,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
       ],[{target:"tasks",label:"Open Tasks"},{target:"taskSetup",label:"Set up export"}]),
       section("sharing-export","Share, export and workspace scope",[
         "Copy private link copies the page address without granting access. Open Share link…, check the name, choose the audience, select Create share link, then Copy share link.",
+        "Creating a document link saves pending edits first. If saving fails, no new link is created. You can still copy or revoke existing links.",
         "Choose Anyone with the link to allow reading without sign-in, even if the link is forwarded, until it expires or you revoke it. With Specific people, only you and listed recipients can open the link after signing in. Named links have no expiry.",
         "Sharing a folder or source includes subfolders and documents added later. The ?d= parameter selects the first article a reader sees. To share just one article, create the link on that article.",
         "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",

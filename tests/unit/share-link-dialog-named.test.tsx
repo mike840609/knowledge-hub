@@ -3,6 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ShareLinkDialog } from "@/components/knowledge/share-link-dialog";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "@/components/knowledge/document-flush";
 import type { ShareTarget } from "@/components/actions/action-menu";
 import { ToastProvider } from "@/components/ui/toast";
 
@@ -99,6 +100,18 @@ async function pick(query: string, name: string) {
 const submit = () => act(async () => { document.querySelector("form")!.requestSubmit(); });
 const posts = () => calls.filter((call) => call.method === "POST" && call.url === "/api/documents/doc-1/share-links");
 
+async function submitWithSave(save: () => Promise<void>) {
+  const requested: Array<string | undefined> = [];
+  const editor = (event: Event) => {
+    const request = (event as CustomEvent<DocumentFlushRequest>).detail;
+    requested.push(request.documentId);
+    request.wait(save());
+  };
+  window.addEventListener(DOCUMENT_FLUSH_EVENT, editor);
+  try { await submit(); } finally { window.removeEventListener(DOCUMENT_FLUSH_EVENT, editor); }
+  expect(requested).toEqual([DOC.documentId]);
+}
+
 function createSummary() {
   const descriptionId = document.querySelector('[role="dialog"]')?.getAttribute("aria-describedby");
   const summary = descriptionId ? document.getElementById(descriptionId) : null;
@@ -110,11 +123,49 @@ function createSummary() {
 
 const click = (label: string) => act(async () => { byText<HTMLButtonElement>("button", label)!.click(); });
 
+it("waits for the open document to save before granting access", async () => {
+  await open();
+  let saved!: () => void;
+  await submitWithSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  expect(posts()).toHaveLength(0);
+  await act(async () => { saved(); });
+  expect(posts()).toHaveLength(1);
+});
+
+it("does not create a link if the dialog moved to another target and back during a save", async () => {
+  await open();
+  let saved!: () => void;
+  await submitWithSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  await open({ folderNodeId: "folder-1" });
+  await open();
+  await act(async () => { saved(); });
+  expect(posts()).toHaveLength(0);
+  expect(createButton().disabled).toBe(false);
+});
+
+it.each(["LINK", "NAMED"])("refuses a %s link after a failed save and keeps existing links manageable", async audience => {
+  existingLinks = [link({})];
+  await open();
+  if (audience === "NAMED") {
+    await act(async () => { mode("Specific people").click(); });
+    await pick("Ali", ALICE.name);
+  }
+  await submitWithSave(async () => { throw new Error("Revision conflict"); });
+  expect(posts()).toHaveLength(0);
+  expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/not saved.*no link was created/i);
+  expect(createButton().disabled).toBe(false);
+  await click("Copy share link");
+  expect(writeText).toHaveBeenCalledOnce();
+  await click("Revoke");
+  await click("Confirm revoke");
+  expect(document.body.textContent).toContain("Expired or revoked (1)");
+});
+
 it("explains forwarding, future edits and visible comments before creating a link for either audience", async () => {
   vi.mocked(fetch).mockResolvedValueOnce(json({ links: [], reviewReadAvailable: true, reviewWritesEnabled: true }));
   await open();
   expect(createSummary()).toMatch(/without signing in.*forward/i);
-  expect(createSummary()).toMatch(/future updates.*download.*Markdown.*frontmatter/i);
+  expect(createSummary()).toMatch(/latest saved version.*future updates.*download.*Markdown.*frontmatter/i);
   expect(createSummary()).toMatch(/can’t edit/i);
   expect(createSummary()).toMatch(/visible comments.*signed-in readers can comment and reply/i);
   await act(async () => { mode("Specific people").click(); });
@@ -324,6 +375,20 @@ it("the audience is one native radio group, locked while a link is being created
   await act(async () => { release(); });
   await flush();
   expect(group.disabled).toBe(false);
+});
+
+it.each([{ folderNodeId: "folder-1" }, { sourceId: "source-1" }])("refreshes group access at expiry for %o", async target => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(fetch).mockResolvedValueOnce(json({ links: [link({ expiresAt: new Date(Date.now() + 10000).toISOString() })] }));
+    await open(target);
+    expect(byText("button", "Copy share link")).toBeTruthy();
+    await act(async () => { await vi.advanceTimersByTimeAsync(11000); });
+    expect(byText("button", "Copy share link")).toBeUndefined();
+    expect(document.body.textContent).toContain("No active links.");
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("drops an older expiry response if a new general link was created meanwhile", async () => {

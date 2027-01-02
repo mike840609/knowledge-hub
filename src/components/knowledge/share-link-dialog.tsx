@@ -20,6 +20,7 @@ import {
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { DialogCloseButton } from "@/components/ui/dialog-close";
 import { Label } from "@/components/ui/label";
+import { saveOpenEditor, UnsavedDocumentError } from "./document-flush";
 import { NamedShareRecipients } from "./named-share-recipients";
 import { peopleCount } from "./people-count";
 import { RecipientPicker, type Recipient } from "./recipient-picker";
@@ -186,6 +187,8 @@ export function ShareLinkDialog({
     setCopied(null);
     setCreated(null);
     if (targetRef.current) void load(targetRef.current);
+    // A save can outlive the dialog, even if it reopens on the same page.
+    return () => { readGeneration.current += 1; };
   }, [key, load]);
 
   // Copying runs on the reader's own click, never after a network wait: a
@@ -224,14 +227,14 @@ export function ShareLinkDialog({
 
   // Ask the server again at expiry, including for a dialog left open overnight.
   useEffect(() => {
-    if (!isDocument || !links || busy) return;
+    if (!key || !links || busy) return;
     const earliest = Math.min(...links.flatMap(link => link.active && link.expiresAt ? [Date.parse(link.expiresAt)] : []));
     if (!Number.isFinite(earliest)) return;
     const timer = window.setTimeout(() => {
       if (targetRef.current) void load(targetRef.current);
     }, Math.min(2147483647, Math.max(1000, earliest - Date.now() + 100)));
     return () => window.clearTimeout(timer);
-  }, [links, isDocument, load, busy]);
+  }, [links, key, load, busy]);
 
   const restrict = async () => {
     if (!target || !isDocument || busy || !canRevokeAll) return;
@@ -265,26 +268,31 @@ export function ShareLinkDialog({
         className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"
         onSubmit={async (event) => {
           event.preventDefault();
-          const id = key;
           if (!target || disabled) return;
-          readGeneration.current += 1;
+          const generation = ++readGeneration.current;
+          const stillHere = () => current.current === key && generation === readGeneration.current;
           setBusy(true);
           setError(null);
           try {
+            // A link opens the saved revision. Never grant access to an older copy if the edit failed.
+            if (isDocument) await saveOpenEditor(target.documentId);
+            if (!stillHere()) return;
             // A named share never expires: the server refuses an `expiresInDays` beside `recipients`, even null.
             const { link } = await governanceRequest<{ link: ShareLink }>(linksUrl(target), "POST", {
               label: label.trim() === "" ? undefined : label,
               ...(named ? { recipients: recipients.map((person) => person.id) } : { expiresInDays }),
             });
             announceShareLinksChanged();
-            if (current.current !== id) return;
+            if (!stillHere()) return;
             setLabels((previous) => ({ ...previous, [audience]: "" }));
             setConfirmingRestriction(false);
             if (named) setRecipients([]);
             setLinks((existing) => [link, ...(existing ?? [])]);
             setCreated(link.id);
           } catch (failure) {
-            if (current.current === id) setError(governanceFailure(failure));
+            if (stillHere()) setError(failure instanceof UnsavedDocumentError
+              ? { code: "UNSAVED", message: "Your changes were not saved. No link was created. Save the document and try again." }
+              : governanceFailure(failure));
           } finally {
             setBusy(false);
           }
@@ -317,7 +325,7 @@ export function ShareLinkDialog({
         <Dialog.Description id={summaryId} className="col-span-full space-y-1 text-body-sm text-kh-text-secondary">
           <span className="block font-medium text-kh-text">{audienceSummary}</span>
           <span className="block">
-            This link shares {documentScope}. Readers see future updates{reviewCapability.read && " and visible comments"}.
+            This link shares {documentScope}. Readers see the latest saved {isDocument ? "version" : "versions"}{reviewCapability.read && ", visible comments"} and future updates.
             They can download the latest Markdown, including frontmatter, but can’t edit {isDocument ? "the document" : "documents"}.
           </span>
           {reviewCapability.read && <span className="block">{reviewCapability.write ? "Signed-in readers can comment and reply." : "Adding comments and replies is currently disabled."}</span>}
