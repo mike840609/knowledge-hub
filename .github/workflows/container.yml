@@ -37,13 +37,19 @@ jobs:
       (github.event.workflow_run.event == 'push' &&
        github.event.workflow_run.conclusion == 'success' &&
        github.event.workflow_run.head_sha == github.sha)
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
     env:
-      KH_IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}
+      KH_IMAGE: ghcr.io/${{ github.repository }}:sha-${{ github.sha }}-${{ matrix.arch }}
+      ARCH: ${{ matrix.arch }}
       KH_PORT: "3191"
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -58,6 +64,7 @@ jobs:
           test "$(stat -c '%a' .env.self-hosted)" = 600
           docker pull mariadb:10.11
           bash scripts/self-host.sh compose build app
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$KH_IMAGE")" = "linux/$ARCH"
           bash scripts/self-host.sh up --no-build --pull never
       - name: Verify authentication, persistence and URL rollback
         run: |
@@ -102,16 +109,55 @@ jobs:
           )
           node scripts/test/self-host.mjs "$path"
           node tests/fixtures/self-host-image-restore.mjs --verify "$image"
-      - name: Publish the tested main image
+      - name: Save the tested image without any local data or settings
         if: github.event_name == 'workflow_run'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$KH_IMAGE"
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
-            docker tag "$KH_IMAGE" "${KH_IMAGE%:*}:main"
-            docker push "${KH_IMAGE%:*}:main"
-          fi
+        run: docker image save "$KH_IMAGE" -o "$RUNNER_TEMP/$ARCH.tar"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: github.event_name == 'workflow_run'
+        with:
+          name: tested-${{ matrix.arch }}
+          path: ${{ runner.temp }}/${{ matrix.arch }}.tar
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
       - if: always()
         run: bash scripts/self-host.sh compose down -v
+
+  # No publishing permissions for PRs or for either build. Download only
+  # artifacts from this run, after both native restore and upgrade tests pass.
+  publish:
+    needs: container
+    if: github.event_name == 'workflow_run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency: publish-self-hosted-container
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: tested-*
+          merge-multiple: true
+      - name: Publish the multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:sha-$GITHUB_SHA"
+          for arch in amd64 arm64; do
+            docker image load -i "$arch.tar"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref-$arch")" = "linux/$arch"
+          done
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$ref-amd64"
+          docker push "$ref-arm64"
+          docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
+          docker buildx imagetools inspect --raw "$ref" | jq -e '
+            [.manifests[].platform | select(.os == "linux") | (.os + "/" + .architecture)]
+            | sort == ["linux/amd64", "linux/arm64"]'
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
+            docker buildx imagetools create -t "$IMAGE:main" "$ref"
+          fi
