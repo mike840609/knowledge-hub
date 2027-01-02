@@ -26,7 +26,9 @@ bash scripts/self-host.sh up --build
 
 ### 預先建置的映像
 
-main 的 CI 通過後，容器工作流程會測試 Linux amd64 映像並發布至 `ghcr.io/mike840609/knowledge-hub`。先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
+main 的 CI 通過後，容器工作流程會在 Linux amd64 和 arm64 原生主機上分別建置及測試。兩邊的備份、還原與升級檢查都通過後，才會在 `ghcr.io/mike840609/knowledge-hub` 發布多架構映像。Docker 會自動選擇合適的架構。較舊的標籤可能只支援 amd64，請代入完整提交版本後執行 `docker buildx imagetools inspect ghcr.io/mike840609/knowledge-hub:sha-<完整 commit SHA>` 確認。
+
+先執行 `bash scripts/self-host.sh init`，拉取已發布的 `sha-<完整 commit SHA>` 標籤，再把完整映像名稱與標籤填入 `.env.self-hosted` 的 `KH_IMAGE`，執行 `bash scripts/self-host.sh up --no-build`。若無權讀取映像或平台不同，請移除 `KH_IMAGE` 後在本機建置。使用遠端映像標籤時請勿加上 `--build`。
 
 ## 不使用容器部署
 
