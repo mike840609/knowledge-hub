@@ -70,11 +70,11 @@ test.describe("on a phone", () => {
         await more.tap();
         await expect(surface).toBeFocused();
       }
-      expect(labels.size).toBe(18);
+      expect(labels.size).toBe(19);
     }
     await page.setViewportSize({ width: 412, height: 700 });
     await expect(more).toBeHidden();
-    await expect(toolbar.getByRole("button")).toHaveCount(17);
+    await expect(toolbar.getByRole("button")).toHaveCount(18);
   });
 
   test("shows above the keyboard while the text has focus, and follows the visual viewport", async ({ page }) => {

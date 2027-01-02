@@ -3,7 +3,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { undo } from "@milkdown/kit/prose/history";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { TextSelection } from "@milkdown/kit/prose/state";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { tableActions } from "@/components/knowledge/editor/table-actions";
 import { blockGutter } from "@/components/knowledge/editor/block-gutter";
@@ -14,6 +14,7 @@ const editors: MarkdownEditor[] = [];
 afterEach(async () => {
   for (const editor of editors.splice(0)) await editor.destroy();
   document.body.innerHTML = "";
+  vi.unstubAllGlobals();
 });
 const button = (name: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
 const item = (name: string) => [...document.querySelectorAll<HTMLElement>('[role=menu]:not([hidden]) [role^=menuitem]')].find(el => el.textContent === name)!;
@@ -478,6 +479,25 @@ it("keeps the add bars outside the table as its edges scroll through the pane", 
   expect(at("Add row").top).toBe(290);
   expect(button("Add column").hidden).toBe(false);
   expect(at("Add column").left).toBe(400);
+});
+it("moves the bars with a table that grows after the edit, as an image in a cell is drawn or loaded", async () => {
+  let resized!: () => void;
+  const observed = new Set<Element>();
+  vi.stubGlobal("ResizeObserver", class {
+    constructor(callback: () => void) { resized = callback; }
+    observe(target: Element) { observed.add(target); }
+    disconnect() { observed.clear(); }
+  });
+  const { root, view } = await open();
+  const pane = new DOMRect(0, 0, 900, 900);
+  layout(root, view, { table: new DOMRect(100, 200, 300, 90), pane });
+  expect(at("Add row").top).toBe(290);
+  root.querySelectorAll<HTMLElement>(".kh-markdown-table").forEach(table => { table.getBoundingClientRect = () => new DOMRect(100, 200, 300, 190); });
+  // The editor keeps its size: a short note does not fill it.
+  expect([...observed]).toEqual([root.querySelector(".kh-markdown-table")]);
+  resized();
+  expect(at("Add row").top).toBe(390);
+  expect(button("Add column").style.height).toBe("190px");
 });
 it("hides every control, and an open menu, when the table leaves the pane", async () => {
   const { root, view } = await open();

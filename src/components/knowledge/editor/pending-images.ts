@@ -97,9 +97,13 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
       const element = view.dom.ownerDocument.createElement("span");
       element.className = UPLOAD_SLOT;
       const current = () => view.isDestroyed ? undefined : key.getState(view.state)?.anchors.find(anchor => anchor.order === mine);
-      /** Takes the card away. The focus on one of its buttons would go with it, so the text gets it. */
-      function remove(tr: Transaction) {
+      /**
+       * Takes the card at `pos` away. The focus on one of its buttons would go with it, so the text gets it. Escape, the
+       * way out of the text, leaves the whole block selected, and the next key would replace it.
+       */
+      function remove(tr: Transaction, pos: number) {
         const focused = element.contains(element.ownerDocument.activeElement);
+        if (focused && !(tr.selection instanceof TextSelection)) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(pos)));
         view.dispatch(tr.setMeta(key, { remove: mine } satisfies Change));
         if (focused) view.focus();
       }
@@ -115,13 +119,14 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
           const card = element.getBoundingClientRect();
           if (selection.empty && selection.from === anchor.pos && card.bottom > 0 && card.top < window.innerHeight) tr.scrollIntoView();
           // One undo takes back this image, and none of the typing before or after it.
-          remove(closeHistory(tr));
+          remove(closeHistory(tr), anchor.pos);
           view.dispatch(closeHistory(view.state.tr));
           return true;
         },
         release() {
           live.delete(mine);
-          if (current()) remove(view.state.tr.setMeta("addToHistory", false));
+          const anchor = current();
+          if (anchor) remove(view.state.tr.setMeta("addToHistory", false), anchor.pos);
         },
         inSource(markdown) {
           const anchor = current();

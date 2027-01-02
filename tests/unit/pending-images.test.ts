@@ -2,7 +2,7 @@
 import { editorViewCtx } from "@milkdown/kit/core";
 import { setBlockType, splitBlock, joinBackward } from "@milkdown/kit/prose/commands";
 import { redo, undo } from "@milkdown/kit/prose/history";
-import { TextSelection } from "@milkdown/kit/prose/state";
+import { NodeSelection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { moveBlock, turnBlockInto } from "@/components/knowledge/editor/block-actions";
@@ -124,6 +124,21 @@ describe("cards in the rendered editor", () => {
     expect(document.activeElement).not.toBe(view.dom);
     end(first);
     expect(document.activeElement).toBe(view.dom);
+  });
+
+  it.each([
+    ["the image is in", (place: ImagePlace) => place.insert(image(1)), `One${written(1)}! two\n`],
+    ["it is taken away", (place: ImagePlace) => place.release(), "One! two\n"],
+  ])("put the caret where the card was when %s and a block was selected to reach the card", async (_, end, text) => {
+    const { editor, view } = await open("One two\n");
+    caret(view, 4);
+    const [place] = editor.claimImagePlaces(1)!;
+    // Escape selects the block and leaves the text. A key would now replace the whole block.
+    view.dispatch(view.state.tr.setSelection(NodeSelection.create(view.state.doc, 0)));
+    place.element!.appendChild(document.createElement("button")).focus();
+    end(place);
+    type(view, "!");
+    expect(editor.getMarkdown()).toBe(text);
   });
 
   it("are undone one image at a time, apart from the typing around them", async () => {

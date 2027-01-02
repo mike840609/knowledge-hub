@@ -515,6 +515,11 @@ export function tableActions() {
       };
       document.addEventListener("mousedown", onDocumentDown, true);
 
+      // An image in a cell, or the card of one on its way, takes its room after the edit that put it there. The editor
+      // need not grow with it: a short note does not fill the editor.
+      const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => position());
+      let sized: HTMLElement | null = null;
+
       function position() {
         if (destroyed) return;
         const hideAll = () => {
@@ -533,6 +538,7 @@ export function tableActions() {
           if (!menu.hidden && !controlsFocused) closeMenu();
           return;
         }
+        if (tableDom !== sized) { resized?.disconnect(); resized?.observe(tableDom); sized = tableDom; }
         rowGrip.setAttribute("aria-label", `Row ${target.row + 1} actions`);
         colGrip.setAttribute("aria-label", `Column ${target.column + 1} actions`);
         // What the reader can see: the document pane (it clips what hangs outside it) within the viewport.
@@ -635,9 +641,6 @@ export function tableActions() {
       view.dom.addEventListener("focusout", onFocus);
       window.addEventListener("scroll", position, true);
       window.addEventListener("resize", position);
-      // An image in a cell, or the card of one on its way, takes its room after the edit that put it there.
-      const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => position());
-      resized?.observe(view.dom);
       focusRowGrip = () => { hovered = null; position(); if (rowGrip.hidden) return false; rowGrip.focus(); return document.activeElement === rowGrip; };
       position();
       return {
