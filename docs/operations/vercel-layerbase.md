@@ -103,7 +103,7 @@ Keep access restricted until you have checked each item against the **actual dep
 - Publish who operates the site, which providers hold data, what is stored, retention periods, export and deletion procedures, and a working private contact. Use fictional data for trials until those terms are clear.
 - Record the current plan limits, observed peak connections, free storage, image growth and projected cost under expected sign-ups. Set alerts and assign an operator to respond before capacity runs out.
 - Check the effective per-account storage quotas and request rate limits for sign-ups, uploads, imports and writes. Test enforcement with approved accounts. A single-file limit leaves cumulative use unbounded unless another control caps it. Keep sign-up restricted if protections or capacity are insufficient.
-- Verify backup frequency, retention, encryption and off-host access. Record a successful isolated restore and its duration. Reconcile changes since the snapshot, especially revoked links and credentials, before any restored database serves users.
+- Verify backup frequency, retention, encryption and off-host access. Record a successful isolated restore and its duration. Reconcile changes since the snapshot, including account deletions, identity changes, revoked links and credential rotations, before any restored database serves users.
 
 ## Troubleshooting
 

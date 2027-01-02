@@ -10,6 +10,7 @@
 | --- | --- |
 | `KH_SITE_PASSWORD` | 單人站台密碼。輸入任何名稱都會使用相同 Local 身分，開啟同一個 My Space。請限本人使用。 |
 | `KH_ROOT_PASSWORD`／`KH_DB_PASSWORD` | 資料庫 root 與應用程式密碼。升級時請保留。單改檔案無法更新既有磁碟區內的資料庫密碼。 |
+| `KH_LOCAL_ID`／`KH_LOCAL_EMP_ID` | Local 使用者的 UUID 與員工識別碼。Compose 的預設值固定。升級和還原同一個工作區時請保留兩者，停用舊身分改用新帳號時請一併更換。 |
 | `KH_PORT` | 主機連接埠，預設在 `127.0.0.1` 使用 `3000`。MariaDB 在 Compose 內使用 `db:3306`，沒有對主機開放連接埠。 |
 | `KH_PUBLIC_ORIGIN` | 預設為 `http://127.0.0.1:<KH_PORT>`。若瀏覽器使用不同的 origin，請填入實際值，包含通道的連接埠。 |
 | `KH_REVIEW_WRITES_ENABLED` | 預設 `false`。設為 `true` 後可新增討論與回覆。 |
@@ -38,17 +39,19 @@ bash scripts/self-host-ops.sh doctor
 | `KM_PUBLIC_ORIGIN` | 瀏覽器實際使用的 origin，例如 `https://km.example.com`，不含路徑。經過代理時請設定，讓討論、上傳及儲存請求通過驗證。使用 Google 登入時須與 `AUTH_URL` 相符。 |
 | `KM_REVIEW_WRITES_ENABLED` | 預設 `false`。設為 `true` 後可新增討論與回覆。關閉時仍可讀取既有討論及由擁有者管理留言。 |
 | `KM_COMPACT_URLS_ENABLED` | 可設 `true`、`shares` 或 `false`，行為與 Compose 相同。 |
-| `KM_TEST_DB_*`／`KM_E2E_DB_PREFIX` | 僅供隔離測試使用。測試帳號須能建立和刪除指定前綴的資料庫。 |
+| `KM_TEST_DB_*`／`KM_E2E_DB_*` | 僅供隔離測試使用。E2E 可另行指定 `HOST`、`PORT`、`USER` 和 `PASSWORD`。測試帳號須能建立和刪除固定以 `hcm_km_test_` 和 `hcm_km_e2e_` 開頭的暫存資料庫。 |
 
 ## 資料夾匯入限制
 
-`KM_IMPORT_*` 預設上限為 20,000 筆清單項目、每篇 Markdown 3.5 MiB、每次匯入 Markdown 共 256 MiB。每批上傳最多 20 個檔案或 10 MiB，先達到任一上限即分批。實際上限可能受資料庫封包大小和代管平台限制。
+`KM_IMPORT_*` 預設上限為 20,000 筆清單項目、每篇 Markdown 3.5 MiB、每次匯入 Markdown 共 256 MiB。每批上傳最多 20 個檔案或 10 MiB，先達到任一上限即分批。瀏覽器每批最多傳送 4 MiB 的檔案內容。資料庫封包大小和代管平台可能進一步降低上限。
 
-每人同時最多可有 3 份 `BUILDING` 和 10 份 `READY` 快照。`BUILDING` 保留 2 小時，`READY` 保留 30 分鐘，`STALE` 與 `APPLIED` 保留 24 小時。開始匯入時會觸發背景清理，每個程序最多每 10 分鐘一次。若要立即清除過期暫存資料並保留正式文件歷史，請先確認目標資料庫，再於已安裝相依套件的原始碼目錄執行下列指令。
+每人同時最多可有 3 份 `BUILDING` 和 10 份 `READY` 快照。`BUILDING` 滿 2 小時、`READY` 滿 30 分鐘、`STALE` 與 `APPLIED` 滿 24 小時後才符合清理條件。匯入時每個程序最多每 10 分鐘啟動一次背景清理，無伺服器環境可能在清理完成前停止。若要立即清除過期暫存資料並保留正式文件歷史，請先確認目標資料庫，再於已安裝相依套件的原始碼目錄執行下列指令。
 
 ```bash
 npx tsx scripts/db/cleanup-import-snapshots.ts
 ```
+
+指令預設每次最多檢查 200 份快照，若仍有過期資料可重複執行，直到回報刪除 0 份。
 
 ---
 

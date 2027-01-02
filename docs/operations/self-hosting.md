@@ -65,6 +65,8 @@ make restore BACKUP=backups/REPLACE_WITH_DIRECTORY
 
 Keep the exported settings for all commands on this project. The restore checks the checksum and gzip stream before starting MariaDB. It refuses existing app containers and non-empty databases. If an import fails midway, leave the app stopped, keep that volume for diagnosis and retry in a fresh project.
 
+Before the first app start, verify `KH_LOCAL_ID` and `KH_LOCAL_EMP_ID` against the operator’s current records. `init` generates passwords only. If you changed the Local identity, restore both values in `.env.self-hosted` and check shell overrides. Using the defaults could open an empty workspace or provision a retired identity. Keep access isolated until you have reapplied account deletions and identity rotations made since the backup.
+
 **Only start the app after the restore succeeds.** For a prebuilt image, set `KH_IMAGE` in `.env.self-hosted` to the matching full image reference, pull it and run `bash scripts/self-host.sh up --no-build`. For a local build, leave `KH_IMAGE` unset and run `bash scripts/self-host.sh up --build`. Then run `make doctor`.
 
 Check several notes, revision history, an uploaded image, search and both active and revoked shares. Use a synthetic note to test saving and reopening in the rehearsal project. Keep the original volume until recovery is confirmed. Before switching traffic, stop writes to the old instance, reconcile changes since the snapshot and reapply later revocations of links and tokens. Retain the recovered project name and settings on subsequent starts.

@@ -72,6 +72,8 @@ npm run start
 
 The company reader validates the session and returns the subject, employee ID, account name (`account`), name, optional English display name (`name_en`), organization code and any external group IDs. When `KM_PUBLIC_ORIGIN` is configured, the shared reader sends sign-in links to that origin. Preserve the URL-encoded `returnTo` query through SSO, including any selected document (`d`) and discussion (`thread`). The Hub validates the destination and checks access again after sign-in.
 
+For an existing database, run the [trusted identity-link bootstrap](../scripts/db/bootstrap-phase3-identity-links.ts) with independently verified company subjects before the cutover. Production readiness requires a company identity link for every existing Hub user by default. For a staged rollout, set `KM_COMPANY_SSO_ROLLOUT_USER_IDS` to the comma-separated Hub user UUIDs in scope. The reader cannot claim a legacy identity by employee number.
+
 ## Production checklist
 
 - Use dedicated database credentials, HTTPS, a trusted session integration and tested backups. Before opening registration, [check connection, storage and recovery capacity](operations/vercel-layerbase.md#before-opening-registration). Keep development credentials and test settings private.

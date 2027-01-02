@@ -72,6 +72,8 @@ npm run start
 
 公司 reader 必須驗證登入工作階段，並回傳 subject、員工編號、公司帳號（`account`）、姓名、選填的英文顯示名稱（`name_en`）、組織代碼和適用的外部群組 ID。設定 `KM_PUBLIC_ORIGIN` 後，分享頁的登入連結會前往該網域。SSO 流程須保留經過網址編碼的 `returnTo`，包括指定文章（`d`）與討論（`thread`）。登入後，Hub 會驗證目的地並重新檢查存取權限。
 
+既有資料庫切換至公司登入前，請先獨立核實公司身分識別值（subject），執行[身分連結初始化腳本](../scripts/db/bootstrap-phase3-identity-links.ts)。正式環境啟動檢查預設要求所有既有 Hub 帳號都已連結公司身分。分批上線時，可將 `KM_COMPANY_SSO_ROLLOUT_USER_IDS` 設為此次納入的 Hub 使用者 UUID，以逗號分隔。登入時無法只憑員工編號取得舊帳號。
+
 ## 上線檢查清單
 
 - 使用獨立資料庫憑證、HTTPS、可信任的登入整合和驗證過的備份。開放註冊前請[檢查連線、儲存及復原能力](operations/vercel-layerbase.zh-TW.md#開放註冊前)。請勿公開開發憑證和測試設定。
