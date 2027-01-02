@@ -174,38 +174,37 @@ it.each([
   expect(prepareSourceInsertion(field, () => {}, new AbortController().signal, point)).toBeNull();
 });
 
+// jsdom has no text layout. Give each character a known advance on one line.
+function measureLine(field: HTMLTextAreaElement, advance: number) {
+  const doc = field.ownerDocument;
+  const create = doc.createRange.bind(doc);
+  vi.spyOn(doc, "createRange").mockImplementation(() => {
+    const range = create();
+    range.getBoundingClientRect = () => new DOMRect(range.startOffset * advance, 10, 0, 18);
+    return range;
+  });
+}
+
 it.each(["", "\uFEFF"])("previews the same edge as a drop on a sized image in a long document, prefix %j", prefix => {
   const field = sourceField();
   const old = "![Old](" + image.url + ")";
   const sized = prefix + old + "<!-- kh-image width=50% align=center -->";
   field.value = sized + "\n\n" + manyLines;
-  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
-    return [new DOMRect(this.previousSibling?.textContent?.length ?? 0, 10, 0, 18)] as unknown as DOMRectList;
-  });
-  try {
-    const point = { left: prefix.length + Math.ceil(old.length / 2), top: 30 };
-    expect(sourceDropLine(field, point)?.left).toBe(sized.length - 1);
-    const change = vi.fn();
-    const insert = prepareSourceInsertion(field, change, new AbortController().signal, point);
-    expect(insert?.([image])).toBe(true);
-    expect(change).toHaveBeenCalledWith(sized + picture + "\n\n" + manyLines);
-  } finally {
-    rects.mockRestore();
-  }
+  measureLine(field, 1);
+  const point = { left: prefix.length + Math.ceil(old.length / 2), top: 30 };
+  expect(sourceDropLine(field, point)?.left).toBe(sized.length - 1);
+  const change = vi.fn();
+  const insert = prepareSourceInsertion(field, change, new AbortController().signal, point);
+  expect(insert?.([image])).toBe(true);
+  expect(change).toHaveBeenCalledWith(sized + picture + "\n\n" + manyLines);
 });
 
 it("previews the edge of a reference picture with a distant definition", () => {
   const field = sourceField();
   field.value = "![Old][section]\n\n" + manyLines + "\n[section]: /picture";
   // A true hit would put the caret at 72. The snapped edge needs a fresh measurement.
-  const rects = vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
-    return [new DOMRect((this.previousSibling?.textContent?.length ?? 0) * 10, 10, 0, 18)] as unknown as DOMRectList;
-  });
-  try {
-    expect(sourceDropLine(field, { left: 10, top: 30 })).toMatchObject({ left: 149 });
-  } finally {
-    rects.mockRestore();
-  }
+  measureLine(field, 10);
+  expect(sourceDropLine(field, { left: 10, top: 30 })).toMatchObject({ left: 149 });
 });
 
 const shared = "/s/token/assets/private";

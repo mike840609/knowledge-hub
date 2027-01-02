@@ -1,12 +1,14 @@
 "use client";
 
 import { createContext, type Dispatch, type SetStateAction } from "react";
+import type { MarkdownSource } from "@/components/knowledge/document-header";
 
 export type DocumentTopbarState = {
   pathname: string;
   title: string;
   visible: boolean;
   onDetailsClick: () => void;
+  markdownSource?: MarkdownSource;
   /**
    * What the command palette needs in order to offer actions on the document
    * being read. It travels with the topbar state because the palette lives in

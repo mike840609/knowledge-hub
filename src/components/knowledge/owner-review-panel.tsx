@@ -90,9 +90,12 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const loaded = useRef(false);
   const load = useCallback(async () => { if (loaded.current) setRefreshing(true); try { setResult(await reviewRequest(base)); loaded.current = true; setError(undefined); } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not load comments."); } finally { setRefreshing(false); } }, [base]);
   useEffect(() => { if (contentPending && !prepareComment) selection.clear(); }, [contentPending, prepareComment, selection.clear]);
+  // The source view has no rendered passages for a card to sit beside; its opening stays remembered
+  // for the return to the rendered editor.
+  const shownOpen = !sourceView && open;
   // Looking at a discussion marks its notices read; opening the panel marks nothing (spec 2026-10-22).
   // The Inbox marks the entry it opened on; any other discussion looked at here is marked as on the reader.
-  useEffect(() => { if (open && activeThreadId && activeThreadId !== thread && unreadThreadIds.has(activeThreadId)) void markRead(activeThreadId); }, [thread, open, activeThreadId, unreadThreadIds, markRead]);
+  useEffect(() => { if (shownOpen && activeThreadId && activeThreadId !== thread && unreadThreadIds.has(activeThreadId)) void markRead(activeThreadId); }, [thread, shownOpen, activeThreadId, unreadThreadIds, markRead]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setActiveThreadId(undefined); }, [documentId, revisionId]);
   useEffect(() => { if (revisionChanged && !contentPending) void load(); }, [revisionChanged, contentPending, load]);
@@ -160,10 +163,11 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   const canStartDiscussion = !!result?.writesEnabled && !readOnly;
   const canStartComment = !!prepareComment && !readOnly;
   useEffect(() => {
-    publish?.(!sourceView && reviewEntryOffered({ canStartComment, canStartDiscussion, count, open, unread: unreadCount })
+    // The header keeps the button and its badges in place while the source hides the panel.
+    publish?.(reviewEntryOffered({ canStartComment, canStartDiscussion, count, open, unread: unreadCount })
       ? { count, awaiting, unread: unreadCount, open, toggle }
       : null);
-  }, [publish, sourceView, canStartComment, canStartDiscussion, count, awaiting, unreadCount, open, toggle]);
+  }, [publish, canStartComment, canStartDiscussion, count, awaiting, unreadCount, open, toggle]);
   useEffect(() => () => publish?.(null), [publish]);
   const requestComment = useCallback((capture: CaptureReviewAnchor) => {
     if (!canRequest || !prepareComment) return;
@@ -217,9 +221,6 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   // Beside its passage where the discussions are a rail; at the top of the drawer, which covers the passage, where they are not.
   const draft = composer && inline && (!revisionChanged || !!prepared) ? { anchor: selection.chosen!, composer } : undefined;
   const refresh = <Tooltip label="Refresh comments"><Button type="button" variant="ghost" icon aria-label="Refresh comments" disabled={refreshing} onClick={() => void load()}><RefreshCw className={`size-4 ${refreshing ? "motion-safe:animate-spin" : ""}`} aria-hidden="true" /></Button></Tooltip>;
-  // The source view has no rendered passages for a card to sit beside; its opening stays remembered
-  // for the return to the rendered editor.
-  const shownOpen = !sourceView && open;
   return <InlineReviewContext.Provider value={reviewContext}>
     {!shownOpen && error && <p role="alert" className="pb-3 text-body-sm">{error}</p>}
     {/* `data-review-awaiting` is for the root layout's pre-paint script, which opens the rail before React is here; "asked" is no id, so none was closed. */}

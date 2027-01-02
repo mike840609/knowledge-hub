@@ -21,7 +21,9 @@ export function savePosition(key: string, value: number) {
 // the editor only if the reader hasn't moved in the meantime.
 export function DocumentPosition({ documentId, userId, ready = true, partial = false }: { documentId: string; userId: string; ready?: boolean; partial?: boolean }) {
   const marker = useRef<HTMLSpanElement>(null);
-  const startingOffset = useRef(0);
+  // Null after the first restoration. Resuming after a Markdown switch already
+  // has a position in the live article, even if it happens to be the very top.
+  const startingOffset = useRef<number | null>(0);
   useLayoutEffect(() => {
     const pane = marker.current?.closest<HTMLElement>(".kh-document-pane");
     if (!pane) return;
@@ -70,6 +72,7 @@ export function DocumentPosition({ documentId, userId, ready = true, partial = f
         if (pane.scrollTop !== startingOffset.current) record();
         else pane.scrollTop = initialTop;
       }
+      startingOffset.current = null;
     };
     const match = () => {
       if (!hasMatch(documentId)) return;

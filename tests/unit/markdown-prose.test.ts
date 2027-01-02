@@ -103,7 +103,10 @@ it("uses only margin and padding steps the replaced scales define", () => {
 // when the :has() check for the discussions rail targets individual blocks.
 it("applies Full width once on the column for every element using the prose measure", () => {
   const css = readFileSync("src/app/globals.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
-  expect(css).toMatch(/\[data-full-width\][^{]*:not\(:has\([^{]*data-review-open[^{]*\.kh-reading-column\s*\{[^}]*--kh-prose-measure:\s*none/);
+  // The toolbar can opt out while Markdown hides an open rail. The rule must
+  // still end at the column, with no descendant combinator after it.
+  const columns = css.match(/\[data-full-width\][^{]*:not\(:has\([^{]*data-review-open[^{]*\.kh-reading-column(?::where\(:not\(\[data-comments-suspended\]\)\))?\s*\{[^}]*--kh-prose-measure:\s*none/g);
+  expect(columns).toHaveLength(1);
   expect(css).not.toMatch(/:has\([^{]*\.kh-reading-column :is\(p,/);
 });
 

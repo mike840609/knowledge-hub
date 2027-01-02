@@ -3,9 +3,13 @@ import { readPosition, savePosition } from "../document-position";
 
 // Restore the selection without focusing, scrolling, adding history or opening the mobile keyboard.
 export function caretMemory(key: string) {
+  // Replacing Markdown rebuilds the plugin views on the same editor. A saved
+  // caret belongs to the initial visit, never to that in-progress edit.
+  let opened = false;
   return new Plugin({
     view(view) {
-      const pos = readPosition(key);
+      const pos = opened ? 0 : readPosition(key);
+      opened = true;
       const { doc } = view.state;
       if (!window.location.hash && pos && pos <= doc.content.size && doc.resolve(pos).parent.inlineContent) {
         queueMicrotask(() => {

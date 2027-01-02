@@ -26,6 +26,7 @@ import { matchesInitial } from "@/lib/composer-output";
 import { browserDraftStorage, clearDraft, readDraft, syncDraft, type DraftKey } from "@/lib/document-draft";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
+import { useSourceSwitch } from "./use-source-switch";
 import { MAX_MARKDOWN_BYTES, markdownBytes } from "@/lib/markdown-limits";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
@@ -71,13 +72,6 @@ type Content = { markdown: string; title: string };
 
 /** How long a successful save waits for the client navigation before a full load. */
 const ARRIVAL_GRACE_MS = 3_000;
-
-function fitHeight(textarea: HTMLTextAreaElement) {
-  textarea.style.height = "auto";
-  // `scrollHeight` includes padding but not the border; adding the border keeps the last line
-  // from sitting under it.
-  textarea.style.height = `${textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight}px`;
-}
 
 export type ComposerSubmit = { title: string; markdown: string; expectedRevisionId: string | null };
 
@@ -253,7 +247,6 @@ export function DocumentComposer({
   const restoreTried = useRef(false);
   // The surface focus was last given to (null until the first focus), and whether a focus had to wait for its surface.
   const focusedMode = useRef<Mode | null>(null);
-  const returningCaret = useRef<number | null>(null);
   const focusWaited = useRef(false);
   const leaving = useRef(false);
   const arrivalGuard = useRef<number | undefined>(undefined);
@@ -261,6 +254,7 @@ export function DocumentComposer({
 
   // A failed editor leaves the Markdown source, which always works.
   const showing: Mode = editorFailed ? "source" : mode;
+  const sourceSwitch = useSourceSwitch(textareaRef, paneRef, showing === "source", markdown);
   const resolved = resolveAuthoredTitle({ metadataTitle, markdown, typedTitle: title });
   // Whether Details is open is the layout's, shared with the reader (`knowledge-layout.tsx`).
   const details = useContext(InspectorContext);
@@ -360,12 +354,31 @@ export function DocumentComposer({
     return () => window.removeEventListener(DOCUMENT_FLUSH_EVENT, flushForAction);
   }, [uploadFlight]);
 
+  // Anything that changed `markdown` from outside the rendered editor (a
+  // discarded draft landing while the editor was still loading, or an edit made
+  // in the source) reaches the editor here. Not while the person has
+  // typed something the editor has not delivered yet. Markdown the editor makes
+  // nothing of leaves the source in charge, as it does on opening (spec §11.5).
+  useLayoutEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !editorReady || showing !== "rendered" || pendingRef.current) return;
+    try {
+      if (markdown !== syncedRef.current) {
+        editor.replaceMarkdown(markdown);
+        syncedRef.current = markdown;
+      }
+      sourceSwitch.restoreEditor(editor);
+    } catch {
+      handleEditorFail();
+    }
+  }, [markdown, showing, editorReady]);
+
   // First focus: an empty title field when one is shown, else the start of the
   // text. Later: the surface a mode switch shows. Each waits until its surface can
   // take it (an editor still loading, a Markdown text not yet enabled). A focus
   // that had to wait is dropped if the person has meanwhile put the caret in a
   // field themselves: the editor arriving must not take it from them.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!hydrated || !restoreChecked || focusedMode.current === showing) return;
     const rendered = showing === "rendered";
     if (rendered ? !editorReady : !sourceReady) {
@@ -388,63 +401,13 @@ export function DocumentComposer({
       return;
     }
     const textarea = textareaRef.current;
-    if (textarea && !editorFailed) {
-      const offset = first ? 0 : editorRef.current?.sourceOffset(textarea.value) ?? 0;
-      textarea.setSelectionRange(offset, offset);
+    if (textarea && !editorFailed && !first) {
+      sourceSwitch.focusSource(editorRef.current);
+    } else {
+      if (textarea && !editorFailed) textarea.setSelectionRange(0, 0);
+      textarea?.focus();
     }
-    textarea?.focus();
   }, [hydrated, restoreChecked, showing, editorReady, sourceReady, editorFailed]);
-
-  // The Markdown text grows with its content, so the page scrolls, not a box inside it.
-  useLayoutEffect(() => {
-    const textarea = textareaRef.current;
-    if (textarea && showing === "source") fitHeight(textarea);
-  }, [markdown, showing]);
-
-  // Rewrapping changes the height too — a narrower window, a web font that
-  // arrives after first layout. The textarea hides its overflow, so without
-  // this the lines past the old height are clipped until the next keystroke.
-  useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea || showing !== "source") return;
-    let width = textarea.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (textarea.clientWidth === width) return;
-      width = textarea.clientWidth;
-      fitHeight(textarea);
-    });
-    observer.observe(textarea);
-    let live = true;
-    void document.fonts?.ready.then(() => {
-      if (live) fitHeight(textarea);
-    });
-    return () => {
-      live = false;
-      observer.disconnect();
-    };
-  }, [showing]);
-
-  // Anything that changed `markdown` from outside the rendered editor (a
-  // discarded draft landing while the editor was still loading, or an edit made
-  // in the source) reaches the editor here. Not while the person has
-  // typed something the editor has not delivered yet. Markdown the editor makes
-  // nothing of leaves the source in charge, as it does on opening (spec §11.5).
-  useEffect(() => {
-    const editor = editorRef.current;
-    if (!editor || !editorReady || showing !== "rendered" || pendingRef.current) return;
-    try {
-      if (markdown !== syncedRef.current) {
-        editor.replaceMarkdown(markdown);
-        syncedRef.current = markdown;
-      }
-      if (returningCaret.current !== null) {
-        editor.restoreSourceCaret(markdown, returningCaret.current);
-        returningCaret.current = null;
-      }
-    } catch {
-      handleEditorFail();
-    }
-  }, [markdown, showing, editorReady]);
 
   function keep(nextTitle: string, nextMarkdown: string) {
     // Cancel and load-latest leave the fields editable while the page navigates; a keystroke there must not write back the draft they just cleared.
@@ -620,10 +583,7 @@ export function DocumentComposer({
     // Going to the source: what is in the editor becomes `markdown` first.
     // Coming back, the effect above brings the editor up to date.
     if (showing === "rendered") flush();
-    else {
-      const field = textareaRef.current;
-      if (field) returningCaret.current = field.selectionDirection === "backward" ? field.selectionStart : field.selectionEnd;
-    }
+    sourceSwitch.capture(editorRef.current);
     setMode(showing === "rendered" ? "source" : "rendered");
   }
 

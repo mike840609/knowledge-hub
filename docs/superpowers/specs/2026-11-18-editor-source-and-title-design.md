@@ -47,6 +47,21 @@ This spec decides both. No stored document changes.
    caret in a textarea, so the tail would only be empty space under the code
    surface.
 
+5. **Switching views keeps the controls and the current passage in place**
+   (2027-01-02). Where the header offers Comments, the button keeps its open
+   count and unread badge in Markdown and is disabled. Its hint explains that
+   comments are available in the rendered editor. An open panel stays hidden
+   until the author switches back. Replies received while it is hidden stay
+   unread. On a phone, the pinned menu offers the same Markdown switch after
+   the page header scrolls away.
+
+   Both the composer and the inline editor follow the visible caret. If the
+   author has scrolled away from it, they follow the passage in the middle of
+   the page and keep the caret separately. A change of view respects scrolling
+   and edits in either mode, including changes in the reading column's width.
+   Opening a document still honours the saved reading
+   position, search result or linked heading.
+
 ## Out of scope, recorded
 
 - Syntax highlighting, line numbers, a soft-wrap switch and a split

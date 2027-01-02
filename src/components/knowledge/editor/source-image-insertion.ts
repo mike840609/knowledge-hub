@@ -1,3 +1,4 @@
+import { measureCaret } from "./source-viewport";
 import { parseMarkdown } from "@/shared/markdown/parse";
 import type { Definition, Image, RootContent } from "mdast";
 import { EXIT, visit } from "unist-util-visit";
@@ -93,30 +94,6 @@ function imagePosition(markdown: string, offset: number, previewBlocks?: RootCon
 function sourceHit(field: HTMLTextAreaElement, point: ImageDropPoint) {
   const hit = field.ownerDocument.caretPositionFromPoint?.(point.left, point.top);
   return hit?.offsetNode === field ? hit : null;
-}
-
-// Browsers can return an empty caret rectangle on blank lines. A drop on an existing
-// image can also snap to a different offset. Measure that offset without moving focus.
-function measureCaret(field: HTMLTextAreaElement, offset: number) {
-  const doc = field.ownerDocument;
-  const style = getComputedStyle(field);
-  const box = field.getBoundingClientRect();
-  const mirror = doc.createElement("div");
-  Object.assign(mirror.style, {
-    position: "fixed", visibility: "hidden", pointerEvents: "none", boxSizing: "border-box",
-    left: box.left + field.clientLeft - field.scrollLeft + "px", top: box.top + field.clientTop - field.scrollTop + "px",
-    width: field.clientWidth + "px", padding: style.padding, font: style.font, lineHeight: style.lineHeight,
-    letterSpacing: style.letterSpacing, tabSize: style.tabSize, whiteSpace: style.whiteSpace, overflowWrap: style.overflowWrap,
-  });
-  mirror.textContent = field.value.slice(0, offset);
-  const tail = mirror.appendChild(doc.createElement("span"));
-  tail.textContent = field.value.slice(offset) || "\u200b";
-  doc.body.append(mirror);
-  try {
-    return tail.getClientRects()[0];
-  } finally {
-    mirror.remove();
-  }
 }
 
 const sampleLimit = 2048;

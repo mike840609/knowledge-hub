@@ -12,6 +12,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Image } from "mdast";
 import { $prose, getMarkdown, replaceAll } from "@milkdown/kit/utils";
 import { sourceBounds, sourceCaret } from "./source-caret";
+import { captureViewport, restoreViewport, type Viewport } from "./source-viewport";
 import { mergeSelection } from "./merge-selection";
 import { detailsPlugins, detailsRemark } from "./details-node";
 import { focusWriting } from "./focus-writing";
@@ -286,8 +287,9 @@ export type MarkdownEditor = {
   prepareSnapshot?: (current: () => boolean) => Promise<void>;
   /** Includes nested headings since they also consume slugs. */
   headingKey: () => string;
-  sourceOffset: (markdown: string) => number;
-  restoreSourceCaret: (markdown: string, offset: number) => void;
+  captureViewport: () => Viewport;
+  sourceOffset: (markdown: string, position?: number) => number;
+  restoreSourceCaret: (markdown: string, offset: number, viewport?: Viewport) => void;
   /**
    * Replaces the whole document. Emits no `onUserEdit` and no `onMarkdown` — not even for an edit still waiting out its debounce — and clears the undo history.
    * Throws `EditorParseError` when non-empty Markdown comes out as nothing (the open path's rule); the editor then holds that empty document and should be discarded.
@@ -600,18 +602,27 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       return snapshot.prepare(doc, ctx.get(serializerCtx), () => current() && !view.isDestroyed && view.state.doc === doc);
     }) : undefined,
     headingKey: () => editor.action(ctx => snapshot.headingKey(ctx.get(editorViewCtx).state.doc)),
-    sourceOffset: markdown => editor.action(ctx => {
-      const { doc, selection } = ctx.get(editorViewCtx).state;
-      source = { doc, markdown, bounds: sourceBounds(ctx.get(remarkCtx).parse(markdown)) };
-      return sourceCaret(doc, markdown, source.bounds, "editor", selection.head);
+    captureViewport: () => editor.action(ctx => {
+      const view = ctx.get(editorViewCtx);
+      return captureViewport(view.dom, view.state.selection.head, pos => view.coordsAtPos(pos), point => view.posAtCoords(point)?.pos);
     }),
-    restoreSourceCaret: (markdown, offset) => editor.action(ctx => {
+    sourceOffset: (markdown, position) => editor.action(ctx => {
+      const { doc, selection } = ctx.get(editorViewCtx).state;
+      if (source?.doc !== doc || source.markdown !== markdown) {
+        source = { doc, markdown, bounds: sourceBounds(ctx.get(remarkCtx).parse(markdown)) };
+      }
+      return sourceCaret(doc, markdown, source.bounds, "editor", position ?? selection.head);
+    }),
+    restoreSourceCaret: (markdown, offset, viewport) => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
       const { doc, tr } = view.state;
       const bounds = source?.markdown === markdown ? source.bounds : sourceBounds(ctx.get(remarkCtx).parse(markdown));
       source = undefined;
-      const pos = sourceCaret(doc, markdown, bounds, "source", offset);
-      view.dispatch(tr.setSelection(Selection.near(doc.resolve(pos))).setMeta("addToHistory", false).scrollIntoView());
+      const position = (at: number) => sourceCaret(doc, markdown, bounds, "source", at);
+      const pos = position(offset);
+      tr.setSelection(Selection.near(doc.resolve(pos))).setMeta("addToHistory", false);
+      view.dispatch(viewport ? tr : tr.scrollIntoView());
+      if (viewport) restoreViewport(view.dom, viewport, at => view.coordsAtPos(at === undefined ? pos : position(at)));
     }),
     replaceMarkdown: (markdown, { returningFromSource, preserveTrailingInput, preserveSelection } = {}) => {
       if (returningFromSource && source?.markdown === markdown && source.doc === editor.action(ctx => ctx.get(editorViewCtx).state.doc)) return;
