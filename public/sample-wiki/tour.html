@@ -3,9 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Knowledge Hub · Three sources, one workspace</title>
-  <meta name="description" content="Explore notes, agent documents and synced Markdown folders together in one self-hosted workspace. No account required.">
-  <meta property="og:image" content="tour/sources.png">
+  <title>Knowledge Hub · Full editor tour</title>
+  <meta name="description" content="See notes, agent drafts and synced Markdown folders in one workspace. Explore the full editor on desktop and mobile, or try the guest demo without an account.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Knowledge Hub">
+  <meta property="og:title" content="Knowledge Hub · Full editor tour">
+  <meta property="og:description" content="See notes, agent drafts and synced Markdown folders in one workspace. Explore the full editor on desktop and mobile, or try the guest demo without an account.">
+  <meta property="og:url" content="https://knowledge-hub-pied.vercel.app/sample-wiki/tour.html">
+  <meta property="og:image" content="https://knowledge-hub-pied.vercel.app/sample-wiki/tour/sources.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="2000">
+  <meta property="og:image:height" content="1040">
+  <meta property="og:image:alt" content="A research note beside the Notes, Agent Documents and Synced folders sections of the Knowledge Hub sidebar">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Knowledge Hub · Full editor tour">
+  <meta name="twitter:description" content="See notes, agent drafts and synced Markdown folders in one workspace. Explore the full editor on desktop and mobile, or try the guest demo without an account.">
+  <meta name="twitter:image" content="https://knowledge-hub-pied.vercel.app/sample-wiki/tour/sources.png">
+  <meta name="twitter:image:alt" content="A research note beside the Notes, Agent Documents and Synced folders sections of the Knowledge Hub sidebar">
   <link rel="icon" href="/icon.svg">
   <style>
     * { box-sizing: border-box }
@@ -16,9 +30,15 @@
     a { color: #3544a6; text-underline-offset: 4px }
     .button { color: white; background: #3949b3; padding: 9px 16px; border-radius: 9px; text-decoration: none; font-weight: 600 }
     .button:hover { background: #243492 }
-    h1 { font-size: clamp(36px, 5vw, 64px); line-height: 1.08; margin: 56px 0 16px; letter-spacing: -.055em; max-width: 900px }
+    h1 { font-size: clamp(36px, 5vw, 64px); line-height: 1.08; margin: 48px 0 16px; letter-spacing: -.055em; text-wrap: balance }
     p { color: #4a5168; max-width: 68ch; margin: 12px 0 24px }
-    fieldset { position: relative; border: 0; padding: 0; margin: 36px 0 48px; min-width: 0 }
+    .intro { display: flex; align-items: center; justify-content: space-between; gap: 16px }
+    .intro p { margin: 0; max-width: 76ch }
+    .intro p + p { margin-top: 6px; font-size: 15px }
+    .walkthrough { display: inline-flex; align-items: center; flex-shrink: 0; max-width: 100%; gap: 12px; padding: 10px 16px; border-radius: 12px; border: 1px solid #c7ceef; background: white; text-decoration: none; line-height: 1.35; font-weight: 600 }
+    .walkthrough small { display: block; color: #4a5168; font-weight: 400 }
+    .walkthrough:hover { background: #eef0fb; border-color: #5464d4 }
+    fieldset { position: relative; border: 0; padding: 0; margin: 32px 0 36px; min-width: 0 }
     legend, input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; pointer-events: none; opacity: 0 }
     label { display: inline-block; padding: 8px 14px; border-radius: 10px; cursor: pointer; color: #444c6a; font-weight: 550 }
     label:hover { background: #eef0fb }
@@ -26,23 +46,60 @@
     input:focus-visible + label, a:focus-visible { outline: 3px solid #5464d4; outline-offset: 3px }
     figure { display: none; margin: 18px 0 0 }
     #overview:checked ~ .overview, #agent:checked ~ .agent, #folder:checked ~ .folder,
-    #edit:checked ~ .edit, #focus:checked ~ .focus, #graph:checked ~ .graph,
+    #edit:checked ~ .edit, #focus:checked ~ .focus, #images:checked ~ .images, #graph:checked ~ .graph,
     #dark:checked ~ .dark, #phone:checked ~ .phone { display: block }
     figure img { width: 100%; height: auto; display: block; border-radius: 12px; border: 1px solid #dce0f0; box-shadow: 0 16px 36px #34449212 }
     .phone img { max-width: 360px; margin: auto }
     figcaption { margin-bottom: 16px; color: #4a5168 }
     h2 { letter-spacing: -.035em; margin-bottom: 0 }
-    @media(max-width: 600px) { header, nav { gap: 12px } h1 { margin-top: 32px } fieldset { display: grid; grid-template-columns: repeat(2, 1fr) } figure { grid-column: 1 / -1 } label { text-align: center; padding: 10px 0; font-size: 14px } }
+    .next-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 48px }
+    @media(max-width: 1000px) {
+      fieldset { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+      figure { grid-column: 1 / -1 }
+      label { text-align: center; padding: 11px 0; font-size: 14px }
+    }
+    @media(max-width: 720px) {
+      header { gap: 12px; padding: 16px 0 }
+      nav { width: 100%; gap: 10px; font-size: 14px }
+      nav a { display: inline-flex; align-items: center; min-height: 44px }
+      .button { margin-left: auto; padding: 11px 10px }
+      h1 { margin-top: 28px }
+      .intro { flex-direction: column; align-items: flex-start }
+      .walkthrough { padding: 10px 12px; font-size: 14px; gap: 8px }
+      .walkthrough svg { width: 24px; height: 24px }
+      .walkthrough small { display: inline; margin-left: 6px }
+      fieldset { margin: 22px 0 12px }
+      .next-steps { grid-template-columns: 1fr; gap: 0 }
+      .next-steps p { margin-bottom: 8px }
+      footer { gap: 10px; margin-top: 16px; font-size: 14px }
+    }
+    @media(max-width: 359px) {
+      nav { gap: 8px; font-size: 13px }
+      .walkthrough small { display: block; margin-left: 0 }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true"><path d="M7 8 15 17 25 10M15 17 24 26" stroke="currentColor" stroke-width="3"/><circle cx="15" cy="17" r="6" fill="#3949b3"/><circle cx="7" cy="8" r="4"/><circle cx="25" cy="10" r="4"/><circle cx="24" cy="26" r="3"/></svg>Knowledge Hub</div>
-    <nav><a href="https://github.com/mike840609/knowledge-hub">GitHub</a><a class="button" href="/">Open app</a></nav>
+    <nav aria-label="Knowledge Hub">
+      <a href="https://github.com/mike840609/knowledge-hub">GitHub</a>
+      <a href="https://knowledge-hub-pied.vercel.app/">Sign in</a>
+      <a class="button" href="https://knowledge-hub-pied.vercel.app/demo">Try without an account</a>
+    </nav>
   </header>
   <main>
     <h1>Three sources. One workspace.</h1>
-    <p>Explore a team's research notes, an agent's design proposal and a Markdown handbook in the same sidebar. These screenshots use fictional data. Open any image at full size.</p>
+    <div class="intro">
+      <div>
+        <p>Explore the <b>full editor</b> with fictional notes, agent drafts and synced Markdown folders.</p>
+        <p>Guest edits stay in this tab for up to 24 hours and won’t transfer at sign-in.</p>
+      </div>
+      <a class="walkthrough" href="https://github.com/mike840609/knowledge-hub/raw/refs/heads/main/docs/images/2027-01-02-full-editor/full-editor.mp4">
+        <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="currentColor"/><path d="M13 9.5 23 16 13 22.5Z" fill="white"/></svg>
+        <span>Editor walkthrough <small>19 seconds · MP4</small></span>
+      </a>
+    </div>
     <fieldset>
       <legend>Choose a screenshot</legend>
       <input type="radio" id="overview" name="view" checked><label for="overview">Overview</label>
@@ -50,11 +107,12 @@
       <input type="radio" id="agent" name="view"><label for="agent">Agent</label>
       <input type="radio" id="folder" name="view"><label for="folder">Sync Folder</label>
       <input type="radio" id="focus" name="view"><label for="focus">Focus</label>
+      <input type="radio" id="images" name="view"><label for="images">Images</label>
       <input type="radio" id="graph" name="view"><label for="graph">Graph</label>
       <input type="radio" id="dark" name="view"><label for="dark">Dark mode</label>
       <input type="radio" id="phone" name="view"><label for="phone">Mobile</label>
       <figure class="overview">
-        <figcaption>Choose a source above to see where its documents appear in Knowledge Hub.</figcaption>
+        <figcaption>Choose a view above. Open any screenshot at full size.</figcaption>
         <a href="tour/sources.png"><img src="tour/sources.png" alt="Knowledge, Agent and Sync Folder point to Notes, Agent Documents and Synced folders in one workspace"></a>
       </figure>
       <figure class="edit">
@@ -62,7 +120,7 @@
         <a href="tour/editor.png"><img src="tour/editor.png" alt="Designing a better search, with linked field notes and a checklist of experiments"></a>
       </figure>
       <figure class="agent">
-        <figcaption>Send the design proposal from Claude Code or OpenCode with <code>/hub-push</code>. It appears in <b>Agent Documents</b> for review.</figcaption>
+        <figcaption>Send a proposal to <b>Agent Documents</b> with <code>$hub-push</code> in Codex or <code>/hub-push</code> in Claude Code or OpenCode.</figcaption>
         <a href="tour/agent.png"><img src="tour/agent.png" alt="Design review in Agent Documents with a proposal table and a revision checklist"></a>
       </figure>
       <figure class="folder">
@@ -73,6 +131,10 @@
         <figcaption>Hide the sidebar and outline to concentrate on the findings. Press Esc to return to the workspace.</figcaption>
         <a href="tour/focus.png"><img src="tour/focus.png" alt="The research note in a centered column with navigation hidden"></a>
       </figure>
+      <figure class="images">
+        <figcaption>In the full editor, drop an image into a note, resize it and center it. Switch to Markdown and back to keep writing in the same passage.</figcaption>
+        <a href="tour/full-editor-desktop.png"><img src="tour/full-editor-desktop.png" width="1360" height="850" alt="Lighthouse loop in Field notes with a coastal illustration centered above the At the fork heading and a checklist below"></a>
+      </figure>
       <figure class="graph">
         <figcaption>Trace links from the search proposal to the interview guide, prototype and design review.</figcaption>
         <a href="tour/graph.png"><img src="tour/graph.png" alt="A network of ten project notes connected by their links"></a>
@@ -82,15 +144,23 @@
         <a href="tour/dark.png"><img src="tour/dark.png" alt="The same design experiments in the dark theme"></a>
       </figure>
       <figure class="phone">
-        <figcaption>Look up the interview guide on a phone. The outline sits above the note on narrow screens.</figcaption>
-        <a href="tour/phone.png"><img src="tour/phone.png" alt="The mobile editor showing a link to the interview guide"></a>
+        <figcaption>Open the same field note on a phone. Expand <b>On this page</b> to jump to a heading or follow the link to the tide chart.</figcaption>
+        <a href="tour/full-editor-phone.png"><img src="tour/full-editor-phone.png" width="390" height="844" alt="Lighthouse loop on a phone with a coastal illustration, directions past the red gate and a Tide chart link in the checklist"></a>
       </figure>
     </fieldset>
-    <h2>Try a sample wiki</h2>
-    <p>Browse the <a href="en/index.md">English</a> or <a href="zh-TW/index.md" lang="zh-Hant">繁體中文</a> handbook source. To explore its links in the app, sign in and choose <b>Import folder → Try with a sample wiki</b>. Review the preview before importing.</p>
-    <h2>Bring your agent into a review</h2>
-    <p>Push a Markdown proposal from Claude Code or OpenCode, invite comments on specific passages, then review the proposed changes locally. <a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/task-export-setup.md">Set up the CLI</a>.</p>
+    <div class="next-steps">
+      <section>
+        <h2>Try a sample wiki</h2>
+        <p>Follow links and edit sample notes in the guest demo. For image uploads, sharing and folder imports, sign in with Google on the public site or <a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/deployment.md#docker-compose">self-host with Docker</a>. The default Compose setup uses one private Local identity.</p>
+        <p>Browse the <a href="en/index.md">English</a> or <a href="zh-TW/index.md" lang="zh-Hant">繁體中文</a> handbook. In the full editor, choose <b>Import folder → Try with a sample wiki</b> to preview it.</p>
+      </section>
+      <section>
+        <h2>Review an agent draft</h2>
+        <p>Send a Markdown proposal from Codex, Claude Code or OpenCode. Invite comments on specific passages, then review the changes locally.</p>
+        <p><a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/task-export-setup.md">Set up the CLI</a></p>
+      </section>
+    </div>
   </main>
-  <footer><a href="https://github.com/mike840609/knowledge-hub#quick-start">Run locally</a><a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/deployment.md">Self-host Knowledge Hub</a></footer>
+  <footer><a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/development/local-setup.md">Local development</a><a href="https://github.com/mike840609/knowledge-hub/blob/main/docs/deployment.md">Self-host Knowledge Hub</a></footer>
 </body>
 </html>
