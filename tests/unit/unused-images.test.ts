@@ -47,7 +47,7 @@ it("takes all of the images for mentioned where a text could not be searched", a
 it("searches the text that held one image again for the others", async () => {
   const { statements, mentioned } = search([{ id: "first", found: ids[1] }]);
   expect(await mentioned(10)).toEqual(new Set([ids[1]]));
-  const pattern = `(?i)(?:${ids[0]})`;
+  const pattern = `(?i)${ids[0]}`;
   expect(statements[1].parameters).toEqual([pattern, pattern, "first"]);
   expect(statements[1].sql).toContain("id >= ?");
 });
