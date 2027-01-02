@@ -10,23 +10,36 @@ export type Recipient = { id: string; name: string; nameEn: string | null; empId
 
 const optionText = (person: Recipient) => [person.name, person.empId, person.nameEn].filter(Boolean).join(" · ");
 
-/**
- * Whether the list, hung below its field, would be cut off by a scrolling ancestor (the dialog is one)
- * or the window, while there is room for it above. A list inside a scroller is clipped by it, and
- * only grows its scroll height; opening upward keeps every row in view.
- */
-function opensAbove(list: HTMLElement): boolean {
+/** Prefer below the field. If the list would be clipped, use the roomier side and scroll within it. */
+function fitList(list: HTMLElement): boolean {
   const field = list.parentElement!.getBoundingClientRect();
-  let top = 0;
-  let bottom = window.innerHeight;
+  const viewport = window.visualViewport;
+  let top = viewport?.offsetTop ?? 0;
+  let bottom = top + (viewport?.height ?? window.innerHeight);
   for (let node = list.parentElement!.parentElement; node; node = node.parentElement) {
     if (!/auto|scroll|hidden/.test(getComputedStyle(node).overflowY)) continue;
     const box = node.getBoundingClientRect();
-    top = Math.max(top, box.top);
-    bottom = Math.min(bottom, box.bottom);
+    top = Math.max(top, box.top + node.clientTop);
+    bottom = Math.min(bottom, box.top + node.clientTop + node.clientHeight);
   }
-  const height = list.offsetHeight + 4;
-  return field.bottom + height > bottom && field.top - height >= top;
+  // Restore the normal CSS limit before measuring. The gap is mt-1 or mb-1.
+  list.style.maxHeight = "";
+  const height = list.offsetHeight;
+  const above = field.top - top - 4;
+  const below = bottom - field.bottom - 4;
+  const opensAbove = below < height && above > below;
+  const room = opensAbove ? above : below;
+  if (room < height) list.style.maxHeight = `${Math.max(0, Math.floor(room))}px`;
+  return opensAbove;
+}
+
+/** Keep the active match visible without scrolling the field or dialog out of view. */
+function revealMatch(list: HTMLElement) {
+  const option = list.querySelector<HTMLElement>('[aria-selected="true"]');
+  if (!option) return;
+  const bottom = option.offsetTop + option.offsetHeight;
+  if (option.offsetTop < list.scrollTop) list.scrollTop = option.offsetTop;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 
 /**
@@ -84,8 +97,30 @@ export function RecipientPicker({
   const optionId = (index: number) => `${listId}-option-${index}`;
 
   useLayoutEffect(() => {
-    setAbove(listRef.current ? opensAbove(listRef.current) : false);
+    const list = listRef.current;
+    if (!list) return;
+    const fit = (event?: Event) => {
+      if (event?.target === list) return;
+      setAbove(fitList(list));
+      revealMatch(list);
+    };
+    fit();
+    const viewport = window.visualViewport;
+    window.addEventListener("resize", fit);
+    window.addEventListener("scroll", fit, true);
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      window.removeEventListener("scroll", fit, true);
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+    };
   }, [open, people.length]);
+
+  useLayoutEffect(() => {
+    if (listed && listRef.current) revealMatch(listRef.current);
+  }, [listed, row]);
 
   function choose(person: Recipient) {
     if (taken.has(person.id)) return;
@@ -116,7 +151,7 @@ export function RecipientPicker({
       {value.length > 0 ? (
         <ul aria-label="Selected people" className="flex flex-wrap gap-1">
           {value.map((person) => (
-            <li key={person.id} className="inline-flex h-6 items-center gap-1 rounded-md border border-kh-border bg-kh-bg-selected pl-2 pr-1 text-body-sm text-kh-selected-text">
+            <li key={person.id} className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md border border-kh-border bg-kh-bg-selected pl-2 pr-1 text-body-sm text-kh-selected-text">
               <span className="truncate">{person.name}</span>
               <button
                 type="button"

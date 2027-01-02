@@ -119,6 +119,15 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
   await expect(page.getByRole("menuitem", { name: "Details", exact: true })).toBeHidden();
 });
 
+// Emulation has no keyboard. Shrink and pan the visual viewport only, as a phone does.
+async function showKeyboard(page: Page) {
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, { height: { value: 260 }, offsetTop: { value: 40 } });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+}
+
 test("share link fields stack at phone widths and creation stays reachable above the keyboard", async ({ page }) => {
   const doc = await note(page, "This week’s plan.", `Planning-${"a".repeat(48)}-${crypto.randomUUID().slice(0, 8)}`);
   await page.goto(doc.url);
@@ -130,7 +139,7 @@ test("share link fields stack at phone widths and creation stays reachable above
   const create = dialog.getByRole("button", { name: "Create share link" });
   await expect(create).toBeEnabled(ROUND_TRIP);
 
-  for (const width of [320, 430, 390]) {
+  for (const width of [320, 375, 430, 390]) {
     await page.setViewportSize({ width, height: width === 320 ? 480 : 844 });
     expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
     const [labelBox, expiryBox, createBox] = await Promise.all([label, expiry, create].map(async field => (await field.boundingBox())!));
@@ -151,12 +160,7 @@ test("share link fields stack at phone widths and creation stays reachable above
   await dialog.getByText("Anyone with the link", { exact: true }).tap();
   await label.fill("Weekly planning");
 
-  // Emulation has no keyboard. Shrink and pan the visual viewport only, as a phone does.
-  await page.evaluate(() => {
-    const viewport = window.visualViewport!;
-    Object.defineProperties(viewport, { height: { value: 260 }, offsetTop: { value: 40 } });
-    viewport.dispatchEvent(new Event("resize"));
-  });
+  await showKeyboard(page);
   const box = (await dialog.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(40);
   expect(box.y + box.height).toBeLessThanOrEqual(300);
@@ -171,6 +175,34 @@ test("share link fields stack at phone widths and creation stays reachable above
   await expect(dialog.getByRole("button", { name: "Copy share link" })).toBeInViewport({ ratio: 1 });
   await dialog.getByRole("button", { name: "Done" }).tap();
   await expect(dialog).toBeHidden();
+});
+
+test("share link recipient matches stay visible as the keyboard opens and the selection wraps", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const candidates = Array.from({ length: 12 }, (_, index) => ({
+    id: crypto.randomUUID(), name: `Reviewer ${index + 1}`, nameEn: null, empId: `R${index + 1}`, orgCode: "Team",
+  }));
+  await page.route("**/api/share-recipients/candidates?*", route => route.fulfill({ json: { candidates } }));
+  await page.goto((await note(page)).url);
+  await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeEditable(ROUND_TRIP);
+  await page.locator("main").getByRole("button", { name: "Share link…" }).tap();
+  const dialog = page.getByRole("dialog", { name: /Share link for/ });
+  await dialog.getByText("Specific people", { exact: true }).tap();
+  const people = dialog.getByRole("combobox", { name: "People who can open it" });
+  await people.fill("Reviewer");
+  const matches = dialog.getByRole("listbox", { name: "People matching your search" });
+  const options = matches.getByRole("option");
+  await expect(options).toHaveCount(candidates.length);
+  await showKeyboard(page);
+  await expect(matches).toBeInViewport({ ratio: 1 });
+  await expect(options.first()).toBeInViewport({ ratio: 1 });
+  await people.press("ArrowUp");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await expect(options.last()).toBeInViewport({ ratio: 1 });
+  await expect(people).toBeInViewport({ ratio: 1 });
+  await people.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Remove Reviewer 12" })).toBeVisible();
+  await expect(matches).toBeHidden();
 });
 
 test("in focus mode, which has no menu, both stay in the header", async ({ page }) => {

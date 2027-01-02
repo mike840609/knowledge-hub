@@ -135,6 +135,33 @@ test("arrow keys move the row in force; Enter adds it and does not submit a surr
   expect(changes).toEqual([[MEI]]);
 });
 
+test("when neither side fits, the list uses the larger visible side and arrow keys scroll to the active row", async () => {
+  stubFetch();
+  const viewport = Object.assign(new EventTarget(), { offsetTop: 40, height: 260 });
+  vi.stubGlobal("visualViewport", viewport);
+  const input = render();
+  const field = vi.spyOn(input.parentElement!, "getBoundingClientRect").mockReturnValue(new DOMRect(20, 200, 240, 40));
+  await type(input, "m");
+  const list = host.querySelector<HTMLElement>('[role="listbox"]')!;
+  Object.defineProperties(list, {
+    offsetHeight: { value: 192 },
+    clientHeight: { get: () => parseFloat(list.style.maxHeight) || 192 },
+  });
+  act(() => { viewport.dispatchEvent(new Event("resize")); });
+  expect(list.classList.contains("bottom-full")).toBe(true);
+  expect(list.style.maxHeight).toBe("156px");
+  field.mockReturnValue(new DOMRect(20, 112, 240, 40));
+  act(() => { viewport.dispatchEvent(new Event("scroll")); });
+  expect(list.classList.contains("top-full")).toBe(true);
+  expect(list.style.maxHeight).toBe("144px");
+  const last = options()[1];
+  Object.defineProperties(last, { offsetTop: { value: 160 }, offsetHeight: { value: 28 } });
+  key(input, "ArrowDown");
+  expect(list.scrollTop + list.clientHeight).toBeGreaterThanOrEqual(last.offsetTop + last.offsetHeight);
+  key(input, "ArrowUp");
+  expect(list.scrollTop).toBe(0);
+});
+
 test("Enter with no list open is swallowed too, so typing a name never submits the dialog's form", () => {
   stubFetch();
   const input = render();
