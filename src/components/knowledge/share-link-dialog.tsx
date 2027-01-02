@@ -265,7 +265,7 @@ export function ShareLinkDialog({
       : `Anyone with this link can read without signing in, even if it’s forwarded. It expires after ${expiresInDays} ${expiresInDays === 1 ? "day" : "days"}.`;
     return (
       <form
-        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]"
+        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[9rem_minmax(0,1fr)]"
         onSubmit={async (event) => {
           event.preventDefault();
           if (!target || disabled) return;
@@ -304,10 +304,6 @@ export function ShareLinkDialog({
             <RecipientPicker id="share-recipients" label="People who can open it" value={recipients} onChange={setRecipients} disabled={busy} />
           </div>
         )}
-        <Label className={named ? "col-span-full min-w-0" : "min-w-0"}>
-          Label <span className="text-kh-text-muted">(optional)</span>
-          <Input className="mt-1" value={label} maxLength={200} disabled={busy} placeholder="For the backend team" onChange={(event) => setLabels({ ...labels, [audience]: event.target.value })} />
-        </Label>
         {!named && (
           <div className="min-w-0">
             <Label htmlFor="share-expiry">Expires after</Label>
@@ -322,6 +318,10 @@ export function ShareLinkDialog({
             />
           </div>
         )}
+        <Label className={named ? "col-span-full min-w-0" : "min-w-0"}>
+          Label <span className="text-kh-text-muted">(optional)</span>
+          <Input className="mt-1" value={label} maxLength={200} disabled={busy} placeholder="For the backend team" onChange={(event) => setLabels({ ...labels, [audience]: event.target.value })} />
+        </Label>
         <Dialog.Description id={summaryId} className="col-span-full space-y-1 text-body-sm text-kh-text-secondary">
           <span className="block font-medium text-kh-text">{audienceSummary}</span>
           <span className="block">

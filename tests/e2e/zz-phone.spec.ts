@@ -146,8 +146,8 @@ test("share link fields stack at phone widths and creation stays reachable above
     expect(labelBox.width).toBeGreaterThan(width * 0.65);
     expect(labelBox.width).toBeCloseTo(expiryBox.width, 0);
     expect(labelBox.width).toBeCloseTo(createBox.width, 0);
-    expect(labelBox.y + labelBox.height).toBeLessThan(expiryBox.y);
-    expect(expiryBox.y + expiryBox.height).toBeLessThan(createBox.y);
+    expect(expiryBox.y + expiryBox.height).toBeLessThan(labelBox.y);
+    expect(labelBox.y + labelBox.height).toBeLessThan(createBox.y);
   }
 
   await chooseOption(expiry, "7");
