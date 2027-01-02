@@ -160,11 +160,11 @@ export function FirstUseGuidance({
     wasComplete.current = complete;
   }, [complete, onToggle]);
   return (
-    <section aria-label="Get started" className="kh-home-guide border-b border-kh-border pb-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex flex-wrap items-center gap-x-2 text-body font-medium text-kh-text">
+    <section aria-label="Get started" className="kh-home-guide flow-root border-b border-kh-border pb-3">
+      <div className={complete ? "float-right ml-2" : "flex items-center justify-between gap-3"}>
+        <h2 className={complete ? "sr-only" : "flex flex-wrap items-center gap-x-2 text-body font-medium text-kh-text"}>
           {starting ? "Add your first document"
-            : !next ? <><CircleCheck size={16} aria-hidden="true" className="text-kh-success" />Your workspace is ready</>
+            : !next ? "Your workspace is ready"
             : expanded ? "Getting started"
             : <><span className="text-kh-text-muted">Next</span>{" "}<StepLabel step={next} documentHref={firstDocumentHref} /></>}
         </h2>
@@ -175,9 +175,10 @@ export function FirstUseGuidance({
       {starting && <StartChoices workspaceId={workspaceId} />}
       <details open={expanded} onToggle={event => onToggle(event.currentTarget.open)}>
         <summary className="kh-control kh-focus-ring inline-flex min-h-6 items-center rounded-md text-body-sm text-kh-text-muted hover:text-kh-text">
+          {complete && <CircleCheck size={16} aria-hidden="true" className="mr-2 shrink-0 text-kh-success" />}
           <span>{count} of {steps.length} steps complete</span>
         </summary>
-        <ol className="mt-3 grid gap-3 text-body text-kh-text pane-md:grid-cols-2">
+        <ol className="mt-3 grid clear-both gap-3 text-body text-kh-text pane-md:grid-cols-2">
           {steps.map(step => (
             <li key={step.kind} className="min-w-0 rounded-md border border-kh-border bg-kh-bg p-4">
               <div className="kh-step-art flex min-h-32 items-center justify-center rounded-md bg-kh-bg-subtle p-3">

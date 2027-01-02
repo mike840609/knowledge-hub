@@ -1896,7 +1896,7 @@ stays in view. It includes every draft in the usual order, including drafts
 of archived documents. In a single column, populated Favorites follow
 Recent, ahead of Discussions. Quick search updates progress on Home as soon
 as the first successful query returns. Completing the guide closes the
-disclosure once. Open it or choose
+disclosure once. The completed count and Hide share a single line. Open the disclosure or choose
 **Show getting started guide** in Home actions to see all four steps and
 their illustrations. A narrow pane uses a text checklist. Only **Hide
 guidance** saves a dismissal. This updates the first step in

@@ -99,6 +99,10 @@ test("onboarding follows real actions and persists progress across browser sessi
   await expect(guide.getByRole("link")).toHaveCount(0);
   for (const [name, viewport] of screens) {
     await page.setViewportSize(viewport);
+    const progress = (await checklist.boundingBox())!;
+    const hide = (await guide.getByRole("button", { name: "Hide guidance" }).boundingBox())!;
+    expect(progress.x + progress.width).toBeLessThanOrEqual(hide.x);
+    expect(progress.y + progress.height / 2).toBeCloseTo(hide.y + hide.height / 2, 0);
     await page.screenshot({ path: `${output}/completed-${name}.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
