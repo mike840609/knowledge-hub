@@ -40,6 +40,18 @@ export class MariaDbAssetRepository implements AssetRepository {
     return rows[0] ? mapAsset(rows[0]) : null;
   }
 
+  async findUploads(assetIds: readonly string[]): Promise<KnowledgeAsset[]> {
+    const found: KnowledgeAsset[] = [];
+    for (let at = 0; at < assetIds.length; at += 500) {
+      const rows = await this.connection.query<DbRow[]>(
+        "SELECT a.* FROM knowledge_assets a WHERE a.id IN (?) AND a.uploaded_by IS NOT NULL AND EXISTS (SELECT 1 FROM knowledge_asset_blobs b WHERE b.asset_id = a.id)",
+        [assetIds.slice(at, at + 500)],
+      );
+      found.push(...rows.map(mapAsset));
+    }
+    return found;
+  }
+
   async findBySourcePath(sourceId: string, sourcePath: string): Promise<KnowledgeAsset | null> {
     const rows = await this.connection.query<DbRow[]>(
       "SELECT * FROM knowledge_assets WHERE source_id = ? AND source_path_hash = ?",

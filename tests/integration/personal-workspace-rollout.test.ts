@@ -56,7 +56,7 @@ describe("personal workspace flows", () => {
     expect(revisions).toHaveLength(3); expect(revisions.find(r => r.revisionNo === 1)?.id).toBe(doc.revisionId);
     expect((await services.queries.getCurrentRevision(caller, doc.documentId)).markdown).toBe("Original");
     await expect(restoreRevision(services.queries, services.hub, caller, { documentId: doc.documentId, revisionNo: 2, expectedCurrentRevisionId: edited.revisionId })).rejects.toMatchObject({ code: "REVISION_CONFLICT" });
-    const zip = Buffer.from(await workspaceExport(services.queries, caller, workspaceId));
+    const zip = Buffer.from(await new Response(await workspaceExport(services, caller, workspaceId)).arrayBuffer());
     expect(zip.includes(Buffer.from("Projects"))).toBe(true); expect(zip.includes(Buffer.from("manifest.json"))).toBe(true); expect(zip.includes(Buffer.from("Original"))).toBe(true);
   });
   it("keeps legacy grants inaccessible even with the retired flag set", async () => {
@@ -68,7 +68,7 @@ describe("personal workspace flows", () => {
       expect((await services.workspaceAccess.navigation(request)).items.map(item => item.id)).toEqual([workspaceId]);
       await expect(services.workspaceAccess.workspaceState(request, legacy)).rejects.toMatchObject({ code: "WORKSPACE_NOT_FOUND" });
       await expect(ensureDefaultHubSource(services.unitOfWork, request, legacy)).rejects.toThrow();
-      await expect(workspaceExport(services.queries, request, legacy)).rejects.toThrow();
+      await expect(workspaceExport(services, request, legacy)).rejects.toThrow();
     }
     expect(await pool.query("SELECT id FROM workspaces WHERE id = ?", [legacy])).toHaveLength(1);
   });

@@ -2,25 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { DomainError } from "@/shared/domain/errors";
 import { workspaceExport } from "@/server/knowledge-export";
+import { unzip } from "../fixtures/unzip";
 
 const caller = { identity: { id: "user-1" }, identitySynced: true, validatedExternalGroupIds: [] } as never;
 
-function extractZipFiles(zip: Uint8Array): Map<string, string> {
-  const buf = Buffer.from(zip);
-  const files = new Map<string, string>();
-  let offset = 0;
-  while (offset + 30 <= buf.length && buf.readUInt32LE(offset) === 0x04034b50) {
-    const dataLen = buf.readUInt32LE(offset + 18);
-    const nameLen = buf.readUInt16LE(offset + 26);
-    const extraLen = buf.readUInt16LE(offset + 28);
-    const nameStart = offset + 30;
-    const dataStart = nameStart + nameLen + extraLen;
-    const name = buf.subarray(nameStart, nameStart + nameLen).toString("utf8");
-    const content = buf.subarray(dataStart, dataStart + dataLen).toString("utf8");
-    files.set(name, content);
-    offset = dataStart + dataLen;
-  }
-  return files;
+const images = { sizes: vi.fn(async () => new Map<string, number>()), download: vi.fn() };
+
+async function exportedFiles(queries: KnowledgeQueryServiceImpl): Promise<Map<string, string>> {
+  const files = unzip(new Uint8Array(await new Response(await workspaceExport({ queries, images }, caller, "ws-1")).arrayBuffer()));
+  return new Map([...files].map(([path, content]) => [path, content.toString()]));
 }
 
 type FakeRevision = {
@@ -166,8 +156,7 @@ describe("workspaceExport batched reads (#547)", () => {
     const docCount = 25;
     const { queries, uow, repositories } = buildFixture(docCount);
 
-    const zip = await workspaceExport(queries, caller, "ws-1");
-    const files = extractZipFiles(zip);
+    const files = await exportedFiles(queries);
 
     // 1 read for listSources + 1 read for visitSourceCurrentRevisions (constant w.r.t. docCount).
     expect(uow.read).toHaveBeenCalledTimes(2);
@@ -185,7 +174,7 @@ describe("workspaceExport batched reads (#547)", () => {
       format: number;
       documents: Array<{ documentId: string; sourceId: string; path: string; status: string; revisionNo: number }>;
     };
-    expect(manifest.format).toBe(1);
+    expect(manifest.format).toBe(2);
     expect(manifest.documents).toHaveLength(docCount);
     expect(manifest.documents[1]).toEqual({
       documentId: "doc-2",
@@ -205,8 +194,7 @@ describe("workspaceExport batched reads (#547)", () => {
   it("skips revisions.findByIds when a Source has no documents", async () => {
     const { queries, uow, repositories } = buildFixture(0);
 
-    const zip = await workspaceExport(queries, caller, "ws-1");
-    const files = extractZipFiles(zip);
+    const files = await exportedFiles(queries);
 
     expect(uow.read).toHaveBeenCalledTimes(2);
     expect(repositories.revisions.findByIds).not.toHaveBeenCalled();
@@ -230,8 +218,7 @@ describe("workspaceExport batched reads (#547)", () => {
       fallbackLastRevision: fallback,
     });
 
-    const zip = await workspaceExport(queries, caller, "ws-1");
-    const files = extractZipFiles(zip);
+    const files = await exportedFiles(queries);
     const manifest = JSON.parse(files.get("manifest.json")!) as {
       documents: Array<{ documentId: string; path: string; revisionNo: number }>;
     };
@@ -245,7 +232,7 @@ describe("workspaceExport batched reads (#547)", () => {
   it("throws IntegrityViolationError when both findByIds and findCurrent miss a document's current revision", async () => {
     const { queries, repositories } = buildFixture(3, { dropLastRevision: true });
 
-    await expect(workspaceExport(queries, caller, "ws-1")).rejects.toMatchObject({
+    await expect(workspaceExport({ queries, images }, caller, "ws-1")).rejects.toMatchObject({
       code: "INTEGRITY_VIOLATION",
     });
     expect(repositories.revisions.findCurrent).toHaveBeenCalledWith("doc-3");
@@ -257,7 +244,7 @@ describe("workspaceExport batched reads (#547)", () => {
       markdownFor: () => largeChunk,
     });
 
-    await expect(workspaceExport(queries, caller, "ws-1")).rejects.toMatchObject({
+    await expect(workspaceExport({ queries, images }, caller, "ws-1")).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
     });
     // Document 19 crosses the cap. Do not fetch the remaining hundreds of large revisions.
@@ -267,7 +254,7 @@ describe("workspaceExport batched reads (#547)", () => {
   it("denies export when the caller lacks workspace membership", async () => {
     const { queries, repositories } = buildFixture(5, { member: false });
 
-    await expect(workspaceExport(queries, caller, "ws-1")).rejects.toMatchObject({
+    await expect(workspaceExport({ queries, images }, caller, "ws-1")).rejects.toMatchObject({
       code: "WORKSPACE_ACCESS_DENIED",
     });
     expect(repositories.revisions.findByIds).not.toHaveBeenCalled();

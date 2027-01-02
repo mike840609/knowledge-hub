@@ -2,7 +2,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { readImageUpload } from "@/server/image-upload";
 import { extractDocumentLinks, extractRevisionReferences } from "@/modules/knowledge/domain/document-links";
-import { remapRecoveredImages } from "@/modules/knowledge/domain/recovered-images";
+import { remapRecoveredImages, replaceImageAddresses } from "@/modules/knowledge/domain/recovered-images";
 
 function upload(bytes: Uint8Array, type = "image/png", length?: number) {
   const headers = new Headers({ "content-type": type });
@@ -75,6 +75,15 @@ describe("saved image references", () => {
   it("keeps a URL in the label even when the actual destination uses a character reference", () => {
     const source = `![${path}](&#47;api/assets/${first})`;
     expect(remapRecoveredImages(source, new Map([[first, second]]))).toBe(`![${path}](/api/assets/${second})`);
+  });
+  it("replaces the addresses of real images only, whatever the addresses are", () => {
+    const seen: string[] = [];
+    const replace = (url: string) => { seen.push(url); return url === path ? "../images/a.webp" : undefined; };
+    const source = `![圖 \\[a\\]](${path} "Title")<!-- kh-image width=50% align=right -->\n\n![b][ref] and [the same][ref], ![c](https://example.com/c.png)\n\n` +
+      `[![d](${path})](${path})\n\n\`![e](${path})\`\n\n~~~\n![f](${path})\n~~~\n\n[g](${path}) ${path}\n\n[ref]: ${path} 'Ref'\n[ref]: ${path}\n[unused]: ${path}\n`;
+    expect(replaceImageAddresses(source, replace)).toBe(`![圖 \\[a\\]](../images/a.webp "Title")<!-- kh-image width=50% align=right -->\n\n![b][ref] and [the same][ref], ![c](https://example.com/c.png)\n\n` +
+      `[![d](../images/a.webp)](${path})\n\n\`![e](${path})\`\n\n~~~\n![f](${path})\n~~~\n\n[g](${path}) ${path}\n\n[ref]: ../images/a.webp 'Ref'\n[ref]: ${path}\n[unused]: ${path}\n`);
+    expect(seen).toEqual([path, "https://example.com/c.png", path, path]);
   });
   it("indexes an entity-escaped destination that Markdown renders as a managed image", () => {
     expect(extractImageAssetIds(`![Image](&#47;api/assets/${first})`)).toEqual([first]);

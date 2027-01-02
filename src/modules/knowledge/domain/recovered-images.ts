@@ -6,6 +6,18 @@ import { parseMarkdown } from "@/shared/markdown/parse";
 /** Rewrite only image destinations. Examples, alt text and ordinary links stay as authored. */
 export function remapRecoveredImages(markdown: string, replacements: ReadonlyMap<string, string>) {
   if (!replacements.size) return markdown;
+  return replaceImageAddresses(markdown, address => {
+    const replacement = replacements.get(imageAssetId(address) ?? "");
+    return replacement && "/api/assets/" + replacement;
+  });
+}
+
+/**
+ * The text with other addresses for its images. `replace` is asked about each real image, and about a definition an
+ * image uses, and answers the new address, or nothing to keep the one there is. All else stays as authored.
+ */
+export function replaceImageAddresses(markdown: string, replace: (address: string) => string | undefined) {
+  if (!markdown.includes("![")) return markdown;
   // The parser consumes the BOM before reporting offsets.
   const bom = markdown.startsWith("\uFEFF") ? 1 : 0;
   const tree = parseMarkdown(markdown.slice(bom));
@@ -16,13 +28,11 @@ export function remapRecoveredImages(markdown: string, replacements: ReadonlyMap
   visit(tree, node => {
     if (node.type !== "image" && node.type !== "definition") return;
     if (node.type === "definition" && !references.delete(node.identifier)) return;
-    const id = imageAssetId(node.url);
-    const replacement = id && replacements.get(id);
+    const url = replace(node.url);
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
-    if (!replacement || start === undefined || end === undefined) return;
+    if (!url || start === undefined || end === undefined) return;
     const raw = markdown.slice(start + bom, end + bom);
-    const url = "/api/assets/" + replacement;
     // Keep original formatting for ordinary destinations. Encoded URLs and
     // URLs repeated in the label or title need the parser's exact meaning.
     const index = raw.indexOf(node.url);

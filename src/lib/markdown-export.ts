@@ -11,6 +11,8 @@ export function documentMarkdownFile(input: { title: string; markdown: string; m
   return `---\n${stringify({ ...input.metadata, title: input.title })}---\n${input.markdown}`;
 }
 export function exportName(label: string, id: string): string {
-  const cleaned = label.normalize("NFC").replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, "_").replace(/^\.+|[. ]+$/g, "").slice(0, 60);
+  const cleaned = label.normalize("NFC").replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, "_").replace(/^\.+|[. ]+$/g, "").slice(0, 60)
+    // A character that is two code units long is kept whole or left out.
+    .replace(/[\ud800-\udbff]$/, "");
   return `${cleaned || "Untitled"}-${id}`;
 }

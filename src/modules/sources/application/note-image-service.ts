@@ -6,8 +6,9 @@ import type { ImageCopy } from "@/modules/knowledge/ports/asset-storage";
 import { lockWorkspaceForMutation } from "@/modules/workspaces/application/workspace-mutation-guard";
 import { DomainError } from "@/shared/domain/errors";
 import { isUuid, uuidv7 } from "@/shared/ids/uuidv7";
+import type { KnowledgeAsset } from "../domain/asset";
 import { USE_NOTED_HOURS } from "../domain/image-use";
-import type { SourceUnitOfWork } from "../ports/unit-of-work";
+import type { SourceRepositories, SourceUnitOfWork } from "../ports/unit-of-work";
 import { ensureDefaultHubSource } from "./ensure-default-hub-source";
 import { assertDestination, findDestinationSource, requireDestination, type ImageDestination } from "./image-destination";
 
@@ -59,22 +60,64 @@ export class NoteImageService {
 
   /** The owner can read retained history and their own unpublished uploads. A width is a choice of size, never of access. */
   async read(caller: CallerContext, assetId: string, width?: number): Promise<Uint8Array> {
-    if (!isUuid(assetId)) throw notFound();
-    const { bytes, lastUsedAt } = await this.uow.run(async r => {
-      const asset = await r.assets.findById(assetId);
-      if (!asset?.uploadedBy || asset.mimeType !== "image/webp") throw notFound();
-      const source = await r.sourcePolicy.findById(asset.sourceId);
-      if (!source || source.ownership !== "HUB_MANAGED") throw notFound();
-      await r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId);
-      if (asset.uploadedBy !== caller.identity.id && !await r.imageReferences.hasSavedReference(assetId)) throw notFound();
-      const bytes = await r.assetStorage.get(assetId, width);
-      if (!bytes) throw notFound();
-      return { bytes, lastUsedAt: asset.lastUsedAt };
-    }, { readOnlySnapshot: true });
+    const { bytes, lastUsedAt } = await this.load(caller, assetId, width);
     // Showing an image is a use of it. That it could not be written down is no reason to withhold the image.
     if (!lastUsedAt || Date.now() - lastUsedAt.getTime() > USE_NOTED_HOURS * 3_600_000) {
       await this.uow.run(r => r.imageReferences.markShown(assetId)).catch(() => undefined);
     }
     return bytes;
   }
+
+  /**
+   * The size in bytes of those of the images that `read` would give this caller. A download of many announces its own
+   * size, and what it leaves out, before it reads the first.
+   */
+  async sizes(caller: CallerContext, assetIds: readonly string[]): Promise<Map<string, number>> {
+    return this.uow.run(async r => {
+      const sizes = new Map<string, number>();
+      const sources = new Map<string, Promise<void>>();
+      for (const asset of await r.assets.findUploads(assetIds)) {
+        try {
+          await requireReadable(r, caller, asset, sources);
+        } catch (error) {
+          if (error instanceof DomainError) continue;
+          throw error;
+        }
+        const size = asset.metadata.sizeBytes;
+        if (Number.isSafeInteger(size)) sizes.set(asset.id, size as number);
+      }
+      return sizes;
+    }, { readOnlySnapshot: true });
+  }
+
+  /** One image of a download, judged as `read` judges it. What a saved document shows needs no mark of its use. */
+  async download(caller: CallerContext, assetId: string): Promise<Uint8Array> {
+    return (await this.load(caller, assetId)).bytes;
+  }
+
+  private async load(caller: CallerContext, assetId: string, width?: number) {
+    if (!isUuid(assetId)) throw notFound();
+    return this.uow.run(async r => {
+      const asset = await requireReadable(r, caller, await r.assets.findById(assetId));
+      const bytes = await r.assetStorage.get(assetId, width);
+      if (!bytes) throw notFound();
+      return { bytes, lastUsedAt: asset.lastUsedAt };
+    }, { readOnlySnapshot: true });
+  }
+}
+
+/** The whole judgement of one upload. `sources` keeps that of its Source for the other images in the same snapshot. */
+async function requireReadable(r: SourceRepositories, caller: CallerContext, asset: KnowledgeAsset | null, sources = new Map<string, Promise<void>>()): Promise<KnowledgeAsset> {
+  if (!asset?.uploadedBy || asset.mimeType !== "image/webp") throw notFound();
+  const source = sources.get(asset.sourceId) ?? requireReadableSource(r, caller, asset.sourceId);
+  sources.set(asset.sourceId, source);
+  await source;
+  if (asset.uploadedBy !== caller.identity.id && !await r.imageReferences.hasSavedReference(asset.id)) throw notFound();
+  return asset;
+}
+
+async function requireReadableSource(r: SourceRepositories, caller: CallerContext, sourceId: string): Promise<void> {
+  const source = await r.sourcePolicy.findById(sourceId);
+  if (!source || source.ownership !== "HUB_MANAGED") throw notFound();
+  await r.workspaceAccess.requireWorkspaceRead(caller, source.workspaceId);
 }
