@@ -231,6 +231,8 @@ test("Home guidance stays usable in the column beside a desktop preview", async 
   if (restoreHidden) {
     await actions.click();
     await page.getByRole("menuitem", { name: "Show getting started guide" }).click();
+  } else {
+    await guide.locator("summary").click();
   }
   const drawing = guide.locator("[data-illustration]").first();
   await expect(drawing).toBeVisible();

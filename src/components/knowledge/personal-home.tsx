@@ -3,8 +3,8 @@
 import { documentPath, draftPath, workspacePath } from "@/lib/hub-paths";
 import { DocumentRowLink } from "./document-row-link";
 import { ArchiveEmptyNote } from "./archive-empty-note";
-import { GuidanceVisibilityContext } from "./guidance-visibility";
-import { bufferTyping, plainClick } from "./typing-ahead";
+import { CreateDocumentLink, FirstUseGuidance, type HomeGuidance } from "./first-use-guidance";
+import { bufferTyping } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -13,7 +13,7 @@ import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attent
 import type { FreshnessReminder } from "@/modules/personal/application/knowledge-freshness";
 
 import Link from "next/link";
-import { FileText, ListChecks, PenLine, Star, MoreHorizontal, Search, Plus } from "lucide-react";
+import { FileText, ListChecks, PenLine, Star, MoreHorizontal, Search } from "lucide-react";
 import { Kbd } from "@/components/ui/kbd";
 import { requestQuickSearch } from "@/components/search/search-nav-item";
 import { navigateListRows } from "@/lib/list-row-navigation";
@@ -144,11 +144,18 @@ export function isNewNoteKey(event: KeyEventLike & { defaultPrevented: boolean }
   return !(typeof target?.closest === "function" && target.closest("[data-home-search]"));
 }
 
-export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], tasks = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; tasks?: readonly HomeTask[] | null; notices?: HomeNotice[] }) {
-  const [dismissed, setDismissed] = useState(guidanceDismissed);
+export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], tasks = [], guidance }: { guidance?: HomeGuidance; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; tasks?: readonly HomeTask[] | null; notices?: HomeNotice[] }) {
+  const [expanded, setExpanded] = useState(false);
+  // Hide immediately after a successful save. On refresh the new preference version takes over.
+  const [hiddenVersion, setHiddenVersion] = useState<number>();
+  const dismissed = guidance && (guidance.initial.value.dismissed || hiddenVersion === guidance.initial.version);
+  const reopen = () => setExpanded(true);
+  const { access, confirmed } = useWorkspaceAuthorization();
+  const canCreate = confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED";
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   useEffect(() => {
+    if (!canCreate) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isNewNoteKey(event)) return;
       event.preventDefault();
@@ -157,10 +164,9 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [router, newNoteHref]);
+  }, [router, newNoteHref, canCreate]);
   const { shortcuts, update } = useDocumentShortcuts(workspaceId);
   const hydrated = useHydrated();
-  const { access, confirmed } = useWorkspaceAuthorization();
   const runAction = useActionRunner({ workspaceId, onToggleFavorite: (sourceId, documentId) => update(state => toggleFavoriteDocument(state, documentShortcutKey(sourceId, documentId))) });
   const keyOf = (doc: Doc) => documentShortcutKey(doc.sourceId, doc.documentId);
   const lists = useMemo(() => homeLists({
@@ -246,11 +252,18 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
       trailing={<span aria-hidden="true" className="mr-1 flex shrink-0"><span className={`${slot} hidden lg:inline-flex`} /><span className={slot} /><span className={slot} /></span>} />;
   }
 
+  // A draft or an empty document is work to resume, even before the first step is complete.
+  const firstStep = guidance && !dismissed && !guidance.imported && !guidance.firstDocumentHref;
+  let resumeHref: string | undefined;
+  if (firstStep) {
+    if (lists.drafts.length) resumeHref = draftHref(lists.drafts[0]);
+    else if (emptyNotes.length) resumeHref = documentPath(workspaceId, emptyNotes[0].sourceId, emptyNotes[0].documentId);
+  }
+  const showChoices = firstStep && !resumeHref;
   const recentDocs = recentShown.map(item => item.doc);
   const recentRow = (item: RecentItem, i: number) => documentRow(item.doc, { timestamp: item.at, eventLabel: item.label, showSource: sourceChanges(recentDocs, i) });
 
   return (
-    <GuidanceVisibilityContext.Provider value={{ dismissed, setDismissed }}>
     <div className="kh-page kh-list-page space-y-6 pb-6">
       <PageHeader
         location="My Space"
@@ -262,7 +275,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
             <MenuContent align="end" className="w-72">
               {/* Only what the primary nav does not already offer: Sources, Tasks, Insights and Knowledge live there. */}
               <MenuItem render={<Link href={workspacePath(workspaceId, "/agent-context")} />}>Copy for Agent</MenuItem>
-              <ReopenGuidanceMenuItem workspaceId={workspaceId} />
+              <ReopenGuidanceMenuItem workspaceId={workspaceId} onReopen={reopen} />
               <MenuItem render={<a href={`/api/workspaces/${workspaceId}/export`} />}>Export Markdown ZIP</MenuItem>
               <p className="px-3 py-2 text-caption text-kh-text-muted">Export includes saved and archived notes. Drafts, history and attachments are excluded.</p>
             </MenuContent>
@@ -281,17 +294,26 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           <span className="hidden flex-1 truncate text-left pane-sm:block">Search articles and notes</span>{" "}
           <Kbd size="md" className="hidden shrink-0 pane-sm:inline-flex">⌘K</Kbd>
         </button>
-        <Tooltip label="Create document" shortcut="C">
-          <Link className={buttonClasses({ variant: "secondary" })} href={newNoteHref} prefetch={false} onClick={(event) => { if (!plainClick(event)) return; bufferTyping(); }} aria-keyshortcuts="C"><Plus size={16} aria-hidden="true" />Create document</Link>
-        </Tooltip>
+        {canCreate && !showChoices && <CreateDocumentLink href={newNoteHref} />}
       </div>
-      {slots?.guidance}
+      {guidance && !dismissed && (
+        <FirstUseGuidance
+          key={guidance.initial.version}
+          workspaceId={workspaceId}
+          {...guidance}
+          resumeHref={resumeHref}
+          expanded={expanded}
+          onToggle={setExpanded}
+          onDismiss={() => setHiddenVersion(guidance.initial.version)}
+        />
+      )}
       <AttentionList workspaceId={workspaceId} reminders={reminders} />
       {/* Wide screens set Discussions and Favorites beside the work lists, so the whole page fits without scrolling. */}
       <div className="-mx-3 grid grid-cols-1 gap-6 pane-lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           {lists.drafts.length ? <Section title="Drafts" count={lists.drafts.length}>
-            <ul onKeyDown={navigateListRows} className="space-y-0.5">{lists.drafts.map(draftRow)}</ul>
+            {/* Keep Recent within reach even with many drafts. Leave room for each link's focus ring. */}
+            <ul onKeyDown={navigateListRows} className="-m-0.5 max-h-52 space-y-0.5 overflow-y-auto p-0.5">{lists.drafts.map(draftRow)}</ul>
           </Section> : null}
           {confirmed && access.actions.canWrite && emptyNotes.length > 0 && (
             <details className="px-3 text-body-sm">
@@ -309,7 +331,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
           )}
           <Section title="Recent">
             {lists.recent.length ? <ul onKeyDown={navigateListRows} className="space-y-0.5">{recentShown.map(recentRow)}</ul>
-              : <EmptyLine>Documents you edit or open will appear here.{activeDocumentCount === 0 && dismissed ? <ReopenGuidanceMenuItem workspaceId={workspaceId} surface="empty" /> : null}</EmptyLine>}
+              : <EmptyLine>Documents you edit or open will appear here.{activeDocumentCount === 0 && dismissed ? <ReopenGuidanceMenuItem workspaceId={workspaceId} onReopen={reopen} surface="empty" /> : null}</EmptyLine>}
             {hiddenRecent > 0 ? <Button variant="ghost" size="sm" className="mx-3 mt-1 text-kh-text-muted" aria-expanded={showAllRecent} onClick={() => setShowAllRecent(!showAllRecent)}>
               {showAllRecent ? "Show fewer" : `Show ${hiddenRecent} more`}
             </Button> : null}
@@ -331,6 +353,5 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
         </div>
       </div>
     </div>
-    </GuidanceVisibilityContext.Provider>
   );
 }

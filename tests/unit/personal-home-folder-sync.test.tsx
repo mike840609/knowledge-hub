@@ -10,7 +10,7 @@ vi.mock("@/components/knowledge/use-document-shortcuts", () => ({
 vi.mock("@/components/shell/use-workspace-authorization", () => ({
   useWorkspaceAuthorization: () => ({
     confirmed: true,
-    access: { actions: { canImport: true, canWrite: authorization.canWrite }, workspace: { lifecycleState: authorization.lifecycleState } },
+    access: { actions: { canImport: true, canWrite: authorization.canWrite }, workspace: { id: "ws", lifecycleState: authorization.lifecycleState } },
   }),
 }));
 vi.mock("@/components/actions/action-menu", () => ({
@@ -96,9 +96,36 @@ it("links source-managed drafts to recovery even when the workspace is writable"
   expect(html).toContain('href="/w/ws/knowledge/drafts/src/a"');
 });
 
+const guidance = (dismissed = false) => ({
+  initial: { value: { schemaVersion: 1 as const, dismissed }, version: 1 },
+  progress: { read: false, search: false, context: false },
+  imported: false,
+});
+
+it("puts the only Create document shortcut in the guide until there is work to resume", () => {
+  const home = (documents: React.ComponentProps<typeof PersonalHome>["documents"], drafts: React.ComponentProps<typeof PersonalHome>["drafts"]) =>
+    renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={documents} drafts={drafts} guidance={guidance()} />);
+  const empty = home([], []);
+  expect(empty.match(/aria-keyshortcuts="C"/g)).toHaveLength(1);
+  expect(empty.indexOf('aria-label="Get started"')).toBeLessThan(empty.indexOf('aria-keyshortcuts="C"'));
+  expect(empty).toContain("/sources/import#sample-wiki");
+
+  const draft = home([], [{ key: "draft:new", title: "Field notes", sourceId: null, updatedAt: "2026-10-02T00:00:00.000Z" }]);
+  const incomplete = home([doc("empty", { emptyRevisionId: "rev" })], []);
+  expect(draft.slice(0, draft.indexOf("<details"))).toContain('href="/w/ws/knowledge/new?compose"');
+  expect(incomplete.slice(0, incomplete.indexOf("<details"))).toContain('href="/w/ws/knowledge/src/empty"');
+  for (const html of [draft, incomplete]) {
+    expect(html.slice(0, html.indexOf("<details"))).toContain("Continue writing");
+    expect(html).toContain("0 of 4 steps complete");
+    expect(html).not.toContain("/sources/import#sample-wiki");
+    expect(html.match(/aria-keyshortcuts="C"/g)).toHaveLength(1);
+    expect(html.indexOf('aria-keyshortcuts="C"')).toBeLessThan(html.indexOf('aria-label="Get started"'));
+  }
+});
+
 it("still offers the getting-started guide when every document is archived", () => {
   const html = renderToStaticMarkup(
-    <PersonalHome workspaceId="ws" documents={[doc("a", { status: "ARCHIVED" })]} drafts={[]} guidanceDismissed />,
+    <PersonalHome workspaceId="ws" documents={[doc("a", { status: "ARCHIVED" })]} drafts={[]} guidance={guidance(true)} />,
   );
   expect(html).toContain("Show getting started guide");
 });
@@ -114,8 +141,10 @@ it("lists favourites in favourites order with a filled star", () => {
 
 it("offers inline guide recovery only when dismissed and the workspace has no documents", () => {
   const render = (dismissed: boolean, documents: React.ComponentProps<typeof PersonalHome>["documents"] = []) =>
-    renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={documents} drafts={[]} guidanceDismissed={dismissed} />);
+    renderToStaticMarkup(<PersonalHome workspaceId="ws" documents={documents} drafts={[]} guidance={guidance(dismissed)} />);
   expect(render(true)).toContain("Show getting started guide");
+  expect(render(true)).not.toContain('aria-label="Get started"');
+  expect(render(true)).toContain('aria-keyshortcuts="C"');
   expect(render(false)).not.toContain("Show getting started guide");
   expect(render(true, [{ sourceId: "source", documentId: "doc", title: "Unread note", ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE", updatedAt: "2026-10-09T00:00:00Z" }])).not.toContain("Show getting started guide");
 });

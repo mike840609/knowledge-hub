@@ -1,14 +1,12 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
-import { GuidanceVisibilityContext } from "./guidance-visibility";
-import { useContext, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 
-export function ReopenGuidanceMenuItem({ workspaceId, surface = "menu" }: { workspaceId: string; surface?: "menu" | "empty" }) {
-  const visibility = useContext(GuidanceVisibilityContext);
+export function ReopenGuidanceMenuItem({ workspaceId, onReopen, surface = "menu" }: { workspaceId: string; onReopen: () => void; surface?: "menu" | "empty" }) {
   const [busy, setBusy] = useState(false);
   const router = useRouter();
   const toast = useToast();
@@ -27,7 +25,7 @@ export function ReopenGuidanceMenuItem({ workspaceId, surface = "menu" }: { work
         });
         if (!saved.ok) throw new Error("Unable to reopen guidance. Try showing the guide again.");
       }
-      visibility.setDismissed(false);
+      onReopen();
       router.refresh();
       toast({ message: "Getting started guide is open on Home." });
     } catch (error) {

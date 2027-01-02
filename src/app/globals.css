@@ -694,20 +694,13 @@ input[type="search"]::-webkit-search-cancel-button:hover {
   /* The pane-* variants use the content box of this page, also in a side peek. */
   .kh-list-page { container: kh-list / inline-size; }
 
-  /* With a desktop sidebar or preview open, the Home pane can be
-     much narrower than the viewport. Keep Recent within reach. */
-  @media (min-width: 64rem) {
-    @container kh-list (width < 40rem) {
-      .kh-home-guide > ol { grid-template-columns: minmax(0, 1fr); }
-      .kh-home-guide li { padding: 0; border-width: 0; }
-      .kh-home-guide .kh-step-art { display: none; }
-      .kh-home-guide .kh-step-art + div { @apply mt-0 flex items-baseline gap-2; }
-      .kh-home-guide .kh-step-status { @apply mr-0 shrink-0; }
-      .kh-home-guide li > p { margin-top: 0.125rem; padding-inline-start: 1.375rem; }
-    }
-    @container kh-list (width < 22rem) {
-      .kh-home-guide .kh-guide-detail { @apply sr-only; }
-    }
+  /* A phone or a pane narrowed by a desktop preview uses a text checklist. */
+  @container kh-list (width < 40rem) {
+    .kh-home-guide li { padding: 0; border-width: 0; }
+    .kh-home-guide .kh-step-art { display: none; }
+    .kh-home-guide .kh-step-art + div { @apply mt-0 flex items-baseline gap-2; }
+    .kh-home-guide .kh-step-status { @apply mr-0 shrink-0; }
+    .kh-home-guide li > p { margin-top: 0.125rem; padding-inline-start: 1.375rem; }
   }
 
   /* On a short laptop there is room beside the steps for the drawings.
