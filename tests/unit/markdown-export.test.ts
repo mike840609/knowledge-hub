@@ -102,6 +102,27 @@ describe("portable image destinations", () => {
     expect(updated).toContain(`[pic]: ${url} "Photo"`);
     expect(updated).toContain(`![sun](${path} "Photo")<!-- kh-image width=75% align=right -->`);
   });
+  it("keeps GFM cells intact for literal, encoded and shared destinations", () => {
+    const literal = (href: string) => `![Mark \\| gate](<${href}> 'One \\| two')`;
+    const source = [
+      "| Image | Note |", "| - | - |",
+      `| ${literal(url)} | literal |`,
+      `| ![Signal \\| value](&#47;api/assets/${id}) | encoded |`,
+      "| ![Cloud \\| sun][pic] | shared |", "",
+      "[ordinary][pic]", "", `[pic]: ${url} "Rain | shine\ntomorrow"`,
+    ].join("\n");
+    const updated = rewrite(source);
+    expect(updated).toContain(literal(path));
+    const tree = parseMarkdown(updated);
+    const images: unknown[] = [];
+    visit(tree, "tableRow", row => { expect(row.children).toHaveLength(2); });
+    visit(tree, "image", node => { images.push({ alt: node.alt, title: node.title, url: node.url }); });
+    expect(images).toEqual([
+      { alt: "Mark | gate", title: "One | two", url: path },
+      { alt: "Signal | value", title: null, url: path },
+      { alt: "Cloud | sun", title: "Rain | shine\ntomorrow", url: path },
+    ]);
+  });
   it("bounds the text expansion of repeated images that share a long title with an ordinary link", () => {
     const source = `[open][pic] ${"![a][pic] ".repeat(10)}\n\n[pic]: ${url} "${"x".repeat(180)}"`;
     expect(source.length).toBeLessThan(500);

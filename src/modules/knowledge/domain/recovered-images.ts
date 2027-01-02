@@ -6,6 +6,10 @@ import { imageAssetId } from "@/lib/note-images";
 import { ContentTooLargeError } from "@/shared/domain/errors";
 import { parseMarkdown } from "@/shared/markdown/parse";
 
+// A standalone image serializer cannot see its containing GFM table. Escape
+// cell delimiters and encode line breaks from a shared definition's title.
+const inlineImage = { unsafe: [{ character: "|" }, { character: "\n" }, { character: "\r" }] };
+
 export function remapRecoveredImages(markdown: string, replacements: ReadonlyMap<string, string>) {
   if (!replacements.size) return markdown;
   return remapImageDestinations(markdown, id => {
@@ -60,11 +64,15 @@ export function remapImageDestinations(
     // Keep original formatting for ordinary destinations. Encoded URLs and
     // URLs repeated in the label or title need the parser's exact meaning.
     const index = raw.indexOf(target.url);
-    const updated = node.type === "imageReference"
-      ? toMarkdown({ type: "image", alt: node.alt, title: target.title, url }).trimEnd()
-      : index !== -1 && index === raw.lastIndexOf(node.url) && !/[&\\]/.test(raw)
-        ? raw.replace(node.url, url)
-        : toMarkdown({ ...node, url }).trimEnd();
+    let updated: string;
+    // Only "/" and "-" in a canonical asset URL can have backslash escapes.
+    if (node.type !== "imageReference" && index !== -1 && index === raw.lastIndexOf(node.url) && !/&|\\[/-]/.test(raw)) {
+      updated = raw.replace(node.url, url);
+    } else if (node.type === "definition") {
+      updated = toMarkdown({ ...node, url }).trimEnd();
+    } else {
+      updated = toMarkdown({ type: "image", alt: node.alt, title: target.title, url }, inlineImage).trimEnd();
+    }
     append(markdown.slice(cursor, start + bom));
     append(updated);
     cursor = end + bom;
