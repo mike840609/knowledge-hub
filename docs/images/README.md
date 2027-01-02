@@ -1,5 +1,26 @@
 # README screenshot provenance
 
+## January 2027 full editor walkthrough
+
+On 2027-01-02, Playwright captured the full editor in Chromium using a local production build of [8a3edde9](https://github.com/mike840609/knowledge-hub/commit/8a3edde991f4fbfb34aad160afa4ebf55281873a). The workspace API created a fictional **Field notes** folder with **Tide chart**, **Harbor steps**, **Salt marsh walk** and **Lighthouse loop** on a disposable test database. The 1200 × 450 coastal illustration came from an original vector drawing of a lighthouse and a red gate.
+
+The [19-second silent walkthrough](2027-01-02-full-editor/full-editor.mp4) is a 1360 × 850 H.264 recording of the block editor. It shows a file dropped above **At the fork**, resized to 75% and centered. The writer places the caret before “gate”, switches to Markdown, edits the phrase to `**red gate**` and returns to the rendered editor with the caret at the end of that phrase. The recording adds a pointer, click halo and drag thumbnail for visibility. It was trimmed and sped up.
+
+Fresh browser sessions captured the saved note after autosave, without the recording overlays.
+
+| Capture | Viewport and content |
+| --- | --- |
+| [Desktop](../../public/sample-wiki/tour/full-editor-desktop.png) | 1360 × 850, English manuscript and interface |
+| [Desktop with Traditional Chinese text](2027-01-02-full-editor/full-editor-desktop.zh-TW.png) | 1360 × 850, translated manuscript in the English interface |
+| [Phone](../../public/sample-wiki/tour/full-editor-phone.png) | 390 × 844, English manuscript with a browser-emulated phone viewport |
+
+The [public screenshot tour](../../public/sample-wiki/tour.html) pairs these new **Images** and **Mobile** views with the December screenshots below. We captured both versions with the default **Overview** selection in Chromium, served from local static files with JavaScript disabled. The original page is from [71c127dc](https://github.com/mike840609/knowledge-hub/commit/71c127dc6f8697b4ca02da065107b1e423f9178e).
+
+| Tour viewport | Before | After |
+| --- | --- | --- |
+| 1440 × 900 desktop | [Full page](2027-01-02-full-editor/before-desktop.png) | [Full page](2027-01-02-full-editor/after-desktop.png) |
+| 390 × 844 emulated phone | [Full page](2027-01-02-full-editor/before-phone.png) | [Full page](2027-01-02-full-editor/after-phone.png) |
+
 ## December 2026 product tour
 
 The three README illustrations use lossless WebP for all six theme and viewport variants. The full-size note captures remain PNGs.
