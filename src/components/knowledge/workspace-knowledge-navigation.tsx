@@ -38,6 +38,9 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
   const lastSourceId = useRef<string | undefined>(undefined);
 
   const active = useContext(DocumentTopbarContext)?.document;
+  const currentDocument = active?.pathname === pathname && active.target.revision === "CURRENT"
+    ? { documentId: active.target.documentId, title: active.title }
+    : undefined;
   const shortId = shortDocumentId(pathname);
   const prefix = pathname.startsWith("/knowledge/") ? "/knowledge/" : `/w/${workspaceId}/knowledge/`;
   // The short route deliberately omits the source. Use only the matching,
@@ -128,7 +131,7 @@ function WorkspaceKnowledge({ userId, workspaceId, sources, target, onClick }: W
       )}
       <FolderNameDialogHost workspaceId={workspaceId} />
       <MoveDialogHost userId={userId} workspaceId={workspaceId} collections={trees.collections} ensureTree={trees.ensure} retryTree={trees.retry} treeStates={trees.states} />
-      <ShareLinkDialogHost />
+      <ShareLinkDialogHost currentDocument={currentDocument} />
     </>
   );
 }

@@ -3,6 +3,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkspaceKnowledgeNavigation } from "@/components/knowledge/workspace-knowledge-navigation";
+import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "@/components/knowledge/document-flush";
+import { DocumentTopbarContext, type DocumentTopbarState } from "@/components/shell/document-topbar-context";
 import { WorkspaceAuthorizationContext } from "@/components/shell/use-workspace-authorization";
 import { ToastProvider } from "@/components/ui/toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -56,7 +58,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(headers: SourceView[] | null = sources, target: HTMLElement = desktop, workspaceId = "w", overrides: Partial<WorkspaceAccessView["actions"]> = {}) {
+async function render(headers: SourceView[] | null = sources, target: HTMLElement = desktop, workspaceId = "w", overrides: Partial<WorkspaceAccessView["actions"]> = {}, reading: DocumentTopbarState | null = null) {
   const workspace = { id: workspaceId, name: "Workspace", type: "PERSONAL" as const, lifecycleState: "ACTIVE" as const };
   await act(async () => root.render(
     <WorkspaceAuthorizationContext.Provider value={{
@@ -67,7 +69,9 @@ async function render(headers: SourceView[] | null = sources, target: HTMLElemen
     }}>
       <ToastProvider>
         <TooltipProvider>
-          <WorkspaceKnowledgeNavigation workspaceId={workspaceId} sources={headers} target={target} />
+          <DocumentTopbarContext.Provider value={{ document: reading, setDocument: () => {} }}>
+            <WorkspaceKnowledgeNavigation workspaceId={workspaceId} sources={headers} target={target} />
+          </DocumentTopbarContext.Provider>
         </TooltipProvider>
       </ToastProvider>
     </WorkspaceAuthorizationContext.Provider>,
@@ -113,6 +117,63 @@ function knowledgeHeading() {
   expect(heading).toBeDefined();
   return heading!;
 }
+
+const notePath = "/w/w/knowledge/notes/doc";
+const readNote = (title: string, revision: "CURRENT" | "HISTORICAL" = "CURRENT") => render(sources, desktop, "w", { canWrite: true }, {
+  pathname: notePath, title, visible: false, onDetailsClick: () => {},
+  target: { documentId: "doc", sourceId: "notes", label: title, ownership: "HUB_MANAGED", status: "ACTIVE", sourceStatus: "ACTIVE", revision },
+});
+
+async function shareRow(label: string) {
+  await act(async () => desktop.querySelector<HTMLButtonElement>(`button[aria-label="Actions for ${label}"]`)!.click());
+  await act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(item => item.textContent === "Share link…")!.click());
+  await act(async () => { await vi.dynamicImportSettled(); });
+}
+
+const shareTitle = () => document.querySelector('[role="dialog"] h2')?.textContent;
+
+it("shares the open note under its current title while the sidebar still shows the last saved name", async () => {
+  navigation.pathname = notePath;
+  const links = "/api/documents/doc/share-links";
+  const requests = mockTrees(url => url === links
+    ? Response.json({ links: [], link: { id: "new", path: "/s/new", active: true, audience: "LINK", createdAt: "2026-11-01T00:00:00Z" } })
+    : Response.json({ tree: [documentItem("doc", "Old name")] }));
+  await readNote("Renamed note");
+  await shareRow("Old name");
+  expect(shareTitle()).toBe("Share link for Renamed note");
+
+  // A newer editor snapshot can arrive after the menu opened. It changes only the name.
+  await readNote("Final name");
+  expect(shareTitle()).toBe("Share link for Final name");
+  let finish!: () => void;
+  const saving = new Promise<void>(resolve => { finish = resolve; });
+  const editor = (event: Event) => {
+    const request = (event as CustomEvent<DocumentFlushRequest>).detail;
+    if (request.documentId === "doc") request.wait(saving);
+  };
+  window.addEventListener(DOCUMENT_FLUSH_EVENT, editor);
+  try {
+    await act(async () => { document.querySelector<HTMLFormElement>('[role="dialog"] form')!.requestSubmit(); });
+    expect(requests.filter(url => url === links)).toHaveLength(1);
+    await act(async () => { finish(); });
+    expect(requests.filter(url => url === links)).toHaveLength(2);
+    expect(shareTitle()).toBe("Share link for Final name");
+  } finally { window.removeEventListener(DOCUMENT_FLUSH_EVENT, editor); }
+});
+
+it.each([
+  [notePath, "CURRENT", "Other note"],
+  [notePath, "HISTORICAL", "Saved name"],
+  ["/w/w/home", "CURRENT", "Saved name"],
+] as const)("keeps the row name for %s with a %s view when sharing %s", async (pathname, revision, label) => {
+  navigation.pathname = pathname;
+  mockTrees(url => Response.json(url.endsWith("/share-links") ? { links: [] } : {
+    tree: [documentItem("doc", "Saved name"), documentItem("other", "Other note")],
+  }));
+  await readNote("Unrelated title", revision);
+  await shareRow(label);
+  expect(shareTitle()).toBe(`Share link for ${label}`);
+});
 
 it("keeps the Knowledge heading while source headers fail and recover", async () => {
   navigation.pathname = "/w/w/graph";

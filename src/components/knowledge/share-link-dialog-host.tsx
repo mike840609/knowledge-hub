@@ -19,7 +19,7 @@ function parseTarget(detail: Partial<{ documentId: unknown; folderNodeId: unknow
  * document header — opens it through requestShare(), the same way they ask
  * for the details panel.
  */
-export function ShareLinkDialogHost() {
+export function ShareLinkDialogHost({ currentDocument }: { currentDocument?: { documentId: string; title: string } }) {
   const [target, setTarget] = useState<ShareTarget | null>();
   useEffect(() => {
     const open = (event: Event) => {
@@ -30,9 +30,14 @@ export function ShareLinkDialogHost() {
     return () => window.removeEventListener(SHARE_REQUEST_EVENT, open);
   }, []);
   if (target === undefined) return null;
+  // A sidebar row keeps the previous title until autosave finishes. Follow the open editor's
+  // title while the dialog is up, without changing which document the request selected.
+  const shown = target && "documentId" in target && currentDocument?.documentId === target.documentId
+    ? { ...target, name: currentDocument.title }
+    : target;
   return (
     <ShareLinkDialog
-      target={target}
+      target={shown}
       onRetarget={setTarget}
       onOpenChange={(next) => {
         if (!next) setTarget(null);
