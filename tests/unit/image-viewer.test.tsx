@@ -53,8 +53,8 @@ const article = [
 
 describe("the pictures of an article", () => {
   it("stay open, and get the focus back, when the page around the document draws itself again", async () => {
-    // A peek does so as soon as its title scrolls out of view.
-    const page = () => <MarkdownRenderer markdown={article} links={{}} />;
+    // A peek does so as soon as its title scrolls out of view, and a page that is read again sends all of these anew.
+    const page = () => <MarkdownRenderer markdown={article} links={{}} sharedImages={{ token: "Token" }} imageSizes={{}} />;
     await render(page());
     const two = enlarge("Two");
     await click(two);

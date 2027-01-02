@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { useCallback, type AnchorHTMLAttributes, type ComponentProps, type ComponentType, type DetailedHTMLProps, type ReactNode } from "react";
+import { type AnchorHTMLAttributes, type ComponentProps, type ComponentType, type DetailedHTMLProps, type ReactNode } from "react";
 import { ReaderParagraphs, type ParagraphRun } from "./reader-paragraphs";
 import { MarkdownTable } from "./markdown-table";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
@@ -19,13 +19,13 @@ import { imageRowSize, remarkImageRow, ROW_PROPERTY } from "@/shared/markdown/im
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import type { ImageSizes } from "@/lib/image-sizes";
-import { imageAssetId, imageSource, type SharedImages } from "@/lib/note-images";
+import type { SharedImages } from "@/lib/note-images";
 import { MarkdownQuote } from "./markdown-callout";
 import { MarkdownDetails, MarkdownKbd, MarkdownMark, MarkdownSummary } from "./markdown-html";
 import { ScrollablePre } from "./scrollable-pre";
 import { DocumentPreviewLink } from "./document-preview-link";
 import { ARTICLE } from "./article-images";
-import { LinkedImageScope, MarkdownImage } from "./markdown-image";
+import { ImageSources, LinkedImageScope, MarkdownImage } from "./markdown-image";
 import { MARKDOWN_PROSE } from "./markdown-prose";
 import type { RenderedLinks } from "./rendered-links";
 import { remarkKnowledgeLinks, WIKILINK_ANCHOR, WIKILINK_FRAGMENT, WIKILINK_TARGET } from "./remark-knowledge-links";
@@ -34,6 +34,13 @@ import { isWrittenAddress, WRITTEN_ADDRESS_CLASS } from "./written-address";
 /** At module scope, so a client re-render keeps each table (its sideways scroll, its focus); and without react-markdown's
  * `node`, so the hast subtree is not serialised into the RSC payload. */
 const ReaderTable = ({ children, id }: { children?: ReactNode; id?: string }) => <MarkdownTable id={id}>{children}</MarkdownTable>;
+
+/** At module scope too. A new component with every render would take the open viewer and the focus away from a picture whenever
+ * the page around it is drawn again, as a peek is when its title scrolls away. What differs between pages is in `ImageSources`. */
+const ReaderImage = ({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
+  <MarkdownImage src={typeof src === "string" ? src : undefined} alt={alt} title={title}
+    layout={parseImageLayout(node?.properties["data-kh-layout"])} row={imageRowSize(Number(node?.properties[ROW_PROPERTY]))} />
+);
 
 // React can stream a long list of siblings as one insertion script per block.
 // Group the finished tree (including its inter-block whitespace) so the reader
@@ -314,16 +321,9 @@ export function MarkdownBase({
   afterTitle?: ReactNode;
 }) {
   const titleLine = afterTitle && markdownOpensWithHeading(markdown) ? markdown.slice(0, markdown.search(/\S/)).split("\n").length : 0;
-  // One component while the page shows this document. A new one with every render would take the open viewer and the
-  // focus away from a picture whenever the page around it is drawn again, as a peek is when its title scrolls away.
-  const picture = useCallback(({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
-    <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-      alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])}
-      size={typeof src === "string" ? imageSizes?.[imageAssetId(src) ?? ""] : undefined}
-      row={imageRowSize(Number(node?.properties[ROW_PROPERTY]))} />
-  ), [fragmentLinksOnly, sharedImages, imageSizes]);
   return (
     <div className={`${ARTICLE} ${MARKDOWN_PROSE}`} lang={contentLanguage(markdown)}>
+      <ImageSources none={fragmentLinksOnly} shared={sharedImages} sizes={imageSizes}>
       <ReactMarkdown
         // Record review paths after removing block metadata, as the server does in projectReviewBlocks.
         remarkPlugins={[remarkGfm, remarkBlockLinks, remarkImageLayout, remarkImageRow, remarkReviewPaths, remarkHeadingIds, remarkKnowledgeLinks, remarkKnownHtml, ...remarkPlugins]}
@@ -342,7 +342,7 @@ export function MarkdownBase({
           // schemes render a safe blocked placeholder and never reach <img>.
           // Links (MarkdownLink above) are unaffected by design: clicking a
           // link is explicit user action, <img> fetches automatically.
-          img: picture,
+          img: ReaderImage,
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.
           input: ({ node, type = "text", checked, ...props }: ComponentProps<"input"> & ExtraProps) => {
@@ -364,6 +364,7 @@ export function MarkdownBase({
       >
         {markdown}
       </ReactMarkdown>
+      </ImageSources>
     </div>
   );
 }

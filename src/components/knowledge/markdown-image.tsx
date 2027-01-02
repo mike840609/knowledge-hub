@@ -2,12 +2,28 @@
 
 import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { ImageOff } from "lucide-react";
-import { inlineImageAttributes, type ImageSize } from "@/lib/image-sizes";
+import { inlineImageAttributes, type ImageSizes } from "@/lib/image-sizes";
+import { imageAssetId, imageSource, type SharedImages } from "@/lib/note-images";
 import { imageLayoutStyle, imageLayoutValue, type ImageLayout } from "@/shared/markdown/image-layout";
 import type { ImageRowSize } from "@/shared/markdown/image-row";
 import { articleImages, enlarges, type ArticleImages } from "./article-images";
 import { ImageViewer } from "./image-viewer";
 import { isAllowedMarkdownImageSrc } from "./markdown-image-policy";
+
+type Sources = {
+  /** This page fetches no image at all. */
+  none?: boolean;
+  /** The share link that the images are read through. */
+  shared?: SharedImages;
+  /** The uploads this page can offer in a size that fits. */
+  sizes?: ImageSizes;
+};
+const ImageSourcesContext = createContext<Sources>({});
+
+/** Where the images of a document come from. They take it from here, so that a page which sends it anew changes them and does not replace them. */
+export function ImageSources({ children, none, shared, sizes }: Sources & { children: ReactNode }) {
+  return <ImageSourcesContext.Provider value={{ none, shared, sizes }}>{children}</ImageSourcesContext.Provider>;
+}
 
 const ImageLinkContext = createContext(false);
 
@@ -22,12 +38,12 @@ function showOriginal({ currentTarget: image }: MouseEvent<HTMLImageElement>) {
   image.removeAttribute("sizes");
 }
 
-export function MarkdownImage({ src, alt, title, layout, size, row }: {
+export function MarkdownImage({ src: address, alt, title, layout, row }: {
+  /** As the document writes it. */
   src?: string;
   alt?: string;
   title?: string;
   layout?: ImageLayout | null;
-  size?: ImageSize;
   /** How many pictures stand side by side with this one, itself included. */
   row?: ImageRowSize | null;
 }) {
@@ -35,6 +51,9 @@ export function MarkdownImage({ src, alt, title, layout, size, row }: {
   /** The article's pictures as they were when this one was enlarged. */
   const [viewing, setViewing] = useState<ArticleImages | null>(null);
   const linked = useContext(ImageLinkContext);
+  const { none, shared, sizes } = useContext(ImageSourcesContext);
+  const src = address && !none ? imageSource(address, shared) : undefined;
+  const size = address ? sizes?.[imageAssetId(address) ?? ""] : undefined;
   // Issue #20: default-deny remote images. Blocked URLs render a "blocked"
   // placeholder and are never passed to <img>, so the browser issues no
   // request for them. Same-origin absolute URLs need the runtime origin.

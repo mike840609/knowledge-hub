@@ -2,7 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { LinkedImageScope, MarkdownImage } from "@/components/knowledge/markdown-image";
+import { ImageSources, LinkedImageScope, MarkdownImage } from "@/components/knowledge/markdown-image";
 import { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -47,7 +47,7 @@ it("follows the width the author gave the image", async () => {
   expect(half.getAttribute("sizes")).toBe("auto, (min-width: 860px) 406px, calc(50vw - 24px)");
   expect(half.style.width).toBe("100%");
   // A linked image is its own box: `fit-content` would measure the loaded size instead of the image.
-  const linked = await render(<LinkedImageScope><MarkdownImage src={src} size={size} layout={{ width: null, align: "center" }} /></LinkedImageScope>);
+  const linked = await render(<ImageSources sizes={sizes}><LinkedImageScope><MarkdownImage src={src} layout={{ width: null, align: "center" }} /></LinkedImageScope></ImageSources>);
   expect(linked.style.width).toBe("");
   expect([linked.style.display, linked.style.marginLeft, linked.getAttribute("width")]).toEqual(["block", "auto", "2560"]);
   const unknown = await render(<LinkedImageScope><MarkdownImage src={src} layout={{ width: null, align: "center" }} /></LinkedImageScope>);
@@ -67,7 +67,7 @@ it("asks for the share of a row that each of its pictures has, and keeps that ou
 });
 
 it("hands the browser's own image menu the original", async () => {
-  const image = await render(<MarkdownImage src={src} alt="Photo" size={size} />);
+  const image = await render(<ImageSources sizes={sizes}><MarkdownImage src={src} alt="Photo" /></ImageSources>);
   await act(async () => image.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   expect([image.hasAttribute("srcset"), image.hasAttribute("sizes")]).toEqual([false, false]);
   // Its box stays: only what fills it changes.
@@ -75,7 +75,7 @@ it("hands the browser's own image menu the original", async () => {
 });
 
 it("enlarges the original, whatever size the page loaded", async () => {
-  await render(<MarkdownImage src={src} alt="Photo" size={size} />);
+  await render(<ImageSources sizes={sizes}><MarkdownImage src={src} alt="Photo" /></ImageSources>);
   await act(async () => container.querySelector("button")!.click());
   const enlarged = document.querySelector<HTMLImageElement>('[role="dialog"] img')!;
   expect([enlarged.getAttribute("src"), enlarged.hasAttribute("srcset")]).toEqual([src, false]);
