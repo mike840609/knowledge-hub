@@ -6,7 +6,7 @@
 
 ## 第一次貢獻
 
-1. 先看[新手入口](https://github.com/mike840609/knowledge-hub/issues/488)，從[開放中的入門任務](https://github.com/mike840609/knowledge-hub/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)挑一項。確認留言和相關 PR 後，在 Issue 留下你的做法，方便其他人協調。
+1. 從[開放中的入門任務](https://github.com/mike840609/knowledge-hub/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)找可認領的工作。範例包括[示範搬移後仍能辨識同一篇範例筆記](https://github.com/mike840609/knowledge-hub/issues/618)與[測試截圖導覽的鍵盤操作](https://github.com/mike840609/knowledge-hub/issues/619)。確認 Issue 狀態、留言和相關 PR 後，再留言說明做法。清單若暫時空白，也歡迎提交小幅文件修正。
 2. Fork 專案，將自己的 fork 複製到本機，從上游最新的 `main` 建立分支。如果需要執行應用程式，請參閱[入門指南](docs/getting-started.zh-TW.md)。
 3. 一次處理一個小改動。修改文件時請預覽中英文兩版。修改程式碼時先執行 Issue 提到的測試，再依下方說明驗證。
 4. 向 `mike840609/knowledge-hub:main` 開 PR，連結對應 Issue 並說明驗證結果。範例和截圖請使用虛構資料。
@@ -18,7 +18,7 @@
 請在 [GitHub Issues](https://github.com/mike840609/knowledge-hub/issues) 說明：
 
 - 問題或使用情境，以及預期與實際行為。
-- 重現步驟、Node.js／瀏覽器版本、作業系統及個人或 Team 模式。
+- 重現步驟、作業系統、瀏覽器版本、安裝方式（單人 Compose、本機開發或代管）與應用程式版本或 commit。直接執行時也請附上 Node.js 版本。
 - 必要的錯誤訊息與截圖；移除密碼、token、個人資訊及非公開內容。
 
 安全性漏洞請依 [SECURITY.md](SECURITY.md) 私下回報。較大的功能或資料模型變更，建議先開 issue 討論需求與相容性。

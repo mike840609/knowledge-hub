@@ -15,8 +15,8 @@ Knowledge Hub 目前持續開發，尚未承諾獨立的長期維護版本。安
 
 ## 部署注意事項
 
-- Local identity、範例資料庫憑證與 production Local identity override 僅供開發或測試。
-- 正式部署需使用可信任的 SSO session reader、HTTPS、獨立資料庫憑證與備份機制。
-- Workspace membership／capability 必須由伺服器驗證；使用者組織屬性或知道文件 ID 不直接授予權限。
-- 匿名唯讀分享連結允許持有者閱讀該文件的已存版本；請將連結視為分享憑證，必要時撤銷。
+- **Local 僅供私人使用。** 除開發與測試外，正式環境的 Local 覆寫僅適用於[單人 Compose](docs/deployment.zh-TW.md#docker-compose) 及[限制存取的私人單人 Vercel 站台](docs/operations/vercel-layerbase.zh-TW.md)。站台密碼驗證會忽略使用者名稱。知道密碼的人都會取得相同身分與擁有者權限。Compose 請維持本機綁定，個人遠端存取可使用 SSH 通道。
+- **多人服務須逐一驗證身分。** 請選用 Google 登入或可信任的公司 SSO session reader，移除 Local 覆寫與站台密碼。使用 HTTPS、獨立的資料庫憑證、加密備份及演練過的復原流程。請勿在正式環境使用範例憑證或測試設定。
+- **保護 My Space。** 應用程式只支援個人空間，舊 Team 空間已無法存取。伺服器須逐次驗證存取及操作權限，不能憑組織屬性或文件 ID 授權。
+- **確認每個分享連結的對象與範圍。** 任何持有有效公開連結的人都能讀取已存內容及引用的圖片。分享資料夾或來源會開放所選筆記以外的內容。限制讀者時請指定收件人，並撤銷不再使用的連結。分享路徑、健康檢查、範例檔案、CLI 下載和特定 Agent API 豁免站台密碼。分享及 Agent 憑證有[各自的驗證規則](docs/operations/vercel-layerbase.zh-TW.md)。
 - 日誌、截圖與回報中的 token、身分資料及私人 Markdown 內容應先移除。

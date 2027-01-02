@@ -10,7 +10,7 @@ Links lead to each project's own documentation. These are typical workflows. Che
 
 | Tool | Where the content lives | Markdown and other sources | Agents and collaboration |
 | --- | --- | --- | --- |
-| [Knowledge Hub](deployment.md) | Self-hosted web app with MariaDB | Browser notes, agent documents and manually refreshed Markdown folders. Download Markdown or a My Space ZIP. | Claude Code and OpenCode workflows, passage discussions and replies. [Access and limits](task-export-setup.md) |
+| [Knowledge Hub](deployment.md) | Self-hosted web app with MariaDB | Browser notes, agent documents and manually refreshed Markdown folders. Download Markdown or a My Space ZIP. | Codex, Claude Code and OpenCode workflows, passage discussions and replies. [Access and limits](task-export-setup.md) |
 | [Notion](https://www.notion.com/help/export-your-content) | Hosted workspace | Pages and databases. Export Markdown and CSV for a snapshot. | [Notion MCP](https://developers.notion.com/docs/mcp), shared editing and comments. |
 | [Obsidian](https://help.obsidian.md/) | Local vault on your device | Edit Markdown files directly. Plugins may add their own syntax. | Local tools can work on vault files. Sharing depends on your sync or publishing setup. |
 | [Outline](https://github.com/outline/outline) | Hosted or [self-hosted](https://docs.getoutline.com/s/hosting/) team wiki | Collections and documents with Markdown import and export. | Team editing and comments. Check the [API](https://www.getoutline.com/developers) for your integration. |
@@ -22,8 +22,8 @@ If you rely on live co-editing, relational databases, offline-first editing or w
 ## Try one workflow
 
 - **Personal second brain** — Create two notes, link them with `[[Title]]`, then follow the backlink or inspect the local graph.
-- **Engineering proposals** — Send a draft with [`/hub-push`](task-export-setup.md), discuss a passage, then bring the feedback back to the agent.
-- **Team handbook** — Configure [identity and workspace roles](configuration.md) before inviting readers. The single-operator deployment is for one trusted user.
+- **Engineering proposals** — [Send a draft](task-export-setup.md) with `$hub-push` in Codex or `/hub-push` in Claude Code or OpenCode. Discuss a passage, then bring the feedback back to the agent.
+- **Shared handbook** — Each user has a personal My Space. On a [deployment with individual sign-in](deployment.md), the owner can send a share link to named readers or allow anyone with the link to read it. Choose a note, folder or source carefully. A link to a selected note in a shared folder still grants access to the folder. Legacy Team workspaces are inaccessible. Keep single-operator Compose private, since every username uses the same identity.
 - **Project decisions** — Record context, options and the decision in a browser note. Link the proposal and compare saved revisions when the decision changes.
 - **Local Markdown collection** — Try the [sample wiki](getting-started.md), then preview a copy of your folder. Apply a second preview after editing a file locally.
 
