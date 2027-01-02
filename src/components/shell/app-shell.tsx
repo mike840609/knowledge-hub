@@ -29,6 +29,7 @@ import { Topbar } from "./topbar";
 import { NotificationReadsProvider } from "./notification-reads";
 import { useInboxUnread } from "./use-inbox-unread";
 import { UserMenu } from "./user-menu";
+import { useDeletedSession } from "./deleted-session";
 import { isBoolean, readStored, removeStored, usePersistedJson } from "./use-persisted-state";
 import { WorkspaceAuthorizationContext, useWorkspaceAuthorizationRefresh } from "./use-workspace-authorization";
 
@@ -60,6 +61,7 @@ function WorkspaceSidebarContent({
       </div>
       <div className="shrink-0 border-t border-kh-border p-2">
         <UserMenu
+          identityId={model.workspace.type === "PERSONAL" ? model.identityId : undefined}
           identityName={model.identityName}
           identityEmpId={model.identityEmpId}
           canSignOut={model.canSignOut}
@@ -80,6 +82,7 @@ type ShellProps = {
 
 export function AppShell(props: ShellProps) {
   const { workspace, identityEmpId } = props.model;
+  useDeletedSession(props.model.canSignOut ? props.model.identityId : undefined, workspace.type === "PERSONAL" ? workspace.id : undefined);
   return (
     <NotificationReadsProvider key={JSON.stringify([workspace.id, identityEmpId])}>
       <NotePrefetchProvider><ShellContent {...props} /></NotePrefetchProvider>

@@ -1,3 +1,4 @@
+import { redirectExpiredSession } from "@/server/private-page";
 import { redirectPersonalBookmark } from "@/server/personal-routes";
 import type { ReactNode } from "react";
 import type { Metadata } from "next";
@@ -22,10 +23,10 @@ export default async function WorkspaceLayout({
   const [model, sources] = await Promise.all([
     getWorkspaceShellModel(workspaceId),
     getWorkspaceKnowledgeSources(workspaceId),
-  ]);
+  ]).catch(redirectExpiredSession);
   if (!model) {
     // A share's Hub reader URL copied from another person's Workspace opens in the caller's own; every other foreign path is a 404.
-    const { personalWorkspace } = await applicationServices().establishTrustedCaller();
+    const { personalWorkspace } = await applicationServices().establishTrustedCaller().catch(redirectExpiredSession);
     const own = foreignHubShareRedirect((await headers()).get(REQUEST_PATH_HEADER), personalWorkspace.id);
     if (own && personalWorkspace.id !== workspaceId) redirect(own);
     notFound();

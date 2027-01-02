@@ -1,3 +1,4 @@
+import { HISTORY_ACTOR_ID } from "@/modules/identity/domain/user-identity";
 import type { Pool } from "mariadb";
 import { databaseConfig } from "@/infrastructure/database/mariadb/config";
 import { createDatabasePool } from "@/infrastructure/database/mariadb/pool";
@@ -24,7 +25,7 @@ export type PersonalBackfillResult = {
 };
 
 export async function backfillPersonalWorkspaces(pool: Pool): Promise<PersonalBackfillResult> {
-  const userRows = await pool.query<{ id: unknown }[]>("SELECT id FROM users ORDER BY id");
+  const userRows = await pool.query<{ id: unknown }[]>("SELECT id FROM users WHERE id <> ? ORDER BY id", [HISTORY_ACTOR_ID]);
   const userIds = userRows.map((row) => String(row.id));
 
   let provisioned = 0;

@@ -1,3 +1,4 @@
+import { redirectExpiredSession } from "@/server/private-page";
 import PersonalHomePage from "@/app/w/[workspaceId]/home/page";
 import { redirect } from "next/navigation";
 import { applicationServices } from "@/server/composition";
@@ -9,7 +10,7 @@ export const metadata = { title: { absolute: "Home · Knowledge Hub" } };
 export const dynamic = "force-dynamic";
 export default async function HomePage({ searchParams }: { searchParams: Promise<{ returnTo?: string | string[]; includeArchived?: string | string[] }> }) {
   const services = applicationServices();
-  const { personalWorkspace } = await services.establishTrustedCaller();
+  const { personalWorkspace } = await services.establishTrustedCaller().catch(redirectExpiredSession);
   const { returnTo, includeArchived } = await searchParams;
   // Only a shared page (to comment, signed in) or its opening route may continue a login; each
   // rechecks link validity, and the opening route document access.

@@ -1,3 +1,4 @@
+import { redirectExpiredSession } from "@/server/private-page";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isSharedReturn } from "@/lib/auth-paths";
@@ -40,7 +41,7 @@ export default async function OpenSharedDocument({ params, searchParams }: OpenS
   const services = applicationServices();
   // One read judges the link, the requested document and the landing fallback together.
   let target = await sharedOpenTarget(token, requested);
-  const { caller, personalWorkspace } = await services.establishTrustedCaller();
+  const { caller, personalWorkspace } = await services.establishTrustedCaller().catch(redirectExpiredSession);
   target ??= await sharedOpenTarget(token, requested, caller.identity.id);
   if (!target) notFound();
   // The discussion belongs to the document it was read on; the landing document that stands in for one no longer reachable has it not.

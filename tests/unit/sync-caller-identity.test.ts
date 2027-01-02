@@ -35,7 +35,7 @@ function bootstrap(upsertIdentity: () => Promise<void>, stored: UserIdentity | n
         return result;
       },
     },
-    usesDirectIdentity: true,
+    providerKind: "local",
   } as unknown as TrustedCallerDependencies;
   return { dependencies, order, findById };
 }

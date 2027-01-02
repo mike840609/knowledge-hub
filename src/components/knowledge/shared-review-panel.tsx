@@ -7,6 +7,7 @@ import { LogIn, RefreshCw, MessageSquare, MessageSquarePlus, X } from "lucide-re
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { reviewRequest } from "./review-request";
+import { useDeletedSession } from "@/components/shell/deleted-session";
 import { ReviewFilterMenu, ReviewNextButtons, ReviewThreadList, reviewDraftKey, reviewShows, type ReviewFilter, type ReviewShow } from "./review-thread-list";
 import { CommentShortcutTip, ReviewComposer, ReviewSelectionBubble, useReviewSelection } from "./review-composer";
 import { ReviewPanelShell } from "./review-panel-shell";
@@ -28,10 +29,11 @@ type DiscussionResult = { threads: ReviewThreadView[]; revisionId: string; write
  * the window over the tree as the folder page's own bar does, with `brand` holding the tree, brand and breadcrumb.
  */
 export function SharedReviewPanel({ token, documentId, revisionId, markdown, signInHref, brand, actions, wide = false, named = false, children }: { /** A NAMED share (read in the Hub only): its discussion links are the `/open` form. */ named?: boolean; token: string; documentId?: string; revisionId: string; markdown: string; signInHref: string; brand?: ReactNode; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
-  // A document link's page keeps the keys it always had, so a reader's stored drafts and dismissals still match.
+  // A folder link can open several documents. Keep their drafts and dismissals separate.
   const kept = documentId ? `${token}:${documentId}` : token;
   const scope = useMemo(() => (documentId ? { token, documentId } : { token }), [token, documentId]);
   const [result, setResult] = useState<DiscussionResult>();
+  useDeletedSession(result?.callerUserId);
   const [error, setError] = useState<string>();
   const [activeThreadId, setActiveThreadId] = useState<string>();
   const entryRef = useRef<HTMLButtonElement>(null);
@@ -136,12 +138,13 @@ export function SharedReviewPanel({ token, documentId, revisionId, markdown, sig
     return () => document.removeEventListener("review-focus-thread", activate);
   }, []);
   // An unsent new comment is kept with its passage, so a reload brings both back (spec amendment 2026-10-21).
-  const draftKey = reviewDraftKey("new", kept);
+  const draftKey = reviewDraftKey("new", kept, result?.callerUserId);
   const anchorKey = `${draftKey}:anchor`;
   // The passage an anonymous reader chose before leaving to sign in, with the revision it was chosen
   // in. Only what this tab shows itself on return: the comment is still the signed-in reader's write,
   // judged by the service as any other.
-  const signInKey = `${draftKey}:sign-in`;
+  // A pre-login passage has no author yet. Only this selection crosses the sign-in boundary.
+  const signInKey = `${reviewDraftKey("new", kept)}:sign-in`;
   const [restored, setRestored] = useState(false);
   const discardDraft = useCallback(() => { removeStored("session", draftKey); removeStored("session", anchorKey); setRestored(false); }, [draftKey, anchorKey]);
   useEffect(() => { if (selection.chosen) writeStored("session", anchorKey, JSON.stringify(selection.chosen)); }, [selection.chosen, anchorKey]);
@@ -177,7 +180,7 @@ export function SharedReviewPanel({ token, documentId, revisionId, markdown, sig
   const linkTo = useCallback((threadId: string) => new URL(shareDiscussionLink(token, threadId, { documentId, named }), window.location.origin).href, [token, documentId, named]);
   // Only a signed-in reader who may write is offered `@`: the candidate route refuses anyone else.
   const mentionScope = result?.writesEnabled && !anonymous ? scope : undefined;
-  const composer = selection.chosen && <ReviewComposer anchor={selection.chosen} signInHref={signInHref} draftKey={draftKey} restored={restored} mentionScope={mentionScope} onCancel={() => { discardDraft(); selection.clear(); }} onSubmit={async (body, idempotencyKey, mentions) => {
+  const composer = selection.chosen && <ReviewComposer key={draftKey} anchor={selection.chosen} signInHref={signInHref} draftKey={draftKey} restored={restored} mentionScope={mentionScope} onCancel={() => { discardDraft(); selection.clear(); }} onSubmit={async (body, idempotencyKey, mentions) => {
     const created = await reviewRequest<{ id: string }>("/api/share-review/threads", { ...scope, expectedRevisionId: revisionId, anchor: selection.chosen, body, idempotencyKey, ...(mentions.length ? { mentions } : {}) });
     discardDraft(); selection.clear(); setFilter(current => current === "RESOLVED" ? "OPEN" : current); setShow(current => current === "MENTIONS" ? "ANYONE" : current); setActiveThreadId(created.id); await load();
   }} />;
@@ -264,7 +267,7 @@ export function SharedReviewPanel({ token, documentId, revisionId, markdown, sig
       </div>}
       </div>
       {!draft && composer}
-      {result && <ReviewThreadList linkTo={linkTo} draft={draft} filter={filter} onFilterChange={setFilter} show={show} onShowChange={setShow} railMarkdown={revisionChanged ? undefined : markdown} activeThreadId={activeThreadId} onActivate={setActiveThreadId} focusAnchor={revisionChanged ? undefined : anchor => { const root = document.querySelector<HTMLElement>("[data-review-document]"); if (root) focusReviewAnchor(root, markdown, anchor); }} threads={result.threads} writesEnabled={result.writesEnabled} signInHref={anonymous ? signInHref : undefined} reauthHref={anonymous ? undefined : signInHref}
+      {result && <ReviewThreadList draftUserId={result.callerUserId} linkTo={linkTo} draft={draft} filter={filter} onFilterChange={setFilter} show={show} onShowChange={setShow} railMarkdown={revisionChanged ? undefined : markdown} activeThreadId={activeThreadId} onActivate={setActiveThreadId} focusAnchor={revisionChanged ? undefined : anchor => { const root = document.querySelector<HTMLElement>("[data-review-document]"); if (root) focusReviewAnchor(root, markdown, anchor); }} threads={result.threads} writesEnabled={result.writesEnabled} signInHref={anonymous ? signInHref : undefined} reauthHref={anonymous ? undefined : signInHref}
         follow={anonymous ? undefined : async (threadId, next) => { await reviewRequest(`/api/share-review/threads/${threadId}/follow`, { ...scope, following: next }); await load(); }} mentionScope={mentionScope} reply={async (threadId, body, idempotencyKey, mentions) => { await reviewRequest(`/api/share-review/threads/${threadId}/replies`, { ...scope, body, idempotencyKey, ...(mentions.length ? { mentions } : {}) }); await load(); }}
         author={result.callerUserId === null ? undefined : {
           edit: async (threadId, commentId, body) => { await reviewRequest(`/api/share-review/threads/${threadId}/comments/${commentId}/body`, { ...scope, body }); await load(); },

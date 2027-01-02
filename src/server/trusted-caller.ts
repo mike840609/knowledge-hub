@@ -1,3 +1,5 @@
+import type { IdentityProviderKind } from "./config";
+import { AuthRequiredError } from "@/modules/identity/domain/identity-session-errors";
 import { callerFromPrincipal, type CallerContext } from "@/modules/identity/domain/caller-context";
 import type { AuthenticatedPrincipal } from "@/modules/identity/domain/authenticated-principal";
 import type { IdentityProvider } from "@/modules/identity/ports/identity-provider";
@@ -21,14 +23,8 @@ export type TrustedCallerDependencies = {
   resolver: HubIdentityResolver;
   personalWorkspaces: PersonalWorkspaceService;
   unitOfWork: TrustedCallerUnitOfWork;
-  /**
-   * True when the selected provider already returns a resolved Hub identity
-   * (local, Google). Company SSO returns external claims that must go through
-   * the resolver. This is keyed on the configured provider kind, never on a
-   * claim string: `KM_COMPANY_SSO_PROVIDER` is deployer-configurable and can
-   * legitimately be "google" for a Google Workspace deployment.
-   */
-  usesDirectIdentity: boolean;
+  // Company SSO may name its provider "google". Dispatch on server configuration alone.
+  providerKind: IdentityProviderKind;
 };
 
 export type TrustedCaller = {
@@ -47,22 +43,27 @@ export type TrustedCaller = {
  * supplies no identity input at all.
  */
 export async function establishTrustedCaller(dependencies: TrustedCallerDependencies): Promise<TrustedCaller> {
-  const claims = await dependencies.provider.getCurrentClaims();
-  const identity = dependencies.usesDirectIdentity
-    ? await dependencies.provider.getCurrentIdentity()
-    : await dependencies.resolver.resolve(claims.externalIdentity);
+  const claims = dependencies.providerKind === "company-sso" ? await dependencies.provider.getCurrentClaims() : null;
+  const resolved = claims
+    ? await dependencies.resolver.resolve(claims.externalIdentity)
+    : await dependencies.provider.getCurrentIdentity();
   // Check the resolved Hub row on every request. Both id and emp_id are
   // unique. An exact match already satisfies the upsert, without a second
   // index lookup or a transaction. Keep all conflict checks on any change.
-  const stored = await dependencies.unitOfWork.read(r => r.users.findById(identity.id));
-  if (!stored || stored.id !== identity.id || stored.emp_id !== identity.emp_id ||
-      stored.name !== identity.name || stored.org_code !== identity.org_code) {
-    await dependencies.unitOfWork.run(r => r.users.upsertIdentity(identity));
+  const stored = await dependencies.unitOfWork.read(r => r.users.findById(resolved.id));
+  if (dependencies.providerKind === "google") {
+    // The account could disappear even between token validation and this read.
+    // Never provision it from an old JWT or overwrite a newer Google profile.
+    if (!stored || stored.id !== resolved.id || stored.emp_id !== resolved.emp_id) throw new AuthRequiredError();
+  } else if (!stored || stored.id !== resolved.id || stored.emp_id !== resolved.emp_id ||
+      stored.name !== resolved.name || stored.org_code !== resolved.org_code) {
+    await dependencies.unitOfWork.run(r => r.users.upsertIdentity(resolved));
   }
+  const identity = dependencies.providerKind === "google" && stored ? stored : resolved;
   const { workspace: personalWorkspace } = await dependencies.personalWorkspaces.ensurePersonalWorkspace(identity.id);
   const principal: AuthenticatedPrincipal = {
     identity,
-    refreshedAt: claims.refreshedAt,
+    refreshedAt: claims?.refreshedAt ?? new Date(),
   };
   // We read an exact match or committed the upsert. Services can skip their own identity sync.
   return { caller: { ...callerFromPrincipal(principal), identitySynced: true }, principal, identity, personalWorkspace };

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   adoptPendingHandle,
   collectHandleFiles,
+  forgetAccountFolders,
   forgetRememberedFolder,
   getRememberedFolderMeta,
   isDirectoryPickerSupported,
@@ -496,6 +497,23 @@ describe("pending folder handles (new-source two-phase flow)", () => {
   function wikiHandle(name = "wiki"): FileSystemDirectoryHandle {
     return makeDirHandle(name, [{ kind: "file", name: "a.md", content: "# a" }]);
   }
+
+  it("discards just the deleted account’s pending and saved folders, even before IndexedDB finishes", async () => {
+    await rememberFolderHandle("kept", wikiHandle("other"), "other");
+    await rememberFolderHandle("src-1", wikiHandle(), "wiki");
+    await stashPendingHandle("snap-1", wikiHandle(), "wiki");
+    const metadata = localStorage.getItem(PENDING_META_KEY("snap-1"))!;
+    const discarded = forgetAccountFolders(["src-1"], ["snap-1"]);
+    expect(getRememberedFolderMeta("src-1")).toBeNull();
+    expect(getRememberedFolderMeta("pending:snap-1")).toBeNull();
+    await discarded;
+    // Putting just the display data back cannot restore access.
+    for (const id of ["src-1", "pending:snap-1"]) {
+      localStorage.setItem(`km:folder-handle:${id}`, metadata);
+      expect(await loadRememberedHandle(id)).toBeNull();
+    }
+    expect((await loadRememberedHandle("kept"))?.rootName).toBe("other");
+  });
 
   it("stashes under the pending key, isolated from real source keys", async () => {
     await stashPendingHandle("snap-1", wikiHandle(), "wiki");

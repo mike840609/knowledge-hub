@@ -139,8 +139,8 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   }, []);
   // A comment being started moves between the rail and the drawer with its panel. Its words go with the passage they
   // are about: posted or given up, they are not there for the next one, nor on the next visit.
-  const draftKey = reviewDraftKey("new", documentId);
-  useEffect(() => { if (!selection.chosen) removeStored("session", draftKey); }, [selection.chosen, draftKey]);
+  const draftKey = result?.callerUserId ? reviewDraftKey("new", documentId, result.callerUserId) : undefined;
+  useEffect(() => { if (draftKey && !selection.chosen) removeStored("session", draftKey); }, [selection.chosen, draftKey]);
   // The owner's own opening and closing. Closing is remembered as the discussions it was closed on,
   // so the rail stays shut on those and opens again for one that arrives later.
   const changeOpen = useCallback((next: boolean) => {
@@ -208,7 +208,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
   }, [documentPath]);
   // The owner mentions through one of the document's live links, which the `@` list loads when it first opens.
   const mentionScope = readOnly ? undefined : { documentId };
-  const composer = selection.chosen && <ReviewComposer anchor={selection.chosen} draftKey={draftKey} onCancel={cancelComment} cancelOnEscape={!!prepared} mentionScope={mentionScope}
+  const composer = selection.chosen && <ReviewComposer key={draftKey} anchor={selection.chosen} draftKey={draftKey} onCancel={cancelComment} cancelOnEscape={!!prepared} mentionScope={mentionScope}
     pending={savingDocument} saveError={saveError}
     onRetrySave={prepared ? () => { void savePrepared(prepared, ++requestVersion.current); } : undefined}
     onSubmit={async (body, idempotencyKey, mentions, mentionLinkId) => {
@@ -279,7 +279,7 @@ export function OwnerReviewPanel({ documentId, markdown, revisionId, readOnly = 
             {canComment && !selection.chosen && (count > 0 || selection.ready || !inline) && <div className="mt-3"><CommentShortcutTip inline={inline}><Button type="button" variant="soft" aria-keyshortcuts={inline ? COMMENT_SHORTCUT : undefined} onPointerDown={event => event.preventDefault()} onClick={() => { if (!inline) { focusArticleAfterClose.current = true; changeOpen(false); return; } if (prepareComment) requestComment(() => selection.capture()); else selection.capture(); }} ><MessageSquarePlus className="size-4" aria-hidden="true" />{inline ? "Comment on selected text" : "Close comments and select text"}</Button></CommentShortcutTip>{inline && !selection.ready && <p className="mt-1 text-caption text-kh-text-muted">{COMMENT_HINT}</p>}</div>}
           </div>
           {composer && !draft && <div className="mt-3">{composer}</div>}
-          {result && <div className="mt-3"><ReviewThreadList linkTo={linkTo} draft={draft} filter={filter} onFilterChange={setFilter} show={show} onShowChange={setShow} railMarkdown={prepared?.markdown ?? (revisionChanged || contentPending ? undefined : markdown)} activeThreadId={activeThreadId} onActivate={setActiveThreadId} unreadThreadIds={unreadThreadIds}
+          {result && <div className="mt-3"><ReviewThreadList draftUserId={result.callerUserId} linkTo={linkTo} draft={draft} filter={filter} onFilterChange={setFilter} show={show} onShowChange={setShow} railMarkdown={prepared?.markdown ?? (revisionChanged || contentPending ? undefined : markdown)} activeThreadId={activeThreadId} onActivate={setActiveThreadId} unreadThreadIds={unreadThreadIds}
             focusAnchor={revisionChanged || contentPending ? undefined : anchor => { const root = document.querySelector<HTMLElement>("[data-review-document]"); if (root) focusReviewAnchor(root, markdown, anchor); }}
             threads={result.threads} writesEnabled={result.writesEnabled && !readOnly} canResolve={!readOnly}
             emptyHint={canStartDiscussion ? "Select text or use a block’s comment action to start a discussion." : undefined}

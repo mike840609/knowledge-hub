@@ -111,7 +111,7 @@ it("does not put a comment that was just posted into the next one", async () => 
   await type("And this one");
   await act(async () => { release(); });
   await settle();
-  expect(window.sessionStorage.getItem(`kh:review-draft:new:${DOC}`)).toBe("And this one");
+  expect(window.sessionStorage.getItem(`kh:review-draft:user:owner:new:${DOC}`)).toBe("And this one");
   expect(field()!.value).toBe("And this one");
 });
 

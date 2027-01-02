@@ -238,6 +238,10 @@ function getHandle(sourceId: string): Promise<FileSystemDirectoryHandle | null> 
 }
 
 function deleteHandle(sourceId: string): Promise<void> {
+  return deleteHandles([sourceId]);
+}
+
+function deleteHandles(sourceIds: readonly string[]): Promise<void> {
   return openDatabase().then(
     (db) =>
       new Promise<void>((resolve) => {
@@ -262,10 +266,7 @@ function deleteHandle(sourceId: string): Promise<void> {
         transaction.onabort = finish;
         try {
           const store = transaction.objectStore(STORE_NAME);
-          const request = store.delete(sourceId);
-          request.onerror = () => {
-            // Transaction handlers above settle the promise.
-          };
+          for (const sourceId of sourceIds) store.delete(sourceId);
         } catch {
           finish();
         }
@@ -447,6 +448,13 @@ export async function loadRememberedHandle(
   const allowed = await ensureReadPermission(handle);
   if (!allowed) return null;
   return { handle, rootName: meta.rootName };
+}
+
+/** Clear display names immediately and forget all matching handles in a single transaction. */
+export async function forgetAccountFolders(sourceIds: readonly string[], snapshotIds: readonly string[]): Promise<void> {
+  const keys = [...sourceIds, ...snapshotIds.map(pendingKey)];
+  keys.forEach(removeMeta);
+  if (keys.length) await deleteHandles(keys);
 }
 
 /** Removes both the IndexedDB entry and the localStorage meta; never throws. */

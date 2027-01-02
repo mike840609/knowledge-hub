@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const resolveGoogleIdentity = vi.hoisted(() => vi.fn());
-vi.mock("@/server/google-identity", () => ({ resolveGoogleIdentity }));
+const { resolveGoogleIdentity, hasGoogleLink } = vi.hoisted(() => ({ resolveGoogleIdentity: vi.fn(), hasGoogleLink: vi.fn() }));
+vi.mock("@/server/google-identity", () => ({ resolveGoogleIdentity, hasGoogleLink }));
 
 import { authCallbacks } from "@/auth-callbacks";
 
@@ -17,7 +17,7 @@ const identity = {
   org_code: "DEMO",
 };
 
-beforeEach(() => resolveGoogleIdentity.mockReset());
+beforeEach(() => { resolveGoogleIdentity.mockReset(); hasGoogleLink.mockReset(); });
 
 describe("jwt callback", () => {
   it("stores the Hub identity on the first Google sign-in", async () => {
@@ -61,7 +61,15 @@ describe("jwt callback", () => {
     expect(resolveGoogleIdentity).not.toHaveBeenCalled();
   });
 
-  it("leaves a token from an earlier sign-in alone", async () => {
+  it("invalidates an old session when its Hub identity has lost the Google link", async () => {
+    hasGoogleLink.mockResolvedValue(false);
+    expect(await jwt({ token: { hubUserId: identity.id, empId: identity.emp_id } })).toBeNull();
+    expect(await jwt({ token: {} })).toBeNull();
+    expect(resolveGoogleIdentity).not.toHaveBeenCalled();
+  });
+
+  it("keeps an earlier session only while the Hub id still has a Google link", async () => {
+    hasGoogleLink.mockResolvedValue(true);
     const token = await jwt({ token: { hubUserId: identity.id }, account: null, profile: null });
     expect(token).toEqual({ hubUserId: identity.id });
   });

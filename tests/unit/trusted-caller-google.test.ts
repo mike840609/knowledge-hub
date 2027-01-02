@@ -13,15 +13,15 @@ function claims(provider: string, subject: string) {
   };
 }
 
-function dependencies(providerKind: string, usesDirectIdentity = providerKind !== "company-sso") {
+function dependencies(providerKind: "google" | "company-sso", stored: UserIdentity | null = identity, claimName = providerKind) {
   const getCurrentIdentity = vi.fn(async () => identity);
   const resolve = vi.fn(async () => identity);
   const upsertIdentity = vi.fn(async () => {});
   const ensurePersonalWorkspace = vi.fn(async () => ({ workspace: { id: "ws-1" } }));
-  const users = { upsertIdentity, findById: async () => null } as unknown as TrustedCallerRepositories["users"];
+  const users = { upsertIdentity, findById: async () => stored } as unknown as TrustedCallerRepositories["users"];
   return {
     provider: {
-      getCurrentClaims: vi.fn(async () => claims(providerKind, "subject-1")),
+      getCurrentClaims: vi.fn(async () => claims(claimName, "subject-1")),
       getCurrentIdentity,
     },
     resolver: { resolve } as unknown as HubIdentityResolver,
@@ -30,7 +30,7 @@ function dependencies(providerKind: string, usesDirectIdentity = providerKind !=
       read: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => work({ users }),
       run: async <T>(work: (repositories: TrustedCallerRepositories) => Promise<T>) => work({ users }),
     },
-    usesDirectIdentity,
+    providerKind,
     getCurrentIdentity,
     resolve,
     upsertIdentity,
@@ -50,8 +50,20 @@ describe("establishTrustedCaller provider routing", () => {
     expect(trusted.identity).toEqual(identity);
     expect(deps.getCurrentIdentity).toHaveBeenCalledOnce();
     expect(deps.resolve).not.toHaveBeenCalled();
-    expect(deps.upsertIdentity).toHaveBeenCalledWith(identity);
+    expect(deps.upsertIdentity).not.toHaveBeenCalled();
     expect(deps.ensurePersonalWorkspace).toHaveBeenCalledWith(identity.id);
+  });
+
+  it("never recreates a missing account or rewrites another user from a stale Google session", async () => {
+    for (const stored of [null, { ...identity, emp_id: "new-employee" }]) {
+      const deps = dependencies("google", stored);
+      await expect(establishTrustedCaller(deps)).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+      expect(deps.upsertIdentity).not.toHaveBeenCalled();
+      expect(deps.ensurePersonalWorkspace).not.toHaveBeenCalled();
+    }
+    const renamed = dependencies("google", { ...identity, name: "Updated profile" });
+    expect((await establishTrustedCaller(renamed)).identity.name).toBe("Updated profile");
+    expect(renamed.upsertIdentity).not.toHaveBeenCalled();
   });
 
   it("keeps company SSO on the external resolver", async () => {
@@ -62,7 +74,7 @@ describe("establishTrustedCaller provider routing", () => {
   });
 
   it("keeps company SSO on the resolver even when its configured name is google", async () => {
-    const deps = dependencies("google", false);
+    const deps = dependencies("company-sso", identity, "google");
     await establishTrustedCaller(deps);
     expect(deps.resolve).toHaveBeenCalledOnce();
     expect(deps.getCurrentIdentity).not.toHaveBeenCalled();

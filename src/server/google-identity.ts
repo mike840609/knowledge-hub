@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction";
 import { HubIdentityResolver, type HubIdentityUnitOfWork } from "@/modules/identity/application/hub-identity-resolver";
 import type { UserIdentity } from "@/modules/identity/domain/user-identity";
+import { isUuid } from "@/shared/ids/uuid";
 import { getDatabasePool } from "./database-pool";
 
 /** A deterministic demo employee id for one Google subject. */
@@ -35,4 +36,13 @@ export async function resolveGoogleIdentity(
     name: googleDisplayName(input.name, input.email),
     org_code: "DEMO",
   });
+}
+
+/** A JWT can outlive an account. Only a new OAuth sign-in may resolve or create one. */
+export async function hasGoogleLink(
+  hubUserId: string,
+  unitOfWork: HubIdentityUnitOfWork = new MariaDbUnitOfWork(getDatabasePool()),
+): Promise<boolean> {
+  if (!isUuid(hubUserId)) return false;
+  return unitOfWork.read(async r => Boolean(await r.identityLinks.findByProviderHubUser("google", hubUserId)));
 }

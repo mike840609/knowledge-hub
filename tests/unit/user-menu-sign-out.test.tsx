@@ -38,7 +38,7 @@ afterEach(async () => {
 const NOT_SAVED = { message: "Your latest changes to this page could not be saved, so you were not signed out. Save or discard them, then try again.", tone: "danger" };
 const rows = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
 async function open(canSignOut: boolean) {
-  await act(async () => root.render(<UserMenu identityName="Wang" identityEmpId="DEMO-1" workspaceId="ws" canSignOut={canSignOut} />));
+  await act(async () => root.render(<UserMenu identityId="user" identityName="Wang" identityEmpId="DEMO-1" workspaceId="ws" canSignOut={canSignOut} />));
   await openMenu();
 }
 async function openMenu() {
@@ -59,6 +59,12 @@ function openPage(save: () => Promise<unknown>) {
 it("offers Sign out only where the Hub holds the session", async () => {
   await open(false);
   expect(rows().map((row) => row.textContent)).not.toContain("Sign out");
+  expect(rows().map((row) => row.textContent)).not.toContain("Delete account…");
+});
+
+it("offers account deletion next to Sign out for a Google session", async () => {
+  await open(true);
+  expect(rows().map(row => row.textContent).slice(-2)).toEqual(["Delete account…", "Sign out"]);
 });
 
 it("saves the open page, clears the drawings kept in this browser, then signs out", async () => {

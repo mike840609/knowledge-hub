@@ -30,7 +30,8 @@ const SUBMIT_SHORTCUT = "Meta+Enter Control+Enter";
  * Where an unsent remark is kept, for this tab only (`sessionStorage`): a reload, a page left and
  * come back to, or a failed send does not lose it; sending or Cancel does.
  */
-export const reviewDraftKey = (kind: "reply" | "new", id: string) => `kh:review-draft:${kind}:${id}`;
+export const reviewDraftKey = (kind: "reply" | "new", id: string, userId?: string | null) =>
+  userId ? `kh:review-draft:user:${userId}:${kind}:${id}` : `kh:review-draft:${kind}:${id}`;
 
 /**
  * What a failed send says: what did not happen, why, and whether trying again would help. Only a
@@ -172,9 +173,10 @@ export function ReviewNextButtons({ threads, activeThreadId, onActivate, filter,
   </div>;
 }
 
-export function ReviewThreadList({ threads, writesEnabled, reply, moderate, author, canResolve = true, focusAnchor, railMarkdown, activeThreadId, onActivate, filter: controlled, onFilterChange, draft, signInHref, reauthHref, unreadThreadIds, follow, mentionScope, linkTo, show = "ANYONE", onShowChange, emptyHint = "Select text in the document to start a comment." }: {
+export function ReviewThreadList({ draftUserId, threads, writesEnabled, reply, moderate, author, canResolve = true, focusAnchor, railMarkdown, activeThreadId, onActivate, filter: controlled, onFilterChange, draft, signInHref, reauthHref, unreadThreadIds, follow, mentionScope, linkTo, show = "ANYONE", onShowChange, emptyHint = "Select text in the document to start a comment." }: {
   /** Where a signed-in reader whose sign-in expired signs in again (a reply or edit offers it on that failure). */
   reauthHref?: string;
+  draftUserId?: string | null;
   threads: (ReviewThreadView | OwnerReviewThreadView)[];
   writesEnabled: boolean;
   emptyHint?: string;
@@ -383,7 +385,7 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
           ? <a href={signInHref} className={`-ml-3 mt-2 ${buttonClasses({ variant: "ghost" })}`} onClick={event => event.stopPropagation()}>Sign in to reply</a>
           // Opened, a lone remark shows only what was cut: with nothing cut, there is nothing to open.
           : (thread.comments.length > 1 || clamped[thread.id]) && <Button type="button" variant="ghost" className="-ml-3 mt-2" onClick={event => { event.currentTarget.closest<HTMLElement>("[data-review-thread]")?.focus({ preventScroll: true }); onActivate?.(thread.id); }}>{thread.comments.length > 1 ? `Show ${thread.comments.length - 1} ${thread.comments.length === 2 ? "reply" : "replies"}` : "Expand comment"}</Button>)}
-        {compact && canReply && readStored("session", reviewDraftKey("reply", thread.id)) && <p className="mt-2 text-caption text-kh-text-muted">Unsent reply</p>}
+        {compact && canReply && readStored("session", reviewDraftKey("reply", thread.id, draftUserId)) && <p className="mt-2 text-caption text-kh-text-muted">Unsent reply</p>}
         {follow && thread.following !== undefined && !compact && <div className="mt-2 flex justify-end"><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={async event => {
           event.stopPropagation(); setBusy(true); setError(undefined);
           try { await follow(thread.id, !thread.following); } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not update following."); } finally { setBusy(false); }
@@ -393,7 +395,7 @@ export function ReviewThreadList({ threads, writesEnabled, reply, moderate, auth
           ? <p className="mt-2">Couldn’t copy the link. Copy it from the box below.</p>
           : <p className="mt-2 flex items-center gap-1"><Check className="size-4" aria-hidden="true" />Link copied</p>)}</div>}
         {copies && copied?.threadId === thread.id && copied.manual && <Input ref={manualInput} readOnly size="sm" aria-label="Link to discussion" value={copied.manual} onFocus={event => event.currentTarget.select()} className="mt-1" />}
-        {canReply && <div hidden={compact}><ReviewReplyForm signInHref={reauthHref} draftKey={reviewDraftKey("reply", thread.id)} openRequest={replyRequest?.threadId === thread.id ? replyRequest.nonce : 0} mentionScope={mentionScope} onSubmit={(body, key, mentions, mentionLinkId) => reply(thread.id, body, key, mentions, mentionLinkId)} /></div>}
+        {canReply && <div hidden={compact}><ReviewReplyForm key={draftUserId} signInHref={reauthHref} draftKey={reviewDraftKey("reply", thread.id, draftUserId)} openRequest={replyRequest?.threadId === thread.id ? replyRequest.nonce : 0} mentionScope={mentionScope} onSubmit={(body, key, mentions, mentionLinkId) => reply(thread.id, body, key, mentions, mentionLinkId)} /></div>}
         </div></div>
       </section>;
       });
