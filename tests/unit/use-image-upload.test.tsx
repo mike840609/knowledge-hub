@@ -286,6 +286,17 @@ describe("replacing an image", () => {
     expect(document.querySelector('[aria-label="Retry new.jpg"]')).toBeNull();
   });
 
+  it("is not sent again once the old picture has changed", async () => {
+    const page = await open(old + "\n");
+    let position: number | null = 2;
+    await page.step(() => images.replace!(file("new.jpg"), Object.assign(() => true, { position: () => position })));
+    await refuse(0);
+    position = null;
+    await page.press("Retry new.jpg");
+    expect([sent.length, page.alerts()]).toEqual([1, [expect.stringContaining("Nothing was replaced.")]]);
+    expect(document.querySelector('[aria-label="Retry new.jpg"]')).toBeNull();
+  });
+
   it("does not become an insertion beside the old picture in the Markdown view", async () => {
     const page = await open(old + "\n");
     await page.step(() => images.replace!(file("new.jpg"), replacement()));

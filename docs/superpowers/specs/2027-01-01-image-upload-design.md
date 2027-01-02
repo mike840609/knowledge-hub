@@ -64,9 +64,11 @@ Pictures are prepared one after another and sent one after another. The next can
 | The place in the text is gone, or another version of the note was opened | Yes, at the cursor |
 | The server refuses for a lock, an archive or lost access (403, 404, 409) | No |
 | The server or the browser cannot read the picture (413, 415) | No |
-| The picture to replace was changed or removed meanwhile | No |
+| The picture to replace was changed or removed meanwhile, which is noticed before anything is sent for it | No |
 
 Lost access is still reported with `requestWorkspaceAccessCheck`.
+
+A refusal that the next picture would meet as well (401, 403, 404, 409) stops the pictures that are not stored yet, before they are sent. Their cards say that editing was interrupted, and can be retried. A picture that is stored already still goes in.
 
 **A picture is dropped only by the writer, by its format, or by leaving the page.** A photo just taken may exist nowhere else. So everything else that goes wrong leaves its card, even choosing a picture with the cursor in a code block: the card says where the cursor has to be, and Retry uses it.
 

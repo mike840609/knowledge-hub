@@ -9,10 +9,10 @@ const CLOSED: Record<string, string> = {
 };
 
 function refusal(status: number, code?: string): UploadFailure {
-  if (status === 401) return new UploadFailure("Your sign-in has expired. Sign in again in a new tab, then retry.", true, code);
+  if (status === 401) return new UploadFailure("Your sign-in has expired. Sign in again in a new tab, then retry.", true, code, true);
   if (status === 413 || status === 415) return new UploadFailure("Could not read this image. " + IMAGE_FORMAT_HINT, false, code);
   if (status === 403 || status === 404 || status === 409) {
-    return new UploadFailure(CLOSED[code ?? ""] ?? "Image upload is unavailable. Check your access to this document.", false, code);
+    return new UploadFailure(CLOSED[code ?? ""] ?? "Image upload is unavailable. Check your access to this document.", false, code, true);
   }
   return new UploadFailure("Could not upload the image. Please try again.", true, code);
 }

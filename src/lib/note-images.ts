@@ -36,6 +36,8 @@ export type InsertImages = (images: readonly NoteImage[]) => boolean;
 export type ImagePlace = {
   /** False when the image cannot go there any more. */
   insert: (image: NoteImage) => boolean;
+  /** Whether `insert` would refuse an image now. For a place that can become useless without being lost. */
+  gone?: () => boolean;
   /** Gives the place up, if it still is one. */
   release: () => void;
   /** Set by whoever holds the place, and called once when the text it stands in is gone. */

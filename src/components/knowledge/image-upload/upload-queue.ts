@@ -3,9 +3,11 @@ import type { ImageFacts } from "./inspect-image";
 
 /** Why an image was not added, in the words its card shows, and whether trying again can help. */
 export class UploadFailure extends Error {
-  /** `code`: the server's, when it gave one. */
-  constructor(reason: string, readonly retry: boolean, readonly code?: string) { super(reason); }
+  /** `code`: the server's, when it gave one. `forAll`: every other picture would meet the same. */
+  constructor(reason: string, readonly retry: boolean, readonly code?: string, readonly forAll = false) { super(reason); }
 }
+/** Of a picture that was stopped, and not refused itself. */
+export const INTERRUPTED = "Editing was interrupted. Retry when you can edit again.";
 
 /** `checking` has no card yet: a file nothing can be done with is named in one message instead. */
 export type UploadState = "checking" | "waiting" | "preparing" | "uploading" | "processing" | "failed";
@@ -112,6 +114,14 @@ export function createUploadQueue(work: UploadWork) {
     fail(entry, failure ?? placeGone(place));
   }
 
+  /** Each can be tried again where it stands. */
+  function stop(stopped: Entry[], reason: string) {
+    for (const entry of stopped) {
+      entry.controller.abort();
+      fail(entry, new UploadFailure(reason, true));
+    }
+  }
+
   async function check(batch: Entry[], unplaced: string) {
     const refused: Entry[] = [];
     for (const entry of batch) {
@@ -150,9 +160,15 @@ export function createUploadQueue(work: UploadWork) {
     go();
   }
 
-  async function sendNext() {
+  async function sendNext(): Promise<void> {
     const entry = entries.find(({ upload, ready }) => upload.state === "waiting" && ready);
     if (!entry || sending) return;
+    const { place } = entry.upload;
+    if (place?.gone?.()) {
+      place.release();
+      lose(entry);
+      return sendNext();
+    }
     sending = true;
     const { signal } = entry.controller;
     update(entry, { state: "uploading", progress: 0 });
@@ -165,7 +181,11 @@ export function createUploadQueue(work: UploadWork) {
       });
       if (!signal.aborted) void insert(entry);
     } catch (error) {
-      if (!signal.aborted) fail(entry, error);
+      if (!signal.aborted) {
+        fail(entry, error);
+        // Those that are stored already can still go in.
+        if (error instanceof UploadFailure && error.forAll) stop(entries.filter(other => onItsWay(other) && !other.stored), INTERRUPTED);
+      }
     }
     sending = false;
     go();
@@ -210,7 +230,7 @@ export function createUploadQueue(work: UploadWork) {
     /** `places`: one for each file, or the reason there are none. */
     add(files: readonly File[], places: readonly ImagePlace[] | string) {
       const batch = files.map((file, index) => {
-        const entry: Entry = { file, controller: new AbortController(), upload: { id: String(++sequence), name: file.name, state: "checking", progress: 0, place: null } };
+        const entry: Entry = { file, controller: new AbortController(), upload: { id: String(++sequence), name: file.name || "Image", state: "checking", progress: 0, place: null } };
         if (typeof places !== "string") entry.upload = { ...entry.upload, place: hold(entry, places[index]) };
         return entry;
       });
@@ -240,12 +260,7 @@ export function createUploadQueue(work: UploadWork) {
     },
     cancelAll: () => drop(entries.filter(onItsWay)),
     /** Nothing goes on for now. What failed can be tried again where it stands. */
-    interrupt(reason: string) {
-      for (const entry of entries.filter(onItsWay)) {
-        entry.controller.abort();
-        fail(entry, new UploadFailure(reason, true));
-      }
-    },
+    interrupt: (reason: string) => stop(entries.filter(onItsWay), reason),
     /** The text was replaced as a whole. */
     loseAll(reason: string) {
       for (const entry of [...entries]) {

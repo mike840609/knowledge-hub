@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { UploadFailure } from "@/components/knowledge/image-upload/upload-queue";
+import { INTERRUPTED, UploadFailure } from "@/components/knowledge/image-upload/upload-queue";
 import type { ImagePlace } from "@/lib/note-images";
 import { bench, facts, file, settle } from "../fixtures/upload-bench";
 
@@ -74,6 +74,13 @@ describe("one picture after another", () => {
     expect(text.map(line => line.split("=")[0])).toEqual(["unsafe https elsewhere.invalid", "圖片 1", "Image"]);
   });
 
+  it("has a name to show for a file without one", async () => {
+    const { add, cards } = bench();
+    add([""]);
+    await settle();
+    expect(cards()).toEqual(["Image preparing"]);
+  });
+
   it("waits with the insertion until nothing is being composed, and sends the next one meanwhile", async () => {
     const { add, cards, hold, prepared, sent, text } = bench();
     const release = hold();
@@ -133,6 +140,39 @@ describe("a failure", () => {
     expect(places[0].insert).toHaveBeenCalledOnce();
     expect(text).toEqual(["b=/b.jpg", "a=/a.jpg"]);
     expect([vi.mocked(work.check).mock.calls.length, vi.mocked(work.prepare).mock.calls.length, vi.mocked(work.send).mock.calls.length]).toEqual([2, 2, 3]);
+  });
+
+  it("that every other picture would meet too stops them before they are sent, and they can be tried again", async () => {
+    const all = bench();
+    all.add(["a.jpg", "b.jpg", "c.jpg"]);
+    await settle();
+    await all.prepared("a.jpg");
+    await all.prepared("b.jpg");
+    all.sending[0].fail(new UploadFailure("This page is locked.", false, "DOCUMENT_LOCKED", true));
+    await settle();
+    expect(all.cards()).toEqual(["a.jpg failed This page is locked.", "b.jpg failed " + INTERRUPTED, "c.jpg failed " + INTERRUPTED]);
+    expect(all.queue.getSnapshot().map(({ failure }) => failure!.retry)).toEqual([false, true, true]);
+    expect([all.sending.length, all.preparing[2].signal.aborted, all.queue.busy()]).toEqual([1, true, false]);
+    all.retry("b.jpg");
+    await settle();
+    await all.sent("b.jpg");
+    expect(all.text).toEqual(["b=/b.jpg"]);
+  });
+
+  it("of that kind lets a picture that is stored already go in", async () => {
+    const { add, cards, hold, prepared, sending, sent, text } = bench();
+    const release = hold();
+    add(["a.jpg", "b.jpg"]);
+    await settle();
+    await prepared("a.jpg");
+    await prepared("b.jpg");
+    await sent("a.jpg");
+    sending[1].fail(new UploadFailure("This page is locked.", false, "DOCUMENT_LOCKED", true));
+    await settle();
+    expect(cards()).toEqual(["a.jpg processing", "b.jpg failed This page is locked."]);
+    release();
+    await settle();
+    expect(text).toEqual(["a=/a.jpg"]);
   });
 
   it("without an explanation can be tried again", async () => {
@@ -209,6 +249,26 @@ describe("a place", () => {
     retry("a.jpg", () => [place("a.jpg")]);
     await settle();
     expect(text).toEqual(["a=/a.jpg"]);
+    expect(work.send).toHaveBeenCalledOnce();
+  });
+
+  it("that will take no image any more is noticed before the picture is sent, and when it is tried again", async () => {
+    const { add, cards, place, prepared, queue, retry, sending, work } = bench();
+    let gone = true;
+    const [first] = add(["a.jpg"], [{ ...place("a.jpg"), gone: () => gone }]);
+    await settle();
+    await prepared("a.jpg");
+    expect(cards()).toEqual(["a.jpg failed The insertion point changed. Place the cursor and retry."]);
+    expect([vi.mocked(work.send).mock.calls.length, vi.mocked(first.release).mock.calls.length, queue.getSnapshot()[0].place]).toEqual([0, 1, null]);
+    gone = false;
+    retry("a.jpg", () => [{ ...place("a.jpg"), gone: () => gone, replaces: true }]);
+    await settle();
+    sending[0].fail(new UploadFailure("No connection.", true));
+    await settle();
+    gone = true;
+    retry("a.jpg");
+    await settle();
+    expect(queue.getSnapshot()[0].failure).toMatchObject({ retry: false, message: "The image to replace was changed or removed. Nothing was replaced." });
     expect(work.send).toHaveBeenCalledOnce();
   });
 

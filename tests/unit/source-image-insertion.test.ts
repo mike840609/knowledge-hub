@@ -435,6 +435,17 @@ it("tells each place whose text is gone, once, and keeps the others", async () =
   expect(field.value).toBe(`!One three${writtenAs(1)}`);
 });
 
+it("knows before the image is stored that it would end up in code", () => {
+  const { field, places } = claim("Before after", 7, 1);
+  expect(places[0].gone!()).toBe(false);
+  write(field, "`", 0, 0);
+  expect(places[0].gone!()).toBe(false);
+  write(field, "`", field.value.length, field.value.length);
+  expect([field.value, places[0].gone!()]).toEqual(["`Before after`", true]);
+  places[0].release();
+  expect(places[0].gone!()).toBe(true);
+});
+
 it("tells every place when the text is replaced without an event, as soon as there is a new one", async () => {
   const { field, places, lost } = claim("Text", 4, 2);
   places[1].release();

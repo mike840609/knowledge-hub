@@ -63,7 +63,15 @@ it("can be tried again when the connection breaks", async () => {
 it("can be tried again after signing in", async () => {
   const { sent, request } = start();
   request.answer(401, { error: { code: "AUTH_REQUIRED" } });
-  await expect(sent).rejects.toMatchObject({ retry: true, code: "AUTH_REQUIRED" });
+  await expect(sent).rejects.toMatchObject({ retry: true, code: "AUTH_REQUIRED", forAll: true });
+});
+
+it.each([
+  [401, true], [403, true], [404, true], [409, true], [413, false], [415, false], [408, false], [500, false], [503, false],
+])("knows whether %i would meet the next image too", async (status, forAll) => {
+  const { sent, request } = start();
+  request.answer(status, {});
+  await expect(sent).rejects.toMatchObject({ forAll });
 });
 
 it.each([

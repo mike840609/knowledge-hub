@@ -316,11 +316,17 @@ function claimMarks(field: HTMLTextAreaElement, count: number, at?: ImageDropPoi
   });
 }
 
-function insertAt(field: HTMLTextAreaElement, mark: Mark, images: readonly NoteImage[], change: (markdown: string) => void) {
+/** Where an image for this mark would go in now, or null when it cannot. */
+function insertionPoint(field: HTMLTextAreaElement, mark: Mark): number | null {
   const follower = followers.get(field);
-  if (!follower?.marks.has(mark) || !field.isConnected || field.hidden || field.disabled || field.value !== follower.text) return false;
-  const start = mark.edited ? imagePosition(follower.text, mark.position) : mark.position;
+  if (!follower?.marks.has(mark) || !field.isConnected || field.hidden || field.disabled || field.value !== follower.text) return null;
+  return mark.edited ? imagePosition(follower.text, mark.position) : mark.position;
+}
+
+function insertAt(field: HTMLTextAreaElement, mark: Mark, images: readonly NoteImage[], change: (markdown: string) => void) {
+  const start = insertionPoint(field, mark);
   if (start === null) return false;
+  const follower = followers.get(field)!;
   // Keep the batch in the same heading, list item or table cell as the caret.
   const row = underImageRow(follower.text, start);
   const markdown = (row?.before ?? "") + images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
@@ -363,6 +369,7 @@ export function claimSourcePlaces(
   return claimMarks(field, count, at)?.map(claimed => {
     const place: ImagePlace = {
       insert: image => insertAt(field, claimed, [image], change),
+      gone: () => insertionPoint(field, claimed) === null,
       release: () => forget(field, claimed),
       inSource: () => {
         const follower = followers.get(field);

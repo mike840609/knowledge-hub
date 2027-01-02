@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
 import { imageAccept, imageFormats, imageHint, isImageType, type ImageDropPoint, type ImagePlace, type ImageReplacement, type InsertImages, type NoteImage } from "@/lib/note-images";
 import { UploadCards } from "./image-upload/upload-cards";
-import { createUploadQueue } from "./image-upload/upload-queue";
+import { createUploadQueue, INTERRUPTED } from "./image-upload/upload-queue";
 import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
 import { useTouch } from "./use-touch";
@@ -40,7 +40,7 @@ function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, edi
 }
 
 function namesOf(files: File[]) {
-  const names = files.slice(0, 3).map(({ name }) => name).join(", ");
+  const names = files.slice(0, 3).map(({ name }) => name || "Image").join(", ");
   return files.length > 3 ? `${names} and ${files.length - 3} more` : names;
 }
 
@@ -106,7 +106,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
 
   // The page was locked, say, or access to it is being checked again.
   useEffect(() => {
-    if (!enabled) queue.interrupt("Editing was interrupted. Retry when you can edit again.");
+    if (!enabled) queue.interrupt(INTERRUPTED);
   }, [enabled, queue]);
 
   // Only failed cards are there to carry: no view is switched while pictures are on their way. Both pages bring the
@@ -264,7 +264,9 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     if (position === null || !editor.current) return setMessage("The image to replace was changed or removed. Nothing was replaced.");
     setMessage("");
     const card = editor.current.placeImageCard(position + 1);
-    queue.add([file], [Object.assign(card, { replaces: true, insert: (image: NoteImage) => replacement([image]) })]);
+    queue.add([file], [Object.assign(card, {
+      replaces: true, gone: () => replacement.position() === null, insert: (image: NoteImage) => replacement([image]),
+    })]);
   };
   /**
    * The place for images that are already uploaded: the caret, which takes the focus here. Call it before a dialog
