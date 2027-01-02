@@ -632,7 +632,8 @@ cut at the column's edge says nothing about how much of it is missing
 
 An image the reader may load (`markdown-image-policy.ts` decides, unchanged) is a
 button that opens it larger: a `Dialog` with the image's `alt` as its title, zoom
-from 100% to 300% in steps of 50%, a link to the file itself, and Close. Escape
+from 100% to 300% in steps of 50% (further for a picture that is larger than that
+at its own size), a link to the file itself, and Close. Escape
 closes it and focus returns to the image. An image the author put inside a link
 keeps that link and is not a button — one destination per image. A blocked or
 missing image is the placeholder it was, and opens nothing. No token was added;
@@ -665,7 +666,9 @@ whole screen under 40rem, so no button moves under the pointer. Previous, "2 of 
 and Next stand under the picture only when there is more than one; the button at an
 end is unavailable and keeps the focus. Only its stage takes touches over
 (`touch-action: none`): two fingers zoom, one moves a zoomed picture, a double tap
-goes to 200% and back, a swipe at 100% steps. Every gesture has a button or a key.
+goes to 200%, or until the picture fills the stage, and back, a swipe at 100% steps. Every gesture has a button or a key.
+The first focus is on the dialog, so the arrow keys step at once. A picture that
+takes longer than 300ms shows a skeleton.
 
 A table is shown whole, in the reader and in the editor alike (`.kh-markdown-table`).
 It never scrolls up and down in a box of its own: a reader sees every row without
@@ -1603,7 +1606,7 @@ the page may open as a sheet: `bg-raised`, `xl` radius on its two upper corners,
 `modal` elevation, a top border, at most `max-w-panel` and centred, 160ms up from
 the edge. It has a short grabber, a title and the corner × every dialog has. Its rows
 are **44px** high, the phone bar's measure, and are the same list the desktop menu
-reads, never a second one. It closes on Escape, a tap outside, the × and a swipe
+reads, never a second one; they stay menu items, walked with the arrow keys. It closes on Escape, a tap outside, the × and a swipe
 down, and gives the focus back. It stands on the *visual* viewport and keeps clear of
 the safe area, so a field in it stays above the on-screen keyboard. An edit that one
 of its rows starts opens in the same sheet. Only the image's `⋯` uses it.

@@ -102,22 +102,23 @@ Each is one undo step, keeps the picture selected and leaves the focus in the no
 
 `image-viewer.tsx` takes a list of `{ src, alt, title? }` and the index to open at. It knows nothing about documents. The reader gives it the pictures of the article the opened one stands in, in reading order.
 
-- **The set** is every picture of that rendered document that can be opened. Blocked, broken and linked pictures are not buttons, so they are not in it. Pictures inside a closed toggle are left out: nobody could be returned to them. Two rendered documents on one page never mix. A search preview renders its note in parts and counts them as one article, as far as it is loaded.
+- **The set** is every picture of that rendered document that can be opened. Blocked, broken and linked pictures are not buttons, so they are not in it. Pictures inside a closed toggle are left out: nobody could be returned to them. Two rendered documents on one page never mix. The viewer stays open, and the focus stays where it is, when the page around the document is drawn again. A search preview renders its note in parts and counts them as one article, as far as it is loaded.
 - **Left** and **Right**, **Previous** and **Next** step. A count such as "2 of 7" stands between the buttons and is announced. The ends do not wrap: the button at an end is unavailable, so that "1 of 7" is the beginning. An article with one picture shows none of this.
 - Zoom starts at 100% with each picture.
 - Closing returns the focus to the picture last shown and scrolls it into view when it is not.
-- The picture on screen loads in full. Its two neighbours load after it, and nothing else does.
+- The picture on screen loads in full. Its two neighbours load after it, and nothing else does. One that takes longer than 300 ms shows a skeleton. One that fails says "Image unavailable", and the steps go on past it.
+- The first focus is on the dialog itself. The arrow keys step at once, and no button looks chosen.
 - The viewer keeps one size while stepping, so the buttons stay under the pointer. It fills the screen on a phone. Escape, the focus trap, the zoom buttons, Reset, Open original, Close and their names are as before.
 
 The reader shows no new control over a picture, and copying one from the page copies the address it is displayed with.
 
 ## 7. Gestures in the viewer
 
-Zoom runs from 100% (the whole picture, never enlarged past its own size) to 300%.
+Zoom runs from 100% (the whole picture, never enlarged past its own size) to 300%, and the buttons go by 50%. A picture that is larger than that at its own size, such as a long screenshot, goes on to its own size, a quarter more with each press.
 
 - **Two fingers** zoom about the point between them, and move the picture with them.
 - **One finger** moves a zoomed picture. It stops at the picture's edges.
-- **Double tap**, and a double click, go to 200% at that point, and back to 100%.
+- **Double tap**, and a double click, go to 200% at that point, and back to 100%. Where 200% would still leave it a strip, as a landscape photo on a phone or a long screenshot, it goes on until it fills the stage, at most to its own size.
 - **A swipe** at 100% goes to the next or previous picture. It must travel a fifth of the stage's width, 80px at most, and be more sideways than up or down in its first 10px. A movement that starts vertical never switches. Once a second finger was down, nothing switches until every finger is up. At an end the picture follows the finger a little and returns.
 - **`pointercancel`** puts the picture back where the gesture found it.
 - A mouse drags a zoomed picture and never swipes. Ctrl with the wheel, which is how a trackpad pinch arrives in Chromium and Firefox, zooms at the pointer. The wheel alone moves a zoomed picture.
@@ -129,9 +130,9 @@ Only the viewer's stage sets `touch-action: none`. The page's own zoom works eve
 
 Where `(hover: none) and (pointer: coarse)` matches, which is what the editor already calls a touch screen, `⋯` opens a sheet from the bottom. Elsewhere the menu is unchanged. One list of actions feeds both.
 
-- Rows are 44px high, and the sheet clears the phone's safe area. It is at most 36rem wide, centred on a tablet.
-- Escape, a tap outside, Close, and a swipe down of 80px or a quarter of its height close it, and the focus returns to `⋯`.
-- **Size and alignment** and **Edit alt text** open in the same sheet. While sizing, the page is not dimmed and the picture is scrolled to the room above the sheet, because the preview is the picture.
+- The rows are still a menu: the first one has the focus, and the arrow keys walk them. They are 44px high, and the sheet clears the phone's safe area. It is at most 36rem wide, centred on a tablet.
+- Escape, a tap outside, the × and a swipe down of 80px or a quarter of its height close it, and the focus returns to `⋯`. So does Cancel in the edits below. An edit that was made gives the focus to the text, as on a desktop.
+- **Size and alignment** and **Edit alt text** open in the same sheet. While sizing, the page is not dimmed and the picture is scrolled to the room above the sheet, because the preview is the picture. For as long as the sheet is open the text has its height to spare at the end, so that the last picture of a note can come up too.
 - The sheet stands on the visual viewport, so the on-screen keyboard pushes it up and does not cover the field.
 
 `components/ui/bottom-sheet.tsx` is the primitive. Only this menu uses it.

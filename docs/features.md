@@ -45,9 +45,15 @@ Open [**⋯ (Image actions) → Size and alignment**](images/2027-01-01-image-la
 
 The same menu lets you replace the image, edit its alt text or remove it from the note. Each change affects only that occurrence. Resizing keeps the original file and URL. In Markdown, keep the layout comment next to its image, as in `![Plan](/api/assets/<id>)<!-- kh-image width=50% align=center -->`.
 
+To put images side by side, choose **Put beside previous image** or **Put beside next image** in the same menu. Up to three images that follow one another share a row. **Move left**, **Move right** and **Take out of row** change it, one undo each. The columns are equal and nothing is cropped. In a narrow column or on a phone, the images stand below one another. A width and alignment you set earlier wait until the image is on its own again. In Markdown, a row is one paragraph of images that ends with `<!-- kh-image-row -->`.
+
+On a phone, **⋯ (Image actions)** opens from the bottom of the screen with the same actions. Swipe it down or tap outside it to close it.
+
 Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 
 In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
+
+Click an image on a shared page, in a synced document, in an earlier version or in the side preview to enlarge it. The Left and Right keys, or **Previous** and **Next**, show the other images of that document, and a count such as 2 of 7 says where you are. Zoom with the buttons, a double-click or Ctrl and the wheel, and drag to move. On a touch screen, pinch to zoom, drag with one finger, double-tap to look closer and swipe left or right for another image. Escape takes you back to the image you looked at last.
 
 Markdown and ZIP downloads keep the links. Viewing the images still requires access to this Hub. Back up the image tables with the database. Removing a link or discarding a draft does not automatically free storage.
 

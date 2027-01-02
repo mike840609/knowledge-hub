@@ -5,6 +5,9 @@
 - Home, Inbox, Shares, Updates and the unread badge read the database a fixed number of times, however many discussions, mentions and shares you have.
 - Most pages start with about a fifth less script, and the Inbox with over a third less. On desktop, pausing over a link prepares its document in every list and in the text of a document.
 - A document opened from a list or a link appears as soon as it is here, where its loading screen used to stay for a third of a second. The side preview, the share dialog and the small graph under Links no longer wait like that the first time you open them.
+- Put two or three images side by side from an image's **⋯** menu. Nothing is cropped, and on a phone or in a narrow column they stand below one another.
+- Enlarge an image and go through the document's other images with the arrow keys, **Previous** and **Next**, or a swipe. Pinch, drag and double-tap to look closer, or double-click, drag and Ctrl + wheel with a mouse.
+- On a phone, an image's **⋯** menu opens from the bottom of the screen.
 - Long documents stay quick to write in. At 60,000 characters, Enter, a letter in a heading or deleting a block took a quarter to half a second and now takes about a tenth or less. Code blocks and diagrams below a deleted block are no longer drawn again.
 - Saving a long document takes about 40% less work on the server. A version you are still writing is marked as read once it has stood for ten seconds.
 - Syncing a folder writes its changes together instead of note by note. With the database on another machine, a sync that changes every one of 1,000 notes takes about 3 seconds instead of 44, and renaming the folder above them half a second instead of 38.
