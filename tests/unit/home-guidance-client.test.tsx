@@ -105,7 +105,6 @@ it("leaves a hidden guide alone when a search succeeds", async () => {
 it("can refresh again if an earlier success did not persist the search step", async () => {
   await renderHome(false);
   searchCompleted("ws");
-  searchCompleted("ws");
   expect(router.refresh).toHaveBeenCalledTimes(1);
 
   // A failed preferences write need not fail the search itself.
@@ -116,5 +115,19 @@ it("can refresh again if an earlier success did not persist the search step", as
 
   await renderHome(true);
   searchCompleted("ws");
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+});
+
+it("coalesces searches during a refresh and rechecks only if the returned snapshot is stale", async () => {
+  await renderHome(false);
+  searchCompleted("ws");
+  searchCompleted("ws");
+  searchCompleted("ws");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+
+  // The second search may have saved after Home read its first snapshot.
+  await renderHome(false);
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+  await renderHome(false);
   expect(router.refresh).toHaveBeenCalledTimes(2);
 });

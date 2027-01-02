@@ -6,7 +6,7 @@ import { ArchiveEmptyNote } from "./archive-empty-note";
 import { CreateDocumentLink, FirstUseGuidance, type HomeGuidance, type ResumeTarget } from "./first-use-guidance";
 import { bufferTyping } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
-import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
 import { AttentionList, UnreadDiscussions, type HomeNotice } from "./home-attention";
@@ -155,13 +155,22 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   const progress = guidance?.progress;
+  const queuedSearch = useRef<string | null>(null);
   useEffect(() => {
+    const recheck = queuedSearch.current === workspaceId;
+    queuedSearch.current = null;
     if (dismissed || !progress || progress.search) return;
-    // Refresh once per server snapshot. If the optional progress write failed,
-    // the next snapshot is still incomplete and a later search can try again.
+    // Read once per server snapshot. A second search may finish while a stale
+    // snapshot is in flight, so remember one follow-up for this workspace.
+    let refreshing = recheck;
+    if (recheck) router.refresh();
     function refreshProgress(event: Event) {
       if ((event as CustomEvent<string>).detail !== workspaceId) return;
-      window.removeEventListener("kh:quick-search-complete", refreshProgress);
+      if (refreshing) {
+        queuedSearch.current = workspaceId;
+        return;
+      }
+      refreshing = true;
       router.refresh();
     }
     window.addEventListener("kh:quick-search-complete", refreshProgress);
