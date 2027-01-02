@@ -20,10 +20,15 @@ it("tests the actual application on both native architectures before saving the 
 it("publishes one checked manifest after both main builds, never from a pull request", () => {
   const job = workflow.jobs.publish;
   expect(job.needs).toBe("container");
-  expect(job.if).toContain("github.event_name == 'workflow_run'");
+  expect(job.if).toBe("github.event_name == 'workflow_run'");
+  expect(workflow.jobs.container.if.replace(/\s+/g, " ")).toBe(
+    "github.event_name == 'pull_request' || (github.event.workflow_run.event == 'push' && " +
+    "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_sha == github.sha)",
+  );
   expect(job.permissions.packages).toBe("write");
   expect(workflow.jobs.container.permissions?.packages).not.toBe("write");
   const commands = job.steps.map((step: { run?: string }) => step.run ?? "").join("\n");
   expect(commands).toMatch(/docker image load[\s\S]*docker push[\s\S]*imagetools create/);
+  expect(commands).toContain('if [[ "$main_sha" == "$GITHUB_SHA" ]]');
   expect(commands).toMatch(/imagetools inspect[\s\S]*linux\/amd64[\s\S]*linux\/arm64[\s\S]*commits\/main[\s\S]*:main/);
 });

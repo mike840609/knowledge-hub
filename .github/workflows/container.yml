@@ -157,6 +157,7 @@ jobs:
           docker buildx imagetools inspect --raw "$ref" | jq -e '
             [.manifests[].platform | select(.os == "linux") | (.os + "/" + .architecture)]
             | sort == ["linux/amd64", "linux/arm64"]'
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main_sha" == "$GITHUB_SHA" ]]; then
             docker buildx imagetools create -t "$IMAGE:main" "$ref"
           fi
