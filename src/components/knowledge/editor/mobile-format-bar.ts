@@ -113,7 +113,7 @@ const BUTTONS: (Button | "separator")[] = [
 ];
 
 /** The nearest ancestor of `element` that scrolls vertically, or the page's scroller. */
-function scroller(element: HTMLElement): Element | null {
+export function scroller(element: HTMLElement): Element | null {
   for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;

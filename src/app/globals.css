@@ -1672,6 +1672,13 @@ body[data-turn-menu-open] :is(.kh-block-gutter, .kh-table-grip, .kh-table-col-gr
 /* Not drawn in the wrapping phone bar: a rule can land alone at a row's end. It stays in the tree
    (opacity, not display) so the groups still exist for assistive technology. */
 .kh-format-bar-separator { flex: none; width: 0; height: 1.5rem; margin: 0; opacity: 0; background: var(--kh-border); }
+/* A phone's sheet (`components/ui/bottom-sheet.tsx`) stands on the visual viewport's bottom and leaves a strip of the
+   page above it. The component keeps the two values, as the on-screen keyboard and the browser's bars come and go. */
+.kh-bottom-sheet {
+  bottom: calc(100% - var(--kh-sheet-floor, 100%));
+  max-height: calc(var(--kh-sheet-room, 100dvh) - 3rem);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
 /* While the bar shows, the text can always be scrolled clear of it: a margin as tall as the bar and its edge. */
 .kh-editor[data-format-bar] { margin-bottom: var(--kh-format-bar-height, 3rem); }
 @media print { .kh-format-bar { display: none; } }

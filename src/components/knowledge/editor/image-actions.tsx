@@ -8,6 +8,7 @@ import { $prose } from "@milkdown/kit/utils";
 import { MoreHorizontal } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { BottomSheet, SheetMenu, SheetMenuItem } from "@/components/ui/bottom-sheet";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { DialogCloseButton } from "@/components/ui/dialog-close";
@@ -15,8 +16,9 @@ import { Input } from "@/components/ui/input";
 import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
 import { IMAGE_TYPES, type InsertImages } from "@/lib/note-images";
 import { imageLayoutValue, parseImageLayout, type ImageLayout } from "@/shared/markdown/image-layout";
+import { usesTouch } from "./block-gutter";
 import { selectedImage } from "./image-insertion";
-import { ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
+import { ImageLayoutForm, ImageLayoutPanel, ImageResizeGrips } from "./image-layout-controls";
 import { isImageRow } from "./image-row";
 import { imageRowActions, type ImageChange } from "./image-row-actions";
 
@@ -125,6 +127,8 @@ type ImageHandlers = {
 
 type ImageEdit = { target: ImageTarget; kind: "alt" | "layout" };
 type ImageAction = { label: string; run: () => void };
+const EDIT_TITLE = { alt: "Edit alt text", layout: "Size and alignment" };
+const ALT_HELP = "Describe the image for readers who cannot see it. Leave this blank for a decorative image.";
 
 /** A passive refresh (for example a save in a second tab) can clear the
  * hover target. Keep a draft mounted until its author saves or dismisses it. */
@@ -199,6 +203,9 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
   const frame = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<ImageTarget | null>(null);
   const [actions, setActions] = useState<ImageAction[]>([]);
+  /** The actions and their edits come up from the bottom. Decided as the menu opens. */
+  const [inSheet, setInSheet] = useState(false);
+  const applied = useRef(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const target = menu ?? hovered;
   const { view, element, pos, node } = target;
@@ -206,6 +213,9 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
   const initial: ImageLayout = parseImageLayout(node.attrs.layout) ?? { width: null, align: "left" };
 
   function finishEdit(dragFocus?: Element | null) {
+    // The sheet takes the focus with it until it has gone.
+    applied.current = true;
+    if (inSheet) return;
     // Closing a popup restores the trigger if it survived the edit. Give
     // focus back to the editor unless the user already moved elsewhere.
     const button = trigger.current;
@@ -232,10 +242,10 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
     const edit = (kind: ImageEdit["kind"]) => () => { setSaveFailed(false); setEditing({ target, kind }); };
     const change = (to: Parameters<typeof changeImage>[3]) => () => { changeImage(view, pos, node, to); finishEdit(); };
     return [
-      ...(element.getAttribute("src") && !target.inRow ? [{ label: "Size and alignment", run: edit("layout") }] : []),
+      ...(element.getAttribute("src") && !target.inRow ? [{ label: EDIT_TITLE.layout, run: edit("layout") }] : []),
       ...(currentImage(view, pos, node) ? imageRowActions(view, pos) : []).map(({ label, change: to }) => ({ label, run: change(to) })),
       { label: "Replace image", run: () => onPick(target) },
-      { label: "Edit alt text", run: edit("alt") },
+      { label: EDIT_TITLE.alt, run: edit("alt") },
       { label: "Remove from document", run: change(null) },
     ];
   }
@@ -267,6 +277,28 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
     };
   }, [view, element, pos, target, menu, editing, onTargetChange]);
 
+  const altForm = (
+    <form className="space-y-4" onSubmit={event => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (stale) return;
+      const alt = String(new FormData(event.currentTarget).get("alt") ?? "");
+      if (alt !== node.attrs.alt && !changeImage(view, pos, node, { alt })) {
+        setSaveFailed(true);
+        return;
+      }
+      setEditing(null);
+      finishEdit();
+    }}>
+      <Input aria-label="Alt text" name="alt" autoFocus={inSheet} defaultValue={node.attrs.alt ?? ""} />
+      {stale && <p role="alert" className="text-body-sm text-kh-danger">The document changed. Copy your description, then reopen the image to edit it.</p>}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
+        <Button type="submit" variant="primary" disabled={stale}>Save</Button>
+      </div>
+    </form>
+  );
+
   return <div onKeyDown={event => event.stopPropagation()}>
     <div ref={frame} className="pointer-events-none fixed z-20 rounded-md">
       {!menu && !editing && element.getAttribute("src") && <>
@@ -274,8 +306,12 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
         {!target.inRow && <ImageResizeGrips element={element} initial={initial} onApply={applyLayout} />}
       </>}
     </div>
-    <MenuRoot open={!!menu} onOpenChange={open => {
-      if (open) setActions(offer());
+    <MenuRoot open={!!menu && !inSheet} onOpenChange={open => {
+      if (open) {
+        setActions(offer());
+        setInSheet(usesTouch());
+        applied.current = false;
+      }
       setMenu(open ? target : null);
     }}>
       <MenuTrigger ref={trigger} data-image-actions="" aria-label="Image actions"
@@ -289,33 +325,24 @@ function ImageControls({ hovered, onPick, onTargetChange, editing, setEditing }:
         {actions.map(({ label, run }) => <MenuItem key={label} onClick={run}>{label}</MenuItem>)}
       </MenuContent>
     </MenuRoot>
-    {editing === "layout" && <ImageLayoutPanel element={element} initial={initial} stale={stale}
+    <BottomSheet open={inSheet && !!(menu || editing)} onOpenChange={open => { if (!open) { setMenu(null); setEditing(null); } }}
+      title={editing ? EDIT_TITLE[editing] : "Image actions"} description={editing === "alt" ? ALT_HELP : undefined} dimmed={editing !== "layout"}
+      finalFocus={() => applied.current ? view.dom : trigger.current}>
+      {editing ? <div className="px-4 pt-2">
+        {editing === "alt" ? altForm : <ImageLayoutForm element={element} initial={initial} stale={stale} onApply={applyLayout} onCancel={() => setEditing(null)} />}
+      </div> : <SheetMenu aria-label="Image actions">
+        {actions.map(({ label, run }) => <SheetMenuItem key={label} onClick={() => { setMenu(null); run(); }}>{label}</SheetMenuItem>)}
+      </SheetMenu>}
+    </BottomSheet>
+    {editing === "layout" && !inSheet && <ImageLayoutPanel element={element} initial={initial} stale={stale}
       onApply={applyLayout} onCancel={() => { setEditing(null); finishEdit(); }} />}
-    <Dialog.Root open={editing === "alt"} onOpenChange={open => { if (!open) setEditing(null); }}>
+    <Dialog.Root open={editing === "alt" && !inSheet} onOpenChange={open => { if (!open) setEditing(null); }}>
       <Dialog.Portal>
         <Dialog.Backdrop className={dialogBackdropClasses()} />
         <Dialog.Popup className={dialogPopupClasses("w-[min(26rem,92vw)]")}>
-          <Dialog.Title className="text-title font-semibold">Edit alt text</Dialog.Title>
-          <Dialog.Description className="mt-1 text-body text-kh-text-muted">Describe the image for readers who cannot see it. Leave this blank for a decorative image.</Dialog.Description>
-          <form className="mt-4 space-y-4" onSubmit={event => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (stale) return;
-            const alt = String(new FormData(event.currentTarget).get("alt") ?? "");
-            if (alt !== node.attrs.alt && !changeImage(view, pos, node, { alt })) {
-              setSaveFailed(true);
-              return;
-            }
-            setEditing(null);
-            finishEdit();
-          }}>
-            <Input aria-label="Alt text" name="alt" defaultValue={node.attrs.alt ?? ""} />
-            {stale && <p role="alert" className="text-body-sm text-kh-danger">The document changed. Copy your description, then reopen the image to edit it.</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setEditing(null)}>Cancel</Button>
-              <Button type="submit" variant="primary" disabled={stale}>Save</Button>
-            </div>
-          </form>
+          <Dialog.Title className="text-title font-semibold">{EDIT_TITLE.alt}</Dialog.Title>
+          <Dialog.Description className="mt-1 text-body text-kh-text-muted">{ALT_HELP}</Dialog.Description>
+          <div className="mt-4">{altForm}</div>
           <DialogCloseButton />
         </Dialog.Popup>
       </Dialog.Portal>
