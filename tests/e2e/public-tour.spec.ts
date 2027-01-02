@@ -14,7 +14,8 @@ test("the public tour switches between sample screens without workspace requests
     await expect(nav.getByRole("link", { name: "GitHub" })).toHaveAttribute("href", "https://github.com/mike840609/knowledge-hub");
     await expect(nav.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute("href", `${hosted}/`);
     await expect(nav.getByRole("link", { name: "Try without an account" })).toHaveAttribute("href", `${hosted}/demo`);
-    await expect(page.getByText(/this tab for up to 24 hours/)).toBeVisible();
+    await expect(page.getByText(/public site.*24 hours/)).toBeVisible();
+    await expect(page.getByText(/When comments are enabled/)).toBeVisible();
     await expect(page.getByRole("link", { name: /walkthrough/i })).toHaveAttribute("href",
       "https://github.com/mike840609/knowledge-hub/raw/refs/heads/main/docs/images/2027-01-02-full-editor/full-editor.mp4");
     await expect(page.locator("video, script")).toHaveCount(0);
