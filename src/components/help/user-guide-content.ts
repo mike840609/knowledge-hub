@@ -67,7 +67,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本；封存的文件仍可用原本的網址開啟，標題上方有 Restore。",
       ],[{title:"接續工作與快捷操作",items:[
         "將圖片拖進內文，在指示線的位置放開即可插入。也可以貼上截圖，或從 ⋯（Document actions）選 Insert image。專注模式下，直接按工具列的圖片按鈕。支援靜態 PNG、JPEG、WebP，每張上限 4 MiB、2,400 萬像素。",
-        "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。匯出只保留連結，仍須有原本站台的存取權限。",
+        "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。單篇下載只保留圖片連結，仍須有原本站台的存取權限。要離線查看圖片，請從 Home 匯出 ZIP。",
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
         "在 Focus settings 開啟 Remember mode for this note，讓這篇筆記下次沿用離開前的模式。窄欄、寬鬆行距與工具列常駐設定會套用到此瀏覽器的所有專注模式筆記。",
@@ -164,7 +164,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "上方選擇新連結的對象。下方 Current access 列出所有有效的一般連結及指定名單。從名單移除的人仍可透過一般連結免登入閱讀。按 Revoke 撤銷單一連結。有兩條以上有效的一般連結時，可按 Revoke all public links 一次撤銷，保留指定名單、資料夾與來源分享。",
         "在文章的 Share link 管理期限與撤銷；到 Shares 查看 My shares、Shared with me（別人指名分享給你的，以及你儲存的連結），或在 Discussions 追蹤你參與的討論。",
         "登入後可留言、回覆或按 Save（需系統啟用相關功能）。儲存的是連結，不是文章副本。",
-        "Home 更多操作 → Export Markdown ZIP：含已保存與封存筆記，不含草稿、歷史版本或附件，不能當作完整備份。",
+        "在 Home 的更多操作選擇 Export Markdown ZIP with images，即可下載已儲存及封存筆記和筆記中上傳的圖片。請完整解壓縮並保留 assets 資料夾，才能離線查看圖片。",
+        "ZIP 上限為 64 MiB、10,000 個檔案。超過上限時，可改選 Export without images 保留原始連結。兩種匯出都不含草稿、歷史版本及 Folder Sync 附件，無法用來還原整個服務。",
       ],[
         {title:"留言權限與已儲存分享",items:[
           "有效連結可免登入閱讀未隱藏的評論；新增與回覆需要可信登入身分及啟用寫入。公司登入未設定時仍可閱讀評論。",
@@ -230,7 +231,7 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history. An archived article still opens at its own address, with Restore above its title.",
       ],[{title:"Resume work and use shortcuts",items:[
         "Drag an image into the note and release it at the insertion line. You can also paste a screenshot or choose Insert image from ⋯ (Document actions). In focus mode, use the image button on the toolbar. Use still PNG, JPEG or WebP images up to 4 MiB and 24 megapixels each.",
-        "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision. Exports keep links that require access to this Hub.",
+        "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision. Single-note downloads keep image links that require access to this Hub. For offline images, export a ZIP from Home.",
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",
         "In Focus settings, choose Remember mode for this note to reopen it in the mode you left it in. Narrow column, Relaxed spacing and Always show toolbar apply across notes in focus mode on this browser.",
@@ -327,7 +328,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Current access shows all active links and named recipients. Anyone with a general link can still read after removal from a group. Use Revoke for one link. With two or more active public links, Revoke all public links removes them together. Named groups, folder links and source links stay active.",
         "Manage expiry and revocation in Share link. Open Shares for My shares, Shared with me (what others shared with you by name and the links you saved), or Discussions to follow the discussions you take part in.",
         "Sign in to comment, reply or choose Save where enabled. Saving retains a link, not an article copy.",
-        "Home's more-actions menu → Export Markdown ZIP includes saved and archived notes, excluding drafts, revision history and attachments. It is not a full backup.",
+        "In Home actions, choose Export Markdown ZIP with images to download saved and archived notes with their uploaded images. Extract the full ZIP and keep the assets folder in place for offline viewing.",
+        "The ZIP can hold up to 64 MiB and 10,000 files. If it exceeds either limit, choose Export without images to keep the original links. Both exports omit drafts, revision history and Folder Sync attachments. They cannot restore the full Hub.",
       ],[
         {title:"Comment permissions and saved shares",items:[
           "A valid link allows anonymous reading of visible comments. Adding comments and replies requires trusted sign-in and enabled writes. Reading still works without configured company sign-in.",

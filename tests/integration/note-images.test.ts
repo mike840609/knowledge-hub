@@ -7,6 +7,7 @@ import { MariaDbUnitOfWork } from "@/infrastructure/database/mariadb/transaction
 import { RandomShareTokenIssuer } from "@/infrastructure/security/random-share-token-issuer";
 import { callerFromIdentity } from "@/modules/identity/domain/caller-context";
 import { HubKnowledgeCommandServiceImpl } from "@/modules/knowledge/application/hub-knowledge-command-service";
+import { KnowledgeQueryServiceImpl } from "@/modules/knowledge/application/knowledge-query-service";
 import { DocumentShareService } from "@/modules/knowledge/application/document-share-service";
 import { NoteImageService } from "@/modules/sources/application/note-image-service";
 import type { SourceRepositories, SourceUnitOfWork } from "@/modules/sources/ports/unit-of-work";
@@ -15,6 +16,7 @@ import { SourceApplicationService } from "@/modules/sources/application/source-v
 import { PersonalWorkspaceService } from "@/modules/workspaces/application/personal-workspace-service";
 import { uuidv7 } from "@/shared/ids/uuidv7";
 import { parseCreateDocumentInput } from "@/server/authoring-input";
+import { workspaceExport } from "@/server/knowledge-export";
 import { createDocumentForAnySource, createSourceFixture, fixtureCaller } from "../fixtures/knowledge";
 
 let pool: Pool;
@@ -42,6 +44,44 @@ async function personal() {
   const { workspace } = await new PersonalWorkspaceService(uow).ensurePersonalWorkspace(id);
   return { caller, workspaceId: workspace.id };
 }
+
+it("packages saved images in archived sources, without draft uploads, old pictures or another library's bytes", async () => {
+  const { caller, workspaceId } = await personal();
+  const sourceId = await ensureDefaultHubSource(uow, caller, workspaceId);
+  const queries = new KnowledgeQueryServiceImpl(uow);
+  const archived = await images.upload(caller, { workspaceId }, picture);
+  const draft = await images.upload(caller, { workspaceId }, () => picture("red"));
+  const historical = await images.upload(caller, { workspaceId }, () => picture("green"));
+  const outsider = await personal();
+  const foreign = await images.upload(outsider.caller, { workspaceId: outsider.workspaceId }, () => picture("purple"));
+  const foreignSource = await ensureDefaultHubSource(uow, outsider.caller, outsider.workspaceId);
+  await hub.createDocument(outsider.caller, { sourceId: foreignSource, parentId: null, ...content(foreign.url) });
+  const old = await hub.createDocument(caller, { sourceId, parentId: null, ...content(historical.url) });
+  const { treeNodeId: parentId } = await hub.createFolder(caller, { sourceId, parentId: null, name: "筆記" });
+  const saved = `![Sun][ref]<!-- kh-image width=75% align=right -->\n\n[ref]: ${archived.url} "Photo"\n`;
+  const doc = await hub.createDocument(caller, { sourceId, parentId, title: "照片", markdown: saved, metadata: {} });
+  await hub.createRevision(caller, {
+    documentId: old.documentId, expectedCurrentRevisionId: old.revisionId, title: "Updated", metadata: {},
+    markdown: `![Unrelated](${foreign.url})\n\n\`![Example](${draft.url})\``,
+  });
+  await hub.archiveDocument(caller, doc.documentId);
+  await new SourceApplicationService(uow).archiveSource(caller, sourceId);
+
+  const zip = Buffer.from(await workspaceExport(queries, caller, workspaceId));
+  const file = `assets/${archived.id}.webp`;
+  expect(zip.includes(Buffer.from(saved.replace(archived.url, "../../" + file)))).toBe(true);
+  expect(zip.includes(Buffer.from(`![Unrelated](${foreign.url})`))).toBe(true);
+  expect(zip.includes(Buffer.from('"unavailableImageCount": 1'))).toBe(true);
+  expect(zip.includes((await picture()).bytes)).toBe(true);
+  for (const [id, color] of [[draft.id, "red"], [historical.id, "green"], [foreign.id, "purple"]]) {
+    expect(zip.includes(Buffer.from(`assets/${id}.webp`))).toBe(false);
+    expect(zip.includes((await picture(color)).bytes)).toBe(false);
+  }
+  await expect(workspaceExport(queries, outsider.caller, workspaceId)).rejects.toMatchObject({ code: "WORKSPACE_ACCESS_DENIED" });
+  const legacy = Buffer.from(await workspaceExport(queries, caller, workspaceId, { includeImages: false }));
+  expect(legacy.includes(Buffer.from(saved))).toBe(true);
+  expect(legacy.includes((await picture()).bytes)).toBe(false);
+});
 
 // Interleave a real commit on a second connection after an authorization read.
 // Both the grant and the bytes still come from the real MariaDB repositories.

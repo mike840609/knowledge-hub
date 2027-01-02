@@ -11,6 +11,8 @@ export function documentMarkdownFile(input: { title: string; markdown: string; m
   return `---\n${stringify({ ...input.metadata, title: input.title })}---\n${input.markdown}`;
 }
 export function exportName(label: string, id: string): string {
-  const cleaned = label.normalize("NFC").replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, "_").replace(/^\.+|[. ]+$/g, "").slice(0, 60);
+  // A cut surrogate would encode as a different character in the ZIP name and manifest.
+  const cleaned = label.normalize("NFC").replace(/[\x00-\x1f\x7f/\\:*?"<>|]/g, "_").replace(/^\.+|[. ]+$/g, "")
+    .slice(0, 60).replace(/[\ud800-\udbff]$/, "").replace(/^(con|prn|aux|nul|com[1-9]|lpt[1-9])\./i, "_$&");
   return `${cleaned || "Untitled"}-${id}`;
 }

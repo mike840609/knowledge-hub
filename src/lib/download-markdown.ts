@@ -11,10 +11,14 @@ export function downloadMarkdown(title: string, markdown: string, options?: { re
     if (bytes > 180 || name.length + character.length > 120) break;
     name += character;
   }
-  const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+  downloadBlob(new Blob([markdown], { type: "text/markdown;charset=utf-8" }), `${name || "recovered-document"}${options?.recovery ? RECOVERY_SUFFIX : ".md"}`);
+}
+
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `${name || "recovered-document"}${options?.recovery ? RECOVERY_SUFFIX : ".md"}`;
+  anchor.download = filename;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

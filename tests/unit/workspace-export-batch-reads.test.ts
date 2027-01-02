@@ -42,6 +42,8 @@ function buildFixture(
     dropLastRevision?: boolean;
     fallbackLastRevision?: FakeRevision;
     markdownFor?: (index: number) => string;
+    attachedImages?: (revisionId: string) => readonly string[];
+    imageBytes?: Uint8Array;
   } = {},
 ) {
   const member = options.member ?? true;
@@ -122,6 +124,14 @@ function buildFixture(
   }
 
   const repositories = {
+    imageReferences: {
+      listForRevisions: vi.fn(async (_sourceId: string, ids: readonly string[]) =>
+        ids.flatMap(revisionId => (options.attachedImages?.(revisionId) ?? []).map(assetId => ({ revisionId, assetId })))),
+    },
+    assetStorage: {
+      getMany: vi.fn(async (ids: readonly string[]) =>
+        new Map(ids.map(id => [id, options.imageBytes ?? Buffer.from("image")]))),
+    },
     users: { upsertIdentity: vi.fn(async () => undefined) },
     workspaceAccess: {
       requireMembership: vi.fn(async () => {
@@ -176,6 +186,8 @@ describe("workspaceExport batched reads (#547)", () => {
     expect(repositories.revisions.findByIds.mock.calls.map(([ids]) => ids.length)).toEqual([16, 9]);
     expect(repositories.revisions.findCurrent).not.toHaveBeenCalled();
     expect(repositories.documents.findById).not.toHaveBeenCalled();
+    expect(repositories.imageReferences.listForRevisions).not.toHaveBeenCalled();
+    expect(repositories.assetStorage.getMany).not.toHaveBeenCalled();
 
     // Verify nested folder paths, archived document inclusion, and manifest structure.
     expect(files.size).toBe(docCount + 1);
@@ -271,5 +283,71 @@ describe("workspaceExport batched reads (#547)", () => {
       code: "WORKSPACE_ACCESS_DENIED",
     });
     expect(repositories.revisions.findByIds).not.toHaveBeenCalled();
+  });
+});
+
+describe("workspaceExport with uploaded note images", () => {
+  const id = "0199f010-0000-7000-8000-000000000123";
+  const image = `![Photo](/api/assets/${id})`;
+  const path = `assets/${id}.webp`;
+
+  it("loads authorized uploads once across batches and rewrites each revision independently", async () => {
+    const { queries, repositories } = buildFixture(18, {
+      markdownFor: () => image,
+      attachedImages: revisionId => revisionId === "rev-3" ? [] : [id],
+    });
+    const files = extractZipFiles(await workspaceExport(queries, caller, "ws-1"));
+    const manifest = JSON.parse(files.get("manifest.json")!);
+    expect(manifest.images).toEqual([{ assetId: id, path, sizeBytes: 5 }]);
+    expect(manifest.unavailableImageCount).toBe(1);
+    expect(files.size).toBe(20);
+    expect(files.get(path)).toBe("image");
+    expect(files.get(manifest.documents[0].path)).toContain(`![Photo](../../${path})`);
+    expect(files.get(manifest.documents[1].path)).toContain(`![Photo](../../../${path})`);
+    // An authorized link elsewhere is no authority to change a pasted id in this revision.
+    expect(files.get(manifest.documents[2].path)).toContain(image);
+    expect(files.get(manifest.documents[17].path)).toContain(`![Photo](../../../${path})`);
+    expect(repositories.imageReferences.listForRevisions.mock.calls.map(([source, ids]) => [source, ids.length]))
+      .toEqual([["src-1", 16], ["src-1", 2]]);
+    expect(repositories.assetStorage.getMany.mock.calls).toEqual([[[id]]]);
+  });
+
+  it("retains unresolved links if the attachment exists without its bytes", async () => {
+    const { queries, repositories } = buildFixture(1, {
+      markdownFor: () => image, attachedImages: () => [id],
+    });
+    repositories.assetStorage.getMany.mockResolvedValueOnce(new Map());
+    const files = extractZipFiles(await workspaceExport(queries, caller, "ws-1"));
+    const manifest = JSON.parse(files.get("manifest.json")!);
+    expect(files.get(manifest.documents[0].path)).toContain(image);
+    expect(manifest.images).toEqual([]);
+    expect(manifest.unavailableImageCount).toBe(1);
+    expect(files.has(path)).toBe(false);
+  });
+
+  it("stops reading further images when the ZIP reaches 64 MiB, then permits a Markdown-only retry", async () => {
+    const ids = Array.from({ length: 24 }, (_, index) => id.slice(0, -2) + String(index).padStart(2, "0"));
+    const markdown = ids.map(id => `![Photo](/api/assets/${id})`).join("\n");
+    const { queries, repositories } = buildFixture(1, {
+      markdownFor: () => markdown,
+      attachedImages: () => ids,
+      imageBytes: Buffer.alloc(4 * 1024 * 1024),
+    });
+    await expect(workspaceExport(queries, caller, "ws-1")).rejects.toMatchObject({
+      code: "VALIDATION_ERROR", message: expect.stringMatching(/64 MiB.+without images/),
+    });
+    const reads = repositories.assetStorage.getMany.mock.calls.map(([ids]) => ids.length);
+    expect(Math.max(...reads)).toBeLessThanOrEqual(4);
+    expect(reads.reduce((sum, n) => sum + n, 0)).toBe(16);
+    repositories.assetStorage.getMany.mockClear();
+    repositories.imageReferences.listForRevisions.mockClear();
+    const legacy = extractZipFiles(await workspaceExport(queries, caller, "ws-1", { includeImages: false }));
+    expect(legacy.size).toBe(2);
+    const manifest = JSON.parse(legacy.get("manifest.json")!);
+    expect(manifest.format).toBe(1);
+    expect(manifest.images).toBeUndefined();
+    expect(legacy.get(manifest.documents[0].path)).toContain(markdown);
+    expect(repositories.imageReferences.listForRevisions).not.toHaveBeenCalled();
+    expect(repositories.assetStorage.getMany).not.toHaveBeenCalled();
   });
 });
