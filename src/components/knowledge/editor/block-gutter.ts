@@ -13,6 +13,7 @@ import { chosenBlock, extendRangeTo, keepRange, rangeBlocks, setBlockRange } fro
 import { changeListRangeIndent, deleteBlocks, duplicateBlocks, moveBlocks, sequenceOf, turnBlocks } from "./block-sequence";
 import { blockOrigin, openTransfer, type TransferHost } from "./block-transfer";
 import { TURN_OPTIONS } from "./block-turn-options";
+import { inLocalEditor } from "./editor-location";
 
 export function icon(kind: "plus" | "grip"): SVGSVGElement {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -264,7 +265,7 @@ export function blockGutter(comment?: { available: (view: EditorView, pos: numbe
         const group = groupNow();
         const node = activeNode();
         const actions: BlockAction[] = [duplicate, { label: "Delete", run: runDelete }];
-        if (!group && headingPosition() !== null) actions.push({ label: "Copy link to heading", run: runHeadingLink });
+        if (!group && headingPosition() !== null && !inLocalEditor(dom)) actions.push({ label: "Copy link to heading", run: runHeadingLink });
         // A read-only copy cannot mint an id, but an id the Markdown already has is still a link to copy.
         else if (!group && node && Object.hasOwn(node.attrs, "blockId") && node.content.size && linkTo?.() && (isBlockId(node.attrs.blockId) || view.editable)) actions.push({ label: "Copy link to block", run: copyBlockLink });
         if (!group && comment && active !== null && comment.available(view, active)) actions.push({ label: "Comment", run: runComment });

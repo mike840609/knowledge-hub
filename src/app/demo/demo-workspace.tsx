@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowUpRight, BookOpen, ChevronRight, FileText, Folder, LogOut, Menu, Network, Pencil, Plus } from "lucide-react";
 import { GraphCanvas } from "@/components/knowledge/graph-canvas";
 import { MarkdownBase } from "@/components/knowledge/markdown-base";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { remarkCallouts } from "@/shared/markdown/remark-callouts";
+import { remarkHtmlSubset } from "@/shared/markdown/remark-html-subset";
 import { connections } from "./connections";
 import { DemoEditor } from "./demo-editor";
 import { folders, MAX_DOCUMENTS, newWorkspace, restoreWorkspace, STORAGE_KEY, type Note, type Workspace } from "./workspace";
@@ -27,6 +29,20 @@ function persist(workspace: Workspace) {
   } catch {
     return false;
   }
+}
+
+function searchSnippet(body: string, search: string) {
+  if (!search) return null;
+  const start = body.toLowerCase().indexOf(search);
+  if (start < 0) return null;
+  const end = start + search.length;
+  return (
+    <span aria-hidden="true" className="mt-1 line-clamp-2 break-words text-caption text-kh-text-muted">
+      {start > 14 && "…"}{body.slice(Math.max(start - 14, 0), start)}
+      <mark className="bg-kh-highlight text-kh-text">{body.slice(start, end)}</mark>
+      {body.slice(end, end + 40)}{body.length > end + 40 && "…"}
+    </span>
+  );
 }
 
 export function DemoWorkspace() {
@@ -107,6 +123,7 @@ function Explorer({ workspace, memoryOnly, onChange }: {
   const [exit, setExit] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [hash, setHash] = useState(() => window.location.hash);
+  const heading = useRef<HTMLHeadingElement>(null);
   const { links, graph, preview, backlinks } = useMemo(() => connections(notes), [notes]);
   const showingGraph = hash === "#graph";
   const [, id, fragment] = /^#doc-(\d+)(?:#(.*))?$/.exec(hash) ?? [];
@@ -120,14 +137,18 @@ function Explorer({ workspace, memoryOnly, onChange }: {
   }, []);
 
   useEffect(() => {
+    if (editing !== null) return;
+    heading.current?.focus({ preventScroll: true });
     if (!fragment) return;
     try { document.getElementById(decodeURIComponent(fragment))?.scrollIntoView(); } catch { /* Invalid fragment. */ }
-  }, [hash, fragment]);
+  }, [hash, fragment, editing]);
 
   function navigate(to: string) {
     setDrawer(false);
     setQuery("");
     window.location.hash = to;
+    // A save also closes the editor. Don't focus the previous note while the browser queues hashchange.
+    setHash(window.location.hash);
   }
 
   // Keep the reader and graph in this tab. Neither needs a Next route or a server request.
@@ -148,9 +169,27 @@ function Explorer({ workspace, memoryOnly, onChange }: {
     navigate(`#doc-${editing}`);
   }
 
+  const warning = memoryOnly && (
+    <p role="alert" className="shrink-0 bg-kh-warning-bg px-4 py-2 text-body-sm text-kh-warning">
+      Browser storage is unavailable. Reloading will lose your latest changes.
+    </p>
+  );
+  if (editing !== null) return (
+    <div className="flex h-dvh flex-col">
+      {warning}
+      <DemoEditor notes={notes} index={editing} expiresAt={expiresAt} onClose={() => setEditing(null)} onSave={save} />
+    </div>
+  );
+
   const search = query.trim().toLowerCase();
-  const matches = notes.map((item, i) => ({ ...item, i })).filter((item) =>
-    [item.title, item.folder, item.body].some((field) => field.toLowerCase().includes(search)));
+  // A wiki page is often mentioned by many others. Enter opens the first visible
+  // result, with the page itself ahead of every note linking to it.
+  const matches = notes.map((item, i) => {
+    const title = item.title.toLowerCase();
+    const rank = !search || title === search ? 0 : title.startsWith(search) ? 1 : title.includes(search) ? 2
+      : item.folder.toLowerCase().includes(search) || item.body.toLowerCase().includes(search) ? 3 : -1;
+    return { ...item, i, rank };
+  }).filter(item => item.rank >= 0).sort((a, b) => a.rank - b.rank);
   const full = notes.length >= MAX_DOCUMENTS;
   const backlinkSection = (
     <section className="mt-6 border-t border-kh-border pt-4">
@@ -162,6 +201,17 @@ function Explorer({ workspace, memoryOnly, onChange }: {
         </a>
       ))}
     </section>
+  );
+  const noteButton = (item: typeof matches[number]) => (
+    <button key={item.i} type="button" aria-current={!showingGraph && item.i === index ? "page" : undefined}
+      onClick={() => navigate(`#doc-${item.i}`)}
+      className={`kh-control kh-focus-ring flex min-h-8 w-full items-center gap-2 rounded-md py-1 pr-2 text-left text-body-sm text-kh-text-secondary hover:bg-kh-bg-hover aria-[current]:bg-kh-bg-selected aria-[current]:text-kh-selected-text ${search ? "pl-2" : "pl-6"}`}>
+      <FileText className="size-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0">
+        <span className="block truncate" title={item.title}>{item.title}</span>
+        {searchSnippet(item.body, search)}
+      </span>
+    </button>
   );
   const navigation = (
     <nav aria-label="Demo workspace" className="flex flex-col gap-3">
@@ -181,24 +231,17 @@ function Explorer({ workspace, memoryOnly, onChange }: {
       </button>
       <div className="border-t border-kh-border pt-3">
         <p className="mb-2 px-2 text-caption font-medium text-kh-text-muted" role="status">
-          {search ? `${matches.length} result${matches.length === 1 ? "" : "s"}` : "Documents"}
+          {search ? `${matches.length} result${matches.length === 1 ? "" : "s"}` : "Coastline wiki"}
         </p>
         {!matches.length && <p className="px-2 text-body-sm text-kh-text-muted">Try another title or keyword.</p>}
-        {folders.map((folder) => {
+        {search ? matches.map(noteButton) : folders.map((folder) => {
           const items = matches.filter((item) => item.folder === folder);
           return items.length > 0 && (
-            <details key={folder + Boolean(search)} open className="mb-2">
+            <details key={folder} open className="mb-2">
               <summary className="kh-control kh-focus-ring flex items-center gap-2 rounded-md px-2 py-1 text-body-sm font-medium text-kh-text-secondary hover:bg-kh-bg-hover">
                 <Folder aria-hidden="true" className="size-4" />{folder}
               </summary>
-              {items.map((item) => (
-                <button key={item.i} type="button" aria-current={!showingGraph && item.i === index ? "page" : undefined}
-                  onClick={() => navigate(`#doc-${item.i}`)}
-                  className="kh-control kh-focus-ring flex h-8 w-full items-center gap-2 rounded-md pl-6 pr-2 text-left text-body-sm text-kh-text-secondary hover:bg-kh-bg-hover aria-[current]:bg-kh-bg-selected aria-[current]:text-kh-selected-text">
-                  <FileText className="size-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate" title={item.title}>{item.title}</span>
-                </button>
-              ))}
+              {items.map(noteButton)}
             </details>
           );
         })}
@@ -208,25 +251,29 @@ function Explorer({ workspace, memoryOnly, onChange }: {
 
   return (
     <div className="flex h-dvh flex-col bg-kh-bg">
-      <header className="flex min-h-12 shrink-0 items-center gap-2 border-b border-kh-border bg-kh-bg-raised px-3 sm:px-5">
+      <header className="flex min-h-12 shrink-0 items-center gap-1 border-b border-kh-border bg-kh-bg-raised px-2 sm:gap-2 sm:px-5">
         <Button icon variant="ghost" aria-label="Open menu" className="md:hidden" onClick={() => setDrawer(true)}>
           <Menu aria-hidden="true" className="size-4" />
         </Button>
-        <BookOpen className="hidden size-5 text-kh-primary sm:block" aria-hidden="true" />
-        <span className="text-body font-semibold">Knowledge Hub</span>
+        <button type="button" onClick={() => navigate("#doc-0")} aria-label="Demo home"
+          className="kh-control kh-focus-ring flex min-w-0 items-center gap-2 rounded-md text-body font-semibold">
+          <BookOpen className="size-5 shrink-0 text-kh-primary min-[370px]:hidden sm:block" aria-hidden="true" />
+          <span className="hidden truncate min-[370px]:block">Knowledge Hub</span>
+        </button>
         <span className="rounded-sm bg-kh-bg-selected px-1.5 py-0.5 text-caption font-medium text-kh-selected-text">Demo</span>
         <p className="ml-auto hidden text-caption text-kh-text-muted md:block">
-          Only in this tab · 24-hour limit
+          This tab only · 24 hours · Edits won’t transfer at sign-in
         </p>
-        <Button variant="ghost" className="ml-auto md:ml-0" onClick={() => setExit(true)}>
-          <LogOut className="hidden size-4 sm:block" aria-hidden="true" />Exit demo
+        <a href="/login" target="_blank" rel="noopener noreferrer" aria-label="Sign in"
+          title="Sign in to start a separate workspace in a new tab. Demo edits won’t transfer."
+          className={buttonClasses({ variant: "soft", className: "ml-auto md:ml-0" })}>
+          Sign in<ArrowUpRight className="size-4" aria-hidden="true" />
+        </a>
+        <Button variant="ghost" aria-label="Exit demo" onClick={() => setExit(true)}>
+          <LogOut className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Exit demo</span>
         </Button>
       </header>
-      {memoryOnly && (
-        <p role="alert" className="shrink-0 bg-kh-warning-bg px-4 py-2 text-body-sm text-kh-warning">
-          Browser storage is unavailable. Reloading will lose your latest changes.
-        </p>
-      )}
+      {warning}
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-72 shrink-0 overflow-y-auto border-r border-kh-border bg-kh-bg-explorer p-4 md:block">{navigation}</aside>
         <Drawer open={drawer} onOpenChange={setDrawer} side="left" title="Demo workspace"
@@ -235,12 +282,13 @@ function Explorer({ workspace, memoryOnly, onChange }: {
         </Drawer>
         <main className="flex min-w-0 flex-1 flex-col" onClickCapture={followLink}>
           <div className="flex min-h-12 shrink-0 items-center gap-2 border-b border-kh-border px-4 text-body-sm text-kh-text-muted">
-            {showingGraph ? <h1 className="font-medium text-kh-text">Knowledge graph</h1> : (
+            {showingGraph ? <h1 ref={heading} tabIndex={-1} className="font-medium text-kh-text outline-none">Knowledge graph</h1> : (
               <>
-                <span className="hidden shrink-0 sm:block">{note.folder}</span>
-                <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 sm:block" />
-                <span className="truncate">{note.title}</span>
-                <Button variant="secondary" className="ml-auto" onClick={() => setEditing(index)}>
+                <span className="hidden shrink-0 md:block">{note.folder}</span>
+                <ChevronRight aria-hidden="true" className="hidden size-4 shrink-0 md:block" />
+                <span className="hidden truncate md:block">{note.title}</span>
+                <span className="text-caption md:hidden">This tab only · 24 hours<br />Edits won’t transfer at sign-in.</span>
+                <Button className="ml-auto" onClick={() => setEditing(index)}>
                   <Pencil aria-hidden="true" className="size-4" />Edit
                 </Button>
               </>
@@ -254,8 +302,8 @@ function Explorer({ workspace, memoryOnly, onChange }: {
             <div key={index} className="min-h-0 flex-1 overflow-y-auto">
               <div className="kh-reading-column py-6">
                 <div className="mx-auto max-w-measure break-words">
-                  <h1 className="mb-4 text-display font-semibold sm:text-page-title">{note.title}</h1>
-                  <MarkdownBase markdown={note.body} links={links[index]} fragmentLinksOnly />
+                  <h1 ref={heading} tabIndex={-1} className="mb-4 text-display font-semibold outline-none sm:text-page-title">{note.title}</h1>
+                  <MarkdownBase markdown={note.body} links={links[index]} fragmentLinksOnly remarkPlugins={[remarkCallouts, remarkHtmlSubset]} />
                   <div className="xl:hidden">{backlinkSection}</div>
                 </div>
               </div>
@@ -276,7 +324,6 @@ function Explorer({ workspace, memoryOnly, onChange }: {
           </aside>
         )}
       </div>
-      {editing !== null && <DemoEditor notes={notes} index={editing} expiresAt={expiresAt} onClose={() => setEditing(null)} onSave={save} />}
       <ConfirmDialog open={exit} onOpenChange={setExit} title="Exit demo?"
         description="This clears your demo documents and returns you to sign-in. Your changes won’t transfer to a Google account."
         confirmLabel="Exit demo" onConfirm={leaveDemo} />
