@@ -27,6 +27,12 @@
 
 With system high contrast enabled, checkmarks show which items are selected. A solid outline follows keyboard focus. A dashed outline marks the document open beside the list.
 
+### Switching Markdown views
+
+Choose **Markdown source** in the [editor toolbar](images/2027-01-02-markdown-switch/editor.png) or press `Ctrl+/` (`⌘/` on Mac). On a phone, use **⋯ → Markdown source** even after the title scrolls away.
+
+The editor keeps the cursor in view. If you scroll away from it, switching views follows the passage near the middle of the screen. The [comment count stays visible](images/2027-01-02-markdown-switch/source-after.png) in Markdown. Switch back to read or reply to comments.
+
 ### Context menus
 
 Right-click a [search result](images/2027-01-01-contextual-actions/search-after.png), an article in **Insights**, a backlink or a document in **Graph**. You can preview it, open it in a new tab, copy its private link or change its favorite status. Archived results offer only the new tab and copy actions. You can also use **⋯** or focus the item and press `Shift+F10`. Press `Esc` to close the menu.
