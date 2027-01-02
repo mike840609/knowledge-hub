@@ -60,7 +60,7 @@ export function ImageTiles<T extends OwnImageView>({ workspaceId, images, chosen
                   onFocus={() => setCurrent(image.id)} onChange={() => onToggle(image.id)} />
                 <span className="min-w-0 flex-1">
                   <span className="line-clamp-2 break-words text-kh-text">{image.description}</span>{" "}
-                  <span className="block text-caption text-kh-text-muted"><Timestamp value={image.uploadedAt} variant="date" />{details?.(image)}</span>
+                  <span className="flex flex-wrap gap-x-2 text-caption text-kh-text-muted"><Timestamp value={image.uploadedAt} variant="date" />{" "}{details?.(image)}</span>
                 </span>
               </span>
               {checked && mark && <span className="absolute right-2 top-2 rounded-sm bg-kh-primary px-1.5 text-caption font-medium tabular-nums text-kh-on-primary">{mark(image.id)}</span>}

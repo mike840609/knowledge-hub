@@ -137,7 +137,7 @@ export function UnusedImages({ workspaceId }: { workspaceId: string }) {
           <div className="mt-2">
             <ImageTiles workspaceId={workspaceId} chosen={chosen} disabled={!!busy}
               images={found.images.map(image => ({ ...image, description: `${image.width} × ${image.height}` }))}
-              details={({ bytes }) => <> · <span className="whitespace-nowrap">{formatSize(bytes)}</span></>}
+              details={({ bytes }) => <span className="whitespace-nowrap">{formatSize(bytes)}</span>}
               onToggle={id => setChosen(ids => ids.includes(id) ? ids.filter(other => other !== id) : [...ids, id])} />
           </div>
         </> : <p className="mt-4 text-body text-kh-text">{found.more ? "None of these images is left." : "No unused images."}</p>}
