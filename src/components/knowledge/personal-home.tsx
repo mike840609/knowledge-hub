@@ -154,11 +154,11 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
   const canCreate = confirmed && access.actions.canWrite && access.workspace.lifecycleState !== "ARCHIVED";
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
-  const awaitingSearch = guidance && !dismissed && !guidance.progress.search;
+  const progress = guidance?.progress;
   useEffect(() => {
-    if (!awaitingSearch) return;
-    // The palette stays on Home. Read the saved progress once, even if typing
-    // triggers more successful searches before the new snapshot arrives.
+    if (dismissed || !progress || progress.search) return;
+    // Refresh once per server snapshot. If the optional progress write failed,
+    // the next snapshot is still incomplete and a later search can try again.
     function refreshProgress(event: Event) {
       if ((event as CustomEvent<string>).detail !== workspaceId) return;
       window.removeEventListener("kh:quick-search-complete", refreshProgress);
@@ -166,7 +166,7 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
     }
     window.addEventListener("kh:quick-search-complete", refreshProgress);
     return () => window.removeEventListener("kh:quick-search-complete", refreshProgress);
-  }, [awaitingSearch, router, workspaceId]);
+  }, [dismissed, progress, router, workspaceId]);
   useEffect(() => {
     if (!canCreate) return;
     const onKeyDown = (event: KeyboardEvent) => {

@@ -161,7 +161,7 @@ export function FirstUseGuidance({
   }, [complete, onToggle]);
   return (
     <section aria-label="Get started" className="kh-home-guide flow-root border-b border-kh-border pb-3">
-      <div className={complete ? "float-right ml-2" : "flex items-center justify-between gap-3"}>
+      <div className={complete ? "float-right ml-2 flex" : "flex items-center justify-between gap-3"}>
         <h2 className={complete ? "sr-only" : "flex flex-wrap items-center gap-x-2 text-body font-medium text-kh-text"}>
           {starting ? "Add your first document"
             : !next ? "Your workspace is ready"

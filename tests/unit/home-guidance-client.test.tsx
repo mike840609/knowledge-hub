@@ -101,3 +101,20 @@ it("leaves a hidden guide alone when a search succeeds", async () => {
   searchCompleted("ws");
   expect(router.refresh).not.toHaveBeenCalled();
 });
+
+it("can refresh again if an earlier success did not persist the search step", async () => {
+  await renderHome(false);
+  searchCompleted("ws");
+  searchCompleted("ws");
+  expect(router.refresh).toHaveBeenCalledTimes(1);
+
+  // A failed preferences write need not fail the search itself.
+  await renderHome(false);
+  searchCompleted("ws");
+  searchCompleted("ws");
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+
+  await renderHome(true);
+  searchCompleted("ws");
+  expect(router.refresh).toHaveBeenCalledTimes(2);
+});
