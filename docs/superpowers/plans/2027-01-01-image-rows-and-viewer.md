@@ -6,32 +6,32 @@
 
 ## 1. The comment and the reader
 
-- [ ] `src/shared/markdown/image-row.ts` with its type, the fit rule and the remark plugin. Unit tests for every accepted and refused form, hostile text included.
-- [ ] Reader: plugin order in `markdown-base.tsx`, the `span`, CSS with the container query. Tests through `MarkdownRenderer` for lists, to-dos, quotes, toggles, block links, links, blocked pictures and review paths.
-- [ ] Server side unchanged: unit tests for `projectReviewBlocks` and `extractRevisionReferences`, and one MariaDB test that a saved row records every picture.
+- [x] `src/shared/markdown/image-row.ts` with its type, the fit rule and the remark plugin. Unit tests for every accepted and refused form, hostile text included.
+- [x] Reader: plugin order in `markdown-base.tsx`, the `span`, CSS with the container query. Tests through `MarkdownRenderer` for lists, to-dos, quotes, toggles, block links, links, blocked pictures and review paths.
+- [x] Server side unchanged: unit tests for `projectReviewBlocks` and `extractRevisionReferences`, and one MariaDB test that a saved row records every picture.
 
 ## 2. The editor
 
-- [ ] Paragraph attribute, parsing and writing, in `block-links.ts`. Round trips in the rendered editor: no drift with rows, no change without them.
-- [ ] `editor/image-row.ts`: the normaliser, the selection rule, typing, input methods, Enter, arrows, Backspace and Delete.
-- [ ] Insertion, paste and file drop beside a row, in the rendered editor and in Markdown mode. Turn into keeps the row. Clipboard from the editor and the reader.
-- [ ] Row actions and their place in the picture's menu.
-- [ ] Browser tests with measured rectangles: editor and reader agree at three column widths, editing keys, Undo, autosave and reopen, a shared page, an input method.
+- [x] Paragraph attribute, parsing and writing, in `block-links.ts`. Round trips in the rendered editor: no drift with rows, no change without them.
+- [x] `editor/image-row.ts`: the normaliser, the selection rule, typing, input methods, Enter, arrows, Backspace and Delete.
+- [x] Insertion, paste and file drop beside a row, in the rendered editor and in Markdown mode. Turn into keeps the row. Clipboard from the editor and the reader.
+- [x] Row actions and their place in the picture's menu.
+- [x] Browser tests with measured rectangles: editor and reader agree at three column widths, editing keys, Undo, autosave and reopen, a shared page, an input method.
 
 ## 3. The viewer
 
-- [ ] Move the viewer to `image-viewer.tsx`, keep its names and behaviour, collect the article's pictures when it opens.
-- [ ] Stepping, count, neighbours, focus return, unloaded pictures.
-- [ ] `image-gestures.ts` with unit tests, then the stage: pinch, pan, double tap, swipe, cancel, wheel.
-- [ ] Browser tests with two real touch points, and the keyboard path on a desktop.
+- [x] Move the viewer to `image-viewer.tsx`, keep its names and behaviour, collect the article's pictures when it opens.
+- [x] Stepping, count, neighbours, focus return, unloaded pictures.
+- [x] `image-gestures.ts` with unit tests, then the stage: pinch, pan, double tap, swipe, cancel, wheel.
+- [x] Browser tests with two real touch points, and the keyboard path on a desktop.
 
 ## 4. The sheet
 
-- [ ] `components/ui/bottom-sheet.tsx`, one list of actions for the menu and the sheet, both edits inside the sheet.
-- [ ] Browser tests on a phone: every action, closing in each way, focus return, the on-screen keyboard.
+- [x] `components/ui/bottom-sheet.tsx`, one list of actions for the menu and the sheet, both edits inside the sheet.
+- [x] Browser tests on a phone: every action, closing in each way, focus return, the on-screen keyboard.
 
 ## 5. Documents and release checks
 
-- [ ] Design language, image layout spec, maintainer tables, both feature guides, the in-app guide in both languages, changelog.
-- [ ] Look at desktop and phone in both themes and fix what looks wrong.
-- [ ] Full unit suite, types, lint, build, project check, image integration and browser tests. Record the results in the [verification](../verification/2027-01-01-image-rows-and-viewer.md).
+- [x] Design language, image layout spec, maintainer tables, both feature guides, the in-app guide in both languages, changelog.
+- [x] Look at desktop and phone in both themes and fix what looks wrong.
+- [x] Full unit suite, types, lint, build, project check, image integration and browser tests. Record the results in the [verification](../verification/2027-01-01-image-rows-and-viewer.md).

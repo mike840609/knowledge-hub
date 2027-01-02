@@ -124,7 +124,7 @@ Zoom runs from 100% (the whole picture, never enlarged past its own size) to 300
 - A mouse drags a zoomed picture and never swipes. Ctrl with the wheel, which is how a trackpad pinch arrives in Chromium and Firefox, zooms at the pointer. The wheel alone moves a zoomed picture.
 - With the picture itself focused and zoomed in, the arrow keys move it. Everywhere else Left and Right step.
 
-Only the viewer's stage sets `touch-action: none`. The page's own zoom works everywhere else. The step is a 160ms slide, which the page's reduced-motion rule removes. The buttons stay for anyone who cannot make these gestures. The arithmetic is a pure module, `image-gestures.ts`.
+Only the viewer's stage sets `touch-action: none`. The page's own zoom works everywhere else. The stage also cancels the browser's own handling of a moving finger: Chromium otherwise takes a quick swipe for a fling, and a tap on a button in the next few hundred milliseconds only ends that. The step is a 160ms slide, which the page's reduced-motion rule removes. The buttons stay for anyone who cannot make these gestures. The arithmetic is a pure module, `image-gestures.ts`.
 
 ## 8. The picture's menu on a phone
 

@@ -20,7 +20,9 @@ const shown = (page: Page) => viewer(page).evaluate(stage => {
     x: Math.round(at.left + at.width / 2 - box.left - box.width / 2), y: Math.round(at.top + at.height / 2 - box.top - box.height / 2),
   };
 });
+/** The middle of the stage, once the dialog has grown to its full size. */
 const middle = async (page: Page): Promise<[number, number]> => {
+  await page.getByRole("dialog").evaluate(dialog => Promise.all(dialog.getAnimations().map(animation => animation.finished)).then(() => {}));
   const box = (await viewer(page).boundingBox())!;
   return [box.x + box.width / 2, box.y + box.height / 2];
 };
@@ -115,7 +117,7 @@ test("a peek beside a document has pictures of its own, and Escape closes only t
   const note = await pictureNote(page, baseURL!, SIZES.slice(0, 3), (a, b, c) => `See [[${peeked.title}]].\n\n![A](${a})![B](${b})![C](${c})<!-- kh-image-row -->\n`);
   await page.goto(note.path + "?revision=1");
   await expect(enlarge(page, "C")).toBeVisible();
-  const details = page.getByRole("button", { name: "Details" }).first();
+  const details = page.locator("main").getByRole("button", { name: "Details", exact: true });
   if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await page.getByRole("tab", { name: "Links" }).click();
   await page.locator('[data-links-section="outgoing"] a').filter({ hasText: peeked.title }).click({ button: "right" });
