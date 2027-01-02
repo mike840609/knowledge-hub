@@ -12,7 +12,7 @@ import type { SourcePolicy, SourceRole } from "../domain/source-policy";
 import { collectAncestors } from "../domain/tree-rules";
 import { requireSourcePolicy, requireVisibleDocument, visibleDocuments } from "./internal/require-visible-document";
 import type { DocumentSummary, DocumentSummaryOptions, TreeViewNode } from "../ports/tree-repository";
-import type { KnowledgeUnitOfWork } from "../ports/unit-of-work";
+import type { KnowledgeRepositories, KnowledgeUnitOfWork } from "../ports/unit-of-work";
 
 export type SourceView = {
   id: string;
@@ -66,6 +66,19 @@ export type KnowledgeRevisionView = {
 /** Who locked a page and when (page lock design); a name, like a revision's author, for the Workspace's readers. */
 export type DocumentLockView = { lockedBy: string; lockedByName: string | null; lockedAt: Date };
 
+type CurrentRevision = {
+  node: Extract<KnowledgeTreeItem, { type: "document" }>;
+  revision: KnowledgeRevisionView;
+  /** Only the ids attached to this revision, even if other revisions include more. */
+  imageIds: ReadonlySet<string>;
+};
+type RevisionVisitor = (tree: readonly KnowledgeTreeItem[], batch: readonly CurrentRevision[]) => void;
+type VisitOptions = {
+  includeArchived?: boolean;
+  /** Called once per available upload before the first batch that needs it. */
+  visitImage?: (assetId: string, bytes: Uint8Array) => void;
+};
+
 export interface KnowledgeQueryService {
   hasDocumentsIncludingArchived(caller: CallerContext, workspaceId: string): Promise<boolean>;
   listDocumentSummaries(caller: CallerContext, workspaceId: string, input?: DocumentSummaryOptions): Promise<DocumentSummary[]>;
@@ -77,11 +90,8 @@ export interface KnowledgeQueryService {
   visitSourceCurrentRevisions(
     caller: CallerContext,
     sourceId: string,
-    visitor: (
-      tree: readonly KnowledgeTreeItem[],
-      batch: ReadonlyArray<{ node: Extract<KnowledgeTreeItem, { type: "document" }>; revision: KnowledgeRevisionView }>,
-    ) => void,
-    input?: { includeArchived?: boolean },
+    visitor: RevisionVisitor,
+    input?: VisitOptions,
   ): Promise<void>;
   getDocument(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<{ documentId: string; sourceId: string; workspaceId: string; status: "ACTIVE" | "ARCHIVED"; pageIcon: string | null; lock: DocumentLockView | null; currentRevision: KnowledgeRevisionView }>;
   /** Where each readable document lives, in one unit of work and without its revision; unreadable IDs are absent. */
@@ -91,6 +101,35 @@ export interface KnowledgeQueryService {
   listRevisions(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionView[]>;
   listRevisionSummaries(caller: CallerContext, documentId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeRevisionSummary[]>;
   getAncestors(caller: CallerContext, nodeId: string, input?: { includeArchived?: boolean }): Promise<KnowledgeTreeItem[]>;
+}
+
+async function visitRevisionImages(
+  repositories: KnowledgeRepositories,
+  sourceId: string,
+  attachments: Map<string, Set<string>>,
+  seen: Set<string>,
+  visitImage: NonNullable<VisitOptions["visitImage"]>,
+) {
+  const pending: string[] = [];
+  const references = await repositories.imageReferences.listForRevisions(sourceId, [...attachments.keys()]);
+  for (const { revisionId, assetId } of references) {
+    const ids = attachments.get(revisionId);
+    if (!ids) continue;
+    ids.add(assetId);
+    if (seen.has(assetId)) continue;
+    seen.add(assetId);
+    pending.push(assetId);
+  }
+  // Uploaded images are at most 4 MiB each. Let the visitor enforce its
+  // remaining budget after at most 16 MiB of reads, including for one large note.
+  for (let i = 0; i < pending.length; i += 4) {
+    const batch = pending.slice(i, i + 4);
+    const images = await repositories.assetStorage.getMany(batch);
+    for (const id of batch) {
+      const bytes = images.get(id);
+      if (bytes) visitImage(id, bytes);
+    }
+  }
 }
 
 function toRevisionView(revision: KnowledgeRevision): KnowledgeRevisionView {
@@ -218,11 +257,8 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
   async visitSourceCurrentRevisions(
     caller: CallerContext,
     sourceId: string,
-    visitor: (
-      tree: readonly KnowledgeTreeItem[],
-      batch: ReadonlyArray<{ node: Extract<KnowledgeTreeItem, { type: "document" }>; revision: KnowledgeRevisionView }>,
-    ) => void,
-    input: { includeArchived?: boolean } = {},
+    visitor: RevisionVisitor,
+    input: VisitOptions = {},
   ): Promise<void> {
     const includeArchived = input.includeArchived ?? false;
     // Limit read-ahead before the visitor checks the export cap. At 3.5 MiB per
@@ -239,12 +275,14 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
         return item ? [item] : [];
       });
       const documentNodes = tree.filter((node): node is Extract<KnowledgeTreeItem, { type: "document" }> => node.type === "document");
+      const seenImages = new Set<string>();
       for (let start = 0; start < documentNodes.length; start += batchSize) {
         const slice = documentNodes.slice(start, start + batchSize);
         const revisionIds = [...new Set(slice.map((node) => node.currentRevisionId))];
         const revisions = await repositories.revisions.findByIds(revisionIds);
         const revisionsById = new Map(revisions.map((revision) => [revision.id, revision]));
-        const resolved: Array<{ node: Extract<KnowledgeTreeItem, { type: "document" }>; revision: KnowledgeRevisionView }> = [];
+        const resolved: CurrentRevision[] = [];
+        const attachments = new Map<string, Set<string>>();
         for (const node of slice) {
           let current = revisionsById.get(node.currentRevisionId);
           if (!current || current.documentId !== node.documentId) {
@@ -256,7 +294,14 @@ export class KnowledgeQueryServiceImpl implements KnowledgeQueryService {
             }
             current = latest;
           }
-          resolved.push({ node, revision: toRevisionView(current) });
+          const imageIds = new Set<string>();
+          if (input.visitImage && policy.ownership === "HUB_MANAGED" && current.markdown.includes("![")) {
+            attachments.set(current.id, imageIds);
+          }
+          resolved.push({ node, revision: toRevisionView(current), imageIds });
+        }
+        if (input.visitImage && attachments.size) {
+          await visitRevisionImages(repositories, sourceId, attachments, seenImages, input.visitImage);
         }
         visitor(tree, resolved);
       }

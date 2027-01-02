@@ -46,4 +46,16 @@ describe("user guide content", () => {
       expect(text(locale, false)).toContain('"target":"taskSetup"');
     }
   });
+
+  it("distinguishes the portable ZIP from individual downloads in both languages", () => {
+    for (const locale of ["en", "zh-TW"] as const) {
+      const guide = text(locale, false);
+      expect(guide).toContain("Export Markdown ZIP with images");
+      expect(guide).toContain("Export without images");
+      expect(guide).toContain("64 MiB");
+      expect(guide).toContain(locale === "en" ? "uploaded images" : "上傳的圖片");
+      expect(guide).toContain(locale === "en" ? "Single-note downloads" : "單篇下載");
+      expect(guide).toContain(locale === "en" ? "Folder Sync attachments" : "Folder Sync 附件");
+    }
+  });
 });

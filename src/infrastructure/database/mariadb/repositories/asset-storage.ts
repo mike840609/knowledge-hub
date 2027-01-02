@@ -14,10 +14,36 @@ export class MariaDbAssetStorage implements AssetStorage {
     const rows = await this.connection.query<{ data: Buffer }[]>("SELECT data FROM knowledge_asset_blobs WHERE asset_id = ?", [assetId]);
     return rows[0]?.data ?? null;
   }
+
+  async getMany(assetIds: readonly string[]) {
+    if (!assetIds.length) return new Map<string, Uint8Array>();
+    const rows = await this.connection.query<{ asset_id: string; data: Buffer }[]>(
+      `SELECT asset_id, data FROM knowledge_asset_blobs WHERE asset_id IN (${assetIds.map(() => "?").join(", ")})`,
+      [...assetIds],
+    );
+    return new Map(rows.map(row => [row.asset_id, row.data]));
+  }
 }
 
 export class MariaDbImageReferences implements ImageReferenceRepository {
   constructor(private readonly connection: QueryConnection) {}
+
+  async listForRevisions(sourceId: string, revisionIds: readonly string[]) {
+    if (!revisionIds.length) return [];
+    // The export visitor selects current revisions. Bind both the document and the
+    // upload to its authorized source, even if the Markdown mentions a foreign id.
+    const rows = await this.connection.query<{ revision_id: string; asset_id: string }[]>(
+      `SELECT ra.revision_id, ra.asset_id FROM knowledge_revision_assets ra
+       JOIN knowledge_revisions r ON r.id = ra.revision_id
+       JOIN knowledge_documents d ON d.id = r.document_id AND d.source_id = ?
+       JOIN knowledge_assets a ON a.id = ra.asset_id AND a.source_id = d.source_id
+       WHERE ra.revision_id IN (${revisionIds.map(() => "?").join(", ")})
+         AND a.uploaded_by IS NOT NULL AND a.mime_type = 'image/webp'
+       ORDER BY ra.revision_id, ra.asset_id`,
+      [sourceId, ...revisionIds],
+    );
+    return rows.map(row => ({ revisionId: row.revision_id, assetId: row.asset_id }));
+  }
 
   async copyOwnedUploads(sourceId: string, authorId: string, assetIds: readonly string[]) {
     // Save a copy always goes to Notes. The destination source is already

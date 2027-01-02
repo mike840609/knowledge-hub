@@ -6,6 +6,7 @@ import { ArchiveEmptyNote } from "./archive-empty-note";
 import { GuidanceVisibilityContext } from "./guidance-visibility";
 import { bufferTyping, plainClick } from "./typing-ahead";
 import { ReopenGuidanceMenuItem } from "./reopen-guidance-menu-item";
+import { useWorkspaceExport } from "./use-workspace-export";
 import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { RECENT_SHOWN, homeLists, type ContinueDoc, type ContinueDraft, type DraftItem, type RecentItem } from "@/lib/home-continue";
@@ -27,7 +28,7 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { actionsFor, ROW_PEEK_SHORTCUT, type Action } from "@/components/actions/action-registry";
 import { RowActionsTrigger, RowContextMenu, useActionRunner } from "@/components/actions/action-menu";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
-import { MenuRoot, MenuTrigger, MenuContent, MenuItem } from "@/components/ui/menu";
+import { MenuRoot, MenuTrigger, MenuContent, MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useHydrated } from "@/components/shell/use-hydrated";
 import { agentName } from "@/components/task-knowledge/agent-name";
 import { handleRowPreviewKey, RowPreviewButton } from "./row-preview-button";
@@ -146,6 +147,7 @@ export function isNewNoteKey(event: KeyEventLike & { defaultPrevented: boolean }
 
 export function PersonalHome({ workspaceId, documents, drafts, reminders = [], notices = [], tasks = [], slots, guidanceDismissed = false }: { guidanceDismissed?: boolean; slots?: { guidance?: ReactNode }; workspaceId: string; documents: Doc[]; drafts: ContinueDraft[]; reminders?: FreshnessReminder[]; tasks?: readonly HomeTask[] | null; notices?: HomeNotice[] }) {
   const [dismissed, setDismissed] = useState(guidanceDismissed);
+  const { exporting, download } = useWorkspaceExport(workspaceId);
   const router = useRouter();
   const newNoteHref = workspacePath(workspaceId, "/knowledge/new");
   useEffect(() => {
@@ -263,8 +265,12 @@ export function PersonalHome({ workspaceId, documents, drafts, reminders = [], n
               {/* Only what the primary nav does not already offer: Sources, Tasks, Insights and Knowledge live there. */}
               <MenuItem render={<Link href={workspacePath(workspaceId, "/agent-context")} />}>Copy for Agent</MenuItem>
               <ReopenGuidanceMenuItem workspaceId={workspaceId} />
-              <MenuItem render={<a href={`/api/workspaces/${workspaceId}/export`} />}>Export Markdown ZIP</MenuItem>
-              <p className="px-3 py-2 text-caption text-kh-text-muted">Export includes saved and archived notes. Drafts, history and attachments are excluded.</p>
+              <MenuSeparator />
+              <MenuItem disabled={exporting} onClick={() => void download(true)}>Export Markdown ZIP with images</MenuItem>
+              <MenuItem disabled={exporting} onClick={() => void download(false)}>Export without images</MenuItem>
+              <p className="px-3 py-2 text-caption text-kh-text-muted">{exporting
+                ? "Preparing ZIP…"
+                : "Both include saved and archived notes. Drafts and revision history are excluded. Up to 64 MiB and 10,000 files."}</p>
             </MenuContent>
           </MenuRoot>
         </>}
