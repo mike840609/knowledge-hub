@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "./fixtures/test";
-import { actions, openNote, png } from "./fixtures/image-actions";
+import { actions, png } from "./fixtures/image-actions";
 import { fingers, pictureNote, openEditor } from "./fixtures/pictures";
 
 const ROWS = ["Size and alignment", "Put beside next image", "Replace image", "Edit alt text", "Remove from document"];
@@ -7,8 +7,8 @@ const sheet = (page: Page, name = "Image actions") => page.getByRole("dialog", {
 const row = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 
 test("with a mouse the actions stay in the menu at the image", async ({ page, baseURL }) => {
-  const { images } = await openNote(page, baseURL!);
-  await images.first().hover();
+  const note = await pictureNote(page, baseURL!, [[300, 200], [300, 200]], (a, b) => `![One](${a})\n\n![Two](${b})\n`);
+  await (await openEditor(page, note.path)).locator('img[alt="One"]').hover();
   await actions(page).click();
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText(ROWS);
   await expect(page.getByRole("dialog")).toHaveCount(0);

@@ -26,7 +26,7 @@ const alts = (images: Locator) => images.evaluateAll(all => all.map(image => (im
 
 test("a row stands the same in the editor, in a past version and on a shared page, at every width", async ({ page, baseURL }) => {
   const note = await pictureNote(page, baseURL!, SIZES, (a, b, c) => [
-    "Before", `![A](${a})![B](${b})${ROW}`, `![C](${a})\n![D](${b})<!-- kh-image width=25% align=right -->\n![E](${c})\n${ROW}`, "After",
+    "Before", `![A](${a})![B](${b})${ROW}`, `![C](${a})\n![D](${b})<!-- kh-image width=25% align=right -->\n![E](${c})${ROW}`, "After",
   ].join("\n\n") + "\n");
   const widths = [1280, 760, 390];
   const measure = async (rows: Locator) => {
@@ -89,14 +89,16 @@ test("a row is made, changed and taken apart with the keyboard, each step undone
   await choose(page, "Put beside previous image");
   await expect(row).toHaveAttribute("data-kh-image-row", "2");
   await expect(editor).toBeFocused();
-  await choose(page, "Put beside next image");
+  await images.nth(2).click();
+  await choose(page, "Put beside previous image");
   await expect(row).toHaveAttribute("data-kh-image-row", "3");
-  await choose(page, "Move right");
+  await choose(page, "Move left");
   expect(await alts(images)).toBe("ACB");
   const [a, b, c] = note.urls;
   await expect.poll(() => saves.at(-1)).toBe(`Before\n\n![A](${a})![C](${c})![B](${b})${ROW}\n\nAfter\n`);
   await choose(page, "Take out of row");
   await expect(row).toHaveAttribute("data-kh-image-row", "2");
+  expect(await alts(images)).toBe("ABC");
   for (const [pictures, size] of [["ACB", "3"], ["ABC", "3"], ["ABC", "2"]] as const) {
     await page.keyboard.press("ControlOrMeta+z");
     await expect(row).toHaveAttribute("data-kh-image-row", size);

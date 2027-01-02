@@ -2,8 +2,8 @@ import { expect, test, type Page } from "./fixtures/test";
 import { fingers, pictureNote, shareNote } from "./fixtures/pictures";
 
 const SIZES: [number, number][] = [[1200, 800], [600, 900], [900, 900], [400, 300]];
-/** Far enough that the page itself does not load the next picture yet. */
-const LONG = Array.from({ length: 90 }, (_, i) => `Line ${i + 1} of the text between two pictures.`).join("\n\n");
+/** So far that the page itself does not load the next picture yet: the browser starts up to 8,000px ahead. */
+const LONG = Array.from({ length: 300 }, (_, i) => `Line ${i + 1} of the text between two pictures.`).join("\n\n");
 
 const viewer = (page: Page) => page.getByRole("region", { name: "Image preview" });
 const count = (page: Page) => page.getByRole("dialog").locator("p[aria-live]");
@@ -164,7 +164,12 @@ test.describe("on a phone", () => {
     await page.waitForTimeout(350);
     await page.touchscreen.tap(x + 50, y + 20);
     await page.touchscreen.tap(x + 50, y + 20);
-    await expect.poll(() => shown(page)).toMatchObject({ alt: "B", zoom: 200, x: -50 });
+    // Until it fills the stage. At 200% a landscape picture would still be a strip across a phone.
+    await expect.poll(async () => {
+      const { alt, zoom, x } = (await shown(page))!;
+      return alt === "B" && zoom > 200 && zoom < 300 && Math.abs(x + 50 * (zoom / 100 - 1)) <= 1;
+    }).toBe(true);
+    await page.waitForTimeout(350);
     await page.getByRole("button", { name: "Reset zoom" }).tap();
 
     // Too short, mostly vertical, or taken away by the system: the same picture, back in its place.
