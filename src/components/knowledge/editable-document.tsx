@@ -45,6 +45,7 @@ import { moveTitle, resolveAuthoredTitle, titleFieldValue } from "@/lib/authored
 import { UNTITLED } from "@/lib/untitled";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { MARKDOWN_SOURCE_FIELD } from "./markdown-source";
+import { useSourceSwitch } from "./use-source-switch";
 import { downloadMarkdown } from "@/lib/download-markdown";
 import { buildRecoveryMarkdown } from "@/lib/recovery-markdown";
 import { countWords } from "@/shared/markdown/word-count";
@@ -171,11 +172,11 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   const [source, setSource] = useState(false);
   const [failed, setFailed] = useState(false);
   const wasSource = useRef(false);
-  const returningCaret = useRef<number | null>(null);
   // One owner for the source toggle: the header button, the editor's captured key and the
   // page-level key all go through this, so none can run a second updater over the same press.
   const toggleSource = useRef<(flush?: boolean) => void>(() => {});
   const sourceTextarea = useRef<HTMLTextAreaElement>(null);
+  const sourceSwitch = useSourceSwitch(sourceTextarea, pressArea, source || failed, content.markdown);
   const sourceSelection = useRef<{ start: number; end: number; direction: "forward" | "backward" | "none" } | null>(null);
   const titleInput = useRef<HTMLTextAreaElement>(null);
   const earlyParse = useRef<RenderedEditorProps["takeOpening"]>(undefined);
@@ -301,8 +302,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     // The offer, and the reason a file was refused, are in the rendered view.
     if (importing || uploadFlight.current) return;
     if (flush) flushEditor();
-    const field = sourceTextarea.current;
-    if (field) returningCaret.current = field.selectionDirection === "backward" ? field.selectionStart : field.selectionEnd;
+    sourceSwitch.capture(editor.current);
     setSource(value => {
       // sourceRef is not the view state: it stays true after leaving so the editor can take the
       // edited Markdown once, then the effect at the bottom clears it.
@@ -656,16 +656,13 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     const controller = new AbortController();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [content.markdown]);
-  // Ordinary autosaves never replace the editor DOM.
-  useEffect(() => {
+  // Return the source edits and reading position before the rendered article paints.
+  useLayoutEffect(() => {
     if (ready && !source && editor.current && sourceRef.current) {
       try {
         editor.current.replaceMarkdown(content.markdown, { returningFromSource: true });
         sourceRef.current = false;
-        if (returningCaret.current !== null) {
-          editor.current.restoreSourceCaret(content.markdown, returningCaret.current);
-          returningCaret.current = null;
-        }
+        sourceSwitch.restoreEditor(editor.current);
       }
       catch { setFailed(true); }
     }
@@ -691,17 +688,22 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   }, [loaded, revisionId, detail.title, detail.updatedAt, detail.inspectorData.selectedRevisionNo, markdown, metadata, recovery]);
   const { renderCode, renderCorner, colourCode } = useCodeRendering(content.markdown);
   useLayoutEffect(() => {
-    if (!ready || source || failed || !window.location.hash) return;
+    if (!ready || source || failed || wasSource.current || !window.location.hash) return;
     scrollToDocumentHash(headingAliases);
   }, [ready, source, failed]);
+  useLayoutEffect(() => {
+    const textarea = sourceTextarea.current;
+    if (!textarea) return;
+    const selection = sourceSelection.current;
+    if (selection) {
+      sourceSelection.current = null;
+      textarea.setSelectionRange(selection.start, selection.end, selection.direction);
+    }
+  }, [source, failed, content.markdown]);
   // Source is a peer view, not a fallback: entering it puts the caret in the field, leaving it returns to the text.
   useLayoutEffect(() => {
     if (!source && !failed) return;
-    const textarea = sourceTextarea.current;
-    if (!textarea) return;
-    const offset = !failed && editor.current ? editor.current.sourceOffset(textarea.value) : textarea.value.length;
-    textarea.setSelectionRange(offset, offset);
-    textarea.focus();
+    sourceSwitch.focusSource(failed ? null : editor.current);
   }, [source, failed]);
   useLayoutEffect(() => {
     const leaving = wasSource.current && !source;
@@ -732,27 +734,6 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [loaded, failed, recovery]);
-  useEffect(() => {
-    const textarea = sourceTextarea.current;
-    if (!textarea) return;
-    const selection = sourceSelection.current;
-    if (selection) {
-      sourceSelection.current = null;
-      textarea.setSelectionRange(selection.start, selection.end, selection.direction);
-    }
-    // `scrollHeight` includes padding but not the field's border: a border-box height of it alone
-    // would leave the last two pixels of text behind the border.
-    const fit = () => { textarea.style.height = "auto"; textarea.style.height = `${textarea.scrollHeight + textarea.offsetHeight - textarea.clientHeight}px`; };
-    fit();
-    let width = textarea.clientWidth;
-    const observer = new ResizeObserver(() => {
-      if (textarea.clientWidth === width) return;
-      width = textarea.clientWidth;
-      fit();
-    });
-    observer.observe(textarea);
-    return () => observer.disconnect();
-  }, [source, failed, content.markdown]);
   const writer = queue.current;
   const failure = writer?.error ? governanceFailure(writer.error) : null;
   // Coming back to the window tries the save again, and the press that did it may be on "Sign in again": that message
@@ -928,12 +909,12 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
   // The page's own actions live in the pinned line rather than on a row above the title.
   // The title is edited where it is read, so there is no Rename control: a button for it
   // only repeats what the title (or the opening H1) already does.
-  const markdownSource = {
+  const markdownSource = useMemo(() => ({
     shown: source || failed,
     disabled: !loaded || failed || importing || images.uploading,
     reason: !loaded ? "Markdown source is available once the editor loads" : failed ? "Rendered editing is unavailable; the Markdown source stays open" : undefined,
     toggle: () => toggleSource.current(),
-  };
+  }), [source, failed, loaded, importing, images.uploading]);
   function loadSavedVersion() {
     if (!alive.current) return;
     discardingRef.current = true;
@@ -1068,7 +1049,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
         flushEditor(); void writer?.flush();
       }
     }}>
-      {!source && !failed && <DocumentPosition ready={ready} partial={partialStandIn} userId={userId} documentId={detail.inspectorData.documentId} />}
+      <DocumentPosition ready={ready && !source && !failed} partial={partialStandIn} userId={userId} documentId={detail.inspectorData.documentId} />
       {!ready && !source && !failed && !recovery && (resume ? (
         <div className="space-y-3" role="status">
           <span className="sr-only">Restoring reading position</span>

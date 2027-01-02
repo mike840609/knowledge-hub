@@ -120,3 +120,29 @@ it.each([true, false])("restores the saved offset on the first complete article 
   expect(pane.scrollTop).toBe(5000);
   act(() => root.unmount());
 });
+
+it("restores once, then records the passage brought back from Markdown without saving source offsets", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  let frame = () => {};
+  vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { frame = callback; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+  const pane = document.createElement("div");
+  pane.className = "kh-document-pane";
+  const root = createRoot(pane);
+  const key = "kh:reading:u:note";
+  const render = (ready: boolean) => act(() => root.render(<DocumentPosition documentId="note" userId="u" ready={ready} />));
+  savePosition(key, 600);
+  render(true);
+  frame();
+  expect(pane.scrollTop).toBe(600);
+  render(false);
+  pane.scrollTop = 1200;
+  pane.dispatchEvent(new Event("scroll"));
+  expect(readPosition(key)).toBe(600);
+  render(true);
+  pane.scrollTop = 0;
+  frame();
+  expect(pane.scrollTop).toBe(0);
+  act(() => root.unmount());
+  expect(readPosition(key)).toBe(0);
+});

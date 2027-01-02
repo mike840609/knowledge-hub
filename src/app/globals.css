@@ -1384,8 +1384,11 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 /* The outline's slot stays where it is while the rail is open, unseen, and the rail is drawn over it: the edge above is a
    share (`%`) of the room beside that slot. Taken away, it gave the column a wider room to be centred in, and the slide
    to the same place set off from 112px beside it (2026-12-27-ui-review-fixes-design.md §2). */
-.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column {
-  --kh-column-start: min(calc((100% - theme("maxWidth.reading")) / 2), calc(100% + var(--kh-outline-side) - theme("maxWidth.reading") - 320px));
+/* Markdown hides the discussions until the reader returns. Keep the path at
+   the rail's reading edge even when Full width moves the outline across the pane. */
+.kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column,
+.kh-document-pane .kh-document-toolbar[data-comments-suspended] {
+  --kh-column-start: min(calc((100cqi - var(--kh-outline-side) - theme("maxWidth.reading")) / 2), calc(100cqi - theme("maxWidth.reading") - 320px));
 }
 .kh-document-pane:has(.kh-review-document[data-review-inline][data-review-open]) .kh-reading-column:where(:not(.kh-document-toolbar)) {
   max-width: min(theme("maxWidth.reading"), calc(100% + var(--kh-outline-side) - theme("spacing.56")));
@@ -1401,7 +1404,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
    discussions rail is open the layout above is the one that makes room for it, so full width waits. The button is
    drawn from `sm` (640px) up, so the rule is too: below it a stored choice would change a page that cannot undo it. */
 @media (min-width: 640px) {
-  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column {
+  .kh-document-pane:is([data-full-width], [data-initial-full-width] :where([data-width-pending])):not(:has(.kh-review-document[data-review-inline][data-review-open])) .kh-reading-column:where(:not([data-comments-suspended])) {
     /* Text and the outline disclosure inherit this via max-w-measure.
        Targeting every paragraph after :has() made Chromium restyle the
        entire note whenever an unrelated menu changed visibility. */
@@ -1745,7 +1748,7 @@ body:has([data-focused-reading]) [data-workspace-topbar],
 :is([data-focused-reading], html[data-initial-focus]) [data-document-meta] > time ~ span {
   display: none;
 }
-.kh-document-pane[data-focused-reading]:not(:has([data-review-inline][data-review-open])) .kh-reading-column {
+.kh-document-pane[data-focused-reading]:not(:has([data-review-inline][data-review-open])) .kh-reading-column:where(:not([data-comments-suspended])) {
   max-inline-size: var(--focus-column-width, 808px);
   margin-inline: auto;
   padding-inline: 24px;
@@ -1755,7 +1758,7 @@ html[data-initial-focus] .kh-document-pane .kh-reading-column :is(p, ul, ol, dl,
   max-width: none;
 }
 .kh-document-pane[data-focused-reading] .kh-reading-column { --kh-outline-side: 0px; }
-.kh-document-pane[data-focus-switch] .kh-reading-column {
+.kh-document-pane:is([data-focus-switch], [data-source-switch]) .kh-reading-column {
   transition: none !important;
 }
 [data-focus-mode] {

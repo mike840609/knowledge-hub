@@ -351,14 +351,15 @@ test("inline: Markdown mode takes the keyboard and gives it back", async ({ page
   await page.keyboard.press("ControlOrMeta+/");
   const source = page.getByRole("textbox", { name: "Markdown", exact: true });
   await expect(source).toBeFocused();
-  // Source has no rendered headings or passages to point at, so it keeps neither the outline nor the discussion entry.
+  // Source has no rendered passages. Keep the disabled discussion entry in place beside the toggle.
   await expect(page.getByRole("complementary", { name: "On this page" })).toHaveCount(0);
   await expect(page.getByText("On this page", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /comments/i })).toHaveCount(0);
+  const comments = page.getByRole("button", { name: /comments/i });
+  await expect(comments).toBeDisabled();
   await source.press("ControlOrMeta+/");
   await expect(page.getByRole("textbox", { name: "Content", exact: true })).toBeFocused();
   await expect(page.getByRole("textbox", { name: "Markdown", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: /comments/i })).toHaveCount(1);
+  await expect(comments).toBeEnabled();
 });
 
 test("inline: phone viewport keeps the editor and actions usable", async ({ page }) => {

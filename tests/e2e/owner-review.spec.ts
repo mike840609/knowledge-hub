@@ -248,11 +248,12 @@ test("the owner is shown what is still open; what is resolved is one choice away
   const rail = page.getByRole("complementary", { name: "Document comments" });
   const cards = rail.locator("[data-review-thread]").filter({ visible: true });
   await expect(rail).toBeVisible();
-  // The header says what the list shows: one is open. Both are in its name.
-  const entry = page.getByRole("button", { name: "Hide comments, 2 comments, 1 open", exact: true });
+  // Resolving a thread via the API does not read its notification. Opening
+  // the rail leaves both notifications unread while only one thread is open.
+  const entry = page.getByRole("button", { name: "Hide comments, 2 comments, 1 open, 2 unread", exact: true });
   await expect(entry).toBeVisible();
-  // One open; the link comments' notices stay unread until a discussion is looked at (spec 2026-10-22).
-  await expect(entry).toHaveText(/^1(\d+ new)?$/);
+  await expect(entry.getByText("1", { exact: true })).toBeVisible();
+  await expect(entry.getByText("2 new", { exact: true })).toBeVisible();
   await expect(rail.getByRole("button", { name: "Filter comments" })).toHaveText("Open");
   await expect(cards).toHaveCount(1);
   await expect(cards).toContainText("Still to be answered");

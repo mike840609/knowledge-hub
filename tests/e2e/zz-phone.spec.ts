@@ -85,10 +85,14 @@ test("a document's header keeps Share, Comments and its menu, which holds the re
   await (await chooser).setFiles([]);
   await expect(insert).toBeHidden();
   await actions.click();
+  const share = header.getByRole("button", { name: "Share link…", exact: true });
+  const original = await share.boundingBox();
   const source = page.getByRole("menuitemcheckbox", { name: "Markdown source", exact: true });
   await expect(source).toHaveAttribute("aria-checked", "false");
   await source.click();
   await expect(page.getByLabel("Markdown", { exact: true })).toHaveValue("Agenda for the week.");
+  expect(await share.boundingBox()).toEqual(original);
+  await expect(header.locator('[aria-controls="owner-document-discussions"]')).toBeDisabled();
   await actions.click();
   await expect(source).toHaveAttribute("aria-checked", "true");
   await source.click();
@@ -147,4 +151,34 @@ test("the Menu button says when the Inbox has something unread", async ({ page }
   await page.goto(home);
   await expect(page.getByRole("button", { name: "Open menu", exact: true })).toBeVisible();
   await expect(page.locator("[data-unread-dot]")).toHaveCount(0);
+});
+
+test("the scrolled phone header switches Markdown view without a trip to the top", async ({ page }) => {
+  const doc = await note(page, Array.from({ length: 100 }, (_, i) => `Paragraph ${i}.`).join("\n\n"));
+  await page.goto(doc.url);
+  const editor = page.getByRole("textbox", { name: "Content", exact: true });
+  await expect(editor).toBeEditable(ROUND_TRIP);
+  const paragraph = editor.getByText("Paragraph 60.", { exact: true });
+  await paragraph.evaluate(el => el.scrollIntoView({ block: "center" }));
+  const top = await paragraph.evaluate(el => el.getBoundingClientRect().top);
+  const actions = page.locator("[data-workspace-topbar]").getByRole("button", { name: "Document actions" });
+  const toggle = page.getByRole("menuitemcheckbox", { name: "Markdown source" });
+  await actions.tap();
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
+  await toggle.tap();
+  const source = page.getByRole("textbox", { name: "Markdown", exact: true });
+  await expect(toggle).toBeHidden();
+  await expect(source).toBeFocused();
+  const sourceTop = await source.evaluate((field: HTMLTextAreaElement) => {
+    const style = getComputedStyle(field);
+    // The short paragraphs fit on one line with a blank line in between.
+    return field.getBoundingClientRect().top + field.clientTop + parseFloat(style.paddingTop) +
+      60 * 2 * parseFloat(style.lineHeight) - field.scrollTop;
+  });
+  expect(Math.abs(sourceTop - top)).toBeLessThan(36);
+  await actions.tap();
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
+  await toggle.tap();
+  await expect(editor).toBeVisible();
+  await expect.poll(async () => Math.abs(await paragraph.evaluate(el => el.getBoundingClientRect().top) - top)).toBeLessThan(2);
 });

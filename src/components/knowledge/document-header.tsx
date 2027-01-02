@@ -16,7 +16,7 @@ import { MenuCheckboxItem, MenuItem, MenuSeparator } from "@/components/ui/menu"
 import { Tooltip } from "@/components/ui/tooltip";
 import { ArchivedLine } from "./archived-line";
 import { DocumentMeta } from "./document-meta";
-import { DocumentActionsMenu } from "./document-actions-menu";
+import { DocumentActionsMenu, MarkdownSourceMenuItem } from "./document-actions-menu";
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import { useReviewEntry } from "./review-entry";
 
@@ -107,6 +107,11 @@ export function DocumentHeader({
 
   const fullWidth = useFullWidth() ?? false;
   const review = useReviewEntry();
+  const commentsUnavailable = markdownSource?.shown ? "Comments are available in the rendered editor" : undefined;
+  const comments = review?.entry;
+  const commentAction = commentsUnavailable ?? (comments?.open ? "Hide comments" : "Show comments");
+  const commentHint = commentsUnavailable ?? (comments?.open ? "Hide comments" : !comments?.count
+    ? "Comments · No comments yet" : `Comments · ${comments.awaiting} open, ${comments.count} total`);
   const hasActions = !!actions?.length && !!onRunAction;
   // Insert image lives in the menu at every width. Below `sm` Markdown source and Details join it.
   // Omit unused rows so arrow keys never stop on them. Focus mode has no menu.
@@ -121,7 +126,8 @@ export function DocumentHeader({
       <div data-focus-mode={focusMode?.active || undefined}
         data-focus-pinned={focusMode?.pinned || undefined}
         data-pinned={pinned || undefined} className="z-10 bg-kh-bg lg:sticky lg:top-0">
-      <div className="kh-reading-column kh-document-toolbar flex min-h-12 min-w-0 items-center justify-between gap-1 py-2 sm:gap-3">
+      <div data-comments-suspended={markdownSource?.shown && comments?.open || undefined}
+        className="kh-reading-column kh-document-toolbar flex min-h-12 min-w-0 items-center justify-between gap-1 py-2 sm:gap-3">
         {focusMode?.active
           ? <Tooltip label="Exit focus mode" shortcut={FOCUS_MODE_SHORTCUT}>
               <button type="button" aria-label="Exit focus mode" aria-keyshortcuts={FOCUS_MODE_SHORTCUT}
@@ -159,22 +165,24 @@ export function DocumentHeader({
           ) : null}
           {/* What is done to the document comes first; then the two that open something on the right,
               together and nearest to it: the discussions, and Details. */}
-          {review?.entry ? (
-            <Tooltip label={review.entry.open ? "Hide comments" : review.entry.count === 0 ? "Comments · No comments yet" : `Comments · ${review.entry.awaiting} open, ${review.entry.count} total`}>
+          {review && comments ? (
+            <Tooltip label={commentHint}>
               <button
                 ref={review.buttonRef}
                 type="button"
-                aria-label={`${review.entry.open ? "Hide comments" : "Show comments"}, ${review.entry.count} comments, ${review.entry.awaiting} open`}
-                aria-expanded={review.entry.open}
+                disabled={!!commentsUnavailable}
+                title={commentsUnavailable}
+                aria-label={`${commentAction}, ${comments.count} comments, ${comments.awaiting} open${comments.unread ? `, ${comments.unread} unread` : ""}`}
+                aria-expanded={!commentsUnavailable && comments.open}
                 aria-controls="owner-document-discussions"
                 onPointerDown={(event) => event.preventDefault()}
-                onClick={review.entry.toggle}
-                className={buttonClasses({ variant: "ghost", icon: review.entry.awaiting === 0 && review.entry.unread === 0 })}
+                onClick={comments.toggle}
+                className={buttonClasses({ variant: "ghost", icon: comments.awaiting === 0 && comments.unread === 0 })}
               >
                 <MessageSquare className="h-4 w-4" aria-hidden="true" />
                 {/* The number is what awaits an answer, which is what the list opens on; none, and it is the glyph alone. */}
-                {review.entry.awaiting > 0 ? <span aria-hidden="true">{review.entry.awaiting}</span> : null}
-                {review.entry.unread > 0 ? <Badge variant="warning" aria-label={`${review.entry.unread} unread share comments`}>{review.entry.unread} new</Badge> : null}
+                {comments.awaiting > 0 ? <span aria-hidden="true">{comments.awaiting}</span> : null}
+                {comments.unread > 0 ? <Badge variant="warning" aria-label={`${comments.unread} unread share comments`}>{comments.unread} new</Badge> : null}
               </button>
             </Tooltip>
           ) : review && review.entry === undefined && onShareClick && !readOnly ? (
@@ -202,7 +210,7 @@ export function DocumentHeader({
               {focusMode && <MenuCheckboxItem aria-keyshortcuts={FOCUS_MODE_SHORTCUT} checked={focusMode.active} onCheckedChange={focusMode.toggle} icon={<ActionIcon name="expand" />}>Focus mode</MenuCheckboxItem>}
               {showFullWidth ? <MenuCheckboxItem className="hidden sm:flex" checked={fullWidth} onCheckedChange={toggleFullWidth} icon={<MoveHorizontal className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Full width</MenuCheckboxItem> : null}
               {editorActions?.image.menuItem}
-              {!wide && markdownSource ? <MenuCheckboxItem aria-keyshortcuts="Meta+/ Control+/" checked={markdownSource.shown} disabled={markdownSource.disabled} onCheckedChange={() => markdownSource.toggle()} icon={<FileCode2 className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />}>Markdown source</MenuCheckboxItem> : null}
+              {!wide && markdownSource ? <MarkdownSourceMenuItem source={markdownSource} /> : null}
               {!wide && onDetailsClick ? (
                 <MenuItem aria-keyshortcuts="Meta+I Control+I" onClick={onDetailsClick}>
                   <PanelRight className="h-4 w-4 shrink-0 text-kh-text-muted" aria-hidden="true" />

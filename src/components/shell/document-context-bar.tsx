@@ -11,6 +11,7 @@ import { MenuRoot, MenuTrigger, MenuContent } from "@/components/ui/menu";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { ActionMenuItems, requestShare, useActionRunner } from "@/components/actions/action-menu";
 import { actionsFor, type ActionId } from "@/components/actions/action-registry";
+import { MarkdownSourceMenuItem } from "@/components/knowledge/document-actions-menu";
 import { documentShortcutKey, useDocumentShortcuts } from "@/components/knowledge/use-document-shortcuts";
 import { toggleFavoriteDocument } from "@/lib/document-shortcuts";
 
@@ -62,9 +63,10 @@ export function DocumentContextBar({ workspaceId, className = "" }: { workspaceI
           <span className="hidden sm:inline">Details</span>
         </button>
       </Tooltip>
-      {active && actions.length > 0 ? <MenuRoot>
+      {active && (state.markdownSource || actions.length > 0) ? <MenuRoot>
         <MenuTrigger aria-label="Document actions" className={buttonClasses({ variant: "ghost", icon: true })}><MoreHorizontal size={16} aria-hidden="true" /></MenuTrigger>
         <MenuContent align="end" className="w-56">
+          {state.markdownSource && <MarkdownSourceMenuItem source={state.markdownSource} />}
           <ActionMenuItems actions={actions} onRun={runAction} />
         </MenuContent>
       </MenuRoot> : null}

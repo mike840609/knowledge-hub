@@ -21,18 +21,29 @@ async function open(markdown = "abcdef") {
     extraPlugins: [$prose(() => caretMemory("caret"))],
   });
   opened.add(editor);
-  return editor.action(ctx => ctx.get(editorViewCtx));
+  return { editor, view: editor.action(ctx => ctx.get(editorViewCtx)) };
 }
 
 it("stores the last active selection and restores a valid caret without stealing focus", async () => {
-  const view = await open();
+  const { view } = await open();
   view.focus();
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 5)));
   window.dispatchEvent(new Event("pagehide"));
   expect(localStorage.getItem("caret")).toBe("5");
-  const resumed = await open();
+  const { view: resumed } = await open();
   expect(resumed.state.selection.head).toBe(5);
   expect(resumed.hasFocus()).toBe(false);
-  const shorter = await open("a");
+  const { view: shorter } = await open("a");
   expect(shorter.state.selection.head).toBe(1);
+});
+
+it("keeps the new source caret when replacing the article rebuilds the editor plugins", async () => {
+  localStorage.setItem("caret", "4");
+  const { editor, view } = await open();
+  expect(view.state.selection.head).toBe(4);
+  const changed = "abcXYZdef";
+  editor.replaceMarkdown(changed, { returningFromSource: true });
+  editor.restoreSourceCaret(changed, 6, { scrollTop: 0 });
+  await Promise.resolve();
+  expect(view.state.selection.head).toBe(7);
 });

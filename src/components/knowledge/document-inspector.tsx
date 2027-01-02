@@ -526,22 +526,20 @@ export function DocumentDetailClient({
     const header = headerRef.current;
     const root = contentRef.current;
     if (!header || !root || !setDocumentTopbar) return;
-    // Shell chrome, not the document: it joins an in-flight navigation or
-    // arrival refresh instead of rendering urgently inside it (#63, #64).
-    const state = { pathname, title, visible: false, onDetailsClick: toggleInspector, target };
-    startTransition(() => setDocumentTopbar(state));
     const observer = new IntersectionObserver(([entry]) => {
-      const visible = !entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0);
-      setScrolledPast(visible);
-      const next = { pathname, title, visible, onDetailsClick: toggleInspector, target };
-      startTransition(() => setDocumentTopbar(next));
+      setScrolledPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 0));
     }, { root, threshold: 0 });
     observer.observe(header);
-    return () => {
-      observer.disconnect();
-      startTransition(() => setDocumentTopbar(null));
-    };
-  }, [pathname, title, toggleInspector, setDocumentTopbar, target]);
+    return () => observer.disconnect();
+  }, [pathname, setDocumentTopbar]);
+  // Changing editor mode updates the menu without resetting the header's visibility.
+  useEffect(() => {
+    if (!setDocumentTopbar) return;
+    const state = { pathname, title, visible: scrolledPast, onDetailsClick: toggleInspector, target, markdownSource };
+    // Shell chrome joins an in-flight navigation or arrival refresh (#63, #64).
+    startTransition(() => setDocumentTopbar(state));
+    return () => startTransition(() => setDocumentTopbar(null));
+  }, [pathname, title, scrolledPast, toggleInspector, setDocumentTopbar, target, markdownSource]);
   const linkSummary = summariseLinks(inspectorData.links);
   // The one answer to "does the article draw the meta line": the header, the disclosure and the slot all follow it.
   const metaDrawnInArticle = metaInArticle ?? contentOwnsTitle;
