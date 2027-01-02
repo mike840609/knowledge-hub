@@ -706,7 +706,7 @@ export function DocumentComposer({
                   disabled={!ready || !confirmed || untitled || images.uploading}
                 >
                   {busy ? busyLabel : draftKey.kind === "new" ? (
-                    <><span className="min-[23rem]:hidden">Create</span><span className="hidden min-[23rem]:inline">{submitLabel}</span></>
+                    <><span className="min-[368px]:hidden">Create</span><span className="hidden min-[368px]:inline">{submitLabel}</span></>
                   ) : submitLabel}
                 </Button>
               </Tooltip>
