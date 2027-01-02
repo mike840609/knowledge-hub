@@ -140,6 +140,19 @@ it("lists every favorite from the star next to the clock", async () => {
   expect(menuHrefs()).toEqual([href(1), href(2), href(3), href(4), href(5), href(6)]);
 });
 
+it("marks the current favorite without repeating the tree selection", async () => {
+  shortcuts.current.favorites = ["a:d1", "a:d2"];
+  selectedDocumentId = "d1";
+  await mount();
+  await click(star());
+  const current = menu()!.querySelector('a[aria-current="page"]')!;
+  expect(current.getAttribute("href")).toBe(href(1));
+  expect(current.classList.contains("bg-kh-bg-selected")).toBe(false);
+  expect(current.textContent).toContain("📌");
+  expect(current.querySelector(".lucide-star")).not.toBeNull();
+  expect(menu()!.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+});
+
 it("keeps the star available when there are no favorites", async () => {
   await mount();
   await click(star());

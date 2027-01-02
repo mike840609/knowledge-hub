@@ -98,11 +98,14 @@ test.describe("a read-only synced page", () => {
     expect(await noPageScroll(page)).toBe(true);
 
     const badge = meta.getByRole("button", { name: "Read only" });
+    expect((await badge.boundingBox())!.height).toBeGreaterThanOrEqual(24);
     await badge.focus();
     await page.keyboard.press("Enter");
     const popup = page.getByRole("dialog").filter({ hasText: "Edit the file in your folder" });
     await expect(popup).toBeVisible();
-    await expect(popup.getByRole("link", { name: "update from folder" })).toBeVisible();
+    const update = popup.getByRole("link", { name: "update from folder" });
+    await expect(update).toBeVisible();
+    await expect(update).toHaveCSS("text-decoration-line", "underline");
     await page.keyboard.press("Escape");
     await expect(popup).toBeHidden();
 

@@ -9,6 +9,8 @@ import { MenuContent, MenuItem, MenuRoot, MenuTrigger } from "@/components/ui/me
 export type DocumentBreadcrumbSegment = {
   label: string;
   href?: string;
+  /** A new document keeps its short creation label above the actions, even where a reader hides the page name. */
+  mobileLabel?: string;
 };
 
 /**
@@ -32,7 +34,7 @@ export function DocumentBreadcrumb({ segments }: { segments: DocumentBreadcrumbS
             <Fragment key={`${segment.label}-${index}`}>
             <li
               data-crumb={isFirst ? "first" : isLast ? "last" : "middle"}
-              className={`flex items-center ${isMiddle ? "kh-crumb-middle " : ""}${isFirst && !isLast ? "kh-crumb-first " : ""}${isParent ? "min-w-0 max-w-[76%] shrink-0" : isLast ? "kh-crumb-last min-w-[min(30%,7ch)] flex-auto" : isFirst ? "min-w-0 overflow-hidden focus-within:overflow-visible" : "min-w-0 overflow-hidden focus-within:overflow-visible"}`}
+              className={`flex items-center ${isMiddle ? "kh-crumb-middle " : ""}${isFirst && !isLast ? "kh-crumb-first " : ""}${isParent ? "min-w-0 max-w-[76%] shrink-0" : isLast ? `${segment.mobileLabel ? "" : "kh-crumb-last"} min-w-[min(30%,7ch)] flex-auto` : isFirst ? "min-w-0 overflow-hidden focus-within:overflow-visible" : "min-w-0 overflow-hidden focus-within:overflow-visible"}`}
             >
               {index > 0 ? <ChevronRight className="mx-1 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
               {segment.href && !isLast ? (
@@ -41,7 +43,9 @@ export function DocumentBreadcrumb({ segments }: { segments: DocumentBreadcrumbS
                 </Link>
               ) : (
                 <span aria-current={isLast ? "page" : undefined} title={segment.label} className="truncate">
-                  {segment.label}
+                  {segment.mobileLabel ? (
+                    <><span className="sm:hidden">{segment.mobileLabel}</span><span className="hidden sm:inline">{segment.label}</span></>
+                  ) : segment.label}
                 </span>
               )}
             </li>

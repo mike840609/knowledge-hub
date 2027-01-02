@@ -368,3 +368,46 @@ test("a new note's code block has the corner and is coloured once it names a lan
   const source = await showMarkdown(composer(page));
   await expect(source).toHaveValue(/```js\nconst a = 1; \/\/ ok\n```/);
 });
+
+test("a phone keeps the path and all actions reachable above a wrapping, single-line title", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto(`/w/${PERSONAL_WORKSPACE}/knowledge/new?compose`);
+  const form = composer(page);
+  const title = form.getByRole("textbox", { name: "Title", exact: true });
+  const body = form.getByRole("textbox", { name: "Content", exact: true });
+  const path = form.getByRole("navigation", { name: "Breadcrumb" });
+  const submit = form.getByRole("button", { name: "Create document", exact: true });
+  await expect(body).toBeEditable(ROUND_TRIP);
+  const name = unique("一月例會筆記 跨部門工作時程與春節值班交接事項");
+  await title.fill(name.replace(" ", "\n"));
+  await expect(title).toHaveValue(name);
+  for (const width of [320, 375, 390, 430]) {
+    await page.setViewportSize({ width, height: 844 });
+    const crumb = (await path.boundingBox())!;
+    await expect(path).toBeInViewport({ ratio: 1 });
+    await expect(path.getByText("New document", { exact: true })).toBeVisible();
+    await path.getByRole("link", { name: "My Space" }).click({ trial: true });
+    expect(await submit.innerText()).toBe(width === 320 ? "Create" : "Create document");
+    for (const action of [form.getByRole("button", { name: "Markdown", exact: true }), form.getByRole("button", { name: "Cancel", exact: true }), submit]) {
+      const rect = (await action.boundingBox())!;
+      expect(rect.y).toBeGreaterThanOrEqual(crumb.y + crumb.height);
+      await action.click({ trial: true });
+      await expect(action).toBeInViewport({ ratio: 1 });
+    }
+    expect(await title.evaluate(field => field.scrollWidth <= field.clientWidth + 1 && field.scrollHeight <= field.clientHeight + 1)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await title.focus();
+  await title.dispatchEvent("keydown", { key: "Enter", code: "Enter", keyCode: 229, isComposing: true, bubbles: true });
+  await expect(title).toBeFocused();
+  await title.evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(0, 0));
+  await title.press("ArrowDown");
+  await expect(title).toBeFocused();
+  await title.press("Enter");
+  await expect(body).toBeFocused();
+  await body.fill("確認年前排班與代理人。");
+  await submit.click();
+  await expect(page).toHaveURL(/\/knowledge\/[0-9a-f-]+\/[0-9a-f-]+$/, ROUND_TRIP);
+  await page.reload();
+  await expect(title).toHaveValue(name, ROUND_TRIP);
+});

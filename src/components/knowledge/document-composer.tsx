@@ -15,7 +15,9 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
+import { caretOnLastLine } from "@/lib/title-keys";
 import { readTitleField } from "@/lib/one-line-title";
+import { titleFieldClasses, useWrappingTitle } from "./use-wrapping-title";
 import { useRefusedFiles } from "@/components/knowledge/use-refused-files";
 import { useHydrated } from "@/components/shell/use-hydrated";
 import { useWorkspaceAuthorization } from "@/components/shell/use-workspace-authorization";
@@ -230,7 +232,7 @@ export function DocumentComposer({
   const RenderedEditor = useMemo(() => onDemand(importRenderedEditor), [loadAttempt]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<GovernanceFailure | null>(null);
-  const titleRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLTextAreaElement>(null);
   /** The title a deleted H1 left in the field, until somebody types there (`moveTitle`). */
   const carriedTitle = useRef<string | null>(null);
   /** The field stays while it has the caret, also when it is emptied above an H1, which then names the document. */
@@ -632,12 +634,15 @@ export function DocumentComposer({
     formKeys(event);
   }
 
-  // Plain Enter in a single-line title field would otherwise submit the form
-  // natively; ⌘/Ctrl Enter still reaches useFormKeys's save handling above.
-  function onTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  const showTitle = resolved.source === "TYPED" || (resolved.source === "H1" && titleFocused);
+  useWrappingTitle(titleRef, title, showTitle);
+
+  // Enter leaves the title. Down moves through its wrapped lines first. ⌘/Ctrl Enter saves the form.
+  function onTitleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key !== "Enter" && event.key !== "ArrowDown") return;
     if (event.key === "Enter" ? event.metaKey || event.ctrlKey : event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if (event.key === "ArrowDown" && !caretOnLastLine(event.currentTarget)) return;
     event.preventDefault();
     if (showing === "rendered") editorRef.current?.focusStart();
     else textareaRef.current?.focus();
@@ -669,7 +674,9 @@ export function DocumentComposer({
             "Updated" line, so nothing moves between reading and editing. */}
         <div data-pinned={scrolled || undefined} className="kh-fade-below sticky top-0 z-10 bg-kh-bg">
           <div className="kh-reading-column flex min-h-12 min-w-0 items-center justify-between gap-3 py-2 max-sm:flex-col max-sm:items-stretch max-sm:gap-1">
-            <DocumentBreadcrumb segments={[...location, { label: resolved.title || untitledLabel }]} />
+            <DocumentBreadcrumb segments={[...location, {
+              label: resolved.title || untitledLabel, mobileLabel: draftKey.kind === "new" ? untitledLabel : undefined,
+            }]} />
             <div className="flex flex-wrap items-center justify-end gap-1 sm:gap-2">
               {/* A disabled button shows no tooltip; the failed-editor notice below says why instead. */}
               <Tooltip label="Show Markdown source" shortcut="Meta+/ Control+/">
@@ -699,7 +706,7 @@ export function DocumentComposer({
                   disabled={!ready || !confirmed || untitled || images.uploading}
                 >
                   {busy ? busyLabel : draftKey.kind === "new" ? (
-                    <><span className="sm:hidden">Create</span><span className="max-sm:hidden">{submitLabel}</span></>
+                    <><span className="min-[23rem]:hidden">Create</span><span className="hidden min-[23rem]:inline">{submitLabel}</span></>
                   ) : submitLabel}
                 </Button>
               </Tooltip>
@@ -716,9 +723,10 @@ export function DocumentComposer({
           </div>
         </div>
         <header className="kh-reading-column pb-3">
-          {resolved.source === "TYPED" || (resolved.source === "H1" && titleFocused) ? (
-            <input
+          {showTitle ? (
+            <textarea
               ref={titleRef}
+              rows={1}
               {...titleEvents}
               name="title"
               aria-label="Title"
@@ -728,16 +736,20 @@ export function DocumentComposer({
               maxLength={512}
               disabled={!ready}
               onChange={(event) => changeTitle((event.nativeEvent as InputEvent).isComposing ? event.target.value : readTitleField(event.target))}
+              onCompositionEnd={(event) => {
+                const next = readTitleField(event.currentTarget);
+                if (latestRef.current.title !== next) changeTitle(next);
+              }}
               onKeyDown={onTitleKeyDown}
               onFocus={() => setTitleFocused(true)}
               onBlur={() => setTitleFocused(false)}
-              className="mt-2 block w-full border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted"
+              className={titleFieldClasses}
             />
           ) : null}
           {/* The reader's rule: a title above the content unless the content opens with its own heading.
               TYPED has the title field above; METADATA has neither. */}
           {showing === "rendered" && resolved.source === "METADATA" && !markdownOpensWithHeading(markdown) ? (
-            <h1 className="mt-2 truncate text-page-title sm:text-document-title font-bold tracking-tight text-kh-text" title={resolved.title}>{resolved.title}</h1>
+            <h1 className="mt-2 break-words text-page-title sm:text-document-title font-bold tracking-tight text-kh-text" title={resolved.title}>{resolved.title}</h1>
           ) : null}
           {/* Always one line tall, as the reader's is, even with nothing to say. */}
           <div className="mt-1.5 flex min-h-4 flex-wrap items-center gap-x-2 gap-y-1 text-caption text-kh-text-muted">

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useRouter } from "next/navigation";
 import { documentViewPath } from "@/lib/hub-paths";
 import { oneLineTitle, readTitleField } from "@/lib/one-line-title";
+import { titleFieldClasses, useWrappingTitle } from "./use-wrapping-title";
 import { requestPageLock } from "./page-lock-request";
 import { useRefusedFiles } from "./use-refused-files";
 import { useImageUpload } from "./use-image-upload";
@@ -787,18 +788,8 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     setShowEditHint(false);
     writeStored("local", "kh:edit-hint-seen", "1");
   }, []);
-  // Older browsers need a fallback for CSS field-sizing.
-  const resizeTitle = useCallback(() => {
-    const element = titleInput.current;
-    if (!element || CSS.supports("field-sizing", "content")) return;
-    element.style.height = "auto";
-    element.style.height = `${element.scrollHeight}px`;
-  }, []);
-  useLayoutEffect(resizeTitle, [content.title, resolved.source, titleFocused, resizeTitle]);
-  useEffect(() => {
-    window.addEventListener("resize", resizeTitle);
-    return () => window.removeEventListener("resize", resizeTitle);
-  }, [resizeTitle]);
+  const showTitle = resolved.source !== "H1" || titleFocused;
+  useWrappingTitle(titleInput, content.title, showTitle);
   const serverRevisions = detail.inspectorData.revisions;
   const revisions = [...serverRevisions.filter(item => !localRevisions.some(local => local.id === item.id)), ...localRevisions]
     .filter(item => item.history?.state !== "WORKING" || item.id === savedRevision);
@@ -1149,7 +1140,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
     editHint={showEditHint ? "Click anywhere in the text to edit." : undefined}
     editorActions={{ status: <AutosaveIndicator state={status} attention={attention} />, image: images }}
     markdownSource={markdownSource}
-    titleControl={resolved.source !== "H1" || titleFocused ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
+    titleControl={showTitle ? <textarea ref={titleInput} name="title" aria-label="Title" placeholder="Untitled" spellCheck={false} value={content.title} disabled={!editable || titleHandoffPending} maxLength={512} rows={1}
       {...titleEvents}
       onFocus={() => setTitleFocused(true)} onBlur={() => setTitleFocused(false)}
       onChange={event => { carriedTitle.current = null; change({ ...queue.current!.current, title: composing.current ? event.target.value : readTitleField(event.target) }); }}
@@ -1161,7 +1152,7 @@ function CurrentDocument({ detail, markdown, metadata, revisionId, userId, perso
           else leaveTitle();
         } else if (event.key === "ArrowDown" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && caretOnLastLine(event.currentTarget)) { event.preventDefault(); leaveTitle(); }
       }}
-      className="mt-2 block w-full min-h-[1lh] [field-sizing:content] resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted"
+      className={titleFieldClasses}
       onCompositionStart={() => { composing.current = true; writer?.pause(true); }}
       onCompositionEnd={() => { composing.current = false; writer?.pause(!writable || !!recovery); settleRef.current?.(); }} /> : undefined}>
     <div className="kh-reading-column py-6" data-press-below={editable && !source && !failed ? "" : undefined} onMouseDown={pressBelow}>

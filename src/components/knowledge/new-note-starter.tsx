@@ -3,6 +3,7 @@
 import { documentPath } from "@/lib/hub-paths";
 import { UNTITLED } from "@/lib/untitled";
 import { readTitleField } from "@/lib/one-line-title";
+import { titleFieldClasses, useWrappingTitle } from "./use-wrapping-title";
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -92,6 +93,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
   const [title, setTitle] = useState(seedTitle ?? "");
   const [body, setBody] = useState("");
   const titleField = useRef<HTMLTextAreaElement>(null);
+  useWrappingTitle(titleField, title);
   const bodyField = useRef<HTMLTextAreaElement>(null);
   const entered = useRef(false);
   const carry = useRef<NewNoteDraft | null>(null);
@@ -205,7 +207,7 @@ export function NewNoteStarter({ workspaceId, userId, folderId: requestedFolder,
               event.preventDefault();
               if (!event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) focusAtEnd(bodyField.current);
             }}
-            className="mt-2 block w-full min-h-[1lh] [field-sizing:content] resize-none overflow-hidden break-words border-0 bg-transparent p-0 text-page-title sm:text-document-title font-bold tracking-tight text-kh-text outline-none placeholder:text-kh-text-muted" />
+            className={titleFieldClasses} />
           <div className="mt-1.5 h-4" />
         </div>
         <div className="kh-reading-column py-6">

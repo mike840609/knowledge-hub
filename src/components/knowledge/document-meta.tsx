@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Popover } from "@base-ui-components/react/popover";
-import { LockKeyhole } from "lucide-react";
+import { ChevronDown, LockKeyhole } from "lucide-react";
 import { ActionIcon } from "@/components/actions/action-icon";
 import { Tooltip } from "@/components/ui/tooltip";
 import { useDisplayTimeZone } from "@/components/ui/timestamp";
@@ -34,9 +34,10 @@ export function ReadOnlyBadge({ syncHref }: { syncHref: string | null }) {
       <Popover.Trigger
         openOnHover
         delay={200}
-        className="kh-focus-ring inline-flex items-center gap-1 rounded-sm border border-kh-border bg-kh-bg-subtle px-1.5 py-0.5 text-caption font-medium text-kh-text-muted hover:text-kh-text"
+        className="kh-focus-ring kh-control inline-flex min-h-6 items-center gap-1 rounded-sm border border-kh-border bg-kh-bg-subtle px-1.5 py-0.5 text-caption font-medium text-kh-text-muted hover:text-kh-text"
       >
         <LockKeyhole className="h-3 w-3" aria-hidden="true" /><span>Read only</span>
+        <ChevronDown className="h-3 w-3" aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="start" sideOffset={6} className="z-[80]">
