@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GovernanceError, governanceFailure, governanceRequest, type GovernanceFailure } from "@/components/workspaces/governance-error";
+import { saveOpenEditor, UnsavedDocumentError } from "./document-flush";
 import { RecipientPicker, type Recipient } from "./recipient-picker";
 
 type Named = { userId: string; name: string; nameEn: string | null; empId: string };
@@ -15,13 +16,24 @@ const personText = (person: Named) => [person.name, person.empId, person.nameEn]
  * decline, the people now, a way to add more, and a way to take one away. Each change is its own request, so what is listed is
  * what the server holds after it answers.
  */
-export function NamedShareRecipients({ linkId, onCount }: { linkId: string; onCount: (linkId: string, count: number) => void }) {
+export function NamedShareRecipients({ linkId, documentId, onCount }: {
+  linkId: string;
+  /** Only a direct document grant depends on the open editor's save. */
+  documentId?: string;
+  onCount: (linkId: string, count: number) => void;
+}) {
   const [people, setPeople] = useState<Named[] | null>(null);
   const [proposals, setProposals] = useState<Proposal[]>([]);
   const [pending, setPending] = useState<Recipient[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<"saving" | "updating" | null>(null);
+  const busy = status !== null;
   const [error, setError] = useState<GovernanceFailure | null>(null);
   const url = `/api/share-links/${linkId}/recipients`;
+  const operation = useRef(0);
+  useLayoutEffect(() => {
+    setStatus(null);
+    return () => { operation.current += 1; };
+  }, [linkId, documentId]);
 
   const load = useCallback(async () => {
     const [{ recipients }, proposed] = await Promise.all([
@@ -37,23 +49,33 @@ export function NamedShareRecipients({ linkId, onCount }: { linkId: string; onCo
     load().catch((failure) => setError(governanceFailure(failure)));
   }, [load]);
 
-  const change = async (request: () => Promise<unknown>) => {
-    setBusy(true);
+  const change = async (action: "add" | "approve" | "remove" | "decline", request: () => Promise<unknown>) => {
+    // Closing the panel or restricting access supersedes an expansion still waiting on the editor.
+    const id = ++operation.current;
     setError(null);
     try {
+      if (documentId && (action === "add" || action === "approve")) {
+        setStatus("saving");
+        await saveOpenEditor(documentId);
+        if (id !== operation.current) return false;
+      }
+      setStatus("updating");
       await request();
+      if (id !== operation.current) return false;
       await load();
-      return true;
+      return id === operation.current;
     } catch (failure) {
-      setError(governanceFailure(failure));
+      if (id === operation.current) setError(failure instanceof UnsavedDocumentError
+        ? { code: "UNSAVED", message: "Your changes were not saved. No one was added. Save the document and try again." }
+        : governanceFailure(failure));
       return false;
     } finally {
-      setBusy(false);
+      if (id === operation.current) setStatus(null);
     }
   };
 
   // A decision settles Inbox entries (the owner's request, the others' notices): the badge counts again, as the Inbox's own decision makes it.
-  const decide = (proposalId: string, decision: "approve" | "decline") => change(async () => {
+  const decide = (proposalId: string, decision: "approve" | "decline") => change(decision, async () => {
     await governanceRequest(`/api/share-links/${linkId}/proposals/${proposalId}/${decision}`, "POST");
     window.dispatchEvent(new Event("kh:notification-changed"));
   });
@@ -76,7 +98,7 @@ export function NamedShareRecipients({ linkId, onCount }: { linkId: string; onCo
                 <Button variant="secondary" size="sm" type="button" disabled={busy} aria-label={`Approve adding ${proposal.name}`} onClick={() => void decide(proposal.id, "approve")}>
                   Approve
                 </Button>
-                <Button variant="ghost" size="sm" type="button" disabled={busy} aria-label={`Decline adding ${proposal.name}`} onClick={() => void decide(proposal.id, "decline")}>
+                <Button variant="ghost" size="sm" type="button" disabled={status === "updating"} aria-label={`Decline adding ${proposal.name}`} onClick={() => void decide(proposal.id, "decline")}>
                   Decline
                 </Button>
               </li>
@@ -91,7 +113,7 @@ export function NamedShareRecipients({ linkId, onCount }: { linkId: string; onCo
           {people.map((person) => (
             <li key={person.userId} className="flex items-center justify-between gap-3 py-1">
               <span className="min-w-0 truncate text-body-sm text-kh-text">{personText(person)}</span>
-              <Button variant="ghost" size="sm" type="button" disabled={busy} aria-label={`Remove ${person.name} from this link`} onClick={() => void change(() => governanceRequest(`${url}/${person.userId}`, "DELETE"))}>
+              <Button variant="ghost" size="sm" type="button" disabled={status === "updating"} aria-label={`Remove ${person.name} from this link`} onClick={() => void change("remove", () => governanceRequest(`${url}/${person.userId}`, "DELETE"))}>
                 Remove
               </Button>
             </li>
@@ -107,7 +129,7 @@ export function NamedShareRecipients({ linkId, onCount }: { linkId: string; onCo
           size="md"
           type="button"
           disabled={busy || pending.length === 0}
-          onClick={async () => { if (await change(() => governanceRequest(url, "POST", { userIds: pending.map((person) => person.id) }))) setPending([]); }}
+          onClick={async () => { if (await change("add", () => governanceRequest(url, "POST", { userIds: pending.map((person) => person.id) }))) setPending([]); }}
         >
           Add
         </Button>

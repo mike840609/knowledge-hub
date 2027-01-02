@@ -21,6 +21,7 @@ let root: Root;
 let host: HTMLDivElement;
 let writeText: ReturnType<typeof vi.fn>;
 let existingLinks: unknown[];
+let proposalPending: boolean;
 let recipients: Array<{ userId: string; name: string; nameEn: string | null; empId: string; addedAt: string }>;
 
 const link = (over: Record<string, unknown>) => ({
@@ -32,6 +33,7 @@ const json = (value: unknown, status = 200) => new Response(JSON.stringify(value
 beforeEach(() => {
   calls = [];
   existingLinks = [];
+  proposalPending = false;
   recipients = [];
   writeText = vi.fn(async () => undefined);
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
@@ -51,7 +53,13 @@ beforeEach(() => {
     }
     if (url.startsWith("/api/share-recipients/candidates")) return json({ candidates: [ALICE, BOB] });
     if (/\/api\/share-links\/[^/]+\/recipients$/.test(url) && method === "GET") return json({ recipients });
-    if (/\/api\/share-links\/[^/]+\/proposals$/.test(url) && method === "GET") return json({ proposals: [] });
+    if (/\/api\/share-links\/[^/]+\/proposals$/.test(url) && method === "GET") return json({
+      proposals: proposalPending ? [{ ...BOB, userId: BOB.id, id: "proposal-1", proposedByName: "Lee", orgCode: "Team" }] : [],
+    });
+    if (/\/proposals\/proposal-1\/(approve|decline)$/.test(url) && method === "POST") {
+      proposalPending = false;
+      return new Response(null, { status: 204 });
+    }
     if (/\/api\/share-links\/[^/]+\/recipients$/.test(url) && method === "POST") {
       for (const id of body.userIds) { const who = [ALICE, BOB].find((person) => person.id === id)!; recipients.push({ userId: who.id, name: who.name, nameEn: who.nameEn, empId: who.empId, addedAt: "2026-11-03T00:00:00.000Z" }); }
       return new Response(null, { status: 204 });
@@ -89,8 +97,7 @@ const createButton = () => byText<HTMLButtonElement>("button", "Create share lin
 const mode = (name: string) => [...document.querySelectorAll<HTMLLabelElement>("label")].find((label) => label.querySelector('input[type="radio"]') && label.querySelector("span")?.textContent === name)!;
 const combobox = () => document.querySelector<HTMLInputElement>('form input[role="combobox"]')!;
 
-async function pick(query: string, name: string) {
-  const input = combobox();
+async function pick(query: string, name: string, input = combobox()) {
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
   act(() => { setter.call(input, query); input.dispatchEvent(new Event("input", { bubbles: true })); });
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
@@ -100,7 +107,7 @@ async function pick(query: string, name: string) {
 const submit = () => act(async () => { document.querySelector("form")!.requestSubmit(); });
 const posts = () => calls.filter((call) => call.method === "POST" && call.url === "/api/documents/doc-1/share-links");
 
-async function submitWithSave(save: () => Promise<void>) {
+async function withSave(save: () => Promise<void>, action = submit, expected: string[] = [DOC.documentId]) {
   const requested: Array<string | undefined> = [];
   const editor = (event: Event) => {
     const request = (event as CustomEvent<DocumentFlushRequest>).detail;
@@ -108,8 +115,8 @@ async function submitWithSave(save: () => Promise<void>) {
     request.wait(save());
   };
   window.addEventListener(DOCUMENT_FLUSH_EVENT, editor);
-  try { await submit(); } finally { window.removeEventListener(DOCUMENT_FLUSH_EVENT, editor); }
-  expect(requested).toEqual([DOC.documentId]);
+  try { await action(); } finally { window.removeEventListener(DOCUMENT_FLUSH_EVENT, editor); }
+  expect(requested).toEqual(expected);
 }
 
 function createSummary() {
@@ -126,7 +133,7 @@ const click = (label: string) => act(async () => { byText<HTMLButtonElement>("bu
 it("waits for the open document to save before granting access", async () => {
   await open();
   let saved!: () => void;
-  await submitWithSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }));
   expect(posts()).toHaveLength(0);
   await act(async () => { saved(); });
   expect(posts()).toHaveLength(1);
@@ -135,7 +142,7 @@ it("waits for the open document to save before granting access", async () => {
 it("does not create a link if the dialog moved to another target and back during a save", async () => {
   await open();
   let saved!: () => void;
-  await submitWithSave(() => new Promise<void>(resolve => { saved = resolve; }));
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }));
   await open({ folderNodeId: "folder-1" });
   await open();
   await act(async () => { saved(); });
@@ -150,7 +157,7 @@ it.each(["LINK", "NAMED"])("refuses a %s link after a failed save and keeps exis
     await act(async () => { mode("Specific people").click(); });
     await pick("Ali", ALICE.name);
   }
-  await submitWithSave(async () => { throw new Error("Revision conflict"); });
+  await withSave(async () => { throw new Error("Revision conflict"); });
   expect(posts()).toHaveLength(0);
   expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/not saved.*no link was created/i);
   expect(createButton().disabled).toBe(false);
@@ -303,6 +310,65 @@ it("an anyone-with-the-link row copies the plain /s address", async () => {
   await act(async () => { byText<HTMLButtonElement>("button", "Copy share link")!.click(); });
   expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/s/tok-1`);
   expect(byText("button", "Manage people")).toBeUndefined();
+});
+
+it("a failed save leaves new recipients pending and does not prevent removing an existing one", async () => {
+  existingLinks = [link({ audience: "NAMED", recipientCount: 1 })];
+  recipients = [{ ...BOB, userId: BOB.id, addedAt: "" }];
+  await open();
+  await pick("a", ALICE.name, document.querySelector<HTMLInputElement>('input[aria-label="Add people to this link"]')!);
+  await withSave(async () => { throw new Error("Conflict"); }, async () => {
+    await click("Add");
+    expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/not saved.*no one was added/i);
+    expect(calls.some(call => call.method === "POST")).toBe(false);
+    expect(byText<HTMLButtonElement>("button", "Add")!.disabled).toBe(false);
+    await click("Remove");
+  });
+  expect(recipients).toEqual([]);
+  await click("Add");
+  expect(recipients.map(person => person.userId)).toEqual([ALICE.id]);
+});
+
+it("a failed save leaves the proposal pending for a later decision", async () => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  await withSave(async () => { throw new Error("Conflict"); }, () => click("Approve"));
+  expect(proposalPending).toBe(true);
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain("No one was added.");
+  await click("Approve");
+  expect(proposalPending).toBe(false);
+});
+
+it.each(["decline", "revoke", "close"])("a late save does not approve a proposal after %s", async action => {
+  existingLinks = [link({ audience: "NAMED" })];
+  proposalPending = true;
+  await open();
+  let saved!: () => void;
+  await withSave(() => new Promise<void>(resolve => { saved = resolve; }), async () => {
+    await click("Approve");
+    expect(calls.some(call => call.method === "POST")).toBe(false);
+    if (action === "decline") await click("Decline");
+    else if (action === "revoke") {
+      await click("Copy share link");
+      expect(writeText).toHaveBeenCalledOnce();
+      await click("Revoke");
+      await click("Confirm revoke");
+      expect(document.body.textContent).toContain("Expired or revoked (1)");
+    } else await act(async () => { root.render(null); });
+  });
+  await act(async () => { saved(); });
+  expect(calls.some(call => call.url.endsWith("/approve"))).toBe(false);
+  expect(calls.some(call => call.url.endsWith("/decline"))).toBe(action === "decline");
+});
+
+it.each([{ folderNodeId: "folder-1" }, { sourceId: "source-1" }])("approving a recipient for %o leaves any open editor alone", async target => {
+  proposalPending = true;
+  vi.mocked(fetch).mockResolvedValueOnce(json({ links: [link({ audience: "NAMED" })] }));
+  await open(target);
+  await click("Manage people");
+  await withSave(async () => { throw new Error("Conflict"); }, () => click("Approve"), []);
+  expect(proposalPending).toBe(false);
 });
 
 it("An expanded group lists who is named, says so plainly when no one is, and adds and removes people", async () => {

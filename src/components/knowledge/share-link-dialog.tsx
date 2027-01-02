@@ -415,7 +415,9 @@ export function ShareLinkDialog({
               {address(link)}
             </details>
           ) : address(link)}
-          {(isDocument ? link.audience === "NAMED" : managing === link.id) ? <NamedShareRecipients linkId={link.id} onCount={onRecipientCount} /> : null}
+          {(isDocument ? link.audience === "NAMED" : managing === link.id) ? (
+            <NamedShareRecipients linkId={link.id} documentId={isDocument ? target.documentId : undefined} onCount={onRecipientCount} />
+          ) : null}
         </li>
       ))}
     </ul>
