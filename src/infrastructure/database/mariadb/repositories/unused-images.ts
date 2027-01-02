@@ -1,7 +1,7 @@
-import { ImageCheckTimeoutError, UNUSED_DAYS } from "@/modules/sources/domain/image-use";
+import { ImageCheckTimeoutError } from "@/modules/sources/domain/image-use";
 import type { ImageOwner, ImagePlace } from "@/modules/sources/ports/own-image-repository";
 import type { UnusedImage, UnusedImageRepository } from "@/modules/sources/ports/unused-image-repository";
-import { following, image, mapImage, OWN, pageOf, placed, scope } from "./own-images";
+import { BYTES, following, image, mapImage, OWN, pageOf, placed, scope, UNUSED } from "./own-images";
 import type { DbRow, QueryConnection } from "./shared";
 
 /**
@@ -19,13 +19,6 @@ export const KEPT_TEXT = [
 ];
 /** MariaDB reports a max_statement_time interruption as errno 1969. */
 const TIMEOUT_ERRNO = 1969;
-
-/** What an upload takes up, with its smaller copies. */
-export const BYTES = `COALESCE(JSON_VALUE(a.metadata, '$.sizeBytes'), 0)
-  + (SELECT COALESCE(SUM(c.size_bytes), 0) FROM knowledge_asset_copies c WHERE c.asset_id = a.id)`;
-/** No kept version refers to it and nothing has used it lately. Whether a text mentions it takes a search. */
-export const UNUSED = `a.last_used_at < NOW(6) - INTERVAL ${UNUSED_DAYS} DAY
-  AND NOT EXISTS (SELECT 1 FROM knowledge_revision_assets ra WHERE ra.asset_id = a.id)`;
 
 const SELECT_UNUSED = `SELECT ${image("last_used_at")}, ${BYTES} AS bytes ${OWN} AND ${UNUSED}`;
 const mapUnused = (row: DbRow): UnusedImage => ({ ...mapImage(row), bytes: Number(row.bytes) });

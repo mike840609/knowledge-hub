@@ -1,3 +1,4 @@
+import { UNUSED_DAYS } from "@/modules/sources/domain/image-use";
 import type { ImageOwner, ImagePage, ImagePlace, OwnImage, OwnImageRepository } from "@/modules/sources/ports/own-image-repository";
 import { asDate, readByIds, type DbRow, type QueryConnection } from "./shared";
 
@@ -6,6 +7,13 @@ export const OWN = `FROM knowledge_assets a
   JOIN knowledge_sources s ON s.id = a.source_id AND s.workspace_id = ? AND s.ownership = 'HUB_MANAGED'
   WHERE a.uploaded_by = ? AND a.mime_type = 'image/webp'`;
 export const scope = ({ workspaceId, userId }: ImageOwner) => [workspaceId, userId];
+const ORIGINAL = "COALESCE(JSON_VALUE(a.metadata, '$.sizeBytes'), 0)";
+const COPIES = "(SELECT COALESCE(SUM(c.size_bytes), 0) FROM knowledge_asset_copies c WHERE c.asset_id = a.id)";
+/** What an upload takes up, with its smaller copies. */
+export const BYTES = `${ORIGINAL} + ${COPIES}`;
+/** No kept version refers to it and nothing has used it lately. Whether a text mentions it takes a search. */
+export const UNUSED = `a.last_used_at < NOW(6) - INTERVAL ${UNUSED_DAYS} DAY
+  AND NOT EXISTS (SELECT 1 FROM knowledge_revision_assets ra WHERE ra.asset_id = a.id)`;
 const EPOCH = "'1970-01-01 00:00:00.000000'";
 /** An upload, and the time its page is ordered by. */
 export const image = (orderedBy: "created_at" | "last_used_at") => `a.id, a.created_at, TIMESTAMPDIFF(MICROSECOND, ${EPOCH}, a.${orderedBy}) AS at,
@@ -60,5 +68,37 @@ export class MariaDbOwnImageRepository implements OwnImageRepository {
          FROM knowledge_assets a WHERE a.id IN (${places})) shown
        JOIN knowledge_revisions r ON r.id = shown.revision_id`, batch));
     return new Map(rows.map(row => [row.asset_id, row.passage]));
+  }
+
+  async totals(owner: ImageOwner) {
+    const [row] = await this.connection.query<DbRow[]>(
+      `SELECT COUNT(*) AS images, SUM(original + copies) AS bytes, SUM(copies) AS copy_bytes, SUM(unused) AS unused_images, SUM(unused * (original + copies)) AS unused_bytes
+       FROM (SELECT ${ORIGINAL} AS original, ${COPIES} AS copies, (${UNUSED}) AS unused ${OWN}) own`, scope(owner));
+    // A sum of no rows is NULL.
+    return {
+      images: Number(row.images), bytes: Number(row.bytes), copyBytes: Number(row.copy_bytes),
+      unused: { images: Number(row.unused_images), bytes: Number(row.unused_bytes) },
+    };
+  }
+
+  async largestDocuments({ workspaceId, userId }: ImageOwner, limit: number) {
+    const rows = await this.connection.query<DbRow[]>(
+      `SELECT d.id, d.source_id, r.title, d.status = 'ARCHIVED' OR s.status = 'ARCHIVED' AS archived, most.images, most.bytes
+       FROM (
+         SELECT d.id, COUNT(*) AS images, SUM(${BYTES}) AS bytes
+         FROM knowledge_sources s
+         JOIN knowledge_documents d ON d.source_id = s.id
+         JOIN knowledge_revision_assets ra ON ra.revision_id = d.current_revision_id
+         JOIN knowledge_assets a ON a.id = ra.asset_id AND a.uploaded_by = ?
+         WHERE s.workspace_id = ? AND s.ownership = 'HUB_MANAGED'
+         GROUP BY d.id ORDER BY bytes DESC, d.id LIMIT ?) most
+       JOIN knowledge_documents d ON d.id = most.id
+       JOIN knowledge_sources s ON s.id = d.source_id
+       JOIN knowledge_revisions r ON r.id = d.current_revision_id
+       ORDER BY most.bytes DESC, d.id`, [userId, workspaceId, limit]);
+    return rows.map(row => ({
+      documentId: String(row.id), sourceId: String(row.source_id), title: String(row.title), archived: Boolean(row.archived),
+      images: Number(row.images), bytes: Number(row.bytes),
+    }));
   }
 }

@@ -7,6 +7,7 @@ import type { SourceUnitOfWork } from "../ports/unit-of-work";
 import type { ImagePlace } from "../ports/own-image-repository";
 import { requireImageOwner } from "./image-owner";
 
+const LARGEST = 10;
 const PREVIEW = 200;
 const MOST_AT_ONCE = 100;
 const total = (images: readonly { bytes: number }[]) => images.reduce((sum, { bytes }) => sum + bytes, 0);
@@ -17,6 +18,18 @@ const normalized = (ids: readonly string[]) => ids.map(id => id.toLowerCase());
 export class ImageStorageService {
   /** Seconds the search through every text may take. */
   constructor(private readonly uow: SourceUnitOfWork, private readonly seconds = { preview: 20, deletion: 10 }) {}
+
+  /** What the person's uploads in this space take up. */
+  async totals(caller: CallerContext, workspaceId: string) {
+    return this.uow.read(async r => r.ownImages.totals(await requireImageOwner(r, caller, workspaceId)));
+  }
+
+  async usage(caller: CallerContext, workspaceId: string) {
+    return this.uow.read(async r => {
+      const owner = await requireImageOwner(r, caller, workspaceId);
+      return { ...await r.ownImages.totals(owner), documents: await r.ownImages.largestDocuments(owner, LARGEST) };
+    });
+  }
 
   /**
    * Images that could be deleted now, those unused the longest first. `keep` holds the ids this person's browser
