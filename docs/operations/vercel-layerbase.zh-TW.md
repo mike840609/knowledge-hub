@@ -1,194 +1,118 @@
 # Vercel + Layerbase 部署
 
-[English](vercel-layerbase.md) | **繁體中文**
+[English](vercel-layerbase.md) | **繁體中文** · [部署](../deployment.zh-TW.md)
 
-這是單人操作的部署路徑：應用程式跑在 Vercel，資料庫使用
-[Layerbase](https://layerbase.com) MariaDB 10.11，身分仍是伺服器設定的單一 local user。這不是多人或公司 SSO 部署；那部分請看主要 README。
+本指南說明如何在 Vercel 上搭配 [Layerbase](https://layerbase.com) MariaDB 架設**私人單人站台**或 **Google 登入站台**。首次部署前請先選擇一種身分驗證方式。私人 Docker Compose 請參閱[自架維運指南](self-hosting.zh-TW.md)。
 
-Preview deployment 由 `scripts/vercel-ignore.mjs` 關閉：它們沒有資料庫憑證，若部署成功也會在每個頁面失敗。
+## 準備專案
 
-## 1. 建立資料庫
+1. 建立 MariaDB 10.11 資料庫。在服務商後台確認實際區域、連線和儲存配額、目前用量、閒置行為、備份範圍與費用。取得**直連**網址，若有提供也請取得**連線池**網址。請將憑證保存在密鑰管理系統。
+2. 在 Vercel 匯入專案，或於可信任的原始碼目錄執行 `vercel login` 和 `vercel link`。使用專案根目錄、Next.js、正式分支 `main` 和支援的 Node.js 版本，例如 22.x 或 24.x。
+3. [`vercel.json`](../../vercel.json) 指定 `npm ci`、正式建置腳本和 `iad1` 區域。請依實際資料庫區域核對延遲與資料存放地點。Git 整合會依[忽略建置指令](../../scripts/vercel-ignore.mjs)略過非正式環境的建置。請勿將正式憑證放入預覽環境。
+4. 設定期間請限制站台存取。確認實際方案的使用條款、請求與回應大小上限、函式執行時間及費用上限。
 
-1. 登入 <https://layerbase.com>，建立 **MariaDB 10.11** 資料庫（免費方案即可）。
-   Layerbase 的共享方案**沒有 region 可選**：資料庫固定放在美國東岸 Ashburn, Virginia。只有 dedicated server 能選地區，而且只有美國或巴西。專案的 `vercel.json` 使用 `iad1`，讓 function 緊鄰資料庫；不要改成離 US East 很遠的 region。
-2. 打開資料庫的 **Connect** 對話框，複製兩種連線字串：
-   - **Pooled** — 執行時使用（`KM_DB_URL`）。
-   - **Direct** — 把 Pooled 關掉（`KM_DB_MIGRATE_URL`，也是 probe 的備援）。
-3. 必須使用 TLS。兩個字串都是 `mysql://...`；應用程式預設會驗證憑證。
+## 正式環境變數
 
-免費方案的限制：5 GB 儲存、20 條並行連線，且閒置時會休眠。休眠後第一次連線可能需要約 30 秒喚醒。付費方案提供 always-on pool 與更多連線。
+在 Vercel 後台或透過 `vercel env add <NAME> production` 設定，範圍選 **Production**。修改後須重新部署。
 
-## 2. 建立並連結 Vercel project
-
-```sh
-vercel login
-vercel link          # 或在 Vercel dashboard 匯入 mike840609/knowledge-hub
-```
-
-- Framework preset：**Next.js**。Root directory：repository 根目錄。Production branch：`main`。
-- Package manager：維持 **npm**。`vercel.json` 固定 `installCommand: npm ci`；README 的
-  本機 pnpm 流程不適用於 deployment。請勿把 Vercel project 改成 pnpm。`pnpm-lock.yaml`
-  為本機開發而提交，但 Vercel 仍須以 `package-lock.json` 解析。
-- Project → Settings → General → **Node.js Version**：選 **22.x** 或 **24.x**。`package.json` 的 `engines.node` 維持 `>=20.19.0 <25`，由平台設定決定實際版本。
-- Preview deployment 由 `vercel.json` 的 `ignoreCommand` 跳過；不需要 preview 環境變數。
-
-## 3. 設定 Production 環境變數
-
-使用 Vercel dashboard（Project → Settings → Environment Variables）或
-`vercel env add <NAME> production`。全部只設在 **Production** scope。
-
-執行時：
-
-| 變數 | 值 |
+| 設定 | 值 |
 | --- | --- |
-| `KM_DB_URL` | Layerbase **pooled** URL（若第 4 步判定需要，才改用 direct） |
-| `KM_DB_SSL` | `verify` |
-| `KM_DB_POOL_SIZE` | `2`（見[連線池大小](#連線池大小)） |
-| `KM_DB_CONNECT_TIMEOUT_MS` | `30000` |
-| `KM_DB_ACQUIRE_TIMEOUT_MS` | `35000` |
-| `KM_IMPORT_MAX_UPLOAD_BATCH_BYTES` | `4194304` |
-| `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` | `3670016` |
-| `KM_IDENTITY_PROVIDER` | `local` |
-| `KM_LOCAL_IDENTITY_ENABLED` | `true` |
-| `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` | `true` — 僅限單人操作；切勿用於共用部署 |
-| `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | 與本機 `.env` 相同的值 |
-| `KM_REVIEW_WRITES_ENABLED` | `true`（需要 `KM_PUBLIC_ORIGIN`） |
-| `KM_PUBLIC_ORIGIN` | `https://<正式網域>` |
-| `KM_SITE_PASSWORD` | 選用；公開網址強烈建議設定。Edge middleware 在 build time 讀取：設定後要重新部署，並確認 `/` 回 401。 |
+| `KM_DB_URL` | [連線檢查](#驗證資料庫連線)通過後才可使用連線池網址，否則請改用通過檢查的直連網址。 |
+| `KM_DB_SSL` | `verify`。兩個端點都須使用有效憑證。 |
+| `KM_DB_POOL_SIZE` | 在 Vercel 上每個應用程式連線池預設為 `2`。選值前請先[核對預算](#連線池大小)。 |
+| `KM_DB_CONNECT_TIMEOUT_MS`／`KM_DB_ACQUIRE_TIMEOUT_MS` | 預設為 `30000` 和 `35000`。函式執行時間須足以完成連線與可能的冷啟動。 |
+| `KM_DB_MIGRATE_URL` | 同一資料庫的直連網址。建置流程用於遷移及修復索引。 |
+| `KM_MIGRATE_ON_BUILD`／`KM_REINDEX_ON_BUILD` | 正式環境預設都啟用。前者設為 `0` 會略過兩步，後者設為 `0` 只略過修復。 |
+| `KM_REINDEX_TIMEOUT_MS` | 索引修復時限，預設 `900000`（15 分鐘）。 |
+| `KM_IMPORT_MAX_UPLOAD_BATCH_BYTES`／`KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` | 建議先用 `4194304` 和 `3670016`，確認包含中繼資料的完整請求符合代管平台上限。 |
+| `KM_PUBLIC_ORIGIN` | 瀏覽器實際使用的 HTTPS origin，例如 `https://hub.example.com`，不含路徑。 |
+| `KM_REVIEW_WRITES_ENABLED` | 預設為 `false`。驗證登入與 origin 檢查後，再開放新增討論與回覆。 |
 
-Build-only：
+### 單人存取
 
-| 變數 | 值 |
-| --- | --- |
-| `KM_DB_MIGRATE_URL` | Layerbase **direct** URL |
-| `KM_MIGRATE_ON_BUILD` | 選用；設 `0` 可跳過 migration（以及其後的連結索引修復） |
-| `KM_REINDEX_ON_BUILD` | 選用；設 `0` 可跳過 migration 後的連結索引修復 |
-| `KM_REINDEX_TIMEOUT_MS` | 選用；該修復的時間上限，預設 `900000`（15 分鐘） |
+請限本人使用。設定 `KM_IDENTITY_PROVIDER=local`、`KM_LOCAL_IDENTITY_ENABLED=true` 及 `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION=true`。在 `KM_LOCAL_ID` 填入固定 UUID，再設定 `KM_LOCAL_EMP_ID`、`KM_LOCAL_NAME` 和 `KM_LOCAL_ORG_CODE`。沿用既有 Local 工作區時，請保留原本的身分設定。
 
-站台密碼不是登入系統。設定後，除了 `/s/*`、`/api/share-review/*`、`/api/health` 之外，所有頁面與 API 都需要密碼；分享連結對收件者仍可公開開啟。
+開放連線前，請為 `KM_SITE_PASSWORD` 設定夠長且不重複的密碼。HTTP Basic 驗證會忽略使用者名稱。**持有這組密碼的所有人都能以同一位擁有者的身分進入 My Space。** 請勿共用。每人需要獨立帳號時，請選用 [Google](#google-demo-login) 或[可信任的公司登入整合](../deployment.zh-TW.md#個別登入)。
 
-## 4. 先驗證連線，再信任 pooler
+下列路徑可通過[站台密碼檢查](../../src/lib/site-password.ts)。單人 Compose 也有相同的例外。
 
-```sh
-KM_DB_URL="<pooled URL>" npm run db:probe
-```
-
-每一行都必須是 `PASS`：server 版本、`READ-COMMITTED`、`+00:00`、`GET_LOCK` 取得、lock holder 是同一個連線、release、新連線仍有相同 session 值，以及 transaction 內的平行查詢（讓 source 頁面壞掉的 pooler 陷阱）。
-
-若任何 session 檢查失敗，代表 Layerbase pooler 沒有保留 session state。把執行時的 `KM_DB_URL` 改成 **direct** URL（不用改程式），並記錄原因。`KM_DB_MIGRATE_URL` 一律保持 direct。
-
-### 連線池大小
-
-`KM_DB_POOL_SIZE` 是**每個 Vercel function instance** 各開一份，不是整個部署共用：
-
-```
-總連線數 ≈ pool size × 同時存在的 instance 數
-```
-
-所以調大 pool 反而會讓「可同時執行的 instance 數」變少，更容易撞到資料庫的連線上限。以 20 條連線的方案為例，`2` 大約可容納十個 instance，`10` 只能容納兩個。pool 變大不會增加總吞吐量，只是讓單一 instance 能同時跑更多交易。
-
-20 條連線的 demo 方案請維持 `KM_DB_POOL_SIZE=2`。只有在以下情況才重新評估：
-
-- 升級 Layerbase 方案（或其連線上限）——約 50 條時用 3–5，100 條以上用 5–10；
-- log 出現 `ER_CON_COUNT_ERROR` / `Too many connections`，或請求卡在 `KM_DB_ACQUIRE_TIMEOUT_MS`；
-- 單一 instance 確實被長時間交易塞住，例如大型 folder import。
-
-用 SQL client 檢查實際壓力：
-
-```sql
-SELECT @@max_connections;
-SHOW STATUS LIKE 'Max_used_connections';
-SHOW STATUS LIKE 'Threads_connected';
-```
-
-`Max_used_connections` 遠低於方案上限，就代表 pool 不是瓶頸。`@@max_connections` 是 MariaDB 自己的上限，可能高於 pooler 實際套用的方案限制，請以方案為準。Layerbase 的 `wait_timeout` 是 8 小時：被凍結的 instance 會長時間佔住閒置連線，這也是 pool 應該保持小的另一個原因。
-
-## 5. 選擇資料路徑
-
-### 全新資料庫
-
-```sh
-KM_DB_URL="<direct URL>" npm run db:migrate
-KM_DB_URL="<direct URL>" npm run db:seed
-```
-
-seed 是 idempotent，會建立 local user、personal workspace、示範 fixtures 與 Getting Started tree。
-
-### 複製本機資料庫
-
-兩邊都是 MariaDB 10.11，dump 可直接還原。只有在**本機資料庫的 migration 版本與要部署的 commit 相同**時才複製資料：dump 會帶 `schema_migrations`，migration runner 會拒絕未知版本或 checksum 不符。
-
-```sh
-docker compose up -d --wait
-docker compose exec -T mariadb mysqldump -uroot -phcm_km_root \
-  --single-transaction --routines --triggers hcm_km_dev > "${TMPDIR:-/tmp}/km-local.sql"
-
-mysql --ssl-mode=REQUIRED -h <host> -P <port> -u <user> -p <database> < "${TMPDIR:-/tmp}/km-local.sql"
-```
-
-dump 請放在 repository 之外：它包含整份本機知識庫；`.vercelignore` 與 `.gitignore` 也已排除 `*.sql` 作為第二道防線。dump 後不要再跑 `db:seed`。Vercel 的 `KM_LOCAL_*` 要與 dump 中的使用者相同，否則 workspace membership 會指向不同使用者。
-
-## 6. 部署
-
-```sh
-vercel --prod
-```
-
-或 push `main`（若已接上 GitHub integration）。Build log 應該依序出現 `next build`、`applying database migrations`、`repairing the link index`（設 `KM_REINDEX_ON_BUILD=0` 時為 `link index repair skipped`）。migration 失敗會讓部署失敗，前一個部署會繼續服務。因此 migration 應保持 expand-only。連結索引修復失敗或逾時只會警告：索引是衍生資料，下一次部署或 `npm run db:reindex-document-links` 會接續完成（[deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)）。
-
-## 7. Smoke tests
-
-```sh
-curl -fsS https://<domain>/api/health      # {"ok":true}
-```
-
-接著在瀏覽器：
-
-1. 開 `/`，進入 My Space。
-2. 建立文件、編輯、儲存。
-3. 在無痕視窗開分享連結；**不應該**要求站台密碼。
-4. 在已輸入站台密碼的視窗，從分享頁送出 review reply（需要 `KM_PUBLIC_ORIGIN`）。無痕視窗的分享頁維持唯讀：
-   沒有密碼的讀者是匿名的，不會被當成 operator。
-5. 匯入一個小資料夾（遠低於 4 MiB）。
-6. 資料庫閒置後再請求 `/api/health`；第一次可能花約 30 秒。先 503、重試後成功是正常的冷啟動形狀。
-
-## 8. 疑難排解
-
-| 症狀 | 原因 / 處理 |
-| --- | --- |
-| 所有請求 503 / timeout | 免費資料庫正在喚醒。重試；升級到 always-on 方案可消除。 |
-| `no more connections allowed` | 方案的連線上限到了。把 `KM_DB_POOL_SIZE` 降到 1，或升級方案。 |
-| `503` 且代碼為 `DATABASE_BUSY`（「no free connections right now」） | 同樣是連線上限，由「手上沒有任何連線」的 instance 回報：一次取得連線以 `Too many connections` 結束後，接下來 10 秒內直接回覆，不再等滿 `KM_DB_ACQUIRE_TIMEOUT_MS`。靜止一段時間後的第一個請求仍要等。處理方式相同：降低 `KM_DB_POOL_SIZE` 或升級方案。 |
-| `Database operation failed.`，log 的 cause 是 `ER_SOCKET_UNEXPECTED_CLOSE` | pooler 關掉了「同一個 transaction 一次送出多個查詢」的連線。新版 build 已固定 `pipelining: false`；請重新部署，或先改用 direct URL。 |
-| TLS 驗證錯誤 | 確認 host。只有在確認端點無法提供公開憑證時才用 `KM_DB_SSL=trust`。 |
-| Migration ledger `FAILED` | migration 中斷。明確修復 schema，只清掉該筆 ledger row；切勿修改 checksum。 |
-| 資料夾匯入 413 | 請求超過 4.5 MB。每個 Markdown 檔要小於 `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES`（此範本為 3,670,016 bytes）；client 會在上傳前擋下。若 manifest 本身過大，調低 `KM_IMPORT_MAX_MANIFEST_ENTRIES`。 |
-| 匯出或超大文件失敗 | Vercel 回應上限 4.5 MB；匯出目前是 buffered。未來可改成 streaming。 |
-| Preview deployment 顯示 skipped | 正常。只有 production build 會執行。 |
-
-Vercel Hobby 方案僅限非商業用途。此部署為個人使用；商業用途請升級方案。
+- `/s`、`/s/*`、`/api/share-review` 和 `/api/share-review/*` 有各自的分享、收件人與寫入檢查。公開連結可讓訪客匿名讀取分享範圍內已存的內容。
+- `/api/health`、`/sample-wiki/*` 和 `/cli/knowledge-hub.tgz` 可免站台密碼取得。
+- `/api/task-results/ingest` 與 `/api/agent/` 下的 `search`、`documents`、`tasks` 和 `agent-documents` 四個端點需要各自驗證 [Agent 憑證](../task-export-setup.zh-TW.md)。
 
 ## Google demo login
 
-這是公開 demo 額外可選的 provider。`local` 與 `company-sso` 完全不變；只有
-`KM_IDENTITY_PROVIDER=google` 會啟用它。
+1. 在 Google Cloud 建立網頁應用程式 OAuth 用戶端，重新導向 URI 設為 `https://hub.example.com/api/auth/callback/google`，請代入自己的正式網域。授權範圍使用 `openid email profile`。先限核准的測試使用者登入。
+2. 設定 `KM_IDENTITY_PROVIDER=google`、`AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`，並私下執行 `openssl rand -base64 32` 產生隨機 `AUTH_SECRET`。將 `AUTH_URL` 設為與 `KM_PUBLIC_ORIGIN` 相同的值。移除 `KM_SITE_PASSWORD`、`KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` 和 `KM_LOCAL_*` 設定。
+3. [建置腳本](../../scripts/vercel-build.mjs)會檢查 Google 設定和 HTTPS origin 是否一致。尚未登入的訪客可以免帳號開啟 `/demo`，Local 安裝則會導回首頁。首次登入會建立獨立的 Hub 帳號和 My Space。訪客體驗資料不會轉入帳號。
 
-1. Google Cloud：建立 **Web application** OAuth client。Authorized redirect URI：
-   `https://<origin>/api/auth/callback/google`。Scopes：`openid email profile`。把 consent screen
-   發布，或在 testing 模式下加入 test users。
-2. Production 環境變數：
-   - `KM_IDENTITY_PROVIDER=google`
-   - `AUTH_SECRET`（`openssl rand -base64 32`）
-   - `AUTH_GOOGLE_ID`、`AUTH_GOOGLE_SECRET`
-   - `AUTH_URL=https://<origin>` — 必須等於 `KM_PUBLIC_ORIGIN`
-   - 移除 `KM_SITE_PASSWORD` 與 `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION`
-3. 重新部署。缺少任何 Google auth 變數，或兩個 origin 不一致，build 會直接失敗。
-4. 第一次登入會建立 Hub user：`emp_id = DEMO-…`、`org_code = DEMO`，並自動得到 personal
-   workspace。左下角顯示 Google profile name（Google 沒回傳名稱時用 email local-part）；
-   `emp_id` 不會顯示。
-5. 登出位置：左下角的帳號選單。
-6. Smoke test：`/` → `/login`；Continue with Google → My Space；無痕視窗開分享連結；登入後在分享頁
-   回覆；`/api/health` 保持公開；`/s/<token>/open` 會先要求登入再開啟。
-7. Layerbase 免費方案只有 20 條連線；公開 demo 前建議升級。
+## 驗證資料庫連線
 
-不要把 `KM_SITE_PASSWORD` 和 Google demo 一起使用。上面 local 與 company-SSO 的說明仍完全適用。
+在已安裝相依套件的可信任原始碼目錄，透過受保護的環境將候選執行期網址設為 `KM_DB_URL`，並設定 `KM_DB_SSL=verify`。執行前先核對目標。腳本會開啟兩條連線並短暫取得具名鎖定。
+
+```bash
+npm run db:probe
+```
+
+確認伺服器版本、`READ-COMMITTED`、UTC、交易檢查、鎖定的取得與持有者及釋放、新連線狀態、交易中並行讀取都顯示 `PASS`。連線池檢查失敗時，請改測直連網址，通過後才可在執行期使用。`KM_DB_MIGRATE_URL` 一律使用直連網址。遷移仰賴工作階段鎖定，若省略直連設定，建置腳本會改用執行期網址。
+
+### 連線池大小
+
+以**同時存在的應用程式連線池數 × `KM_DB_POOL_SIZE`** 估算，再加上新舊部署重疊、遷移、監控、備份與其他用戶端所需的連線。請計入仍保有連線的閒置執行個體，並預留餘裕。用戶端連線數要符合服務商連線池上限，資料庫連線數須符合帳號、方案與伺服器限制。非 Vercel 環境每個連線池預設為 10。提高單一連線池上限會減少其他執行個體可使用的連線。
+
+套用遷移 042 後，請用已授權的 SQL 用戶端在目標資料庫執行下列唯讀查詢。最後一項可能掃描大量圖片，請安排在離峰時段執行。
+
+```sql
+SELECT DATABASE(), @@max_connections, @@max_user_connections, @@max_allowed_packet;
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SHOW GLOBAL STATUS LIKE 'Max_used_connections';
+SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS estimated_database_bytes
+FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE();
+SELECT COUNT(*) AS image_count, COALESCE(SUM(OCTET_LENGTH(data)), 0) AS image_bytes
+FROM knowledge_asset_blobs;
+```
+
+`Threads_connected` 是伺服器目前的連線數，`Max_used_connections` 為計數器重設後的尖峰值，可能包含其他用戶端。帳號上限為零時，其他限制仍有效。請在具代表性的負載下與服務商指標比對。即使伺服器尖峰值低，仍可能碰到更小的連線池上限。
+
+### 筆記圖片
+
+遷移 042 將上傳圖片存入 MariaDB。完整備份須包含 `knowledge_assets`、`knowledge_asset_blobs` 和 `knowledge_revision_assets`。每個請求傳一張靜態 PNG、JPEG 或 WebP，最多 4 MiB、2,400 萬畫素。`max_allowed_packet` 須預留 SQL 編碼空間。可先用 16 MiB 的封包設定測試代表性的上傳和還原流程。
+
+`image_bytes` 是實際儲存的圖片內容大小，已計入資料庫容量估計值。判斷費用和配額時請依服務商的儲存計量，並追蹤含修訂紀錄與暫存資料在內的增長量。移除圖片連結後，舊版本仍可能使用圖片資料。
+
+## 部署與復原
+
+- **全新資料庫。** 讓正式建置流程執行遷移。首次通過驗證的工作區請求會建立 My Space。正式環境請勿執行 `db:seed` 寫入開發範例。
+- **既有資料。** 部署前先備份。使用具交易一致性且能保留二進位內容的 MariaDB 備份或代管快照，搭配相同版本的應用程式，在全新隔離資料庫演練還原。保留 `schema_migrations`，並驗證筆記、圖片、搜尋和身分。遷移舊工作區前請閱讀[升級注意事項](../deployment.zh-TW.md)。
+- **部署。** 執行 `vercel --prod` 或使用設定的正式分支。紀錄應依序顯示建置、遷移、連結索引修復。遷移失敗會阻止新版上線，舊部署仍可能持續服務，而資料庫已部分變更。不相容的變更請安排維護時段。失敗時請暫停寫入並檢查遷移紀錄，必要時將可用的快照還原到新資料庫。切勿讓舊程式連上只完成部分遷移的資料庫。
+- **修復。** 索引修復未完成時會留下警告，部署仍可繼續。下次建置可接續處理。手動修復時，在受保護的環境將 `KM_DB_URL` 設為目標直連網址，並依[索引維運指南](document-link-index-rollout.zh-TW.md)處理。
+
+## 上線驗證
+
+請使用虛構內容，透過實際的瀏覽器 origin，在全新的瀏覽器工作階段測試。
+
+1. 確認 `/api/health` 回傳 `{"ok":true}`。此步驟檢查資料庫連線。閒置一段時間後再測一次並記錄回應時間。
+2. **Local** 未提供站台密碼時，`/` 應回傳 HTTP 401。**Google** 應將尚未登入的訪客導向 `/login`。另行驗證 `/demo`，再用兩個獨立瀏覽器設定檔登入不同測試帳號，確認無法互看私人筆記。登出後確認私人頁面再次要求登入。
+3. 儲存並重開一篇有上傳圖片的筆記。匯入小型資料夾。在無痕視窗開啟任何持有者可讀的分享連結，確認圖片載入且匿名使用者只能閱讀。若開放留言，請測試已授權的回覆。撤銷分享後，重新請求該分享圖片應回傳 404。
+4. 採用 Google 登入時，請分別以指定收件人與無關帳號驗證具名連結。確認 `/s/<code>/open` 要求登入，並於回跳後檢查收件人。
+
+## 開放註冊前
+
+確認**實際部署環境**符合下列條件前，請維持存取限制。
+
+- 公開站台營運者、資料代管服務商、保存內容、保存期限、匯出與刪除方式，以及可私下聯絡的有效管道。說明確認前請使用虛構資料試用。
+- 記錄目前方案上限、觀測到的尖峰連線數、可用儲存空間、圖片增長量，以及預期註冊量下的費用。設定警示並指定可在容量耗盡前處理問題的維運人員。
+- 核實每個帳號的有效儲存配額，以及註冊、上傳、匯入和寫入的請求速率限制。用核准的測試帳號驗證。單檔大小限制無法控制累計用量。防護或容量不足時請繼續限制註冊。
+- 確認備份頻率、保留期限、加密及主機外的存取方式。記錄一次成功的隔離還原及耗時。復原資料庫對外服務前，請核對快照之後的變更，尤其是已撤銷的連結與憑證。
+
+## 疑難排解
+
+| 狀況 | 檢查項目 |
+| --- | --- |
+| HTTP 503 或逾時 | 檢查 `/api/health`、資料庫狀態、跨區延遲、閒置喚醒行為及連線上限。若持續失敗請追查原因。 |
+| `ER_CON_COUNT_ERROR` 或 `DATABASE_BUSY` | 比對現有連線池、服務商指標與連線預算。降低並行量、縮小每個執行個體的連線池或提高容量。連線遭拒後，空連線池可在十秒內直接回報失敗。 |
+| `ER_SOCKET_UNEXPECTED_CLOSE` | 再次檢查連線。應用程式已關閉查詢管線化。若連線池中斷交易，請測試直連端點。 |
+| TLS 錯誤 | 確認端點主機名稱和憑證鏈，保持憑證驗證開啟。 |
+| 建置失敗後遷移紀錄顯示 `FAILED` 或 `RUNNING` | 暫停後續遷移並檢查資料庫。請保留遷移紀錄、校驗碼和備份以便復原。 |
+| 413、415 或大型回應失敗 | 核對檔案類型、圖片尺寸、請求與回應上限及完整編碼大小。改用較小的檔案或資料夾重試。 |
+| Preview 顯示「skipped」 | Git 整合會依設定的忽略建置指令略過非正式環境，屬預期行為。 |

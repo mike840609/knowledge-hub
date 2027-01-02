@@ -1,251 +1,118 @@
 # Vercel + Layerbase deployment
 
-**English** | [繁體中文](vercel-layerbase.zh-TW.md)
+**English** | [繁體中文](vercel-layerbase.zh-TW.md) · [Deployment](../deployment.md)
 
-This is the single-operator deployment path: the app runs on Vercel, the database is a
-[Layerbase](https://layerbase.com) MariaDB 10.11, and the identity stays the server-configured local
-user. It is not a multi-user or company-SSO deployment; see the main README for that contract.
+This guide covers a **private single-operator site** and a **Google sign-in site** on Vercel with a [Layerbase](https://layerbase.com) MariaDB database. Choose one identity setup before the first deployment. For private Docker Compose, use the [self-hosting guide](self-hosting.md) instead.
 
-Preview deployments are disabled by `scripts/vercel-ignore.mjs`: they have no database credentials
-and would otherwise deploy successfully and then fail on every page.
+## Prepare the project
 
-## 1. Create the database
+1. Provision MariaDB 10.11. Record the actual region, connection and storage quotas, current usage, idle behavior, backup coverage and costs in the provider dashboard. Obtain the **direct** connection URL and, if available, a **pooled** URL. Keep credentials in a secret store.
+2. Import the repository in Vercel or run `vercel login` and `vercel link` in a trusted checkout. Use the repository root, Next.js, the production branch `main` and a supported Node.js version such as 22.x or 24.x.
+3. [`vercel.json`](../../vercel.json) selects `npm ci`, the production build script and region `iad1`. Check latency and data location against your actual database region. The configured [ignore command](../../scripts/vercel-ignore.mjs) skips non-production builds on the Git integration. Keep production secrets out of previews.
+4. Protect the deployment from general access during setup. Check service terms, request and response size limits, function duration and spending limits for the plans in use.
 
-1. Sign in at <https://layerbase.com> and create a **MariaDB 10.11** database (free plan is enough
-   to start). Layerbase's shared fleet has **no region choice**: those databases run in Ashburn,
-   Virginia (US East). Dedicated servers can choose a region, but only the US or Brazil. The
-   repository's `vercel.json` uses `iad1` so the functions run next to the database; do not change
-   it to a region far from US East.
-2. Open the database's **Connect** dialog and copy both connection strings:
-   - **Pooled** — the runtime URL (`KM_DB_URL`).
-   - **Direct** — turn the Pooled toggle off (`KM_DB_MIGRATE_URL`, and the probe fallback).
-3. TLS is required. Both strings are `mysql://...`; the app verifies the certificate by default.
+## Production environment
 
-Free-plan facts that affect behaviour: 5 GB storage, 20 concurrent client connections, and the
-database sleeps when idle. The first connection after a sleep can take up to ~30 seconds while the
-engine starts. Paid plans add an always-on pool and more connections.
+Set values in the Vercel dashboard or through `vercel env add <NAME> production`. Use **Production** scope. Redeploy after changes.
 
-## 2. Create and link the Vercel project
-
-```sh
-vercel login
-vercel link          # or import mike840609/knowledge-hub in the Vercel dashboard
-```
-
-- Framework preset: **Next.js**. Root directory: the repository root. Production branch: `main`.
-- Package manager: keep **npm**. `vercel.json` pins `installCommand: npm ci`; the local pnpm
-  workflow in the README is not used by deployments. Do not switch the Vercel project to pnpm.
-  `pnpm-lock.yaml` is committed for local development, but Vercel must keep resolving from
-  `package-lock.json`.
-- Project → Settings → General → **Node.js Version**: choose **22.x** or **24.x**. Leave
-  `package.json`'s `engines.node` at `>=20.19.0 <25`; the platform setting chooses the runtime.
-- Preview deployments are skipped by `vercel.json`'s `ignoreCommand`; no preview environment
-  variables are needed.
-
-## 3. Set Production environment variables
-
-Use the Vercel dashboard (Project → Settings → Environment Variables) or
-`vercel env add <NAME> production`. Scope everything to **Production** only.
-
-Runtime:
-
-| Variable | Value |
+| Setting | Value |
 | --- | --- |
-| `KM_DB_URL` | Layerbase **pooled** URL (or the direct URL if step 4 says so) |
-| `KM_DB_SSL` | `verify` |
-| `KM_DB_POOL_SIZE` | `2` (see [Connection pool sizing](#connection-pool-sizing)) |
-| `KM_DB_CONNECT_TIMEOUT_MS` | `30000` |
-| `KM_DB_ACQUIRE_TIMEOUT_MS` | `35000` |
-| `KM_IMPORT_MAX_UPLOAD_BATCH_BYTES` | `4194304` |
-| `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` | `3670016` |
-| `KM_IDENTITY_PROVIDER` | `local` |
-| `KM_LOCAL_IDENTITY_ENABLED` | `true` |
-| `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` | `true` — single-operator only; never on a shared deployment |
-| `KM_LOCAL_ID` / `KM_LOCAL_EMP_ID` / `KM_LOCAL_NAME` / `KM_LOCAL_ORG_CODE` | the same values as the local `.env` |
-| `KM_REVIEW_WRITES_ENABLED` | `true` (requires `KM_PUBLIC_ORIGIN`) |
-| `KM_PUBLIC_ORIGIN` | `https://<production-domain>` |
-| `KM_SITE_PASSWORD` | optional; strongly recommended for a public URL. Edge middleware reads it at build time: after setting it, redeploy and verify `/` returns 401. |
+| `KM_DB_URL` | Pooled URL only after the [session probe](#verify-the-database-connection) passes, otherwise the tested direct URL. |
+| `KM_DB_SSL` | `verify`. Require a valid certificate for both endpoints. |
+| `KM_DB_POOL_SIZE` | Defaults to `2` per application pool on Vercel. [Check the budget](#connection-pool-sizing) before choosing a value. |
+| `KM_DB_CONNECT_TIMEOUT_MS` / `KM_DB_ACQUIRE_TIMEOUT_MS` | Defaults of `30000` and `35000`. Allow for connection setup and any cold wake within the function duration. |
+| `KM_DB_MIGRATE_URL` | Direct URL to the same database. The build uses it for migrations and index repair. |
+| `KM_MIGRATE_ON_BUILD` / `KM_REINDEX_ON_BUILD` | Enabled by default in production. `0` on the first skips both steps. `0` on the second skips only the repair. |
+| `KM_REINDEX_TIMEOUT_MS` | Repair time limit. Defaults to `900000` (15 minutes). |
+| `KM_IMPORT_MAX_UPLOAD_BATCH_BYTES` / `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` | Suggested starting values `4194304` and `3670016`. Verify the complete request including metadata fits your host's limits. |
+| `KM_PUBLIC_ORIGIN` | Exact HTTPS browser origin, for example `https://hub.example.com`, without a path. |
+| `KM_REVIEW_WRITES_ENABLED` | Defaults to `false`. Enable new discussion threads and replies only after testing sign-in and origin checks. |
 
-Build-only:
+### Single-operator access
 
-| Variable | Value |
-| --- | --- |
-| `KM_DB_MIGRATE_URL` | Layerbase **direct** URL |
-| `KM_MIGRATE_ON_BUILD` | optional; set `0` to skip migrations (and the link index repair after them) |
-| `KM_REINDEX_ON_BUILD` | optional; set `0` to skip the link index repair after migrations |
-| `KM_REINDEX_TIMEOUT_MS` | optional; time limit for that repair, default `900000` (15 minutes) |
+Keep this site private. Set `KM_IDENTITY_PROVIDER=local`, `KM_LOCAL_IDENTITY_ENABLED=true` and `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION=true`. Configure a stable UUID in `KM_LOCAL_ID` and supply `KM_LOCAL_EMP_ID`, `KM_LOCAL_NAME` and `KM_LOCAL_ORG_CODE`. For an existing Local workspace, preserve the original identity values.
 
-The site password is not a sign-in system. When set, it protects every page and API route except
-`/s/*`, `/api/share-review/*`, and `/api/health`, so share links keep working for recipients.
+Set a long, unique `KM_SITE_PASSWORD` before exposing the site. HTTP Basic ignores the username. **Everyone with this password gets the same owner's My Space.** Keep it to yourself. For separate accounts use [Google](#google-demo-login) or a [trusted company integration](../deployment.md#individual-sign-in).
 
-## 4. Probe the connection before trusting the pooler
+The [site password gate](../../src/lib/site-password.ts) allows the following routes through. These exceptions also apply to single-operator Compose.
 
-```sh
-KM_DB_URL="<pooled URL>" npm run db:probe
-```
-
-Every line must say `PASS`: server version, `READ-COMMITTED`, `+00:00`, `GET_LOCK` acquired, the
-lock holder is the same connection, release, a fresh connection with the same session values, and
-concurrent reads inside a transaction (the pooler trap that broke the source pages).
-
-If any session check fails, the Layerbase pooler does not preserve session state. Set the runtime
-`KM_DB_URL` to the **direct** URL instead (no code change) and record why in the deployment notes.
-Keep `KM_DB_MIGRATE_URL` direct either way.
-
-### Connection pool sizing
-
-`KM_DB_POOL_SIZE` is per Vercel function instance, not per deployment:
-
-```
-total connections ≈ pool size × concurrently running instances
-```
-
-Raising the pool therefore lowers the number of instances that can run before the database refuses
-connections. On a 20-connection plan, `2` leaves room for about ten instances; `10` leaves room for
-two. A larger pool does not add throughput — it only lets one instance run more transactions in
-parallel.
-
-Keep `KM_DB_POOL_SIZE=2` for a demo on a 20-connection plan. Revisit it only when:
-
-- the Layerbase plan (or its connection limit) is upgraded — then 3–5 for ~50, 5–10 for 100+;
-- logs show `ER_CON_COUNT_ERROR` / `Too many connections`, or requests fail at
-  `KM_DB_ACQUIRE_TIMEOUT_MS`;
-- one instance genuinely queues behind long transactions, such as large folder imports.
-
-Check the real pressure from a SQL client:
-
-```sql
-SELECT @@max_connections;
-SHOW STATUS LIKE 'Max_used_connections';
-SHOW STATUS LIKE 'Threads_connected';
-```
-
-`Max_used_connections` well below the plan limit means the pool is not the bottleneck. `@@max_connections`
-is MariaDB's own ceiling and can be higher than the plan limit the pooler enforces, so trust the plan
-first. `wait_timeout` is 8 hours on Layerbase: a frozen instance keeps its idle connections for a long
-time, which is another reason to keep the pool small.
-
-## 5. Choose the data path
-
-### Fresh database
-
-```sh
-KM_DB_URL="<direct URL>" npm run db:migrate
-KM_DB_URL="<direct URL>" npm run db:seed
-```
-
-The seed is idempotent and creates the local user, the personal workspace, the demo fixtures, and
-the Getting Started tree.
-
-### Copy the local database
-
-Both engines are MariaDB 10.11, so a dump restores directly. Copy data only when the local database
-is at the same migration level as the commit you are deploying: the dump carries
-`schema_migrations`, and the migration runner rejects unknown versions or checksum mismatches.
-
-```sh
-docker compose up -d --wait
-docker compose exec -T mariadb mysqldump -uroot -phcm_km_root \
-  --single-transaction --routines --triggers hcm_km_dev > "${TMPDIR:-/tmp}/km-local.sql"
-
-mysql --ssl-mode=REQUIRED -h <host> -P <port> -u <user> -p <database> < "${TMPDIR:-/tmp}/km-local.sql"
-```
-
-Keep the dump outside the repository: it contains the whole local knowledge base, and
-`.vercelignore`/`.gitignore` now exclude `*.sql` as a second line of defence. Do not run
-`db:seed` after a dump. Keep the same `KM_LOCAL_*` identity values in Vercel, or the stored
-workspace membership will point at a different user.
-
-### Note images
-
-Apply migration 042 before enabling image uploads. Include `knowledge_assets`,
-`knowledge_asset_blobs` and `knowledge_revision_assets` in MariaDB backups.
-No S3 credentials or separate service are required. Behind a proxy, set
-`KM_PUBLIC_ORIGIN` to the exact browser origin. Each request carries one file
-of at most 4 MiB, below the Vercel Functions limit. Allow room for SQL encoding
-overhead in MariaDB's `max_allowed_packet` (16 MiB is sufficient).
-
-On small plans, monitor storage with
-`SELECT COUNT(*), COALESCE(SUM(OCTET_LENGTH(data)), 0) FROM knowledge_asset_blobs`.
-This counts just the payload bytes. Drafts and historical versions can still use
-earlier uploads, so removing a link does not automatically delete its bytes.
-
-## 6. Deploy
-
-```sh
-vercel --prod
-```
-
-or push to `main` if the GitHub integration is connected. The build log must show `next build`
-first, `applying database migrations` second and `repairing the link index` third (or
-`link index repair skipped` with `KM_REINDEX_ON_BUILD=0`). A migration
-failure fails the deployment; the previous deployment keeps serving. Migrations are expected to be
-expand-only for that reason. A link index repair that fails or runs out of time only warns: the index is derived data, and
-the next deploy or `npm run db:reindex-document-links` resumes it
-([deploy link reindex spec](../superpowers/specs/2026-12-09-deploy-link-reindex-design.md)).
-
-## 7. Smoke tests
-
-```sh
-curl -fsS https://<domain>/api/health      # {"ok":true}
-```
-
-Then, in a browser:
-
-1. Open `/` and land in My Space.
-2. Create a document, paste a screenshot, save and reload. Confirm the image loads.
-3. Open an anyone-with-the-link share in a private window. Both the document and
-   image should load without the site password. After the discussion check below,
-   revoke the link and confirm a fresh request for its image returns 404.
-4. Post a review reply from the share page in the window that knows the site password (requires
-   `KM_PUBLIC_ORIGIN`). In the private window the page stays read-only: without the password a share
-   reader is anonymous, never the operator.
-5. Import a small folder (well under 4 MiB).
-6. After the database has been idle, request `/api/health`; the first call may take up to ~30 s.
-   A 503 followed by a success on retry is the expected cold-wake shape.
-
-## 8. Troubleshooting
-
-| Symptom | Cause / action |
-| --- | --- |
-| Every request 503 / times out | The free database is waking. Retry; upgrade to an always-on plan to remove it. |
-| `no more connections allowed` | The plan's connection cap is reached. Lower `KM_DB_POOL_SIZE` (1) or upgrade. |
-| `503` with `DATABASE_BUSY` ("no free connections right now") | The same cap, seen by an instance that holds no connection: after one acquire ends on `Too many connections` it answers at once for 10 s instead of waiting out `KM_DB_ACQUIRE_TIMEOUT_MS`. The first request after a quiet spell still waits. Same fix: lower `KM_DB_POOL_SIZE` or upgrade. |
-| `Database operation failed.` and the log cause is `ER_SOCKET_UNEXPECTED_CLOSE` | The pooler closed a connection whose transaction sent several queries at once. Builds ship `pipelining: false`; redeploy an older build, or fall back to the direct URL. |
-| TLS verification error | Confirm the host. Use `KM_DB_SSL=trust` only after verifying the endpoint cannot present a public certificate. |
-| Migration ledger `FAILED` | The migration stopped mid-run. Repair the schema explicitly and clear only that ledger row; never edit checksums. |
-| 413 or 415 from an image upload | Use a still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. Resize or re-encode it if necessary. |
-| 413 from a folder import | A request exceeded 4.5 MB. Keep each Markdown file under `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` (3,670,016 bytes in this template); the client rejects an oversized file before upload. Lower `KM_IMPORT_MAX_MANIFEST_ENTRIES` if the manifest itself is too large. |
-| Export or a huge document fails | Vercel caps responses at 4.5 MB; the export is buffered. Stream it or split the content in a future change. |
-| Preview deployment says “skipped” | Expected. Only production builds run. |
-
-Vercel's Hobby plan is for non-commercial use. This deployment is personal; use a paid plan for
-anything commercial.
+- `/s`, `/s/*`, `/api/share-review` and `/api/share-review/*` have their own sharing, recipient and write checks. A public link grants anonymous read access to the saved content in its scope.
+- `/api/health`, `/sample-wiki/*` and `/cli/knowledge-hub.tgz` can be fetched without the site password.
+- `/api/task-results/ingest` and the four `/api/agent/` endpoints `search`, `documents`, `tasks` and `agent-documents` require their own [agent credential](../task-export-setup.md).
 
 ## Google demo login
 
-This is an additive provider for the public demo. `local` and `company-sso` are unchanged; only
-`KM_IDENTITY_PROVIDER=google` selects it.
+1. In Google Cloud, create a Web application OAuth client with redirect URI `https://hub.example.com/api/auth/callback/google`, substituting your production origin. Use `openid email profile`. Start with approved test users.
+2. Set `KM_IDENTITY_PROVIDER=google`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` and a random `AUTH_SECRET` generated privately with `openssl rand -base64 32`. Set `AUTH_URL` equal to `KM_PUBLIC_ORIGIN`. Remove `KM_SITE_PASSWORD`, `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION` and the `KM_LOCAL_*` values.
+3. The [build script](../../scripts/vercel-build.mjs) checks the Google settings and matching HTTPS origins. Signed-out visitors can open `/demo` without an account. Local installations redirect that path home. Signing in creates a separate Hub user and My Space on first use. Guest changes stay separate.
 
-1. Google Cloud: create a **Web application** OAuth client. Authorized redirect URI:
-   `https://<origin>/api/auth/callback/google`. Scopes: `openid email profile`. Publish the consent
-   screen, or add test users while it is in testing mode.
-2. Production environment:
-   - `KM_IDENTITY_PROVIDER=google`
-   - `AUTH_SECRET` (`openssl rand -base64 32`)
-   - `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`
-   - `AUTH_URL=https://<origin>` — must equal `KM_PUBLIC_ORIGIN`
-   - remove `KM_SITE_PASSWORD` and `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION`
-   - `KM_REVIEW_WRITES_ENABLED=true`
-3. Redeploy. The build fails if a Google auth variable is missing or the two origins differ.
-4. The first sign-in creates a Hub user with `emp_id = DEMO-…`, `org_code = DEMO`, and a personal
-   workspace. The bottom-left shows the Google profile name (email local-part if Google returns no
-   name). `emp_id` is not displayed there.
-5. Sign out from the account menu at the bottom left.
-6. Smoke test: `/` → `/login`; Continue with Google → My Space; a share link in a private window;
-   a signed-in reply on the share page; `/api/health` stays public; `/s/<token>/open` asks to sign
-   in and then opens.
-7. Layerbase free plan: 20 connections; upgrade before a public demo.
+## Verify the database connection
 
-Do not combine `KM_SITE_PASSWORD` with the Google demo. The local and company-SSO runbooks above
-continue to apply unchanged.
+In a trusted checkout with dependencies installed, supply the candidate runtime URL as `KM_DB_URL` and set `KM_DB_SSL=verify` through a protected environment. Check the target before running the probe. The script opens two connections and briefly takes a named lock.
+
+```bash
+npm run db:probe
+```
+
+Require `PASS` for server version, `READ-COMMITTED`, UTC, transaction checks, lock acquisition, ownership and release, fresh connection state and concurrent reads. If the pooler fails, test the direct URL and use it at runtime only if it passes. Keep `KM_DB_MIGRATE_URL` direct in either case. Migrations rely on session locks. The build falls back to the runtime URL if the direct setting is missing.
+
+### Connection pool sizing
+
+Budget for **simultaneously live application pools × `KM_DB_POOL_SIZE`**, plus overlapping deployments, migrations, monitoring, backups and other clients. Include warm instances and leave spare capacity. Compare client connections against the provider's pooler cap and database sessions against the applicable account, plan and server caps. The non-Vercel default is 10 per pool. A larger pool lets one instance use more connections and leaves fewer for others.
+
+After migration 042, run these read-only queries on the target database using an authorized SQL client. The last query can scan many images. Schedule it outside busy hours.
+
+```sql
+SELECT DATABASE(), @@max_connections, @@max_user_connections, @@max_allowed_packet;
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SHOW GLOBAL STATUS LIKE 'Max_used_connections';
+SELECT COALESCE(SUM(DATA_LENGTH + INDEX_LENGTH), 0) AS estimated_database_bytes
+FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE();
+SELECT COUNT(*) AS image_count, COALESCE(SUM(OCTET_LENGTH(data)), 0) AS image_bytes
+FROM knowledge_asset_blobs;
+```
+
+`Threads_connected` and `Max_used_connections` show current and peak server connections since the relevant counters were reset. They can include other clients. A zero user limit leaves other constraints in force. Compare with provider metrics under representative load. A low server peak cannot rule out a smaller pooler limit.
+
+### Note images
+
+Migration 042 stores uploaded images in MariaDB. Include `knowledge_assets`, `knowledge_asset_blobs` and `knowledge_revision_assets` in full backups. Each request carries one still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. Allow room for SQL encoding overhead in `max_allowed_packet`. Test with a representative upload and restore, for example with a 16 MiB packet setting.
+
+`image_bytes` measures the stored image payload. It is already part of the database estimate. Use the provider's storage meter for billing and quota decisions. Track growth over time, including revisions and staging. Removing an image link may leave earlier versions using its bytes.
+
+## Deploy and recover
+
+- **Fresh database.** Let the production build apply migrations. The first authenticated workspace request provisions My Space. Keep `db:seed` development fixtures out of production.
+- **Existing data.** Back up before deploying. Rehearse with a transaction-consistent, binary-safe MariaDB dump or a managed snapshot. Restore into a fresh, isolated database with the matching app version. Preserve `schema_migrations` and verify notes, images, search and identities. Read the [upgrade caveats](../deployment.md) before migrating older workspaces.
+- **Deploy.** Use `vercel --prod` or the configured production branch. Expect build, migrations, then link index repair in the log. A failed migration blocks promotion and may leave partial database changes while the previous deployment serves traffic. Plan maintenance for incompatible changes. Pause writes on failure, inspect the ledger and restore a known good snapshot to a fresh database if needed. Never point older code at a partially migrated database.
+- **Repair.** An incomplete index repair logs a warning without blocking deployment. The next build can resume it. To run it manually, set `KM_DB_URL` to the intended direct endpoint in a protected environment and follow the [index repair guide](document-link-index-rollout.md).
+
+## Smoke tests
+
+Use fictional data and a clean browser session through the real browser origin.
+
+1. Check `/api/health` for `{"ok":true}`. This tests a database ping. Repeat after an idle interval and measure response time.
+2. **Local** should challenge a request to `/` with HTTP 401 before the site password is supplied. **Google** should send a signed-out visitor to `/login`. Test `/demo` separately, then sign in with two test accounts in separate profiles and verify private notes stay separate. Sign out and check that private pages require login again.
+3. Save and reopen a note with an uploaded image. Import a small folder. Open an anyone-with-the-link share in a private window, check that its image loads and that anonymous access stays read-only. If discussion writes are enabled, test an authorized reply. Revoke the link and verify a fresh request for its image returns 404.
+4. On Google, test a named link with the intended recipient and an unrelated account. Verify `/s/<code>/open` requires sign-in and checks the recipient after returning.
+
+## Before opening registration
+
+Keep access restricted until you have checked each item against the **actual deployment**.
+
+- Publish who operates the site, which providers hold data, what is stored, retention periods, export and deletion procedures, and a working private contact. Use fictional data for trials until those terms are clear.
+- Record the current plan limits, observed peak connections, free storage, image growth and projected cost under expected sign-ups. Set alerts and assign an operator to respond before capacity runs out.
+- Check the effective per-account storage quotas and request rate limits for sign-ups, uploads, imports and writes. Test enforcement with approved accounts. A single-file limit leaves cumulative use unbounded unless another control caps it. Keep sign-up restricted if protections or capacity are insufficient.
+- Verify backup frequency, retention, encryption and off-host access. Record a successful isolated restore and its duration. Reconcile changes since the snapshot, especially revoked links and credentials, before any restored database serves users.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| HTTP 503 or timeouts | Check `/api/health`, database availability, region latency, idle wake behavior and connection limits. Investigate persistent failures. |
+| `ER_CON_COUNT_ERROR` or `DATABASE_BUSY` | Compare live pools and provider metrics with the connection budget. Reduce concurrency or per-instance pool size, or raise capacity. An empty pool can fail fast for ten seconds after a refusal. |
+| `ER_SOCKET_UNEXPECTED_CLOSE` | Recheck the session probe. The app disables query pipelining. Test the direct endpoint if the pooler closes transactions. |
+| TLS error | Verify the endpoint hostname and certificate chain. Keep certificate verification enabled. |
+| Ledger shows `FAILED` or `RUNNING` after a failed build | Stop further migrations and inspect the database. Preserve the ledger, checksums and backup for recovery. |
+| 413, 415 or a large response fails | Check file type, image dimensions, request and response limits, and the full encoded payload size. Retry with a smaller file or folder. |
+| Preview says “skipped” | Expected for non-production Git builds under the configured ignore command. |

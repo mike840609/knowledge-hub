@@ -2,30 +2,53 @@
 
 [English](configuration.md) · [繁體中文](configuration.zh-TW.md) · [Knowledge Hub](../README.zh-TW.md) / [文件](README.zh-TW.md)
 
-完整的本機開發與匯入限制設定見 [`.env.example`](../.env.example)。修改伺服器環境設定後請重新啟動應用。
+## 單人 Docker Compose
 
-| 設定 | 用途／預設 |
+[自架腳本](../scripts/self-host.sh)會建立 `.env.self-hosted` 並產生三組隨機密碼。只有 [`compose.self-hosted.yaml`](../compose.self-hosted.yaml) 明確對應的設定會傳入容器。只在此檔案新增 `KM_*` 不會生效。Shell 匯出的環境變數可覆寫檔案中的值。
+
+| `.env.self-hosted` 設定 | 用途與預設值 |
 | --- | --- |
-| `KM_DB_HOST`／`KM_DB_PORT` | MariaDB 位址；本機為 `127.0.0.1:3307` |
-| `KM_DB_USER`／`KM_DB_PASSWORD`／`KM_DB_NAME` | 應用資料庫帳號、密碼與資料庫名稱 |
-| `KM_DB_URL`／`KM_DB_SSL` | 部署環境的資料庫 URL 與 TLS 模式；優先於個別 `KM_DB_*` 設定 |
-| `KM_LOCAL_IDENTITY_ENABLED` | 本機開發身分；範例為 `true` |
-| `KM_LOCAL_ID`／`KM_LOCAL_EMP_ID`／`KM_LOCAL_NAME`／`KM_LOCAL_ORG_CODE` | 伺服器設定的本機身分，並非登入表單 |
-| `KM_COMPACT_URLS_ENABLED` | 預設 `true`。`shares` 只縮短分享連結，`false` 產生舊格式。所有模式都能開啟新舊網址。 |
-| `KM_IDENTITY_PROVIDER` | 預設 `local`；正式環境使用 `company-sso` 並接入 session reader，或使用 `google` demo login |
-| `KM_REVIEW_WRITES_ENABLED` | 預設 `false`；開啟後可建立新討論與回覆 |
-| `KM_PUBLIC_ORIGIN` | Hub 位於 Gateway 或反向代理之後時，瀏覽器實際使用的 origin；討論請求需要此設定；代理未轉送原始 host 時，儲存也需要 |
-| `KM_SITE_PASSWORD` | 單人操作 Vercel 部署的選用站台密碼 |
-| `KM_IMPORT_*` | 匯入檔案數、大小、batch 與 snapshot quota |
-| `KM_TEST_DB_*`／`KM_E2E_DB_PREFIX` | 隔離測試資料庫設定；測試帳號需可建立與刪除指定 prefix 的資料庫 |
+| `KH_SITE_PASSWORD` | 單人站台密碼。輸入任何名稱都會使用相同 Local 身分，開啟同一個 My Space。請限本人使用。 |
+| `KH_ROOT_PASSWORD`／`KH_DB_PASSWORD` | 資料庫 root 與應用程式密碼。升級時請保留。單改檔案無法更新既有磁碟區內的資料庫密碼。 |
+| `KH_PORT` | 主機連接埠，預設在 `127.0.0.1` 使用 `3000`。MariaDB 在 Compose 內使用 `db:3306`，沒有對主機開放連接埠。 |
+| `KH_PUBLIC_ORIGIN` | 預設為 `http://127.0.0.1:<KH_PORT>`。若瀏覽器使用不同的 origin，請填入實際值，包含通道的連接埠。 |
+| `KH_REVIEW_WRITES_ENABLED` | 預設 `false`。設為 `true` 後可新增討論與回覆。 |
+| `KH_COMPACT_URLS_ENABLED` | 預設 `true`。`shares` 只縮短分享連結，`false` 產生舊格式。兩種格式都能開啟。 |
+| `KH_IMAGE` | 本機建置時請留空，或填入[已發布映像的完整名稱與標籤](deployment.zh-TW.md#預先建置的映像)。 |
 
-匯入預設上限為 20,000 個 manifest entries、單篇 Markdown 3.5 MiB、Markdown 總量 256 MiB。Snapshot retention：`BUILDING` 2 小時、`READY` 30 分鐘、`STALE`／`APPLIED` 24 小時。有人開始匯入時，伺服器會在背景清除過期的 staging，每個程序最多每 10 分鐘一次。若要立即清除（例如沒有人在匯入的站台），可執行：
+若本機已有指定的應用程式與資料庫映像，請在同一個專案目錄、使用相同 Compose 專案名稱執行下列指令套用設定。更換版本請走[升級流程](operations/self-hosting.zh-TW.md#升級與回復舊版)。
+
+```bash
+bash scripts/self-host.sh up --no-build --pull never
+bash scripts/self-host-ops.sh doctor
+```
+
+## 本機開發與直接執行的伺服器
+
+本機開發請參閱 [`.env.example`](../.env.example)。正式環境請透過伺服器環境變數或代管平台的密鑰管理功能設定。變更後請重啟程序或重新部署。登入方式見[部署指南](deployment.zh-TW.md)，建置變數見 [Vercel 與 Layerbase](operations/vercel-layerbase.zh-TW.md)。
+
+| 伺服器設定 | 用途與預設值 |
+| --- | --- |
+| `KM_DB_HOST`／`KM_DB_PORT`／`KM_DB_USER`／`KM_DB_PASSWORD`／`KM_DB_NAME` | MariaDB 位址、帳密與資料庫名稱。開發資料庫監聽 `127.0.0.1:3307`。 |
+| `KM_DB_URL`／`KM_DB_SSL` | `mysql://` 或 `mariadb://` 網址優先於個別連線欄位。使用網址時 TLS 預設為 `verify`，使用個別欄位時預設為 `off`。遠端資料庫請使用 `verify`。 |
+| `KM_DB_POOL_SIZE` | 每個應用程式連線池的上限。Vercel 預設為 2，其他環境為 10。擴充前請[核對總連線預算](operations/vercel-layerbase.zh-TW.md#連線池大小)。 |
+| `KM_IDENTITY_PROVIDER` | 預設 `local`。逐一驗證身分時請選擇 `google`，或整合可信任的 session reader 後使用 `company-sso`。每人有獨立的 My Space。 |
+| `KM_LOCAL_IDENTITY_ENABLED`／`KM_LOCAL_ID`／`KM_LOCAL_EMP_ID`／`KM_LOCAL_NAME`／`KM_LOCAL_ORG_CODE` | 開發範例啟用一組由伺服器指定的身分。正式環境預設拒絕 Local。只有測試及文件所述的私人單人部署才使用 `KM_ALLOW_LOCAL_IDENTITY_IN_PRODUCTION=true`。 |
+| `KM_SITE_PASSWORD` | 單人站台密碼驗證會忽略使用者名稱。使用 Google 登入時請移除此設定。 |
+| `KM_PUBLIC_ORIGIN` | 瀏覽器實際使用的 origin，例如 `https://km.example.com`，不含路徑。經過代理時請設定，讓討論、上傳及儲存請求通過驗證。使用 Google 登入時須與 `AUTH_URL` 相符。 |
+| `KM_REVIEW_WRITES_ENABLED` | 預設 `false`。設為 `true` 後可新增討論與回覆。關閉時仍可讀取既有討論及由擁有者管理留言。 |
+| `KM_COMPACT_URLS_ENABLED` | 可設 `true`、`shares` 或 `false`，行為與 Compose 相同。 |
+| `KM_TEST_DB_*`／`KM_E2E_DB_PREFIX` | 僅供隔離測試使用。測試帳號須能建立和刪除指定前綴的資料庫。 |
+
+## 資料夾匯入限制
+
+`KM_IMPORT_*` 預設上限為 20,000 筆清單項目、每篇 Markdown 3.5 MiB、每次匯入 Markdown 共 256 MiB。每批上傳最多 20 個檔案或 10 MiB，先達到任一上限即分批。實際上限可能受資料庫封包大小和代管平台限制。
+
+每人同時最多可有 3 份 `BUILDING` 和 10 份 `READY` 快照。`BUILDING` 保留 2 小時，`READY` 保留 30 分鐘，`STALE` 與 `APPLIED` 保留 24 小時。開始匯入時會觸發背景清理，每個程序最多每 10 分鐘一次。若要立即清除過期暫存資料並保留正式文件歷史，請先確認目標資料庫，再於已安裝相依套件的原始碼目錄執行下列指令。
 
 ```bash
 npx tsx scripts/db/cleanup-import-snapshots.ts
 ```
-
-此清理只處理匯入 staging，不刪除正式文件歷史。
 
 ---
 

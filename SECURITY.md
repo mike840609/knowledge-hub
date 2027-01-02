@@ -15,8 +15,8 @@ Include the affected version or commit, reproduction steps, expected and actual 
 
 ## Deployment considerations
 
-- Local identity, example database credentials, and the production Local identity override are for development or testing only.
-- Production deployments require a trusted SSO session reader, HTTPS, separate database credentials, and backups.
-- The server must verify Workspace membership and capabilities. Organizational attributes and possession of a document ID do not directly grant access.
-- Anonymous read-only share links let their holders read a document's saved version. Treat the link as a sharing credential and revoke it when needed.
+- **Keep Local private.** Outside development and tests, the Local production override is limited to [single-operator Compose](docs/deployment.md#docker-compose) and a [private, access-controlled single-operator Vercel site](docs/operations/vercel-layerbase.md). The site password ignores the username. Every person with that password gets the same identity and owner access. Keep Compose on loopback and use an SSH tunnel for personal remote access.
+- **Verify each user on a shared service.** Use Google sign-in or a trusted company SSO session reader. Remove the Local override and site password. Use HTTPS, dedicated database credentials, encrypted backups and a tested recovery procedure. Keep example credentials and test settings out of production.
+- **Protect My Space.** The app supports personal spaces only. The server must check access and capabilities for each request, regardless of organization or knowledge of a document ID. Legacy Team spaces are inaccessible.
+- **Check the audience of every share.** Anyone with an active public link can read its saved content and referenced images. A folder or source link includes more than the selected note. Use named recipients for restricted access and revoke obsolete links. The site password exempts share routes, health checks, sample files, the CLI download and specified agent APIs. Share and agent credentials have their [own access checks](docs/operations/vercel-layerbase.md).
 - Remove tokens, identity information, and private Markdown content from logs, screenshots, and reports before sharing them.

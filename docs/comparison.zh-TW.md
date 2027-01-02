@@ -10,7 +10,7 @@
 
 | 工具 | 資料存放與部署 | Markdown 與其他來源 | Agent 與協作 |
 | --- | --- | --- | --- |
-| [Knowledge Hub](deployment.zh-TW.md) | 自架網頁服務，使用 MariaDB | 網頁筆記、Agent 文件與手動更新的 Markdown 資料夾。可下載 Markdown 或匯出 My Space ZIP。 | Claude Code、OpenCode 工作流，支援段落討論與回覆。[存取範圍與限制](task-export-setup.zh-TW.md) |
+| [Knowledge Hub](deployment.zh-TW.md) | 自架網頁服務，使用 MariaDB | 網頁筆記、Agent 文件與手動更新的 Markdown 資料夾。可下載 Markdown 或匯出 My Space ZIP。 | Codex、Claude Code、OpenCode 工作流，支援段落討論與回覆。[存取範圍與限制](task-export-setup.zh-TW.md) |
 | [Notion](https://www.notion.com/help/export-your-content) | 雲端工作區 | 頁面與資料庫，可匯出 Markdown 和 CSV 快照。 | [Notion MCP](https://developers.notion.com/docs/mcp)、共同編輯與留言。 |
 | [Obsidian](https://help.obsidian.md/) | 本機知識庫 | 直接編輯 Markdown 檔案，外掛可能使用專屬語法。 | 本機工具能讀寫檔案，分享方式取決於同步或發布設定。 |
 | [Outline](https://github.com/outline/outline) | 雲端或[自架](https://docs.getoutline.com/s/hosting/)團隊 Wiki | 以集合管理文件，支援 Markdown 匯入與匯出。 | 團隊共編與留言，可查看 [API](https://www.getoutline.com/developers) 評估整合方式。 |
@@ -22,8 +22,8 @@
 ## 選一種情境試用
 
 - **個人知識庫** — 建立兩篇筆記，用 `[[標題]]` 連結，再查看反向連結或單篇關聯圖。
-- **工程提案** — 透過 [`/hub-push`](task-export-setup.zh-TW.md) 送出草稿，針對段落討論，再將意見帶回 Agent。
-- **團隊手冊** — 邀請讀者前，先設定[身分驗證與工作區角色](configuration.zh-TW.md)。單人部署僅適用於一位可信任的使用者。
+- **工程提案** — 在 Codex 使用 `$hub-push`，或在 Claude Code、OpenCode 使用 `/hub-push` [送出草稿](task-export-setup.zh-TW.md)。針對段落討論，再將意見帶回 Agent。
+- **共享手冊** — 每人有自己的 My Space。在[逐一驗證身分的部署](deployment.zh-TW.md)上，擁有者可指定讀者，或允許任何持有連結的人閱讀。請選好分享範圍。可分享單篇筆記、資料夾或來源，資料夾分享連結即使指定某篇筆記，仍可讀取整個分享資料夾。舊 Team 工作區已無法存取。單人 Compose 輸入不同名稱仍共用同一身分，請只限本人使用。
 - **專案決策紀錄** — 在網頁筆記寫下背景、選項與決策，連結相關提案。決策改變時可比較已儲存的版本。
 - **本機 Markdown 文件** — 先用[範例知識庫](getting-started.zh-TW.md)體驗流程，再預覽自己的資料夾副本。在本機修改一個檔案後，重新預覽並套用。
 
