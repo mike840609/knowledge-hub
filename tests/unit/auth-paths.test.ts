@@ -6,6 +6,7 @@ import { shareDiscussionHref } from "@/lib/share-paths";
 describe("isGooglePublicPath", () => {
   it.each([
     "/login",
+    "/privacy",
     "/demo",
     "/api/auth/callback/google",
     "/api/health",
@@ -19,7 +20,7 @@ describe("isGooglePublicPath", () => {
     expect(isGooglePublicPath(path)).toBe(true);
   });
 
-  it.each(["/", "/demo/other", "/api/demo", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
+  it.each(["/", "/privacy/private", "/api/privacy", "/demo/other", "/api/demo", "/w/ws/home", "/api/documents/x", "/s/token/open", "/s/token/other"])("is protected: %s", (path) => {
     expect(isGooglePublicPath(path)).toBe(false);
   });
 });

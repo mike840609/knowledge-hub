@@ -40,6 +40,8 @@ describe("Google demo auth UI", () => {
     expect(html).toContain("My Space");
     expect(html).toContain("Explore demo");
     expect(html).toContain('href="/demo"');
+    expect(html).toContain('href="/privacy"');
+    expect(html).toContain("Privacy and data");
     expect(html).toContain("Continue with Google");
   });
 
@@ -49,6 +51,7 @@ describe("Google demo auth UI", () => {
     const html = renderToStaticMarkup(element);
     expect(html).toContain("shared link");
     expect(html).not.toContain("private-token");
+    expect(html).toContain('href="/privacy"');
     expect(html).toContain("Continue with Google");
   });
 

@@ -71,6 +71,10 @@ export default async function LoginPage({
             Explore demo
           </a>
           <p className="mt-2 text-caption text-kh-text-muted">No account required · 24-hour demo</p>
+          <a href="/privacy" target="_blank" rel="noopener noreferrer"
+            className="kh-focus-ring mt-3 inline-flex min-h-8 items-center rounded-md text-body-sm text-kh-link underline underline-offset-4">
+            Privacy and data<span className="sr-only"> (opens in a new tab)</span>
+          </a>
         </div>
       </section>
     </main>

@@ -44,6 +44,10 @@ jobs:
       - run: npm ci
       - name: Build without network access
         run: npm run build:offline
+      - name: Check signed-out Google pages and the guest editor
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npx playwright test --config tests/demo/playwright.config.ts
 
   e2e-shard:
     runs-on: ubuntu-latest
