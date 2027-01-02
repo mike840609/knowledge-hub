@@ -52,6 +52,23 @@ const article = [
 ].join("\n\n");
 
 describe("the pictures of an article", () => {
+  it("stay open, and get the focus back, when the page around the document draws itself again", async () => {
+    // A peek does so as soon as its title scrolls out of view.
+    const page = () => <MarkdownRenderer markdown={article} links={{}} />;
+    await render(page());
+    const two = enlarge("Two");
+    await click(two);
+    await render(page());
+    expect(count()).toBe("2 of 5: Two");
+    await press("ArrowRight");
+    expect(count()).toBe("3 of 5: Three");
+    await press("Escape");
+    await settle(50);
+    await render(page());
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Enlarge image: Three");
+    expect(enlarge("Two")).toBe(two);
+  });
+
   it("are the ones that open, in reading order, and say which one is shown", async () => {
     await render(<MarkdownRenderer markdown={article} />);
     await click(enlarge("Two"));

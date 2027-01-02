@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AnchorHTMLAttributes, ComponentProps, ComponentType, DetailedHTMLProps, ReactNode } from "react";
+import { useCallback, type AnchorHTMLAttributes, type ComponentProps, type ComponentType, type DetailedHTMLProps, type ReactNode } from "react";
 import { ReaderParagraphs, type ParagraphRun } from "./reader-paragraphs";
 import { MarkdownTable } from "./markdown-table";
 import ReactMarkdown, { type ExtraProps } from "react-markdown";
@@ -310,6 +310,12 @@ export function MarkdownBase({
   afterTitle?: ReactNode;
 }) {
   const titleLine = afterTitle && markdownOpensWithHeading(markdown) ? markdown.slice(0, markdown.search(/\S/)).split("\n").length : 0;
+  // One component while the page shows this document. A new one with every render would take the open viewer and the
+  // focus away from a picture whenever the page around it is drawn again, as a peek is when its title scrolls away.
+  const picture = useCallback(({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
+    <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
+      alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
+  ), [fragmentLinksOnly, sharedImages]);
   return (
     <div className={`${ARTICLE} ${MARKDOWN_PROSE}`} lang={contentLanguage(markdown)}>
       <ReactMarkdown
@@ -330,10 +336,7 @@ export function MarkdownBase({
           // schemes render a safe blocked placeholder and never reach <img>.
           // Links (MarkdownLink above) are unaffected by design: clicking a
           // link is explicit user action, <img> fetches automatically.
-          img: ({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
-            <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
-          ),
+          img: picture,
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.
           input: ({ node, type = "text", checked, ...props }: ComponentProps<"input"> & ExtraProps) => {
