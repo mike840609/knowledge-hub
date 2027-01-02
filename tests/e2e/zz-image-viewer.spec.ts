@@ -7,6 +7,11 @@ const LONG = Array.from({ length: 300 }, (_, i) => `Line ${i + 1} of the text be
 
 const viewer = (page: Page) => page.getByRole("region", { name: "Image preview" });
 const count = (page: Page) => page.getByRole("dialog").locator("p[aria-live]");
+/** Shows this, and has the keyboard: the focus comes a moment after the picture. */
+async function expectOpen(page: Page, shows: string) {
+  await expect(count(page)).toHaveText(shows);
+  await expect(page.getByRole("dialog").filter({ has: viewer(page) })).toBeFocused();
+}
 const enlarge = (page: Page, name: string) => page.getByRole("button", { name: `Enlarge image: ${name}`, exact: true });
 
 /** How large the picture on screen is, and where its middle is from the middle of the stage. */
@@ -37,7 +42,7 @@ test("a shared article's pictures are stepped through with keys and buttons, and
   try {
     await page.goto(link.path);
     await enlarge(page, "A").click();
-    await expect(count(page)).toHaveText("1 of 4: A");
+    await expectOpen(page, "1 of 4: A");
     await expect.poll(() => shown(page)).toMatchObject({ alt: "A", zoom: 100 });
     await expect(page.getByRole("button", { name: "Previous" })).toBeDisabled();
     // The neighbour is ready. (B is also the linked picture above, which the page itself shows.)
@@ -124,7 +129,7 @@ test("a peek beside a document has pictures of its own, and Escape closes only t
   await page.getByRole("menuitem", { name: "Open in side peek" }).click();
   const peek = page.getByTestId("side-peek");
   await peek.getByRole("button", { name: "Enlarge image: Second", exact: true }).click();
-  await expect(count(page)).toHaveText("2 of 2: Second");
+  await expectOpen(page, "2 of 2: Second");
   await page.keyboard.press("ArrowLeft");
   await expect(count(page)).toHaveText("1 of 2: First");
   await page.keyboard.press("Escape");
@@ -216,7 +221,7 @@ test.describe("on a phone", () => {
     const drawer = page.getByRole("dialog", { name: note.title, exact: true });
     const second = drawer.getByRole("button", { name: "Enlarge image: Second", exact: true });
     await second.tap();
-    await expect(page.getByRole("dialog", { name: "Second", exact: true })).toContainText("2 of 2");
+    await expectOpen(page, "2 of 2: Second");
     await page.keyboard.press("Escape");
     await expect(viewer(page)).toHaveCount(0);
     await expect(drawer).toBeVisible();

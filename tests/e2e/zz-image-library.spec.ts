@@ -1,6 +1,7 @@
 import { devices } from "@playwright/test";
 import { expect, test, type Page } from "./fixtures/test";
 import { detailedImage } from "../fixtures/detailed-image";
+import { expectCaret } from "./fixtures/editor-caret";
 import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
 
 // Image storage design §2: a person's earlier uploads, chosen in a dialog and put where the caret was.
@@ -9,6 +10,15 @@ const content = (page: Page) => page.locator('main .ProseMirror[aria-label="Cont
 const pictures = (page: Page) => content(page).locator('img[src^="/api/assets/"]');
 const library = (page: Page) => page.getByRole("dialog", { name: "Image library" });
 const tile = (page: Page, name: string) => library(page).getByRole("checkbox", { name });
+
+/** What stands before the caret: the words, and how many images. */
+const beforeCaret = (page: Page) => content(page).evaluate(element => {
+  const { focusNode, focusOffset } = window.getSelection()!;
+  const range = document.createRange();
+  range.setStart(element, 0);
+  range.setEnd(focusNode!, focusOffset);
+  return [range.toString(), Array.from(element.querySelectorAll('img[src^="/api/assets/"]')).filter(image => range.intersectsNode(image)).length];
+});
 
 const names = ["Blueprint", "Flow"].map(name => `${name} ${Date.now()}`);
 let workspaceId: string;
@@ -44,6 +54,7 @@ test("with the keyboard alone, images go in at the caret in the order they were 
   await content(page).click();
   await page.keyboard.type("Before after");
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowLeft");
+  await expectCaret(content(page).locator("p"), "Before ".length);
 
   const menu = page.locator("main").getByRole("button", { name: "Document actions", exact: true });
   await menu.focus();
@@ -70,8 +81,10 @@ test("with the keyboard alone, images go in at the caret in the order they were 
   expect(await pictures(page).evaluateAll(all => all.map(image => [image.getAttribute("alt"), image.getAttribute("src")]))).toEqual([[names[0], urls[0]], [names[1], urls[1]]]);
   // Typing goes on right after them.
   await expect(content(page)).toBeFocused();
+  await expect.poll(() => beforeCaret(page)).toEqual(["Before ", 2]);
   await page.keyboard.type("and ");
   await expect(content(page)).toHaveText("Before and after");
+  expect(await beforeCaret(page)).toEqual(["Before and ", 2]);
   await page.keyboard.press("ControlOrMeta+z");
   await expect(content(page)).toHaveText("Before after");
   await page.keyboard.press("ControlOrMeta+z");
