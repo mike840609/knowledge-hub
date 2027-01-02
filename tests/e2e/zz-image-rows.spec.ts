@@ -7,7 +7,8 @@ const SIZES: [number, number][] = [[600, 400], [400, 500], [500, 500]];
 
 /** Where each picture of a row stands, from the first one's corner. */
 const shape = (row: Locator) => row.evaluate(element => {
-  const boxes = [...element.querySelectorAll("img")].map(image => image.getBoundingClientRect());
+  // The editor has an image without an address of its own in every paragraph that ends with one.
+  const boxes = [...element.querySelectorAll("img[src]")].map(image => image.getBoundingClientRect());
   return {
     width: Math.round(element.getBoundingClientRect().width),
     pictures: boxes.map(box => [box.left - boxes[0].left, box.top - boxes[0].top, box.width, box.height].map(Math.round)),
@@ -34,7 +35,7 @@ test("a row stands the same in the editor, in a past version and on a shared pag
     await expect(rows).toHaveCount(2);
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
-      await loaded(rows.locator("img"));
+      await loaded(rows.locator("img[src]"));
       for (const row of await rows.all()) seen.push(await shape(row));
     }
     return seen;
@@ -127,6 +128,9 @@ test("keys and an input method around a row leave it whole", async ({ page, base
   const texts = () => editor.locator("p").evaluateAll(all => all.map(p => p.querySelector("img") ? "row" : p.textContent));
   await editor.getByText("After").click();
   await page.keyboard.press("Home");
+  // Keys follow each other here faster than the browser tells the editor where its caret is.
+  await expect.poll(() => page.evaluate(() => [getSelection()!.anchorNode!.textContent, getSelection()!.anchorOffset])).toEqual(["After", 0]);
+  await page.waitForTimeout(100);
   // The pictures are stops on the way, and nothing is joined into the row.
   await page.keyboard.press("ArrowLeft");
   await expect(editor.locator("img.ProseMirror-selectednode")).toHaveAttribute("alt", "B");
