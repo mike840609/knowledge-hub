@@ -162,8 +162,32 @@ jobs:
             test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref-$arch")" = "linux/$arch"
           done
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$ref-amd64"
-          docker push "$ref-arm64"
+          # A GHCR manifest commit can briefly report an unknown blob after uploading layers.
+          # Retry only that architecture's commit tag. Registry errors may contain signed URLs.
+          push_image() (
+            shopt -s nocasematch
+            denied='unauthorized|forbidden|denied|authentication required|insufficient[ _]scope|no basic auth credentials|[ :](401|403)([^0-9]|$)'
+            transient='unknown blob|blob[ _]unknown|(^|[[:space:]])EOF($|[[:space:]])'
+            transient+='|i/o timeout|TLS handshake timeout|context deadline exceeded|timeout awaiting response headers|Client[.]Timeout exceeded'
+            transient+='|connection (reset|timed out|refused)|broken pipe|temporary failure in name resolution'
+            transient+='|(HTTP(/[0-9.]+)?|status( code)?)[ :]+5[0-9][0-9]([^0-9]|$)|: 5[0-9][0-9] [[:alpha:]]'
+            for attempt in 1 2 3; do
+              if reply=$(docker push "$1" 2>&1); then
+                if [[ "$reply" =~ digest:\ (sha256:[[:xdigit:]]{64}) ]]; then
+                  echo "$1: digest: ${BASH_REMATCH[1]}"
+                fi
+                return 0
+              fi
+              if (( attempt == 3 )) || [[ "$reply" =~ $denied || ! "$reply" =~ $transient ]]; then
+                echo "::error::Push failed for $1 on attempt $attempt."
+                return 1
+              fi
+              echo "::warning::Transient push failure for $1 on attempt $attempt. Retrying."
+              sleep $((5 * attempt))
+            done
+          )
+          push_image "$ref-amd64"
+          push_image "$ref-arm64"
           docker buildx imagetools create -t "$ref" "$ref-amd64" "$ref-arm64"
           docker buildx imagetools inspect --raw "$ref" | jq -e '
             [.manifests[].platform | select(.os == "linux") | (.os + "/" + .architecture)]
