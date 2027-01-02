@@ -135,16 +135,19 @@ test("a HEIC is converted on this page, whose policy refuses WebAssembly, and it
     { name: "IMG_0001.HEIC", mimeType: "", buffer: heic("turned") },
     { name: "IMG_0002.heic", mimeType: "image/heic", buffer: heic("second-primary") },
     { name: "IMG_0003.jpg", mimeType: "image/jpeg", buffer: heic("display-p3") },
+    { name: "IMG_0004.HEIC", mimeType: "image/heic", buffer: heic("tiles") },
     { name: "Live.heic", mimeType: "image/heic", buffer: rebranded(upright, "hevc") },
   ]);
   await expect(page.getByRole("alert").filter({ hasText: "Not added: Live.heic." })).toBeVisible(SLOW);
-  await expect(images).toHaveCount(4, { timeout: 60_000 });
-  const [, turned, second, p3] = await sent();
-  for (const { type, buffer } of [turned, second, p3]) expect([type, (await sharp(buffer).metadata()).format]).toEqual(["image/webp", "webp"]);
+  await expect(images).toHaveCount(5, { timeout: 60_000 });
+  const [, turned, second, p3, tiles] = await sent();
+  for (const { type, buffer } of [turned, second, p3, tiles]) expect([type, (await sharp(buffer).metadata()).format]).toEqual(["image/webp", "webp"]);
   const { topLeft, topRight, bottomLeft, bottomRight } = CORNERS;
   expectColours(await corners(turned.buffer), [topRight, bottomRight, topLeft, bottomLeft]);
   expectColours(await corners(second.buffer), [topLeft, topRight, bottomLeft, bottomRight]);
   expectColours(await corners(p3.buffer), [P3.srgb, P3.srgb, P3.srgb, P3.srgb], 6);
   await expect(images.nth(1)).toHaveJSProperty("naturalHeight", 96);
+  expectColours(await corners(tiles.buffer), [bottomLeft, topLeft, bottomRight, topRight]);
+  expect(await sharp(tiles.buffer).metadata()).toMatchObject({ width: 88, height: 120 });
   expect(new Set(decoder.map(path => path.replace(/\.[^./]+\./, ".").split("/").pop()))).toEqual(new Set(["libheif.js", "libheif.wasm"]));
 });

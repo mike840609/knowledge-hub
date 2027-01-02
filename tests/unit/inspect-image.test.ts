@@ -78,6 +78,7 @@ describe("recognising a picture from its bytes", () => {
     ["turned", { width: 64, height: 96, turned: 1, displayP3: false }],
     ["second-primary", { width: 96, height: 64, turned: 0, displayP3: false }],
     ["display-p3", { width: 64, height: 64, turned: 0, displayP3: true }],
+    ["tiles", { width: 88, height: 120, turned: 3, displayP3: false }],
   ] as const)("reads the %s HEIC as it will be seen", (name, facts) => {
     expect(inspect(heic(name))).toEqual({ type: "image/heic", animated: false, mirrored: false, ...facts });
   });
