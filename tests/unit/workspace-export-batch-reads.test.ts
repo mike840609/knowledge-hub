@@ -44,6 +44,7 @@ function buildFixture(
     markdownFor?: (index: number) => string;
     attachedImages?: (revisionId: string) => readonly string[];
     imageBytes?: Uint8Array;
+    extraLevels?: number;
   } = {},
 ) {
   const member = options.member ?? true;
@@ -88,6 +89,13 @@ function buildFixture(
   };
 
   const treeNodes: unknown[] = [folderRoot, folderNested];
+  let nestedParent = folderNested.id;
+  for (let i = 0; i < (options.extraLevels ?? 0); i++) {
+    const folder = { ...folderNested, id: `0199f010-0000-7000-8000-${String(i).padStart(12, "0")}`,
+      name: "海".repeat(60), parentId: nestedParent };
+    treeNodes.push(folder);
+    nestedParent = folder.id;
+  }
   const revisionsById = new Map<string, FakeRevision>();
 
   for (let i = 1; i <= docCount; i++) {
@@ -97,7 +105,7 @@ function buildFixture(
     treeNodes.push({
       id: `node-${i}`,
       sourceId: "src-1",
-      parentId: i % 2 === 0 ? "folder-nested" : "folder-root",
+      parentId: i % 2 === 0 ? nestedParent : "folder-root",
       nodeType: "DOCUMENT" as const,
       name: null,
       documentId: docId,
@@ -290,6 +298,24 @@ describe("workspaceExport with uploaded note images", () => {
   const id = "0199f010-0000-7000-8000-000000000123";
   const image = `![Photo](/api/assets/${id})`;
   const path = `assets/${id}.webp`;
+
+  it("compacts long UTF-8 paths before computing relative links and records the hierarchy", async () => {
+    const { queries } = buildFixture(4, {
+      markdownFor: () => image, attachedImages: () => [id], extraLevels: 20,
+    });
+    for (const includeImages of [true, false]) {
+      const files = extractZipFiles(await workspaceExport(queries, caller, "ws-1", { includeImages }));
+      const { documents } = JSON.parse(files.get("manifest.json")!);
+      expect(documents[0].originalPath).toBeUndefined();
+      for (const index of [2, 4]) {
+        const doc = documents[index - 1];
+        expect(doc.path).toBe(`Engineering Notes-src-1/_deep/Doc ${index}-doc-${index}.md`);
+        expect(Buffer.byteLength(doc.originalPath)).toBeGreaterThan(4096);
+        expect(doc.originalPath).toContain("/Guides-folder-root/Runbooks-folder-nested/海");
+        expect(files.get(doc.path)).toContain(includeImages ? `![Photo](../../${path})` : image);
+      }
+    }
+  });
 
   it("loads authorized uploads once across batches and rewrites each revision independently", async () => {
     const { queries, repositories } = buildFixture(18, {

@@ -3,7 +3,7 @@ import type { CallerContext } from "@/modules/identity/domain/caller-context";
 import type { KnowledgeQueryService, KnowledgeTreeItem } from "@/modules/knowledge/application/knowledge-query-service";
 import { remapImageDestinations } from "@/modules/knowledge/domain/recovered-images";
 import { exportMarkdown, exportName } from "@/lib/markdown-export";
-import { ExportZip } from "@/server/export-zip";
+import { ExportZip, MAX_EXPORT_PATH_BYTES } from "@/server/export-zip";
 
 export async function workspaceExport(
   queries: KnowledgeQueryService,
@@ -13,7 +13,8 @@ export async function workspaceExport(
 ) {
   const sources = await queries.listSources(caller, workspaceId, { includeArchived: true });
   const zip = new ExportZip();
-  const documents: { documentId: string; sourceId: string; path: string; status: string; revisionNo: number }[] = [];
+  const documents: { documentId: string; sourceId: string; path: string; originalPath?: string; status: string; revisionNo: number }[] = [];
+  let originalPathBytes = 0;
   const images = new Map<string, { assetId: string; path: string; sizeBytes: number }>();
   let unavailableImageCount = 0;
   const visitImage = (assetId: string, bytes: Uint8Array) => {
@@ -22,6 +23,7 @@ export async function workspaceExport(
     images.set(assetId, { assetId, path, sizeBytes: bytes.byteLength });
   };
   for (const source of sources) {
+    const directory = exportName(source.name, source.id);
     let nodesById: Map<string, KnowledgeTreeItem> | null = null;
     await queries.visitSourceCurrentRevisions(
       caller,
@@ -41,7 +43,18 @@ export async function workspaceExport(
             folders.push(exportName(folder.label, folder.id));
             parent = folder.parentId;
           }
-          const path = [exportName(source.name, source.id), ...folders.reverse(), `${exportName(revision.title, node.documentId)}.md`].join("/");
+          const filename = `${exportName(revision.title, node.documentId)}.md`;
+          const fullPath = [directory, ...folders.reverse(), filename].join("/");
+          const bytes = Buffer.byteLength(fullPath);
+          // Every ordinary folder ends in its UUID. The reserved "_deep" directory
+          // cannot collide, and the document UUID still disambiguates equal titles.
+          const compact = bytes > MAX_EXPORT_PATH_BYTES;
+          const path = compact ? `${directory}/_deep/${filename}` : fullPath;
+          // Keep the original hierarchy without collecting an unbounded manifest.
+          if (compact) {
+            originalPathBytes += bytes;
+            zip.assertRoomFor(originalPathBytes);
+          }
           const unavailable = new Set<string>();
           const markdown = includeImages ? remapImageDestinations(revision.markdown, id => {
             const image = imageIds.has(id) && images.get(id);
@@ -50,7 +63,10 @@ export async function workspaceExport(
           }, zip.remainingBytes) : revision.markdown;
           unavailableImageCount += unavailable.size;
           zip.add({ path, content: exportMarkdown({ ...revision, markdown }) });
-          documents.push({ documentId: node.documentId, sourceId: source.id, path, status: node.status, revisionNo: revision.revisionNo });
+          documents.push({
+            documentId: node.documentId, sourceId: source.id, path, status: node.status, revisionNo: revision.revisionNo,
+            ...(compact ? { originalPath: fullPath } : {}),
+          });
         }
       },
       { includeArchived: true, visitImage: includeImages ? visitImage : undefined },

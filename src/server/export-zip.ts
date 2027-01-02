@@ -7,6 +7,8 @@ const DIRECTORY_ENTRY = 46;
 const END_RECORD = 22;
 const MAX_FILES = 10_000;
 const MAX_BYTES = 64 * 1024 * 1024;
+// Allow room for the extraction directory on systems with a 1 KiB path limit.
+export const MAX_EXPORT_PATH_BYTES = 768;
 
 /** Uncompressed UTF-8 ZIP. Check the complete cost of each entry before reading the next batch. */
 export class ExportZip {
@@ -18,18 +20,25 @@ export class ExportZip {
 
   get remainingBytes() { return MAX_BYTES - this.size; }
 
-  add({ path, content }: ZipFile) {
-    if (/[\x00-\x1f\x7f\\:]/.test(path) || path.split("/").some(part => !part || part === ".." || part === ".")) {
-      throw new DomainError("VALIDATION_ERROR", "Unsafe export path.");
-    }
-    if (this.paths.has(path)) throw new DomainError("VALIDATION_ERROR", "Duplicate export path.");
-    const name = Buffer.from(path);
-    if (name.length > 65535) throw new DomainError("VALIDATION_ERROR", "Export path is too long. Shorten the folder path and try again.");
-    const length = typeof content === "string" ? Buffer.byteLength(content) : content.byteLength;
-    const size = this.size + LOCAL_HEADER + DIRECTORY_ENTRY + 2 * name.length + length;
-    if (size > MAX_BYTES || this.paths.size >= MAX_FILES) {
+  assertRoomFor(bytes: number) {
+    if (bytes > this.remainingBytes || this.paths.size >= MAX_FILES) {
       throw new DomainError("VALIDATION_ERROR", "Workspace export exceeds 64 MiB or 10,000 files. Choose Export without images or download individual notes.");
     }
+  }
+
+  add({ path, content }: ZipFile) {
+    const parts = path.split("/");
+    if (/[\x00-\x1f\x7f\\:]/.test(path) || parts.some(part => !part || part === ".." || part === ".")) {
+      throw new DomainError("INVALID_REQUEST", "Unsafe export path.");
+    }
+    if (this.paths.has(path)) throw new DomainError("INVALID_REQUEST", "Duplicate export path.");
+    const name = Buffer.from(path);
+    if (name.length > MAX_EXPORT_PATH_BYTES || parts.some(part => Buffer.byteLength(part) > 255)) {
+      throw new DomainError("INVALID_REQUEST", "Export path is too long. Shorten the folder path and try again.");
+    }
+    const length = typeof content === "string" ? Buffer.byteLength(content) : content.byteLength;
+    const cost = LOCAL_HEADER + DIRECTORY_ENTRY + 2 * name.length + length;
+    this.assertRoomFor(cost);
 
     const data = typeof content === "string" ? Buffer.from(content) : content;
     const header = Buffer.alloc(LOCAL_HEADER);
@@ -45,13 +54,15 @@ export class ExportZip {
 
     const entry = Buffer.alloc(DIRECTORY_ENTRY);
     entry.writeUInt32LE(0x02014b50);
-    entry.writeUInt16LE(20, 4);
+    // Info-ZIP may re-encode a DOS creator's names even with the UTF-8 flag.
+    entry.writeUInt16LE(0x0314, 4); // Unix, ZIP 2.0
     header.copy(entry, 6, 4); // identical fields from version-needed to extra-field length
+    entry.writeUInt16LE(0o100600, 40); // regular file, owner read/write
     entry.writeUInt32LE(this.offset, 42);
     this.directory.push(entry, name);
     this.paths.add(path);
     this.offset += header.length + name.length + length;
-    this.size = size;
+    this.size += cost;
   }
 
   finish(): Uint8Array<ArrayBuffer> {

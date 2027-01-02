@@ -23,6 +23,9 @@ describe("portable Markdown export", () => {
     }
     const file = { path: "assets/image.webp", content: "a" };
     expect(() => exportZip([file, file])).toThrow("Duplicate");
+    for (const path of ["海".repeat(86), ("folder/").repeat(110) + "note.md"]) {
+      expect(() => exportZip([{ path, content: "" }])).toThrow(/path is too long/);
+    }
     const name = exportName("字".repeat(59) + "🌻", "id");
     expect(Buffer.from(name).toString()).toBe(name);
     expect(exportName("CON.notes", "id")).toBe("_CON.notes-id");
@@ -65,6 +68,9 @@ describe("portable Markdown export", () => {
     expect(zip.subarray(30 + nameLength, 30 + nameLength + length).toString()).toBe(content);
     const end = zip.length - 22; const central = zip.readUInt32LE(end + 16);
     expect(zip.readUInt32LE(central)).toBe(0x02014b50);
+    expect(zip.readUInt16LE(central + 4)).toBe(0x0314); // Unix creator keeps UTF-8 names intact in Info-ZIP.
+    expect(zip.readUInt16LE(central + 40)).toBe(0o100600);
+    expect(zip.readUInt16LE(central + 8)).toBe(0x800);
     expect(zip.readUInt32LE(central + 16)).toBe(zip.readUInt32LE(14));
     expect(zip.readUInt32LE(central + 42)).toBe(0);
   });

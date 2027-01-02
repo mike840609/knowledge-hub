@@ -14,7 +14,7 @@ test("Home downloads the original WebP and offers a Markdown-only ZIP when a dow
   const { id, url } = await response.json();
   const layout = "<!-- kh-image width=50% align=center -->";
   const markdown = `![Field notes](${url} "Plate 1")${layout}`;
-  const note = await page.request.post(api + "/documents", { data: { title: "Portable photos", markdown } });
+  const note = await page.request.post(api + "/documents", { data: { title: "Portable photos 旅遊", markdown } });
   expect(note.ok()).toBeTruthy();
   const { documentId } = await note.json();
   const home = mySpacePaths(workspaceId).home;

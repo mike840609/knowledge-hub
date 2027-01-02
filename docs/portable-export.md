@@ -11,6 +11,7 @@ For example, a note two folders below its source uses a link like `![Map](../../
 ## What travels with the ZIP
 
 - Each note's latest saved revision, including archived notes and sources, with its title, YAML metadata and folder hierarchy. Stable IDs distinguish items with the same name.
+- To avoid truncation during extraction, paths over 768 UTF-8 bytes are shortened to the source’s `_deep/` folder. For those notes, `manifest.json` records the extracted location in `path` and the full hierarchy in `originalPath`.
 - Images attached to those revisions in their own source. The Hub never fetches external URLs during export. Folder Sync files, external links and unavailable images keep their original destinations. For synced images, keep a copy of your local source folder.
 - `manifest.json` lists saved documents and image files. `unavailableImageCount` counts local image IDs that could not be included, once per note. A nonzero count means some original Hub links remain. Check the affected notes while you still have access.
 
