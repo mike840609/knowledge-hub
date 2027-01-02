@@ -108,7 +108,7 @@ test("the choice appears with the first image, and waits until that is saved", a
   // From the keyboard, in the palette.
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("combobox").fill("with images");
-  await expect(page.getByRole("option", { name: /Download with images/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /Download with images/ })).toHaveAttribute("aria-selected", "true");
   const downloading = page.waitForEvent("download");
   await page.keyboard.press("Enter");
   const { files, open } = await unpack(page, await downloading, info.outputPath("palette"));
