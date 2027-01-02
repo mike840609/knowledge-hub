@@ -44,11 +44,12 @@ test("an unsupported file pasted or dropped on the note is refused aloud and lea
   const said = page.getByRole("alert").filter({ hasText: "PNG, JPEG or WebP" });
   for (const kind of ["paste", "drop"] as const) {
     const handled = await editor.evaluate((element, kind) => {
-      const data = new DataTransfer();
-      data.items.add(new File(["file contents"], "report.pdf", { type: "application/pdf" }));
       const event = kind === "paste"
-        ? new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
-        : new DragEvent("drop", { dataTransfer: data, bubbles: true, cancelable: true });
+        ? new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true })
+        : new DragEvent("drop", { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true });
+      // Firefox creates its own empty clipboard for a synthetic paste.
+      const data = event instanceof ClipboardEvent ? event.clipboardData! : event.dataTransfer!;
+      data.items.add(new File(["file contents"], "report.pdf", { type: "application/pdf" }));
       return !element.dispatchEvent(event);
     }, kind);
     // Not left to the browser, which opens a dropped file.
@@ -67,10 +68,11 @@ test("words copied beside a picture are still pasted", async ({ page }) => {
   await editor.click();
   await page.keyboard.press("ControlOrMeta+End");
   await editor.evaluate((element) => {
-    const data = new DataTransfer();
+    const event = new ClipboardEvent("paste", { clipboardData: new DataTransfer(), bubbles: true, cancelable: true });
+    const data = event.clipboardData!;
     data.setData("text/plain", " and pasted words");
     data.items.add(new File([new Uint8Array([137, 80, 78, 71])], "shot.png", { type: "image/png" }));
-    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    element.dispatchEvent(event);
   });
   await expect(editor).toContainText("Settled wording. and pasted words");
   await expect(page.getByRole("status").filter({ hasText: REFUSED })).toHaveCount(0);

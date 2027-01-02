@@ -2,12 +2,13 @@
 
 import { ImagePlus, LoaderCircle } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type RefObject } from "react";
-import { requestWorkspaceAccessCheck } from "@/components/shell/use-workspace-authorization";
 import { Button } from "@/components/ui/button";
 import { MenuItem } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { Tooltip } from "@/components/ui/tooltip";
-import { IMAGE_FORMAT_HINT, IMAGE_TYPES, MAX_IMAGE_BYTES, imageAssetId, type ImageDropPoint, type InsertImages, type NoteImage } from "@/lib/note-images";
+import { IMAGE_FORMAT_HINT, IMAGE_TYPES, type ImageDropPoint, type ImageInsertion } from "@/lib/note-images";
+import { uploadImageFiles, uploadUnavailable, type ImageFailure, type UploadFile } from "./image-upload-batch";
+import { isImageUploadCandidate } from "./prepare-image-upload";
 import { useImageDropLine } from "./use-image-drop-line";
 import { unsafeImageUrls } from "./use-refused-files";
 import { plainClick } from "./typing-ahead";
@@ -26,7 +27,16 @@ type Options = {
   onSourceChange: (markdown: string) => void;
 };
 
-const retry = "Could not upload the image. Please try again.";
+const movingImageType = "application/x-kh-note-image";
+const copyImage = (event: DragEvent) => /Mac|iPhone|iPad/.test(navigator.platform) ? event.altKey : event.ctrlKey;
+
+const changed = "The insertion point changed. Insert the image again.";
+type Batch = ImageInsertion & {
+  id: number;
+  inserted: number[];
+  failures: ImageFailure[];
+};
+type FailedUpload = { batch: Batch; failure: ImageFailure };
 
 function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, editor?: MarkdownEditor | null) {
   if (unsafeImageUrls(transfer.getData("text/uri-list")).length) return true;
@@ -37,9 +47,19 @@ function hasUnsafeImageUrl(transfer: DataTransfer, tools: ImageTools | null, edi
 }
 
 export function useImageUpload({ workspaceId, documentId, parentId, enabled, source, editor, textarea, onSourceChange }: Options) {
+  // A new notification callback is not a change of document or access.
+  // Keep the latest one for navigation and cleanup without resetting a batch.
   const showToast = useToast();
+  const notify = useRef(showToast);
+  useEffect(() => { notify.current = showToast; }, [showToast]);
   const picker = useRef<HTMLInputElement>(null);
   const active = useRef<AbortController | null>(null);
+  // A failed batch outlives the request, never its editor or access scope.
+  const batches = useRef(new Set<Batch>());
+  const nextId = useRef(0);
+  const [issues, setIssues] = useState<FailedUpload[]>([]);
+  const newFile = useRef<HTMLInputElement>(null);
+  const retrying = useRef<FailedUpload | null>(null);
   // Document actions wait for insertion before asking the editor for its Markdown.
   const uploadFlight = useRef<Promise<void> | null>(null);
   const [status, setStatus] = useState("");
@@ -48,7 +68,12 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   const [tools, setTools] = useState<ImageTools | null>(null);
   const disabled = !enabled || uploading || (source && !tools);
   const { show: showDropLine, clear: clearDropLine } = useImageDropLine();
-  useEffect(() => clearDropLine, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
+  const moving = useRef<ReturnType<MarkdownEditor["prepareImageMove"]>>(null);
+  useEffect(() => () => {
+    moving.current?.cancel();
+    moving.current = null;
+    clearDropLine();
+  }, [clearDropLine, disabled, workspaceId, documentId, parentId, source]);
   useEffect(() => {
     if (source && tools && textarea.current) return tools.prepareSourcePreview(textarea.current);
   }, [source, tools, textarea, workspaceId, documentId, parentId]);
@@ -65,26 +90,36 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     return () => { current = false; };
   }, [enabled, tools]);
 
+  const releaseBatches = useCallback(() => {
+    retrying.current = null;
+    for (const batch of batches.current) batch.lifetime.abort();
+    batches.current.clear();
+  }, []);
+
   const invalidateUpload = useCallback(() => {
-    if (!active.current) return;
-    active.current.abort();
+    if (!active.current && !batches.current.size) return;
+    active.current?.abort();
     active.current = null;
+    releaseBatches();
+    setIssues([]);
     setStatus("");
     setError("The document changed during upload. Choose where to insert the image and try again.");
-  }, []);
+  }, [releaseBatches]);
 
   useEffect(() => {
     setStatus("");
+    setIssues(current => current.length ? [] : current);
     return () => {
       // Back and programmatic navigation can unmount the editor without a
       // click. The shell can still tell the writer the picture was not added.
       if (active.current && !active.current.signal.aborted) {
         active.current.abort();
-        showToast({ message: "The image upload was interrupted. Return to the note and insert the image again.", tone: "danger", survivesNavigation: true });
+        notify.current({ message: "The image upload was interrupted. Return to the note and insert the image again.", tone: "danger", survivesNavigation: true });
       }
       active.current = null;
+      releaseBatches();
     };
-  }, [workspaceId, documentId, parentId, source, enabled, showToast]);
+  }, [workspaceId, documentId, parentId, source, enabled, releaseBatches]);
 
   // Next links change the page without a beforeunload event. Catch an ordinary
   // same-tab navigation before the link handler starts its transition.
@@ -95,82 +130,109 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     if (link.origin !== window.location.origin || (link.pathname === window.location.pathname && link.search === window.location.search)) return;
     event.preventDefault();
     event.stopPropagation();
-    showToast({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
+    notify.current({ message: "Wait for the image upload to finish or cancel it before leaving this note." });
   }
 
-  function upload(files: File[], point?: ImageDropPoint, replacement?: InsertImages) {
+  function updateIssues(batch: Batch) {
+    if (!batch.failures.length) {
+      batch.lifetime.abort();
+      batches.current.delete(batch);
+    }
+    setIssues(Array.from(batches.current).flatMap(batch => batch.failures.map(failure => ({ batch, failure }))));
+  }
+
+  function upload(files: File[], point?: ImageDropPoint, replacement?: ImageInsertion) {
+    if (replacement && (!enabled || active.current)) {
+      replacement.lifetime.abort();
+      return setError(changed);
+    }
     if (!files.length) return;
-    if (!enabled) return setError("Image upload is unavailable. Check your access to this document.");
+    if (!enabled) return setError(uploadUnavailable);
     if (active.current) return setError("Wait for the current upload to finish, then try again.");
     if (source && !tools) return setError("Image tools are not ready. Please try again.");
-    if (files.some(file => !IMAGE_TYPES.includes(file.type) || !file.size || file.size > MAX_IMAGE_BYTES)) {
-      return setError(IMAGE_FORMAT_HINT);
+    const lifetime = replacement?.lifetime ?? new AbortController();
+    const insert = replacement?.insert ?? (source
+      ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, lifetime.signal, point)
+      : editor.current?.prepareImageInsertion(point, lifetime.signal));
+    if (!insert) {
+      lifetime.abort();
+      // Moving a PDF to another paragraph won't make it an image. With
+      // a valid target, retain individual failures for Choose another.
+      if (!files.some(isImageUploadCandidate)) return setError(IMAGE_FORMAT_HINT);
+      return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
+    }
+    const batch: Batch = { id: nextId.current++, lifetime, insert, inserted: [], failures: [] };
+    batches.current.add(batch);
+    start(batch, files.map((file, index) => ({ file, index })));
+  }
+
+  function retry({ batch, failure }: FailedUpload, file = failure.file) {
+    if (disabled || active.current || !batches.current.has(batch) || !batch.failures.includes(failure)) return;
+    start(batch, [{ file, index: failure.index }]);
+  }
+
+  function start(batch: Batch, files: UploadFile[]) {
+    // Check the same slot before sending a retry and at insertion. An edit
+    // can move the old caret into code without deleting the caret itself.
+    const offset = batch.inserted.filter(index => index < files[0].index).length;
+    if (!batch.insert.valid(offset)) {
+      batch.failures = [];
+      updateIssues(batch);
+      return setError(changed);
     }
     const controller = new AbortController();
-    const insert = replacement ?? (source
-      ? textarea.current && tools?.prepareSourceInsertion(textarea.current, onSourceChange, controller.signal, point)
-      : editor.current?.prepareImageInsertion(point));
-    if (!insert) return setError(point ? "Drop inside the text or place the cursor and choose Insert image." : "Place the cursor in a paragraph to insert an image.");
     active.current = controller;
     window.addEventListener("click", guardNavigation, { capture: true, signal: controller.signal });
     window.addEventListener("beforeunload", event => { event.preventDefault(); event.returnValue = true; }, { signal: controller.signal });
     setError("");
-    const flight = send(files, controller, insert).finally(() => {
+    const target = documentId ? "?documentId=" + documentId : parentId ? "?parentId=" + parentId : "";
+    const endpoint = "/api/workspaces/" + workspaceId + "/images" + target;
+    const flight = uploadImageFiles(endpoint, files, controller.signal, setStatus).then(result => {
+      if (active.current !== controller || controller.signal.aborted) return;
+      if (!result) {
+        releaseBatches();
+        setError(uploadUnavailable);
+        return;
+      }
+      // A retry has one original index. Insert it before the first success
+      // that followed it, even if several failures are retried out of order.
+      const { uploaded, failed } = result;
+      if (uploaded.length && !batch.insert(uploaded.map(entry => entry.image), offset)) {
+        batch.failures = [];
+        setError(changed);
+        return;
+      }
+      batch.inserted.splice(offset, 0, ...uploaded.map(entry => entry.index));
+      batch.failures = batch.failures.filter(failure => failure.index !== files[0].index).concat(failed);
+    }).finally(() => {
+      controller.abort();
+      if (active.current === controller) {
+        active.current = null;
+        setStatus("");
+        updateIssues(batch);
+      }
       if (uploadFlight.current === flight) uploadFlight.current = null;
     });
     uploadFlight.current = flight;
   }
 
-  async function send(files: File[], controller: AbortController, insert: InsertImages) {
-    const target = documentId ? "?documentId=" + documentId : parentId ? "?parentId=" + parentId : "";
-    const endpoint = "/api/workspaces/" + workspaceId + "/images" + target;
-    const uploaded: NoteImage[] = [];
-    try {
-      // One bounded request per file. Insert successful uploads together, in the original order.
-      for (const file of files) {
-        setStatus(files.length === 1 ? "Uploading image…" : "Uploading image " + (uploaded.length + 1) + " of " + files.length + "…");
-        const response = await fetch(endpoint, { method: "POST", body: file, signal: controller.signal });
-        if (controller.signal.aborted) break;
-        if (!response.ok) {
-          const data = await response.json().catch(() => null);
-          if (controller.signal.aborted) break;
-          requestWorkspaceAccessCheck(response.status, data?.error?.code);
-          setError(response.status === 413 || response.status === 415 ? "Could not read this image. " + IMAGE_FORMAT_HINT
-            : [401, 403, 404, 409].includes(response.status) ? "Image upload is unavailable. Check your access to this document."
-            : retry);
-          break;
-        }
-        const { url } = await response.json();
-        if (controller.signal.aborted) break;
-        if (typeof url !== "string" || !imageAssetId(url)) throw new Error("Invalid image URL");
-        // Filenames can contain Markdown, including links and wikilinks.
-        const alt = file.name.replace(/\.[^.]+$/, "").replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, " ").trim().slice(0, 100) || "Image";
-        uploaded.push({ url, alt });
-      }
-    } catch {
-      if (!controller.signal.aborted) setError(retry);
-    } finally {
-      if (active.current === controller) {
-        active.current = null;
-        setStatus("");
-        // Cancel applies to the entire selection, even if its first file has arrived.
-        const batch = controller.signal.aborted ? [] : uploaded;
-        try {
-          if (!insert(batch) && batch.length) setError("The insertion point changed. Insert the image again.");
-        } finally {
-          controller.abort(); // Release the temporary textarea listeners on success and failure.
-        }
-      }
-    }
-  }
-
   function previewDrop(event: DragEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.target as Node)) return;
     const transfer = event.dataTransfer;
+    if (transfer.types.includes(movingImageType)) {
+      event.preventDefault();
+      const copy = copyImage(event);
+      const line = moving.current?.line({ left: event.clientX, top: event.clientY }, copy);
+      transfer.dropEffect = line ? (copy ? "copy" : "move") : "none";
+      if (line) showDropLine(line);
+      else clearDropLine();
+      return;
+    }
     if (!transfer.types.includes("Files")) return clearDropLine();
     event.preventDefault();
     // File contents and sometimes the MIME type are private until drop.
-    const unsupported = Array.from(transfer.items).some(item => item.kind === "file" && item.type && !IMAGE_TYPES.includes(item.type));
+    const items = Array.from(transfer.items).filter(item => item.kind === "file");
+    const unsupported = items.length > 0 && items.every(item => item.type && !IMAGE_TYPES.includes(item.type));
     const point = { left: event.clientX, top: event.clientY };
     const line = disabled || unsupported ? null : source
       ? textarea.current && tools?.sourceDropLine(textarea.current, point)
@@ -197,6 +259,33 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
       if (!clipboardData.files.length) return onImageRejected();
       void upload(Array.from(clipboardData.files));
     },
+    // ProseMirror writes the native clipboard data first. Mark only drags
+    // originating at one image in this editor, preserving ordinary text drags.
+    onDragStart(event: DragEvent<HTMLElement>) {
+      let origin = event.target;
+      // Firefox reports the anchor for a linked photo. Only claim the
+      // image under the pointer, never a drag from text in the same link.
+      if (origin instanceof HTMLAnchorElement) {
+        const hit = origin.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+        if (hit instanceof HTMLImageElement && origin.contains(hit)) origin = hit;
+      }
+      moving.current = source ? null : editor.current?.prepareImageMove(origin) ?? null;
+      if (!moving.current) return;
+      // The old photo could be replaced before drop. Prevent ProseMirror
+      // from re-inserting its native slice or deleting the new selection.
+      if (disabled || active.current) {
+        event.preventDefault();
+        moving.current.cancel();
+        moving.current = null;
+        return;
+      }
+      event.dataTransfer.setData(movingImageType, "1");
+    },
+    onDragEnd() {
+      moving.current?.cancel();
+      moving.current = null;
+      clearDropLine();
+    },
     onDragEnterCapture: previewDrop,
     onDragOverCapture: previewDrop,
     onDragLeaveCapture(event: DragEvent<HTMLElement>) {
@@ -206,6 +295,15 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     onDropCapture(event: DragEvent<HTMLElement>) {
       if (!event.currentTarget.contains(event.target as Node)) return;
       const { dataTransfer } = event;
+      if (dataTransfer.types.includes(movingImageType)) {
+        event.preventDefault();
+        event.stopPropagation();
+        const move = moving.current;
+        moving.current = null;
+        if (disabled || active.current) move?.cancel();
+        else move?.drop({ left: event.clientX, top: event.clientY }, copyImage(event));
+        return;
+      }
       if (!dataTransfer.files.length && !hasUnsafeImageUrl(dataTransfer, tools)) return;
       event.preventDefault();
       event.stopPropagation();
@@ -215,7 +313,7 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   };
   const choose = () => picker.current?.click();
   const button = (
-    <Tooltip label="Insert image · PNG, JPEG or WebP up to 4 MiB">
+    <Tooltip label="Insert image · PNG, JPEG or WebP up to 24 megapixels. Large files are compressed.">
       <Button type="button" variant="ghost" icon aria-label="Insert image" disabled={disabled} onClick={choose}>
         {uploading ? <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ImagePlus className="h-4 w-4" aria-hidden="true" />}
       </Button>
@@ -237,6 +335,35 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
     <p aria-live="polite" className={uploading ? "mb-3 text-body-sm text-kh-text-muted" : "sr-only"}>
       {status} {uploading && <Button type="button" variant="link" onClick={() => active.current?.abort()}>Cancel upload</Button>}
     </p>
+    {issues.length > 0 && <div role="alert" className="mb-3 text-body-sm">
+      <input ref={newFile} type="file" hidden accept={IMAGE_TYPES.join(",")} disabled={disabled}
+        onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          const issue = retrying.current;
+          event.currentTarget.value = "";
+          retrying.current = null;
+          if (issue && file) retry(issue, file);
+        }} />
+      <ul aria-label="Image upload issues" className="space-y-2">
+        {issues.map(({ batch, failure }) => {
+          const name = failure.file.name || "Image " + (failure.index + 1);
+          const action = failure.chooseAnother ? "Choose another" : "Retry";
+          return <li key={batch.id + "-" + failure.index} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 break-words text-kh-danger"><bdi className="font-medium">{name}</bdi> — {failure.message}</span>
+            <Button type="button" variant="link" disabled={disabled} aria-label={action + " " + name} onClick={() => {
+              if (!failure.chooseAnother) return retry({ batch, failure });
+              retrying.current = { batch, failure };
+              newFile.current?.click();
+            }}>{action}</Button>
+            <Button type="button" variant="link" disabled={disabled} aria-label={"Dismiss " + name} onClick={() => {
+              if (retrying.current?.failure === failure) retrying.current = null;
+              batch.failures = batch.failures.filter(item => item !== failure);
+              updateIssues(batch);
+            }}>Dismiss</Button>
+          </li>;
+        })}
+      </ul>
+    </div>}
     {error && <p role="alert" className="mb-3 text-body-sm text-kh-danger">
       {error} <Button type="button" variant="link" onClick={() => setError("")}>Dismiss</Button>
     </p>}
@@ -244,6 +371,6 @@ export function useImageUpload({ workspaceId, documentId, parentId, enabled, sou
   function onImageRejected() {
     setError("Skipped a shared or embedded image. Insert the image file to include it in this note.");
   }
-  const replace = disabled || source ? undefined : (file: File, insert: InsertImages) => upload([file], undefined, insert);
-  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace };
+  const replace = disabled || source ? undefined : (file: File, target: ImageInsertion) => upload([file], undefined, target);
+  return { button, menuItem, feedback, events, uploading, uploadFlight, onImageRejected, invalidateUpload, replace, choose: disabled || source ? undefined : choose };
 }

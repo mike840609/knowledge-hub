@@ -233,6 +233,8 @@ export function prepareSourceInsertion(
   if (point && !hit) return null;
   let previous = field.value;
   let edited = false;
+  const inserted: string[] = [];
+  let insertedLength = 0;
   let position = imagePosition(previous, hit?.offset ?? field.selectionEnd);
   if (position === null) return null;
   field.focus({ preventScroll: true });
@@ -248,27 +250,39 @@ export function prepareSourceInsertion(
     const range = selection;
     selection = undefined;
     const value = field.value;
-    if (position === null || value === previous) return;
-    edited = true;
+    if (position === null) return;
     const delta = value.length - previous.length;
-    // Some replacements have no beforeinput. Only follow a verifiably
-    // unchanged, nonempty side. An empty suffix matches any replacement.
-    if (!range && previous.length) {
-      const left = position > 0 && value.startsWith(previous.slice(0, position));
-      const right = position < previous.length && value.endsWith(previous.slice(position));
-      if (!left && !right) position = null;
-      else if (!left && position) position += delta;
-      previous = value;
-      return;
-    }
     // The caret after a native edit is at the end of the inserted text.
     // Backspace/delete can remove text even when the old selection was empty.
     const end = field.selectionEnd - delta;
     const from = Math.min(range?.from ?? end, field.selectionStart, end);
     const to = Math.max(range?.to ?? end, end);
+    const occupiedEnd = position + insertedLength;
+    // Deduplication can give two adjacent occurrences identical Markdown.
+    // Never follow a lookalike left behind by editing our successful subset.
+    if (inserted.length && from < occupiedEnd && to > position) {
+      position = null;
+      return;
+    }
+    if (value === previous) return;
+    edited = true;
+    // Some replacements have no beforeinput. Only follow a verifiably
+    // unchanged, nonempty side. An empty suffix matches any replacement.
+    if (!range && previous.length) {
+      const left = occupiedEnd > 0 && value.startsWith(previous.slice(0, occupiedEnd));
+      const right = position < previous.length && value.endsWith(previous.slice(position));
+      // When both sides of our span survived a deletion, an identical
+      // neighbor may have slid into it. Without a range we cannot prove which.
+      const ambiguous = insertedLength && delta < 0 &&
+        value.startsWith(previous.slice(0, position)) && value.endsWith(previous.slice(occupiedEnd));
+      if (ambiguous || (!left && !right)) position = null;
+      else if (!left && position) position += delta;
+      previous = value;
+      return;
+    }
     if ((from === 0 && to === previous.length && previous.length > 0) || (from < position && to > position)) {
       position = null;
-    } else if (from < position && value.endsWith(previous.slice(position))) {
+    } else if ((from < position || (inserted.length && from === position)) && value.endsWith(previous.slice(position))) {
       position += delta;
     } else if (!value.startsWith(previous.slice(0, position))) {
       position = null;
@@ -276,18 +290,44 @@ export function prepareSourceInsertion(
     previous = value;
   }, { signal });
 
-  return images => {
-    if (!images.length || signal.aborted || !field.isConnected || field.hidden || field.disabled) return false;
-    if (position === null || field.value !== previous) return false;
-    const start = edited ? imagePosition(previous, position) : position;
-    if (start === null) return false;
+  // setRangeText does not emit input. An upload in another part of this
+  // same field must also move the anchors of batches still awaiting retry.
+  field.addEventListener("kh:image-inserted", event => {
+    if (position === null || !(event instanceof CustomEvent) || previous !== event.detail?.before) return;
+    const { start } = event.detail;
+    const value = field.value;
+    if (start > position && start < position + insertedLength) position = null;
+    else if (start < position || (start === position && inserted.length)) position += value.length - previous.length;
+    previous = value;
+    edited = true;
+  }, { signal });
+
+  function insertionPoint(index = 0) {
+    if (signal.aborted || !field.isConnected || field.hidden || field.disabled || position === null ||
+      field.value !== previous || !previous.startsWith(inserted.join(""), position) || index < 0 || index > inserted.length) return null;
+    const at = position + inserted.slice(0, index).join("").length;
+    const start = edited ? imagePosition(previous, at) : at;
+    return inserted.length && start !== at ? null : start;
+  }
+
+  const insert: InsertImages = (images, index = 0) => {
+    const start = insertionPoint(index);
+    if (start === null || !images.length) return false;
+    if (!inserted.length) position = start;
     // Keep the batch in the same heading, list item or table cell as the caret.
-    const markdown = images.map(({ url, alt }) => "![" + alt + "](" + url + ")").join("");
+    const snippets = images.map(({ url, alt }) => "![" + alt + "](" + url + ")");
     const atCaret = field.selectionStart === start && field.selectionEnd === start;
-    field.setRangeText(markdown, start, start, atCaret ? "end" : "preserve");
-    // setRangeText does not emit input. Prepare the next drag just as for typing.
+    const before = previous;
+    const text = snippets.join("");
+    field.setRangeText(text, start, start, atCaret ? "end" : "preserve");
+    insertedLength += text.length;
+    previous = field.value;
+    inserted.splice(index, 0, ...snippets);
+    field.dispatchEvent(new CustomEvent("kh:image-inserted", { detail: { start, before } }));
     if (contexts.has(field)) contextFor(field);
     change(field.value);
     return true;
   };
+  insert.valid = index => insertionPoint(index) !== null;
+  return insert;
 }

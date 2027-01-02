@@ -97,6 +97,53 @@ test("replacement follows edits before the photo and preserves the existing desc
   await expect(editor).toContainText("Latest Before");
 });
 
+test("a photo drag started during replacement cannot restore the old image when the request completes", async ({ page, baseURL }) => {
+  const { editor, images, workspaceId, documentId, url } = await openNote(page, baseURL!);
+  const release = await holdReplacement(page, images.first(), workspaceId, documentId);
+  try {
+    await expect(page.getByRole("button", { name: "Cancel upload" })).toBeVisible();
+    const point = (await images.last().boundingBox())!;
+    await images.first().hover();
+    await page.mouse.down();
+    await page.mouse.move(point.x + 35, point.y + 60, { steps: 12 });
+    await page.mouse.move(point.x + 36, point.y + 60);
+  } finally {
+    release();
+  }
+  try {
+    await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(page.locator("[data-autosave-status]")).toHaveAttribute("data-autosave-status", "saved");
+  await expect(images).toHaveCount(2);
+  await expect(images.first()).toHaveAttribute("alt", "One");
+  await expect(images.first()).toHaveJSProperty("naturalWidth", 220);
+  await expect(images.last()).toHaveAttribute("alt", "Two");
+  await expect(images.last()).toHaveAttribute("src", url);
+  await expect(editor).toContainText("Between");
+});
+
+test("a failed replacement can still be retried after replacing a different occurrence", async ({ page, baseURL }) => {
+  const { images, workspaceId, url } = await openNote(page, baseURL!);
+  await page.route(u => u.pathname === `/api/workspaces/${workspaceId}/images`, route => route.fulfill({ status: 503 }), { times: 1 });
+  async function replace(image: Locator, width: number) {
+    const menu = await imageMenu(image);
+    const picker = page.waitForEvent("filechooser");
+    await menu.getByRole("menuitem", { name: "Replace image" }).click();
+    await (await picker).setFiles({ name: width + ".png", mimeType: "image/png", buffer: await png(width) });
+  }
+  await replace(images.first(), 240);
+  const retry = page.getByRole("button", { name: "Retry 240.png" });
+  await expect(retry).toBeEnabled();
+  await replace(images.last(), 300);
+  await expect(images.last()).toHaveJSProperty("naturalWidth", 300);
+  await expect(images.first()).toHaveAttribute("src", url);
+  await retry.click();
+  await expect(images.first()).toHaveJSProperty("naturalWidth", 240);
+  await expect(images.last()).toHaveJSProperty("naturalWidth", 300);
+});
+
 test("a late replacement cannot change a second use of the deleted image", async ({ page, baseURL }) => {
   const { images, url, workspaceId, documentId } = await openNote(page, baseURL!);
   const release = await holdReplacement(page, images.first(), workspaceId, documentId);

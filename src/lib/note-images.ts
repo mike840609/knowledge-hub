@@ -1,11 +1,19 @@
 // The upload is one binary request, below the Vercel Functions 4.5 MB limit.
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_IMAGE_PIXELS = 24_000_000;
+export const MAX_IMAGE_EDGE = 2560;
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
 export const IMAGE_FORMAT_HINT = "Choose a still PNG, JPEG or WebP image up to 4 MiB and 24 megapixels.";
 
 export type SharedImages = { token: string; documentId?: string; named?: boolean };
 export type NoteImage = { url: string; alt: string };
-export type InsertImages = (images: readonly NoteImage[]) => boolean;
+/** A retry inserts before the successful image at index, or at the end.
+ * A stale batch must be rejected both before and after a new request. */
+export type InsertImages = {
+  (images: readonly NoteImage[], index?: number): boolean;
+  valid: (index?: number) => boolean;
+};
+export type ImageInsertion = { insert: InsertImages; lifetime: AbortController };
 export type ImageDropPoint = { left: number; top: number };
 export type ImageDropLine = ImageDropPoint & { width: number; height: number };
 

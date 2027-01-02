@@ -18,9 +18,9 @@ Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => rect;
 const opened: MarkdownEditor[] = [];
 afterEach(async () => { for (const editor of opened.splice(0)) await editor.destroy(); document.body.innerHTML = ""; localStorage.clear(); });
-async function open(markdown = "") {
+async function open(markdown = "", picker?: () => (() => void) | undefined) {
   const root = document.body.appendChild(document.createElement("div"));
-  const slash = slashCommands(); const changed = vi.fn();
+  const slash = slashCommands(picker); const changed = vi.fn();
   const editor = await createMarkdownEditor({ root, markdown, className: "kh-editor", ariaLabel: "Content", editable: true, onUserEdit: changed, onMarkdown: () => {}, allowImage: () => false, extraPlugins: slash.plugins, configure: slash.configure });
   opened.push(editor);
   const view = editor.action(ctx => ctx.get(editorViewCtx)); view.focus();
@@ -170,7 +170,8 @@ it('matches aliases by prefix only, and label or words anywhere, aliases first',
   expect(matchingCommands('co').map(command => command.id)).toEqual(['code', 'toggle']);
   expect(matchingCommands('CA').map(command => command.id)).toEqual(['callout', 'duplicate']);
   expect(matchingCommands('odo').map(command => command.id)).toEqual([]);
-  expect(matchingCommands('').length).toBe(25);
+  expect(matchingCommands('').length).toBe(26);
+  expect(matchingCommands("圖片")[0].id).toBe("image");
 });
 
 it('puts an exact alias, then a label prefix, before an alias prefix', () => {
@@ -353,6 +354,33 @@ it("groups the list by kind", async () => {
   view.dispatch(view.state.tr.insertText("/"));
   expect([...menu().querySelectorAll("[data-slash-group]")].map((group) => group.textContent))
     .toEqual(["Basic blocks", "Lists", "Blocks", "Links", "Actions"]);
+});
+
+it.each(["/image", "/圖片", "／圖片"])("opens the image picker from %s at the cleaned-up caret", async command => {
+  const choose = vi.fn();
+  const { view } = await open("After", () => choose);
+  view.dispatch(view.state.tr.insertText("Before " + command));
+  expect(menu().querySelector('[aria-selected="true"]')?.textContent).toMatch(/^Image/);
+  choose.mockImplementation(() => {
+    expect(view.state.doc.textContent).toBe("Before After");
+    expect(view.state.selection.from).toBe(8);
+  });
+  key(view.dom, "Enter");
+  expect(choose).toHaveBeenCalledOnce();
+  expect(menu().hidden).toBe(true);
+});
+
+it("offers Image on its own line and in lists only while upload is available", async () => {
+  const insert = vi.fn();
+  const { view } = await open("- Original", () => insert);
+  view.dispatch(view.state.tr.insertText("Text /image"));
+  key(view.dom, "Enter");
+  expect(insert).toHaveBeenCalledOnce();
+  expect(view.state.doc.textContent).toBe("Text Original");
+  const disabled = await open("", () => undefined);
+  disabled.view.dispatch(disabled.view.state.tr.insertText("/image"));
+  expect(menu().querySelector('[role="option"]')).toBeNull();
+  expect(disabled.view.state.doc.textContent).toBe("/image");
 });
 
 it("offers a page link that hands off to the [[ list", async () => {

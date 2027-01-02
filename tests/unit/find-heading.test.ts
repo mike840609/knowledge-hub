@@ -21,6 +21,13 @@ it("includes image alt text in editor headings, with the same duplicate numberin
   }
 });
 
+it("keeps captions out of duplicate heading anchors before the editor applies ids", () => {
+  document.body.innerHTML = '<div data-document-pane><div class="kh-editor"><h2>Results <span data-kh-figure><img alt="Chart"><span data-kh-caption-text>North</span></span></h2><h2>Results Chart</h2></div></div>';
+  const [first, second] = document.querySelectorAll("h2");
+  expect(findHeading("results-chart")).toBe(first);
+  expect(findHeading("results-chart-1")).toBe(second);
+});
+
 it("finds a heading of the reader's article by its id", () => {
   document.body.innerHTML = `<div data-document-pane><article><h2 id="setup">Setup</h2></article></div>`;
   expect(findHeading("setup")?.textContent).toBe("Setup");

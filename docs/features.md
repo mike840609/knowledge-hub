@@ -37,17 +37,20 @@ Right-click a [search result](images/2027-01-01-contextual-actions/search-after.
 
 ### Images in editable notes
 
-Drag an image into the editor. A line shows where the image will go. Release it to upload and insert it there. You can also place the cursor in a paragraph and paste a screenshot or choose **Insert image** from **⋯ (Document actions)**. In focus mode, use the image button on the toolbar.
+Drag files into the editor and release at the insertion line. You can also paste a screenshot, choose **⋯ (Document actions) → Insert image**, or type `/image` or `/圖片` on an empty line or after a space in a paragraph or list item and select **Image**. In focus mode, use the toolbar's image button.
 
-Hover over an image or tap it. Drag either [side handle](images/2027-01-01-image-layout/grips-en.png) to resize it and keep its proportions. Release to save, press Esc to cancel a drag, or use Ctrl+Z (⌘Z on Mac) to undo.
+- **Move** an existing photo by dragging its center to the line or caret. This moves the picture, link and caption together without uploading the file again. Use Ctrl+Z (⌘Z on Mac) to undo. Wait for any upload to finish before dragging. If moving into text would discard a block link or break formatting, drag to a paragraph edge instead.
+- **Align or enlarge** from the [image toolbar](images/2027-01-01-note-image-workflow/tools-en.png) on hover, selection or tap. Double-click also opens the full-size preview. Select a photo and press Tab to focus **Image actions**. Use the arrow keys to navigate the toolbar and Escape to return to the article.
+- **Resize** by dragging either side handle. Release to save or press Escape to cancel. In [**⋯ → Size and alignment**](images/2027-01-01-image-layout/panel-en.png), preview 25% to 100% of the available width or choose **Auto** for natural width. Select the alignment and press **Apply**.
+- **Add a caption** from the image's **⋯** menu. [Type below the image](images/2027-01-01-note-image-workflow/caption-en.png) and press Enter or the check mark to save. Click a caption to edit it, clear it to remove it, or press Escape to cancel. Use **Edit alt text** for a description for screen readers. The menu also offers replacement and removal.
 
-Open [**⋯ (Image actions) → Size and alignment**](images/2027-01-01-image-layout/panel-en.png) to preview a width from 25% to 100% of the available space. Use the slider or a preset and choose **Left**, **Center** or **Right**, then **Apply**. **Auto** restores the image's natural width up to the column width and keeps its alignment. Keyboard users can select the image and press Tab, then Enter, to open its menu.
+Changes apply to a single occurrence. Resizing keeps the original file and URL. In Markdown, the text in brackets is the alt text. Keep the adjacent comment with the image, for example `![Map](/api/assets/<id>)<!-- kh-image width=50% align=center caption=North trail -->`. Layout and caption are optional. The editor escapes punctuation in captions.
 
-The same menu lets you replace the image, edit its alt text or remove it from the note. Each change affects only that occurrence. Resizing keeps the original file and URL. In Markdown, keep the layout comment next to its image, as in `![Plan](/api/assets/<id>)<!-- kh-image width=50% align=center -->`.
+Select multiple files to upload them in order. If one fails, other files can still be added. Use **Retry** beside the filename for a temporary failure or **Choose another** for an unreadable file. Retry before leaving the editor or switching modes. If the insertion point has changed, choose a new position and insert again. **Cancel upload** cancels the pending selection.
 
-Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
+Use still PNG, JPEG or WebP images up to 24 megapixels. The browser tries to compress files over 4 MiB before sending them. If that fails, choose a smaller copy. The server accepts up to 4 MiB per upload, corrects orientation, limits the longer edge to 2,560 pixels, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 
-In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
+Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
 
 Markdown and ZIP downloads keep the links. Viewing the images still requires access to this Hub. Back up the image tables with the database. Removing a link or discarding a draft does not automatically free storage.
 

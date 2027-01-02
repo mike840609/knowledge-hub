@@ -1,0 +1,73 @@
+import { expect, test } from "./fixtures/test";
+import { openNote, png } from "./fixtures/image-actions";
+import { mySpacePaths, personalWorkspaceId } from "./fixtures/my-space";
+
+test("/image inserts at an inline command, is undoable, and cancelling a picker adds no image", async ({ page, baseURL }) => {
+  const { editor, images } = await openNote(page, baseURL!);
+  const last = editor.locator("p").last();
+  await last.click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" /image");
+  const row = page.getByRole("option", { name: /^Image/ });
+  await expect(row).toHaveAttribute("aria-selected", "true", { timeout: 3000 });
+  const opening = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  const picker = await opening;
+  expect(picker.isMultiple()).toBe(true);
+  await picker.setFiles({ name: "Lake.png", mimeType: "image/png", buffer: await png(128) });
+  await expect(last.locator('img[alt="Lake"]')).toHaveCount(1);
+  await expect(last).toHaveText("After");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(images).toHaveCount(2);
+  await expect(last).toHaveText("After");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("/圖片");
+  await expect(row).toBeVisible();
+  const cancel = page.waitForEvent("filechooser");
+  await row.click();
+  await (await cancel).setFiles([]);
+  await expect(row).toBeHidden();
+  await expect(editor).not.toContainText("/圖片");
+  await expect(images).toHaveCount(2);
+});
+
+test("cancelling an image picker removes even a paused command from the account draft", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  const personal = `/api/workspaces/${workspace}/personal`;
+  const draft = async () => (await (await page.request.get(personal + "?key=draft:new")).json());
+  const { value, version } = await draft();
+  if (value) expect((await page.request.put(personal, { data: { key: "draft:new", value: null, version } })).ok()).toBeTruthy();
+  await page.goto(mySpacePaths(workspace).newDocument + "?compose");
+  const editor = page.locator('main .ProseMirror[aria-label="Content"]');
+  await expect(editor).toBeEditable({ timeout: 15000 });
+  await editor.click();
+  await page.keyboard.insertText("Plan /image");
+  await expect(page.getByRole("option", { name: /^Image/ })).toBeVisible();
+  const read = async () => (await draft()).value?.markdown?.trim();
+  await expect.poll(read, { timeout: 8000 }).toBe("Plan /image");
+  const choosing = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (await choosing).setFiles([]);
+  await expect.poll(read, { timeout: 8000 }).toBe("Plan");
+  await page.reload();
+  await expect(editor).toHaveText("Plan", { timeout: 15000 });
+});
+
+test("the new-note composer offers Image on / and handles a full-width Chinese command", async ({ page }) => {
+  const workspace = await personalWorkspaceId(page);
+  await page.goto(mySpacePaths(workspace).newDocument + "?compose&title=Photos");
+  const editor = page.locator('main .ProseMirror[aria-label="Content"]');
+  await expect(editor).toBeEditable({ timeout: 15000 });
+  await editor.click();
+  await page.keyboard.insertText("／");
+  const row = page.getByRole("listbox", { name: "Block commands" }).getByRole("option", { name: /^Image/ });
+  await expect(row).toBeVisible({ timeout: 3000 });
+  await page.keyboard.insertText("圖片");
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  const opening = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (await opening).setFiles({ name: "Morning.png", mimeType: "image/png", buffer: await png(200) });
+  await expect(editor.locator('img[alt="Morning"]')).toHaveJSProperty("naturalWidth", 200);
+  await expect(editor).not.toContainText("圖片");
+});

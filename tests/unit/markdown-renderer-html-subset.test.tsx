@@ -20,6 +20,25 @@ describe("image layout comments", () => {
   const id = "0199f000-0000-7000-8000-000000000011";
   const image = "![Plan](/api/assets/" + id + ")";
 
+  it("renders caption text once below a shared image and keeps linked images free of buttons", () => {
+    const marker = "<!-- kh-image caption=照片 %3Cscript%3E%26%3C%2Fscript%3E -->";
+    const html = renderToStaticMarkup(<MarkdownBase markdown={image + marker} sharedImages={{ token: "read" }} />);
+    expect(html).toContain("/s/read/assets/" + id);
+    expect(html).toMatch(/<img [^>]*alt="Plan"[^>]*>.*<\/button>.*>照片 &lt;script&gt;&amp;&lt;\/script&gt;<\/span>/);
+    expect(html).not.toContain("<script");
+    const linked = render("[" + image + marker + "](/here)");
+    expect(linked).toContain('href="/here"');
+    expect(linked).toContain("data-kh-caption-text");
+    expect(linked).not.toContain("<button");
+  });
+
+  it.each(["%00", "x%0Aline", "%GG", "%EE", "x--y", "x%23<img>", 'x" onclick="y'])(
+    "does not interpret a malformed caption %s or apply its neighboring layout", value => {
+      const html = render(image + "<!-- kh-image width=50% align=right caption=" + value + " -->");
+      expect(html).not.toMatch(/data-kh-caption|width:50%|onclick=/);
+    },
+  );
+
   it("sizes the preview button and the linked image and keeps shared URLs", () => {
     const markdown = image + "<!-- kh-image width=75% align=right -->\n\n[![Map][pic]<!-- kh-image width=auto align=center -->](/plan)\n\n[pic]: /map.png";
     const html = renderToStaticMarkup(<MarkdownBase markdown={markdown} sharedImages={{ token: "share" }} />);

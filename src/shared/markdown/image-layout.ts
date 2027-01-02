@@ -29,11 +29,40 @@ export function imageLayoutStyle({ width, align }: ImageLayout) {
 const prefix = "<!-- kh-image ";
 const suffix = " -->";
 
-export const imageLayoutComment = (layout: ImageLayout) => prefix + imageLayoutValue(layout) + suffix;
+export function imageCaption(value: unknown) {
+  // HTML paste and the caption field must produce the same single line.
+  return typeof value === "string" ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim() : "";
+}
 
-export function imageLayoutAfter(node: Nodes | undefined) {
+// Keep words readable in source, including CJK. Escape ASCII punctuation
+// that can end an HTML comment or start Markdown, a wiki link or a table cell.
+function encodeCaption(text: string) {
+  return text.replace(/[^\w .,\u0080-\uffff]/g, ch => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
+}
+
+export function imageComment(layout: ImageLayout | null, caption: string) {
+  const fields = [];
+  if (layout) fields.push(imageLayoutValue(layout));
+  if (caption) fields.push("caption=" + encodeCaption(caption));
+  return fields.length ? prefix + fields.join(" ") + suffix : "";
+}
+
+export function imageMetadataAfter(node: Nodes | undefined) {
   if (node?.type !== "html" || !node.value.startsWith(prefix) || !node.value.endsWith(suffix)) return null;
-  return parseImageLayout(node.value.slice(prefix.length, -suffix.length));
+  const raw = node.value.slice(prefix.length, -suffix.length);
+  const match = /^(?:(width=\S+ align=\S+) )?caption=(.+)$/.exec(raw);
+  if (!match) {
+    const layout = parseImageLayout(raw);
+    return layout && { layout, caption: "" };
+  }
+  const layout = parseImageLayout(match[1]);
+  try {
+    const caption = imageCaption(decodeURIComponent(match[2]));
+    // Accept only the exact syntax we emit. Invalid fields invalidate the whole comment.
+    return imageComment(layout, caption) === node.value ? { layout, caption } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Keep the original destination and title. Only an immediately adjacent,
@@ -47,9 +76,13 @@ export function applyImageLayouts(tree: Root) {
       const child = children[i];
       if (child.type === "image" || child.type === "imageReference") {
         const next = children[i + 1];
-        const layout = imageLayoutAfter(next);
-        if (layout) {
-          child.data = { ...child.data, hProperties: { ...child.data?.hProperties, "data-kh-layout": imageLayoutValue(layout) } };
+        const metadata = imageMetadataAfter(next);
+        if (metadata) {
+          const { layout, caption } = metadata;
+          const hProperties = { ...child.data?.hProperties };
+          if (layout) hProperties["data-kh-layout"] = imageLayoutValue(layout);
+          if (caption) hProperties["data-kh-caption"] = caption;
+          child.data = { ...child.data, hProperties };
           if (child.position && next.position) child.position.end = next.position.end;
           i++;
         }

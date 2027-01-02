@@ -14,7 +14,8 @@ import type { TransferHost } from "./block-transfer";
 import { blockGutter } from "./block-gutter";
 import { mobileFormatBar } from "./mobile-format-bar";
 import { tableActions } from "./table-actions";
-import { imageActions, ImageActions, type ImageTarget, type ReplaceImage } from "./image-actions";
+import { ImageActions, type ReplaceImage } from "./image-actions";
+import { imageActions, type ImageEdit, type ImageTarget } from "./image-target";
 import { slashCommands } from "./slash-commands";
 import { atMentionSuggest } from "./at-mention-suggest";
 import { emojiSuggest } from "./emoji-suggest";
@@ -86,6 +87,7 @@ export type RenderedEditorProps = {
   onFail: () => void;
   onUserEdit: () => void;
   onImageRejected?: () => void;
+  onInsertImage?: () => void;
   onReplaceImage?: ReplaceImage;
   onMarkdown?: (markdown: string) => void;
   /** Where a failure of something the editor does beside editing is said (a page `[[` offered to create). Without it, nothing is. */
@@ -114,6 +116,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [finder, setFinder] = useState<FindController | null>(null);
   const [image, setImage] = useState<ImageTarget | null>(null);
+  const [imageEdit, setImageEdit] = useState<ImageEdit | null>(null);
   const latest = useRef(props);
   latest.current = props;
 
@@ -161,7 +164,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       createPage: async (title) => { await governanceRequest(`/api/workspaces/${latest.current.workspaceId}/documents`, "POST", { title, markdown: "" }); },
       onCreateFailed: (title) => latest.current.onNotice?.(`Couldn't create the document "${title}". The link is kept.`),
     });
-    const slash = slashCommands();
+    const slash = slashCommands(() => latest.current.onInsertImage);
     const gutter = blockGutter({
       available: (view, pos) => {
         const markdown = latest.current.reviewMarkdown;
@@ -356,7 +359,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onImageRejected: () => latest.current.onImageRejected?.(),
       onMarkdown: latest.current.onMarkdown ? markdown => latest.current.onMarkdown?.(markdown) : undefined,
       allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
-      extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox(), imageActions(setImage)],
+      extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox(), imageActions(setImage, edit => { if (latest.current.onReplaceImage) setImageEdit(edit); })],
       configure: (ctx) => {
         toolbar.configure(ctx);
         suggest.configure(ctx);
@@ -480,7 +483,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
 
   return <><div ref={containerRef} onClick={followLinkOnModifierClick} />
     {props.editable && props.onReplaceImage && (
-      <ImageActions target={image} onReplace={props.onReplaceImage} onTargetChange={setImage} />
+      <ImageActions target={image} onReplace={props.onReplaceImage} onTargetChange={setImage} editing={imageEdit} setEditing={setImageEdit} />
     )}
     {wikiViews.map(({ key, dom, raw }) => {
     const parts = parseWikiLinkParts(raw.slice(2, -2));

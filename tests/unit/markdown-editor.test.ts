@@ -171,6 +171,62 @@ describe("parsedIntact", () => {
 describe("per-image layout", () => {
   const layout = "<!-- kh-image width=60% align=center -->";
 
+  it("keeps captions independent of layout, alt, title and links in source and both clipboards", async () => {
+    const first = '![Plan](/a.png "April")<!-- kh-image width=60% align=center caption=北側 %7C 範例 -->';
+    const next = "![Other](/a.png)<!-- kh-image caption=圖二 -->";
+    const markdown = "[" + first + "](/plan)" + next + "\n";
+    const { root, editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    expect(Array.from(root.querySelectorAll("[data-kh-caption-text]"), el => el.textContent)).toEqual(["北側 | 範例", "圖二"]);
+    const reader = document.createElement("div");
+    reader.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
+    for (const html of [copy(editor), reader]) {
+      expect(pastedImages(editor, html).map(n => n.attrs)).toEqual([
+        { src: "/a.png", alt: "Plan", title: "April", layout: "width=60% align=center", caption: "北側 | 範例" },
+        { src: "/a.png", alt: "Other", title: "", layout: "", caption: "圖二" },
+      ]);
+      expect(ProseDOMParser.fromSchema(view.state.schema).parse(html).textContent).toBe("");
+    }
+    expect(editor.getMarkdown()).toBe(markdown);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 3)));
+    expect(editor.sourceOffset(markdown)).toBe(markdown.trimEnd().length);
+  });
+
+  it("preserves layout and a single-line caption when pasted HTML contains Unicode separators", async () => {
+    const { editor } = await open("Text");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const html = document.createElement("div");
+    const img = html.appendChild(document.createElement("img"));
+    img.setAttribute("src", "/a.png");
+    img.dataset.khLayout = "width=50% align=right";
+    img.dataset.khCaption = "North\u2028West\u2029Point";
+    const slice = ProseDOMParser.fromSchema(view.state.schema).parseSlice(html);
+    view.dispatch(view.state.tr.replaceSelection(slice));
+    const reopened = await open(editor.getMarkdown());
+    const photo = reopened.root.querySelector("img[data-kh-src]")!;
+    expect(photo.getAttribute("data-kh-layout")).toBe("width=50% align=right");
+    expect(photo.getAttribute("data-kh-caption")).toBe("North West Point");
+    expect(reopened.root.querySelector("[data-kh-caption-text]")?.textContent).toBe("North West Point");
+  });
+
+  it("serializes a caption as inert text, even in a table with a reference image", async () => {
+    const { editor } = await open("| Photo |\n| - |\n| ![A][pic]<!-- kh-image caption=Old --> |\n\n[pic]: /a.png\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const caption = '🚲 --> [[Fake]] <img src=x> | 100% "new"';
+    const tr = view.state.tr;
+    view.state.doc.descendants((node, pos) => {
+      if (node.type.name === "image") tr.setNodeAttribute(pos, "caption", caption);
+    });
+    view.dispatch(tr);
+    const saved = editor.getMarkdown();
+    expect(saved).not.toMatch(/\[\[Fake\]\]|<img|--> .*-->/);
+    expect(extractDocumentLinks(saved)).toEqual([]);
+    const reopened = await open(saved);
+    expect(reopened.root.querySelectorAll("td")).toHaveLength(1);
+    expect(reopened.root.querySelector("[data-kh-caption-text]")?.textContent).toBe(caption);
+    expect(reopened.editor.getMarkdown()).toBe(saved);
+  });
+
   it("preserves the image, layout, surrounding link and wiki links across edits and clipboard", async () => {
     const first = '![Plan](/a.png "April")' + layout;
     const markdown = "Notes [[Guide]]\n\n[" + first + "](/plan)\n\n![Small](/a.png)\n";
@@ -226,8 +282,8 @@ describe("per-image layout", () => {
     const holder = document.createElement("div");
     holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown }));
     expect(pastedImages(editor, holder).map(image => image.attrs)).toEqual([
-      { src, alt: "Plan", title: "April", layout: "width=60% align=center" },
-      { src, alt: "Map", title: "", layout: "width=60% align=center" },
+      { src, alt: "Plan", title: "April", layout: "width=60% align=center", caption: "" },
+      { src, alt: "Map", title: "", layout: "width=60% align=center", caption: "" },
     ]);
     holder.innerHTML = renderToStaticMarkup(createElement(MarkdownBase, { markdown, sharedImages: { token: "shared" } }));
     expect(pastedImages(editor, holder)).toEqual([]);
@@ -308,7 +364,7 @@ describe("images follow the reader's policy", () => {
     const holder = document.createElement("div");
     holder.innerHTML = '<p><img src="/plain.png" alt="a"></p>';
     const [image] = pastedImages(editor, holder);
-    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "" });
+    expect(image.attrs).toEqual({ src: "/plain.png", alt: "a", title: "a", layout: "", caption: "" });
   });
 
   it("keeps surrounding text when pasted HTML includes grant URLs and embedded images", async () => {
@@ -906,8 +962,181 @@ describe("incremental autosave snapshots", () => {
   });
 });
 
+describe("dragging an image in the rendered note", () => {
+  const photo = '[![One](/a.png "May")<!-- kh-image width=50% align=center caption=North -->](/map)';
+  const other = "![Two](/a.png)";
+  const markdown = photo + "\n\nBetween\n\n" + other + "\n";
+
+  it("moves one standalone photo and link after another without leaving an empty paragraph", async () => {
+    const { root, editor } = await open(markdown);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const source = root.querySelector("img[alt=One]")!;
+    const end = view.state.doc.content.size - 1;
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: end, inside: end - 1 });
+    const move = editor.prepareImageMove(source);
+    expect(move?.drop({ left: 1, top: 1 }, false)).toBe(true);
+    expect(editor.getMarkdown()).toBe("Between\n\n" + other + "\n\n" + photo + "\n");
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).toBe(markdown);
+  });
+
+  const block = "<!-- kh-block-00000000-0000-0000-0000-000000000001 -->";
+  const anotherBlock = "<!-- kh-block-00000000-0000-0000-0000-000000000002 -->";
+
+  it.each(["LeftRight", ""])("keeps an image block's copied link in an unlinked destination %j and on undo", async text => {
+    const original = block + "\n\n" + photo + (text ? "\n\n" + text : "") + "\n";
+    const { root, editor } = await open(original);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    if (!text) view.dispatch(view.state.tr.insert(view.state.doc.content.size, view.state.schema.nodes.paragraph.create()));
+    const pos = view.state.doc.firstChild!.nodeSize + 1 + (text ? 4 : 0);
+    vi.spyOn(view, "posAtCoords").mockReturnValue({ pos, inside: -1 });
+    const move = editor.prepareImageMove(root.querySelector("img[alt=One]")!)!;
+    expect(move.drop({ left: 10, top: 10 }, false)).toBe(true);
+    const result = editor.getMarkdown();
+    expect(result.trim()).toBe(block + "\n\n" + text.slice(0, 4) + photo + text.slice(4));
+    const reopened = await open(result);
+    expect(reopened.root.querySelector("p[id^=kh-block-] img[alt=One]")).not.toBeNull();
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown().trim()).toBe(original.trim());
+  });
+
+  it("refuses to merge two block links, but can move their paragraphs past each other", async () => {
+    const original = block + "\n\n" + photo + "\n\n" + anotherBlock + "\n\nText\n";
+    const { root, editor } = await open(original);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const end = view.state.doc.content.size - 1;
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 10, right: 10, top: 10, bottom: 32 });
+    const hit = vi.spyOn(view, "posAtCoords").mockReturnValue({ pos: end - 2, inside: -1 });
+    const move = editor.prepareImageMove(root.querySelector("img[alt=One]")!)!;
+    const point = { left: 10, top: 10 };
+    expect(move.line(point, false)).toBeNull();
+    expect(move.drop(point, false)).toBe(false);
+    expect(editor.getMarkdown()).toBe(original);
+    hit.mockReturnValue({ pos: end, inside: -1 });
+    expect(move.drop(point, false)).toBe(true);
+    expect(editor.getMarkdown()).toBe(anotherBlock + "\n\nText\n\n" + block + "\n\n" + photo + "\n");
+  });
+
+  it.each(["**", "*", "~~"])("protects %s around a moved photo from becoming literal text on reload", async delimiter => {
+    const image = "![One](/one.png)<!-- kh-image caption=North -->";
+    const original = delimiter + "Photo: " + image + delimiter + "\n\nLeft Right!\n";
+    const { root, editor } = await open(original);
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const from = view.state.doc.firstChild!.nodeSize + 1;
+    vi.spyOn(view, "coordsAtPos").mockReturnValue({ left: 10, right: 10, top: 10, bottom: 32 });
+    const hit = vi.spyOn(view, "posAtCoords");
+    const move = editor.prepareImageMove(root.querySelector("img[alt=One]")!)!;
+    const point = { left: 10, top: 10 };
+    for (const offset of [4, 5]) {
+      hit.mockReturnValue({ pos: from + offset, inside: -1 });
+      expect(move.line(point, false)).toBeNull();
+      expect(move.drop(point, false)).toBe(false);
+      expect(editor.getMarkdown()).toBe(original);
+    }
+    // After punctuation at the end of a paragraph, a formatted image can still be moved with its marks.
+    hit.mockReturnValue({ pos: from + 11, inside: -1 });
+    expect(move.drop(point, false)).toBe(true);
+    const result = editor.getMarkdown();
+    const reopened = await open(result);
+    const last = reopened.editor.action(ctx => ctx.get(editorViewCtx).state.doc.lastChild!);
+    expect(last.textContent).toBe("Left Right!");
+    expect(last.lastChild!.marks[0]?.type.name).toBe(
+      delimiter === "**" ? "strong" : delimiter === "*" ? "emphasis" : "strike_through",
+    );
+    expect(reopened.root.querySelector("img[alt=One]")?.getAttribute("data-kh-caption")).toBe("North");
+  });
+
+  it("can move an inline image into text in either direction and preserves the original on copy", async () => {
+    const { editor, root } = await open("a" + other + "bc\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const hit = vi.spyOn(view, "posAtCoords");
+    function drop(pos: number, copy = false) {
+      hit.mockReturnValue({ pos, inside: 0 });
+      const move = editor.prepareImageMove(root.querySelector("img[data-kh-src]")!);
+      expect(move?.drop({ left: 10, top: 10 }, copy)).toBe(true);
+    }
+    drop(4);
+    expect(editor.getMarkdown()).toBe("ab" + other + "c\n");
+    drop(1);
+    expect(editor.getMarkdown()).toBe(other + "abc\n");
+    drop(5, true);
+    expect(editor.getMarkdown()).toBe(other + "abc" + other + "\n");
+  });
+
+  it("leaves the document alone if the target is the source, inside code or obsolete", async () => {
+    const { editor, root, calls } = await open("a" + other + "bc\n\n~~~\ncode\n~~~\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    const hit = vi.spyOn(view, "posAtCoords");
+    const img = root.querySelector("img")!;
+    for (const pos of [2, 3, 8]) {
+      hit.mockReturnValue({ pos, inside: 0 });
+      const move = editor.prepareImageMove(img)!;
+      expect(move.line({ left: 10, top: 10 }, false)).toBeNull();
+      expect(move.drop({ left: 10, top: 10 }, false)).toBe(false);
+    }
+    expect(calls.edits).toBe(0);
+    const move = editor.prepareImageMove(img)!;
+    hit.mockReturnValue({ pos: 1, inside: 0 });
+    type(editor, "prefix ");
+    expect(move.drop({ left: 10, top: 10 }, false)).toBe(false);
+    expect(editor.getMarkdown()).toContain("prefix a" + other + "bc");
+  });
+});
+
 describe("asynchronous image insertion", () => {
   const image = { url: "/api/assets/0199f000-0000-7000-8000-000000000011", alt: "Overview" };
+  it("rejects a retry before upload when its paragraph was changed into code", async () => {
+    const { editor } = await open("Before After\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 8)));
+    const insert = editor.prepareImageInsertion()!;
+    expect(insert.valid()).toBe(true);
+    view.dispatch(view.state.tr.setBlockType(1, 1, view.state.schema.nodes.code_block));
+    expect(insert.valid()).toBe(false);
+    expect(insert([image])).toBe(false);
+  });
+
+  it("inserts retries at the original ordinal after edits before an uploaded subset", async () => {
+    const { editor } = await open("End\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const live = new AbortController();
+    const insert = editor.prepareImageInsertion(undefined, live.signal)!;
+    const third = { ...image, alt: "Third" };
+    expect(insert([image, third])).toBe(true);
+    type(editor, "Before ");
+    expect(insert([{ ...image, alt: "Middle" }], 1)).toBe(true);
+    expect(insert([{ ...image, alt: "First" }], 0)).toBe(true);
+    expect(editor.getMarkdown()).toBe("Before " + ["First", "Overview", "Middle", "Third"].map(name => `![${name}](${image.url})`).join("") + "End\n");
+    expect(undo(view.state, view.dispatch)).toBe(true);
+    expect(editor.getMarkdown()).not.toContain("First");
+    expect(editor.getMarkdown()).toContain("Middle");
+    live.abort();
+    expect(insert([image], 1)).toBe(false);
+  });
+
+  it("invalidates a retry after an occurrence was removed and keeps independent batches separate", async () => {
+    const { editor } = await open("End\n");
+    const view = editor.action(ctx => ctx.get(editorViewCtx));
+    view.setProps({ handleScrollToSelection: () => true });
+    const live = new AbortController();
+    const first = editor.prepareImageInsertion(undefined, live.signal)!;
+    expect(first([image, image])).toBe(true);
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 6)));
+    const next = editor.prepareImageInsertion(undefined, live.signal)!;
+    view.dispatch(view.state.tr.delete(1, 2));
+    expect(first([image], 1)).toBe(false);
+    expect(next([{ ...image, alt: "Next" }])).toBe(true);
+    expect(editor.getMarkdown()).toBe(`![Overview](${image.url})End![Next](${image.url})\n`);
+    live.abort();
+  });
+
   it("refuses a drop without a valid hit instead of using a previous selection", async () => {
     const { editor } = await open("Before\n");
     const view = editor.action(ctx => ctx.get(editorViewCtx));

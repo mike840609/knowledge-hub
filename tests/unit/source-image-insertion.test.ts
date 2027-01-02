@@ -312,15 +312,103 @@ it.each([
   expect(change).toHaveBeenCalledWith(where === "before" ? picture + original : original + picture);
 });
 
-it("keeps the old layout attached when dropping on an image boundary or its comment", () => {
-  const old = "![Old](/old.png)";
-  const original = old + "<!-- kh-image width=50% align=center -->";
-  expect(imageContext(original)).toEqual([{ start: 0, end: original.length, imageEnd: old.length, image: true }]);
-  for (const offset of [old.length, old.length + 8, original.length - 1]) {
-    const { change, finish } = begin(original, offset);
-    expect(finish()).toBe(true);
-    expect(change).toHaveBeenCalledWith(original + picture);
-  }
+it.each(["width=50% align=center", "caption=Figure 1", "width=50% align=center caption=圖一"])(
+  "keeps %s attached when dropping on an image boundary or its comment", metadata => {
+    const old = "![Old](/old.png)";
+    const original = old + "<!-- kh-image " + metadata + " -->";
+    expect(imageContext(original)).toEqual([{ start: 0, end: original.length, imageEnd: old.length, image: true }]);
+    for (const offset of [old.length, old.length + 8, original.length - 1]) {
+      const { change, finish } = begin(original, offset);
+      expect(finish()).toBe(true);
+      expect(change).toHaveBeenCalledWith(original + picture);
+    }
+  },
+);
+
+it("inserts a retry between successes in Markdown, following edits before the batch and rejecting intervening changes", () => {
+  const field = sourceField();
+  field.value = "Left Right";
+  field.setSelectionRange(5, 5);
+  const change = vi.fn();
+  const controller = new AbortController();
+  const insert = prepareSourceInsertion(field, change, controller.signal)!;
+  expect(insert([image, image])).toBe(true);
+  field.setSelectionRange(0, 0);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText("Prefix ", 0, 0, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert([{ ...image, alt: "Middle" }], 1)).toBe(true);
+  expect(change).toHaveBeenLastCalledWith(`Prefix Left ${picture}![Middle](${image.url})${picture}Right`);
+  field.value = field.value.replace("Middle", "Replacement");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert([image], 0)).toBe(false);
+  expect(change).toHaveBeenCalledTimes(2);
+  controller.abort();
+});
+
+it("refuses to retry before a request if an open code fence now covers the insertion point", () => {
+  const { field, insert, finish } = begin("Before After", 7);
+  field.setSelectionRange(0, 0);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText("~~~\n", 0, 0, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert.valid()).toBe(false);
+  expect(finish()).toBe(false);
+});
+
+it.each(["delete", "replace", "before", "after"])("tracks the exact source occurrence next to a duplicate (%s)", edit => {
+  const { field, insert } = begin("Start " + picture + "End", 6);
+  expect(insert([image])).toBe(true);
+  const from = edit === "after" ? 6 + picture.length : 6;
+  const outside = edit === "before" || edit === "after";
+  const to = outside ? from : from + picture.length;
+  const replacement = edit === "delete" ? "" : edit === "replace" ? picture + "new " : "word ";
+  field.setSelectionRange(from, to);
+  field.dispatchEvent(new InputEvent("beforeinput"));
+  field.setRangeText(replacement, from, to, "end");
+  field.dispatchEvent(new InputEvent("input"));
+  const unchanged = field.value;
+  expect(insert.valid()).toBe(outside);
+  expect(insert([{ ...image, alt: "Retry" }], 1)).toBe(outside);
+  if (!outside) expect(field.value).toBe(unchanged);
+  else expect(field.value).toBe("Start " + (edit === "before" ? replacement : "") + picture +
+    `![Retry](${image.url})` + (edit === "after" ? replacement : "") + picture + "End");
+});
+
+it("refuses a retry lost among duplicates when a deletion has no beforeinput", () => {
+  const { field, insert } = begin("Start " + picture + "End", 6);
+  expect(insert([image])).toBe(true);
+  field.value = "Start " + picture + "End";
+  field.dispatchEvent(new InputEvent("input"));
+  expect(insert.valid()).toBe(false);
+});
+
+it("refuses to reuse another batch's identical image inserted among earlier successes", () => {
+  const { field, insert } = begin("Start End", 6);
+  expect(insert([image, image])).toBe(true);
+  field.setSelectionRange(6 + picture.length, 6 + picture.length);
+  const controller = new AbortController();
+  const another = prepareSourceInsertion(field, vi.fn(), controller.signal)!;
+  expect(another([image])).toBe(true);
+  expect(insert.valid()).toBe(false);
+  controller.abort();
+});
+
+it.each(["before", "after"])("keeps an earlier retry valid when another batch inserts %s it", side => {
+  const { field, controller, insert } = begin("Left Right", 5);
+  expect(insert([image])).toBe(true);
+  const at = side === "before" ? 0 : field.value.length;
+  field.setSelectionRange(at, at);
+  const another = new AbortController();
+  const next = prepareSourceInsertion(field, vi.fn(), another.signal)!;
+  expect(next([{ ...image, alt: "Other" }])).toBe(true);
+  another.abort();
+  expect(insert.valid()).toBe(true);
+  expect(insert([{ ...image, alt: "Retry" }], 0)).toBe(true);
+  const expected = `Left ![Retry](${image.url})${picture}Right`;
+  const other = `![Other](${image.url})`;
+  expect(field.value).toBe(side === "before" ? other + expected : expected + other);
+  controller.abort();
 });
 
 it("preserves edits on either side, keeps new typing after the anchor and never replaces selected text", () => {

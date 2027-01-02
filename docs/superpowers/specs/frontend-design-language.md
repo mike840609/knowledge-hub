@@ -638,12 +638,26 @@ keeps that link and is not a button — one destination per image. A blocked or
 missing image is the placeholder it was, and opens nothing. No token was added;
 the dialog sits at `z-[90]`/`z-[100]`, above the page's other layers.
 
-In an editable note, hover or select an image to show two side grips and
-**Image actions**. Only the grips capture a resize gesture. Keep the browser's
-context menu on the image. The **Size and alignment** panel offers equivalent
-single-tap and keyboard controls. A percentage refers to the surrounding
-content column. The reader applies it to the thumbnail and keeps full-size
-zoom independent (see [image layout](2027-01-01-image-layout-design.md)).
+In an editable note, hover, tap or select an image to reveal two side grips
+and one toolbar. The toolbar offers left, center, right, enlarge and **Image
+actions**. Set it inside the top right corner when there is space above
+the grips. Otherwise place it just outside the photo, within the visible
+pane. Tab from a selected image focuses **Image actions**. Left and right
+arrows move between the controls. Escape returns to the article.
+
+Only the grips capture a resize gesture. The **Size and alignment** panel
+offers equivalent tap and keyboard controls. Width is relative to the
+surrounding content column. The reader applies the width to the thumbnail.
+Double-clicking in the editor opens the reader's full-size preview. Keep
+the native context menu on the image. Dragging a photo or adding a file
+shows the same insertion line at the block edge or caret in text.
+
+Place an optional plain text caption immediately below the picture, centered,
+in `text-caption` and `text-muted`. Keep the caption out of the preview button
+and the alt text. Edit from **Image actions** or by clicking the caption.
+The input, save and cancel controls appear at its position. Preserve entered
+text if another revision replaces the target. See [image layout](2027-01-01-image-layout-design.md)
+and the [note image workflow](2027-01-01-note-image-workflow-design.md).
 
 A table is shown whole, in the reader and in the editor alike (`.kh-markdown-table`).
 It never scrolls up and down in a box of its own: a reader sees every row without

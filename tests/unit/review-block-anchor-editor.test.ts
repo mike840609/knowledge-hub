@@ -4,7 +4,7 @@ import { editorViewCtx } from "@milkdown/kit/core";
 import { TextSelection } from "@milkdown/kit/prose/state";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
 import { editorReviewPathsPlugin, updateEditorReviewPaths } from "@/components/knowledge/editor/review-paths";
-import { readReviewSelection, reviewAnchorRange, reviewBlockAnchor, selectionAnchorInBlock } from "@/components/knowledge/review-selection";
+import { readReviewRange, readReviewSelection, reviewAnchorRange, reviewBlockAnchor, selectionAnchorInBlock } from "@/components/knowledge/review-selection";
 
 const opened: MarkdownEditor[] = [];
 afterEach(async () => {
@@ -55,6 +55,31 @@ async function rendered(markdown: string) {
   opened.push(editor);
   return editor.action(ctx => ctx.get(editorViewCtx));
 }
+
+test("an image caption keeps the adjacent text and existing highlight targets in the real editor", async () => {
+  const original = "Before ![photo](/photo.jpg) after\n";
+  const captioned = original.replace(") after", ")<!-- kh-image caption=North --> after");
+  const before = await rendered(original);
+  const after = await rendered(captioned);
+  expect(updateEditorReviewPaths(before, original)).toBe(true);
+  expect(updateEditorReviewPaths(after, captioned)).toBe(true);
+  expect(after.dom.querySelector("[data-kh-caption-text]")?.textContent).toBe("North");
+  for (const word of ["Before", "after"]) {
+    function anchor(root: HTMLElement, markdown: string) {
+      const paragraph = root.querySelector("p")!;
+      const text = (word === "Before" ? paragraph.firstChild : paragraph.lastChild) as Text;
+      const start = text.data.indexOf(word);
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + word.length);
+      return readReviewRange(root, markdown, range).anchor;
+    }
+    const saved = anchor(before.dom, original)!;
+    expect(saved.exact).toBe(word);
+    expect(anchor(after.dom, captioned)).toEqual(saved);
+    expect(reviewAnchorRange(after.dom, captioned, saved)?.toString()).toBe(word);
+  }
+});
 
 test("the real editor stamps around a footnote reference, and its paragraph takes a comment", async () => {
   const markdown = "Safe\n\nA note[^1] here.\n\nSafe\n\n[^1]: The note.\n";

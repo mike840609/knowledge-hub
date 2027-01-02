@@ -14,7 +14,7 @@ import { headingSlug } from "@/shared/markdown/heading-slug";
 import { remarkHeadingIds } from "@/shared/markdown/remark-heading-ids";
 import { remarkKnownHtml } from "@/shared/markdown/remark-known-html";
 import { remarkReviewPaths } from "@/shared/markdown/remark-review-paths";
-import { parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { imageCaption, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { markdownOpensWithHeading } from "@/lib/markdown-title";
 import { imageSource, type SharedImages } from "@/lib/note-images";
@@ -330,7 +330,8 @@ export function MarkdownBase({
           // link is explicit user action, <img> fetches automatically.
           img: ({ src, alt, title, node }: ComponentProps<"img"> & ExtraProps) => (
             <MarkdownImage src={!fragmentLinksOnly && typeof src === "string" ? imageSource(src, sharedImages) : undefined}
-              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])} />
+              alt={alt} title={title} layout={parseImageLayout(node?.properties["data-kh-layout"])}
+              caption={imageCaption(node?.properties["data-kh-caption"])} />
           ),
           // GFM's task checkbox is disabled server-side and replaced by a real button when the
           // editor hydrates. Before that it is still an input a screen reader meets, so name it.

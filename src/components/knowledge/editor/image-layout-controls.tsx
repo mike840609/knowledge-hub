@@ -27,7 +27,8 @@ function bounded(value: number) {
 
 // ProseMirror owns the image. Keep transient layout out of the document,
 // undo stack and autosave. Restore only the properties we previewed.
-function preview(element: HTMLImageElement) {
+function preview(image: HTMLImageElement) {
+  const element = image.closest<HTMLElement>("[data-kh-figure]") ?? image;
   const { display, width, marginLeft, marginRight } = element.style;
   return {
     show: (layout: ImageLayout) => {
@@ -116,7 +117,7 @@ export function ImageResizeGrips({ element, initial, onApply }: LayoutProps) {
   </div>;
 }
 
-const alignments = [
+export const alignments = [
   { align: "left", label: "Left", Icon: AlignLeft },
   { align: "center", label: "Center", Icon: AlignCenter },
   { align: "right", label: "Right", Icon: AlignRight },

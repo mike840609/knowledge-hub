@@ -495,6 +495,13 @@ export function DocumentComposer({
     return adopt(editor.getMarkdown());
   }
 
+  function chooseImageFromCommand() {
+    // Open under the same user gesture. Removing the command skips undo
+    // history and Milkdown's draft listener, even when the picker is cancelled.
+    images.choose?.();
+    flush();
+  }
+
   // `openedWith` is what the editor shows. If `markdown` moved on while it was
   // loading, the effect above sees the difference and brings it up to date.
   function handleEditorReady(editor: MarkdownEditor, openedWith: string) {
@@ -848,6 +855,7 @@ export function DocumentComposer({
                 onUserEdit={handleUserEdit}
                 onNotice={(message) => showToast({ message, tone: "danger" })}
                 onImageRejected={images.onImageRejected}
+                onInsertImage={images.choose && chooseImageFromCommand}
                 onReplaceImage={images.replace}
                 onMarkdown={handleEditorMarkdown}
                 renderCode={renderCode}

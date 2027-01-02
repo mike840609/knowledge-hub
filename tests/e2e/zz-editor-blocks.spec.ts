@@ -475,7 +475,12 @@ test.describe("blocks in the rendered editor", () => {
     const short = Math.floor(lineAt.y + lineAt.height + 12 + natural - 48);
     await page.setViewportSize({ width: 1440, height: short });
     // Read in one go in the page, so the resize cannot land between reads; on failure the boxes are the message.
-    const columns = list.locator(".kh-slash-columns");
+    // Editor updates replace the grid. Resolve it and read its scroll position
+    // inside the same evaluation on the persistent listbox.
+    const columnScroll = () => list.evaluate(element => {
+      const area = element.querySelector(".kh-slash-columns")!;
+      return { top: area.scrollTop, overflow: area.scrollHeight > area.clientHeight };
+    });
     await expect.poll(() => list.evaluate((element, [lineTop, lineBottom, height]) => {
       const box = element.getBoundingClientRect();
       const area = element.querySelector(".kh-slash-columns")!;
@@ -485,7 +490,7 @@ test.describe("blocks in the rendered editor", () => {
     }, [lineAt.y, lineAt.y + lineAt.height, short])).toBe("cut, clear of the line");
     // Only the columns scroll; the footer stays under them.
     await expect(list.locator(".kh-slash-footer")).toBeInViewport();
-    // The last row of the tallest column, scrolled to by the keys, is in sight above the footer, and stays there:
+    // The bottom rows of the tallest column stay in view above the footer as the keys scroll to them:
     // the list's own scrolling does not place it again.
     const selected = list.locator('[role="option"][aria-selected="true"]');
     await page.keyboard.press("ArrowRight");
@@ -503,16 +508,28 @@ test.describe("blocks in the rendered editor", () => {
     await page.waitForTimeout(200);
     expect(await inSight()).toBe("in sight");
     // A row already in sight is not scrolled to: ArrowUp from Diagram leaves the columns where they were.
-    const scrolledAtDiagram = await columns.evaluate((element) => element.scrollTop);
+    const scrolledAtDiagram = (await columnScroll()).top;
+    expect(scrolledAtDiagram).toBeGreaterThan(0);
     await page.keyboard.press("ArrowUp");
-    await expect(selected).not.toHaveText(/^Diagram/);
-    expect(await columns.evaluate((element) => element.scrollTop)).toBe(scrolledAtDiagram);
+    await expect(selected).toHaveText(/^Callout/);
+    expect((await columnScroll()).top).toBe(scrolledAtDiagram);
     await page.keyboard.press("ArrowDown");
     await expect(selected).toHaveText(/^Diagram/);
+
+    // Image follows Diagram when uploads are available. It needs one more
+    // row of room, and moving back to Diagram should keep that position.
+    await page.keyboard.press("ArrowDown");
+    await expect(selected).toHaveText(/^Image/);
+    await expect.poll(inSight).toBe("in sight");
+    const scrolledAtImage = (await columnScroll()).top;
+    expect(scrolledAtImage).toBeGreaterThan(scrolledAtDiagram);
+    await page.keyboard.press("ArrowUp");
+    await expect(selected).toHaveText(/^Diagram/);
+    expect((await columnScroll()).top).toBe(scrolledAtImage);
     await page.keyboard.press("ArrowLeft");
     for (let step = 0; step < 7; step++) await page.keyboard.press("ArrowUp");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await expect.poll(() => columns.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(false);
+    await expect.poll(columnScroll).toEqual({ top: 0, overflow: false });
 
     // The columns are the single list wrapped: Basic blocks and Lists, Blocks, Links and Actions.
     await expect(selected).toHaveText(/^Text/);

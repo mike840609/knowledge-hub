@@ -6,7 +6,6 @@ import { history } from "@milkdown/kit/plugin/history";
 import { listener, listenerCtx } from "@milkdown/kit/plugin/listener";
 import { commonmark, blockquoteSchema, codeBlockSchema, hardbreakFilterNodes, imageSchema, inlineCodeSchema, paragraphSchema, syncHeadingIdPlugin } from "@milkdown/kit/preset/commonmark";
 import { extendListItemSchemaForTask, gfm, tableSchema, wrapInTaskListInputRule } from "@milkdown/kit/preset/gfm";
-import { closeHistory } from "@milkdown/kit/prose/history";
 import { Plugin, Selection, TextSelection } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import type { Image } from "mdast";
@@ -32,11 +31,12 @@ import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
-import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { imageCaption, imageComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, InsertImages } from "@/lib/note-images";
-import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
+import { prepareImageMove } from "./move-image";
+import { imageDropLine, trackImageInsertions } from "./image-insertion";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
 /** The editor could not make a document of this Markdown; the caller should fall back to the source. */
@@ -70,14 +70,20 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
   if (!toDOM) return spec;
   return {
     ...spec,
-    attrs: { ...spec.attrs, layout: { default: "", validate: "string" } },
+    attrs: {
+      ...spec.attrs,
+      layout: { default: "", validate: "string" },
+      caption: { default: "", validate: "string" },
+    },
     parseMarkdown: {
       ...spec.parseMarkdown,
       runner: (state, node, type) => {
-        const layout = parseImageLayout((node.data as Image["data"])?.hProperties?.["data-kh-layout"]);
+        const properties = (node.data as Image["data"])?.hProperties;
+        const layout = parseImageLayout(properties?.["data-kh-layout"]);
         state.addNode(type, {
           src: node.url, alt: node.alt, title: node.title,
           layout: layout ? imageLayoutValue(layout) : "",
+          caption: imageCaption(properties?.["data-kh-caption"]),
         });
       },
     },
@@ -85,11 +91,13 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
       ...spec.toMarkdown,
       runner: (state, node) => {
         spec.toMarkdown.runner(state, node);
-        const layout = parseImageLayout(node.attrs.layout);
-        if (layout) state.addNode("html", undefined, imageLayoutComment(layout));
+        const comment = imageComment(parseImageLayout(node.attrs.layout), imageCaption(node.attrs.caption));
+        if (comment) state.addNode("html", undefined, comment);
       },
     },
     parseDOM: [
+      // The clipboard carries the caption on the img. Do not also paste its visible copy as a paragraph.
+      { tag: "span[data-kh-figure] > span[data-kh-caption-text]", ignore: true },
       {
         tag: "img[src]",
         getAttrs: (dom) => {
@@ -100,7 +108,10 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
           }
           const alt = dom.getAttribute("alt") || "";
           const layout = parseImageLayout(dom.getAttribute("data-kh-layout"));
-          return { src, alt, title: dom.getAttribute("title") ?? alt, layout: layout ? imageLayoutValue(layout) : "" };
+          return {
+            src, alt, title: dom.getAttribute("title") ?? alt, layout: layout ? imageLayoutValue(layout) : "",
+            caption: imageCaption(dom.getAttribute("data-kh-caption")),
+          };
         },
       },
     ],
@@ -108,13 +119,18 @@ const safeImageSchema = imageSchema.extendSchema((previous) => (ctx) => {
       const [tag, attrs] = toDOM(node) as [string, Record<string, unknown>];
       const source = String(node.attrs.src ?? "");
       const layout = parseImageLayout(node.attrs.layout);
-      const dom = { ...attrs, layout: null, src: allowImage(source) ? attrs.src : "", ...(source ? { "data-kh-src": source } : {}) };
-      if (!layout) return [tag, dom];
-      const { display, width, marginLeft, marginRight } = imageLayoutStyle(layout);
-      return [tag, {
-        ...dom, "data-kh-layout": imageLayoutValue(layout),
-        style: `display:${display};width:${width};margin-left:${marginLeft};margin-right:${marginRight}`,
-      }];
+      const caption = imageCaption(node.attrs.caption);
+      const dom = {
+        ...attrs, layout: null, caption: null, src: allowImage(source) ? attrs.src : "",
+        "data-kh-src": source || null, "data-kh-layout": layout && imageLayoutValue(layout),
+        "data-kh-caption": caption || null,
+      };
+      if (!layout && !caption) return [tag, dom];
+      const { display, width, marginLeft, marginRight } = imageLayoutStyle(layout ?? { width: null, align: "left" });
+      const style = `display:${display};width:${width};margin-left:${marginLeft};margin-right:${marginRight}`;
+      if (!caption) return [tag, { ...dom, style }];
+      return ["span", { "data-kh-figure": "", role: "figure", style },
+        [tag, dom], ["span", { "data-kh-caption-text": "" }, caption]];
     },
   };
 });
@@ -277,9 +293,10 @@ export type EditorOptions = {
 export type MarkdownEditor = {
   /** Whether a plain-text paste here goes through the Markdown image filter. */
   canPasteMarkdown?: (clipboard: DataTransfer) => boolean;
+  prepareImageMove: (target: EventTarget | null) => ReturnType<typeof prepareImageMove>;
   imageDropLine: (point: ImageDropPoint) => ImageDropLine | null;
   /** Keep the intended position while the upload runs, without storing a temporary URL. */
-  prepareImageInsertion: (point?: ImageDropPoint) => InsertImages | null;
+  prepareImageInsertion: (point?: ImageDropPoint, signal?: AbortSignal) => InsertImages | null;
   /** The document as Markdown right now, without waiting for the debounce (a pending `onMarkdown` still arrives once, with the same value). */
   getMarkdown: () => string;
   /** Warm the next autosave without mutating the editor or delaying an explicit flush. */
@@ -337,7 +354,7 @@ function rememberOpening(key: string, markdown: string, view: EditorView) {
 
 export async function createMarkdownEditor(options: EditorOptions): Promise<MarkdownEditor> {
   let editable = options.editable;
-  let pendingImage: { pos: number; doc: EditorView["state"]["doc"] } | null = null;
+  const insertions = trackImageInsertions();
   let rejectedImage = false;
   const editWatcher = $prose(
     () =>
@@ -346,21 +363,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         state: {
           init: () => null,
           apply: (transaction) => {
-            if (pendingImage && pendingImage.doc !== transaction.before) pendingImage = null;
-            if (pendingImage && transaction.docChanged) {
-              // Keep text typed at the drop point after the new image.
-              const { mapping } = transaction;
-              const at = transaction.before.resolve(pendingImage.pos);
-              const mapped = mapping.mapResult(at.pos, -1);
-              // Replacing a paragraph's entire contents also deletes its
-              // two edge carets, which deletedAcross alone does not detect.
-              const replaced = at.parent.content.size > 0 && mapping.mapResult(at.start()).deleted && mapping.mapResult(at.end(), -1).deleted;
-              if (mapped.deletedAcross || replaced) pendingImage = null;
-              else {
-                pendingImage.pos = mapped.pos;
-                pendingImage.doc = transaction.doc;
-              }
-            }
+            insertions.track(transaction);
             if (transaction.docChanged && (transaction.getMeta("addToHistory") !== false || transaction.getMeta(UNRECORDED_EDIT))) options.onUserEdit();
             return null;
           },
@@ -567,32 +570,9 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
   let source: { markdown: string; doc: EditorView["state"]["doc"]; bounds: ReturnType<typeof sourceBounds> } | undefined;
   return {
     canPasteMarkdown: clipboard => editor.action(ctx => canPasteMarkdown(ctx.get(editorViewCtx), clipboard)),
+    prepareImageMove: element => editor.action(ctx => prepareImageMove(ctx.get(editorViewCtx), element)),
     imageDropLine: point => editor.action(ctx => imageDropLine(ctx.get(editorViewCtx), point)),
-    prepareImageInsertion: point => editor.action(ctx => {
-      const view = ctx.get(editorViewCtx);
-      const place = imageInsertionPoint(view, point);
-      if (!place) return null;
-      const { state } = view;
-      const anchor = { pos: place.pos, doc: state.doc };
-      pendingImage = anchor;
-      view.focus();
-      return (images => {
-        if (pendingImage !== anchor) return false;
-        pendingImage = null;
-        if (!images.length || view.isDestroyed || !view.editable || view.state.doc !== anchor.doc ||
-          !acceptsImage(view.state.doc.resolve(anchor.pos))) return false;
-        const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
-        const tr = view.state.tr.insert(anchor.pos, nodes);
-        if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {
-          tr.setSelection(TextSelection.create(tr.doc, anchor.pos + nodes.length));
-          tr.scrollIntoView();
-        }
-        // A fast upload must not undo adjacent typing with the image batch.
-        view.dispatch(closeHistory(tr));
-        view.dispatch(closeHistory(view.state.tr));
-        return true;
-      }) satisfies InsertImages;
-    }),
+    prepareImageInsertion: (point, signal) => editor.action(ctx => insertions.prepare(ctx.get(editorViewCtx), point, signal)),
     getMarkdown: () => editor.action(read),
     prepareSnapshot: key ? current => editor.action(ctx => {
       const view = ctx.get(editorViewCtx);
@@ -619,7 +599,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         const view = ctx.get(editorViewCtx);
         return { selection: view.state.selection, focused: view.hasFocus() };
       }) : null;
-      pendingImage = null;
+      insertions.clear();
       editor.action(replaceAll(markdown, true));
       if (!parsedIntact(markdown, editor.action(getMarkdown()))) {
         throw new EditorParseError("The editor produced an empty document from non-empty Markdown.");
@@ -650,7 +630,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       });
     },
     setEditable: (next) => {
-      if (!next) pendingImage = null;
+      if (!next) insertions.clear();
       editable = next;
       editor.action((ctx) => {
         const view = ctx.get(editorViewCtx);
@@ -679,7 +659,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
       }),
     action: (fn) => editor.action(fn),
     destroy: async () => {
-      pendingImage = null;
+      insertions.clear();
       await editor.destroy();
     },
   };
