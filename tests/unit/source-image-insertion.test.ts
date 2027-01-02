@@ -389,6 +389,18 @@ it("puts images on their way in the order they were chosen, whichever is ready f
   expect(places[1].insert(numbered(2))).toBe(false);
 });
 
+it("puts images on their way under a row of pictures, where the later ones join the first", () => {
+  const row = `${picture}${picture}<!-- kh-image-row -->`;
+  const { field, places } = claim(`${row}\n\nBelow`, 3, 3);
+  places[0].insert(numbered(1));
+  places[1].insert(numbered(2));
+  // A caret that waited at the row goes behind them too.
+  write(field, "After");
+  expect(field.value).toBe(`${row}\n\n${writtenAs(1, 2)}After\n\nBelow`);
+  expect(places[2].insert(numbered(3))).toBe(true);
+  expect(field.value).toBe(`${row}\n\n${writtenAs(1, 2, 3)}After\n\nBelow`);
+});
+
 it("leaves a caret that has not moved behind all the images", () => {
   const { field, places } = claim("Before", 6, 2);
   places[1].insert(numbered(2));

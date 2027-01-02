@@ -9,8 +9,10 @@ import { $prose } from "@milkdown/kit/utils";
  * - `<s>` and `<strike>` become `<del>` (strikethrough).
  * - A `<li>` led by a checkbox `<input>` becomes a task item carrying `checked`; the input is dropped.
  * - A `<table>` with no `<thead>` and no `<th>` takes its first row as the header row.
+ * - The reader's row of pictures, an element inside its paragraph or in place of one in a tight list, becomes the
+ *   paragraph that carries the row.
  */
-const INTERESTING = /<(s|strike|input|table)[\s>/]/i;
+const INTERESTING = /<(s|strike|input|table)[\s>/]|<span[^>]*\sdata-kh-image-row=/i;
 
 export function transformPastedHtml(html: string): string {
   if (!INTERESTING.test(html)) return html;
@@ -28,6 +30,17 @@ export function transformPastedHtml(html: string): string {
     item.setAttribute("data-item-type", "task");
     item.setAttribute("data-checked", box.hasAttribute("checked") ? "true" : "false");
     box.remove();
+  }
+
+  for (const row of Array.from(doc.querySelectorAll("span[data-kh-image-row]"))) {
+    let paragraph = row.closest("p");
+    if (!paragraph) {
+      paragraph = doc.createElement("p");
+      row.replaceWith(paragraph);
+      paragraph.append(row);
+    }
+    paragraph.setAttribute("data-kh-image-row", row.getAttribute("data-kh-image-row")!);
+    row.replaceWith(...Array.from(row.childNodes));
   }
 
   for (const table of Array.from(doc.querySelectorAll("table"))) {

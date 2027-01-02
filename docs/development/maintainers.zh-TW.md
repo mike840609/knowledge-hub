@@ -115,6 +115,7 @@ npx vitest run --config vitest.config.ts tests/unit/composer-bundle.test.ts
 | 閱讀頁 HTML 子集 | [規格](../../docs/superpowers/specs/2026-10-12-reader-html-subset-design.md) | — | 閱讀頁和分享頁認得七個不帶屬性的 HTML 標籤；其餘照原樣顯示成文字，使用者寫的 HTML 一律不直接輸出。 |
 | Content-Security-Policy | [規格](../../docs/superpowers/specs/2026-10-12-content-security-policy-design.md) | — | 每個頁面的 script 都要帶該次回應的 nonce 才能執行；不允許 inline script 與事件處理器。 |
 | 閱讀頁 Mermaid | [規格](../../docs/superpowers/specs/2026-10-13-reader-mermaid-design.md) | [計畫](../../docs/superpowers/plans/2026-10-13-reader-mermaid.md) | `mermaid` 區塊在閱讀頁和分享頁畫成圖片，永不當成 markup；無法繪製時保留為程式碼並說明原因。 |
+| 圖片並排與圖片檢視 | [規格](../../docs/superpowers/specs/2027-01-01-image-rows-and-viewer-design.md) | [計畫](../../docs/superpowers/plans/2027-01-01-image-rows-and-viewer.md) | 兩張或三張圖片並排及其 Markdown 標記、以按鍵與手勢切換文章中的圖片，以及手機上從底部展開的圖片選單。 |
 | 編輯器的閱讀樣式提示 | [規格](../../docs/superpowers/specs/2026-10-12-editor-reader-hints-design.md) | — | 編輯器以 decoration 提示 callout 與行內 HTML 子集的樣子；標記保留，儲存的 Markdown 不變。 |
 | 文件樹按需載入 | [規格](../../docs/superpowers/specs/2026-10-24-lazy-source-trees-design.md) | [計畫](../../docs/superpowers/plans/2026-10-24-lazy-source-trees.md) | 初始載入目前來源，其餘展開時讀取；支援重試，並與移動對話框共用資料。 |
 | 文件編輯器 | [規格](../../docs/superpowers/specs/2026-09-28-document-composer-design.md) | [計畫](../../docs/superpowers/plans/2026-09-28-document-composer.md) | 渲染編輯與 Markdown 原始碼模式。 |

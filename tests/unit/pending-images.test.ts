@@ -7,6 +7,7 @@ import type { EditorView } from "@milkdown/kit/prose/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { moveBlock, turnBlockInto } from "@/components/knowledge/editor/block-actions";
 import { createMarkdownEditor, type MarkdownEditor } from "@/components/knowledge/editor/editor-core";
+import { claimSourcePlaces } from "@/components/knowledge/editor/source-image-insertion";
 import type { ImagePlace } from "@/lib/note-images";
 
 const ASSET = "/api/assets/0199f000-0000-7000-8000-00000000001";
@@ -312,6 +313,72 @@ describe("the place of an image that is being replaced", () => {
     view.dispatch(view.state.tr.delete(1, 4));
     await settle();
     expect(lost).toHaveBeenCalledOnce();
+  });
+});
+
+describe("under a row of pictures", () => {
+  const markdown = `${written(1)}${written(2)}<!-- kh-image-row -->\n\nBelow\n`;
+  const row = markdown.split("\n")[0];
+  async function inRow() {
+    const page = await open(markdown);
+    page.view.dispatch(page.view.state.tr.setSelection(NodeSelection.create(page.view.state.doc, 1)));
+    return page;
+  }
+
+  it("images share one paragraph in the order they were chosen, whichever goes in first, with the caret behind them", async () => {
+    const { root, editor, view } = await inRow();
+    const places = name(editor.claimImagePlaces(3)!, 3);
+    expect(seen(root)).toBe("<1><2>|[3]|[4]|[5]|Below");
+    expect([places[1].insert(image(4)), seen(root)]).toEqual([true, "<1><2>|[3]<4>[5]|Below"]);
+    expect([places[2].insert(image(5)), places[0].insert(image(3))]).toEqual([true, true]);
+    type(view, "After");
+    expect(seen(root)).toBe("<1><2>|<3><4><5>After|Below");
+    expect(editor.getMarkdown()).toBe(`${row}\n\n${written(3)}${written(4)}${written(5)}After\n\nBelow\n`);
+  });
+
+  it("what is written meanwhile stands below them and keeps the caret", async () => {
+    const { root, editor, view } = await inRow();
+    const places = name(editor.claimImagePlaces(2)!, 3);
+    const { from, to } = view.state.selection;
+    expect(view.someProp("handleTextInput", handler => handler(view, from, to, "After", () => view.state.tr))).toBe(true);
+    places.forEach((place, index) => place.insert(image(index + 3)));
+    type(view, " all");
+    expect(seen(root)).toBe("<1><2>|<3><4>|After all|Below");
+  });
+
+  it("a card with the focus leaves it in the text when it goes", async () => {
+    const { root, editor, view } = await inRow();
+    const places = editor.claimImagePlaces(2)!;
+    const focusCard = (place: ImagePlace) => place.element!.appendChild(document.createElement("button")).focus();
+    focusCard(places[0]);
+    places[0].release();
+    expect([document.activeElement, view.state.selection.$from.parent.attrs.imageRow]).toEqual([view.dom, 2]);
+    focusCard(places[1]);
+    places[1].insert(image(3));
+    type(view, "After");
+    expect(seen(root)).toBe("<1><2>|<3>After|Below");
+  });
+
+  it("is where a place at the row goes when the text is switched to Markdown and back", async () => {
+    const { root, editor } = await inRow();
+    const [place] = editor.claimImagePlaces(1)!;
+    const field = document.body.appendChild(document.createElement("textarea"));
+    field.value = markdown;
+    const [carried] = claimSourcePlaces(field, () => {}, 1, place.inSource!(markdown)!)!;
+    place.release();
+    const [back] = name(editor.claimImagePlaces(1, carried.inSource!(markdown)!)!, 3);
+    expect(seen(root)).toBe("<1><2>|[3]|Below");
+    carried.insert(image(3));
+    back.insert(image(3));
+    expect([field.value, editor.getMarkdown()]).toEqual(Array(2).fill(`${row}\n\n${written(3)}\n\nBelow\n`));
+  });
+
+  it("the card of an image that is being replaced stands in the row, which stays one", async () => {
+    const { root, editor, view } = await inRow();
+    const [place] = name([editor.placeImageCard(2)], 9);
+    expect(seen(root)).toBe("<1>[9]<2>|Below");
+    place.release();
+    expect([seen(root), view.state.doc.firstChild!.attrs.imageRow, editor.getMarkdown()]).toEqual(["<1><2>|Below", 2, markdown]);
   });
 });
 

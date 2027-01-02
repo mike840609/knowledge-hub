@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type RefObject } from "react";
+import { ARTICLE } from "@/components/knowledge/article-images";
 import type { MarkdownRenderer } from "@/components/knowledge/markdown-renderer";
 import { PreviewMatches, type MatchNavigation } from "./preview-matches";
 import type { PreviewSections } from "./preview-sections";
@@ -65,7 +66,7 @@ export function PreviewWindow({ preview, terms, pane, Renderer, ...navigation }:
     return () => { active = false; observer.disconnect(); };
   }, [pane, earlier, later]);
 
-  return <div style={{ overflowAnchor: "none" }}>
+  return <div className={ARTICLE} style={{ overflowAnchor: "none" }}>
     <PreviewMatches {...navigation} preview={preview} terms={terms} pane={pane} range={range} setRange={setRange} />
     {start > 0 && <button ref={top} type="button" className="kh-focus-ring text-caption text-kh-text-muted" onClick={earlier} aria-label="Load earlier paragraphs"><span aria-hidden="true">Load earlier paragraphs</span></button>}
     {offsets.slice(start, end).map((offset, index) => {

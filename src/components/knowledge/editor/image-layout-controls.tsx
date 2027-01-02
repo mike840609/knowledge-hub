@@ -1,9 +1,10 @@
 import { Popover } from "@base-ui-components/react/popover";
 import { AlignCenter, AlignLeft, AlignRight } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { imageLayoutStyle, MIN_IMAGE_WIDTH, type ImageLayout } from "@/shared/markdown/image-layout";
+import { scroller } from "./mobile-format-bar";
 
 type LayoutProps = {
   element: HTMLImageElement;
@@ -122,11 +123,87 @@ const alignments = [
   { align: "right", label: "Right", Icon: AlignRight },
 ] as const;
 
-export function ImageLayoutPanel({ element, initial, onApply, onCancel, stale }: LayoutProps & {
-  onCancel: () => void;
-  stale: boolean;
+/** Keeps the image in the room above a phone's sheet, also as it grows. */
+function keepAbove(element: HTMLImageElement, sheet: HTMLElement) {
+  const text = element.closest<HTMLElement>(".ProseMirror")!;
+  const toolbar = element.closest(".kh-document-pane")?.querySelector(".kh-document-toolbar");
+  const room = new ResizeObserver(() => {
+    const viewport = window.visualViewport;
+    // The last image of a note has nothing under it to scroll by.
+    text.style.marginBottom = `${sheet.offsetHeight}px`;
+    const ceiling = Math.max(0, toolbar?.getBoundingClientRect().bottom ?? 0) + 8;
+    const floor = (viewport ? viewport.offsetTop + viewport.height : innerHeight) - sheet.offsetHeight - 8;
+    const { top, bottom } = element.getBoundingClientRect();
+    const by = top < ceiling ? top - ceiling : Math.max(0, Math.min(bottom - floor, top - ceiling));
+    if (by) scroller(text)?.scrollBy(0, by);
+  });
+  room.observe(element);
+  room.observe(sheet);
+  return () => {
+    room.disconnect();
+    text.style.marginBottom = "";
+  };
+}
+
+type FormProps = LayoutProps & { onCancel: () => void; stale: boolean };
+
+/** Beside the image on a desktop, where `title` names it, and in the image's sheet on a phone. The image itself is the preview. */
+export function ImageLayoutForm({ element, initial, onApply, onCancel, stale, title, sliderRef }: FormProps & {
+  title?: ReactNode;
+  sliderRef?: Ref<HTMLInputElement>;
 }) {
   const [layout, setLayout] = useState(initial);
+  const [autoWidth] = useState(() => bounded(element.naturalWidth * 100 / (columnWidth(element) || 1)));
+  const form = useRef<HTMLFormElement>(null);
+  const inSheet = !title;
+  useLayoutEffect(() => inSheet ? keepAbove(element, form.current!.closest<HTMLElement>('[role="dialog"]')!) : undefined, [element, inSheet]);
+  useLayoutEffect(() => {
+    if (stale || (layout.width === initial.width && layout.align === initial.align)) return;
+    const draft = preview(element);
+    draft.show(layout);
+    return draft.restore;
+  }, [element, initial.width, initial.align, layout, stale]);
+
+  return <form ref={form} onSubmit={event => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!stale) onApply(layout);
+  }}>
+    <div className="flex items-center justify-between gap-2">
+      {title ?? <span className="text-body-sm text-kh-text-muted">Width</span>}
+      <span className="text-body-sm tabular-nums text-kh-text-muted">{layout.width === null ? "Auto" : layout.width + "%"}</span>
+    </div>
+    <Input ref={sliderRef} type="range" aria-label="Image width" min={MIN_IMAGE_WIDTH} max={100} step={1} autoFocus={inSheet}
+      value={layout.width ?? autoWidth} aria-valuetext={layout.width === null ? "Auto" : layout.width + "%"}
+      onChange={event => setLayout({ ...layout, width: event.currentTarget.valueAsNumber })} />
+    <div className="grid grid-cols-5 gap-1">
+      {([25, 50, 75, 100, null] as const).map(width => (
+        <Button key={width ?? "auto"} type="button" aria-pressed={width === layout.width}
+          variant={width === layout.width ? "soft" : "quiet"} className="min-w-0 !px-1"
+          onClick={() => setLayout({ ...layout, width })}>
+          {width === null ? "Auto" : width + "%"}
+        </Button>
+      ))}
+    </div>
+    <div className="mt-2 grid grid-cols-3 gap-1">
+      {alignments.map(({ align, label, Icon }) => (
+        <Button key={align} type="button" aria-label={"Align " + align} aria-pressed={layout.align === align}
+          variant={layout.align === align ? "soft" : "quiet"} className="min-w-0 !gap-1 !px-1"
+          onClick={() => setLayout({ ...layout, align })}>
+          <Icon size={16} aria-hidden="true" />{label}
+        </Button>
+      ))}
+    </div>
+    {stale && <p role="alert" className="mt-2 text-body-sm text-kh-danger">The document changed. Reopen the image to adjust it.</p>}
+    <div className="mt-3 flex justify-end gap-2">
+      <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+      <Button type="submit" disabled={stale}>Apply</Button>
+    </div>
+  </form>;
+}
+
+export function ImageLayoutPanel(props: FormProps) {
+  const { element, onCancel } = props;
   // Holding the anchor still prevents slider movement from shifting the
   // panel under the pointer as the image grows or changes sides.
   const [anchor] = useState(() => {
@@ -141,56 +218,14 @@ export function ImageLayoutPanel({ element, initial, onApply, onCancel, stale }:
       return box;
     } };
   });
-  const [autoWidth] = useState(() => bounded(element.naturalWidth * 100 / (columnWidth(element) || 1)));
   const slider = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    if (stale || (layout.width === initial.width && layout.align === initial.align)) return;
-    const draft = preview(element);
-    draft.show(layout);
-    return draft.restore;
-  }, [element, initial.width, initial.align, layout, stale]);
 
   return <Popover.Root open modal onOpenChange={open => { if (!open) onCancel(); }}>
     <Popover.Portal>
       <Popover.Positioner anchor={anchor} positionMethod="fixed" side="top" sideOffset={8} align="end" collisionPadding={8} className="z-[80]">
         <Popover.Popup initialFocus={slider} finalFocus={false}
           className="max-h-[min(92dvh,var(--available-height))] w-[min(20rem,calc(100vw-1rem))] overflow-y-auto rounded-lg border border-kh-border bg-kh-bg-raised p-3 text-body text-kh-text shadow-popover outline-none">
-          <form onSubmit={event => {
-            event.preventDefault();
-            event.stopPropagation();
-            if (!stale) onApply(layout);
-          }}>
-            <div className="flex items-center justify-between gap-2">
-              <Popover.Title className="font-semibold">Size and alignment</Popover.Title>
-              <span className="text-body-sm tabular-nums text-kh-text-muted">{layout.width === null ? "Auto" : layout.width + "%"}</span>
-            </div>
-            <Input ref={slider} type="range" aria-label="Image width" min={MIN_IMAGE_WIDTH} max={100} step={1}
-              value={layout.width ?? autoWidth} aria-valuetext={layout.width === null ? "Auto" : layout.width + "%"}
-              onChange={event => setLayout({ ...layout, width: event.currentTarget.valueAsNumber })} />
-            <div className="grid grid-cols-5 gap-1">
-              {([25, 50, 75, 100, null] as const).map(width => (
-                <Button key={width ?? "auto"} type="button" aria-pressed={width === layout.width}
-                  variant={width === layout.width ? "soft" : "quiet"} className="min-w-0 !px-1"
-                  onClick={() => setLayout({ ...layout, width })}>
-                  {width === null ? "Auto" : width + "%"}
-                </Button>
-              ))}
-            </div>
-            <div className="mt-2 grid grid-cols-3 gap-1">
-              {alignments.map(({ align, label, Icon }) => (
-                <Button key={align} type="button" aria-label={"Align " + align} aria-pressed={layout.align === align}
-                  variant={layout.align === align ? "soft" : "quiet"} className="min-w-0 !gap-1 !px-1"
-                  onClick={() => setLayout({ ...layout, align })}>
-                  <Icon size={16} aria-hidden="true" />{label}
-                </Button>
-              ))}
-            </div>
-            {stale && <p role="alert" className="mt-2 text-body-sm text-kh-danger">The document changed. Reopen the image to adjust it.</p>}
-            <div className="mt-3 flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
-              <Button type="submit" disabled={stale}>Apply</Button>
-            </div>
-          </form>
+          <ImageLayoutForm {...props} sliderRef={slider} title={<Popover.Title className="font-semibold">Size and alignment</Popover.Title>} />
         </Popover.Popup>
       </Popover.Positioner>
     </Popover.Portal>

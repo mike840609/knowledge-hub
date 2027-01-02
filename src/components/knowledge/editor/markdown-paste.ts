@@ -7,6 +7,7 @@ import { Plugin, PluginKey, type EditorState } from "@milkdown/kit/prose/state";
 import type { EditorView } from "@milkdown/kit/prose/view";
 import { $inputRule, $prose } from "@milkdown/kit/utils";
 import { pasteOverBlockRange, rangeBlocks } from "./block-range";
+import { pasteBesideRow } from "./image-row-editing";
 import { suppressPasteOptions, smartPaste } from "./smart-paste";
 import { pasteSpreadsheet } from "./spreadsheet";
 import { sanitizePastedLinks } from "./paste-links";
@@ -102,6 +103,7 @@ function pasteBlocks(view: EditorView, slice: Slice): void {
   if (pasteAcrossToggleTitle(view, slice)) return;
   if (pasteBlocksIntoTitle(view, slice)) return;
   if (pasteOverBlockRange(view, slice)) return;
+  if (pasteBesideRow(view, slice)) return;
   const { state } = view;
   const { $from, empty } = state.selection;
   const tr = empty && $from.parent.isTextblock && $from.parent.content.size === 0 && slice.openStart === 0 && $from.depth > 0
@@ -261,6 +263,7 @@ const markdownPaste = $prose(
             event.preventDefault();
             if (pasteAcrossToggleTitle(view, slice)) return true;
             if (pasteBlocksIntoTitle(view, slice)) return true;
+            if (pasteBesideRow(view, slice)) return true;
             if (!pasteOverBlockRange(view, slice)) view.dispatch(state.tr.replaceSelection(slice).setMeta("uiEvent", "paste").scrollIntoView());
             return true;
           }

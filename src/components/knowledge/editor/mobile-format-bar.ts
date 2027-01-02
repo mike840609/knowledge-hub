@@ -12,7 +12,7 @@ import { setBlockType } from "@milkdown/kit/prose/commands";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
 import { ChevronLeft, Ellipsis, Heading2, ImagePlus, Link2, Pin, Bold, Code, GripVertical, IndentDecrease, IndentIncrease, Italic, KeyboardOff, List, ListOrdered, ListTodo, Redo2, Slash, Strikethrough, Undo2, type LucideIcon } from "lucide-react";
 import { usesTouch } from "../use-touch";
-import { acceptsImage, selectedImage } from "./image-insertion";
+import { imagePlaceAt, selectedImage } from "./image-insertion";
 import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
@@ -95,7 +95,7 @@ const BUTTONS: (Button | "separator")[] = [
     disabled: view => !canEditSelectedLink(view) },
   // The page that holds the editor uploads pictures. It opens the picker within this press, as a browser asks for.
   { label: "Insert image", Icon: ImagePlus, noRefocus: true, run: (_ctx, view) => { view.dom.dispatchEvent(new Event("kh:insert-image", { bubbles: true })); },
-    disabled: view => !acceptsImage(view.state.selection.$to) },
+    disabled: view => !imagePlaceAt(view.state.selection.$to) },
   { label: "Bulleted list", Icon: List, ...list("bullet") },
   { label: "Numbered list", Icon: ListOrdered, ...list("ordered") },
   { label: "To-do list", Icon: ListTodo, ...list("task") },
@@ -116,7 +116,7 @@ const BUTTONS: (Button | "separator")[] = [
 ];
 
 /** The nearest ancestor of `element` that scrolls vertically, or the page's scroller. */
-function scroller(element: HTMLElement): Element | null {
+export function scroller(element: HTMLElement): Element | null {
   for (let node = element.parentElement; node && node !== document.body; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if ((overflowY === "auto" || overflowY === "scroll") && node.scrollHeight > node.clientHeight) return node;

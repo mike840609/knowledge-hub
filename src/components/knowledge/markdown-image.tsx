@@ -1,11 +1,10 @@
 "use client";
 
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { Dialog } from "@base-ui-components/react/dialog";
-import { Button, buttonClasses } from "@/components/ui/button";
-import { dialogBackdropClasses, dialogPopupClasses } from "@/components/ui/dialog";
 import { ImageOff } from "lucide-react";
 import { imageLayoutStyle, imageLayoutValue, type ImageLayout } from "@/shared/markdown/image-layout";
+import { articleImages, enlarges, type ArticleImages } from "./article-images";
+import { ImageViewer } from "./image-viewer";
 import { isAllowedMarkdownImageSrc } from "./markdown-image-policy";
 
 const ImageLinkContext = createContext(false);
@@ -17,9 +16,8 @@ export function LinkedImageScope({ children }: { children: ReactNode }) {
 
 export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?: string; title?: string; layout?: ImageLayout | null }) {
   const [failed, setFailed] = useState(false);
-  const [open, setOpen] = useState(false);
-  const [zoom, setZoom] = useState(1);
-  const [naturalWidth, setNaturalWidth] = useState<number>();
+  /** The article's pictures as they were when this one was enlarged. */
+  const [viewing, setViewing] = useState<ArticleImages | null>(null);
   const linked = useContext(ImageLinkContext);
   // Issue #20: default-deny remote images. Blocked URLs render a "blocked"
   // placeholder and are never passed to <img>, so the browser issues no
@@ -58,37 +56,20 @@ export function MarkdownImage({ src, alt, title, layout }: { src?: string; alt?:
     <img src={src} alt={alt ?? ""} title={title ?? (layout ? "" : undefined)} loading="lazy"
       data-kh-layout={layout ? imageLayoutValue(layout) : undefined}
       style={linked ? style : layout?.width ? { width: "100%" } : undefined}
-      onError={() => setFailed(true)} onLoad={event => setNaturalWidth(event.currentTarget.naturalWidth)}
+      onError={() => setFailed(true)}
       className={`${linked ? "my-4 " : ""}h-auto max-w-full rounded-md border border-kh-border`} />
   );
   if (linked) return thumbnail;
   return (
-    <Dialog.Root open={open} onOpenChange={(value) => { setOpen(value); if (!value) setZoom(1); }}>
-      <Dialog.Trigger style={style} className="my-4 inline-block max-w-full cursor-zoom-in rounded-md kh-focus-ring" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}>
+    <>
+      <button type="button" ref={enlarges({ src, alt: alt ?? "", title })} style={style} className="my-4 inline-block max-w-full scroll-mt-16 cursor-zoom-in rounded-md kh-focus-ring"
+        aria-haspopup="dialog" aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}
+        onClick={event => setViewing(articleImages(event.currentTarget))}>
         {thumbnail}
-      </Dialog.Trigger>
-      <Dialog.Portal>
-        <Dialog.Backdrop className={dialogBackdropClasses("z-[90]")} />
-        <Dialog.Popup className={dialogPopupClasses("!z-[100] flex max-h-[94dvh] w-[94vw] flex-col")}>
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <Dialog.Title className="min-w-0 break-words text-title font-semibold">{alt || "Image preview"}</Dialog.Title>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button variant="ghost" aria-label="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(value => Math.max(1, value - 0.5))}>−</Button>
-              <Button variant="ghost" aria-label="Reset zoom" onClick={() => setZoom(1)}>{Math.round(zoom * 100)}%</Button>
-              <Button variant="ghost" aria-label="Zoom in" disabled={zoom >= 3} onClick={() => setZoom(value => Math.min(3, value + 0.5))}>+</Button>
-              <a href={src} target="_blank" rel="noopener noreferrer" className={buttonClasses({ variant: "ghost" })}>Open original</a>
-              <Dialog.Close className={buttonClasses({ variant: "ghost" })}>Close</Dialog.Close>
-            </div>
-          </div>
-          <Dialog.Description className="sr-only">Use zoom controls to inspect the image. Press Escape to close.</Dialog.Description>
-          <div className="min-h-0 overflow-auto" tabIndex={0} role="region" aria-label="Image preview">
-            <div style={{ width: `${zoom * 100}%` }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={src} alt={alt ?? ""} className="mx-auto h-auto max-w-full" style={{ width: naturalWidth ? naturalWidth * zoom : "auto", maxHeight: `${zoom * 70}dvh`, objectFit: "contain" }} />
-            </div>
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+      </button>
+      {viewing && <ImageViewer images={viewing.images} start={viewing.start} onClose={() => setViewing(null)}
+        // The page may have changed while it was open.
+        returnFocus={index => [viewing.buttons[index], viewing.buttons[viewing.start]].find(button => button.isConnected) ?? null} />}
+    </>
   );
 }

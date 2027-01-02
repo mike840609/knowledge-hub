@@ -47,7 +47,8 @@ describe("what a browser restyles when a block is chosen", () => {
     const hides = (property: string, value: RegExp) => rules.filter((rule) => rule.nodes.some((node) => node.type === "decl" && node.prop === property && value.test(node.value))).flatMap((rule) => rule.selectors);
     const chosen = ".kh-editor :is(.ProseMirror-selectednode, .selectedCell)";
     expect(hides("background-color", /^transparent$/)).toEqual(expect.arrayContaining([`${chosen}::selection`, `${chosen} *::selection`]));
-    expect(hides("caret-color", /^transparent$/)).toEqual([chosen]);
+    // And its caret, as beside a row's first picture, where the stylesheet draws one the picture does not cover.
+    expect(hides("caret-color", /^transparent$/)).toEqual([chosen, ".kh-editor.ProseMirror-focused [data-kh-row-caret]"]);
   });
 });
 

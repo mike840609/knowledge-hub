@@ -33,10 +33,12 @@ import { canPasteMarkdown, markdownPastePlugins } from "./markdown-paste";
 import { TASK_EDITABLE_CHANGED } from "./task-checkbox";
 import { configureWikiLinkStringify, wikiLinkPlugins } from "./wiki-link";
 import { imageLayoutComment, imageLayoutStyle, imageLayoutValue, parseImageLayout, remarkImageLayout } from "@/shared/markdown/image-layout";
+import { remarkImageRow } from "@/shared/markdown/image-row";
 import { remarkBlockLinks } from "@/shared/markdown/remark-block-links";
 import { blockLinkPlugin, linkedQuote, linkedTable, linkedCodeBlock, linkedListItem, linkedParagraph } from "./block-links";
 import type { ImageDropLine, ImageDropPoint, ImagePlace, InsertImages, SourcePoint } from "@/lib/note-images";
-import { acceptsImage, imageDropLine, imageInsertionPoint } from "./image-insertion";
+import { acceptsImage, imageDropLine, imageInsertionPoint, imagePlaceAt } from "./image-insertion";
+import { imageRowEditing } from "./image-row-editing";
 import { pendingImages } from "./pending-images";
 import { imagePolicyCtx, pastedImageSource, emptyAfterImageRejection, type ImagePolicy } from "./paste-images";
 
@@ -439,6 +441,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         { plugin: remarkBlockLinks, options: {} },
         { plugin: resolveImageReferences, options: {} },
         { plugin: remarkImageLayout, options: {} },
+        { plugin: remarkImageRow, options: {} },
         { plugin: fillNullImageTitles, options: {} },
         { plugin: remarkCellBreaks, options: {} },
       ] as typeof previous);
@@ -536,6 +539,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
     .use(blockLinkPlugin)
     .use(pasteHtml)
     .use(pasteLinks)
+    .use(imageRowEditing)
     .use(notionKeys)
     .use(focusWriting)
     .use(history)
@@ -595,7 +599,7 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         const nodes = images.map(({ url, alt }) => state.schema.nodes.image.create({ src: url, alt, title: "" }));
         const tr = view.state.tr.insert(anchor.pos, nodes);
         if (view.state.doc === state.doc && view.state.selection.eq(state.selection)) {
-          tr.setSelection(TextSelection.create(tr.doc, anchor.pos + nodes.length));
+          tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(anchor.pos)), -1));
           tr.scrollIntoView();
         }
         // A fast upload must not undo adjacent typing with the image batch.
@@ -611,8 +615,8 @@ export async function createMarkdownEditor(options: EditorOptions): Promise<Mark
         return place && pending.claim(view, place.pos, count, true);
       }
       const { doc } = view.state;
-      const pos = sourceCaret(doc, at.markdown, boundsIn(ctx, at.markdown), "source", at.offset);
-      return acceptsImage(doc.resolve(pos)) ? pending.claim(view, pos, count, false) : null;
+      const place = imagePlaceAt(doc.resolve(sourceCaret(doc, at.markdown, boundsIn(ctx, at.markdown), "source", at.offset)));
+      return place && pending.claim(view, place.pos, count, false);
     }),
     placeImageCard: pos => editor.action(ctx => pending.claim(ctx.get(editorViewCtx), pos, 1, false)[0]),
     getMarkdown: () => editor.action(read),

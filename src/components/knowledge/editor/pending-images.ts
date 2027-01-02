@@ -1,6 +1,6 @@
 import { closeHistory } from "@milkdown/kit/prose/history";
 import type { Node as ProseNode, ResolvedPos } from "@milkdown/kit/prose/model";
-import { Plugin, PluginKey, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
+import { Plugin, PluginKey, Selection, TextSelection, type Transaction } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 import { $prose } from "@milkdown/kit/utils";
 import type { ImagePlace } from "@/lib/note-images";
@@ -9,8 +9,8 @@ import { acceptsImage } from "./image-insertion";
 
 type Anchor = { order: number; pos: number; element: HTMLElement };
 type Pending = { anchors: readonly Anchor[]; cards: DecorationSet };
-/** `remove` beside an inserted image: that image took this place. */
-type Change = { add?: readonly Anchor[]; remove?: number };
+/** `remove` beside an inserted image: that image took this place. `opened`: and a paragraph opened there for it. */
+type Change = { add?: readonly Anchor[]; remove?: number; opened?: number };
 
 const key = new PluginKey<Pending>("kh-pending-images");
 const nothing: Pending = { anchors: [], cards: DecorationSet.empty };
@@ -69,7 +69,10 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
         const anchors = pending.anchors.filter(anchor => anchor.order !== change?.remove).flatMap(anchor => {
           // Text written at a card goes behind it, and so does an image that is no upload. An image that takes a place
           // stands before the cards of those chosen after it.
-          const pos = follow(transaction, anchor.pos, change?.remove !== undefined && anchor.order > change.remove ? 1 : -1);
+          const behind = change?.remove !== undefined && anchor.order > change.remove;
+          // The others that wait under a row of pictures go into the paragraph the first image opened there.
+          if (anchor.pos === change?.opened) return { ...anchor, pos: anchor.pos + (behind ? 2 : 1) };
+          const pos = follow(transaction, anchor.pos, behind ? 1 : -1);
           return pos === null ? [] : { ...anchor, pos };
         }).concat(change?.add ?? []);
         if (!anchors.length) return nothing;
@@ -101,10 +104,10 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
        * Takes the card at `pos` away. The focus on one of its buttons would go with it, so the text gets it. Escape, the
        * way out of the text, leaves the whole block selected, and the next key would replace it.
        */
-      function remove(tr: Transaction, pos: number) {
+      function remove(tr: Transaction, pos: number, opened?: number) {
         const focused = element.contains(element.ownerDocument.activeElement);
-        if (focused && !(tr.selection instanceof TextSelection)) tr.setSelection(TextSelection.create(tr.doc, tr.mapping.map(pos)));
-        view.dispatch(tr.setMeta(key, { remove: mine } satisfies Change));
+        if (focused && !(tr.selection instanceof TextSelection)) tr.setSelection(Selection.near(tr.doc.resolve(tr.mapping.map(pos)), -1));
+        view.dispatch(tr.setMeta(key, { remove: mine, opened } satisfies Change));
         if (focused) view.focus();
       }
       const place: ImagePlace = {
@@ -112,14 +115,20 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
         insert({ url, alt }) {
           const anchor = current();
           if (!anchor || !view.editable) return false;
-          const { schema, selection, tr } = view.state;
+          const { doc, schema, selection, tr } = view.state;
           live.delete(mine);
           tr.insert(anchor.pos, schema.nodes.image.create({ src: url, alt, title: "" }));
+          // Under a row of pictures there is no text to stand in: the image opens a paragraph, and the caret, which had
+          // to wait at the row, goes behind it there.
+          const $at = doc.resolve(anchor.pos);
+          const opened = $at.parent.inlineContent ? undefined : anchor.pos;
+          const waiting = opened === undefined ? selection.empty && selection.from === anchor.pos : selection.$to.parent === $at.nodeBefore;
+          if (waiting && opened !== undefined) tr.setSelection(TextSelection.create(tr.doc, opened + 2));
           // Keep a caret that waits behind the card in view. One that has moved on is left alone.
           const card = element.getBoundingClientRect();
-          if (selection.empty && selection.from === anchor.pos && card.bottom > 0 && card.top < window.innerHeight) tr.scrollIntoView();
+          if (waiting && card.bottom > 0 && card.top < window.innerHeight) tr.scrollIntoView();
           // One undo takes back this image, and none of the typing before or after it.
-          remove(closeHistory(tr), anchor.pos);
+          remove(closeHistory(tr), anchor.pos, opened);
           view.dispatch(closeHistory(view.state.tr));
           return true;
         },
@@ -138,7 +147,7 @@ export function pendingImages(locate: (doc: ProseNode, pos: number, markdown: st
       return place;
     });
     const tr = view.state.tr.setMeta(key, { add: added } satisfies Change).setMeta("addToHistory", false);
-    if (takeCaret) tr.setSelection(TextSelection.create(tr.doc, pos)).scrollIntoView();
+    if (takeCaret) tr.setSelection(Selection.near(tr.doc.resolve(pos), -1)).scrollIntoView();
     view.dispatch(tr);
     if (takeCaret) view.focus();
     return places;
