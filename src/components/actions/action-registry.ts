@@ -405,7 +405,7 @@ export function availableActions(context: ActionContext): readonly Action[] {
       effect: { kind: "navigate", href: workspacePath(workspaceId, "/sources") },
     });
   }
-  actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile"]));
+  actions.push(go("navigate.insights", "Go to Insights", "insights", page("profile"), ["statistics", "stats", "reading activity", "my profile", "image storage", "unused images"]));
   // The guide is one address for everyone (`/help`), so every workspace offers it. No "import" keyword: that
   // word already means Sources and Import folder, and a third row would push Import folder down.
   actions.push(go("navigate.help", "Open user guide", "help", "/help", ["help", "user guide", "user manual", "help docs", "folder format", "format rules"]));

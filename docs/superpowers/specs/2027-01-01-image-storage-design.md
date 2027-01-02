@@ -69,7 +69,7 @@ Deleting is for good, so every doubt keeps the image.
 
 ### Who and when
 
-Only the owner of a My Space, only images that person uploaded there, in archived Sources too. Nothing is deleted on a schedule or as a side effect. The person sees the images, their number and size, can leave any of them out, and confirms.
+Only the owner of a My Space, only images that person uploaded there, in archived Sources too. Nothing is deleted on a schedule or as a side effect. The person asks for the search, sees the images with their number and size, chooses which to delete ("Select all" is there, but nothing is chosen in advance), and confirms. The list does not lead to the full image: opening it would count as a use and keep it for another month.
 
 ### What keeps an image
 
@@ -106,7 +106,7 @@ The remaining columns long enough to hold an id are not searched. They hold name
 
 Every save, upload and folder Apply in that Workspace takes its Source and then the Workspace, so either its reference is there when the check runs, or it waits and finds the image gone. Drafts come before the Workspace because a new draft holds its own row while it waits for the Workspace's; the other way round the two would wait for each other.
 
-The search has a time limit: 20 s in the preview, 10 s under the locks, when saves in that Workspace wait. If it runs out, or anything else fails, nothing is deleted and the page says so.
+The search has a time limit: 20 s in the preview, 10 s under the locks, when saves in that Workspace wait. If it runs out, or anything else fails, nothing is deleted and the page says so. More than 100 chosen images go in several requests, each of them whole or not at all; if a later one fails, the page says how many were deleted. Without an answer it cannot know, says that, and lets the person search again.
 
 ### What it cannot see
 
@@ -122,8 +122,9 @@ The search has a time limit: 20 s in the preview, 10 s under the locks, when sav
 - **Images** and **space used**: the person's uploads in My Space, one per stored file. Smaller copies are included in the space and named beside it.
 - **Documents that use the most**: the ten documents whose current version shows the most bytes, each linked, archived ones marked. Older versions are not counted, an image used in two documents counts in both, and the heading says "current version".
 - **Could be freed**: "up to" the images that rules 1 and 2 leave, because searching the text waits for the review.
+- **Unused images**: the clean-up of §3, when there is something it could free.
 
-Three queries, each limited to the person's uploads. Files of synced folders are not stored in the Hub and are not counted.
+Two queries besides the access check, each limited to the person's uploads; the Insights section needs only the first. Files of synced folders are not stored in the Hub and are not counted.
 
 ## 5. Downloads with images
 

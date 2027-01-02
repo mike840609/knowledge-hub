@@ -15,8 +15,11 @@ export default async function ProfilePage({
 }) {
   const { workspaceId } = await params;
   const { days } = await searchParams;
-  const profile = await personalProfileRequest((s, c) => s.personalProfile.get(c, workspaceId, days));
-  if (!profile) notFound();
+  const insights = await personalProfileRequest(async (s, c) => {
+    const profile = await s.personalProfile.get(c, workspaceId, days);
+    return { profile, images: await s.imageStorage.totals(c, workspaceId) };
+  });
+  if (!insights) notFound();
 
-  return <PersonalProfileView profile={profile} />;
+  return <PersonalProfileView {...insights} />;
 }

@@ -96,6 +96,7 @@ export function shortDocumentId(pathname: string): string | undefined {
 const PERSONAL_PAGES = new Set([
   "/", "/knowledge", "/new", "/inbox", "/search", "/graph", "/updates",
   "/agent-context", "/agents", "/tasks", "/profile", "/profile/articles",
+  "/profile/images",
   "/sources", "/sources/import", "/shares",
 ]);
 
