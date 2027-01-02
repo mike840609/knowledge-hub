@@ -1,5 +1,10 @@
 import { shortDocumentId } from "@/lib/hub-paths";
 
+/** A tab-local editor has no shareable page URLs or persistent editing preferences. */
+export function inLocalEditor(element: Element): boolean {
+  return Boolean(element.closest("[data-local-editor]"));
+}
+
 /** The shell supplies the scope omitted by personal URLs. API calls still authorize it. */
 export function editorWorkspaceId() {
   return typeof document === "undefined" ? undefined : document.getElementById("kh-workspace-main")?.dataset.workspaceId;

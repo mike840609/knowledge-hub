@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { extractDocumentLinks } from "@/modules/knowledge/domain/document-links";
+import { linkLookupKey } from "@/modules/knowledge/domain/link-graph";
 import { connections } from "@/app/demo/connections";
 import { LIFETIME, MAX_BYTES, MAX_DOCUMENTS, newWorkspace, noteError, restoreWorkspace } from "@/app/demo/workspace";
 
@@ -28,6 +30,24 @@ describe("guest workspace", () => {
     expect(noteError({ ...note, title: " " })).toBeTruthy();
     expect(noteError({ ...note, body: "a".repeat(MAX_BYTES) })).toBeNull();
     expect(noteError({ ...note, body: "文".repeat(Math.ceil(MAX_BYTES / 3)) })).toBeTruthy();
+  });
+
+  it("lets visitors reach every sample note from the start page and follow a backlink home", () => {
+    const { notes } = newWorkspace(now);
+    const { links, backlinks } = connections(notes);
+    const reachable = new Set([0]);
+    for (const index of reachable) {
+      for (const link of extractDocumentLinks(notes[index].body)) {
+        const result = links[index][linkLookupKey(link.kind, link.target)];
+        expect(result?.status, link.target).toBe("RESOLVED");
+        if (result?.status === "RESOLVED") reachable.add(Number(result.basePath.slice("#doc-".length)));
+      }
+    }
+    expect(reachable.size).toBe(notes.length);
+    for (const [index, note] of notes.entries()) {
+      expect(backlinks[index].size, note.title).toBeGreaterThan(0);
+      expect(noteError(note)).toBeNull();
+    }
   });
 
   it("keeps links in the demo and updates the graph and backlinks when a target changes", () => {

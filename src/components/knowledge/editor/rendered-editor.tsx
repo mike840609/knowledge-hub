@@ -28,7 +28,7 @@ import { wikiLinkSuggest } from "./wikilink-suggest";
 import { codeColourPlugin, codeColourKey, RECOLOUR, type CodeColour } from "./code-colour";
 import { codeLanguageMemory, rememberCodeLanguage } from "./code-language-memory";
 
-import { editorViewCtx } from "@milkdown/kit/core";
+import { editorViewCtx, editorViewOptionsCtx } from "@milkdown/kit/core";
 import { editorReviewBlockElement, editorReviewPathsPlugin, preserveEditorSelection, updateEditorReviewPaths } from "./review-paths";
 import { createPortal } from "react-dom";
 import { caretMemory } from "./caret-memory";
@@ -51,12 +51,18 @@ const doneButton = (entry: { setEditing: (value: boolean) => void }, place: stri
 let places = 0;
 const nextPlace = () => String(places++);
 
-export type RenderedEditorProps = {
+export type RenderedEditorProps = ({
+  /** The Workspace whose documents `[[` offers. */
+  workspaceId: string;
+  localTargets?: never;
+} | {
+  /** A tab-local editor has no server identity. The caller supplies the other pages with unique titles. */
+  workspaceId?: never;
+  localTargets: readonly { title: string; sourceName: string }[];
+}) & {
   takeOpening?: EditorOptions["takeOpening"];
   caretKey?: string;
   transfer?: TransferHost;
-  /** The Workspace whose documents `[[` offers. */
-  workspaceId: string;
   links?: RenderedLinks;
   reviewMarkdown?: string;
   snapshotPending?: boolean;
@@ -132,6 +138,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     const host = document.createElement("div");
     container.appendChild(host);
     let cancelled = false;
+    const { localTargets } = latest.current;
     const toolbar = selectionToolbar({
       available: () => !!reviewRef.current?.available,
       run: view => {
@@ -151,8 +158,14 @@ export function RenderedEditor(props: RenderedEditorProps) {
           return readReviewRange(view.dom, markdown, range).anchor ?? null;
         });
       },
-    }, () => latest.current.links);
-    const suggest = wikiLinkSuggest({
+    }, () => latest.current.links, { allowNavigation: !localTargets });
+    const suggest = wikiLinkSuggest(localTargets ? {
+      // Both [[ and @ use this same catalog. There is no create action or page ID to bind to.
+      loadTargets: async () => ({
+        targets: localTargets.map(({ title, sourceName }) => ({ title, sourceName, documentId: "", sourceId: "", editedAt: "" })),
+        truncated: false,
+      }),
+    } : {
       // Read through the ref at the moment of use, like every other prop here.
       loadTargets: () => governanceRequest<LinkTargetsView>(`/api/workspaces/${latest.current.workspaceId}/link-targets`),
       excludeDocumentId: () => latest.current.documentId,
@@ -355,9 +368,21 @@ export function RenderedEditor(props: RenderedEditorProps) {
       onUserEdit: () => latest.current.onUserEdit(),
       onImageRejected: () => latest.current.onImageRejected?.(),
       onMarkdown: latest.current.onMarkdown ? markdown => latest.current.onMarkdown?.(markdown) : undefined,
-      allowImage: (src) => isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
+      allowImage: (src) => !localTargets && isAllowedMarkdownImageSrc(src, { origin: window.location.origin }),
       extraPlugins: [editorReviewPathsPlugin, ...(caretKey ? [$prose(() => caretMemory(caretKey))] : []), ...toolbar.plugins, ...suggest.plugins, ...slash.plugins, ...emoji.plugins, ...mention.plugins, ...(latest.current.titleMeta ? [titleMeta] : []), ...(latest.current.links ? [links] : []), ...(latest.current.renderCode ? [codes, colour, languageMemory] : []), find.plugin, gutter, mobileFormatBar, tableActions(), taskCheckbox(), imageActions(setImage)],
       configure: (ctx) => {
+        // Keep the original Markdown, but give the browser no URL to load or follow, even
+        // through middle-click or its context menu. The saved reader resolves local wiki links.
+        if (localTargets) ctx.update(editorViewOptionsCtx, previous => ({
+          ...previous,
+          markViews: { ...previous.markViews, link: () => ({ dom: document.createElement("span") }) },
+          nodeViews: { ...previous.nodeViews, image: node => {
+            const dom = document.createElement("span");
+            dom.textContent = `[${node.attrs.alt || "Image"} · images disabled]`;
+            dom.className = "text-kh-text-muted";
+            return { dom };
+          } },
+        }));
         toolbar.configure(ctx);
         suggest.configure(ctx);
         slash.configure(ctx);
@@ -471,6 +496,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
   // (a non-editable anchor would follow itself); ⌘/Ctrl-click follows it, as the reader's links do.
   function followLinkOnModifierClick(event: MouseEvent<HTMLDivElement>) {
     const link = (event.target as HTMLElement).closest("a");
+    if (link && props.localTargets) { event.preventDefault(); return; }
     if (!link || link.closest("[data-kh-wiki-raw]")) return;
     event.preventDefault();
     const href = link.getAttribute("href");
@@ -478,7 +504,7 @@ export function RenderedEditor(props: RenderedEditorProps) {
     if (target && (event.metaKey || event.ctrlKey)) window.open(target, "_blank", "noopener,noreferrer");
   }
 
-  return <><div ref={containerRef} onClick={followLinkOnModifierClick} />
+  return <><div ref={containerRef} data-local-editor={props.localTargets ? "" : undefined} onClick={followLinkOnModifierClick} />
     {props.editable && props.onReplaceImage && (
       <ImageActions target={image} onReplace={props.onReplaceImage} onTargetChange={setImage} />
     )}

@@ -17,6 +17,7 @@ import { listKindAt, toggleList } from "./notion-keys";
 import { markActive, canEditSelectedLink } from "./selection-toolbar";
 import { canOpenBlockListAtCaret, glyph, openBlockListAtCaret } from "./slash-commands";
 import { typingCode } from "./typing-code";
+import { inLocalEditor } from "./editor-location";
 
 /**
  * The formatting bar above a phone's keyboard (`docs/superpowers/specs/2026-12-05-mobile-format-bar-design.md`).
@@ -148,7 +149,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
     bar.setAttribute("aria-label", "Text formatting");
     const pressers: { item: Button; button: HTMLButtonElement }[] = [];
     const pinKey = "kh:format-bar:pin";
-    let pinned = readStored("local", pinKey);
+    const persist = !inLocalEditor(view.dom);
+    let pinned = persist ? readStored("local", pinKey) : null;
     const narrow = window.matchMedia?.("(max-width: 403px)");
     let expanded = false;
     const more = document.createElement("button");
@@ -211,8 +213,8 @@ export const mobileFormatBar = $prose((ctx) => new Plugin({
         if (!view.editable || button.disabled) return;
         if (item.label === "Pin shortcut" || choosing) {
           if (choosing && item.label !== "Pin shortcut") {
-            const pin = readStored("local", pinKey) === item.label ? "" : item.label;
-            writeStored("local", pinKey, pin);
+            const pin = (persist ? readStored("local", pinKey) : pinned) === item.label ? "" : item.label;
+            if (persist) writeStored("local", pinKey, pin);
             if (button === document.activeElement) view.focus();
             arrange(pin);
           }

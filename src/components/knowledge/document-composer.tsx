@@ -3,7 +3,7 @@
 import { onDemand } from "@/lib/on-demand";
 import { FileCode2, PanelRight } from "lucide-react";
 import { PersistentDraft, type DraftStatus } from "@/lib/persistent-draft";
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent, type ReactNode } from "react";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { DocumentPane } from "./document-pane";
 import { DocumentActionsMenu } from "./document-actions-menu";
 import { InspectorContext } from "./inspector-context";
@@ -34,38 +34,10 @@ import { DraftSizeHint } from "./draft-size-hint";
 import { DOCUMENT_FLUSH_EVENT, type DocumentFlushRequest } from "./document-flush";
 import { DocumentBreadcrumb, type DocumentBreadcrumbSegment } from "./document-breadcrumb";
 import type { MarkdownEditor } from "./editor/editor-core";
-import type { RenderedEditorProps } from "./editor/rendered-editor";
+import { importRenderedEditor } from "./editor/load-rendered-editor";
 import { useImageUpload } from "./use-image-upload";
 import { useFormKeys } from "./use-form-keys";
 import { useCodeRendering } from "./editor/use-code-rendering";
-
-// Its code failing to load (offline, or replaced by a deploy) is a failed editor, not a broken page.
-function EditorUnavailable({ onFail }: RenderedEditorProps) {
-  useEffect(() => onFail(), [onFail]);
-  return null;
-}
-
-/**
- * How long the editor chunk may take before the composer stops waiting. Webpack's own chunk
- * timeout is about two minutes, during which the Markdown textarea sits disabled; fifteen
- * seconds is a failed load by any measure that matters, and the source works as the fallback.
- */
-const EDITOR_LOAD_TIMEOUT_MS = 15_000;
-
-// Loaded on demand and never on the server: Milkdown and ProseMirror stay out of the first bundle.
-// A fresh import per attempt — `onDemand` keeps what its loader gave, so retrying through the
-// same loader would replay a transient failure until a full reload.
-function importRenderedEditor(): Promise<ComponentType<RenderedEditorProps>> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timedOut: Promise<ComponentType<RenderedEditorProps>> = new Promise((resolve) => {
-    timer = setTimeout(() => resolve(EditorUnavailable), EDITOR_LOAD_TIMEOUT_MS);
-  });
-  const loaded = import("./editor/rendered-editor").then(
-    (module) => module.RenderedEditor,
-    () => EditorUnavailable,
-  );
-  return Promise.race([loaded, timedOut]).finally(() => clearTimeout(timer));
-}
 
 type Mode = "rendered" | "source";
 type Content = { markdown: string; title: string };

@@ -15,6 +15,7 @@ import { UNRECORDED_EDIT } from "./unrecorded-edit";
 import { isoDate } from "./date-text";
 import { typingCode } from "./typing-code";
 import { keepsAsText } from "./wiki-link";
+import { inLocalEditor } from "./editor-location";
 
 // `aliases` match by prefix (what a Notion hand types: /h2, /todo, /ul); label and `words` match anywhere.
 const commands = [
@@ -389,7 +390,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
   function choose(view: EditorView, command: Command) {
     const trigger = key.getState(view.state)?.trigger;
     if (!view.editable || !trigger) return;
-    rememberCommand(command);
+    if (!inLocalEditor(view.dom)) rememberCommand(command);
     const { nodes } = view.state.schema;
     const current = view.state.doc.nodeAt(trigger.pos)!;
     if (command.id === "duplicate" || "target" in command) {
@@ -632,7 +633,7 @@ export function slashCommands(): { plugins: MilkdownPlugin[]; configure: (ctx: C
         const matches = matchingCommands(state.trigger.query, block).filter(command =>
           command.id !== "toc" || (!state.trigger!.inline && state.trigger!.item === null &&
             sections(view.state.doc).some(h => h.depth <= 4 && h.text)));
-        const recent = state.trigger.query ? [] : recentCommands().filter(command => matches.includes(command));
+        const recent = state.trigger.query || inLocalEditor(view.dom) ? [] : recentCommands().filter(command => matches.includes(command));
         const grouped = sectionsOf([...recent, ...matches.filter(command => !recent.includes(command))], recent.length);
         // Columns only for a "/" alone on its line with the caret right after it (not after spaces, which the query trims):
         // there the side arrows have nothing to move over but the "/". Mid-line they are the way back into the words.

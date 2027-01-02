@@ -6,6 +6,7 @@ import { buttonClasses } from "@/components/ui/button";
 import { readStored, writeStored } from "@/components/shell/use-persisted-state";
 import { COLORS, STYLE_ATTRIBUTE, SYMBOLS, validStyle } from "@/shared/markdown/inline-style";
 import { calloutKind } from "@/shared/markdown/remark-callouts";
+import { inLocalEditor } from "./editor-location";
 
 const recentKey = "kh.recent-text-style";
 const category = (token: string) => token.split("-")[0];
@@ -106,7 +107,8 @@ export function mountStyleMenu(view: EditorView, host: HTMLElement, row: HTMLEle
     button(quick, "Underline", "Underline", () => styleSelection(view, "underline")).classList.add("underline");
     button(quick, "Highlight", "Highlight", () => styleSelection(view, "tint-yellow"));
     button(quick, "Reset style", "Reset", () => styleSelection(view, ""));
-    const recent = readStored("local", recentKey);
+    const persist = !inLocalEditor(view.dom);
+    const recent = persist ? readStored("local", recentKey) : null;
     for (const [prefix, name] of [["ink", "Text color"], ["tint", "Highlight color"], ["block", "Block background"]]) {
       const colors = group(name);
       for (const color of COLORS) {
@@ -114,7 +116,7 @@ export function mountStyleMenu(view: EditorView, host: HTMLElement, row: HTMLEle
         const label = name + " " + color;
         const swatch = button(colors, label, "A", () => {
           styleSelection(view, token);
-          writeStored("local", recentKey, token);
+          if (persist) writeStored("local", recentKey, token);
         });
         swatch.setAttribute(STYLE_ATTRIBUTE, prefix === "block" ? "tint-" + color : token);
         if (recent === token) {

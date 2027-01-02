@@ -349,7 +349,8 @@ const pasteUrlOverSelection = $prose(
  * `<form>`, where the default type submits — that is, saves. `mousedown` is
  * cancelled on them so pressing one does not take the selection with it.
  */
-export function selectionToolbar(comment?: { available: () => boolean; run: (view: EditorView) => void }, links?: () => RenderedLinks | undefined): { plugins: MilkdownPlugin[]; configure: (ctx: Ctx) => void } {
+export function selectionToolbar(comment?: { available: () => boolean; run: (view: EditorView) => void }, links?: () => RenderedLinks | undefined, { allowNavigation = true } = {}): { plugins: MilkdownPlugin[]; configure: (ctx: Ctx) => void } {
+  const openTarget = (value: string) => allowNavigation ? storedLinkTarget(value, links?.()) : null;
   return {
     plugins: [tooltip, pasteUrlOverSelection].flat() as MilkdownPlugin[],
     configure: (ctx) => {
@@ -597,12 +598,12 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             button.setAttribute("aria-label", label);
             button.textContent = text;
             button.className = buttonClasses({ variant: button === saveButton ? "primary" : "ghost", size: "sm", className: button === saveButton ? "ml-auto" : "" });
-            linkActions.appendChild(button);
+            if (allowNavigation || button !== openButton) linkActions.appendChild(button);
           }
           linkRow.appendChild(linkActions);
           let editingLink: Extract<SelectedLink, { kind: "one" }> | null = null;
           // What the field's address opens: a web address as typed, a document as the reader resolves it.
-          const fieldTarget = (value: string) => storedLinkTarget(fieldHref(value), links?.());
+          const fieldTarget = (value: string) => openTarget(fieldHref(value));
           /** An address a summary in the selection cannot write is refused before it is saved (decision 6). */
           const summaryRefused = (href: string) => Boolean(href) && summaryInSelection(editorView.state) && !summaryHrefAllowed(href);
           const updateLinkActions = () => {
@@ -734,7 +735,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             cardButton.textContent = text;
             cardButton.setAttribute("aria-label", label);
             cardButton.className = buttonClasses({ variant: "ghost", size: "sm" });
-            card.appendChild(cardButton);
+            if (allowNavigation || label !== "Open link") card.appendChild(cardButton);
             cardButtons.set(label, cardButton);
           }
           card.appendChild(copyStatus);
@@ -765,7 +766,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             copyStatus.textContent = "";
             cardButtons.get("Copy link")!.textContent = "Copy";
             cardButtons.get("Copy link")!.setAttribute("aria-label", "Copy link");
-            cardButtons.get("Open link")!.disabled = !storedLinkTarget(href, links?.());
+            cardButtons.get("Open link")!.disabled = !openTarget(href);
             if (!card.isConnected) (editorView.dom.parentElement ?? document.body).appendChild(card);
             card.dataset.show = "true";
             placeCard(link);
@@ -825,7 +826,7 @@ export function selectionToolbar(comment?: { available: () => boolean; run: (vie
             }, () => { /* a refused clipboard leaves the card as it was */ });
           });
           cardButtons.get("Open link")!.addEventListener("click", () => {
-            const target = storedLinkTarget(String(cardLink?.mark.attrs.href ?? ""), links?.());
+            const target = openTarget(String(cardLink?.mark.attrs.href ?? ""));
             if (target) window.open(target, "_blank", "noopener,noreferrer");
           });
           cardButtons.get("Edit link")!.addEventListener("click", () => {
