@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Insert photos as your camera made them. An image over 4 MiB or 24 megapixels is made smaller in your browser before it is uploaded, up to 50 MiB and 120 megapixels. It keeps its transparency and the right way up, and where it was taken is not sent.
+- iPhone photos (HEIC) can be chosen, pasted or dropped into a note. A browser that cannot read them loads a converter the first time you pick one.
+- Each image on its way has a card in its place with a small preview, its progress and **Cancel**. You can keep writing and add more meanwhile. If one fails, the others carry on, and its card stays with the reason and **Retry**. A failed image does not hold up saving.
+- On a phone or tablet, **Take photo** is beside **Insert image**, and the formatting bar above the keyboard has an **Insert image** button.
 - Home, Inbox, Shares, Updates and the unread badge read the database a fixed number of times, however many discussions, mentions and shares you have.
 - Most pages start with about a fifth less script, and the Inbox with over a third less. On desktop, pausing over a link prepares its document in every list and in the text of a document.
 - A document opened from a list or a link appears as soon as it is here, where its loading screen used to stay for a third of a second. The side preview, the share dialog and the small graph under Links no longer wait like that the first time you open them.

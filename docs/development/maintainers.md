@@ -68,6 +68,17 @@ make test-mermaid-assumptions
 
 [`scripts/test/mermaid-assumptions.mjs`](../../scripts/test/mermaid-assumptions.mjs) lays every listed type out in Chromium with hostile text, under the production policy's fetch directives, and exits non-zero when an assumption no longer holds. It is not part of `make verify` or CI. The [spec](../../docs/superpowers/specs/2026-10-13-reader-mermaid-design.md) explains what each assumption guards.
 
+## HEIC decoder version
+
+`libheif-js` is pinned to `1.23.7`. [`prepare.worker.ts`](../../src/components/knowledge/image-upload/prepare.worker.ts) fetches its loader and its WebAssembly, two files of their own, only for a HEIC photo the browser cannot read itself. Before changing the version, and again after, run:
+
+```bash
+npm run test:e2e -- tests/e2e/zz-image-prepare.spec.ts
+npx vitest run --config vitest.config.ts tests/unit/composer-bundle.test.ts
+```
+
+The first converts four small drawn HEICs in the built app, whose policy lets no page run WebAssembly. A worker follows the policy of its own file instead, which is why the decoder has to stay in one; do not add `wasm-unsafe-eval` to the page's policy. The second keeps the library out of every bundle. It is licensed under LGPL-3.0, so it stays a file of its own, and [`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) has to name the version. The [spec](../../docs/superpowers/specs/2027-01-01-image-upload-design.md#heic) explains both.
+
 ## Current canonical documents
 
 These documents define the core contracts and their implementation plans. Later focused specifications record additions; dated verification records describe evidence at that point in time.

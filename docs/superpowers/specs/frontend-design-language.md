@@ -679,19 +679,23 @@ margins of a picture and no elevation.
 
 ```text
 thumbnail  48px square, cut to fit, `rounded-sm`; until there is one, an icon on `bg-hover`
-name       the file's, `body-sm`, medium, one line, truncated
+name       the file's, `body-sm`, one line, truncated
 state      `caption`, muted: Waiting, Preparing…, Uploading 45%, Processing…
-progress   4px, `primary` on `border`, a native `<progress>` named after the file
-actions    ghost buttons: Cancel; on a failed card Retry and Remove
+progress   4px, `primary` on `bg-hover-strong`, a native `<progress>` named after the file
+actions    Cancel, or Remove on a failed card: ghost. Retry on a failed card: secondary
 failure    the reason in the state's place, `danger`, `role="alert"`; no progress
 ```
 
+Tailwind's reset takes the browser's own drawing away from `<progress>`, so
+`.kh-upload-progress` draws it. Without a value a piece of the line runs along;
+with reduced motion the whole line stands still in a paler `primary`.
+
 The card wraps rather than overflow a table cell or a phone. Its thumbnail is a
-background, so nothing that looks for a document's images finds it. Above the
-first of several stands one row with how many there are and **Cancel uploads**.
+background, so nothing that looks for a document's images finds it. Under the
+last of several stands one row with how many there are and **Cancel uploads**.
 Where a card has no place in the text (the Markdown field, or a place that is
-gone) the same cards stand in a list above the text, which stays in view while
-the text scrolls.
+gone) the same cards stand in a list above the text. It stays right under the
+pinned bars while the text scrolls and has a scrollbar of its own.
 
 ### A link to a document previews it
 
@@ -1359,7 +1363,7 @@ editable and focused, a toolbar (`Text formatting`, `.kh-format-bar` in
 the on-screen keyboard, and the caret is scrolled clear of it. It **wraps onto a
 second row** when the phone cannot hold every 44px control, so nothing sits off
 the right edge (2026-12-06): `/`, Block actions, Bold, Italic, Strikethrough,
-Inline code, the three lists, Insert image (2027-01-01), Outdent, Indent, Undo, Redo, Hide keyboard. The
+Inline code, Link, Insert image (2027-01-01), the three lists, Outdent, Indent, Undo, Redo, Hide keyboard. The
 editor's bottom margin reads the bar's measured height
 (`--kh-format-bar-height`). Every button
 runs a command the keys, the selection toolbar or the `/` list already run;

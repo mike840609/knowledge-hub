@@ -214,7 +214,7 @@ Then, in a browser:
 | `Database operation failed.` and the log cause is `ER_SOCKET_UNEXPECTED_CLOSE` | The pooler closed a connection whose transaction sent several queries at once. Builds ship `pipelining: false`; redeploy an older build, or fall back to the direct URL. |
 | TLS verification error | Confirm the host. Use `KM_DB_SSL=trust` only after verifying the endpoint cannot present a public certificate. |
 | Migration ledger `FAILED` | The migration stopped mid-run. Repair the schema explicitly and clear only that ledger row; never edit checksums. |
-| 413 or 415 from an image upload | Use a still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. Resize or re-encode it if necessary. |
+| 413 or 415 from an image upload | The endpoint takes a still PNG, JPEG or WebP up to 4 MiB and 24 megapixels. The editor resizes and converts images to fit before it sends them, so look for another client, or a proxy in front of the Hub with a lower body limit. |
 | 413 from a folder import | A request exceeded 4.5 MB. Keep each Markdown file under `KM_IMPORT_MAX_MARKDOWN_FILE_BYTES` (3,670,016 bytes in this template); the client rejects an oversized file before upload. Lower `KM_IMPORT_MAX_MANIFEST_ENTRIES` if the manifest itself is too large. |
 | Export or a huge document fails | Vercel caps responses at 4.5 MB; the export is buffered. Stream it or split the content in a future change. |
 | Preview deployment says “skipped” | Expected. Only production builds run. |

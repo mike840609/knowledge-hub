@@ -68,6 +68,17 @@ make test-mermaid-assumptions
 
 [`scripts/test/mermaid-assumptions.mjs`](../../scripts/test/mermaid-assumptions.mjs) 會在 Chromium 中以敵意文字排版清單中的每種 diagram，並套用 production policy 的 fetch directives；假設不再成立時會以非零狀態結束。它不屬於 `make verify` 或 CI。[規格](../../docs/superpowers/specs/2026-10-13-reader-mermaid-design.md)說明每個假設保護什麼。
 
+## HEIC 解碼器版本
+
+`libheif-js` 固定在 `1.23.7`。只有瀏覽器自己讀不了 HEIC 照片時，[`prepare.worker.ts`](../../src/components/knowledge/image-upload/prepare.worker.ts) 才會下載它的 loader 與 WebAssembly；兩者都是獨立的檔案。變更版本前與變更後都要執行：
+
+```bash
+npm run test:e2e -- tests/e2e/zz-image-prepare.spec.ts
+npx vitest run --config vitest.config.ts tests/unit/composer-bundle.test.ts
+```
+
+前者會在 build 出來的 app 中轉換四個自行繪製的小型 HEIC；該 app 的 policy 不允許頁面執行 WebAssembly。Worker 遵循的是自身檔案的 policy，因此解碼器必須留在 worker 中；請勿在頁面的 policy 加入 `wasm-unsafe-eval`。後者確保任何 bundle 都不包含這個函式庫。它採用 LGPL-3.0 授權，因此必須保持為獨立檔案，[`THIRD_PARTY_NOTICES.md`](../../THIRD_PARTY_NOTICES.md) 也要註明版本。原因見[規格](../../docs/superpowers/specs/2027-01-01-image-upload-design.md#heic)。
+
 ## 目前的 canonical 文件
 
 這些文件定義核心契約與實作計畫；後續專項規格記錄新增功能，附日期的驗證紀錄描述當時的執行證據。

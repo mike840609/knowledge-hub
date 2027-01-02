@@ -25,12 +25,13 @@ Decisions:
 
 The server cannot read HEIC, so the browser converts it, in the same single decode, scale and encode as above.
 
-- The browser's own decoder is asked first; Safari has one. Its answer is used only if the picture comes out with the dimensions the file says it should have once turned. Otherwise the worker loads [`libheif-js`](https://github.com/catdad-experiments/libheif-js) 1.23.7.
-- The library is two files of its own beside the other static files, unmodified: a loader and a 1.4 MB WebAssembly binary. They are fetched when a HEIC needs them and never before. Nothing imports them, in a first load or any other; `tests/unit/composer-bundle.test.ts` checks it.
+- The browser's own decoder is asked first; Safari has one. Its answer is used only if the picture comes out with the dimensions the file says it should have once turned. A half turn or a mirroring does not show in the dimensions, so such a file skips that decoder. Otherwise the worker loads [`libheif-js`](https://github.com/catdad-experiments/libheif-js) 1.23.7.
+- The library is unmodified and in two files of its own beside the other static files: a loader, which the build only minifies, and a 1.4 MB WebAssembly binary. They are fetched when a HEIC needs them and never before. Nothing imports them, in a first load or any other; `tests/unit/composer-bundle.test.ts` checks it.
 - **The page's Content-Security-Policy does not change.** It allows no WebAssembly (`script-src` has no `wasm-unsafe-eval`). A dedicated worker follows the policy of its own file, and static files carry only `img-src` and `media-src`, so the decoder runs there and cannot run in the page. A browser test holds both halves against the production build.
 - A file with several pictures gives its primary one. The decoder applies the turning and mirroring the file asks for (`irot`, `imir`), and the EXIF orientation beside them, which repeats it, is ignored.
 - iPhone photos are in Display P3. The decoder hands out the file's own numbers, so the worker labels them and the canvas converts them to sRGB. Colours outside sRGB are clipped. HDR gain maps, depth and Live Photo video are left behind.
 - A HEIC the decoder cannot read, or not within two minutes, cannot be retried. The card says to save it as a JPEG.
+- The picker asks for HEIC everywhere but on an iPhone or iPad. There the system turns a photo into a JPEG by itself for a page that does not ask for HEIC, which is quicker than any decoder of ours. A HEIC that arrives all the same, from Files for example, is converted like any other.
 
 `libheif-js` is licensed under LGPL-3.0. [`THIRD_PARTY_NOTICES.md`](../../../THIRD_PARTY_NOTICES.md) records it and how the library can be replaced.
 
@@ -38,28 +39,30 @@ The server cannot read HEIC, so the browser converts it, in the same single deco
 
 A card stands where its picture will go: a small thumbnail, the file name, what is happening and **Cancel**. What is happening is one of *Waiting*, *Preparing…*, *Uploading 45%*, *Processing…* (every byte is sent and the server is still working) or the reason it failed.
 
-- **In the rendered editor** the card is a widget decoration, mapped through every edit. It is no part of the document: Markdown, drafts, autosave, revisions, undo, the clipboard, comments and the link index never see it. Typing at the card goes after it, so a writer can carry on below the pictures they chose.
-- **In Markdown mode** a text field cannot hold a card. The same cards stand in a list above the field, which stays in view while it scrolls.
+- **In the rendered editor** the card is a widget decoration, mapped through every edit. It is no part of the document: Markdown, drafts, autosave, revisions, undo, the clipboard, comments and the link index never see it. Typing at the card goes after it, so a writer can carry on below the pictures they chose. Nothing can be typed right in front of it until the picture is in.
+- **In Markdown mode** a text field cannot hold a card. The same cards stand in a list above the field, which stays in view under the page's pinned bars while the text scrolls, and scrolls by itself when it is long.
 - **A card whose place is gone** stands in that list too, in either mode.
 - The thumbnail is made in the worker, at most 160 pixels, and shown from a `blob:` URL that is revoked with the card. A browser without that worker shows an icon.
 - Progress is a named `progress` element. Screen readers hear one sentence when pictures start and one when the last is done, never a percentage; a failure is announced with its reason.
-- Cancelling or removing a card returns the focus to the text. Pressing a button on a card does not take the focus, so the phone's keyboard stays.
+- Cancelling or removing a card returns the focus to the text. Pressing a button on a card does not take the focus, so the phone's keyboard stays. A keyboard user leaves the text with Escape, which selects the whole block; the cursor then stands where the card was, so the next key does not replace the block.
+- The bars around a table follow a cell that grows by a card or a loaded picture.
 
 ## One picture at a time
 
-Pictures are prepared one after another and sent one after another, a second can be prepared while the first is sent. Each has a place of its own in the text from the moment it is chosen and goes in there as soon as it is stored. Those chosen together stand in the order they were chosen, whichever arrives first and however late one is retried.
+Pictures are prepared one after another and sent one after another. The next can be prepared while one is sent. Each has a place of its own in the text from the moment it is chosen and goes in there as soon as it is stored. Those chosen together stand in the order they were chosen, whichever arrives first and however late one is retried. Nothing goes in while an input method is composing a word, which would end the composition; it waits for the word, or for three seconds without a key.
 
 **Cancel** ends one picture. With several on their way, **Cancel uploads** ends all of them. Pictures already in the text stay.
 
-**One failure stops nothing else.** The failed card keeps its place, with the reason and **Remove**, and **Retry** where trying again can help. Retry sends that one picture again, without converting it again. There is no automatic retry and no Retry for all: several failures have the same cause, and the first Retry shows whether it is over.
+**One failure stops nothing else.** The failed card keeps its place, with the reason and **Remove**, and **Retry** where trying again can help. Retry sends that one picture again, without converting it again, and does not send one again that is stored and only lacks a place. There is no automatic retry and no Retry for all: several failures have the same cause, and the first Retry shows whether it is over.
 
 | Failure | Retry |
 | --- | --- |
 | The network, the server (500, 503), 408 or 429 | Yes |
 | The sign-in has expired (401) | Yes, after signing in again |
 | The converter could not be loaded | Yes |
-| The place in the text is gone, another version of the note was opened, or editing was interrupted | Yes, at the cursor |
-| The page is locked or archived, or access is lost (403, 404, 409) | No |
+| Editing was interrupted, because the page was found to be locked for example | Yes, in its own place, once the page can be edited again |
+| The place in the text is gone, or another version of the note was opened | Yes, at the cursor |
+| The server refuses for a lock, an archive or lost access (403, 404, 409) | No |
 | The server or the browser cannot read the picture (413, 415) | No |
 | The picture to replace was changed or removed meanwhile | No |
 
@@ -67,15 +70,15 @@ Lost access is still reported with `requestWorkspaceAccessCheck`.
 
 **A picture is dropped only by the writer, by its format, or by leaving the page.** A photo just taken may exist nowhere else. So everything else that goes wrong leaves its card, even choosing a picture with the cursor in a code block: the card says where the cursor has to be, and Retry uses it.
 
-**Where a place is lost.** Editing around a card moves it. Deleting or replacing the text it stands in takes the place away. Moving or converting its block does too, because the editor writes the block anew. Adopting another tab's version does, for every card. Switching modes does not: nothing switches while pictures are on their way, and a failed card's place is carried over to the other mode's text. Where the other text has no equivalent, the place is lost.
+**Where a place is lost.** Editing around a card moves it. Moving its block, or making it another kind of block, takes the card along. Deleting or replacing the text it stands in takes the place away. Adopting another tab's version does, for every card. Switching modes does not: nothing switches while pictures are on their way, and a failed card's place is carried over to the other mode's text. Where the other text has no equivalent, the place is lost.
 
-**Replace image** is the same path with the old picture as the place. The card stands right after the picture, which stays until the new one is stored, and for good if that fails. One replacement runs at a time.
+**Replace image** is the same path with the old picture as the place. The card stands right after the picture, which stays until the new one is stored, and for good if that fails. Replace image is offered while nothing else is on its way, as before.
 
 ## Undo, saving and leaving
 
 - One Undo takes back one picture, never the typing beside it. (Before, it took back the whole selection.) In Markdown mode the browser's own undo does not know the insertion, as before.
 - Saving, creating and the actions that need the saved text wait for pictures on their way, as before; switching modes is held back. Cards that failed hold nothing back: not saving, autosave, modes or other actions.
-- Leaving with pictures on their way is as before. A link waits with a message, closing the tab asks, and going Back says the upload was interrupted.
+- Leaving with pictures on their way is as before. A link waits with a message, closing the tab asks, and going Back says the upload was interrupted. So does a page that turns into the locked view of the note, because another tab locked it.
 - Leaving with failed cards only is not held back. A message on the next page says how many pictures were not added. Nothing is kept for a later visit: a file cannot be read again without the writer choosing it.
 
 ## On a phone

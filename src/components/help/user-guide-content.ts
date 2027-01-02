@@ -66,7 +66,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "在文件列的 ⋯ 選單選 Add to favorites 收藏（Home 列表也可點星號）；回 Home 的 Drafts 繼續寫作、Recent 繼續閱讀。",
         "選 Create document 建立個人文件；在 Hub 資料夾的文件中從快速搜尋建立時，新文件會放在同一個資料夾。從文章選單使用封存、還原與歷史版本；封存的文件仍可用原本的網址開啟，標題上方有 Restore。",
       ],[{title:"接續工作與快捷操作",items:[
-        "將圖片拖進內文，在指示線的位置放開即可插入。也可以貼上截圖，或從 ⋯（Document actions）選 Insert image。專注模式下，直接按工具列的圖片按鈕。支援靜態 PNG、JPEG、WebP，每張上限 4 MiB、2,400 萬像素。",
+        "將圖片拖進內文，在指示線的位置放開即可插入。也可以貼上截圖，或從 ⋯（Document actions）選 Insert image。專注模式下，直接按工具列的圖片按鈕。",
+        "支援靜態 PNG、JPEG、WebP 與 HEIC，太大的圖片會先自動縮小再上傳。在手機或平板上，選 Take photo 可以直接拍照。某張圖片上傳失敗時，其他圖片照常上傳，按卡片上的 Retry 再試一次即可。",
         "在 Markdown 模式修改 ![圖片說明] 的文字。分享頁會顯示目前版本的圖片。匯出只保留連結，仍須有原本站台的存取權限。",
         "從搜尋結果開啟文件會標示第一個可見的符合段落。快速搜尋可重用最近五次搜尋，按 × 可移除單筆紀錄。",
         "瀏覽器會記住閱讀與游標位置。在文章選單或快速搜尋選 Focus mode，或按 Ctrl/⌘ + Shift + F 切換專注模式。按 Esc 或左上角按鈕退出。",
@@ -229,7 +230,8 @@ export function userGuideContent(locale:GuideLocale,options:{taskSearch?:boolean
         "Save a favorite with Add to favorites in a document row's ⋯ menu (on Home, the star does the same); Drafts holds unfinished writing and Recent picks up where you left off.",
         "Create a personal document with Create document. From Quick Search while reading a Hub document in a folder, the new one goes into that folder. Use article actions for archive, restore and revision history. An archived article still opens at its own address, with Restore above its title.",
       ],[{title:"Resume work and use shortcuts",items:[
-        "Drag an image into the note and release it at the insertion line. You can also paste a screenshot or choose Insert image from ⋯ (Document actions). In focus mode, use the image button on the toolbar. Use still PNG, JPEG or WebP images up to 4 MiB and 24 megapixels each.",
+        "Drag an image into the note and release it at the insertion line. You can also paste a screenshot or choose Insert image from ⋯ (Document actions). In focus mode, use the image button on the toolbar.",
+        "Use still PNG, JPEG, WebP or HEIC images. Large ones are made smaller before they are uploaded. On a phone or tablet, Take photo opens the camera. If one image fails, the others carry on. Choose Retry on its card to try it again.",
         "Edit the text inside ![description] in Markdown mode. Share pages show images in the current revision. Exports keep links that require access to this Hub.",
         "Open a search result to highlight the first visible match. Quick search remembers five searches. Use × to remove one.",
         "This browser remembers your reading and cursor positions. Toggle focus mode from Document actions or Quick Search, or press Ctrl/⌘ + Shift + F. Press Escape or use the top-left button to exit.",

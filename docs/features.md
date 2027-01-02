@@ -39,13 +39,17 @@ Right-click a [search result](images/2027-01-01-contextual-actions/search-after.
 
 Drag an image into the editor. A line shows where the image will go. Release it to upload and insert it there. You can also place the cursor in a paragraph and paste a screenshot or choose **Insert image** from **⋯ (Document actions)**. In focus mode, use the image button on the toolbar.
 
+On a phone or tablet, **Take photo** in the same menu opens the camera, and the formatting bar above the keyboard has an **Insert image** button.
+
+Until an image is in, a card holds its place with a small preview, its progress and **Cancel**. You can keep writing or add more images meanwhile. If one fails, the others carry on. Its card stays with the reason, **Remove** and, where it can help, **Retry**, and does not hold up saving. The cards are not part of your note. In Markdown mode they are in a list above the text.
+
 Hover over an image or tap it. Drag either [side handle](images/2027-01-01-image-layout/grips-en.png) to resize it and keep its proportions. Release to save, press Esc to cancel a drag, or use Ctrl+Z (⌘Z on Mac) to undo.
 
 Open [**⋯ (Image actions) → Size and alignment**](images/2027-01-01-image-layout/panel-en.png) to preview a width from 25% to 100% of the available space. Use the slider or a preset and choose **Left**, **Center** or **Right**, then **Apply**. **Auto** restores the image's natural width up to the column width and keeps its alignment. Keyboard users can select the image and press Tab, then Enter, to open its menu.
 
 The same menu lets you replace the image, edit its alt text or remove it from the note. Each change affects only that occurrence. Resizing keeps the original file and URL. In Markdown, keep the layout comment next to its image, as in `![Plan](/api/assets/<id>)<!-- kh-image width=50% align=center -->`.
 
-Each still PNG, JPEG or WebP can be up to 4 MiB and 24 megapixels. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
+Use still PNG, JPEG, WebP or HEIC images of up to 50 MiB and 120 megapixels each. Your browser makes an image over 4 MiB or 24 megapixels smaller and converts HEIC photos before it sends them. The copy it sends holds no metadata, such as where a photo was taken. The server corrects orientation, reduces the longer edge to 2,560 pixels if needed, removes metadata and stores a WebP in MariaDB. No object storage account is required.
 
 In Markdown, edit the description in `![Diagram](/api/assets/<id>)`. Only you can read an unpublished upload. A share displays images referenced in the selected document's current revision. The same audience, expiry and revocation rules apply to each image request.
 
